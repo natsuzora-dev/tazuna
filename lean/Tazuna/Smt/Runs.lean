@@ -129,7 +129,7 @@ slots, ends in every order as `settle` does, up to renaming the names the cascad
 step in progress it reaches in any order fits the slots, every input kind's step line reads proved or within the
 bounds where the step fits (`BoundLine`), and every listed commute target's bound question is unsat or its codes fit
 and the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade has the two waiting together (`CommuteOk`,
-`Layout.apart`, `Layout.alone`). -/
+`Layout.alone`). -/
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     (hinit : Step.invariants (Step.State.init v) = [])
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) :

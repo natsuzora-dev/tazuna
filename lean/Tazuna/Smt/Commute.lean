@@ -210,15 +210,10 @@ def commuteQuestions (k1 k2 : OwnPlace L v.event) : Except Refusal (TypedScript 
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
-/-- Whether no input kind's cascade can have effects of the own kinds `k1` and `k2` waiting together (`together`): no
-step ever runs the two in either order, so the target needs no question (`CommuteOk`). -/
-def Layout.apart (k1 k2 : OwnPlace L v.event) : Bool :=
-  !together P (stepInputs v (shapes v) senv.nT (stateWidth v)) (L.ownsOf v.event)[k1].answer.site
-    (L.ownsOf v.event)[k2].answer.site
-
 /-- Whether no input kind's step can have an effect of the own kind `k1` and another of `k2` waiting together
-(`coQueued`): kinds that are apart, and kinds whose effects one step starts in different runs of the code, or at most
-once. No step runs two such effects in either order, so the target needs no target question (`CommuteOk`). -/
+(`coQueued`): kinds no kind's cascade can queue both of, and kinds whose effects one step starts in different runs of
+the code, or at most once. No step runs two such effects in either order, so the target needs no target question
+(`CommuteOk`). -/
 def Layout.alone (k1 k2 : OwnPlace L v.event) : Bool :=
   !coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) (L.ownsOf v.event)[k1].answer.site
     (L.ownsOf v.event)[k2].answer.site
@@ -234,8 +229,7 @@ deriving DecidableEq
 
 /-- The questions the commute target `k1`, `k2` gets (`CommuteOk`). -/
 def Layout.commuteAsk (k1 k2 : OwnPlace L v.event) : CommuteAsk :=
-  if L.apart P v senv k1 k2 then .none
-  else if L.alone P v senv k1 k2 then
+  if L.alone P v senv k1 k2 then
     if (L.ownsOf v.event)[k1].answer.site = (L.ownsOf v.event)[k2].answer.site then .bound else .none
   else .both
 
@@ -918,8 +912,8 @@ theorem CommuteLine.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {
   | ⟨bq, tq, hq, ht, hb⟩ => ⟨bq, tq, hq, ht, hb.imp_right fun ⟨hc, hf⟩ => ⟨hc, h hf⟩⟩
 
 /-- What a listed commute target' line says: its answers (`CommuteLine`), or that it gets no question
-(`Layout.commuteAsk`): the two are apart, or alone and answered at different sites, so neither is the other's kind and
-no step's own effect needs the target's bound question. -/
+(`Layout.commuteAsk`): the two are alone and answered at different sites, so neither is the other's kind and no step's
+own effect needs the target's bound question. -/
 def CommuteOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
   CommuteLine L T P v senv F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
@@ -934,16 +928,8 @@ theorem _root_.Tazuna.Ir.OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffec
   cases key <;> cases x <;> simp only [OwnKey.Holds] at h <;>
     first | exact h.elim | exact h.2.2.2.2.1.symm
 
-/-- Effects of two own kinds that some input kind's cascade can have waiting together are of kinds that are not
-apart. -/
-theorem not_apart {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
-    {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1 vals1)
-    (h2 : (L.ownsOf v.event)[k2].Holds L x2 vals2)
-    (hl : together P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true) :
-    L.apart P v senv k1 k2 = false := by
-  simp only [Layout.apart, OwnKey.holds_site h1, OwnKey.holds_site h2, hl, Bool.not_true]
-
-/-- Nor are they alone, where some input kind's step can have them waiting together at different places. -/
+/-- Effects of two own kinds that some input kind's step can have waiting together are of kinds that are not
+alone. -/
 theorem not_alone {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
     {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1 vals1)
     (h2 : (L.ownsOf v.event)[k2].Holds L x2 vals2)

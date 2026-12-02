@@ -299,7 +299,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
   rcases hall p hp with hline | hnone
   · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hM hsel hS hinv.below hsupp hqk hsa hb1 hb2
       hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
-  · simp [Layout.commuteAsk, not_apart senv h1 h2 (coQueued_together hco), not_alone senv h1 h2 hco] at hnone
+  · simp [Layout.commuteAsk, not_alone senv h1 h2 hco] at hnone
 
 end
 

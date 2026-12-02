@@ -4,8 +4,8 @@ import Tazuna.Semantics.CoEmit
 /-! The cone of influence of a step of an input kind, read off the code it runs: the constructors of the event it can
 apply (`SymInput.evs`, behind `Step.step_events`), and the answer sites of the own effects its cascade can queue
 (`SymInput.live`, behind `Step.begins_live`). Dead targets read the first; the cascade's encoding reads the second and
-asks only for the own kinds the step can queue, and a commute target no kind can queue together gets no question
-(`together`, `Layout.apart`). -/
+asks only for the own kinds the step can queue, and a commute target no kind can queue together gets no target question
+(`coQueued`, `Layout.alone`). -/
 
 namespace Tazuna.Smt
 
@@ -68,16 +68,6 @@ theorem SymInput.queues_of {P : List AnySite} {inp : SymInput v shs n} {s : Site
   cases hl : inp.live P with
   | none => rfl
   | some l => exact decide_eq_true (h l hl)
-
-/-- Whether some kind of `inps` can have an effect answered at `s1` and one answered at `s2` waiting together: it can
-queue both. -/
-def together (P : List AnySite) (inps : List (SymInput v shs n)) (s1 s2 : SiteId) : Bool :=
-  inps.any fun inp => inp.queues P s1 && inp.queues P s2
-
-theorem together_of {P : List AnySite} {inps : List (SymInput v shs n)} {inp : SymInput v shs n} (hm : inp ∈ inps)
-    {s1 s2 : SiteId} (h : ∀ l, inp.live P = some l → s1 ∈ l ∧ s2 ∈ l) : together P inps s1 s2 = true :=
-  List.any_eq_true.2 ⟨inp, hm, by
-    rw [Bool.and_eq_true]; exact ⟨SymInput.queues_of fun l hl => (h l hl).1, SymInput.queues_of fun l hl => (h l hl).2⟩⟩
 
 /-- The events the cascade's internal steps can apply: those its functions build (`ServiceV.cascadeEvs`) and those an
 `on_answer` returns, read off every answer site; none where a value a step starts from or an answer site captures can
@@ -148,13 +138,6 @@ theorem coQueued_of {P : List AnySite} {inps : List (SymInput v shs n)} {inp : S
   · cases h : inp.co P with
     | none => rfl
     | some c => exact hc c h
-
-theorem coQueued_together {P : List AnySite} {inps : List (SymInput v shs n)} {s1 s2 : SiteId}
-    (h : coQueued P inps s1 s2 = true) : together P inps s1 s2 = true := by
-  obtain ⟨inp, hm, h⟩ := List.any_eq_true.1 h
-  rw [Bool.and_eq_true] at h
-  refine List.any_eq_true.2 ⟨inp, hm, ?_⟩
-  exact h.1
 
 end
 

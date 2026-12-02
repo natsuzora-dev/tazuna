@@ -44,10 +44,9 @@ theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P 
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {a b : Step.Acc v} {i : Nat}
     (ha : CascadeKeeps T P a) (hW : Within L (shapes v) a.state) (hc : QueueCoded L a) (hi : i < a.own.length)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv (ownFits L.count T a.state a.own[i]) p)
-    (hl : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ l, inp.live P = some l → a.own[i].site ∈ l)
     (hb : (Step.ownSys T v).pick a ⟨i, hi⟩ = .ok b) : QueueCoded L b := by
   simp only [Step.ownSys, Fin.getElem_fin] at hb
-  exact coded_step chk hL senv ha.keys hW ha.inv ha.supp ha.queue hc hi hcf hl hb
+  exact coded_step chk hL senv ha.keys hW ha.inv ha.supp ha.queue hc hi hcf hb
 
 /-- At a step in progress a cascade keeps, which fits the slots, two of its waiting effects meet a commute question's
 preconditions with the rest of the queue as the step in progress. -/
@@ -92,8 +91,7 @@ theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : Sorte
       inp.CoJ c.P b)
     (fun b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.reach b _ d hb.2.1 hd,
       coded_preserved chk hL senv hb.2.1 (hfit b hb.1) hb.2.2.1 hi
-        (fun p hp => (hall p hp).mono fun h => (h b hb.1).1 i hi)
-        ⟨inp, hm, liveJ_site hb.2.2.2.1 _ (List.getElem_mem hi)⟩ hd,
+        (fun p hp => (hall p hp).mono fun h => (h b hb.1).1 i hi) hd,
       by simp only [Step.ownSys, Fin.getElem_fin] at hd; exact liveJ_pick c.T chk.reach hb.2.2.2.1 hi hd,
       by
         simp only [Step.ownSys, Fin.getElem_fin] at hd
