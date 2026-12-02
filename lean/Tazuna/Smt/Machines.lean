@@ -46,69 +46,6 @@ theorem instSlotsOf_slot (d dt n : Nat) (s : Term) :
   simp only [Function.comp_apply, InstSlot.slot, Prod.mk.injEq, true_and]
   exact Subtype.ext (by simp [List.range_succ])
 
-/-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
-structure Found (L : Layout) (t : Ty) where
-  d : Nat
-  n : Nat
-  h : L.find? t = some (d, n)
-
-/-- The type's lookup in the layout, a gap when the layout lacks it. -/
-def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
-  match h : L.find? t with
-  | some (d, n) => .ok ⟨d, n, h⟩
-  | none => .error (lacks t)
-
-/-- A collection type the layout lists with its items: its datatype index, slot count and slots' datatype, with the
-lookup that found them. -/
-structure FoundColl (L : Layout) (t : Ty) (items : List Ty) where
-  d : Nat
-  n : Nat
-  dt : Nat
-  h : collD L t items = .ok (d, n, dt)
-
-/-- The collection type's lookup in the layout. -/
-def FoundColl.of (L : Layout) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L t items) :=
-  match h : collD L t items with
-  | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
-  | .error r => .error r
-
-/-- The value a type's free slots hold in the layout, with the lookup that found it. -/
-structure FoundDefault (L : Layout) (t : Ty) where
-  term : Term
-  h : defaultT L t = some term
-
-/-- The type's default in the layout, a gap when the layout lacks it. -/
-def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) :=
-  match h : defaultT L t with
-  | some x => .ok ⟨x, h⟩
-  | none => .error (lacks t)
-
-theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
-  unfold Found.of
-  split
-  · rename_i h'
-    cases h.symm.trans h'
-    rfl
-  · simp_all
-
-theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L t items = .ok (d, n, dt)) :
-    FoundColl.of L t items = .ok ⟨d, n, dt, h⟩ := by
-  unfold FoundColl.of
-  split
-  · rename_i h'
-    cases h.symm.trans h'
-    rfl
-  · simp_all
-
-theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term} (h : defaultT L t = some x) :
-    FoundDefault.of L t = .ok ⟨x, h⟩ := by
-  unfold FoundDefault.of
-  split
-  · rename_i h'
-    cases h.symm.trans h'
-    rfl
-  · simp_all
-
 /-- What a machine's encodings read from the layout, looked up once: its instance table, its `next` result, its
 instances bag (no more slots than the table), the values free slots hold of its state and key, its timer option and
 timer, its key's tuple, and its effect list. -/

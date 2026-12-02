@@ -423,7 +423,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
         if only g (some step) then
-          match Sound.get (respQuestions L senv.machines resp inp a) (respQuestions_ofService c sv.mem hr senv.machines inp a) with
+          match Sound.get (respQuestions L senv resp inp a) (respQuestions_ofService c sv.mem hr senv inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
             items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
                 respBoundReport v.name step g⟩,

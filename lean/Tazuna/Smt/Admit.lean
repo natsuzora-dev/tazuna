@@ -151,6 +151,69 @@ theorem Term.constF_denote (M : Model) : (f : Nat) → (t : Term) → {w : Val} 
 theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some w) : t.denote M = w :=
   Term.constF_denote M 256 t h
 
+/-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
+structure Found (L : Layout) (t : Ty) where
+  d : Nat
+  n : Nat
+  h : L.find? t = some (d, n)
+
+/-- The type's lookup in the layout, a gap when the layout lacks it. -/
+def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
+  match h : L.find? t with
+  | some (d, n) => .ok ⟨d, n, h⟩
+  | none => .error (lacks t)
+
+/-- A collection type the layout lists with its items: its datatype index, slot count and slots' datatype, with the
+lookup that found them. -/
+structure FoundColl (L : Layout) (t : Ty) (items : List Ty) where
+  d : Nat
+  n : Nat
+  dt : Nat
+  h : collD L t items = .ok (d, n, dt)
+
+/-- The collection type's lookup in the layout. -/
+def FoundColl.of (L : Layout) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L t items) :=
+  match h : collD L t items with
+  | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
+  | .error r => .error r
+
+/-- The value a type's free slots hold in the layout, with the lookup that found it. -/
+structure FoundDefault (L : Layout) (t : Ty) where
+  term : Term
+  h : defaultT L t = some term
+
+/-- The type's default in the layout, a gap when the layout lacks it. -/
+def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) :=
+  match h : defaultT L t with
+  | some x => .ok ⟨x, h⟩
+  | none => .error (lacks t)
+
+theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
+  unfold Found.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
+theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L t items = .ok (d, n, dt)) :
+    FoundColl.of L t items = .ok ⟨d, n, dt, h⟩ := by
+  unfold FoundColl.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
+theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term} (h : defaultT L t = some x) :
+    FoundDefault.of L t = .ok ⟨x, h⟩ := by
+  unfold FoundDefault.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
 section
 variable (L : Layout)
 
@@ -158,28 +221,20 @@ variable (L : Layout)
 def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List Term) :=
   callers.mapM fun x => (embedV L c (Ty.up c hc x)).map Val.term
 
-/-- Where the layout holds the rules' list: the list's datatype, slot count and slot datatype, and the datatype of
-its `(name, holds)` items. -/
+/-- Where the layout holds the rules' list and its `(name, holds)` items. -/
 structure RulesD where
-  dl : Nat
-  n : Nat
-  dt : Nat
-  hl : collD L Ty.rules [.tuple [.str, Ty.bool]] = .ok (dl, n, dt)
-  d : Nat
-  m : Nat
-  hd : L.find? (.tuple [.str, Ty.bool]) = some (d, m)
+  list : FoundColl L Ty.rules [.tuple [.str, Ty.bool]]
+  item : Found L (.tuple [.str, Ty.bool])
 
 /-- The rules' list in the layout. -/
-def RulesD.of : Except EncodeGap (RulesD L) :=
-  match hl : collD L Ty.rules [.tuple [.str, Ty.bool]], hd : L.find? (.tuple [.str, Ty.bool]) with
-  | .ok (dl, n, dt), some (d, m) => .ok ⟨dl, n, dt, hl, d, m, hd⟩
-  | .error r, _ => .error r
-  | _, none => .error (lacks (.tuple [.str, Ty.bool]))
+def RulesD.of : Except EncodeGap (RulesD L) := do
+  pure ⟨← FoundColl.of L Ty.rules [.tuple [.str, Ty.bool]], ← Found.of L (.tuple [.str, Ty.bool])⟩
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
 def slotRules (R : RulesD L) (rs : Term) : List (Term × Term) :=
-  (slotsOf R.dl R.dt R.n 1 rs).map fun sl => (.sel R.d 0 0 sl.2[0], .or (.not sl.1) (.sel R.d 0 1 sl.2[0]))
+  (slotsOf R.list.d R.list.dt R.list.n 1 rs).map fun sl =>
+    (.sel R.item.d 0 0 sl.2[0], .or (.not sl.1) (.sel R.item.d 0 1 sl.2[0]))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
@@ -371,9 +426,9 @@ theorem rules_broken {R : RulesD L} {rs : Term} {rules : List (String × Term)} 
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.hl
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h
   erw [Ty.up_list _ _ rfl] at hh
-  exact rules_broken_map R.hd _ sv hS xs hh
+  exact rules_broken_map R.item.h _ sv hS xs hh
 
 /-- The context a step builds for a command, read at the level codes relate to. -/
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
