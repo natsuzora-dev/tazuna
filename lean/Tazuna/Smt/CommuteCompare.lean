@@ -1033,7 +1033,7 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
 and queries of the unique sites `P` that relate as multisets with every id renamed to itself. -/
 theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot} {osA osC : List (EffectV e)}
-    {qA qC : Nat} (hA : OwnRelE M L A osA qA) (hC : OwnRelE M L C osC qC)
+    {qA qC : Nat} (hA : OwnAt M L A (osA.zipIdx qA)) (hC : OwnAt M L C (osC.zipIdx qC))
     (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
       countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
         countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
