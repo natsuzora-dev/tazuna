@@ -69,26 +69,24 @@ structure Solver where
   gate : Option Std.Semaphore := none
   /-- The run's stop: once it stopped, for its `--timeout` deadline or the safety net, no solver process starts, a
   running one is killed, and the call throws, so the question it served gets no answer rather than a wrong one. -/
-  stop : Option RunStop := none
+  stop : RunStop
   /-- How many solver processes run, so a run cut off waits for every one it killed (`Solver.drain`). -/
-  running : Option (IO.Ref Nat) := none
-  tally : Option (IO.Ref Tally) := none
+  running : IO.Ref Nat
+  tally : IO.Ref Tally
 
-def Solver.within (s : Solver) (runStop : RunStop) : Solver := { s with stop := some runStop }
+/-- The solver at `path` with the defaults above, serving the run that `stop` ends and counting its scripts in
+`tally`. -/
+def Solver.new (path : String) (stop : RunStop) (tally : IO.Ref Tally) : IO Solver :=
+  return { path, stop, tally, running := ← IO.mkRef 0 }
 
-def Solver.stopped (s : Solver) : IO Bool := do
-  match s.stop with
-  | some r => r.stopped
-  | none => return false
+def Solver.stopped (s : Solver) : IO Bool := s.stop.stopped
 
-def Solver.count (s : Solver) (t : Tally) : IO Unit := do
-  if let some r := s.tally then r.modify (·.add t)
+def Solver.count (s : Solver) (t : Tally) : IO Unit := s.tally.modify (·.add t)
 
 /-- Waits until no solver process runs: each one past the deadline kills itself within a few milliseconds. -/
 def Solver.drain (s : Solver) : IO Unit := do
-  if let some r := s.running then
-    while (← r.get) > 0 do
-      IO.sleep 5
+  while (← s.running.get) > 0 do
+    IO.sleep 5
 
 /-- What a solver call throws past the run's deadline or the safety net. -/
 def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran past the wall-clock safety net"
@@ -97,12 +95,11 @@ def cutOff : IO.Error := .userError "the run's --timeout passed, or a solver ran
 PATH, as for an engine built from lean/ that `TAZUNA_ENGINE` names (`z3.exe` on Windows in both places). The path is
 made absolute once, so the file `Solver.digest` reads is the one every process starts: on Windows, starting a bare name
 searches the engine's directory and the current directory before PATH. -/
-def Solver.find : IO Solver := do
+def Solver.find (stop : RunStop) (tally : IO.Ref Tally) : IO Solver := do
   let file := if System.Platform.isWindows then "z3.exe" else "z3"
   let beside := (← IO.appDir) / file
   let found ← if ← beside.pathExists then pure beside else onPath file
-  return { path := (← IO.FS.realPath found).toString, running := some (← IO.mkRef 0),
-           stop := some (← RunStop.new none) }
+  Solver.new (← IO.FS.realPath found).toString stop tally
 where
   onPath (file : String) : IO System.FilePath := do
     let some dirs ← IO.getEnv "PATH" | throw (.userError s!"{file} is not beside the engine and PATH is not set")
@@ -132,7 +129,7 @@ where
     try runProcess path finally gate.release
   runProcess (path : System.FilePath) : IO (Except Answer String) := do
     -- Counted before the deadline is read, so a process that starts is one `drain` waits for.
-    if let some r := s.running then r.modify (· + 1)
+    s.running.modify (· + 1)
     try
       if ← s.stopped then throw cutOff
       let child ← IO.Process.spawn
@@ -142,7 +139,7 @@ where
       while !(← IO.hasFinished out) && (← IO.monoMsNow) < deadline && !(← s.stopped) do
         IO.sleep 5
       if !(← IO.hasFinished out) then
-        if let some r := s.stop then unless ← r.stopped do r.halt .safetyNet
+        unless ← s.stop.stopped do s.stop.halt .safetyNet
         child.kill
         let _ ← child.wait
         throw cutOff
@@ -151,7 +148,7 @@ where
       | .ok text => return .ok text
       | .error e => return .error (.failed s!"the solver's output did not read: {e}")
     finally
-      if let some r := s.running then r.modify (· - 1)
+      s.running.modify (· - 1)
 
 /-- Which z3 build answers, for the cache directory that keeps its answers apart from every other build's: the
 SHA-256 of its executable and of the version it prints, which also tells apart builds that load their solver from a
@@ -310,7 +307,7 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : 
     return .ok a
   let entry := dir / "direct" / direct
   let mine ← IO.mkRef ({} : Tally)
-  let result ← { s with tally := some mine }.runCached dir script
+  let result ← { s with tally := mine }.runCached dir script
   let t ← mine.get
   s.count t
   match result with

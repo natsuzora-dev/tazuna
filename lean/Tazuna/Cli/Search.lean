@@ -257,7 +257,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
   -- At most `jobs` solvers run at once, and at most `jobs` depth builds; a search builds its cubes' scripts while
   -- others' solvers run.
   let gate ← Std.Semaphore.new opts.jobs
-  let solver := { (← Solver.find) with gate := some gate, resourceLimit := model.resourceLimitNat, tally := some tally }.within runStop
+  let solver := { (← Solver.find runStop tally) with gate := some gate, resourceLimit := model.resourceLimitNat }
   let pool ← Std.Semaphore.new opts.jobs
   let cache := p.cache
   let inputs := p.inputs

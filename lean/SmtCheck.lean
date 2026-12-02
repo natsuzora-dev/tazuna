@@ -485,15 +485,15 @@ def surrogateCheck (solver : Solver) : IO Bool := do
 a crash of the abstract variant or of a confirmation is the answer (`Solver.overApprox`), so it never makes the exact
 script answer instead, and an unknown for a reason the machine may cause is reported but not kept. Each case runs a
 stand-in solver that prints the reply. -/
-def failClosedCheck (_ : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
+def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let fake (name reply : String) : IO Solver := do
     let path := dir / name
     -- A script whose text asserts a negation is the confirmation; it gets `reply`, the variant a sat answer.
     Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
       else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
     IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-    return { path := path.toString }
-  let header := ({ path := "" } : Solver).header
+    return { solver with path := path.toString }
+  let header := solver.header
   let some abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
     | IO.println "smt-check: fail closed: no text"; return false
   let some conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
@@ -636,9 +636,10 @@ def checks : List (Solver → IO Bool) :=
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => reshareCheck 40]
 
 def check (z3 : String) : IO Bool := do
+  let solver ← Solver.new z3 (← RunStop.new none) (← IO.mkRef {})
   let mut ok := true
   for c in checks do
-    unless ← c { path := z3 } do ok := false
+    unless ← c solver do ok := false
   return ok
 
 def main (args : List String) : IO UInt32 := do

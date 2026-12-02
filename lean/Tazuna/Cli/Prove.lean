@@ -639,7 +639,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
   let c := cm.checked
   let model := cm.model
   let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find) with resourceLimit := model.resourceLimitNat, tally := some tally }.within runStop
+  let solver := { (← Solver.find runStop tally) with resourceLimit := model.resourceLimitNat }
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
