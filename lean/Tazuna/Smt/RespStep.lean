@@ -34,9 +34,9 @@ section
 variable {v : ServiceV} {n : Nat}
 
 /-- A response function's code applied to the event term `ev`: whether it holds, and its condition. -/
-def predT {e : Ty} (f : Code (Ty.fn [e] Ty.bool)) (ev : Term) : Except EncodeGap (Term × Term) := do
-  let ec ← Code.ofDataE e ev
-  f (ec, ())
+def predT {e : Ty} (he : e.termCoded = true) (f : Code (Ty.fn [e] Ty.bool)) (ev : Term) :
+    Except EncodeGap (Term × Term) :=
+  f (Code.ofTerm e ev he, ())
 
 /-- Over event slots: whether some occupied slot's event satisfies `pred`, and the condition that `pred`'s terms are
 exact at every occupied slot. -/
@@ -71,10 +71,9 @@ end
 
 /-- A response's `then` code applied to the trigger term `tr` and the event term `ev`: whether it holds, and its
 condition. -/
-def pred2T {e : Ty} (f : Code (Ty.fn [e, e] Ty.bool)) (tr ev : Term) : Except EncodeGap (Term × Term) := do
-  let tc ← Code.ofDataE e tr
-  let ec ← Code.ofDataE e ev
-  f (tc, ec, ())
+def pred2T {e : Ty} (he : e.termCoded = true) (f : Code (Ty.fn [e, e] Ty.bool)) (tr ev : Term) :
+    Except EncodeGap (Term × Term) :=
+  f (Code.ofTerm e tr he, Code.ofTerm e ev he, ())
 
 end
 
@@ -86,12 +85,11 @@ variable (L : Layout) {v : ServiceV}
 
 /-- The response's `deadline` code applied to the records term `records` and the trigger term `tr`: whether it gives a
 deadline, the deadline, and its condition. -/
-def deadlineT (O : Found L (Ty.option (.point .ms))) (fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records tr : Term) :
+def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
+    (fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records tr : Term) :
     Except EncodeGap (Term × Term × Term) := do
-  let rc ← Code.ofDataE v.records records
-  let ec ← Code.ofDataE v.event tr
-  let (o, c) ← fd (rc, ec, ())
-  let ot ← Code.dataTermE _ o
+  let (o, c) ← fd (Code.ofTerm v.records records tys.records, Code.ofTerm v.event tr tys.event, ())
+  let ot := Code.term (Ty.option (.point .ms)) o
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
 /-- Where a step of the kind ends accepted: it reaches its end, its cascade does not fault, and the invariants hold
@@ -113,17 +111,19 @@ variable (fa : Code (Ty.fn [v.event] Ty.bool)) (fq : Code (Ty.fn [v.event, v.eve
 
 /-- The event term `ev` of the step is a trigger that no event of the step answers and whose deadline after the step
 is missing or past `now + within`, with its condition. -/
-def lateOpenAt (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut v k) (records now ev : Term) : Except EncodeGap (Term × Term) := do
-  let (o, co) ← predT fa ev
-  let (an, can) ← kindHitsT (pred2T fq ev) out
-  let (has, dl, cd) ← deadlineT L O fd records ev
+def lateOpenAt (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut v k)
+    (records now ev : Term) : Except EncodeGap (Term × Term) := do
+  let (o, co) ← predT tys.event fa ev
+  let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
+  let (has, dl, cd) ← deadlineT L tys O fd records ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
 /-- The response's goal for one input kind's step from `S` on `inp`, with the trigger variable `tr`, in two parts:
 the step opens a trigger late; the step closes or delays the item of `tr`, or is a timely clock line that moves the
 time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
-def respGoalT (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) (inp : SymInput v shs n) (out : StepOut v inp.stepKind)
+def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
+    (S : SymState v) (inp : SymInput v shs n) (out : StepOut v inp.stepKind)
     (tr : Term) : Except EncodeGap (Term × Term × Term) := do
   match out.finish? with
   | none => pure (ff, ff, tt)
@@ -131,10 +131,10 @@ def respGoalT (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v
     let records' := fo.settle.terms.done.records
     let now' := inp.nowAfter S
     let acc := acceptedT out
-    let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within O out records' now') out
-    let (has, d, c1) ← deadlineT L O fd S.records tr
-    let (an, can) ← kindHitsT (pred2T fq tr) out
-    let (has', d', c2) ← deadlineT L O fd records' tr
+    let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out records' now') out
+    let (has, d, c1) ← deadlineT L tys O fd S.records tr
+    let (an, can) ← kindHitsT (pred2T tys.event fq tr) out
+    let (has', d', c2) ← deadlineT L tys O fd records' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
       | .clock time _ => andT has (andT (.lt d time) (.not (.eq time S.now)))
@@ -169,8 +169,8 @@ def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV
   let srt ← need (lacks v.event) (L.srt? v.event)
   let S : SymState v := SymState.vars 0
   let tm ← kindTimelyT L senv.machines S inp
-  let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.optMs S inp a.t.out tr
-  let fits ← instFitsT L v.machines S.records
+  let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
+  let fits ← instFitsT L senv.tys.records v.machines S.records
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)

@@ -45,24 +45,39 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Enco
   | _, _, _, _, none => .error (lacks (pendingEntry shs))
 
 /-- Each machine's environment in the layout, machines in order. -/
-def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → Except EncodeGap (PerMachine (MachineEnv L) ms)
-  | [] => pure .nil
-  | m :: ms => do pure (.cons (← MachineEnv.of L m) (← machineEnvs L ms))
+def machineEnvs (L : Layout) {r e : Ty} : (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) →
+    Except EncodeGap (PerMachine (MachineEnv L) ms)
+  | [], _ => pure .nil
+  | m :: ms, hk => do
+    pure (.cons (← MachineEnv.of L m (hk m (by simp))) (← machineEnvs L ms fun m' h => hk m' (by simp [h])))
+
+/-- The types whose values a step of the service codes by terms: its state's, and those that cross the wire. Check's
+stateType and wireType rules give them (`Checked.termTys`), so no step's code of such a value is a function. -/
+structure TermTys (v : ServiceV) : Prop where
+  records : v.records.termCoded = true
+  event : v.event.termCoded = true
+  caller : v.caller.termCoded = true
+  keys : ∀ m ∈ v.machines, m.key.termCoded = true
+  commands : ∀ x ∈ v.commands, x.input.termCoded = true
+  queries : ∀ q ∈ v.queries, q.input.termCoded = true ∧ q.output.termCoded = true
+  subscribes : ∀ s ∈ v.subscribes, s.event.termCoded = true
+  shapes : ∀ sh ∈ shapes v, sh.input.termCoded = true ∧ sh.output.termCoded = true
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes
-`shs`, each machine's environment, the origin type and the events' list. -/
+`shs`, the types it codes by terms, each machine's environment, the origin type and the events' list. -/
 structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
+  tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
   origin : Found L (Ty.origin v.caller)
   events : FoundColl L (.list v.event) [v.event]
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
-def ServiceEnv.of (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) :
+def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
     Except EncodeGap (ServiceEnv L v shs) := do
   let s ← StepEnv.of L shs
-  let ms ← machineEnvs L v.machines
+  let ms ← machineEnvs L v.machines tys.keys
   let o ← Found.of L (Ty.origin v.caller)
   let es ← FoundColl.of L (.list v.event) [v.event]
-  pure ⟨s, ms, o, es⟩
+  pure ⟨s, tys, ms, o, es⟩
 
 end Tazuna.Smt

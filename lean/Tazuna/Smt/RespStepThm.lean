@@ -27,12 +27,13 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {n : Nat}
 
 theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool)) {s : Code (Ty.fn [e] Ty.bool)}
     {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x : e.den0) {ev : Term}
-    (hx : RelV L e (Ty.up e he x) (ev.denote M)) {t c : Term} (h : predT s ev = .ok (t, c)) :
+    (hx : RelV L e (Ty.up e he x) (ev.denote M)) {t c : Term} {heT : e.termCoded = true}
+    (h : predT heT s ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, ())) = true)) := by
-  obtain ⟨ec, h1, h⟩ := bind_ok.1 h
-  have hrc : Smt.Rel M L e (Ty.up e he x) ec := (rel_ofTerm (need_ok.1 h1) _).2 hx
+  have h1 : Code.ofTerm? e ev = some (Code.ofTerm e ev heT) := Code.ofTerm?_eq
+  have hrc : Smt.Rel M L e (Ty.up e he x) (Code.ofTerm e ev heT) := (rel_ofTerm h1 _).2 hx
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
-  have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn (need_ok.1 h1)
+  have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn h1
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels1 he hargs1 hrc) h, fun hc => ?_⟩
   have hfn := f.code_fn hf hc1
   have hb := hfn _ _ (rels1 he hargs1 hrc) t c h hc
@@ -45,14 +46,13 @@ theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool
 theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.bool))
     {s : Code (Ty.fn [e, e] Ty.bool)} {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x y : e.den0)
     {tr ev : Term} (hx : RelV L e (Ty.up e he x) (tr.denote M)) (hy : RelV L e (Ty.up e he y) (ev.denote M))
-    {t c : Term} (h : pred2T s tr ev = .ok (t, c)) :
+    {t c : Term} {heT : e.termCoded = true} (h : pred2T heT s tr ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, y, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, y, ())) = true)) := by
-  obtain ⟨tc, h1, h⟩ := bind_ok.1 h
-  obtain ⟨ec, h2, h⟩ := bind_ok.1 h
-  have hrt : Smt.Rel M L e (Ty.up e he x) tc := (rel_ofTerm (need_ok.1 h1) _).2 hx
-  have hre : Smt.Rel M L e (Ty.up e he y) ec := (rel_ofTerm (need_ok.1 h2) _).2 hy
+  have h1 : Code.ofTerm? e tr = some (Code.ofTerm e tr heT) := Code.ofTerm?_eq
+  have hrt : Smt.Rel M L e (Ty.up e he x) (Code.ofTerm e tr heT) := (rel_ofTerm h1 _).2 hx
+  have hre : Smt.Rel M L e (Ty.up e he y) (Code.ofTerm e ev heT) := (rel_ofTerm Code.ofTerm?_eq _).2 hy
   have hargs : (Ty.tuple [e, e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
-  have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofTerm_notFn (need_ok.1 h1)
+  have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofTerm_notFn h1
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels2 he he hargs hrt hre) h, fun hc => ?_⟩
   have hfn := f.code_fn hf hc1
   have hb := hfn _ _ (rels2 he he hargs hrt hre) t c h hc
@@ -180,8 +180,9 @@ variable {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.event] Ty.boo
   (hcq : Holds M cq)
 
 include hq hcq in
-theorem ansT_exact {tv : v.event.den0} {tr : Term} (hr : RelV L v.event (Ty.up _ v.event_data tv) (tr.denote M)) :
-    PredExact M L v (pred2T fq tr) (fun ev => Ty.toBool (resp.then_.fn (tv, ev, ())))
+theorem ansT_exact {tv : v.event.den0} {tr : Term} (hr : RelV L v.event (Ty.up _ v.event_data tv) (tr.denote M))
+    {heT : v.event.termCoded = true} :
+    PredExact M L v (pred2T heT fq tr) (fun ev => Ty.toBool (resp.then_.fn (tv, ev, ())))
       (fun ev => resp.then_.appFits L.count (tv, ev, ())) :=
   fun _ _ _ h ev hr' => pred2T_encode v.event_data resp.then_ hq hcq tv ev hr hr' h
 
@@ -192,16 +193,14 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV} {n : Nat}
 
-theorem predT_sound {e : Ty} {f : Code (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term) :
-    Sound (fun _ => True) (predT f ev) :=
-  sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) ev he) fun _ hec =>
-    sound_mono (apply_sound hf ⟨hec, trivial⟩ avail_bool) fun _ _ => trivial
+theorem predT_sound {e : Ty} {f : Code (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term)
+    {heT : e.termCoded = true} : Sound (fun _ => True) (predT heT f ev) :=
+  sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, trivial⟩ avail_bool) fun _ _ => trivial
 
 theorem pred2T_sound {e : Ty} {f : Code (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
-    (tr ev : Term) : Sound (fun _ => True) (pred2T f tr ev) :=
-  sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) tr he) fun _ htc =>
-    sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) ev he) fun _ hec =>
-    sound_mono (apply_sound hf ⟨htc, hec, trivial⟩ avail_bool) fun _ _ => trivial
+    {heT : e.termCoded = true} (tr ev : Term) : Sound (fun _ => True) (pred2T heT f tr ev) :=
+  sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, ofTerm_ok (P := P) (ds := ds) (H := H) he,
+    trivial⟩ avail_bool) fun _ _ => trivial
 
 variable {pred : Term → Except EncodeGap (Term × Term)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))
 include hp
@@ -265,26 +264,25 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code (Ty.fn 
     {cd : Term} (hfd : resp.deadline.code L = .ok (fd, cd)) (hcd : Holds M cd) (recs : v.records.den0)
     (tr : v.event.den0) {rt et : Term} (hr : RelV L v.records (Ty.up _ v.records_data recs) (rt.denote M))
     (he : RelV L v.event (Ty.up _ v.event_data tr) (et.denote M)) {has d c : Term}
-    {O : Found L (Ty.option (.point .ms))} (h : deadlineT L O fd rt et = .ok (has, d, c)) :
+    {O : Found L (Ty.option (.point .ms))} {tys : TermTys v} (h : deadlineT L tys O fd rt et = .ok (has, d, c)) :
     (Holds M c ↔ resp.deadline.appFits L.count (recs, tr, ())) ∧
       (Holds M c → (Holds M has ↔ (resp.deadlineAt recs tr).isSome) ∧
         ∀ dl, resp.deadlineAt recs tr = some dl → d.denote M = .int dl) := by
-  obtain ⟨rc, h1, h⟩ := bind_ok.1 h
-  obtain ⟨ec, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨o, c'⟩, h3, h⟩ := bind_ok.1 h
-  obtain ⟨ot, h4, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  have hrc : Smt.Rel M L _ (Ty.up _ v.records_data recs) rc := (rel_ofTerm (need_ok.1 h1) _).2 hr
-  have hec : Smt.Rel M L _ (Ty.up _ v.event_data tr) ec := (rel_ofTerm (need_ok.1 h2) _).2 he
+  have h1 : Code.ofTerm? v.records rt = some (Code.ofTerm v.records rt tys.records) := Code.ofTerm?_eq
+  have h2 : Code.ofTerm? v.event et = some (Code.ofTerm v.event et tys.event) := Code.ofTerm?_eq
+  have hrc : Smt.Rel M L _ (Ty.up _ v.records_data recs) _ := (rel_ofTerm h1 _).2 hr
+  have hec : Smt.Rel M L _ (Ty.up _ v.event_data tr) _ := (rel_ofTerm h2 _).2 he
   have hargs : (Ty.tuple [v.records, v.event]).isData = true := by
     simp [Ty.isData, Ty.isDatas, v.records_data, v.event_data]
   have hnf : ∀ t ∈ [v.records, v.event], t.isFn = false := by
-    simp [ofTerm_notFn (need_ok.1 h1), ofTerm_notFn (need_ok.1 h2)]
+    simp [ofTerm_notFn h1, ofTerm_notFn h2]
   refine ⟨resp.deadline.app_exact hfd hcd hnf _ _ (rels2 v.records_data v.event_data hargs hrc hec) h3, fun hc => ?_⟩
   have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDatas]
   have hb := resp.deadline.code_fn hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc
   erw [Ty.up_fn _ (Ty.option (.point .ms)) _ hargs hod] at hb
-  have hot := (rel_term (need_ok.1 h4) _).1 hb
+  have hot := (rel_term (Code.term?_eq (h := rfl)) _).1 hb
   obtain ⟨his, hsel⟩ := optionInt_view O.h hod _ hot
   refine ⟨?_, fun dl hdl => hsel dl hdl⟩
   simp only [Holds, his, Val.toBool, ResponseV.deadlineAt]
@@ -506,12 +504,12 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.eve
     (hnow' : (inp.nowAfter (SymState.vars 0)).denote M = .int (step T v s x).state.now)
     {tr : v.event.den0} {trT : Term} (htrRel : RelV L v.event (Ty.up _ v.event_data tr) (trT.denote M))
     {opens co has d c1 an can has' d' c2 : Term}
-    {O : Found L (Ty.option (.point .ms))}
-    (e1 : kindHitsT (lateOpenAt L fa fq fd (resp.withinNat : Int) O out fo.settle.terms.done.records
+    {O : Found L (Ty.option (.point .ms))} {tys : TermTys v}
+    (e1 : kindHitsT (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
       (inp.nowAfter (SymState.vars 0))) out = .ok (opens, co))
-    (e2 : deadlineT L O fd (SymState.vars (v := v) 0).records trT = .ok (has, d, c1))
-    (e3 : kindHitsT (pred2T fq trT) out = .ok (an, can))
-    (e4 : deadlineT L O fd fo.settle.terms.done.records trT = .ok (has', d', c2)) :
+    (e2 : deadlineT L tys O fd (SymState.vars (v := v) 0).records trT = .ok (has, d, c1))
+    (e3 : kindHitsT (pred2T tys.event fq trT) out = .ok (an, can))
+    (e4 : deadlineT L tys O fd fo.settle.terms.done.records trT = .ok (has', d', c2)) :
     (Holds M co ↔ ∀ ev ∈ (step T v s x).events, resp.after.appFits L.count (ev, ()) ∧
         (∀ ev' ∈ (step T v s x).events, resp.then_.appFits L.count (ev, ev', ())) ∧
         resp.deadline.appFits L.count ((step T v s x).state.records, ev, ())) ∧
@@ -528,7 +526,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.eve
       (Holds M c2 → (Holds M has' ↔ (resp.deadlineAt (step T v s x).state.records tr).isSome) ∧
         ∀ dl, resp.deadlineAt (step T v s x).state.records tr = some dl → d'.denote M = .int dl) := by
   have hno : ∀ f, (step T v s x).outcome ≠ .fault f := fun f h => by rw [hacc] at h; cases h
-  have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) O out fo.settle.terms.done.records
+  have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
       (inp.nowAfter (SymState.vars 0)))
       (fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
         !(match resp.deadlineAt (step T v s x).state.records ev with
@@ -1030,11 +1028,9 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     (hfd : CodeOk L P ds H _ fd) (hr : Avail L v.records) (he : Avail L v.event) (ho : Avail L (Ty.option (.point .ms)))
-    (records tr : Term) : Sound (fun _ => True) (deadlineT L O fd records tr) :=
-  sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) records hr) fun _ hrc =>
-    sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) tr he) fun _ hec =>
-    sound_bind (apply_sound hfd ⟨hrc, hec, trivial⟩ ho) fun _ _ =>
-    sound_bind (dataTermE_sound _) fun _ _ => trivial
+    (records tr : Term) {tys : TermTys v} : Sound (fun _ => True) (deadlineT L tys O fd records tr) :=
+  sound_bind (apply_sound hfd ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hr, ofTerm_ok (P := P) (ds := ds) (H := H) he,
+    trivial⟩ ho) fun _ _ => trivial
 
 end
 
@@ -1062,7 +1058,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   · unfold respGoalT
     split
     · trivial
-    · refine sound_bind (kindHitsT_sound (pred := lateOpenAt _ fa fq fd _ _ _ _ _) (fun ev =>
+    · refine sound_bind (kindHitsT_sound (pred := lateOpenAt _ fa fq fd _ _ _ _ _ _) (fun ev =>
         sound_bind (predT_sound ha hev ev) fun _ _ =>
           sound_bind (kindHitsT_sound (pred2T_sound hq hev ev) _) fun _ _ =>
           sound_bind (deadlineT_sound hd hrec hev hopt _ _) fun _ _ => trivial) _) fun _ _ => ?_

@@ -43,14 +43,13 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, ys) :: S, records, xs, n, q => do
     let ev := Term.share ys[0]
-    let rc ← Code.ofDataE (Ty.applyContext v.records) (← applyContextT (r := v.records) L records now)
-    let ec ← Code.ofDataE v.event ev
-    let (r', ca) ← apply (rc, ec, ())
-    let rt ← Code.dataTermE v.records r'
-    let rt := Term.share rt
-    let (outs, cm) ← encodeMachines L v.machines senv.machines xs rt now ev
+    let rc := Code.ofTerm (Ty.applyContext v.records) (← applyContextT (r := v.records) L records now)
+    let (r', ca) ← apply (rc, Code.ofTerm v.event ev senv.tys.event, ())
+    let rt := Term.share (Code.term v.records r' senv.tys.records)
+    let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv v.reactions rt now ev nT qT
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt now ev
+      nT qT
     let pick (a b : Term) := Term.share (.ite f a b)
     let (o, c) ← encodeEvents v shs senv apply now S (pick rt records)
       (PerMachine.zipWith pick (outs.map (·.table)) xs) (pick nR n) (pick qR q)
@@ -63,8 +62,7 @@ def encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (s
     (σ : Codes Γ) (ans : Code t) : Except EncodeGap (List (Slot 1) × Term × Term) := do
   let (oa, c1) ← site.code L σ
   let (evs, c2) ← oa (ans, ())
-  let evt ← Code.dataTermE _ evs
-  pure (slotsOf EL.d EL.dt EL.n 1 evt, c1, c2)
+  pure (slotsOf EL.d EL.dt EL.n 1 (Code.term (.list e) evs), c1, c2)
 
 end
 
@@ -84,7 +82,6 @@ theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
         ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
-  obtain ⟨evt, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have hta : (Ty.tuple [t]).isData = true := by simp [Ty.isData, Ty.isDatas, ht]
   have hle : (Ty.list e).isData = true := by simp [Ty.isData, he]
@@ -93,8 +90,8 @@ theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
     fun hc1 => site.app_exact hσ hΓf h1 hc1 (by simpa using hnf) _ _ hargs h2, fun hc1 hc2 => ?_⟩
   have hevs := site.code_rel hσ h1 hc1 _ (ac, ()) hargs _ _ h2 hc2
   erw [Ty.up_fn _ _ _ hta hle] at hevs
-  have hevt := (rel_term (need_ok.1 h3) _).1 hevs
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) evt from hevt) EL.h
+  have hevt := (rel_term (Code.term?_eq (h := rfl)) _).1 hevs
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) (Code.term (.list e) evs) from hevt) EL.h
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 
@@ -212,9 +209,6 @@ theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
-    obtain ⟨_, -, h⟩ := bind_ok.1 h
     obtain ⟨⟨o', c'⟩, h8, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     rw [encodeEvents_events S h8]
@@ -270,15 +264,18 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
       exact h.1.1
     obtain ⟨ctxT, h0, henc⟩ := bind_ok.1 henc
-    obtain ⟨rc, h1, henc⟩ := bind_ok.1 henc
-    obtain ⟨ec, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨r', ca⟩, h3, henc⟩ := bind_ok.1 henc
-    obtain ⟨rt, h4, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨outs, cm⟩, h5, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨news, nT, oS, qT⟩, h6, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rnews, nR, rown, qR, cr⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
+    generalize hrcE : Code.ofTerm (Ty.applyContext v.records) ctxT rfl = rc at h3
+    generalize hecE : Code.ofTerm v.event (Term.share ys[0]) senv.tys.event = ec at h3
+    generalize hrtE : Code.term v.records r' senv.tys.records = rt at *
+    have h1 : Code.ofTerm? _ ctxT = some rc := hrcE ▸ Code.ofTerm?_eq
+    have h2 : Code.ofTerm? v.event (Term.share ys[0]) = some ec := hecE ▸ Code.ofTerm?_eq
+    have h4 : Code.term? v.records r' = some rt := hrtE ▸ Code.term?_eq
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · rw [holds_andT]
       cases b with
@@ -302,19 +299,19 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofTerm (need_ok.1 h1) _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm (need_ok.1 h2) _).2 hevT
+            (rel_ofTerm h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
           have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
             v.apply.app_exact hap hca0 (by
               intro t ht
               simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
               rcases ht with rfl | rfl
-              · exact ofTerm_notFn (need_ok.1 h1)
-              · exact ofTerm_notFn (need_ok.1 h2)) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
+              · exact ofTerm_notFn h1
+              · exact ofTerm_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
           have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := fun hca => by
             have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
-            rw [Term.denote_share]; exact (rel_term (need_ok.1 h4) _).1 hr'
+            rw [Term.denote_share]; exact (rel_term h4 _).1 hr'
           have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
             fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
@@ -373,12 +370,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofTerm (need_ok.1 h1) _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm (need_ok.1 h2) _).2 hevT
+            (rel_ofTerm h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
           have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
           have hrt : RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := by
-            rw [Term.denote_share]; exact (rel_term (need_ok.1 h4) _).1 hr'
+            rw [Term.denote_share]; exact (rel_term h4 _).1 hr'
           have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
           obtain ⟨effss, hstarts, hfls⟩ := machines_starts (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs

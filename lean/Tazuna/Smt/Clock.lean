@@ -377,11 +377,6 @@ def selTerms : {ms : List (MachineV r e)} → Option (Fin ms.length × Term) →
   | _ :: _, some (⟨0, _⟩, k) => .cons (some k) (selTerms none)
   | _ :: _, some (⟨j + 1, h⟩, k) => .cons none (selTerms (some (⟨j, Nat.lt_of_succ_lt_succ h⟩, k)))
 
-/-- The key code of the key term a clock line names of a machine, if any. -/
-def keyCode (m : MachineV r e) : Option Term → Except EncodeGap (Option (Code m.key))
-  | none => pure none
-  | some k => some <$> Code.ofDataE m.key k
-
 /-- Every machine's part of a clock line's firing, machines in order, with the key term the line names of it. -/
 def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun _ => List (InstSlot × Term)) ms → PerMachine (fun _ => Option Term) ms → (records now : Term) →
@@ -389,8 +384,7 @@ def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms �
   | [], .nil, .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons St tmss, .cons k? sels, records, now => do
     let (fx, c1) ← m.effect.code L
-    let kc? ← keyCode m k?
-    let (o, c) ← encodeFire L m me fx St kc? records now
+    let (o, c) ← encodeFire L m me fx St (k?.map (Code.ofTerm m.key · me.key)) records now
     let (os, cs) ← encodeFires ms mes tmss sels records now
     pure (.cons o os, andT c1 (andT c cs))
 
@@ -535,7 +529,6 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, .cons tms tmss, ⟨ht, htr⟩,
       .cons kt? sels, .cons k? ks, hsel, os, c, henc => by
     obtain ⟨⟨fx, c1⟩, h2, henc⟩ := bind_ok.1 henc
-    obtain ⟨kc?, h2b, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c2⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨os', c3⟩, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
@@ -543,16 +536,10 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
     have hrec' : RelV L v.records (Ty.up _ m.records_data recs) (records.denote M) := hrec
     have hord' : ∀ m' ∈ ms, m'.key.ordered T = true := fun m' hm => hord m' (by simp [hm])
     have ho := hord m (by simp)
-    have hparts : KcRel M L m kc? k? ∧ SelRel M L ms sels ks := by
+    have hparts : KcRel M L m (kt?.map (Code.ofTerm m.key · me.key)) k? ∧ SelRel M L ms sels ks := by
       match kt?, k?, hsel with
-      | none, none, hs => cases pure_ok.1 h2b; exact ⟨trivial, hs⟩
-      | some kt, some k, ⟨hr, hs⟩ =>
-        cases hx : Code.ofDataE m.key kt with
-        | error => simp [keyCode, hx, Functor.map, Except.map] at h2b
-        | ok kc =>
-          simp only [keyCode, hx, Functor.map, Except.map, Except.ok.injEq] at h2b
-          subst h2b
-          exact ⟨(rel_ofTerm (need_ok.1 hx) _).2 hr, hs⟩
+      | none, none, hs => exact ⟨trivial, hs⟩
+      | some kt, some k, ⟨hr, hs⟩ => exact ⟨(rel_ofTerm Code.ofTerm?_eq _).2 hr, hs⟩
     have hsr := hparts.2
     have hkc := hparts.1
     have IH := fires_encode recs tnow hrec hnow ms mes xs sms hrest hord' htr hsr h4

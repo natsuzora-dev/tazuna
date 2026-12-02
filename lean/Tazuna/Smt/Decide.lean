@@ -29,15 +29,13 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     (ctx : Code (Ty.commandContext v.records v.caller x.input)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
     Except EncodeGap (DecideOut v × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
-  let rest ← Code.dataTermE _ res
   let (d, _) ← L.findE (Ty.result (.list v.event) x.rejection)
-  let res := Term.share rest
+  let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
   let ok := Term.is d 0 res
   let evs := Term.sel d 0 0 res
   let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOf senv.events.d senv.events.dt senv.events.n 1 evs))
     records xs n q
-  let rfc ← Code.ofDataE v.records o.records
-  let (ens, c4) ← cc.ensures (ctx, rfc, ())
+  let (ens, c4) ← cc.ensures (ctx, Code.ofTerm v.records o.records senv.tys.records, ())
   let ensures ← ruleTerms L senv.rules ens
   pure (⟨ok, .sel d 1 0 res, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
@@ -282,13 +280,15 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   obtain ⟨-, hca23⟩ := (holds_andT _ _).1 hccx
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
   obtain ⟨⟨res, c2⟩, h8, henc⟩ := bind_ok.1 henc
-  obtain ⟨rest, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨d, dn⟩, h10, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨rfc, h13, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨ens, c4⟩, h14, henc⟩ := bind_ok.1 henc
   obtain ⟨ensures, h15, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest at *
+  generalize hrfcE : Code.ofTerm v.records o1.records senv.tys.records = rfc at h14
+  have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
+  have h13 : Code.ofTerm? v.records o1.records = some rfc := hrfcE ▸ Code.ofTerm?_eq
   have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
@@ -309,7 +309,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     intro hc2
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
-    have hres' := (rel_term (need_ok.1 h9) _).1 hres
+    have hres' := (rel_term h9 _).1 hres
     have hfd := need_ok.1 h10
     have hsh : (Term.share rest).denote M = rest.denote M := Term.denote_share M rest
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
@@ -365,14 +365,14 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           (Holds M c4 → brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll T a.state events).1.records, ()))) := by
         intro hc3
         have hrfc : Smt.Rel M L v.records (Ty.up _ v.records_data (Step.reactAll T a.state events).1.records) rfc :=
-          (rel_ofTerm (need_ok.1 h13) _).2 (hloop hc3).1
+          (rel_ofTerm h13 _).2 (hloop hc3).1
         have hargs3 := rels2 x.data.context v.records_data x.data.ensArgs hctx hrfc
         refine ⟨x.ensures.app_exact g3 hca3 (by
           intro t ht
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
           · simp [Ty.commandContext, Ty.isFn]
-          · exact ofTerm_notFn (need_ok.1 h13)) _ _ hargs3 h14, fun hc4 => ?_⟩
+          · exact ofTerm_notFn h13) _ _ hargs3 h14, fun hc4 => ?_⟩
         have hens := hcR.ensures _ _ hargs3 ens c4 h14 hc4
         erw [Ty.up_fn _ Ty.rules _ x.data.ensArgs rfl] at hens
         exact rules_broken h15 _ hens

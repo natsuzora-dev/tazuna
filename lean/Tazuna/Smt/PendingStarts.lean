@@ -391,11 +391,12 @@ def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) :
 /-- The machines' parts of an event step hold the effects each machine's instances start. -/
 theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records now evT : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) :
+    (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
+    {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (fun _ => ReactOut) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
-    encodeMachines L ms mes xs records now evT = .ok (outs, c) → Holds M c →
+    encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
     ∃ effss, StartsRel M L T false ms (outs.map (·.starts)) effss ∧
       effss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep T recs tnow ev sm.1 sm.2).2).flatten
   | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by

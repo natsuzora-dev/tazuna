@@ -49,15 +49,13 @@ inductive LayoutGap where
 deriving Repr
 
 /-- A case the loaded program's types rule out but the IR's types do not, or that the encoders' own terms rule out.
-Prove and search report it as Internal.engine (exit 4), never as a spec's line. It stays a gap rather than a
-theorem: each variant is excluded by a fact the loader or check establishes about the whole program, or by how the
-step encoders build their terms, and the encoders' no-gap theorems (`Sound`) take every
-non-layout gap as allowed, so ruling these out would thread those facts through every builder's theorem (est.
-1-2k lines over Smt/NoGap and Smt/StepNoGap). -/
+Prove and search report it as Internal.engine (exit 4), never as a spec's line. Each variant is excluded by a fact
+check establishes, or by how the step encoders build their terms, that no encoder's arguments carry yet; the encoders'
+no-gap theorems (`Sound`) take every non-layout gap as allowed. -/
 inductive Unexpected where
-  /-- A value of a type the step itself codes (the state, an input, a context) is a function: check's stateType and
-  wireType rules (`wireTys_wire`) keep functions out of those types. A captured value has no such gap: its source
-  carries the keptCapture rule's proof (`Source.hF`). -/
+  /-- An own kind's input type is not coded by terms: the step finds the kind's command or query by name
+  (`ownShape`) with no proof that the service lists it, which check's wireType rule needs (`Checked.termTys`). Every
+  other value the step codes has a type the step environment proves coded by terms (`TermTys`). -/
   | function (t : Ty)
   /-- A slot a commute question compares reads a variable from its multiset comparisons' index variables on: the step
   encoders read only the state's and the two effects' variables. -/
@@ -282,18 +280,36 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
     | .closure | .name | .nameEnsures => false
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
 
+theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code t) → (Code.term? t c).isSome
+  | .fn .., h, _ => by simp [Ty.termCoded] at h
+  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?] <;> rfl
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
+
 theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) → (Code.ofTerm? t x).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofTerm?, DslCoding.ofTerm?] <;> rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
+/-- The term of a code at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
+def Code.term (t : Ty) (c : Code t) (h : t.termCoded = true := by rfl) : Term :=
+  (Code.term? t c).get (Code.term?_isSome t h c)
+
 /-- The code of a term at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
 def Code.ofTerm (t : Ty) (x : Term) (h : t.termCoded = true := by rfl) : Code t :=
   (Code.ofTerm? t x).get (Code.ofTerm?_isSome t h x)
 
+theorem Code.term?_eq {t : Ty} {c : Code t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
+  simp [Code.term]
+
 theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? t x = some (Code.ofTerm t x h) := by
   simp [Code.ofTerm]
+
+/-- That terms code the values of `t`, or the gap that they are functions: for an own kind's input, whose command or
+query the step finds by name (`ownShape`) with no proof that the service lists it. -/
+def _root_.Tazuna.Ir.Ty.termCodedE (t : Ty) : Except EncodeGap (PLift (t.termCoded = true)) :=
+  if h : t.termCoded = true then .ok ⟨h⟩ else .error (.unexpected (.function t))
 
 /-- Data that holds no function, as a captured value's type, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true
@@ -301,6 +317,13 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true →
   | .dsl k _, hd, _ => by simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
+
+/-- A type `==` may compare, as every wire type is, is coded by terms. -/
+theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable = true → t.termCoded = true
+  | .fn .., h => by simp [Ty.comparable] at h
+  | .dsl k _, h => by simp only [Ty.comparable, beq_iff_eq] at h; subst h; rfl
+  | .list _, _ | .int, _ | .str, _ | .tuple _, _ | .adt .., _ | .param _, _
+  | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code t → Code t
@@ -515,12 +538,6 @@ abbrev Code.termE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unenco
 
 /-- The code of a term at the type `t`, a gap when `t`'s values are functions or handles. -/
 abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
-
-/-- The term of a code at a type the step itself codes, which holds no function. -/
-abbrev Code.dataTermE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unexpected (.function t)) (Code.term? t c)
-
-/-- The code of a term at a type the step itself codes, which holds no function. -/
-abbrev Code.ofDataE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unexpected (.function t)) (Code.ofTerm? t x)
 
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/

@@ -35,9 +35,9 @@ structure CheckedService (c : CheckedSpec) where
   b : BoundsV v.records
   senv : ServiceEnv (Layout.ofService v b) v (shapes v)
 
-def serviceEnvOf {L : Layout} {v : ServiceV} (h : ∃ senv, ServiceEnv.of L v (shapes v) = .ok senv) :
+def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, ServiceEnv.of L v tys (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=
-  match e : ServiceEnv.of L v (shapes v) with
+  match e : ServiceEnv.of L v tys (shapes v) with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 

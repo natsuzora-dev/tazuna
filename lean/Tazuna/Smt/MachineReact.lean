@@ -12,10 +12,11 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- Looking a key up in the old table's slots: some occupied slot's key equals it exactly when the table's entries
 hold it, and the picked entry is the first such entry's. -/
-theorem lookup_slots (m : MachineV r e) {kc : Code m.key} {k : m.key.den} (hk : Smt.Rel M L m.key k kc) (dflt : Term) :
+theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code m.key} {k : m.key.den}
+    (hk : Smt.Rel M L m.key k kc) (dflt : Term) :
     (So : List InstSlot) → (sv : List (Bool × List Val)) → (hits : List (Term × Term × Term)) →
     (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstSlot.slot) sv →
-    Forall2 (fun sl h => hitAt L m kc sl = .ok h) So hits → Forall2 (ETab L m.key m.state) ys (occupied sv) →
+    Forall2 (fun sl h => hitAt L m hkT kc sl = .ok h) So hits → Forall2 (ETab L m.key m.state) ys (occupied sv) →
     (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool (ys.any fun y => Ty.deq m.key y.1 k) ∧
       ∀ y, ys.find? (fun y => Ty.deq m.key y.1 k) = some y →
         RelV L m.state y.2 ((pickT dflt hits).denote M)
@@ -24,7 +25,6 @@ theorem lookup_slots (m : MachineV r e) {kc : Code m.key} {k : m.key.den} (hk : 
     | nil => exact ⟨rfl, fun _ h => by simp at h⟩
     | cons _ _ => exact hy.elim
   | ⟨g, tk, te⟩ :: So, (b, vs) :: sv, (g', hq, ent) :: hits, ys, ⟨hg, hxs, hS⟩, ⟨hh, hhs⟩, hy => by
-    obtain ⟨kt, h1, hh⟩ := bind_ok.1 hh
     obtain ⟨q, h2, hh⟩ := bind_ok.1 hh
     cases pure_ok.1 hh
     cases b with
@@ -42,7 +42,7 @@ theorem lookup_slots (m : MachineV r e) {kc : Code m.key} {k : m.key.den} (hk : 
         rw [hz] at hxs
         simp only [Term.denotes, List.cons.injEq, and_true] at hxs
         obtain ⟨htk, hte⟩ := hxs
-        have hkt : Smt.Rel M L m.key y.1 kt := (rel_ofTerm (need_ok.1 h1) _).2 (htk ▸ hyk)
+        have hkt : Smt.Rel M L m.key y.1 (Code.ofTerm m.key tk hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 (htk ▸ hyk)
         have hq := eqCode_rel hkt hk h2
         refine ⟨?_, fun y' hy' => ?_⟩
         · simp only [List.map_cons, anyT_denote, List.any_cons, Term.denote, hg, hq, Val.toBool, Bool.true_and]
@@ -321,7 +321,8 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
-    (hg : reactAt L m rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj))
+    {hkT : m.key.termCoded = true}
+    (hg : reactAt L m hkT rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj))
     (hcj : Holds M cj) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
       RelV L m.state
@@ -330,21 +331,17 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M) := by
   obtain ⟨kt, rfl⟩ := xs.one
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
-  obtain ⟨kc, h1, hg⟩ := bind_ok.1 hg
   obtain ⟨hits, h2, hg⟩ := bind_ok.1 hg
   obtain ⟨octxT, h3, hg⟩ := bind_ok.1 hg
-  obtain ⟨octx, h4, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨o, c1⟩, h5, hg⟩ := bind_ok.1 hg
-  obtain ⟨ot, h6, hg⟩ := bind_ok.1 hg
   obtain ⟨nctxT, h7, hg⟩ := bind_ok.1 hg
-  obtain ⟨nctx, h8, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨xo, c3⟩, h12, hg⟩ := bind_ok.1 hg
-  obtain ⟨xt, h13, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h1 h3 h7
+  simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h2 h3 h7
+  generalize hot : Code.term (Ty.next m.state) o = ot at *
   refine ⟨kt, _, rfl, hxs, ?_⟩
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
-  have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) kc := (rel_ofTerm (need_ok.1 h1) _).2 hkr
+  have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofTerm m.key kt hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 hkr
   obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
   have hlook := lookup_eq (T := T) m hpl tbl hp k
   rw [any_find?, hlook] at hfound
@@ -365,10 +362,10 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
         (pickT dflt hits)) init).denote M = init.denote M := by
       simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
-    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (need_ok.1 h8)
+    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
     have hc3 : Holds M c3 := by
       have := (holds_ite _ _ _).1 hc23'; simpa [Term.denote, hfd, Val.toBool] using this
-    have hxo := (rel_term (need_ok.1 h13) _).1 (hfx _ _ hcx _ _ h12 hc3)
+    have hxo := (rel_term (Code.term?_eq (h := rfl)) _).1 (hfx _ _ hcx _ _ h12 hc3)
     refine ⟨?_, rfl, ?_⟩
     · simp only [Step.enter]
       rw [hst]; exact hstr
@@ -384,9 +381,9 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     have hc1 : Holds M c1 := by
       have := (holds_ite _ _ _).1 hc1'; simpa [hfd, Val.toBool] using this
     have hold := hpick _ (by rw [hlook]; rfl)
-    have hocx := ctx_rel m hkr hold hrec hnow h3 (need_ok.1 h4)
+    have hocx := ctx_rel m hkr hold hrec hnow h3 (Code.ofTerm?_eq (h := rfl))
     have hoo := on_app m hon hocx hev h5 hc1
-    have hot := (rel_term (need_ok.1 h6) _).1 hoo
+    have hot := (rel_term (hot ▸ Code.term?_eq) _).1 hoo
     unfold Step.reactKey startedOf
     rw [hfind]
     simp only
@@ -407,11 +404,11 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
         have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
             (pickT dflt hits)) init).denote M = vs := by
           simp [Term.denote, hfd, hvs, Val.toBool]
-        have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (need_ok.1 h8)
+        have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
         have hc3 : Holds M c3 := by
           have := (holds_ite _ _ _).1 hc23'
           simpa [Term.denote, hfd, hvs, Val.toBool] using this
-        have hxo := (rel_term (need_ok.1 h13) _).1 (hfx _ _ hcx _ _ h12 hc3)
+        have hxo := (rel_term (Code.term?_eq (h := rfl)) _).1 (hfx _ _ hcx _ _ h12 hc3)
         refine ⟨?_, rfl, ?_⟩
         · simp only [Step.enter]
           rw [hst]; exact hvsr
@@ -420,7 +417,8 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
     {dflt noneT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
-    (hg : reactAt L m rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
+    {hkT : m.key.termCoded = true}
+    (hg : reactAt L m hkT rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ xs[0] = kt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
@@ -432,11 +430,12 @@ theorem dedupBy_append_one {α : Type} (eq : α → α → Bool) (xs : List α) 
   simp [dedupBy, List.foldl_append]
 
 /-- The terms that no earlier occupied slot holds the key: each earlier occupied item compared with it. -/
-theorem prev_eqs (m : MachineV r e) {kc : Code m.key} {k : m.key.den} (hk : Smt.Rel M L m.key k kc) :
+theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code m.key} {k : m.key.den}
+    (hk : Smt.Rel M L m.key k kc) :
     (prevS : List (Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) → SlotsDen M prevS svP →
     Holds2 (EBag L m.key) ysP svP → {eqs : List Term} →
     prevS.mapM (fun (f', xs') => do
-      pure (Term.and f' (← eqCode L m.key (← Code.ofDataE m.key xs'[0]) kc)))
+      pure (Term.and f' (← eqCode L m.key (Code.ofTerm m.key xs'[0] hkT) kc)))
       = .ok eqs →
     (allT (eqs.map .not)).denote M = .bool !(ysP.any fun y => Ty.deq m.key y k)
   | [], [], ysP, _, hy, eqs, h => by
@@ -448,23 +447,22 @@ theorem prev_eqs (m : MachineV r e) {kc : Code m.key} {k : m.key.den} (hk : Smt.
     obtain ⟨q, h1, h⟩ := bind_ok.1 h
     obtain ⟨qs, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨kt, h3, h1⟩ := bind_ok.1 h1
     obtain ⟨e', h4, h1⟩ := bind_ok.1 h1
     cases pure_ok.1 h1
     cases b with
     | false =>
-      have ih := prev_eqs m hk prevS svP ysP hS (by simpa [Holds2, occupied] using hy) h2
+      have ih := prev_eqs m hkT hk prevS svP ysP hS (by simpa [Holds2, occupied] using hy) h2
       simp only [List.map_cons, allT, Term.denote, hf, Val.toBool, Bool.false_and, Bool.not_false, Bool.true_and]
       rw [ih]
     | true =>
       match ysP, hy with
       | y :: ysP, ⟨⟨z, hz, hyz⟩, hys⟩ =>
-        have ih := prev_eqs m hk prevS svP ysP hS hys h2
+        have ih := prev_eqs m hkT hk prevS svP ysP hS hys h2
         obtain ⟨t0, rfl⟩ := xs.one
         rw [hz] at hxs
         simp only [Term.denotes, List.cons.injEq, and_true] at hxs
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h3
-        have hkt : Smt.Rel M L m.key y kt := (rel_ofTerm (need_ok.1 h3) _).2 (hxs ▸ hyz)
+        simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h4
+        have hkt : Smt.Rel M L m.key y (Code.ofTerm m.key t0 hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
         have he := eqCode_rel hkt hk h4
         simp only [List.map_cons, allT, Term.denote, hf, he, Val.toBool, Bool.true_and, List.any_cons]
         rw [ih]
@@ -501,7 +499,7 @@ abbrev EStart (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0
 
 /-- The new table's slots for the bag's slots after `prevS`: occupied, in order, by the keys whose first occurrence
 they hold, each with the entry the step gives it; the start slots alike, each with the effects it starts. -/
-theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m)
+theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.termCoded = true} (rc : ReactCode m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -518,8 +516,8 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
     {firsts : List Term} → {outs : List ((InstSlot × Term) × Term)} →
     SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
     SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP →
-    firstSlots L m.key prevS SB = .ok firsts →
-    Forall2 (fun p o => reactAt L m rc dn So init dflt nilT records now evc p = .ok o) (SB.zip firsts)
+    firstSlots L m.key hkT prevS SB = .ok firsts →
+    Forall2 (fun p o => reactAt L m hkT rc dn So init dflt nilT records now evc p = .ok o) (SB.zip firsts)
       outs →
     (∀ o ∈ outs, Holds M o.2) →
     ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
@@ -539,7 +537,6 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       | nil => exact ⟨[], [], [], trivial, rfl, by simp, by simp, trivial, trivial, trivial⟩
   | (f, xs) :: SB, (b, vs) :: svB, ysB, prevS, svP, ysP, firsts, outs, ⟨hf, hxs, hSB⟩, hyB, hSP, hyP, hfs,
       ho, hc => by
-    obtain ⟨kc, h1, hfs⟩ := bind_ok.1 hfs
     obtain ⟨eqs, h2, hfs⟩ := bind_ok.1 hfs
     obtain ⟨rest, h3, hfs⟩ := bind_ok.1 hfs
     cases pure_ok.1 hfs
@@ -569,9 +566,9 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
       subst hz
       obtain ⟨t0, rfl⟩ := xs.one
       simp only [Term.denotes, List.cons.injEq, and_true] at hxs
-      simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h1
-      have hkc : Smt.Rel M L m.key y kc := (rel_ofTerm (need_ok.1 h1) _).2 (hxs ▸ hyz)
-      have hprev := prev_eqs m hkc prevS svP ysP hSP hyP h2
+      simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h2
+      have hkc : Smt.Rel M L m.key y (Code.ofTerm m.key t0 hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
+      have hprev := prev_eqs m hkT hkc prevS svP ysP hSP hyP h2
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
         hp hh hdn hinit dflt hfx hnil SB svB ysB _ _ (ysP ++ [y]) hSB hys hSP'
         (holds2_append_occupied hyP ⟨z, rfl, hyz⟩) h3 hos hc'
@@ -641,7 +638,8 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {o : ReactOut} {cond : Term} (henc : encodeReact L m me rc x records now evT = .ok (o, cond))
+    {me : MachineEnv L m} {o : ReactOut} {cond : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
+    (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))
     (hc : Holds M cond) :
     (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
       instancesOf T m tbl' = (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1) ∧
@@ -661,18 +659,17 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
   obtain ⟨⟨nilT, cnil⟩, h3', henc⟩ := bind_ok.1 henc
-  obtain ⟨rcd, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨evc, h5, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨bag, c0⟩, h6, henc⟩ := bind_ok.1 henc
-  obtain ⟨bagT, h7, henc⟩ := bind_ok.1 henc
   obtain ⟨init, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨firsts, h11, henc⟩ := bind_ok.1 henc
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  generalize hbt : Code.term (.bag m.key) bag = bagT at *
   obtain ⟨hc0, hcs⟩ := (holds_andT _ _).1 hc
   have hnb : me.instances.n ≤ me.table.n := me.hslots
-  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (need_ok.1 h4) _).2 hrec
-  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) evc := (rel_ofTerm (need_ok.1 h5) _).2 hevT
+  generalize hrcd' : Code.ofTerm r records hrT = rcd at h6
+  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (hrcd' ▸ Code.ofTerm?_eq) _).2 hrec
+  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofTerm e evT heT) := (rel_ofTerm Code.ofTerm?_eq _).2 hevT
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag := by
@@ -683,7 +680,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
     exact this
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bagT :=
-    (rel_term (need_ok.1 h7) _).1 hbag
+    (rel_term (hbt ▸ Code.term?_eq) _).1 hbag
   obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' me.instances.h
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h

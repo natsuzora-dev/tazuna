@@ -37,17 +37,17 @@ variable (L : Layout) (T : List TypeDecl)
 over the captured values `σ`, the terms of the running state, the caller and the input, and the listed callers'
 constants. The condition asks only for what the internal step computes. -/
 def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : CommandV v.records v.event v.caller) (cc : CommandCode x) {Γ : List Ty}
+    (x : CommandV v.records v.event v.caller) (hi : x.input.termCoded = true) (cc : CommandCode x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes Γ)
     (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
     (records now fresh n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnCommandOut v × Term) := do
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules cc.accepts callers caller input
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules hi rfl cc.accepts callers caller input
   let cx ← encodeContext L records now fresh caller input
   let (dc, cd) ← encodeDecide L T v shs senv x cc apply cx now records xs n q
   let nil ← ctorOf L Ty.nil 0 []
   let okNil ← ctorOf L (Ty.result Ty.nil x.rejection) 0 [nil]
   let err ← ctorOf L (Ty.result Ty.nil x.rejection) 1 [dc.rejection]
-  let ac ← Code.ofDataE (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err))
+  let ac := Code.ofTerm (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err))
   let (evs, c5, c6) ← encodeOnAnswer L senv.events site σ ac
   let (o2, c7) ← encodeEvents L T v shs senv apply now evs dc.after.records dc.after.tables dc.after.nextId
     dc.after.queued
@@ -60,10 +60,11 @@ the captured values `σ`, the terms of the running state, the caller and the inp
 constants: the caller and the `accepts` rules admit the input, `resolve` answers, and `on_answer`'s events run
 through the events loop. -/
 def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : QueryV v.records v.caller) (qc : QueryCode x) {Γ : List Ty} (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
+    (x : QueryV v.records v.caller) (hi : x.input.termCoded = true) (qc : QueryCode x) {Γ : List Ty}
+    (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes Γ) (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
     (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnQueryOut v × Term) := do
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules qc.accepts callers caller input
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules hi rfl qc.accepts callers caller input
   let cx ← encodeQueryContext L records now caller input
   let (out, c2) ← qc.resolve (cx, ())
   let (evs, c3, c4) ← encodeOnAnswer L senv.events site σ out
@@ -138,7 +139,8 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.denote M))
     {o : OwnCommandOut v} {cond : Term}
-    (henc : encodeOwnCommand L T v shs senv x cc site σ apply ks records now fresh n q sc si xs = .ok (o, cond)) :
+    {hi : x.input.termCoded = true}
+    (henc : encodeOwnCommand L T v shs senv x hi cc site σ apply ks records now fresh n q sc si xs = .ok (o, cond)) :
     let ctx := Step.ctx a.state a.state.records caller input
     let r := Step.runCommand T a x caller input (site.fn env)
     (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
@@ -164,10 +166,11 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨nil, h16, henc⟩ := bind_ok.1 henc
   obtain ⟨okNil, h17, henc⟩ := bind_ok.1 henc
   obtain ⟨err, h18, henc⟩ := bind_ok.1 henc
-  obtain ⟨ac, h19, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨evS, c5, c6⟩, h20, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o2, c7⟩, h23, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  generalize hacE : Code.ofTerm (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err)) rfl = ac at h20
+  have h19 : Code.ofTerm? _ _ = some ac := hacE ▸ Code.ofTerm?_eq
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hcc'.accepts _ hks caller input hsc hsi h1
   have hcx := commandContext_rel v.records_data x.data.input x.data.origin x.data.context a.state caller input hrec hnow hfresh hsc hsi
     h1'
@@ -178,7 +181,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   have hrn : (Ty.result Ty.nil x.rejection).isData = true := by
     simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection]
   have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
-    onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofTerm_notFn (need_ok.1 h19)) hac h20
+    onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofTerm_notFn h19) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
       now.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_data s.records) (dc.after.records.denote M) →
       MachinesRel M L T v.machines dc.after.tables s.machines →
@@ -213,14 +216,14 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     have herr := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
     rw [← up_err hrn x.data.rejection j] at herr
-    exact (rel_ofTerm (need_ok.1 h19) _).2 (by simp only [Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
+    exact (rel_ofTerm h19 _).2 (by simp only [Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
   have hacA : dc.ok.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
     have hnil := ctorOf_rel (L := L) (M := M) (vs := [[]]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
     rw [← up_nil rfl] at hnil
     have hokn := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨0, by simp⟩ _ _ h17
       (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     rw [← up_okNil hrn] at hokn
-    exact (rel_ofTerm (need_ok.1 h19) _).2 (by simp only [Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
+    exact (rel_ofTerm h19 _).2 (by simp only [Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
   refine ⟨?_, fun hc => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
@@ -377,7 +380,8 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.denote M))
     {o : OwnQueryOut v} {cond : Term}
-    (henc : encodeOwnQuery L T v shs senv x qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
+    {hi : x.input.termCoded = true}
+    (henc : encodeOwnQuery L T v shs senv x hi qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
     let ctx := Step.queryContext a.state a.state.records caller input
     let r := Step.runQuery T a x caller input (site.fn env)
     (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →

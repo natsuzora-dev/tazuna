@@ -55,15 +55,17 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .command i caller input => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
-    let ⟨o, c⟩ ← encodeCommand L T P live v (shapes v) senv x ce fin S caller input
+    let ⟨o, c⟩ ← encodeCommand L T P live v (shapes v) senv x (senv.tys.commands x (List.get_mem _ i)) ce fin S caller
+      input
     pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v, fin⟩
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
-    let (o, c) ← encodeQuery L senv.rules senv.origin q qe S caller input
+    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.tys.queries q (List.get_mem _ i)) qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
-    let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] senv j fin S to value
+    let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S
+      to value
     pure ⟨.answer o, c, fin.fits, ← sitesT L P v, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do

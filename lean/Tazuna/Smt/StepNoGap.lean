@@ -15,12 +15,16 @@ open Tazuna.Ir
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {R : RulesD L}
 
-theorem ofDataE_sound {t : Ty} (x : Term) (ha : Avail L t) :
-    Sound (fun c => CodeOk L P ds H t c) (Code.ofDataE t x) :=
-  sound_mono (sound_need fun _ => rfl) fun _ h => codeOk_ofTerm h ha
+/-- An own kind's input that terms do not code is the gap `Unexpected.function`, never a layout gap. -/
+theorem termCodedE_sound (t : Ty) : Sound (fun _ => True) t.termCodedE := by
+  unfold Ty.termCodedE; split
+  · trivial
+  · rfl
 
-theorem dataTermE_sound {t : Ty} (c : Code t) : Sound (fun _ => True) (Code.dataTermE t c) :=
-  sound_mono (sound_need fun _ => rfl) fun _ _ => trivial
+theorem ofTerm_ok {t : Ty} {x : Term} {h : t.termCoded = true} (ha : Avail L t) :
+    CodeOk L P ds H t (Code.ofTerm t x h) :=
+  codeOk_ofTerm Code.ofTerm?_eq ha
+
 
 theorem apply_sound {ps : List Ty} {r : Ty} {f : Code (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f) {xs : Codes ps}
     (hxs : CodesOk L P ds H ps xs) (hr : Avail L r) : Sound (fun p => CodeOk L P ds H r p.1) (f xs) :=
@@ -73,52 +77,47 @@ theorem ordFields_some (T : List TypeDecl) (d : Nat) : (ts : List Ty) → Ty.ord
 end
 
 /-- A request's admission, from an `accepts` code with no gap behind it, has none. -/
-theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {accepts : Code (Ty.fn [i] Ty.rules)}
-    (hacc : CodeOk L P ds H _ accepts) (hc : Avail L c) (hi : Avail L i) (hr : Got L Ty.rules)
-    (callers : List Term) (caller input : Term) :
-    Sound (fun _ => True) (encodeAdmit (c := c) L R accepts callers caller input) := by
+theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = true} {hct : c.termCoded = true}
+    {accepts : Code (Ty.fn [i] Ty.rules)} (hacc : CodeOk L P ds H _ accepts) (hc : Avail L c) (hi : Avail L i)
+    (hr : Got L Ty.rules) (callers : List Term) (caller input : Term) :
+    Sound (fun _ => True) (encodeAdmit (c := c) L R hit hct accepts callers caller input) := by
   unfold encodeAdmit
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) caller hc) fun cc hcc => ?_
   refine sound_bind (sound_mapM callers fun k _ =>
-    sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) k hc) fun _ _ => eqCode_sound hL cc _ hcc) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) input hi) fun ic hic => ?_
-  refine sound_bind (apply_sound hacc ⟨hic, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
+    eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hc)) fun _ _ => ?_
+  refine sound_bind (apply_sound hacc ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hi, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 /-- A command's context, where its type is available, has its code available. -/
 theorem encodeContext_sound {r i c : Ty} (hctx : Avail L (Ty.commandContext r c i)) (records now fresh caller input : Term) :
     Sound (fun o => CodeOk L P ds H (Ty.commandContext r c i) o) (encodeContext L records now fresh caller input) := by
   unfold encodeContext
-  refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
-  exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
+  exact sound_bind (ctorOf_sound hctx _ _) fun _ _ => ofTerm_ok (P := P) (ds := ds) (H := H) hctx
 
 /-- A query's context, where its type is available, has its code available. -/
 theorem encodeQueryContext_sound {r i c : Ty} (hctx : Avail L (Ty.queryContext r c i)) (records now caller input : Term) :
     Sound (fun o => CodeOk L P ds H (Ty.queryContext r c i) o) (encodeQueryContext L records now caller input) := by
   unfold encodeQueryContext
-  refine sound_bind (ctorOf_sound hctx _ _) fun _ _ => ?_
-  exact ofDataE_sound (P := P) (ds := ds) (H := H) _ hctx
+  exact sound_bind (ctorOf_sound hctx _ _) fun _ _ => ofTerm_ok (P := P) (ds := ds) (H := H) hctx
 
 /-- The service's invariants on a records term, from a code with no gap behind it, have none. -/
-theorem encodeInvariants_sound {r : Ty} {inv : Code (Ty.fn [r] Ty.rules)}
+theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code (Ty.fn [r] Ty.rules)}
     (hinv : CodeOk L P ds H _ inv) (hr : Avail L r) (hR : Got L Ty.rules) (records : Term) :
-    Sound (fun _ => True) (encodeInvariants L R inv records) := by
+    Sound (fun _ => True) (encodeInvariants L R hrT inv records) := by
   unfold encodeInvariants
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) records hr) fun rc hrc => ?_
-  refine sound_bind (apply_sound hinv ⟨hrc, trivial⟩ (avail_of_got hR)) fun _ _ => ?_
+  refine sound_bind (apply_sound hinv ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hr, trivial⟩ (avail_of_got hR)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV r c)
     (qe : QueryEnv q)
     (hacc : CodeOk L P ds H _ qe.code.accepts) (hres : CodeOk L P ds H _ qe.code.resolve) (hc : Avail L (Ty.origin c))
     (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hctx : Avail L (Ty.queryContext r c q.input))
-    (S : SymState v) (caller input : Term) :
-    Sound (fun _ => True) (encodeQuery L R O q qe S caller input) := by
+    (S : SymState v) (caller input : Term) {hq : q.input.termCoded = true ∧ q.output.termCoded = true} :
+    Sound (fun _ => True) (encodeQuery L R O q hq qe S caller input) := by
   unfold encodeQuery
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
   refine sound_bind (encodeQueryContext_sound (P := P) (ds := ds) (H := H) hctx _ _ _ _) fun a ha => ?_
   refine sound_bind (apply_sound hres ⟨ha, trivial⟩ ho) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
+  exact trivial
 
 end
 
@@ -167,7 +166,7 @@ theorem table_find : (L.find? m.table).isSome = true ∧ (L.find? (.tuple [Ty.bo
   ⟨(got_table h.table).2.2.1, (got_table h.table).2.2.2⟩
 
 /-- A machine whose step's types are in the layout has its environment there. -/
-theorem env (hL : SortedLayout L) : ∃ me, MachineEnv.of L m = .ok me := by
+theorem env (hL : SortedLayout L) (hk : m.key.termCoded = true) : ∃ me, MachineEnv.of L m hk = .ok me := by
   obtain ⟨⟨dd, n, dt⟩, hT⟩ : ∃ x, collD L m.table [m.key, m.state] = .ok x := collD_of_has_table h.table.1
   obtain ⟨⟨dn, nn⟩, hn⟩ : ∃ x, L.find? (Ty.next m.state) = some x := Option.isSome_iff_exists.1 (has_find h.next.1)
   obtain ⟨⟨db, nb⟩, hbf⟩ := Option.isSome_iff_exists.1 h.bag.1.2.2
@@ -211,8 +210,7 @@ theorem encodeInstInvariants_sound (T : List TypeDecl) {m : MachineV r e}
     sound_bind (ordKey_sound T h) fun _ _ => trivial
   simp only [instCheckAt]
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.context) fun cx hcx => ?_
-  refine sound_bind (apply_sound hinv ⟨hcx, trivial⟩ (avail_of_got h.rules)) fun _ _ => ?_
+  refine sound_bind (apply_sound hinv ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.context, trivial⟩ (avail_of_got h.rules)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem reactCode_sound {m : MachineV r e} (hc : MachineCodes L P ds H m) :
@@ -222,63 +220,55 @@ theorem reactCode_sound {m : MachineV r e} (hc : MachineCodes L P ds H m) :
   exact sound_bind hc.instances fun _ h1 => sound_bind hc.on fun _ h2 =>
     sound_bind hc.effect fun _ h4 => ⟨h1, h2, h4⟩
 
-theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) :
-    (prev S : List (Slot 1)) → Sound (fun _ => True) (firstSlots L t prev S)
+theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) (htc : t.termCoded = true) :
+    (prev S : List (Slot 1)) → Sound (fun _ => True) (firstSlots L t htc prev S)
   | _, [] => trivial
   | prev, (f, xs) :: rest => by
     simp only [firstSlots]
-    refine sound_bind (ofDataE_sound (P := []) (ds := []) (H := []) _ ht) fun k _ => ?_
     refine sound_bind (sound_mapM prev fun ⟨f', xs'⟩ _ => ?_) fun _ _ =>
-      sound_bind (firstSlots_sound hL ht _ rest) fun _ _ => trivial
-    exact sound_bind (ofDataE_sound (P := []) (ds := []) (H := []) _ ht) fun c hc =>
-      sound_bind (eqCode_sound hL c k hc) fun _ _ => trivial
+      sound_bind (firstSlots_sound hL ht htc _ rest) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := []) (ds := []) (H := []) ht)) fun _ _ => trivial
 
 theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) {rc : ReactCode m}
     (hon : CodeOk L P ds H _ rc.on) (hfx : CodeOk L P ds H _ rc.effect)
     (dn : Nat) (So : List InstSlot) (init : Term) (dflt nilT records now : Term) (evc : Code e)
-    (hevc : CodeOk L P ds H e evc) (x : Slot 1 × Term) :
-    Sound (fun _ => True) (reactAt L m rc dn So init dflt nilT records now evc x) := by
+    (hevc : CodeOk L P ds H e evc) (x : Slot 1 × Term) {hk : m.key.termCoded = true} :
+    Sound (fun _ => True) (reactAt L m hk rc dn So init dflt nilT records now evc x) := by
   obtain ⟨⟨f, xs⟩, first⟩ := x
   simp only [reactAt]
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.key)) fun kc _ => ?_
   refine sound_bind (sound_mapM So fun ⟨g, key, entry⟩ _ => ?_) fun _ _ => ?_
   · simp only [hitAt]
-    exact sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.key)) fun c hc =>
-      sound_bind (eqCode_sound hL c kc hc) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ =>
+      trivial
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.context) fun oc hoc => ?_
-  refine sound_bind (apply_sound hon ⟨hoc, hevc, trivial⟩ (avail_of_got h.next)) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
+  refine sound_bind (apply_sound hon ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.context, hevc, trivial⟩ (avail_of_got h.next)) fun _ _ => ?_
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.context) fun nc hnc => ?_
-  refine sound_bind (apply_sound hfx ⟨hnc, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
+  refine sound_bind (apply_sound hfx ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.context, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
+  exact trivial
 
 theorem encodeReact_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {rc : ReactCode m} (hin : CodeOk L P ds H _ rc.instances) (hon : CodeOk L P ds H _ rc.on)
-    (hfx : CodeOk L P ds H _ rc.effect) (tbl records now ev : Term) :
-    Sound (fun _ => True) (encodeReact L m me rc tbl records now ev) := by
+    (hfx : CodeOk L P ds H _ rc.effect) (tbl records now ev : Term) {hrT : r.termCoded = true}
+    {heT : e.termCoded = true} :
+    Sound (fun _ => True) (encodeReact L hrT heT m me rc tbl records now ev) := by
   unfold encodeReact
   refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.records) fun rcd hrcd => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.event) fun evc hevc => ?_
-  refine sound_bind (apply_sound hin ⟨hrcd, trivial⟩ (avail_of_got h.bag)) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
+  refine sound_bind (apply_sound hin ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag)) fun _ _ => ?_
   refine sound_bind sound_need_unencodable fun _ _ => ?_
-  refine sound_bind (firstSlots_sound hL (avail_of_got h.key) _ _) fun _ _ => ?_
-  exact sound_bind (sound_mapM _ fun x _ => reactAt_sound hL h hon hfx _ _ _ _ _ _ _ _ hevc x) fun _ _ => trivial
+  refine sound_bind (firstSlots_sound hL (avail_of_got h.key) me.key _ _) fun _ _ => ?_
+  exact sound_bind (sound_mapM _ fun x _ => reactAt_sound hL h hon hfx _ _ _ _ _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) h.event) x) fun _ _ => trivial
 
 theorem encodeMachine_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
-    (hc : MachineCodes L P ds H m) (tbl records now ev : Term) :
-    Sound (fun _ => True) (encodeMachine L m me tbl records now ev) := by
+    (hc : MachineCodes L P ds H m) (tbl records now ev : Term) {hrT : r.termCoded = true} {heT : e.termCoded = true} :
+    Sound (fun _ => True) (encodeMachine L hrT heT m me tbl records now ev) := by
   unfold encodeMachine
   exact sound_bind (reactCode_sound hc) fun _ ⟨h1, h2, h4⟩ =>
     sound_bind (encodeReact_sound hL h me h1 h2 h4 _ _ _ _) fun _ _ => trivial
 
-theorem encodeMachines_sound (hL : SortedLayout L) :
+theorem encodeMachines_sound (hL : SortedLayout L) {hrT : r.termCoded = true} {heT : e.termCoded = true} :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
     (mes : PerMachine (MachineEnv L) ms) → (xs : PerMachine (fun _ => Term) ms) → (records now ev : Term) →
-    Sound (fun _ => True) (encodeMachines L ms mes xs records now ev)
+    Sound (fun _ => True) (encodeMachines L hrT heT ms mes xs records now ev)
   | [], _, .nil, .nil, _, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons x xs, records, now, ev => by
     simp only [encodeMachines]
@@ -354,25 +344,22 @@ theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String ×
     simp only [reactionSlots]
     refine sound_bind hx.code fun _ hrc => ?_
     refine sound_bind (apply_sound hrc ⟨hcx, hevc, trivial⟩ (avail_of_got hx.effects)) fun _ _ => ?_
-    refine sound_bind (dataTermE_sound _) fun _ _ => ?_
     refine sound_bind (shapeIdxs_sound hx.shapes) fun _ _ => ?_
     exact sound_bind (reactionSlots_sound senv d nl dt dU hcx hevc xs (fun y hy => h y (by simp [hy])) _ _)
       fun _ _ => trivial
 
 theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)}
-    (senv : StepEnv L shs) (hev : Avail L e) (hu : Got L (.tuple [])) :
+    (senv : StepEnv L shs) (hev : Avail L e) (hu : Got L (.tuple [])) {heT : e.termCoded = true} :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now ev n q : Term) →
-    Sound (fun _ => True) (encodeReactions L shs ds' senv xs records now ev n q)
+    Sound (fun _ => True) (encodeReactions L shs ds' senv heT xs records now ev n q)
   | [], _, _, _, _, _, _ => trivial
   | x :: xs, h, records, now, ev, n, q => by
     have hx := h x (by simp)
     simp only [encodeReactions]
     refine sound_bind (ctorOf_sound hx.context _ _) fun _ _ => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hx.context) fun cx hcx => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hev) fun evc hevc => ?_
     refine sound_bind (collD_sound hL (avail_of_got hx.effects) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hu) has_find_tuple) fun _ _ => ?_
-    exact reactionSlots_sound senv _ _ _ _ hcx hevc (x :: xs) h _ _
+    exact reactionSlots_sound senv _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hx.context) (ofTerm_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
 
 end
 
@@ -442,10 +429,7 @@ theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
     have hL := h.sorted
     simp only [encodeEvents]
     refine sound_bind (ctorOf_sound h.applyContext _ _) fun _ _ => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.applyContext) fun rc hrc => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.event)) fun ec hec => ?_
-    refine sound_bind (apply_sound happ ⟨hrc, hec, trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
-    refine sound_bind (dataTermE_sound _) fun _ _ => ?_
+    refine sound_bind (apply_sound happ ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.applyContext, (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.event)), trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
     refine sound_bind (encodeMachines_sound hL _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _)
       fun _ _ => ?_
     refine sound_bind (encodeStarts_sound hL T senv.toStepEnv _
@@ -475,11 +459,9 @@ theorem encodeDecide_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
   have hL := h.sorted
   unfold encodeDecide
   refine sound_bind (apply_sound hdec ⟨hctx, trivial⟩ hx.result) fun _ _ => ?_
-  refine sound_bind (dataTermE_sound _) fun _ _ => ?_
   refine sound_bind (findE_sound hL hx.result has_find) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.records)) fun rfc hrfc => ?_
-  refine sound_bind (apply_sound hens ⟨hctx, hrfc, trivial⟩ (avail_of_got h.rules)) fun _ _ => ?_
+  refine sound_bind (apply_sound hens ⟨hctx, (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.records)), trivial⟩ (avail_of_got h.rules)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 end
@@ -508,7 +490,7 @@ theorem encodeOnAnswer_sound {e t : Ty} (he : Got L (.list e)) (EL : FoundColl L
   unfold encodeOnAnswer
   refine sound_bind (hs σ hσ) fun _ hoa => ?_
   refine sound_bind (apply_sound hoa ⟨hac, trivial⟩ (avail_of_got he)) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
+  exact trivial
 
 theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
@@ -517,9 +499,9 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     (hnil : Avail L Ty.nil) (hans : Avail L (Ty.result Ty.nil x.rejection)) {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (callers : List Term) (records now fresh n q caller input : Term)
-    (xs : PerMachine (fun _ => Term) v.machines) :
+    (xs : PerMachine (fun _ => Term) v.machines) {hi : x.input.termCoded = true} :
     Sound (fun _ => True)
-      (encodeOwnCommand L T v shs senv x cc site σ apply callers records now fresh n q caller input xs) := by
+      (encodeOwnCommand L T v shs senv x hi cc site σ apply callers records now fresh n q caller input xs) := by
   have hL := h.sorted
   unfold encodeOwnCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
@@ -528,8 +510,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
   refine sound_bind (ctorOf_sound hnil _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hans) fun ac hac => ?_
-  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ hac) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofTerm_ok (P := P) (ds := ds) (H := H) hans)) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -538,9 +519,9 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (callers : List Term) (records now n q caller input : Term)
-    (xs : PerMachine (fun _ => Term) v.machines) :
+    (xs : PerMachine (fun _ => Term) v.machines) {hi : x.input.termCoded = true} :
     Sound (fun _ => True)
-      (encodeOwnQuery L T v shs senv x qc site σ apply callers records now n q caller input xs) := by
+      (encodeOwnQuery L T v shs senv x hi qc site σ apply callers records now n q caller input xs) := by
   have hL := h.sorted
   unfold encodeOwnQuery
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
@@ -570,6 +551,7 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
+    refine sound_bind (termCodedE_sound _) fun ⟨_⟩ _ => ?_
     exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ _)
       fun _ _ => trivial
   | query x Γ site =>
@@ -577,6 +559,7 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
+    refine sound_bind (termCodedE_sound _) fun ⟨_⟩ _ => ?_
     exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) {key : OwnKey}
@@ -626,15 +609,15 @@ theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
     exact sound_bind (encodeOwnStep_sound h T senv happ _ _ _ _ _ _ _) fun _ _ =>
       sound_bind (encodeSettle_sound h T senv happ dflt now f (k + 1) _ _) fun _ _ => trivial
 
-theorem instFitsT_sound {r e : Ty} : (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (records : Term) → Sound (fun _ => True) (instFitsT L ms records)
+theorem instFitsT_sound {r e : Ty} {hrT : r.termCoded = true} :
+    (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
+    (records : Term) → Sound (fun _ => True) (instFitsT L hrT ms records)
   | [], _, _ => trivial
   | m :: ms, h, records => by
     have hm := h m (List.mem_cons_self ..)
     simp only [instFitsT]
     refine sound_bind hm.2.instances fun ⟨ic, _⟩ hin => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hm.1.records) fun rcd hrcd => ?_
-    refine sound_bind (apply_sound hin ⟨hrcd, trivial⟩ (avail_of_got hm.1.bag)) fun _ _ => ?_
+    refine sound_bind (apply_sound hin ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hm.1.records, trivial⟩ (avail_of_got hm.1.bag)) fun _ _ => ?_
     exact sound_bind (instFitsT_sound ms (fun m' hm' => h m' (List.mem_cons_of_mem _ hm')) records) fun _ _ => trivial
 
 theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -653,8 +636,8 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {ce : CommandEnv v x} (hacc : CodeOk L P ds H _ ce.code.accepts) (hdec : CodeOk L P ds H _ ce.code.decide)
     (hens : CodeOk L P ds H _ ce.code.ensures) {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply)
-    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (caller input : Term) :
-    Sound (fun _ => True) (encodeCommand L T P live v shs senv x ce fin S caller input) := by
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (caller input : Term) {hi : x.input.termCoded = true} :
+    Sound (fun _ => True) (encodeCommand L T P live v shs senv x hi ce fin S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
@@ -663,12 +646,11 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
 theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)}
-    (hw : CodeOk L P ds H _ w) (hu : Avail L (v.subscribes.get i).event) (he : Avail L v.event) (value : Term) :
-    Sound (fun _ => True) (encodeWrap w value) := by
+    (hw : CodeOk L P ds H _ w) (hu : Avail L (v.subscribes.get i).event) (he : Avail L v.event) (value : Term)
+    {tys : TermTys v} : Sound (fun _ => True) (encodeWrap tys w value) := by
   unfold encodeWrap
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ hu) fun vc hvc => ?_
-  refine sound_bind (apply_sound hw ⟨hvc, trivial⟩ he) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
+  refine sound_bind (apply_sound hw ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hu, trivial⟩ he) fun _ _ => ?_
+  exact trivial
 
 theorem encodeEvent_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {fin : ServiceCode v} (ha : CodeOk L P ds H _ fin.apply)
@@ -700,8 +682,8 @@ structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × Externa
 
 theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
     {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (de k : Nat) (entry : Term)
-    {vc : Code (answerTy sh.output sh.rejection)} (hvc : CodeOk L P ds H _ vc) :
-    Sound (fun _ => True) (ensuresTerms L R sh de k entry vc) := by
+    {vc : Code (answerTy sh.output sh.rejection)} (hvc : CodeOk L P ds H _ vc) {hi : sh.input.termCoded = true} :
+    Sound (fun _ => True) (ensuresTerms L R sh hi de k entry vc) := by
   unfold ensuresTerms
   split
   · trivial
@@ -710,22 +692,21 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
       have h := ha.ensuresΓ
       rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.input) fun ic hic => ?_
     refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) _ (capturedCodes_ok hg _ _ _ _)) fun _ hoe => ?_
-    refine sound_bind (apply_sound hoe ⟨hic, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
+    refine sound_bind (apply_sound hoe ⟨ofTerm_ok (P := P) (ds := ds) (H := H) ha.input, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
     exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v)
-    (to value : Term) : Sound (fun _ => True) (encodeAnswer L T P live shs k sh senv j fin S to value) := by
+    (to value : Term) {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
+    Sound (fun _ => True) (encodeAnswer L T P live shs k sh hsh senv j fin S to value) := by
   have hL := h.sorted
   unfold encodeAnswer
   refine sound_bind (findE_sound hL (avail_of_got ha.answerΓ) has_find_tuple) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ ha.answer) fun vc hvc => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events sh.onAnswer ha.onAnswer (capturedCodes_ok ha.answerΓ _ _ _ _)
-    hvc) fun _ _ => ?_
-  refine sound_bind (ensuresTerms_sound hL h.rules ha _ _ _ hvc) fun _ _ => ?_
+    (ofTerm_ok (P := P) (ds := ds) (H := H) ha.answer)) fun _ _ => ?_
+  refine sound_bind (ensuresTerms_sound hL h.rules ha _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) ha.answer)) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
@@ -742,20 +723,8 @@ theorem encodeTimers_sound {m : MachineV r e} (h : MachineGot L m) (me : Machine
   refine sound_bind (sound_mapM _ fun ⟨f, key, st⟩ _ => ?_) fun _ _ => trivial
   simp only [timerSlot]
   refine sound_bind (ctorOf_sound h.tctx _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.tctx) fun cx hcx => ?_
-  refine sound_bind (apply_sound htc ⟨hcx, trivial⟩ (avail_of_got h.timer)) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
-
-theorem keyCode_sound {m : MachineV r e} (h : MachineGot L m) :
-    (k? : Option Term) → Sound (fun _ => True) (keyCode m k?)
-  | none => trivial
-  | some k => by
-    have hs := ofDataE_sound (P := []) (ds := []) (H := []) (L := L) k (avail_of_got h.key)
-    show Sound _ (some <$> Code.ofDataE m.key k)
-    revert hs
-    cases Code.ofDataE m.key k with
-    | error e => intro hs; exact hs
-    | ok kc => intro _; trivial
+  refine sound_bind (apply_sound htc ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.tctx, trivial⟩ (avail_of_got h.timer)) fun _ _ => ?_
+  exact trivial
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {fx : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
@@ -770,12 +739,11 @@ theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGo
     cases kc? with
     | none => trivial
     | some kc =>
-      exact sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ (avail_of_got h.key)) fun kt hkt =>
-        sound_bind (eqCode_sound hL _ _ hkt) fun _ _ => trivial
+      exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ =>
+        trivial
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ofDataE_sound (P := P) (ds := ds) (H := H) _ h.context) fun nc hnc => ?_
-  refine sound_bind (apply_sound hfx ⟨hnc, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
-  exact sound_bind (dataTermE_sound _) fun _ _ => trivial
+  refine sound_bind (apply_sound hfx ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.context, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
+  exact trivial
 
 theorem timersAll_sound :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
@@ -799,7 +767,6 @@ theorem encodeFires_sound (hL : SortedLayout L) :
     have hm := h m (by simp)
     simp only [encodeFires]
     refine sound_bind hm.2.effect fun _ hfx => ?_
-    refine sound_bind (keyCode_sound hm.1 k?) fun _ _ => ?_
     exact sound_bind (encodeFire_sound hL hm.1 me hfx _ _ _ _) fun _ _ =>
       sound_bind (encodeFires_sound hL ms (fun m' hm' => h m' (by simp [hm'])) mes tmss sels _ _) fun _ _ => trivial
 
@@ -1114,6 +1081,54 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
         cases sf <;> (dsimp only at h; cases h)
 
 
+/-- A pending shape asks with the input and output types of an external's command or query the service may request,
+which are wire types. -/
+theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
+    sh.input ∈ v.wireTys ∧ sh.output ∈ v.wireTys := by
+  simp only [shapes, List.mem_flatMap] at h
+  obtain ⟨⟨ks, snd, sites⟩, -, h⟩ := h
+  split at h
+  · obtain ⟨r, hr, rfl⟩ := List.mem_map.1 h
+    simp only [requestShapes, requestShapesAt, List.mem_flatMap] at hr
+    obtain ⟨⟨o, d⟩, hd, hr⟩ := hr
+    have hw : ∀ t ∈ d.types, t ∈ v.wireTys := fun t ht => by
+      simp only [ServiceV.wireTys]
+      refine List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨(o, d), hd, ?_⟩))
+      cases d <;> simp_all [DeclaredV.types]
+    cases d with
+    | externalCommand n i o' j =>
+      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
+      split at hr
+      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types])⟩
+      · cases hr
+    | externalQuery n i o' f =>
+      obtain ⟨_, -, hr⟩ := List.mem_flatMap.1 hr
+      obtain ⟨⟨aΓ, a⟩, -, hr⟩ := List.mem_filterMap.1 hr
+      split at hr
+      · cases hr; exact ⟨hw _ (by simp [DeclaredV.types]), hw _ (by simp [DeclaredV.types])⟩
+      · cases hr
+    | command | query | source => simp at hr
+  · simp at h
+
+/-- Check's stateType and wireType rules give the types a step codes by terms. -/
+theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {T : List TypeDecl} {v : ServiceV} (hk : Checked P T v) : TermTys v := by
+  have hs := stateTysOk_iff.1 hk.stateTysOk
+  have hw : ∀ t ∈ v.wireTys, t.termCoded = true := fun t ht => by
+    have h := hk.wire
+    simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
+    exact Ty.termCoded_of_comparable (h t ht).2
+  have hl : ∀ what t, (what, t) ∈ v.lineTypes → t.termCoded = true := fun _ _ h => hw _ (ServiceV.wire_of_line h)
+  refine ⟨Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.1.1),
+    Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.1.1),
+    Ty.termCoded_of_comparable (comparable_of_embeddable _ hs.2.2.2.2.2.1),
+    fun m hm => Ty.termCoded_of_comparable (hk.machinesComparable m hm).1,
+    fun x hx => hl (x.name ++ " input") _ ?_, fun q hq => ⟨hl (q.name ++ " input") _ ?_, hl (q.name ++ " output") _ ?_⟩,
+    fun sub hsub => hw _ ?_, fun sh hsh => ⟨hw _ (shapes_wire hsh).1, hw _ (shapes_wire hsh).2⟩⟩
+  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, by simp⟩)
+  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
+  · simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩
+  · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map_of_mem hsub)))
+
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
 include hv
@@ -1344,17 +1359,19 @@ theorem serviceGot_ofService :
       Fun.code_ofService c hv _ (chk.reach.subscribes _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
 
 /-- The service's layout holds its step's datatypes and every machine's, so its service environment is found. -/
-theorem serviceEnv_ofService : ∃ senv, ServiceEnv.of (Layout.ofService v bnd) v (shapes v) = .ok senv := by
+theorem serviceEnv_ofService :
+    ∃ senv, ServiceEnv.of (Layout.ofService v bnd) v (c.checked v hv).termTys (shapes v) = .ok senv := by
   obtain ⟨s, hs⟩ := stepEnv_ofService (bnd := bnd) c.program.defs (c.checked v hv)
   have hL : SortedLayout (Layout.ofService v bnd) := sorted_ofService v
-  have hms : ∀ ms : List (MachineV v.records v.event), (∀ m ∈ ms, m ∈ v.machines) →
-      ∃ mes, machineEnvs (Layout.ofService v bnd) ms = .ok mes := by
+  have tys := (c.checked v hv).termTys
+  have hms : ∀ ms : List (MachineV v.records v.event), (h : ∀ m ∈ ms, m ∈ v.machines) →
+      ∃ mes, machineEnvs (Layout.ofService v bnd) ms (fun m hm => tys.keys m (h m hm)) = .ok mes := by
     intro ms
     induction ms with
     | nil => exact fun _ => ⟨.nil, rfl⟩
     | cons m ms ih =>
       intro h
-      obtain ⟨me, hme⟩ := (machineGot_ofService hv (h m (by simp))).env hL
+      obtain ⟨me, hme⟩ := (machineGot_ofService hv (h m (by simp))).env hL (tys.keys m (h m (by simp)))
       obtain ⟨mes, hmes⟩ := ih fun m' hm' => h m' (by simp [hm'])
       exact ⟨.cons me mes, by simp [machineEnvs, hme, hmes, bind, Except.bind, pure, Except.pure]⟩
   obtain ⟨mes, hmes⟩ := hms v.machines fun _ h => h
@@ -1362,7 +1379,7 @@ theorem serviceEnv_ofService : ∃ senv, ServiceEnv.of (Layout.ofService v bnd) 
   obtain ⟨⟨d, n⟩, hd⟩ : ∃ x, (Layout.ofService v bnd).find? (Ty.origin v.caller) = some x :=
     Option.isSome_iff_exists.1 (has_find hg.origin.1)
   obtain ⟨⟨de, ne, dte⟩, he⟩ := collD_of_has_list hg.events.1
-  exact ⟨⟨s, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩⟩, by
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩⟩, by
     rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:

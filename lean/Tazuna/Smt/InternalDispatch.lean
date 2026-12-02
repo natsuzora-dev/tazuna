@@ -132,7 +132,8 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let (o, c) ← encodeOwnCommand L T v shs senv x cc site σ apply ks records now fresh n q ot (sel 0) xs
+    let ⟨hi⟩ ← x.input.termCodedE
+    let (o, c) ← encodeOwnCommand L T v shs senv x hi cc site σ apply ks records now fresh n q ot (sel 0) xs
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
@@ -143,7 +144,8 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let (o, c) ← encodeOwnQuery L T v shs senv x qc site σ apply ks records now n q ot (sel 0) xs
+    let ⟨hi⟩ ← x.input.termCodedE
+    let (o, c) ← encodeOwnQuery L T v shs senv x hi qc site σ apply ks records now n q ot (sel 0) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
@@ -349,6 +351,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨cc, cx⟩, hcc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨hi⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := CommandV.data x
@@ -433,6 +436,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨⟨qc, cx⟩, hqc, henc⟩ := bind_ok.1 henc
     obtain ⟨ks, hks, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨da, dn⟩, hda, henc⟩ := bind_ok.1 henc
+    obtain ⟨⟨hi⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o, c'⟩, hoe, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have hd := QueryV.data x

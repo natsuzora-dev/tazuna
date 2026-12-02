@@ -65,8 +65,9 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
-  obtain ⟨cx, h2, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
+  generalize hcx : Code.ofTerm (Ty.machineContext r m.key m.state) ctx = cx at h3
+  have h2 : Code.ofTerm? _ ctx = some cx := hcx ▸ Code.ofTerm?_eq
   obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   refine ⟨rfl, htk, ?_⟩
@@ -77,7 +78,7 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.
     ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) cx :=
-    (rel_ofTerm (need_ok.1 h2) _).2 hctx
+    (rel_ofTerm h2 _).2 hctx
   have hargs : (Ty.tuple [Ty.machineContext r m.key m.state]).isData = true := by
     simp [Ty.isData, Ty.isDatas, m.ctx_data]
   have hrels : Smt.Rels M L [Ty.machineContext r m.key m.state]
@@ -92,7 +93,6 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.
 theorem instCheckAt_occupied (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
-  obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg

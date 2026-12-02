@@ -48,7 +48,7 @@ theorem instSlotsOf_slot (d dt n : Nat) (s : Term) :
 
 /-- What a machine's encodings read from the layout, looked up once: its instance table, its `next` result, its
 instances bag (no more slots than the table), the values free slots hold of its state and key, its timer option and
-timer, its key's tuple, and its effect list. -/
+timer, its key's tuple, its effect list, and that terms code its key. -/
 structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
   table : FoundColl L m.table [m.key, m.state]
   next : Found L (Ty.next m.state)
@@ -60,9 +60,11 @@ structure MachineEnv (L : Layout) {r e : Ty} (m : MachineV r e) where
   timer : Found L (Ty.timer m.state)
   keyTuple : Found L (.tuple [m.key])
   effects : FoundColl L (.list (.dsl .effect [e])) [.dsl .effect [e]]
+  key : m.key.termCoded = true
 
 /-- The machine's environment in the layout. -/
-def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except EncodeGap (MachineEnv L m) := do
+def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) (hk : m.key.termCoded = true) :
+    Except EncodeGap (MachineEnv L m) := do
   let table ← FoundColl.of L m.table [m.key, m.state]
   let next ← Found.of L (Ty.next m.state)
   let instances ← FoundColl.of L (.bag m.key) [m.key]
@@ -73,7 +75,7 @@ def MachineEnv.of (L : Layout) {r e : Ty} (m : MachineV r e) : Except EncodeGap 
   let keyTuple ← Found.of L (.tuple [m.key])
   let effects ← FoundColl.of L (.list (.dsl .effect [e])) [.dsl .effect [e]]
   if hslots : instances.n ≤ table.n then
-    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, effects⟩
+    pure ⟨table, next, instances, hslots, stateDefault, keyDefault, timerOption, timer, keyTuple, effects, hk⟩
   else .error (.layout (.instanceSlots m.table))
 
 section
@@ -93,7 +95,7 @@ def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code (Ty.fn [Ty.machine
     (records now : Term) : InstSlot → Except EncodeGap (InstCheck × Term)
   | ⟨f, key, entry⟩ => do
     let ctx ← instContextT L m key entry records now
-    let cx ← Code.ofDataE _ ctx
+    let cx := Code.ofTerm (Ty.machineContext r m.key m.state) ctx
     let (rs, c) ← inv (cx, ())
     pure (⟨f, key, ← ruleTerms L R rs⟩, Term.ite f c tt)
 
@@ -121,38 +123,39 @@ def ReactCode.of (m : MachineV r e) : Except EncodeGap (ReactCode m × Term) := 
 
 /-- The terms of `n` slots, each `(f, [k])` with the flag `f` and that no earlier occupied slot holds an equal item:
 the slots that hold the first occurrence of their item. -/
-def firstSlots (t : Ty) : List (Slot 1) → List (Slot 1) → Except EncodeGap (List Term)
+def firstSlots (t : Ty) (ht : t.termCoded = true) : List (Slot 1) → List (Slot 1) → Except EncodeGap (List Term)
   | _, [] => pure []
   | prev, (f, xs) :: rest => do
-    let k ← Code.ofDataE t xs[0]
+    let k := Code.ofTerm t xs[0] ht
     let eqs ← prev.mapM fun (f', xs') => do
-      pure (Term.and f' (← eqCode L t (← Code.ofDataE t xs'[0]) k))
-    pure (Term.share (.and f (allT (eqs.map .not))) :: (← firstSlots t (prev ++ [(f, xs)]) rest))
+      pure (Term.and f' (← eqCode L t (Code.ofTerm t xs'[0] ht) k))
+    pure (Term.share (.and f (allT (eqs.map .not))) :: (← firstSlots t ht (prev ++ [(f, xs)]) rest))
 
 /-- Whether an old table slot holds the key `kc`: its flag, the equality term, and its entry. -/
-def hitAt (m : MachineV r e) (kc : Code m.key) : InstSlot → Except EncodeGap (Term × Term × Term)
+def hitAt (m : MachineV r e) (hk : m.key.termCoded = true) (kc : Code m.key) :
+    InstSlot → Except EncodeGap (Term × Term × Term)
   | ⟨g, key, entry⟩ => do
-    pure (g, ← eqCode L m.key (← Code.ofDataE m.key key) kc, entry)
+    pure (g, ← eqCode L m.key (Code.ofTerm m.key key hk) kc, entry)
 
 /-- The new table's slot for one slot of the instances bag, the effects it starts, and its condition: flagged by
 `first`, it holds the key and the state of the instance after the event. The effects are the `effect` code's list
 where the instance enters a state (it starts, or `on` gives Enter), else `nilT`, the empty list. -/
-def reactAt (m : MachineV r e) (rc : ReactCode m) (dn : Nat) (So : List InstSlot) (init : Term)
-    (dflt nilT records now : Term) (evc : Code e) : Slot 1 × Term → Except EncodeGap ((InstSlot × Term) × Term)
+def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode m) (dn : Nat) (So : List InstSlot)
+    (init dflt nilT records now : Term) (evc : Code e) : Slot 1 × Term → Except EncodeGap ((InstSlot × Term) × Term)
   | ((f, xs), first) => do
     let key := xs[0]
-    let kc ← Code.ofDataE m.key key
-    let hits ← So.mapM (hitAt L m kc)
+    let kc := Code.ofTerm m.key key hk
+    let hits ← So.mapM (hitAt L m hk kc)
     let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := pickT dflt hits
-    let octx ← Code.ofDataE _ (← instContextT L m key old records now)
+    let octx := Code.ofTerm (Ty.machineContext r m.key m.state) (← instContextT L m key old records now)
     let (o, c1) ← rc.on (octx, evc, ())
-    let ot ← Code.dataTermE _ o
+    let ot := Code.term (Ty.next m.state) o
     let st := Term.ite found (.ite (.is dn 1 ot) (.sel dn 1 0 ot) old) init
-    let nctx ← Code.ofDataE _ (← instContextT L m key st records now)
+    let nctx := Code.ofTerm (Ty.machineContext r m.key m.state) (← instContextT L m key st records now)
     let entered := Term.or (.not found) (.is dn 1 ot)
     let (x, c2) ← rc.effect (nctx, ())
-    let xt ← Code.dataTermE _ x
+    let xt := Code.term (.list (.dsl .effect [e])) x
     pure ((⟨first, key, st⟩, Term.share (.ite entered xt nilT)),
       Term.ite f (andT (.ite found c1 tt) (.ite entered c2 tt)) tt)
 
@@ -176,18 +179,18 @@ table `tbl`, the records after the event, the time and the event. One slot per s
 occupied where the slot holds the first occurrence of a key; the instance with that key, if any, reacts with `on` (a
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding has a gap. -/
-def encodeReact (m : MachineV r e) (me : MachineEnv L m) (rc : ReactCode m) (tbl records now ev : Term) :
-    Except EncodeGap (ReactOut × Term) := do
+def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
+    (rc : ReactCode m) (tbl records now ev : Term) : Except EncodeGap (ReactOut × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
-  let rcd ← Code.ofDataE r records
-  let evc ← Code.ofDataE e ev
+  let rcd := Code.ofTerm r records hr
+  let evc := Code.ofTerm e ev he
   let (bag, c0) ← rc.instances (rcd, ())
-  let bagT ← Code.dataTermE _ bag
+  let bagT := Code.term (.bag m.key) bag
   let SB := slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT
   let So := instSlotsOf me.table.d me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
-  let firsts ← firstSlots L m.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m rc me.next.d So init me.stateDefault.term nilT records now evc)
+  let firsts ← firstSlots L m.key me.key [] SB
+  let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next.d So init me.stateDefault.term nilT records now evc)
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot)
   pure (⟨slotsTerm me.table.d me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
