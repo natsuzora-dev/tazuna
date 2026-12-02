@@ -242,8 +242,11 @@ elab "#check_tazuna_reach" : command => do
     -- which `commute_violates` says they do not. explore checks every step in progress that some order of the cascade
     -- of every accepted transition it runs from a kept node reaches (Explore.notViolated, `commuteBreak_of`), and every
     -- node a run reaches within the coverage renames to a kept node whose transitions break the same targets, since
-    -- `commuteOrders` reads related steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`).
-    ``Tazuna.Cli.commute_trace, ``Tazuna.Explore.explore_commute_covers,
+    -- `commuteOrders` reads related steps in progress alike (`explore_commute_covers`, `commuteOrders_ren`). Orders it
+    -- reads as not violated commute (`commuteOrders_sound`: equal order terms read back as `Same`), so a covered
+    -- cascade on a valid input whose every two waiting own effects are of targets it did not find broken ends alike in
+    -- every order, or faults in every order (`cascade_agrees`).
+    ``Tazuna.Cli.commute_trace, ``Tazuna.Explore.explore_cascades_agree,
     -- search's "unsettled within k steps" (Search.unsettled): where the certificate of each depth's break cubes
     -- checks (`certOk`) and the solver answered unsat where it and the kinds' answers say, its break cubes at a depth
     -- cover it with no model, or the step question whether a step breaks the target is unsat for every kind of a

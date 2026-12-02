@@ -16,16 +16,16 @@ variable {R : PartialBijection}
 section Lists
 variable {α β γ δ : Type}
 
-theorem perm_map_multi {g : α → β} : {xs ys : List α} → (xs.map g).Perm (ys.map g) →
-    Multi (fun a b => g a = g b) xs ys
+/-- Lists whose images are a permutation of each other pair item for item with equal images. -/
+theorem perm_map_multi {f : α → γ} {g : β → γ} : {xs : List α} → {ys : List β} → (xs.map f).Perm (ys.map g) →
+    Multi (fun a b => f a = g b) xs ys
   | [], ys, h => by
     have : ys = [] := by simpa using h.symm.eq_nil
     subst this; exact Multi.nil
   | x :: xs, ys, h => by
-    have hm : g x ∈ ys.map g := h.mem_iff.1 List.mem_cons_self
-    obtain ⟨y, hy, hyx⟩ := List.mem_map.1 hm
+    obtain ⟨y, hy, hyx⟩ := List.mem_map.1 (h.mem_iff.1 List.mem_cons_self)
     obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hy
-    have h' : (xs.map g).Perm ((l1 ++ l2).map g) := by
+    have h' : (xs.map f).Perm ((l1 ++ l2).map g) := by
       have h2 : (l1 ++ y :: l2).map g = l1.map g ++ g y :: l2.map g := by simp
       have := h.trans (h2 ▸ List.perm_middle (a := g y) (l₁ := l1.map g) (l₂ := l2.map g))
       rw [hyx, ← List.map_append] at this

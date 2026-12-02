@@ -106,8 +106,9 @@ inductive Tazuna.ExploreKind : Type
   place, and for a response of those whose clock lines pass no waiting timer. For a commute target, explore checked
   the cascade of every accepted transition it ran from a state it kept, at every step in progress that some order of
   the cascade reaches within its fuel, and a run through a state it did not keep is checked at the kept state it
-  renames to. Not "proved": other inputs or a longer run may break it. Only where the scope lists no
-  `uncoveredTimes`, as for `unreached`. -/
+  renames to. A covered cascade whose every two waiting own effects are of commute targets explore reports so ends
+  alike in every order, up to renaming the names it made, or faults in every order. Not "proved": other inputs or a
+  longer run may break it. Only where the scope lists no `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and every step of which

@@ -247,7 +247,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
     [service, target, written, steps, outcome]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
-      `Tazuna.Explore.explore_commute_covers, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
+      `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
     [service, target, scope, assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [service, target, written, steps]⟩

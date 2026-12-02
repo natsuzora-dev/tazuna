@@ -1,4 +1,5 @@
 import Tazuna.Explore.Move
+import Tazuna.Explore.CommuteSound
 import Std.Data.HashSet.Lemmas
 import Std.Data.HashMap.Lemmas
 
@@ -848,6 +849,49 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
   have hcon := (hrec x hx).commutes (hacc.1 ha0) c k1 k2 (by rw [hch]; exact hc) ((hcb k1 k2).symm.trans hb0)
   obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
+
+/-- explore's commute verdicts speak for every order of the cascades they cover: from a node a run of the scope's
+inputs reaches within the coverage, whose names are all below its counter, as on every run of valid inputs
+(`run_supp`), on an accepted valid input, where every two own effects that wait together at a step in progress some
+order of the cascade reaches within its fuel are of the kinds of a commute target the search did not find broken,
+every order of the cascade ends as `settle` does, up to renaming the names it made, or both fault. The search checks
+every such step in progress (`explore_commute_covers`), orders it reads as not violated commute
+(`commuteOrders_sound`), and effects that commute in twos wherever they wait give every order one end
+(`cascade_agrees`). -/
+theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries)
+    (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
+    (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨
+      (bfs T v w sc depth cap checks).coverage.stopped = .exhausted) (hs : StateSupp m.state)
+    {x : Input v} (hx : x ∈ inputsOf sc m) (hxv : x.Valid m.state) (hacc : (move T w m x).result.outcome = .accepted)
+    {a : Acc v} (ha : begins T m.state x = some a)
+    (hpairs : ∀ b, Diamond.Within (ownSys T v) v.cascadeNat a b → ∀ i k (hi : i < b.own.length)
+      (hk : k < b.own.length), i ≠ k → ∃ c k1 k2, checks[c]? = some (k1, k2) ∧ ownKindOf k1 b.own[i] = true ∧
+        ownKindOf k2 b.own[k] = true ∧ ∀ h, (c, h) ∉ (bfs T v w sc depth cap checks).commutes)
+    {r : Except Fault (Acc v)} (hr : Diamond.Runs (ownSys T v) v.cascadeNat a r) :
+    Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T v.cascadeNat a) := by
+  have hinv := hm.inv chk.sites chk.reach
+  refine cascade_agrees T hv (J := fun n b => PendingInv P b.state ∧ QueueOk P b ∧
+      ∀ c, Diamond.Within (ownSys T v) n b c → Diamond.Within (ownSys T v) v.cascadeNat a c)
+    (fun n b ⟨i, hi⟩ d ⟨hbi, hbq, hbw⟩ hd => ?_) (fun n b hsb ⟨hbi, hbq, hbw⟩ i k hi hk hik => ?_) v.cascadeNat a
+    (begins_supp T hv hs hinv.below hxv ha)
+    ⟨begins_stepInv T chk.sites chk.reach hinv ha, begins_queue T chk.sites chk.reach hinv ha, fun _ h => h⟩ hr
+  · have hd' := hd
+    simp only [ownSys, Fin.getElem_fin] at hd'
+    have hq' : QueueOk P { b with own := b.own.eraseIdx i } := fun y hy => hbq y (List.mem_of_mem_eraseIdx hy)
+    exact ⟨runOwn_inv T chk.sites chk.reach { b with own := b.own.eraseIdx i } hbi _ hd',
+      runOwn_queue T chk.sites chk.reach { b with own := b.own.eraseIdx i } hbi hq' _ hd',
+      fun c hc => hbw c (.step ⟨i, hi⟩ hd hc)⟩
+  · refine commuteOrders_sound chk hv (a0 := { b with own := dropTwo b.own i k })
+      (fun P hP => (hsb P hP).sub_own fun y hy => mem_dropTwo hy) hbi
+      (fun y hy => hbq y (mem_dropTwo hy)) (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hi))
+      (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hk)) ?_
+    obtain ⟨c, k1, k2, hc, h1, h2, hn⟩ := hpairs b (hbw b .refl) i k hi hk hik
+    cases hviol : (commuteOrders T { b with own := dropTwo b.own i k } b.own[i] b.own[k]).violated with
+    | false => rfl
+    | true =>
+      obtain ⟨h, hh⟩ := explore_commute_covers chk hv sc depth cap hm hcov x hx hacc c k1 k2 hc a ha b
+        (hbw b .refl) i k hi hk hik h1 h2 hviol
+      exact (hn h hh).elim
 
 end Commutes
 
