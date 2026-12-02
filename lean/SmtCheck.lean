@@ -265,21 +265,10 @@ def overflows : List (String × (t : Ty) × E t) :=
     ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
       (.cons (tableOf [(1, str! "a")]) (.cons (.int 3) (.cons (.str (str! "d")) .nil))))⟩) ]
 
-/-- The name of a term's constructor. The match lists every constructor, so a new one fails to build here until it
-gets a name, and `termRows` must then hold a row that uses it. -/
-def termKind : Term → String
-  | .var _ => "var" | .int _ => "int" | .str _ => "str" | .bool _ => "bool" | .not _ => "not" | .and .. => "and"
-  | .or .. => "or" | .ite .. => "ite" | .eq .. => "eq" | .lt .. => "lt" | .le .. => "le" | .add .. => "add"
-  | .sub .. => "sub" | .mul .. => "mul" | .div .. => "div" | .mod .. => "mod" | .len _ => "len" | .cat .. => "cat"
-  | .slt .. => "slt" | .ctor .. => "ctor" | .is .. => "is" | .sel .. => "sel" | .shared .. => "shared"
-  | .app .. => "app"
-
-def termKinds : List String :=
-  ["var", "int", "str", "bool", "not", "and", "or", "ite", "eq", "lt", "le", "add", "sub", "mul", "div", "mod", "len",
-   "cat", "slt", "ctor", "is", "sel", "shared", "app"]
+ctor_names Term
 
 partial def kindsIn (t : Term) : List String :=
-  termKind t :: match t with
+  t.ctorName :: match t with
     | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ a => kindsIn a
     | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
     | .cat a b | .slt a b => kindsIn a ++ kindsIn b
@@ -329,11 +318,11 @@ def termRows : List (String × SmtSort × Term) :=
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
 /-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
-`Term.denote` gives, and the script uses every kind of term. -/
+`Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
   let asserts := .eq (.app 0 [.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, _, t), i) => .eq (.var i) t
   let mut ok := true
-  for k in termKinds do
+  for k in Term.ctorNames do
     unless (asserts.flatMap kindsIn).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
     { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := [1], asserts, shows := List.range termRows.length }

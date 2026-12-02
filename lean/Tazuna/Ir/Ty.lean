@@ -1,4 +1,5 @@
 import Tazuna.Ir.Str
+import Tazuna.Enum
 
 /-! Types after elaboration, the declarations of the types a program defines, and the types Lean owns. -/
 
@@ -13,15 +14,9 @@ inductive Dsl where
   | anyService | anyMachine | timers | inputKind | explore
 deriving Repr, DecidableEq, Inhabited
 
+enum_list Dsl
+
 namespace Dsl
-
-def all : List Dsl :=
-  [.spec, .service, .command, .query, .machine, .firing, .reaction, .external, .externalCommand, .externalQuery,
-   .source, .declared, .effect, .subscription, .model, .scope, .values, .domain, .budget, .tableBound, .response,
-   .scenario, .step, .requester, .fresh, .closure, .effectClosure, .anyService, .anyMachine, .timers, .inputKind,
-   .explore]
-
-theorem mem_all (k : Dsl) : k ∈ all := by cases k <;> simp [all]
 
 /-- The name the `tazuna` module gives the type, its type parameters, and what it is. -/
 def decl : Dsl → String × List String × String
@@ -295,16 +290,15 @@ def Ty.never : Ty := .adt 11 [] []
 /-- Named rules, as `invariants`, `accepts` and `ensures` return them. -/
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 
-/-- The types every program has, which Lean owns and the IR never declares. -/
+/-- The types every program has, which Lean owns and the IR never declares, in the order of every program's type
+table. -/
 inductive PreludeTy where
   | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext
 deriving Repr, DecidableEq
 
-namespace PreludeTy
+enum_list PreludeTy
 
-/-- In the order of every program's type table. -/
-def all : List PreludeTy :=
-  [.bool, .nil, .result, .option, .pickError, .commandContext, .next, .timer, .machineContext, .reactionContext, .queryContext, .never, .origin, .applyContext, .timerContext]
+namespace PreludeTy
 
 def decl : PreludeTy → TypeDecl
   | .bool =>
@@ -354,19 +348,17 @@ def decl : PreludeTy → TypeDecl
 /-- Its index in every program's type table. -/
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
-def nowField : PreludeTy → Option Nat
-  | .commandContext | .machineContext | .queryContext => some 3
-  | .reactionContext | .applyContext => some 1
-  | .bool | .nil | .result | .option | .pickError | .next | .timer | .never | .origin | .timerContext => none
+/-- The field of its one variant labelled `now`, as the contexts hold the step's time. -/
+def nowField (p : PreludeTy) : Option Nat :=
+  match p.decl.variants with
+  | [v] => v.fields.findIdx? (·.label == some "now")
+  | _ => none
 
 end PreludeTy
 
 /-- The prelude's declarations, at the start of every program's type table. -/
 def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
-#guard PreludeTy.all.zipIdx.all fun (p, i) => p.index == i
-#guard PreludeTy.all.all fun p => p.decl.variants.all fun v =>
-  (v.fields.findIdx? (·.label == some "now")) == p.nowField
 
 /-- Whether the `i`-th declaration of a program's type table is one the program declares, after the prelude. -/
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i

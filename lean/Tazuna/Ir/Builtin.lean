@@ -14,9 +14,9 @@ inductive DslModule where
   | tazuna | bag | table | date | duration | instant | string
 deriving Repr, DecidableEq
 
-namespace DslModule
+enum_list DslModule
 
-def all : List DslModule := [.tazuna, .bag, .table, .date, .duration, .instant, .string]
+namespace DslModule
 
 /-- The module's name, as a Gleam import and a global name write it. -/
 def name : DslModule → String
@@ -117,12 +117,15 @@ inductive Prim where
   | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
-  | requestCommand | requestQuery | sendCommand | sendQuery | subscribe | model | scope | values | ints | strings | dates
-  | outsideIds | explore | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
+  | requestCommand | requestQuery | sendCommand | sendQuery | subscribe
+  | model | scope | explore | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
+  | ints | strings | dates | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | tableBound | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
+
+enum_list Prim
 
 structure PrimParam where
   label : Option String
@@ -521,19 +524,6 @@ def sig : Prim → PrimSig :=
       doc := "The id from outside the service named `name`, as a trace writes it: one name is one id, and no id a step makes fresh is one. A scenario step names with it an id a caller or another service brings.",
       tvars := [], params := [p "name" .str], ret := .id }
 
-def all : List Prim :=
-  [.length, .bagFromList, .bagInsert, .bagSize, .bagFilter, .bagMap, .bagCount, .bagSum, .bagAny, .bagAll,
-   .bagContains, .bagMinBy, .bagMaxBy, .tableNew, .tableFromList, .tableInsert, .tableRemove, .tableGet, .tableSize,
-   .tableKeys, .tableValues, .tableFilter, .tableMap, .tableCount, .tableAny, .tableAll, .dateFromEpochDay, .dateAddDays,
-   .dateDaysBetween, .durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours,
-   .durationToMilliseconds, .durationAdd, .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter, .require, .tableLookup, .spec,
-   .service, .eraseService, .command, .query, .machine, .eraseMachine, .timers, .noTimers, .lateByAtMost, .noBound, .reaction,
-   .external, .externalCommand, .externalQuery, .source, .declareCommand, .declareQuery, .declareSource,
-   .declareExternalCommand, .declareExternalQuery, .requestCommand, .requestQuery,
-   .sendCommand, .sendQuery, .subscribe, .model, .scope, .explore, .values, .commandInput, .queryInput, .sourceInput, .externalCommandInput, .externalQueryInput, .ints, .strings, .dates, .outsideIds, .budgetQuestions, .budgetScriptBytes, .budgetLargestScriptBytes, .budgetStates, .budgetTransitions, .budgetUndecided, .tableBound, .response, .scenario, .stepCommand, .stepCommandThen, .stepQuery, .stepWait, .stepTimer,
-   .stepAnswerCommand, .stepAnswerQuery, .stepEvent, .fromMachine, .fromReaction, .fresh, .outsideId]
-
-theorem mem_all (p : Prim) : p ∈ all := by cases p <;> simp [all]
 
 /-- The generic type, with `param k` for the `k`-th type variable. -/
 def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
@@ -570,10 +560,8 @@ def module : Prim → DslModule
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 
 /-- Whether the built-in builds a scenario, one of its steps or a step's requester, which only `test` runs. -/
-def scenarioPart : Prim → Bool
-  | .scenario | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery
-  | .stepEvent | .stepCommandThen | .fromMachine | .fromReaction => true
-  | _ => false
+def scenarioPart (p : Prim) : Bool := p.sig.ret.ofScenario
+
 
 /-- The global name, such as `tazuna/bag.filter`. -/
 def global (p : Prim) : String := p.module.name ++ "." ++ p.sig.name

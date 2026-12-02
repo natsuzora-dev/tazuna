@@ -79,10 +79,12 @@ elab "#check_tazuna_reach" : command => do
   let env ← getEnv
   let roots := [
     -- What the engine runs: each command, the lists the e2e harness and gen-dsl print, which hold every output
-    -- kind, built-in and DSL type, and the measures whose budgets every run reports.
+    -- kind, built-in and DSL module, the prelude, which holds every type Lean owns, and the measures whose budgets
+    -- every run reports.
     ``Tazuna.Cli.check, ``Tazuna.Cli.test, ``Tazuna.Cli.verify, ``Tazuna.Cli.prove, ``Tazuna.Cli.optionsOf,
     ``Tazuna.Cli.explore, ``Tazuna.Cli.search, ``Tazuna.Cli.explain,
-    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.Measure.mem_all,
+    ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all, ``Tazuna.Ir.PreludeTy.mem_all,
+    ``Tazuna.Ir.Measure.mem_all,
     -- Gleam's meaning where languages differ, and String literals: reading back a printed one gives it back.
     ``Tazuna.Gleam.div_zero, ``Tazuna.Gleam.mod_zero, ``Tazuna.Gleam.div_add_mod, ``Tazuna.Gleam.mod_neg_left,
     ``Tazuna.Gleam.mod_neg_right, ``Tazuna.Gleam.div_neg_right, ``Tazuna.Gleam.length_eq_codepoints,
