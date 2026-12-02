@@ -160,7 +160,7 @@ def kindModule : String :=
   let arm (g : String) (k : Tazuna.Kind) : String :=
     s!"    {g}({kindVariant k}) -> {Tazuna.Ir.Literal.printStr k.name}\n"
   let outcome (g : String) (k : Tazuna.Kind) : String :=
-    s!"    {g}({kindVariant k}) -> #({k.exit.rank}, {k.exit.code})\n"
+    s!"    {g}({kindVariant k}) -> #({k.exit.ctorIdx}, {k.exit.code})\n"
   "//// The kinds of the lines the launcher prints itself, named as Lean names\n" ++
   "//// them (lean/Tazuna/Cli/Kind.lean, where `explain` reads what each means).\n" ++
   "////\n" ++

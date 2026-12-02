@@ -225,12 +225,12 @@ enum_table InternalKind
 
 enum_table UsageKind
 
-/-- What a command's run comes to, by its worst line: the exit code. -/
+/-- What a command's run comes to, by its worst line: the exit code. A later constructor outranks an earlier one.
+Undecided ranks below a violation: one violated line decides the run. An unfinished run ranks above both, as its lines
+leave targets out: a violation it printed still stands, but no line speaks for the targets it left. -/
 inductive Exit : Type
   | ok | undecided | violation | unfinished | usage | internal
 
-/-- Undecided ranks below a violation: one violated line decides the run. An unfinished run ranks above both, as its
-lines leave targets out: a violation it printed still stands, but no line speaks for the targets it left. -/
 def Exit.code : Exit → UInt32
   | .ok => 0
   | .violation => 1
@@ -239,15 +239,7 @@ def Exit.code : Exit → UInt32
   | .internal => 4
   | .unfinished => 5
 
-def Exit.rank : Exit → Nat
-  | .ok => 0
-  | .undecided => 1
-  | .violation => 2
-  | .unfinished => 3
-  | .usage => 4
-  | .internal => 5
-
-def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
+def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
 
 enum_table FaultKind
 
