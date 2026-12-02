@@ -37,10 +37,10 @@ structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop wh
   /-- The kept functions its source writes and those of every global it reads, transitively. -/
   used : ∀ s ∈ f.uses sitesC, s ∈ P
 
-/-- An own effect's `on_answer` is a record of `P`. -/
+/-- An own effect's `on_answer` is a record of `P`, and its input is comparable, so the order terms that tell two
+queues apart read it whole. -/
 def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
-  | .command _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
-  | .query _ _ _ _ _ onAnswer => onAnswer.asSite ∈ P
+  | .command _ _ input _ _ onAnswer | .query _ _ input _ _ onAnswer => onAnswer.asSite ∈ P ∧ input.comparable = true
 
 /-- An effect's kept functions are records of `P`. -/
 def EffectV.Reach {e : Ty} : EffectV e → Prop
@@ -435,10 +435,10 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     exact ⟨ho, (fun f hf => by cases hf; exact he), Ty.isData_inst (Prim.dataOf h rfl) (.param 1) rfl⟩
   case sendCommand =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact ho
+    exact ⟨ho, Prim.comparableOf h rfl⟩
   case sendQuery =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
-    exact ho
+    exact ⟨ho, Prim.comparableOf h rfl⟩
 
 
 omit P in

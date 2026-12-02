@@ -369,13 +369,13 @@ def sig : Prim → PrimSig :=
   | .sendCommand =>
     { name := "send_command",
       doc := "An effect: the service runs its own command within the same step, as `Own`, as one of the step's cascade; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
+      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true, needsEq := [3],
       params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]),
         l "input" (param 3), l "on_answer" (kept (.fn [.result Ty.nil (param 4)] (.list b)))],
       ret := .dsl .effect [b] }
   | .sendQuery =>
     { name := "send_query", doc := "An effect: the service runs its own query within the same step, as `Own`, as one of the step's cascade, and applies the events `on_answer` makes of the answer.",
-      tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
+      tvars := ["records", "event", "caller", "input", "output"], dataArgs := true, needsEq := [3],
       params := [l "query" (.dsl .query [a, param 2, param 3, param 4]),
         l "input" (param 3), l "on_answer" (kept (.fn [param 4] (.list b)))],
       ret := .dsl .effect [b] }

@@ -249,8 +249,8 @@ theorem liveJ_site {inp : SymInput v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a
     obtain ⟨ns, hns, rfl⟩ := Option.map_eq_some_iff.1 hl
     have hr := (ha i ns hi hns).2 o ho
     cases o with
-    | command _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr, rfl⟩
-    | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr, rfl⟩
+    | command _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
+    | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
   · cases hl
 
 /-- An internal step keeps what the cascade of a sliced kind keeps. -/

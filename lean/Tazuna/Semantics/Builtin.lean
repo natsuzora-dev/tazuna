@@ -103,6 +103,16 @@ theorem Prim.dataOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.s
   simp only [Prim.ok, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
   exact h.2
 
+/-- The type argument a built-in compares by `==` first. -/
+theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Nat} {ks : List Nat}
+    (hp : p.sig.needsEq = k :: ks) : ((Ty.param k).inst args).comparable = true := by
+  simp only [Prim.ok, hp, List.all_cons, Bool.and_eq_true] at h
+  have := h.1.2.1
+  simp only [Ty.inst]
+  cases e : args[k]? with
+  | none => rw [e] at this; cases this
+  | some t => rw [e] at this; simpa using this
+
 /-- A data argument of a structure built-in, as the structure value holds it. -/
 abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (t : Ty) (ht : t.isData = true := by rfl)
     (x : (t.inst args).den) : (t.inst args).den0 :=

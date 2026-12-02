@@ -253,7 +253,7 @@ theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
   intro o ho
   cases x with
   | request => cases ho
-  | own o => cases ho; cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
+  | own o => cases ho; cases o <;> exact List.mem_map.2 ⟨_, h.1, rfl⟩
 
 theorem toOption_reach {ss : List AnySite} {t : Ty} {x : (Ty.option t).den}
     (h : Reach ss (Ty.option t) x) : ∀ y ∈ (Ty.toOption x).toList, Reach ss t y := by
@@ -576,7 +576,7 @@ theorem start_own_eq (a : Acc v) (effs : List (Requester × EffectV v.event)) {a
 
 theorem _root_.Tazuna.Ir.OwnEffectV.site_of_reach {P : List AnySite} {o : OwnEffectV v.event} (h : o.Reach P) :
     o.site ∈ P.map (·.source.site) := by
-  cases o <;> exact List.mem_map.2 ⟨_, h, rfl⟩
+  cases o <;> exact List.mem_map.2 ⟨_, h.1, rfl⟩
 
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} {P : List AnySite}
@@ -772,8 +772,8 @@ theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : 
   cases eff with
   | command n c inp j value f =>
     intro hj
-    exact key f h (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, hj]; simp; (have := hi.ge; omega))
-  | query n c inp o value f => exact key f h
+    exact key f h.1 (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, hj]; simp; (have := hi.ge; omega))
+  | query n c inp o value f => exact key f h.1
 
 end Step
 

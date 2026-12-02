@@ -929,7 +929,7 @@ theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
         subst h1 h2 h3 h4
         simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
         exact .command _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
-          (fun_key hP hrx hry (hs.trans hs'.symm)
+          (fun_key hP hrx.1 hry.1 (hs.trans hs'.symm)
             (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
             (by rw [hΓ]; exact hz.2))
       | _ => exact hh'.elim
@@ -944,7 +944,7 @@ theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
         subst h1 h2 h3 h4
         simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
         exact .query _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
-          (fun_key hP hrx hry (hs.trans hs'.symm)
+          (fun_key hP hrx.1 hry.1 (hs.trans hs'.symm)
             (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
             (by rw [hΓ]; exact hz.2))
       | _ => exact hh'.elim

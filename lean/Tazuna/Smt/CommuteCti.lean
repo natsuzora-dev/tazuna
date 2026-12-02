@@ -625,15 +625,16 @@ theorem readData_rel {t : Ty} {z : Val} {x : t.den0} (h : readData L t z = some 
   · cases h
 
 /-- The own effect a model's value of an own kind's variant decodes to is the effect it codes, with its `on_answer`
-written at a site of `P`. -/
-theorem decodeOwn_rel {P : List AnySite} {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
+written at a site of `P` and its input comparable, as every own kind's of a sorted layout is. -/
+theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {vals : List Val} {x : OwnEffectV v.event}
     (h : decodeOwn L P v k (.ctor d (L.ownCtor v.event k) vals) = some x) :
     RelV L (.dsl .effect [v.event]) (EffectV.own x) (.ctor d (L.ownCtor v.event k) vals) ∧ x.Reach P := by
   have hk0 : (L.ownsOf v.event)[k.val]? = some (L.ownsOf v.event)[k] := List.getElem?_eq_getElem k.isLt
+  have hcmp := hL.ownsComparable (List.getElem_mem k.isLt)
   unfold decodeOwn at h
   simp only [ne_eq, not_true_eq_false, ite_false] at h
-  generalize (L.ownsOf v.event)[k] = key at h hk0
+  generalize (L.ownsOf v.event)[k] = key at h hk0 hcmp
   cases key with
   | command e name c j rj a =>
     match vals, h with
@@ -643,7 +644,7 @@ theorem decodeOwn_rel {P : List AnySite} {d n : Nat} (hE : L.find? (.dsl .effect
       obtain ⟨hP, hsite, hΓ⟩ := siteFor_spec hs
       subst hΓ
       exact ⟨⟨d, n, hE, k.val, _, [vi, va], hk0, rfl, rfl, rfl, rfl, rfl, hsite, rfl, vi, va, rfl, readData_rel hxi,
-        readData_rel hxa⟩, hP⟩
+        readData_rel hxa⟩, hP, hcmp _ List.mem_cons_self⟩
   | query e name c j o a =>
     match vals, h with
     | [vi, va], h =>
@@ -652,7 +653,7 @@ theorem decodeOwn_rel {P : List AnySite} {d n : Nat} (hE : L.find? (.dsl .effect
       obtain ⟨hP, hsite, hΓ⟩ := siteFor_spec hs
       subst hΓ
       exact ⟨⟨d, n, hE, k.val, _, [vi, va], hk0, rfl, rfl, rfl, rfl, rfl, hsite, rfl, vi, va, rfl, readData_rel hxi,
-        readData_rel hxa⟩, hP⟩
+        readData_rel hxa⟩, hP, hcmp _ List.mem_cons_self⟩
 
 /-- A model's value of an own kind's variant whose names term (`ownNames`) holds codes an effect whose names are
 below `N`: the converse of `ownNames_holds`. -/
@@ -805,8 +806,8 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vs1, hz1⟩ := ctor_of_is ht1
   obtain ⟨vs2, hz2⟩ := ctor_of_is ht2
   simp only [Term.denote] at hz1 hz2
-  obtain ⟨hx1, hreach1⟩ := decodeOwn_rel senv.hE (hz1 ▸ hd1)
-  obtain ⟨hx2, hreach2⟩ := decodeOwn_rel senv.hE (hz2 ▸ hd2)
+  obtain ⟨hx1, hreach1⟩ := decodeOwn_rel hL senv.hE (hz1 ▸ hd1)
+  obtain ⟨hx2, hreach2⟩ := decodeOwn_rel hL senv.hE (hz2 ▸ hd2)
   rw [← hz1] at hx1
   rw [← hz2] at hx2
   have hb1 := ownNames_below hL senv.hE hx1 ht1 hR.fresh (need_ok.1 hn1) (hH n1 (by simp))

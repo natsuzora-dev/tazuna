@@ -516,9 +516,9 @@ theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .ef
   rw [hkey]
   cases key <;> cases x <;> simp only [OwnKey.Holds] at hh
   · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
-    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
+    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr.1 hs hΓ)
   · obtain ⟨-, -, -, rfl, hs, hΓ, -⟩ := hh
-    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr hs hΓ)
+    exact Option.ne_none_iff_isSome.1 (siteFor_reach hr.1 hs hΓ)
 
 /-- The variant test of an own kind's place and an effect's code give the kind's facts of the effect. -/
 theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z : Val}

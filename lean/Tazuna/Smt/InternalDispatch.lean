@@ -334,7 +334,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     generalize hsf : siteFor P _ a0 = sf
     intro hsh
     cases sf with
-    | none => exact absurd hsf (siteFor_reach hreach hsite hΓ)
+    | none => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     | some gs =>
     obtain ⟨Γ, s⟩ := gs
     cases hsh
@@ -347,7 +347,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach.1 hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
@@ -418,7 +418,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     generalize hsf : siteFor P _ a0 = sf
     intro hsh
     cases sf with
-    | none => exact absurd hsf (siteFor_reach hreach hsite hΓ)
+    | none => exact absurd hsf (siteFor_reach hreach.1 hsite hΓ)
     | some gs =>
     obtain ⟨Γ, s⟩ := gs
     cases hsh
@@ -431,7 +431,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     obtain ⟨hsP, hss, hsΓ⟩ := siteFor_spec hsf
     obtain ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ := onAnswer
     dsimp only at hsite hΓ
-    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach hsP (hsite.trans hss.symm)
+    obtain ⟨e, hA⟩ := Fun.eq_siteFn chk.sites ⟨⟨oΓ, ⟨os, oG, odefs, ohΓ, ohF, obody⟩, oenv⟩, oht⟩ s hreach.1 hsP (hsite.trans hss.symm)
     dsimp only at e hA
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva

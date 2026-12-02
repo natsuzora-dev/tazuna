@@ -177,15 +177,6 @@ theorem lookup_rel (hK : K.comparable = true) {t t' : (Ty.table K V).den} {k k' 
 
 end Table
 
-theorem Prim.comparable0 {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.sig.needsEq = [0]) :
-    ((Ty.param 0).inst args).comparable = true := by
-  simp only [Prim.ok, hp, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-  have := h.1.2
-  simp only [Ty.inst]
-  cases e : args[0]? with
-  | none => rw [e] at this; cases this
-  | some t => rw [e] at this; simpa using this
-
 theorem Self.commands_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d ∈ ds, d = d → DeclaredV.Self R d) :
     ∀ x ∈ ds.filterMap DeclaredV.command?, CommandV.Self R x := by
   intro x hx
@@ -232,7 +223,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact congrArg Ty.ofBool e
   | bagContains =>
     rintro ⟨xs, x, ⟨⟩⟩ ⟨ys, y, ⟨⟩⟩ ⟨hxs, hx, -⟩
-    exact Ty.relV_ofBool_eq (hxs.any_eq (fun a b hab => Ty.relV_deq (Prim.comparable0 h rfl) hx hab))
+    exact Ty.relV_ofBool_eq (hxs.any_eq (fun a b hab => Ty.relV_deq (Prim.comparableOf h rfl) hx hab))
   | bagMinBy =>
     rintro ⟨xs, f, ⟨⟩⟩ ⟨ys, g, ⟨⟩⟩ ⟨hxs, hf, -⟩
     exact ofPick_rel (pick_multi (op := min) (fun m y => by simp only [Int.min_def, decide_eq_true_eq]; split <;> split <;> omega)
@@ -247,16 +238,16 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     refine foldl_rel (fun t t' kv kv' ht hkv => ?_) hps Multi.nil
     obtain ⟨k, v, ⟨⟩⟩ := kv
     obtain ⟨k', v', ⟨⟩⟩ := kv'
-    exact tableInsert_rel (Prim.comparable0 h rfl) ht hkv.1 hkv.2.1
+    exact tableInsert_rel (Prim.comparableOf h rfl) ht hkv.1 hkv.2.1
   | tableInsert =>
     rintro ⟨t, k, v, ⟨⟩⟩ ⟨t', k', v', ⟨⟩⟩ ⟨ht, hk, hv, -⟩
-    exact tableInsert_rel (Prim.comparable0 h rfl) ht hk hv
+    exact tableInsert_rel (Prim.comparableOf h rfl) ht hk hv
   | tableRemove =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨t', k', ⟨⟩⟩ ⟨ht, hk, -⟩
-    exact tableRemove_rel (Prim.comparable0 h rfl) ht hk
+    exact tableRemove_rel (Prim.comparableOf h rfl) ht hk
   | tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨t', k', ⟨⟩⟩ ⟨ht, hk, -⟩
-    have := lookup_rel (Prim.comparable0 h rfl) ht hk
+    have := lookup_rel (Prim.comparableOf h rfl) ht hk
     show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
         | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
       (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with
@@ -343,7 +334,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     · exact hf () () trivial
   | tableLookup =>
     rintro ⟨t, k, j, f, ⟨⟩⟩ ⟨t', k', j', g, ⟨⟩⟩ ⟨ht, hk, hj, hf, -⟩
-    have := lookup_rel (Prim.comparable0 h rfl) ht hk
+    have := lookup_rel (Prim.comparableOf h rfl) ht hk
     show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
         | .some v => f (v, ()) | .none => Ty.error j)
       (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with | .some v => g (v, ()) | .none => Ty.error j')
