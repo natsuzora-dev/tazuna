@@ -42,7 +42,7 @@ The first line says that the initial records keep the invariant `no title is emp
 ```
 
 The step lines read `Prove.withinBounds`, and the command exits 0.
-No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `table_bound` allows, and each line's `scope` lists that bound.
+No step breaks its target while the state fits the model's slots, but a step can grow the task table past the two tasks that its `bound` allows, and each line's `scope` lists that bound.
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
 The response therefore promises 61 minutes, not an hour.
@@ -83,7 +83,7 @@ gleam run -m tazuna -- search todo_spec inputs
 The search stops at the `depth` of `explore`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","othersAtMost":2,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
+{"kind":"Explore.covered","scope":{"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","collectionsAtMost":2,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.

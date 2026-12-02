@@ -134,7 +134,7 @@ def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (tries : Tri
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates),
     ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray),
-    ("othersAtMost", Lean.toJson sc.othersAtMost),
+    ("collectionsAtMost", Lean.toJson sc.collectionsAtMost),
     ("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none

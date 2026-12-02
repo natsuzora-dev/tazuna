@@ -28,8 +28,8 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        tables: [],
-        others_at_most: 1,
+        collections_at_most: 1,
+        bounds: [],
         steps: 5,
         explore: tazuna.explore(depth: 2, states: 100, waits: [], values: [
           tazuna.values(of: tazuna.command_input(add()), try: [

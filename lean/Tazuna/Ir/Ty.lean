@@ -10,7 +10,7 @@ built-ins and never looks inside them. `fresh` is the source of new ids a step h
 inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
-  | model | scope | values | domain | budget | tableBound | response | scenario | step | requester | fresh | closure | effectClosure
+  | model | scope | values | domain | budget | bound | collection | response | scenario | step | requester | fresh | closure | effectClosure
   | anyService | anyMachine | timers | inputKind | explore
 deriving Repr, DecidableEq, Inhabited
 
@@ -43,11 +43,12 @@ def decl : Dsl → String × List String × String
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its tables and other collections, search's run length, and what explore covers.")
+  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, search's run length, and what explore covers.")
   | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
-  | .tableBound => ("TableBound", ["records"], "At most how many records one table of the records holds at any time.")
+  | .bound => ("Bound", ["records"], "At most how many items one collection of a service's state holds at any time.")
+  | .collection => ("Collection", ["records"], "A collection of a service's state that a bound names: a table field of the records.")
   | .response => ("Response", ["records", "event"], "After one event, another within a time, by a deadline the records keep.")
   | .scenario => ("Scenario", ["records", "event", "caller"],
       "Steps a service takes from its initial records, compared with a snapshot.")

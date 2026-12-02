@@ -64,34 +64,34 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
-      tables: [],
-      others_at_most: 1,
+      collections_at_most: 1,
+      bounds: [],
       steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
     tazuna.scope(
       service: marks(),
-      tables: [],
-      others_at_most: 2,
+      collections_at_most: 2,
+      bounds: [],
       steps: 3,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
     tazuna.scope(
       service: jobs(),
-      tables: [
-        tazuna.table_bound(
-          table: fn(records: JobRecords) { records.queued },
+      collections_at_most: 1,
+      bounds: [
+        tazuna.bound(
+          of: tazuna.table_field(fn(records: JobRecords) { records.queued }),
           at_most: 1,
         ),
       ],
-      others_at_most: 1,
       steps: 1,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
     tazuna.scope(
       service: calendar_checks(),
-      tables: [],
-      others_at_most: 1,
+      collections_at_most: 1,
+      bounds: [],
       steps: 1,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),

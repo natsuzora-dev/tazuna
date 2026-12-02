@@ -89,11 +89,17 @@ abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s =>
 
 abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
 
+/-- The function a bound's collection reads it with is a record of `P`. -/
+def CollectionV.Reach {r : Ty} : CollectionV r → Prop
+  | .table _ _ f => f.asSite ∈ P
+
 def Ty.listItems {t : Ty} (xs : (Ty.list t).den) : List t.den := xs
 def Ty.bagItems {t : Ty} (xs : (Ty.bag t).den) : List t.den := xs
 
 def Ty.entries {k v : Ty} (x : (Ty.table k v).den) : List (k.den × v.den) := x.1
 
+-- Generating the equation lemmas of `Reach`, one group per `.dsl` case, takes more than the default.
+set_option maxHeartbeats 400000 in
 mutual
 /-- Every kept function the value holds, or a function returns at arguments that reach only `P`, is a record of
 `P`. -/
@@ -114,9 +120,10 @@ def Reach : (t : Ty) → t.den → Prop
   | .dsl .declared [_, _, _], d => DeclaredV.Reach P d
   | .dsl .subscription [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .dsl .response [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
-  | .dsl .tableBound [_], x => (x : TableBoundV _).table.asSite ∈ P
-  | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).tables, x.table.asSite ∈ P
-  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.tables, x.table.asSite ∈ P
+  | .dsl .collection [_], c => (c : CollectionV _).Reach P
+  | .dsl .bound [_], x => (x : BoundV _).of.Reach P
+  | .dsl .scope _, sc => ∀ x ∈ (sc : ScopeV).bounds, x.of.Reach P
+  | .dsl .model _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.bounds, x.of.Reach P
   | .dsl .machine [_, _, _, _], m => MachineV.Reach P m.1
   | .dsl .anyMachine [_, _], m => MachineV.Reach P m
   | .dsl .timers [_, _, _], x => TimersV.Reach P x
@@ -373,11 +380,14 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case response =>
     rintro ⟨name, after, then_, within, deadline, ⟨⟩⟩ ⟨-, ha, ht, -, hd, -⟩
     exact ⟨ha, ht, hd⟩
-  case tableBound =>
-    rintro ⟨table, atMost, ⟨⟩⟩ ⟨ht, -⟩
-    exact ht
+  case bound =>
+    rintro ⟨c, atMost, ⟨⟩⟩ ⟨hc, -⟩
+    exact hc
+  case tableField =>
+    rintro ⟨f, ⟨⟩⟩ ⟨hf, -⟩
+    exact hf
   case scope =>
-    rintro ⟨v, tables, othersAtMost, steps, ex, ⟨⟩⟩ ⟨-, hc, -⟩
+    rintro ⟨v, collectionsAtMost, bounds, steps, ex, ⟨⟩⟩ ⟨-, -, hc, -⟩
     exact hc
   case model =>
     rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩

@@ -457,17 +457,17 @@ fn a_sale_runs_for_a_day() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.products },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.products }),
         at_most: 3,
       ),
-      tazuna.table_bound(
-        table: fn(records: Records) { records.sales },
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.sales }),
         at_most: 2,
       ),
     ],
-    others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Prices and a sale's percent take the values around the rules' limits.

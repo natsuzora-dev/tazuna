@@ -52,10 +52,13 @@ pub fn spec() -> tazuna.Spec {
 fn scope(slots: Int) -> tazuna.Scope {
   tazuna.scope(
     service: tasks(),
-    tables: [
-      tazuna.table_bound(table: fn(r: Records) { r.tasks }, at_most: slots),
+    collections_at_most: 1,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(r: Records) { r.tasks }),
+        at_most: slots,
+      ),
     ],
-    others_at_most: 1,
     steps: 3,
     explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
   )

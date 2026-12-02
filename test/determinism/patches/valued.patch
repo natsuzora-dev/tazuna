@@ -8,8 +8,8 @@
  pub type Records {
    Records(total: Int, last: Option(Int))
 @@ -137,7 +138,19 @@
-       tables: [],
-       others_at_most: 1,
+       collections_at_most: 1,
+       bounds: [],
        steps: 3,
 -      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
 +      explore: tazuna.explore(

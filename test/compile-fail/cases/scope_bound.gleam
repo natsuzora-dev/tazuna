@@ -34,9 +34,11 @@ fn orders() -> tazuna.Service(Orders) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: orders(),
+    collections_at_most: 1,
     // mismatch
-    tables: [tazuna.table_bound(table: fn(s: Stock) { s.items }, at_most: 2)],
-    others_at_most: 1,
+    bounds: [
+      tazuna.bound(of: tazuna.table_field(fn(s: Stock) { s.items }), at_most: 2),
+    ],
     steps: 1,
     explore: tazuna.explore(depth: 1, states: 10, waits: [], values: []),
   )

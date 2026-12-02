@@ -122,7 +122,7 @@ inductive Prim where
   | model | scope | explore | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | ints | strings | dates | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
-  | tableBound | response
+  | bound | tableField | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
 
@@ -391,9 +391,9 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). `tables` and `others_at_most` bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `others_at_most`, as the most items of a list, bag or table in an input it tries.",
+      doc := "How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.",
       tvars := ["records"], dataArgs := true,
-      params := [l "service" (.dsl .service [a]), l "tables" (.list (.dsl .tableBound [a])), l "others_at_most" .int,
+      params := [l "service" (.dsl .service [a]), l "collections_at_most" .int, l "bounds" (.list (.dsl .bound [a])),
         l "steps" .int, l "explore" (.dsl .explore [a])],
       ret := .dsl .scope [] }
   | .explore =>
@@ -445,11 +445,15 @@ def sig : Prim → PrimSig :=
     ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetUndecided =>
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
-  | .tableBound =>
-    { name := "table_bound",
-      doc := "At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
+  | .bound =>
+    { name := "bound",
+      doc := "At most `at_most` items in the collection `of` at any time, in place of the scope's `collections_at_most`. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
+      tvars := ["records"], dataArgs := true,
+      params := [l "of" (.dsl .collection [a]), l "at_most" .int], ret := .dsl .bound [a] }
+  | .tableField =>
+    { name := "table_field", doc := "The table field of the records that the function reads, written `fn(r) { r.field }`.",
       tvars := ["records", "k", "v"], dataArgs := true,
-      params := [l "table" (kept (.fn [a] (.table b (param 2)))), l "at_most" .int], ret := .dsl .tableBound [a] }
+      params := [p "field" (kept (.fn [a] (.table b (param 2))))], ret := .dsl .collection [a] }
   | .response =>
     { name := "response",
       doc := "After each event `trigger` satisfying `after`, an event satisfying `then(trigger, event)` within the duration `within`, the deadline included: an answer exactly `within` after the trigger is in time, one a millisecond later is not. A response that does not tie the two ignores `trigger`. `deadline` reads the deadline the records keep for a trigger while it waits for its answer, and none once it waits no more. An event satisfying `then` in the trigger's own step answers it, so a trigger its step answers needs no deadline, and a response always answered so can give none. prove checks each step against it: a trigger the step does not answer has a deadline within `within` after it, a waiting deadline ends or moves later only with its answer, and a clock line passes no waiting deadline. Together these hold the response on runs of any length.",
@@ -556,7 +560,7 @@ def module : Prim → DslModule
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .explore | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
-  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .tableBound | .response | .scenario
+  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

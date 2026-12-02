@@ -33,7 +33,7 @@ def aliceOwnE {G Γ : List Ty} : Expr G Γ (.list (Ty.origin .str)) :=
 /-- The layout `prove` builds for the service (`Layout.ofService`), with `slots` for every bag and table, and with the
 types and literals of program code the case writes as terms rather than as the service's functions. -/
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
-  let b : BoundsV v.records := ⟨[], slots, 1⟩
+  let b : BoundsV v.records := ⟨slots, [], 1⟩
   let K := Layout.kindsOf v
   Layout.addTys (stepCount v b (reachLits v ++ lits) (reachCaps v)) K ((stepTys v ++ reachTys v b ++ tys ++ useTys v K).filter Ty.sortable)
 

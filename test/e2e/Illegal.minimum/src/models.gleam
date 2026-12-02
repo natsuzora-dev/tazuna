@@ -57,8 +57,8 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        tables: [],
-        others_at_most: 1,
+        collections_at_most: 1,
+        bounds: [],
         steps: 1,
         explore: tazuna.explore(
           depth: 1,

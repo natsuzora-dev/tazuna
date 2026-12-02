@@ -36,13 +36,13 @@ pub fn service() -> tazuna.Service(Records) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.payments },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.payments }),
         at_most: 2,
       ),
     ],
-    others_at_most: 2,
     steps: 3,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       tazuna.values(of: tazuna.query_input(commands.payment_status()), try: [

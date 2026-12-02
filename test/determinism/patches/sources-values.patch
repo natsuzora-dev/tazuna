@@ -1,8 +1,8 @@
 --- m.gleam
 +++ m.gleam
 @@ -152,7 +152,14 @@
-       tables: [],
-       others_at_most: 1,
+       collections_at_most: 1,
+       bounds: [],
        steps: 3,
 -      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
 +      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: [

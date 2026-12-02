@@ -41,8 +41,7 @@ gleam run -m tazuna -- check shop_spec
 {"kind":"Check.passed","service":"payments"}
 ```
 
-The first draft of `model()` named a table bound only for the orders table, and `check` printed one `Illegal.tables` line for each of the other four tables.
-`prove` checks states with as many entries per table as the model allows, so every table needs a bound.
+`prove` checks states with as many entries per table as the model allows: `collections_at_most` bounds every table, and `bounds` gives a table its own.
 
 ## Prove what holds
 

@@ -250,27 +250,33 @@ structure SubscriptionV (e : Ty) extends SubscriptionDecl e where
   a subscription with none (`Illegal.unknownSource`). -/
   source : Option String
 
-/-- A bound on the records the table `table` reads from the records holds at any time. `table` is kept, so the
-bound's encoding reads the table through the accessor's code. -/
-structure TableBoundV (r : Ty) where
-  key : Ty
-  value : Ty
-  table : Fun (Ty.fn [r] (.table key value))
+/-- A collection of a service's state that a bound names: the table field of the records `field` reads. `field` is
+kept, so check reads which field its source projects (`CollectionV.reads`). -/
+inductive CollectionV (r : Ty) where
+  | table (key value : Ty) (field : Fun (Ty.fn [r] (.table key value)))
+
+/-- The collection's type. -/
+def CollectionV.ty {r : Ty} : CollectionV r → Ty
+  | .table k w _ => .table k w
+
+/-- At most `atMost` items in the collection `of` at any time. -/
+structure BoundV (r : Ty) where
+  of : CollectionV r
   atMost : Int
 
-/-- The slots and run length a model's scope gives a service whose records are `r`, in Gleam's Int: what prove and
+/-- The bounds and run length a model's scope gives a service whose records are `r`, in Gleam's Int: what prove and
 search read beside the service, which holds only its meaning (`ScopeV.boundsOf`). -/
 structure BoundsV (r : Ty) where
-  tables : List (TableBoundV r)
-  /-- `others_at_most`: the items of each bag and of each table no table bound covers. -/
-  othersAtMost : Int
+  /-- `collections_at_most`: the items of each collection no bound names. -/
+  collectionsAtMost : Int
+  bounds : List (BoundV r)
   steps : Int
 
 /-! The bounds as counts, for everything after check. Check rejects a bound below 0 (`Illegal.minimum`), so `toNat`
 loses nothing there; these are the only places that convert. -/
 
-def TableBoundV.atMostNat {r : Ty} (c : TableBoundV r) : Nat := c.atMost.toNat
-def BoundsV.othersAtMostNat {r : Ty} (b : BoundsV r) : Nat := b.othersAtMost.toNat
+def BoundV.atMostNat {r : Ty} (c : BoundV r) : Nat := c.atMost.toNat
+def BoundsV.collectionsAtMostNat {r : Ty} (b : BoundsV r) : Nat := b.collectionsAtMost.toNat
 def BoundsV.stepsNat {r : Ty} (b : BoundsV r) : Nat := b.steps.toNat
 
 structure ResponseV (r e : Ty) where
@@ -366,12 +372,12 @@ structure ExploreV where
   values : List ValuesV
 
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
-service's name, and `tables` reads records of the type `records`, which check requires to be the service's. -/
+service's name, and `bounds` read records of the type `records`, which check requires to be the service's. -/
 structure ScopeV where
   service : String
   records : Ty
-  tables : List (TableBoundV records)
-  othersAtMost : Int
+  collectionsAtMost : Int
+  bounds : List (BoundV records)
   steps : Int
   exploreDepth : Int
   exploreStates : Int
@@ -574,16 +580,16 @@ structure ModelV where
   resourceLimit : Int
   budgets : List BudgetV
 
-/-- The scope's table bounds, where they read records of the service's type (check requires it of a scope that has
-any); none otherwise. -/
-def ScopeV.tablesOf (sc : ScopeV) (v : ServiceV) : List (TableBoundV v.records) :=
+/-- The scope's bounds, where they read records of the service's type (check requires it of a scope that has any);
+none otherwise. -/
+def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=
   match Ty.same sc.records v.records with
-  | some ⟨h⟩ => h ▸ sc.tables
+  | some ⟨h⟩ => h ▸ sc.bounds
   | none => []
 
-/-- The slots and run length the scope gives the service. -/
+/-- The bounds and run length the scope gives the service. -/
 def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
-  { tables := sc.tablesOf v, othersAtMost := sc.othersAtMost, steps := sc.steps }
+  { collectionsAtMost := sc.collectionsAtMost, bounds := sc.boundsFor v, steps := sc.steps }
 
 /-- The explore caps and the resource limit as counts, for everything after check, which rejects a depth below 0 and
 a state cap or resource limit below 1 (`Illegal.minimum`); the only places that convert. -/
@@ -623,7 +629,8 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .values, _ => ValuesV
       | .domain, _ => DomainV
       | .budget, _ => BudgetV
-      | .tableBound, [r] => TableBoundV r
+      | .bound, [r] => BoundV r
+      | .collection, [r] => CollectionV r
       | .response, [r, e] => ResponseV r e
       | .scenario, [r, e, c] => ScenarioV r e c
       | .step, [r, e, c] => StepV r e c

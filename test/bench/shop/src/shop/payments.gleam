@@ -531,13 +531,13 @@ fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.payments },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.payments }),
         at_most: 3,
       ),
     ],
-    others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Every amount is positive, a score up to 80 lets the charge go ahead, and

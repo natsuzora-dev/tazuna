@@ -81,13 +81,13 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: replies(),
-      tables: [
-        tazuna.table_bound(
-          table: fn(records: ReplyRecords) { records.asked },
+      collections_at_most: 1,
+      bounds: [
+        tazuna.bound(
+          of: tazuna.table_field(fn(records: ReplyRecords) { records.asked }),
           at_most: 1,
         ),
       ],
-      others_at_most: 1,
       steps: 3,
       explore: tazuna.explore(
         depth: 3,
@@ -100,8 +100,8 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: counter(),
-      tables: [],
-      others_at_most: 1,
+      collections_at_most: 1,
+      bounds: [],
       steps: 3,
       explore: tazuna.explore(
         depth: 3,
@@ -114,17 +114,17 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: alarms(),
-      tables: [
-        tazuna.table_bound(
-          table: fn(records: AlarmRecords) { records.opened },
+      collections_at_most: 1,
+      bounds: [
+        tazuna.bound(
+          of: tazuna.table_field(fn(records: AlarmRecords) { records.opened }),
           at_most: 1,
         ),
-        tazuna.table_bound(
-          table: fn(records: AlarmRecords) { records.armed },
+        tazuna.bound(
+          of: tazuna.table_field(fn(records: AlarmRecords) { records.armed }),
           at_most: 1,
         ),
       ],
-      others_at_most: 1,
       steps: 5,
       explore: tazuna.explore(
         depth: 6,
@@ -140,8 +140,8 @@ pub fn model() -> tazuna.Model {
     ),
     tazuna.scope(
       service: ledger(),
-      tables: [],
-      others_at_most: 1,
+      collections_at_most: 1,
+      bounds: [],
       steps: 2,
       explore: tazuna.explore(depth: 1, states: 10, waits: [], values: [
         tazuna.values(of: tazuna.command_input(put()), try: [tazuna.ints([1])]),

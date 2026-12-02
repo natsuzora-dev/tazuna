@@ -272,7 +272,7 @@ def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (own
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.othersAtMost.toNat }
+    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.collectionsAtMost.toNat }
 
 /-- The kind of a request to an external: a command's has a rejection type, a query's none. -/
 def requestKindOf : Option Ty → DeclKind

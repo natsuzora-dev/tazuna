@@ -35,17 +35,17 @@ pub fn service() -> tazuna.Service(Records) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.stock },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.stock }),
         at_most: 2,
       ),
-      tazuna.table_bound(
-        table: fn(records: Records) { records.holds },
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.holds }),
         at_most: 2,
       ),
     ],
-    others_at_most: 2,
     steps: 3,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       tazuna.values(of: tazuna.command_input(commands.restock()), try: [

@@ -484,7 +484,7 @@ abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 values can hold (`sitesC`), the handles it makes (`handlesC`) or the sends it runs (`sendsC`). -/
 def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
-/-- Each function a step of the service runs, each response function a run's goal applies and each table bound's table
+/-- Each function a step of the service runs, each response function a run's goal applies and each bound's
 function: every kept function of the service (`rootFuns_eq`). A site such a function uses (a pending
 request's `on_answer`, an own command's) uses no more (`Expr.uses_closed`), so these are all the codes a script
 meets. -/

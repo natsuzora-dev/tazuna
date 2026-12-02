@@ -239,7 +239,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .timers, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
   | .noTimers, _, _ => fun () => none
   | .eraseMachine, _, _ => fun (m, ()) => m.1
-  | .lateByAtMost, _, _ => fun (bound, ()) => .lateByAtMost bound
+  | .lateByAtMost, _, _ => fun (late, ()) => .lateByAtMost late
   | .noBound, _, _ => fun () => .noBound
   | .reaction, _, _ => fun (name, react, ()) => { name := name.1, react }
   | .external, _, _ => fun (name, declares, ()) => ⟨name.1, declares⟩
@@ -269,10 +269,10 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (resourceLimit, budgets, scopes, ()) => { scopes, resourceLimit, budgets }
-  | .scope, args, _ => fun (v, tables, othersAtMost, steps, ex, ()) =>
+  | .scope, args, _ => fun (v, collectionsAtMost, bounds, steps, ex, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, tables, othersAtMost, steps, exploreDepth := ex.depth,
+    { service := v.1.name, records := (Ty.param 0).inst args, collectionsAtMost, bounds, steps, exploreDepth := ex.depth,
       exploreStates := ex.states, waits := ex.waits, values := ex.values }
   | .explore, _, _ => fun (depth, states, waits, vs, ()) => { depth, states, waits, values := vs }
   | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
@@ -293,8 +293,8 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
   | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
-  | .tableBound, args, _ => fun (table, atMost, ()) =>
-    { key := (Ty.param 1).inst args, value := (Ty.param 2).inst args, table, atMost }
+  | .bound, _, _ => fun (of, atMost, ()) => { of, atMost }
+  | .tableField, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
   | .response, _, _ => fun (name, after, then_, within, deadline, ()) => { name := name.1, after, then_, within, deadline }
   | .scenario, _, _ => fun (name, steps, ()) => { name := name.1, steps }
   | .stepCommand, args, h => let d := Prim.dataOf h rfl

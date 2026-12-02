@@ -54,10 +54,28 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: tasks("tasks"),
-      tables: [],
-      others_at_most: 3,
+      collections_at_most: 3,
+      bounds: [
+        tazuna.bound(of: tazuna.table_field(task_table), at_most: 2),
+        tazuna.bound(
+          of: tazuna.table_field(fn(r: Records) { r.tasks }),
+          at_most: 1,
+        ),
+        tazuna.bound(of: tazuna.table_field(first_table), at_most: 1),
+      ],
       steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
     ),
   ])
+}
+
+fn task_table(records: Records) -> Table(Int, String) {
+  records.tasks
+}
+
+/// Not written `fn(r) { r.field }`, so check cannot read which field it names.
+fn first_table(records: Records) -> Table(Int, String) {
+  case records {
+    Records(tasks) -> tasks
+  }
 }

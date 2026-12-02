@@ -411,17 +411,17 @@ fn restocking_adds_up() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.stock },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.stock }),
         at_most: 3,
       ),
-      tazuna.table_bound(
-        table: fn(records: Records) { records.reservations },
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.reservations }),
         at_most: 3,
       ),
     ],
-    others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 3000, waits: [], values: [
       // A restock's units take the values around the rule's limits, and 4 and 5,

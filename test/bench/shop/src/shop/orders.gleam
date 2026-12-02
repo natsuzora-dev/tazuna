@@ -555,17 +555,17 @@ fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.orders },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.orders }),
         at_most: 3,
       ),
-      tazuna.table_bound(
-        table: fn(records: Records) { records.prices },
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.prices }),
         at_most: 3,
       ),
     ],
-    others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 1000, waits: [], values: [
       // A line's units and price take the values around the rules' limits. One

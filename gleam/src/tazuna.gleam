@@ -68,7 +68,7 @@ pub type Subscription(event)
 /// The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// How far prove, explore and search look in one service: the bounds of its tables and other collections, search's run length, and what explore covers.
+/// How far prove, explore and search look in one service: the bounds of its collections, search's run length, and what explore covers.
 pub type Scope
 
 /// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
@@ -80,8 +80,11 @@ pub type Domain
 /// At most how much of one measure a run of the model may spend.
 pub type Budget
 
-/// At most how many records one table of the records holds at any time.
-pub type TableBound(records)
+/// At most how many items one collection of a service's state holds at any time.
+pub type Bound(records)
+
+/// A collection of a service's state that a bound names: a table field of the records.
+pub type Collection(records)
 
 /// After one event, another within a time, by a deadline the records keep.
 pub type Response(records, event)
@@ -405,11 +408,11 @@ pub fn model(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// How far prove, explore and search look in `service`: records per table (`tables`, one `table_bound` per table field of the records); items per bag and per table no table bound covers (`others_at_most`), which covers bags in records and values, tables in values, each machine's table of instances, the pending requests, and lists in records, inputs, answers and events; inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). `tables` and `others_at_most` bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `others_at_most`, as the most items of a list, bag or table in an input it tries.
+/// How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.
 pub fn scope(
   service _service: Service(records),
-  tables _tables: List(TableBound(records)),
-  others_at_most _others_at_most: Int,
+  collections_at_most _collections_at_most: Int,
+  bounds _bounds: List(Bound(records)),
   steps _steps: Int,
   explore _explore: Explore(records),
 ) -> Scope {
@@ -517,11 +520,16 @@ pub fn undecided(at_most _at_most: Int) -> Budget {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// At most this many records in the table field of the records that `table` reads, written `fn(r) { r.field }`, at any time. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.
-pub fn table_bound(
-  table _table: fn(records) -> Table(k, v),
+/// At most `at_most` items in the collection `of` at any time, in place of the scope's `collections_at_most`. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.
+pub fn bound(
+  of _of: Collection(records),
   at_most _at_most: Int,
-) -> TableBound(records) {
+) -> Bound(records) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// The table field of the records that the function reads, written `fn(r) { r.field }`.
+pub fn table_field(_field: fn(records) -> Table(k, v)) -> Collection(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 

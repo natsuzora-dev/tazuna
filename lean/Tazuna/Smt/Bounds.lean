@@ -1,10 +1,11 @@
 import Tazuna.Semantics.Sites
 
-/-! The bounds a script checks within. `table_bound(table:, at_most:)` bounds the records in one table of the records at any
-time, so a table type gets as many slots as the largest `at_most` among the table bounds of that type (`boundSlots`): every
-table a table bound covers fits, and one sort serves every table of the type, which the type-generic built-in encodings
-need. The slots are the bounds: a smaller `at_most` of a table whose type has more slots leaves its table as many slots
-as the largest, so a verdict within the bounds speaks of every state whose collections fit the slots. -/
+/-! The bounds a script checks within. `bound(of: table_field(..), at_most:)` bounds the records in one table of the
+records at any time, so a table type gets as many slots as the largest `at_most` among the bounds of that type
+(`boundSlots`): every table a bound covers fits, and one sort serves every table of the type, which the type-generic
+built-in encodings need. The slots are the bounds: a smaller `at_most` of a table whose type has more slots leaves its
+table as many slots as the largest, so a verdict within the bounds speaks of every state whose collections fit the
+slots. -/
 
 namespace Tazuna.Smt
 
@@ -12,14 +13,14 @@ open Tazuna.Ir
 
 /-- The bound of the spec a type's slots come from, as a bounds line names it. -/
 inductive SlotSource where
-  | tables
-  | othersAtMost
+  | bounds
+  | collectionsAtMost
   | longestLiteral
   | longestCapture
 
 def SlotSource.name : SlotSource → String
-  | .tables => "tables"
-  | .othersAtMost => "othersAtMost"
+  | .bounds => "bounds"
+  | .collectionsAtMost => "collectionsAtMost"
   | .longestLiteral => "longestLiteral"
   | .longestCapture => "longestCapture"
 
@@ -32,18 +33,22 @@ theorem SlotSource.max_fst (a b : Nat × SlotSource) : (SlotSource.max a b).1 = 
 section
 variable {r : Ty}
 
-/-- Whether a table bound bounds tables of type `t`. -/
-def _root_.Tazuna.Ir.TableBoundV.bounds (c : TableBoundV r) (t : Ty) : Bool := (Ty.same (.table c.key c.value) t).isSome
+/-- The function that reads a bound's collection off the records. -/
+def _root_.Tazuna.Ir.CollectionV.fn : CollectionV r → AnyClosure
+  | .table _ _ f => f.any
+
+/-- Whether a bound bounds collections of type `t`. -/
+def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV r) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
 
 /-- The slots of each bag and table type with the bound they come from: a table type the largest `at_most` among its
-table bounds, and a bag, or a table no table bound covers, `others_at_most`. Literals can give a collection more
+bounds, and a bag, or a table no bound covers, `collections_at_most`. Literals can give a collection more
 (`listSlots`). -/
 def boundSlots (b : BoundsV r) : Ty → Nat × SlotSource
-  | .table k v => match b.tables.filter (·.bounds (.table k v)) with
-    | [] => (b.othersAtMostNat, .othersAtMost)
-    | cs => (cs.foldl (fun m c => max m c.atMostNat) 0, .tables)
-  | .bag _ => (b.othersAtMostNat, .othersAtMost)
-  | _ => (0, .othersAtMost)
+  | .table k v => match b.bounds.filter (·.bounds (.table k v)) with
+    | [] => (b.collectionsAtMostNat, .collectionsAtMost)
+    | cs => (cs.foldl (fun m c => max m c.atMostNat) 0, .bounds)
+  | .bag _ => (b.collectionsAtMostNat, .collectionsAtMost)
+  | _ => (0, .collectionsAtMost)
 
 end
 
@@ -58,14 +63,15 @@ theorem foldl_max_ge {α : Type} (g : α → Nat) : (xs : List α) → (m : Nat)
     · exact Nat.le_trans (Nat.le_max_right _ _) h1
     · exact h2 c' hc'
 
-/-- Every table a table bound covers fits its type's slots. -/
-theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : TableBoundV r) (hc : c ∈ b.tables) :
-    c.atMostNat ≤ (boundSlots b (.table c.key c.value)).1 := by
-  have hm : c ∈ b.tables.filter (·.bounds (.table c.key c.value)) :=
-    List.mem_filter.2 ⟨hc, by simp [TableBoundV.bounds, Ty_same_self]⟩
-  simp only [boundSlots]
+/-- Every table a bound covers fits its type's slots. -/
+theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.bounds) :
+    c.atMostNat ≤ (boundSlots b c.of.ty).1 := by
+  obtain ⟨⟨k, w, f⟩, n⟩ := c
+  have hm : ⟨.table k w f, n⟩ ∈ b.bounds.filter (·.bounds (.table k w)) :=
+    List.mem_filter.2 ⟨hc, by simp [BoundV.bounds, CollectionV.ty, Ty_same_self]⟩
+  simp only [boundSlots, CollectionV.ty]
   split
   · rename_i h; rw [h] at hm; nomatch hm
-  · exact (foldl_max_ge (fun c : TableBoundV r => c.atMostNat) _ 0).2 c hm
+  · exact (foldl_max_ge (fun c : BoundV r => c.atMostNat) _ 0).2 _ hm
 
 end Tazuna.Smt

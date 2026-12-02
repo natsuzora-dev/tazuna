@@ -527,13 +527,13 @@ fn a_booked_parcel_arrives_returns_or_is_late_within_5_days() -> tazuna.Response
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    tables: [
-      tazuna.table_bound(
-        table: fn(records: Records) { records.shipments },
+    collections_at_most: 2,
+    bounds: [
+      tazuna.bound(
+        of: tazuna.table_field(fn(records: Records) { records.shipments }),
         at_most: 3,
       ),
     ],
-    others_at_most: 2,
     steps: 4,
     explore: tazuna.explore(depth: 6, states: 800, waits: [], values: [
       // Every parcel holds an item and has an address: 0 and 1 units, "" and an
