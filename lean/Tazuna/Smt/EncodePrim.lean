@@ -705,12 +705,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     simp only [primCode] at h; cases h
     intro ⟨x, key, ()⟩ ⟨b, sk, ()⟩ ⟨hb, hk, _⟩ r c hr hc
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
-    obtain ⟨kt0, h2, hr⟩ := bind_ok.1 hr
+    obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨kt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨heq, rfl⟩ := need'_ok h3
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
-    have ha := keep_aligned heq key kt ((rel_term (need_ok.1 h2) key).1 hk) hS hh
+    have ha := keep_aligned (eqFn_ok _ h2) key kt ((rel_term (need_ok.1 h3) key).1 hk) hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by
@@ -722,14 +721,13 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     simp only [primCode] at h; cases h
     intro ⟨x, key, val, ()⟩ ⟨b, sk, sv0, ()⟩ ⟨hb, hk, hv, _⟩ r c hr hc
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
-    obtain ⟨kt0, h2, hr⟩ := bind_ok.1 hr
+    obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨kt, h3, hr⟩ := bind_ok.1 hr
     obtain ⟨vt, h4, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨heq, rfl⟩ := need'_ok h3
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
-    obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := put_den heq hS hw hperm hh key val kt vt
-      ((rel_term (need_ok.1 h2) key).1 hk) ((rel_term (need_ok.1 h4) val).1 hv) hc
+    obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := put_den (eqFn_ok _ h2) hS hw hperm hh key val kt vt
+      ((rel_term (need_ok.1 h3) key).1 hk) ((rel_term (need_ok.1 h4) val).1 hv) hc
     exact table_mk h1 hS' (hl'.trans hl) hw' hperm' hh'
   case bagFromList =>
     simp only [primCode] at h; cases h
@@ -745,12 +743,12 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.list (.tuple [(Ty.param 0).inst args, (Ty.param 1).inst args])) pairs ps at hps
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨⟨dl, nl, dtl⟩, h1', hr⟩ := bind_ok.1 hr
-    obtain ⟨dp0, h2, hr⟩ := bind_ok.1 hr
+    obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨dp, h3, hr⟩ := bind_ok.1 hr
     obtain ⟨S0, h4, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨heq, rfl⟩ := need'_ok h3
-    obtain ⟨m, hdp⟩ := tupleD_ok h2
+    have heq := eqFn_ok (M := M) _ h2
+    obtain ⟨m, hdp⟩ := tupleD_ok h3
     simp only [emptySlots] at h4
     obtain ⟨dx, -, h4⟩ := bind_ok.1 h4
     cases pure_ok.1 h4
@@ -764,18 +762,17 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     simp only [primCode] at h; cases h
     intro ⟨xs, x, ()⟩ ⟨b, sx, ()⟩ ⟨hb, hx, _⟩ r c hr _
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
-    obtain ⟨xt0, h2, hr⟩ := bind_ok.1 hr
+    obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨xt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨heq, rfl⟩ := need'_ok h3
-    have hxt := (rel_term (need_ok.1 h2) x).1 hx
+    have hxt := (rel_term (need_ok.1 h3) x).1 hx
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map (fun xs => .eq xt xs[0]) (fun y xs he => by
+    have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map (fun xs => eq xt xs[0]) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, rfl⟩ := xs.one
       simp only [Term.denotes, List.cons.injEq] at hz
-      simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hz.1]
-      exact congrArg Val.bool (relV_beq _ heq x y _ _ hxt hyz)) hS hh
+      simp only [SlotItems.getElem_mk, List.getElem_cons_zero]
+      exact eqFn_ok _ h2 x y _ _ hxt (hz.1 ▸ hyz)) hS hh
     refine (rel_bool _ _).2 ?_
     rw [anySlotT_den ha, hperm.any_eq]
     simp only [Prim.den, toBool_ofBool]

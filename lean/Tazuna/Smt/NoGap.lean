@@ -50,11 +50,6 @@ theorem sound_need {r : EncodeGap} {o : Option α} (h : o = none → r.isLayout 
   | none => exact h rfl
   | some a => rfl
 
-theorem sound_need' {r : EncodeGap} (hr : r.isLayout = false) (b : Bool) (a : α) : Sound (fun x => x = a) (need' r b a) := by
-  unfold need'; split
-  · rfl
-  · exact hr
-
 end
 
 section
@@ -549,8 +544,8 @@ theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail L t → Sound (fun
     refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2.2, h.2.2.1⟩) fun _ hr => ?_
     obtain ⟨dv, hdv⟩ := defaultE_ok hL (got_table hr.2).2.1
     refine sound_bind_ok hdv ?_
-    refine sound_bind (eqFn_sound hL v (avail_of_got (got_table hr.2).2.1)) fun _ _ => ?_
-    exact sound_mono (sound_need' rfl _ _) fun _ _ => trivial
+    exact sound_bind (eqFn_sound hL k (avail_of_got (got_table hr.2).1)) fun _ _ =>
+      sound_bind (eqFn_sound hL v (avail_of_got (got_table hr.2).2.1)) fun _ _ => trivial
   | .list a, ha => by
     unfold eqFn
     refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2, h.2.1⟩) fun _ hr => ?_
@@ -811,7 +806,8 @@ theorem collD_table (hL : SortedLayout L) {k v : Ty} (h : Avail L (.table k v)) 
 theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t key : Term) (h : Avail L (.table k v)) :
     Sound (fun _ => Got L (.table k v)) (lookupCode L k v t key) := by
   unfold lookupCode
-  refine sound_bind (collD_table hL h) fun _ hr => sound_bind (sound_need' rfl _ _) fun _ _ => ?_
+  refine sound_bind (collD_table hL h) fun _ hr =>
+    sound_bind (eqFn_sound hL k (avail_of_got (got_table hr.2).1)) fun _ _ => ?_
   obtain ⟨dv, hdv⟩ := defaultE_ok hL (got_table hr.2).2.1
   simp only [hdv]; exact hr.2
 
@@ -896,8 +892,9 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind sound_termE fun _ _ => hb
   | .bagContains, args, _ =>
     intro ⟨b, x, ()⟩ ⟨hb, _, _⟩ _
-    exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind sound_termE fun _ _ =>
-      sound_bind (sound_need' rfl _ _) fun _ _ => avail_bool
+    exact sound_bind (collD_bag hL hb) fun _ hc =>
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_bag hc.2).1)) fun _ _ =>
+        sound_bind sound_termE fun _ _ => avail_bool
   | .bagMinBy, args, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
     exact sound_mono (pickCode_sound hL _ b hb hf hr) fun _ _ => hr
@@ -950,12 +947,13 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
       sound_bind (slotTerms_sound2 hf (got_table hc.2).1 (got_table hc.2).2.1 avail_bool _) fun _ _ => avail_bool
   | .tableRemove, args, _ =>
     intro ⟨t, key, ()⟩ ⟨ht, _, _⟩ _
-    exact sound_bind (collD_table hL ht) fun _ _ => sound_bind sound_termE fun _ _ =>
-      sound_bind (sound_need' rfl _ _) fun _ _ => ht
+    exact sound_bind (collD_table hL ht) fun _ hc =>
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_termE fun _ _ => ht
   | .tableInsert, args, _ =>
     intro ⟨t, key, val, ()⟩ ⟨ht, _, _, _⟩ _
-    exact sound_bind (collD_table hL ht) fun _ _ => sound_bind sound_termE fun _ _ =>
-      sound_bind (sound_need' rfl _ _) fun _ _ => sound_bind sound_termE fun _ _ => ht
+    exact sound_bind (collD_table hL ht) fun _ hc =>
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_termE fun _ _ =>
+        sound_bind sound_termE fun _ _ => ht
   | .bagFromList, args, _ =>
     intro ⟨items, ()⟩ ⟨hi, _⟩ hr
     exact sound_bind (collD_list hL hi) fun _ _ =>
@@ -963,8 +961,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .tableFromList, args, _ =>
     intro ⟨pairs, ()⟩ ⟨hpr, _⟩ hr
     refine sound_bind (collD_table hL hr) fun _ hc => sound_bind (collD_list hL hpr) fun _ hl => ?_
-    refine sound_bind (tupleD_sound hL (avail_of_got (got_list hl.2).1)) fun _ _ =>
-      sound_bind (sound_need' rfl _ _) fun _ _ => ?_
+    refine sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ =>
+      sound_bind (tupleD_sound hL (avail_of_got (got_list hl.2).1)) fun _ _ => ?_
     obtain ⟨S, hS⟩ := emptySlots_ok hL (item := [(Ty.param 0).inst args, (Ty.param 1).inst args]) (by
       have := got_table hc.2
       intro t ht; simp only [List.mem_cons, List.not_mem_nil, or_false] at ht

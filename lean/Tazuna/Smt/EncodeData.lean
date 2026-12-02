@@ -1,4 +1,5 @@
 import Tazuna.Smt.EncodeRel
+import Tazuna.Semantics.Equivariance
 
 /-! The data cases `encode_agrees` reads: constructors and patterns (`encodePat_agrees`), `==` (`relV_beq`, `eqFn_ok`), Gleam's
 division (`tdivT_agrees`), bags, tables and lists as slots (`bag_view`, `putFrom_rel`, `listOf_rel`, `lookup_rel`),
@@ -586,26 +587,35 @@ theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : L
   obtain ⟨sv', ys', h3, h4, h5, h6, h7⟩ := resize_rel d dt n dflt hS hw hy hc
   exact ⟨d, n, dt, _, sv', ys', h1, rfl, h3, h4, h5, h6, h7⟩
 
+/-- A builder of `==` terms that is Gleam's `==` on any two terms denoting values of `t`. -/
+def EqOk (M : Model) (L : Layout) (t : Ty) (eq : Term → Term → Term) : Prop :=
+  ∀ (x y : t.den) (a b : Term), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
+    (eq a b).denote M = .bool (Ty.deq t x y)
+
+theorem eqOk_eq {t : Ty} (he : t.eqable = true) : EqOk M L t .eq := fun x y _ _ hx hy => by
+  simp only [Term.denote]; exact congrArg Val.bool (relV_beq t he x y _ _ hx hy)
+
 /-- The keys that `table.delete` keeps: the slot terms denote `!sameKey`. -/
-theorem keep_aligned {k w : Ty} (hk : k.eqable = true) (key : k.den) (kt : Term) (hkt : RelV L k key (kt.denote M))
+theorem keep_aligned {k w : Ty} {eq : Term → Term → Term} (heq : EqOk M L k eq) (key : k.den) (kt : Term)
+    (hkt : RelV L k key (kt.denote M))
     {S : List (Slot 2)} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hy : Holds2 (ETab L k w) ys sv) :
-    Aligned M (ETab L k w) (fun e => !(k.deq key e.1 || k.deq e.1 key)) S (keepQs kt S) sv ys := by
-  refine aligned_map (fun xs => .not (.or (.eq kt xs[0]) (.eq xs[0] kt))) ?_ hS hy
+    Aligned M (ETab L k w) (fun e => !(k.deq key e.1 || k.deq e.1 key)) S (keepQs eq kt S) sv ys := by
+  refine aligned_map (fun xs => .not (.or (eq kt xs[0]) (eq xs[0] kt))) ?_ hS hy
   intro e xs he
   obtain ⟨zk, zv, hxs, hzk, _⟩ := he
   obtain ⟨tk, tv, rfl⟩ := xs.two
   simp only [Term.denotes, List.cons.injEq] at hxs
-  simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hxs.1, Val.toBool]
-  show Val.bool (!(Val.beq (kt.denote M) zk || Val.beq zk (kt.denote M))) = _
-  rw [relV_beq k hk key e.1 _ _ hkt hzk, relV_beq k hk e.1 key _ _ hzk hkt]
+  have hzk' : RelV L k e.1 (tk.denote M) := hxs.1 ▸ hzk
+  simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, heq key e.1 kt tk hkt hzk',
+    heq e.1 key tk kt hzk' hkt, Val.toBool]
 
 /-- `table.insert` on slots: the key's slot freed, then the entry in the first free slot. -/
-theorem put_den {k w : Ty} (hk : k.eqable = true) {t0 : (Ty.table k w).den} {S : List (Slot 2)}
+theorem put_den {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den} {S : List (Slot 2)}
     {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = 2)
     (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den) (kt vt : Term)
-    (hkt : RelV L k key (kt.denote M)) (hvt : RelV L w val (vt.denote M)) (hc : Holds M (putSlots S kt vt).2) :
-    ∃ sv' ys', SlotsDen M (putSlots S kt vt).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
+    (hkt : RelV L k key (kt.denote M)) (hvt : RelV L w val (vt.denote M)) (hc : Holds M (putSlots eq S kt vt).2) :
+    ∃ sv' ys', SlotsDen M (putSlots eq S kt vt).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
       ys'.Perm (Builtin.tableInsert key val t0).1 ∧ Holds2 (ETab L k w) ys' sv' := by
   have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
@@ -650,10 +660,10 @@ theorem filterSlots_any {w : Nat} : {S : List (Slot w)} → {sv : List (Bool × 
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
 /-- The slots after `table.insert` denote some slots of the same shape, whatever the key and value. -/
-theorem putSlots_any {S : List (Slot 2)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
+theorem putSlots_any (eq : Term → Term → Term) {S : List (Slot 2)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (k v : Term) :
-    ∃ sv', SlotsDen M (putSlots S k v).1 sv' ∧ sv'.length = sv.length ∧ ∀ p ∈ sv', p.2.length = 2 := by
-  obtain ⟨sv1, h1, h2⟩ := filterSlots_any (keepQs k S) hS (by simp [keepQs])
+    ∃ sv', SlotsDen M (putSlots eq S k v).1 sv' ∧ sv'.length = sv.length ∧ ∀ p ∈ sv', p.2.length = 2 := by
+  obtain ⟨sv1, h1, h2⟩ := filterSlots_any (keepQs eq k S) hS (by simp [keepQs])
   have hl1 : sv1.length = sv.length := by simpa using congrArg List.length h2
   have hw1 : ∀ p ∈ sv1, p.2.length = 2 := fun p hp => by
     have : p.2 ∈ sv.map (·.2) := h2 ▸ List.mem_map_of_mem hp
@@ -664,13 +674,13 @@ theorem putSlots_any {S : List (Slot 2)} {sv : List (Bool × List Val)} (hS : Sl
   exact ⟨_, hS', hl'.trans hl1, hw'⟩
 
 /-- `table.from_list` on a list's slots: each occupied slot's pair inserted in turn. -/
-theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
+theorem putFrom_rel {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot 1)} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
     {pairs : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
     {t0 : (Ty.table k w).den} → {S : List (Slot 2)} → {sv : List (Bool × List Val)} → {ys : List (k.den × w.den)} →
     SlotsDen M S sv → (∀ p ∈ sv, p.2.length = 2) → ys.Perm t0.1 → Holds2 (ETab L k w) ys sv →
-    Holds M (putFrom d dt dp S P).2 →
-    ∃ sv' ys', SlotsDen M (putFrom d dt dp S P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
+    Holds M (putFrom eq d dt dp S P).2 →
+    ∃ sv' ys', SlotsDen M (putFrom eq d dt dp S P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
       ys'.Perm (pairs.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) t0).1 ∧ Holds2 (ETab L k w) ys' sv'
   | [], [], _, pairs, hpr, t0, S, sv, ys, hS, hw, hp, hh, _ => by
     have : pairs = [] := by cases pairs <;> simp_all [Holds2, occupied, Forall2]
@@ -681,11 +691,11 @@ theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃
     simp only [putFrom, SlotItems.getElem_mk, List.getElem_cons_zero] at hc ⊢
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     have hT : ∀ {sv1 : List (Bool × List Val)} {ys1 : List (k.den × w.den)} {t1 : (Ty.table k w).den},
-        SlotsDen M (iteSlots f (putSlots S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S) sv1 →
+        SlotsDen M (iteSlots f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S) sv1 →
         sv1.length = sv.length → (∀ p ∈ sv1, p.2.length = 2) → ys1.Perm t1.1 → Holds2 (ETab L k w) ys1 sv1 →
         {pairs' : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
-        ∃ sv' ys', SlotsDen M (putFrom d dt dp (slotsOf d dt (iteSlots f (putSlots S (.sel dp 0 0 x0)
-            (.sel dp 0 1 x0)).1 S).length 2 (slotsTerm d dt (iteSlots f (putSlots S (.sel dp 0 0 x0)
+        ∃ sv' ys', SlotsDen M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
+            (.sel dp 0 1 x0)).1 S).length 2 (slotsTerm d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S))) P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
           ys'.Perm (pairs'.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) t1).1 ∧ Holds2 (ETab L k w) ys' sv' := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
@@ -696,7 +706,7 @@ theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃
       exact ⟨sv2, ys2, hS2, hl2.trans hl1, hw2, hp2, hh2⟩
     cases b with
     | true =>
-      have hc1' : Holds M (putSlots S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
+      have hc1' : Holds M (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
         simpa [Holds, Term.denote, hf, Val.toBool] using hc1
       match pairs, hpr with
       | (key, val, ()) :: pairs', ⟨⟨z, hz, he⟩, hrest⟩ =>
@@ -714,7 +724,7 @@ theorem putFrom_rel {k w : Ty} (hk : k.eqable = true) (d dt dp : Nat) (hdp : ∃
         simp only [ite_true] at hI
         exact hT hI hl1 hw1 hp1 hh1 hrest
     | false =>
-      obtain ⟨svp, hSp, hlp, hwp⟩ := putSlots_any hS hw (.sel dp 0 0 x0) (.sel dp 0 1 x0)
+      obtain ⟨svp, hSp, hlp, hwp⟩ := putSlots_any eq hS hw (.sel dp 0 0 x0) (.sel dp 0 1 x0)
       have hI := iteSlots_den hf hSp hS hlp
       simp only [Bool.false_eq_true, ite_false] at hI
       exact hT hI rfl hw hp hh (by simpa [Holds2, occupied] using hpr)
@@ -855,36 +865,27 @@ theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool
 
 /-- A lookup in a table's slots: whether the key is there, and its value when it is. -/
 theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t)
-    (hk : k.eqable = true) {d n dt : Nat} (h1 : collD L (.table k w) [k, w] = .ok (d, n, dt)) (key : k.den)
+    {eq : Term → Term → Term} (heq : EqOk M L k eq) (hc : k.comparable = true) {d n dt : Nat}
+    (h1 : collD L (.table k w) [k, w] = .ok (d, n, dt)) (key : k.den)
     (kt' : Term) (hkt' : RelV L k key (kt'.denote M)) (dv : Term) :
-    (lookupT kt' dv (slotsOf d dt n 2 t)).1.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
+    (lookupT eq kt' dv (slotsOf d dt n 2 t)).1.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
       ∀ val, lookupBy (Ty.deq k) key x.1 = some val →
-        RelV L w val ((lookupT kt' dv (slotsOf d dt n 2 t)).2.denote M) := by
+        RelV L w val ((lookupT eq kt' dv (slotsOf d dt n 2 t)).2.denote M) := by
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
   let P : k.den × w.den → Bool := fun e => k.deq key e.1
-  have ha : Aligned M (ETab L k w) P (slotsOf d dt n 2 t) (hitQs kt' (slotsOf d dt n 2 t)) sv ys := by
-    refine aligned_map (fun xs => .eq kt' xs[0]) ?_ hS hh
+  have ha : Aligned M (ETab L k w) P (slotsOf d dt n 2 t) (hitQs eq kt' (slotsOf d dt n 2 t)) sv ys := by
+    refine aligned_map (fun xs => eq kt' xs[0]) ?_ hS hh
     intro e xs he
     obtain ⟨zk, zv, hxs, hzk, _⟩ := he
     obtain ⟨tk, tv, rfl⟩ := xs.two
     simp only [Term.denotes, List.cons.injEq] at hxs
-    simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hxs.1]
-    show Val.bool (Val.beq (kt'.denote M) zk) = _
-    rw [relV_beq k hk key e.1 _ _ hkt' hzk]
+    simp only [SlotItems.getElem_mk, List.getElem_cons_zero]
+    exact heq key e.1 kt' tk hkt' (hxs.1 ▸ hzk)
   have hu : ys.Pairwise (fun a b => ¬(P a = true ∧ P b = true)) := by
-    refine (hperm.symm.pairwise x.2 fun h => ⟨h.2, h.1⟩).imp_of_mem ?_
-    intro a b ha hb' hab hp
-    obtain ⟨va, -, zka, zva, rfl, hza, -⟩ := forall2_mem_left hh _ ha
-    obtain ⟨vb, -, zkb, zvb, rfl, hzb, -⟩ := forall2_mem_left hh _ hb'
-    have e1 := Val.eq_of_beq _ _ ((relV_beq k hk key a.1 _ _ hkt' hza).trans hp.1)
-    have e2 := Val.eq_of_beq _ _ ((relV_beq k hk key b.1 _ _ hkt' hzb).trans hp.2)
-    have := relV_beq k hk a.1 b.1 _ _ hza hzb
-    rw [← e1, ← e2] at this
-    have hr : Val.beq (kt'.denote M) (kt'.denote M) = true := by
-      have h0 := (relV_beq k hk key a.1 _ _ hkt' hza).trans hp.1
-      rwa [← e1] at h0
-    rw [hr] at this
-    exact absurd this.symm (by simp [hab.1])
+    refine (hperm.symm.pairwise x.2 fun h => ⟨h.2, h.1⟩).imp ?_
+    intro a b hab hp
+    have := Ty.deq_trans hc (Ty.deq_symm hc hp.1) hp.2
+    simp [hab.1] at this
   have hfind : lookupBy (Ty.deq k) key x.1 = (ys.find? P).map (·.2) := by
     rw [lookupBy_find]; exact congrArg _ (find_perm hperm.symm (hperm.pairwise hu fun h e => h ⟨e.2, e.1⟩))
   refine ⟨?_, fun val hv => ?_⟩
@@ -907,26 +908,8 @@ theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L
     simp only [Term.denotes, List.cons.injEq] at hxs
     simpa [hxs.2.1] using hzv
 
-theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t) (key : k.den)
-    (kt : Term) (hkt : RelV L k key (kt.denote M)) {hit found : Term}
-    (h : lookupCode L k w t kt = .ok (hit, found)) :
-    hit.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
-      ∀ val, lookupBy (Ty.deq k) key x.1 = some val → RelV L w val (found.denote M) := by
-  simp only [lookupCode] at h
-  obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
-  obtain ⟨kt', h2, h⟩ := bind_ok.1 h
-  obtain ⟨hk, hkk⟩ := need'_ok h2
-  obtain ⟨dv, h3, h⟩ := bind_ok.1 h
-  cases pure_ok.1 h
-  exact lookupT_rel hb hk h1 key kt' (hkk ▸ hkt) dv
-
 theorem natCast_beq (m n : Nat) : ((m : Int) == (n : Int)) = (m == n) := by
   rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; omega
-
-/-- A builder of `==` terms that is Gleam's `==` on any two terms denoting values of `t`. -/
-def EqOk (M : Model) (L : Layout) (t : Ty) (eq : Term → Term → Term) : Prop :=
-  ∀ (x y : t.den) (a b : Term), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
-    (eq a b).denote M = .bool (Ty.deq t x y)
 
 /-- One `EqOk` builder per type, in order. -/
 def EqsOk (M : Model) (L : Layout) : List Ty → List (Term → Term → Term) → Prop
@@ -937,9 +920,6 @@ def EqsOk (M : Model) (L : Layout) : List Ty → List (Term → Term → Term) �
 def EqssOk (M : Model) (L : Layout) : List (List Ty) → List (List (Term → Term → Term)) → Prop
   | [], fss => fss = []
   | ts :: vs, fss => ∃ fs fss', fss = fs :: fss' ∧ EqsOk M L ts fs ∧ EqssOk M L vs fss'
-
-theorem eqOk_eq {t : Ty} (he : t.eqable = true) : EqOk M L t .eq := fun x y _ _ hx hy => by
-  simp only [Term.denote]; exact congrArg Val.bool (relV_beq t he x y _ _ hx hy)
 
 /-- How often an item occurs among a bag's slots. -/
 theorem countEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {z : a.den} {x : Term}
@@ -1026,9 +1006,9 @@ theorem bagEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) 
   show Val.bool (Val.beq _ _ && _) = _
   simp only [Val.beq, Val.toBool, natCast_beq]
 
-theorem tableEqT_den {k v : Ty} {eq : Term → Term → Term} (heq : EqOk M L v eq) (hk : k.eqable = true)
-    {d n dt : Nat} (h1 : collD L (.table k v) [k, v] = .ok (d, n, dt)) (dv : Term) : EqOk M L (.table k v) fun x y =>
-      tableEqT eq dv (slotsOf d dt n 2 x) (slotsOf d dt n 2 y) := by
+theorem tableEqT_den {k v : Ty} {keq eq : Term → Term → Term} (hkeq : EqOk M L k keq) (hc : k.comparable = true)
+    (heq : EqOk M L v eq) {d n dt : Nat} (h1 : collD L (.table k v) [k, v] = .ok (d, n, dt)) (dv : Term) :
+    EqOk M L (.table k v) fun x y => tableEqT keq eq dv (slotsOf d dt n 2 x) (slotsOf d dt n 2 y) := by
   intro x y sa sb hx hy
   obtain ⟨svA, ysA, hSA, -, -, hpA, hhA⟩ := table_view (M := M) (b := sa) hx h1
   obtain ⟨svB, ysB, hSB, -, -, hpB, hhB⟩ := table_view (M := M) (b := sb) hy h1
@@ -1036,13 +1016,13 @@ theorem tableEqT_den {k v : Ty} {eq : Term → Term → Term} (heq : EqOk M L v 
   have hq : Aligned M (ETab L k v) (fun (a, b) => match lookupBy (Ty.deq k) a y.1 with
       | some w => Ty.deq v b w
       | none => false) _ _ svA ysA :=
-    aligned_map (fun xs => .and (lookupT xs[0] dv (slotsOf d dt n 2 sb)).1
-      (eq xs[1] (lookupT xs[0] dv (slotsOf d dt n 2 sb)).2)) (fun e xs he => by
+    aligned_map (fun xs => .and (lookupT keq xs[0] dv (slotsOf d dt n 2 sb)).1
+      (eq xs[1] (lookupT keq xs[0] dv (slotsOf d dt n 2 sb)).2)) (fun e xs he => by
       obtain ⟨ek, ev⟩ := e
       obtain ⟨zk, zv, hxs, hzk, hzv⟩ := he
       obtain ⟨tk, tv, rfl⟩ := xs.two
       simp only [Term.denotes, List.cons.injEq] at hxs
-      obtain ⟨hh1, hh2⟩ := lookupT_rel (M := M) (t := sb) hy hk h1 ek tk (hxs.1 ▸ hzk) dv
+      obtain ⟨hh1, hh2⟩ := lookupT_rel (M := M) (t := sb) hy hkeq hc h1 ek tk (hxs.1 ▸ hzk) dv
       simp only [SlotItems.getElem_mk, List.getElem_cons_zero, List.getElem_cons_succ, Term.denote, hh1]
       cases hl : lookupBy (Ty.deq k) ek y.1 with
       | none => simp [Val.toBool]
@@ -1148,6 +1128,85 @@ theorem listEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq)
     simp [this, Val.toBool]
 
 mutual
+theorem eqable_comparable : (t : Ty) → t.eqable = true → t.comparable = true
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
+  | .dsl k _, h => by cases k <;> first | rfl | exact absurd h (by simp [Ty.eqable])
+  | .tuple ts, h => by simp only [Ty.eqable, Ty.comparable] at h ⊢; exact eqables_comparables ts h
+  | .adt _ _ vs, h => by simp only [Ty.eqable, Ty.comparable] at h ⊢; exact eqabless_comparabless vs h
+  | .list _, h | .fn .., h | .param _, h | .bag _, h | .table .., h => by simp [Ty.eqable] at h
+theorem eqables_comparables : (ts : List Ty) → Ty.eqables ts = true → Ty.comparables ts = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [Ty.eqables, Ty.comparables, Bool.and_eq_true] at h ⊢
+    exact ⟨eqable_comparable t h.1, eqables_comparables ts h.2⟩
+theorem eqabless_comparabless : (vs : List (List Ty)) → Ty.eqabless vs = true → Ty.comparabless vs = true
+  | [], _ => rfl
+  | ts :: vs, h => by
+    simp only [Ty.eqabless, Ty.comparabless, Bool.and_eq_true] at h ⊢
+    exact ⟨eqables_comparables ts h.1, eqabless_comparabless vs h.2⟩
+end
+
+mutual
+/-- A type with an `==` term is comparable. -/
+theorem eqFn_comparable : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → t.comparable = true
+  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
+  | .dsl k a, _, h => by
+    simp only [eqFn] at h
+    split at h
+    · rename_i hk; simp only [beq_iff_eq] at hk; subst hk; rfl
+    · cases h
+  | .tuple ts, _, h => by
+    simp only [eqFn] at h
+    split at h
+    · rename_i he; exact eqable_comparable (.tuple ts) he
+    · obtain ⟨d, -, h⟩ := bind_ok.1 h
+      obtain ⟨fs, h2, -⟩ := bind_ok.1 h
+      exact eqFns_comparable ts h2
+  | .adt i a vs, _, h => by
+    simp only [eqFn] at h
+    split at h
+    · rename_i he; exact eqable_comparable (.adt i a vs) he
+    · obtain ⟨_, -, h⟩ := bind_ok.1 h
+      obtain ⟨fss, h2, -⟩ := bind_ok.1 h
+      exact eqFnss_comparable vs h2
+  | .bag a, _, h => by
+    simp only [eqFn] at h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨f, h2, -⟩ := bind_ok.1 h
+    exact eqFn_comparable a h2
+  | .table k v, _, h => by
+    simp only [eqFn] at h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨kf, hk, h⟩ := bind_ok.1 h
+    obtain ⟨f, h2, -⟩ := bind_ok.1 h
+    simp only [Ty.comparable, eqFn_comparable k hk, eqFn_comparable v h2, Bool.and_self]
+  | .list a, _, h => by
+    simp only [eqFn] at h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨_, -, h⟩ := bind_ok.1 h
+    obtain ⟨f, h2, -⟩ := bind_ok.1 h
+    exact eqFn_comparable a h2
+  | .fn .., _, h | .param _, _, h => by cases h
+theorem eqFns_comparable : (ts : List Ty) → {fs : List (Term → Term → Term)} → eqFns L ts = .ok fs →
+    Ty.comparables ts = true
+  | [], _, _ => rfl
+  | t :: ts, _, h => by
+    simp only [eqFns] at h
+    obtain ⟨f, h1, h⟩ := bind_ok.1 h
+    obtain ⟨fs, h2, -⟩ := bind_ok.1 h
+    simp only [Ty.comparables, eqFn_comparable t h1, eqFns_comparable ts h2, Bool.and_self]
+theorem eqFnss_comparable : (vs : List (List Ty)) → {fss : List (List (Term → Term → Term))} → eqFnss L vs = .ok fss →
+    Ty.comparabless vs = true
+  | [], _, _ => rfl
+  | ts :: vs, _, h => by
+    simp only [eqFnss] at h
+    obtain ⟨fs, h1, h⟩ := bind_ok.1 h
+    obtain ⟨fss, h2, -⟩ := bind_ok.1 h
+    simp only [Ty.comparabless, eqFns_comparable ts h1, eqFnss_comparable vs h2, Bool.and_self]
+end
+
+mutual
 theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → EqOk M L t f
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => by cases h; exact eqOk_eq rfl
   | .dsl k a, _, h => by
@@ -1190,9 +1249,10 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
     simp only [eqFn] at h
     obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨dv, -, h⟩ := bind_ok.1 h
+    obtain ⟨kf, hk, h⟩ := bind_ok.1 h
     obtain ⟨f, h2, h⟩ := bind_ok.1 h
-    obtain ⟨hk, rfl⟩ := need'_ok h
-    exact tableEqT_den (eqFn_ok v h2) hk h1 dv
+    cases pure_ok.1 h
+    exact tableEqT_den (eqFn_ok k hk) (eqFn_comparable k hk) (eqFn_ok v h2) h1 dv
   | .list a, _, h => by
     simp only [eqFn] at h
     obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -1229,6 +1289,18 @@ theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code t} (hx : Rel M L t x sx)
   obtain ⟨ty, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   exact eqFn_ok t h1 x y tx ty ((rel_term (need_ok.1 h2) x).1 hx) ((rel_term (need_ok.1 h3) y).1 hy)
+
+theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t) (key : k.den)
+    (kt : Term) (hkt : RelV L k key (kt.denote M)) {hit found : Term}
+    (h : lookupCode L k w t kt = .ok (hit, found)) :
+    hit.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
+      ∀ val, lookupBy (Ty.deq k) key x.1 = some val → RelV L w val (found.denote M) := by
+  simp only [lookupCode] at h
+  obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨eq, h2, h⟩ := bind_ok.1 h
+  obtain ⟨dv, h3, h⟩ := bind_ok.1 h
+  cases pure_ok.1 h
+  exact lookupT_rel hb (eqFn_ok k h2) (eqFn_comparable k h2) h1 key kt hkt dv
 
 theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code a) (sy : Code b) (x : a.den) (y : b.den)
     (hx : Rel M L a x sx) (hy : Rel M L b y sy) (r : Code c) (h : encodeBin L op sx sy = .ok r) :

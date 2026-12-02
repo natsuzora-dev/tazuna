@@ -1,5 +1,5 @@
 {"assumes":[],"kind":"Prove.notViolated","service":"watcher","step":"init","target":{"rule":"in step","tag":"invariant"}}
-{"gap":"== on List(Int) compares slots in their order, not values","kind":"Undecided.unencodable","service":"watcher","step":"command see"}
-{"gap":"== on List(Int) compares slots in their order, not values","kind":"Undecided.unencodable","service":"watcher","step":"clock"}
+{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":"command see"}
+{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":"clock"}
 {"kind":"Target.final","service":"watcher","target":{"rule":"in step","tag":"invariant"},"verdict":"Undecided.unencodable"}
 {"kind":"Target.final","service":"watcher","target":{"tag":"cascade"},"verdict":"Undecided.unencodable"}

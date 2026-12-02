@@ -264,7 +264,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
-    (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs to PS))) o
+    (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs .eq to PS))) o
   pure ⟨⟨hit, rules, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt⟩
 
@@ -487,8 +487,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         rw [rules_broken g6 _ hrs]
         rfl
   have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n 2 S.pending)
-      (keepQs toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
-    have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) rfl (to : Nat) toT hto hS hh
+      (keepQs .eq toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
+    have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) (eqOk_eq rfl) (to : Nat) toT hto hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by

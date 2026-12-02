@@ -132,7 +132,7 @@ partial def tyText (name : Nat → String) : Ty → String
 
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable → String
   | .function t => s!"a value of {tyText name t} is a function where a term is needed"
-  | .equality t => s!"== on {tyText name t} compares slots in their order, not values"
+  | .equality t => s!"== on {tyText name t} has no term"
   | .dynamicName => "a handle, command or query named by a value that is no literal"
   | .builtin n => s!"the built-in {n} has no terms"
   | .effectClosure => "a kept function returns effects"

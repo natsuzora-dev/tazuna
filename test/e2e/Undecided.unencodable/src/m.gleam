@@ -1,3 +1,6 @@
+//// The invariant picks a function by a `case` and calls it: a step's question has no term for a function chosen by a
+//// value.
+
 import tazuna.{type CommandContext}
 import tazuna/table.{type Table}
 
@@ -70,6 +73,9 @@ fn see() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 }
 
 fn invariants(records: Records) -> tazuna.Rules {
-  let by_pair = table.from_list([#([1, 2], table.size(records.seen))])
-  [#("in step", table.size(by_pair) == 1)]
+  let step = case table.size(records.seen) > 1 {
+    True -> fn(n: Int) { n + 1 }
+    False -> fn(n: Int) { n }
+  }
+  [#("in step", step(0) >= 0)]
 }
