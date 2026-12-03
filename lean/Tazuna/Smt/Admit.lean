@@ -185,6 +185,143 @@ decreasing_by
     try have := List.sizeOf_lt_of_mem ‹_ ∈ _›
     omega
 
+/-! Reading constants with sharing. `Term.const?` follows the tree, so a term whose shared parts nest costs time
+exponential in the nesting, as `Term.denote` does. `Term.constC` reads each shared term once, kept by the stored hash
+and confirmed by `Term.same`, as `Term.evalC` does; `constC_ok` proves it is `Term.const?`, and `const?_eq_constFast`
+makes compiled code use it. -/
+
+/-- `Term.const?` of shared terms already read. -/
+abbrev ConstCache := SharedMap (Option Val)
+
+/-- Every entry of the cache is its term's `Term.const?`. -/
+abbrev ConstCache.Ok (c : ConstCache) : Prop := SharedMap.Ok (fun t v => v = t.const?) c
+
+mutual
+/-- `Term.const?`, with each shared term read once. -/
+def Term.constC : Term → ConstCache → Option Val × ConstCache
+  | .shared h a, c => match c.find? h a with
+    | some v => (v, c)
+    | none => let r := a.constC c; (r.1, r.2.add h a r.1)
+  | .int n, c => (some (.int n), c)
+  | .str s, c => (some (.str s), c)
+  | .bool b, c => (some (.bool b), c)
+  | .not a, c => let r := a.constC c; (r.1.map fun w => .bool !w.toBool, r.2)
+  | .and a b, c => let r := a.constC c; let s := b.constC r.2
+    (match r.1, s.1 with
+      | some x, some y => some (.bool (x.toBool && y.toBool))
+      | some x, none => if x.toBool then none else some (.bool false)
+      | none, some y => if y.toBool then none else some (.bool false)
+      | none, none => none, s.2)
+  | .or a b, c => let r := a.constC c; let s := b.constC r.2
+    (match r.1, s.1 with
+      | some x, some y => some (.bool (x.toBool || y.toBool))
+      | some x, none => if x.toBool then some (.bool true) else none
+      | none, some y => if y.toBool then some (.bool true) else none
+      | none, none => none, s.2)
+  | .ite b x y, c => let r := b.constC c
+    match r.1 with
+    | some w => if w.toBool then x.constC r.2 else y.constC r.2
+    | none => (none, r.2)
+  | .ctor d k args, c => let r := Term.constsC args c; (r.1.map (.ctor d k), r.2)
+  | .sel d k j a, c => match Term.field d k j a with
+    | some x => x.1.constC c
+    | none => (none, c)
+  | .var _, c | .eq _ _, c | .lt _ _, c | .le _ _, c | .add _ _, c | .sub _ _, c | .mul _ _, c | .div _ _, c
+  | .mod _ _, c | .len _, c | .cat _ _, c | .slt _ _, c | .is _ _ _, c | .app _ _, c => (none, c)
+termination_by t => sizeOf t
+decreasing_by
+  all_goals
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec,
+      Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try have := x.2
+    omega
+/-- `List.mapM Term.const?`, with each shared term read once. -/
+def Term.constsC : List Term → ConstCache → Option (List Val) × ConstCache
+  | [], c => (some [], c)
+  | t :: ts, c => let r := t.constC c
+    match r.1 with
+    | some w => let s := Term.constsC ts r.2; (s.1.map (w :: ·), s.2)
+    | none => (none, r.2)
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec]; omega
+end
+
+mutual
+theorem Term.constC_ok : (t : Term) → (c : ConstCache) → c.Ok → (t.constC c).1 = t.const? ∧ (t.constC c).2.Ok
+  | .shared h a, c, hc => by
+    have ih := Term.constC_ok a c hc
+    unfold Term.constC
+    split
+    · rename_i v hf
+      exact ⟨(SharedMap.find?_ok hc hf).trans (by simp [Term.const?]), hc⟩
+    · refine ⟨by simp [Term.const?, ih.1], ?_⟩
+      exact SharedMap.add_ok ih.2 h ih.1
+  | .int _, c, hc | .str _, c, hc | .bool _, c, hc => by simp [Term.constC, Term.const?, hc]
+  | .not a, c, hc => by
+    have ih := Term.constC_ok a c hc
+    simp only [Term.constC, Term.const?, ih.1]
+    exact ⟨trivial, ih.2⟩
+  | .and a b, c, hc | .or a b, c, hc => by
+    have ha := Term.constC_ok a c hc
+    have hb := Term.constC_ok b _ ha.2
+    simp only [Term.constC, Term.const?, ha.1, hb.1]
+    exact ⟨trivial, hb.2⟩
+  | .ite b x y, c, hc => by
+    have hb := Term.constC_ok b c hc
+    simp only [Term.constC, Term.const?, hb.1]
+    cases b.const? with
+    | none => exact ⟨rfl, hb.2⟩
+    | some w =>
+      simp only [Option.bind_some]
+      split
+      · exact Term.constC_ok x _ hb.2
+      · exact Term.constC_ok y _ hb.2
+  | .ctor d k args, c, hc => by
+    have h := Term.constsC_ok args c hc
+    simp only [Term.constC, Term.const?, h.1]
+    exact ⟨trivial, h.2⟩
+  | .sel d k j a, c, hc => by
+    simp only [Term.constC, Term.const?]
+    split
+    · rename_i x _
+      exact Term.constC_ok x.1 c hc
+    · exact ⟨rfl, hc⟩
+  | .var _, c, hc | .eq _ _, c, hc | .lt _ _, c, hc | .le _ _, c, hc | .add _ _, c, hc | .sub _ _, c, hc
+  | .mul _ _, c, hc | .div _ _, c, hc | .mod _ _, c, hc | .len _, c, hc | .cat _ _, c, hc | .slt _ _, c, hc
+  | .is _ _ _, c, hc | .app _ _, c, hc => by simp [Term.constC, Term.const?, hc]
+termination_by t => sizeOf t
+decreasing_by
+  all_goals
+    try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec,
+      Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
+    try have := x.2
+    omega
+theorem Term.constsC_ok : (ts : List Term) → (c : ConstCache) → c.Ok →
+    (Term.constsC ts c).1 = ts.mapM Term.const? ∧ (Term.constsC ts c).2.Ok
+  | [], c, hc => by simp [Term.constsC, hc]
+  | t :: ts, c, hc => by
+    have ht := Term.constC_ok t c hc
+    simp only [Term.constsC, List.mapM_cons, ht.1]
+    cases t.const? with
+    | none => exact ⟨rfl, ht.2⟩
+    | some w =>
+      have hs := Term.constsC_ok ts _ ht.2
+      simp only [hs.1]
+      refine ⟨?_, hs.2⟩
+      cases ts.mapM Term.const? <;> rfl
+termination_by ts => sizeOf ts
+decreasing_by all_goals simp only [List.cons.sizeOf_spec]; omega
+end
+
+/-- `Term.const?`, each shared term in it read once. -/
+def Term.constFast (t : Term) : Option Val := (t.constC {}).1
+
+/-- Compiled code reads constants with sharing (`csimp`, as `Term.denote_eq_denoteFast`). The theorems are about
+`Term.const?`, which this makes the code compute. -/
+@[csimp] theorem Term.const?_eq_constFast : @Term.const? = @Term.constFast := by
+  funext t
+  exact (Term.constC_ok t {} SharedMap.ok_empty).1.symm
+
 /-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
 structure Found (L : Layout) (t : Ty) where
   d : Nat
