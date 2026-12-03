@@ -48,11 +48,11 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
 
 /-- The shape term of every machine's instance table. -/
 def shapesT (hr : r.termCoded = true) :
-    (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun _ => Term) ms → Term →
+    (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Term →
       Except EncodeGap Term
   | [], _, .nil, _ => pure tt
   | m :: ms, hk, .cons x xs, records => do
-    pure (andT (← shapeT L hr m (hk m (by simp)) x records)
+    pure (andT (← shapeT L hr m (hk m (by simp)) x.raw records)
       (← shapesT hr ms (fun m' h => hk m' (by simp [h])) xs records))
 
 end
@@ -236,14 +236,14 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
 run reaches (`Step.KeysOk`). -/
 theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
-    (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) →
+    (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
     {c : Term} → {hrT : v.records.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
     shapesT L hrT ms hkT xs records = .ok c → Holds M c
   | [], .nil, .nil, _, _, _, c, _, _, h => by
     simp only [shapesT, pure, Except.pure, Except.ok.injEq] at h; subst h; exact holds_tt
-  | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hk, hsh, c, _, _, h => by
+  | m :: ms, .cons ⟨x⟩ xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hk, hsh, c, _, _, h => by
     obtain ⟨c1, h1, h⟩ := bind_ok.1 h
     obtain ⟨c2, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
@@ -282,10 +282,10 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L 
 
 theorem shapesT_sound (hL : SortedLayout L) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (xs : PerMachine (fun _ => Term) ms) → (records : Term) → {hrT : r.termCoded = true} →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (records : Term) → {hrT : r.termCoded = true} →
     {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound (fun _ => True) (shapesT L hrT ms hkT xs records)
   | [], _, .nil, _, _, _ => trivial
-  | m :: ms, h, .cons x xs, records, _, _ => by
+  | m :: ms, h, .cons ⟨x⟩ xs, records, _, _ => by
     simp only [shapesT]
     have hm := h m (List.mem_cons_self ..)
     exact sound_bind (shapeT_sound hL hm.1 hm.2 x records) fun _ _ =>

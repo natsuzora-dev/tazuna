@@ -110,15 +110,15 @@ def recordsT (w : Written) : Ty → Term → Term
   | t, x => capT L w.atMost t x
 
 /-- Each machine's table of instances within the written bounds (`Written.instances`). -/
-def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → Term
+def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Term
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
-      | some (d, k, dt) => slotsCapT (w.machine m.name) k (slotsOf d dt k [L.sort m.key, L.sort m.state] x) fun ys =>
+      | some (d, k, dt) => slotsCapT (w.machine m.name) k (slotsOf d dt k [L.sort m.key, L.sort m.state] x.raw) fun ys =>
           andT (capT L w.atMost m.key ys.1.raw) (capT L w.atMost m.state ys.2.1.raw)
       | none => tt) (instancesT w ms xs)
 
 /-- A state's records and instance tables within the written bounds (`Written.state`). -/
-def boundsT {v : ServiceV} (records : Term) (tables : PerMachine (fun _ => Term) v.machines) : Term :=
+def boundsT {v : ServiceV} (records : Term) (tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Term :=
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
 /-- An input's values within the written bounds (`Written.input`). -/
@@ -367,18 +367,19 @@ theorem instancesOf_all {r e : Ty} {T : List TypeDecl} (m : MachineV r e) (tbl :
     exact h e he
 
 theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms →
     (Holds M (instancesT L w ms xs) ↔ w.instances ms sms = true)
   | [], .nil, .nil, _ => by simp [instancesT, Written.instances, holds_tt]
-  | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
+  | m :: ms, .cons ⟨x⟩ xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
     subst hi
     have hD : RelD L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_data tbl _ hrel
     obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := hD
     have hS := slotsOf_den d dt [L.sort m.key, L.sort m.state] x sv hv hw
     rw [hl] at hS
     obtain ⟨hlen, hall⟩ := instancesOf_all (T := T) m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
-    simp only [instancesT, MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true, instancesIn_val]
+    simp only [instancesT]
+    simp only [MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true, instancesIn_val]
     rw [holds_slotsCapT (P := fun e => (Ty.atMost w.atMost m.key e.1 && Ty.atMost w.atMost m.state e.2) = true)
       (fun ys e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
@@ -389,7 +390,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
 /-- `boundsT` holds exactly when the records and instances its terms code are within the written bounds. -/
-theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term} {tables : PerMachine (fun _ => Term) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
+theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term} {tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
     Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_data r _ hr),

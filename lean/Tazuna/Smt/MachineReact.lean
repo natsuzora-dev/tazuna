@@ -647,7 +647,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))
     (hc : Holds M cond) :
-    (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
+    (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.raw.denote M) ∧
       instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) ∧
     ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
@@ -735,7 +735,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   refine ⟨me.table.d, me.table.n, me.table.dt,
     svN ++ List.replicate (me.table.n - me.instances.n) (false, Term.denotes M [me.keyDefault.term.raw, me.stateDefault.term.raw]),
     Layout.coll?_of hf1 hft1, ?_,
-    collD_dtOf me.table.h ▸ slotsTerm_den _ me.table.dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_,
+    (by rw [← collD_dtOf me.table.h]; exact slotsTerm_den _ me.table.dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad)), ?_,
     E.map (entryUp m (instancesOf T m tbl) recs tnow ev), ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate, hlN, hlS]; omega
   · intro p hp

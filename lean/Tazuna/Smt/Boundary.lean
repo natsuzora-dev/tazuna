@@ -412,7 +412,7 @@ theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)
       (by simp [hk, hw, hst]) (by simp))
     obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
     simp only [initState.tablesOf, MachineV.table] at htt ⊢
-    simp [htt, hu]
+    simp only [htt, hu, Option.bind_some]; rfl
 
 end
 
@@ -792,7 +792,7 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem tablesEqT_sound (hL : SortedLayout L) : (ms : List (MachineV r e)) → (∀ m ∈ ms, Avail L m.table) →
-    (xs ys : PerMachine (fun _ => Term) ms) → Sound (fun _ => True) (tablesEqT L ms xs ys)
+    (xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms) → Sound (fun _ => True) (tablesEqT L ms xs ys)
   | [], _, .nil, .nil => trivial
   | m :: ms, h, .cons x xs, .cons y ys => by
     simp only [tablesEqT]

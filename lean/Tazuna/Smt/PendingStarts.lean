@@ -400,7 +400,7 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
     ∃ effss, StartsRel M L T false ms (outs.map (·.starts)) effss ∧

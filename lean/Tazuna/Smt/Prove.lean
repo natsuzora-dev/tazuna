@@ -324,10 +324,10 @@ section
 variable {L : Layout} {r e : Ty}
 
 theorem namesMachinesT_isSome (n : Term) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
-    (xs : PerMachine (fun _ => Term) ms) → (namesMachinesT L n ms xs).isSome = true
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, h, .cons x xs => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x.raw)
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome n ms (fun m' hm' => h m' (by simp [hm'])) xs)
     simp [namesMachinesT, hc, hd]
 

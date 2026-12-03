@@ -25,21 +25,21 @@ def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machi
 
 /-- Every machine's reaction to an event, from its instance table, in the service's order. -/
 def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
-    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
+    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     (records now ev : Term) → Except EncodeGap (PerMachine (ReactOut L) ms × Term)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now, ev => do
-    let (a, c) ← encodeMachine L hr he m me x records now ev
+    let (a, c) ← encodeMachine L hr he m me x.raw records now ev
     let (as, cs) ← encodeMachines hr he ms mes xs records now ev
     pure (.cons a as, andT c cs)
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
-def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
+def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     (records now : Term) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × Term)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
-    let (cs, c1) ← encodeInstInvariants L T R m me inv x records now
+    let (cs, c1) ← encodeInstInvariants L T R m me inv x.raw records now
     let (rest, c2) ← encodeInstChecks R ms mes xs records now
     pure (.cons cs rest, andT c0 (andT c1 c2))
 
@@ -206,7 +206,7 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) :
     (Holds M c ↔ machineFits L.count ⟨m, instancesIn T m tbl⟩ recs tnow ev) ∧
-    (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.denote M) ∧
+    (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.raw.denote M) ∧
       instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) := by
   have hpl := Ty.plain_of_orderable _ hor
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
@@ -242,7 +242,7 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) →
     (Holds M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm recs tnow ev) ∧
@@ -270,7 +270,7 @@ wherever it holds the checks name the broken invariants of the machines the tabl
 theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : Term} →
     encodeInstChecks L T R ms mes xs records now = .ok (checks, c) →
     (Holds M c ↔ instChecksFit L.count recs tnow sms) ∧

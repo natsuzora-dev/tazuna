@@ -163,20 +163,20 @@ theorem denote_ite_neg {c : Term} (h : ¬ Holds M c) (a b : Term) : (Term.ite c 
   simp only [Term.denote, show (c.denote M).toBool = false by simpa [Holds] using h]; rfl
 
 theorem machinesRel_ite_pos {c : Term} (h : Holds M c) : (ms : List (MachineV v.records v.event)) →
-    (a b : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms a sms →
-    MachinesRel M L T ms (PerMachine.zipWith (Term.ite c) a b) sms
+    (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms a sms →
+    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite ⟨c⟩ x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
+    exact ⟨by simpa only [TTerm.ite, denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
 
 theorem machinesRel_ite_neg {c : Term} (h : ¬ Holds M c) : (ms : List (MachineV v.records v.event)) →
-    (a b : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms b sms →
-    MachinesRel M L T ms (PerMachine.zipWith (Term.ite c) a b) sms
+    (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms b sms →
+    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite ⟨c⟩ x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [denote_ite_neg h] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
+    exact ⟨by simpa only [TTerm.ite, denote_ite_neg h] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
 
 variable {shs : List (PendingShape v.event)}
 
@@ -444,12 +444,12 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) →
-    (sms : Step.Machines ms) → MachinesRel M L T ms xs sms → MachinesRel M L T ms (xs.map Term.share) sms
+theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
+    (sms : Step.Machines ms) → MachinesRel M L T ms xs sms → MachinesRel M L T ms (xs.map TTerm.share) sms
   | [], .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ sms, h => by
     obtain ⟨h1, h2⟩ := h
-    exact ⟨by simpa only [Term.denote_share] using h1, machinesRel_share ms xs sms h2⟩
+    exact ⟨by simpa only [TTerm.share, Term.denote_share] using h1, machinesRel_share ms xs sms h2⟩
 
 theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v} {s : State v}
     (hR : StateRel M L T shs S s) : StateRel M L T shs S.share s where
@@ -583,7 +583,7 @@ theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isData = true) (x : (T
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerMachine (fun _ => Term) ms} →
+theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerMachine (fun m => TTerm (L.sort m.table)) ms} →
     initState.tablesOf L v ms = some xs → MachinesRel M L T ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [], _, h => by cases h; trivial
   | m :: ms, _, h => by

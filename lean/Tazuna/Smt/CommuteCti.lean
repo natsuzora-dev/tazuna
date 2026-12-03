@@ -124,7 +124,7 @@ theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
 /-- Instance tables whose instances read alike are equal by `==`. -/
 theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    {xs ys : PerMachine (fun _ => Term) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
+    {xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
     MachinesRel M L T ms ys sb → {c : Term} → tablesEqT L ms xs ys = .ok c →
     machinesTerm _root_.id sa = machinesTerm _root_.id sb → Holds M c
   | [], _, .nil, .nil, .nil, .nil, _, _, _, h, _ => by cases pure_ok.1 h; exact holds_tt
@@ -715,7 +715,7 @@ include hn
 counters below `N`: the converse of `machines_names`. -/
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     {c : Term} → namesMachinesT L n ms xs = some c → Holds M c →
     ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial

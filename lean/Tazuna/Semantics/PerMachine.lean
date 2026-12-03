@@ -55,8 +55,8 @@ def map {β γ : MachineV r e → Type} (f : {m : MachineV r e} → β m → γ 
   | _, .nil => .nil
   | _, .cons x xs => .cons (f x) (xs.map f)
 
-def zipWith (f : β → γ → δ) : {ms : List (MachineV r e)} → PerMachine (fun _ => β) ms → PerMachine (fun _ => γ) ms →
-    PerMachine (fun _ => δ) ms
+def zipWith {β γ δ : MachineV r e → Type} (f : {m : MachineV r e} → β m → γ m → δ m) :
+    {ms : List (MachineV r e)} → PerMachine β ms → PerMachine γ ms → PerMachine δ ms
   | _, .nil, .nil => .nil
   | _, .cons x xs, .cons y ys => .cons (f x y) (zipWith f xs ys)
 
@@ -65,10 +65,6 @@ def zipWith (f : β → γ → δ) : {ms : List (MachineV r e)} → PerMachine (
 @[simp] theorem toList_cons {m : MachineV r e} {ms : List (MachineV r e)} (x : β) (xs : PerMachine (fun _ => β) ms) :
     (PerMachine.cons (m := m) x xs).toList = x :: xs.toList := rfl
 
-@[simp] theorem toList_zipWith (f : β → γ → δ) : {ms : List (MachineV r e)} → (xs : PerMachine (fun _ => β) ms) →
-    (ys : PerMachine (fun _ => γ) ms) → (zipWith f xs ys).toList = List.zipWith f xs.toList ys.toList
-  | _, .nil, .nil => rfl
-  | _, .cons x xs, .cons y ys => by simp [zipWith, toList_zipWith f xs ys]
 
 end PerMachine
 

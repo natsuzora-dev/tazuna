@@ -83,12 +83,12 @@ section
 variable (L : Layout)
 
 /-- Each machine's instance tables compared by Gleam's `==`. -/
-def tablesEqT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → PerMachine (fun _ => Term) ms →
+def tablesEqT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     Except EncodeGap Term
   | [], .nil, .nil => .ok tt
   | m :: ms, .cons x xs, .cons y ys => do
     let f ← eqFn L m.table
-    pure (.and (f ⟨x⟩ ⟨y⟩).raw (← tablesEqT ms xs ys))
+    pure (.and (f x y).raw (← tablesEqT ms xs ys))
 
 /-- A commute question's terms: whether the two orders do not commute, the condition that every step reached fits, and
 the codes' condition. -/
@@ -544,7 +544,7 @@ theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z :
 /-- Instance tables compared equal hold the same instances, read as multisets. -/
 theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    {xs ys : PerMachine (fun _ => Term) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
+    {xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
     MachinesRel M L T ms ys sb → {c : Term} → tablesEqT L ms xs ys = .ok c → Holds M c →
     Step.Machines.Rel ValRen.refl sa sb
   | [], _, .nil, .nil, .nil, .nil, _, _, _, _, _ => trivial
@@ -559,7 +559,7 @@ theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    exact ⟨insts_of_table (rel0_of_eqFn (a := ⟨x⟩) (b := ⟨y⟩) m.table_data htc hta htb hf hh.1),
+    exact ⟨insts_of_table (rel0_of_eqFn (a := x) (b := y) m.table_data htc hta htb hf hh.1),
       machines_of_eq ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) ha hb hc' hh.2⟩
 
 theorem fault_true {t : Term} {o : Option Fault} (h : t.denote M = .bool o.isSome) : Holds M t ↔ o.isSome := by

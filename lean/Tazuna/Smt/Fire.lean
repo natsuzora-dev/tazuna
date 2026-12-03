@@ -174,7 +174,7 @@ def fireAt (m : MachineV r e) (hk : m.key.termCoded = true)
 /-- What a clock line's firing encodes on one machine: the new instance table, whether some slot fires, and per slot
 its flag, key and the effects it starts. -/
 structure FireOut (L : Layout) {r e : Ty} (m : MachineV r e) where
-  table : Term
+  table : TTerm (L.sort m.table)
   hit : TTerm .bool
   starts : List (StartSlot L m)
 
@@ -187,7 +187,7 @@ def encodeFire (m : MachineV r e) (me : MachineEnv L m)
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let outs ← St.mapM (fireAt L m me.key fx me.timerOption me.timer.d kc? records now nilT)
   pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt
-        ((List.zipWith (fun s q => { s.1 with entry := q }) St (outs.map (·.entry))).map InstSlot.slot)).raw,
+        ((List.zipWith (fun s q => { s.1 with entry := q }) St (outs.map (·.entry))).map InstSlot.slot)),
       anySlotT (St.map (·.1.slot)) (outs.map (·.fires)),
       List.zipWith (fun s q => ⟨s.1.flag, s.1.key, q⟩) St (outs.map (·.effects))⟩,
     guardsT (St.map (·.1.slot)) (outs.map (·.cond)))
@@ -397,7 +397,7 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
     (Holds M c ↔ ∀ i ∈ instancesOf T m tbl, Step.firesOpt m recs tnow k? i = true →
       ∀ dl tg, Step.timerOf recs i = some (dl, tg) → m.effect.appFits L.count (.inl (recs, i.key, tg, tnow, ()), ())) ∧
     (Holds M c →
-      (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
+      (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.raw.denote M) ∧
         instancesOf T m tbl' = (instancesOf T m tbl).map fun i =>
           if Step.firesOpt m recs tnow k? i then (Step.fired m recs tnow i).1 else i) ∧
       o.hit.raw.denote M = .bool ((instancesOf T m tbl).any (Step.firesOpt m recs tnow k?)) ∧

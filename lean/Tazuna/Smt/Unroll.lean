@@ -73,11 +73,11 @@ end
 def SymState.ite {L : Layout} {v : ServiceV} (c : Term) (a b : SymState L v) : SymState L v :=
   let ct : TTerm .bool := ⟨c⟩
   ⟨.ite ct a.records b.records, .ite ct a.now b.now, .ite ct a.fresh b.fresh, .ite ct a.nextId b.nextId,
-    .ite c a.pending b.pending, PerMachine.zipWith (Term.ite c) a.machines b.machines⟩
+    .ite c a.pending b.pending, PerMachine.zipWith (fun x y => TTerm.ite ct x y) a.machines b.machines⟩
 
 /-- Each component of the state as one shared term, which a script defines once however often it is read. -/
 def SymState.share {L : Layout} {v : ServiceV} (S : SymState L v) : SymState L v :=
-  ⟨S.records.share, S.now.share, S.fresh.share, S.nextId.share, S.pending.share, S.machines.map Term.share⟩
+  ⟨S.records.share, S.now.share, S.fresh.share, S.nextId.share, S.pending.share, S.machines.map TTerm.share⟩
 
 /-- The state a step's end leaves where it does not fault: what the cascade leaves, the pending table it writes, and
 the time `now`. -/
@@ -206,10 +206,10 @@ def initState (v : ServiceV) : Option (SymState L v) := do
   let tables ← tablesOf v.machines
   pure ⟨⟨r⟩, .int 0, .int 0, .int 0, p, tables⟩
 where
-  tablesOf : (ms : List (MachineV v.records v.event)) → Option (PerMachine (fun _ => Term) ms)
+  tablesOf : (ms : List (MachineV v.records v.event)) → Option (PerMachine (fun m => TTerm (L.sort m.table)) ms)
     | [] => some .nil
     | m :: ms => match m.table with
-      | .table k w => (collT L (.table k w) [k, w] []).bind fun t => (tablesOf ms).map (.cons t)
+      | .table k w => (collT L (.table k w) [k, w] []).bind fun t => (tablesOf ms).map (.cons ⟨t⟩)
       | _ => none
 
 end

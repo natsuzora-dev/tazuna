@@ -110,7 +110,7 @@ def pickTerms {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c
   let p (x y : Term) := Term.share (.ite c x y)
   let ct : TTerm .bool := ⟨c⟩
   ⟨p a.fault b.fault,
-    ⟨TTerm.share (.ite ct a.done.records b.done.records), PerMachine.zipWith p a.done.tables b.done.tables,
+    ⟨TTerm.share (.ite ct a.done.records b.done.records), PerMachine.zipWith (fun x y => TTerm.share (.ite ct x y)) a.done.tables b.done.tables,
       TTerm.share (.ite ct a.done.nextId b.done.nextId), gatePending c a.done.news ++ b.done.news, gateOwns c a.done.owns ++ b.done.owns,
       TTerm.share (.ite ct a.done.queued b.done.queued), gateSlots c a.done.events ++ b.done.events⟩,
     TTerm.share (.ite ct a.fresh b.fresh)⟩
@@ -131,7 +131,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
 terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
@@ -168,7 +168,7 @@ variant tests; its condition asks each kind's only where its test holds. Every o
 same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v shs)) := do
   let nR := (L.effectsOf v.event).length
   let eff := Term.share eff
@@ -289,7 +289,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
@@ -460,13 +460,13 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
       simp only [hco, Bool.false_eq_true, ite_false]
       exact H
 
-theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys : PerMachine (fun _ => Term) ms) →
-    (sms : Step.Machines ms) → Term.denotes M xs.toList = Term.denotes M ys.toList →
+theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
+    (sms : Step.Machines ms) → Term.denotes M (tableTerms xs) = Term.denotes M (tableTerms ys) →
     MachinesRel M L T ms xs sms → MachinesRel M L T ms ys sms
   | [], .nil, .nil, .nil, _, h => h
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, he, h => by
     obtain ⟨⟨tbl, ht, hs⟩, h⟩ := h
-    simp only [PerMachine.toList_cons, Term.denotes, List.cons.injEq] at he
+    simp only [tableTerms, Term.denotes, List.cons.injEq] at he
     exact ⟨⟨tbl, he.1 ▸ ht, hs⟩, machinesRel_congr ms xs ys sms he.2 h⟩
 
 /-- Two step terms say the same in the model: the same values, and slots holding the same news, own effects and
@@ -483,7 +483,7 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.e
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
 
 theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v shs} (hab : Agrees M L v.event a b)
-    (ht : Term.denotes M a.done.tables.toList = Term.denotes M b.done.tables.toList)
+    (ht : Term.denotes M (tableTerms a.done.tables) = Term.denotes M (tableTerms b.done.tables))
     {acc : Step.Acc v} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc b.done b.fresh q0 r) :
     AccRel M L T shs acc a.done a.fresh q0 r := by
@@ -492,17 +492,17 @@ theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v sh
     hab.nextId ▸ h4, hab.news _ _ _ h5, hab.queued ▸ h6, hab.owns _ _ h7, hab.events _ h8⟩
 
 theorem pick_tables {r e : Ty} {c : Term} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV r e)} →
-    (A B : PerMachine (fun _ => Term) ms) →
-    Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c x y)) A B).toList =
-      Term.denotes M (if bc then A else B).toList
+    (A B : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
+    Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite ⟨c⟩ x y)) A B)) =
+      Term.denotes M (tableTerms (if bc then A else B))
   | _, .nil, .nil => by cases bc <;> rfl
   | _, .cons x A, .cons y B => by
     have ih := pick_tables hc A B
-    cases bc <;> simp_all [PerMachine.zipWith, Term.denotes, Term.denote, toBool_bool]
+    cases bc <;> simp_all [PerMachine.zipWith, tableTerms, TTerm.share, TTerm.ite, Term.denotes, Term.denote, toBool_bool]
 
 theorem pick_tables_false {r e : Ty} {c : Term} (hc : c.denote M = .bool false) {ms : List (MachineV r e)}
-    (A B : PerMachine (fun _ => Term) ms) :
-    Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c x y)) A B).toList = Term.denotes M B.toList := by
+    (A B : PerMachine (fun m => TTerm (L.sort m.table)) ms) :
+    Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite ⟨c⟩ x y)) A B)) = Term.denotes M (tableTerms B) := by
   simpa using pick_tables hc A B
 
 /-- The terms picked where the flag holds, over terms that write nothing, say of a run what the picked terms say. -/
@@ -531,7 +531,7 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
     t.fault.denote M = base.fault.denote M ∧ t.fresh.raw.denote M = base.fresh.raw.denote M ∧
       t.done.records.raw.denote M = base.done.records.raw.denote M ∧ t.done.nextId.raw.denote M = base.done.nextId.raw.denote M ∧
       t.done.queued.raw.denote M = base.done.queued.raw.denote M ∧
-      Term.denotes M t.done.tables.toList = Term.denotes M base.done.tables.toList ∧
+      Term.denotes M (tableTerms t.done.tables) = Term.denotes M (tableTerms base.done.tables) ∧
       (∀ ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
       (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
         EventsRel M L t.done.events ([] : List v.event.den0)
@@ -547,7 +547,7 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
       simp [Term.denote, hc, toBool_bool]
     simp only [List.foldr_cons, pickTerms, TTerm.share, TTerm.ite, hpick]
     refine ⟨i1, i2, i3, i4, i5, ?_, fun ds n0 => ?_, fun q0 => ?_, ?_⟩
-    · rw [pick_tables_false hc]; exact i6
+    · exact (pick_tables_false hc _ _).trans i6
     · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (i7 ds n0)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (i8 q0)
     · exact eventsRel_append (eventsRel_gate_false hc _) i9
@@ -559,7 +559,7 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     (∀ (i : Nat) (kk : Term × StepTerms L v shs), ks[i]? = some kk → kk.1.denote M = .bool (decide (i = k))) →
     let t := ks.foldr (fun k t => pickTerms k.1 k.2 t) base
     Agrees M L e t st ∧
-      Term.denotes M t.done.tables.toList = Term.denotes M st.done.tables.toList
+      Term.denotes M (tableTerms t.done.tables) = Term.denotes M (tableTerms st.done.tables)
   | [], _, _, _, h, _ => by simp at h
   | (c', a) :: ks, 0, c, st, hk, ht => by
     simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hk
@@ -582,8 +582,8 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     · have := eventsRel_append (eventsRel_gate hc h) i9
       rw [List.append_nil] at this
       exact this
-    · show Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c' x y)) a.done.tables
-        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables).toList = _
+    · show Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite ⟨c'⟩ x y)) a.done.tables
+        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)) = _
       rw [pick_tables hc]
       rfl
   | (c', a) :: ks, j + 1, c, st, hk, ht => by
@@ -598,8 +598,8 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news ds effs n0 h)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (h1.owns os q0 h)
     · exact eventsRel_append (eventsRel_gate_false hc _) (h1.events evs h)
-    · show Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c' x y)) a.done.tables
-        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables).toList = _
+    · show Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite ⟨c'⟩ x y)) a.done.tables
+        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)) = _
       rw [pick_tables_false hc]
       exact h2
 
@@ -663,7 +663,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)

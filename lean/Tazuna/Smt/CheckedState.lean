@@ -126,11 +126,11 @@ variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd :
 
 theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ m.table.plainKeys = true) →
-    (xs : PerMachine (fun _ => Term) ms) → (wfMachines L ms xs).isSome = true
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (wfMachines L ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, hm, .cons x xs => by
     have h := hm m (by simp)
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (wfT_isSome m.table h.1 h.2.1 h.2.2 x)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (wfT_isSome m.table h.1 h.2.1 h.2.2 x.raw)
     simp only [wfMachines, hc, Option.bind_some, Option.isSome_map]
     exact wfMachines_isSome ms (fun m' h' => hm m' (by simp [h'])) xs
 

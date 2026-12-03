@@ -27,7 +27,7 @@ the records it leaves, at the context code `ctx`, with the condition: `decide`'s
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
-    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun _ => Term) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs × Term) := do
+    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let d := (senv.commandResults x hx).d
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
@@ -96,7 +96,7 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : TTerm (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
+    {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
     {n q : TTerm .int} {q0 : Nat} (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
@@ -163,7 +163,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : TTerm (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
+    {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
     {n q fresh : TTerm .int} {q0 : Nat} (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
@@ -263,7 +263,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
     {ctx : Code L (Ty.commandContext v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
-    {now : Term} {n q fresh : TTerm .int} {records : TTerm (L.sort v.records)} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {now : Term} {n q fresh : TTerm .int} {records : TTerm (L.sort v.records)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hnow : now.denote M = .int a.state.now) (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId))
     (hq : q.raw.denote M = .int q0) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))

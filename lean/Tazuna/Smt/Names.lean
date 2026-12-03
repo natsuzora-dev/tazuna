@@ -243,9 +243,9 @@ section
 variable (L : Layout) (n : Term)
 
 /-- Every machine's instance table holds only names below `n`. -/
-def namesMachinesT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => Term) ms → Option Term
+def namesMachinesT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Option Term
   | [], .nil => some tt
-  | m :: ms, .cons x xs => (namesT L n m.table x).bind fun c => (namesMachinesT ms xs).map (.and c)
+  | m :: ms, .cons x xs => (namesT L n m.table x.raw).bind fun c => (namesMachinesT ms xs).map (.and c)
 
 /-- The symbolic state's records and instance tables hold only names below its counter. Pending requests are not
 read: their table's keys are wire ids. -/
@@ -307,7 +307,7 @@ include hn
 /-- Instances whose names are below `N` make the tables' names term hold. -/
 theorem machines_names : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term} → namesMachinesT L n ms xs = some c → Holds M c
   | [], _, .nil, .nil, _, _, c, h => by
     simp only [namesMachinesT, Option.some.injEq] at h

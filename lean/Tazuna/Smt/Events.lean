@@ -19,7 +19,7 @@ they start, those requests' pending slots, the own slots of the own commands and
 place after them, and the slots of the events applied, in order. -/
 structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   records : TTerm (L.sort v.records)
-  tables : PerMachine (fun _ => Term) v.machines
+  tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines
   nextId : TTerm .int
   news : List (PendingSlot L shs)
   owns : List (OwnSlot L v.event)
@@ -39,7 +39,7 @@ place (own commands and queries), then every reaction's effects follow; the cond
 applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
-    List (Slot [L.sort v.event]) → (records : TTerm (L.sort v.records)) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : TTerm .int) →
+    List (Slot [L.sort v.event]) → (records : TTerm (L.sort v.records)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) → (n q : TTerm .int) →
     Except EncodeGap (EventsOut L v shs × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, records, xs, n, q => do
@@ -51,9 +51,8 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
     let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt.raw now ev
       nT qT
-    let pick (a b : Term) := Term.share (.ite f.raw a b)
     let (o, c) ← encodeEvents v shs senv apply now S (TTerm.share (.ite f rt records))
-      (PerMachine.zipWith pick (outs.map (·.table)) xs) (TTerm.share (.ite f nR n)) (TTerm.share (.ite f qR q))
+      (PerMachine.zipWith (fun a x => TTerm.share (.ite f a x)) (outs.map (·.table)) xs) (TTerm.share (.ite f nR n)) (TTerm.share (.ite f qR q))
     pure (⟨o.records, o.tables, o.nextId, gatePending f.raw (news ++ rnews) ++ o.news, gateOwns f.raw (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f.raw (andT ca (andT cm cr)) tt) c)
 
@@ -168,15 +167,15 @@ theorem ownRel_gate_false {f : Term} (hf : f.denote M = .bool false) {S : List (
   simp [denotes_length, OwnSlot.slot]
 
 /-- Tables picked by a flag denote the first tables where it is true and the second where it is false. -/
-theorem machinesRel_pick {v : ServiceV} {f : Term} {b : Bool} (hf : f.denote M = .bool b) :
-    (ms : List (MachineV v.records v.event)) → (as xs : PerMachine (fun _ => Term) ms) →
+theorem machinesRel_pick {v : ServiceV} {f : TTerm .bool} {b : Bool} (hf : f.raw.denote M = .bool b) :
+    (ms : List (MachineV v.records v.event)) → (as xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
     (sms : Step.Machines ms) → MachinesRel M L T ms (if b then as else xs) sms →
-    MachinesRel M L T ms (PerMachine.zipWith (fun a x => Term.share (.ite f a x)) as xs) sms
+    MachinesRel M L T ms (PerMachine.zipWith (fun a x => TTerm.share (.ite f a x)) as xs) sms
   | [], .nil, .nil, .nil, _ => trivial
   | m :: ms, .cons a as, .cons x xs, .cons insts sms, h => by
-    have hd : (Term.share (.ite f a x)).denote M = (if b then a else x).denote M := by
+    have hd : (TTerm.share (.ite f a x)).raw.denote M = (if b then a else x).raw.denote M := by
       cases b <;> simp [Term.denote, hf, Val.toBool]
-    have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) ((if b then a else x).denote M) ∧
+    have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) ((if b then a else x).raw.denote M) ∧
         insts = instancesIn T m tbl) ∧ MachinesRel M L T ms (if b then as else xs) sms := by
       cases b <;> exact h
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := h'
@@ -196,7 +195,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- The events loop's event slots are the slots it ran over. -/
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term} :
-    (S : List (Slot [L.sort v.event])) → {records : TTerm (L.sort v.records)} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : TTerm .int} →
+    (S : List (Slot [L.sort v.event])) → {records : TTerm (L.sort v.records)} → {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} → {n q : TTerm .int} →
     {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
@@ -236,7 +235,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
     {records : TTerm (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_data s.records) (records.raw.denote M) →
-    {xs : PerMachine (fun _ => Term) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : TTerm .int} →
+    {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : TTerm .int} →
     {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     (Holds M c ↔ eventsFit L.count T s evs) ∧
     (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → Holds M c →

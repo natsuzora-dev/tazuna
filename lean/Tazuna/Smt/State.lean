@@ -24,17 +24,22 @@ structure SymState (L : Layout) (v : ServiceV) where
   fresh : TTerm .int
   nextId : TTerm .int
   pending : Term
-  machines : PerMachine (fun _ => Term) v.machines
+  machines : PerMachine (fun m => TTerm (L.sort m.table)) v.machines
 
 /-- The constants `v<k>`, `v<k + 1>`, ..., one per machine. -/
-def machineVars {r e : Ty} : (ms : List (MachineV r e)) → Nat → PerMachine (fun _ => Term) ms
+def machineVars {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → Nat → PerMachine (fun m => TTerm (L.sort m.table)) ms
   | [], _ => .nil
   | _ :: ms, k => .cons (.var k) (machineVars ms (k + 1))
+
+/-- The tables' terms, machines in order. -/
+def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachine (fun m => TTerm (L.sort m.table)) ms → List Term
+  | _, .nil => []
+  | _, .cons x xs => x.raw :: tableTerms xs
 
 /-- The symbolic state held by the constants from `v<b>` on: the pending table at `v<b + 4>` and the machines'
 instance tables from `v<b + 5>` on. -/
 def SymState.vars {L : Layout} {v : ServiceV} (b : Nat) : SymState L v :=
-  ⟨.var b, .var (b + 1), .var (b + 2), .var (b + 3), .var (b + 4), machineVars v.machines (b + 5)⟩
+  ⟨.var b, .var (b + 1), .var (b + 2), .var (b + 3), .var (b + 4), machineVars (L := L) v.machines (b + 5)⟩
 
 def intOf : Val → Option Int
   | .int n => some n
@@ -88,21 +93,21 @@ def PendingSorted (shs : List (PendingShape v.event)) (w : Val) : Prop := Sorted
 def embedPending (shs : List (PendingShape v.event)) (tbl : PendingVal shs) : Option Val := embedV L (pendingTable shs) tbl
 
 /-- The machines' instances the tables' values code, one table per machine. -/
-def decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun _ => Term) ms →
+def decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     Option (Step.Machines ms)
   | [], .nil => some .nil
-  | m :: _, .cons x xs => (decodeV L m.table (x.denote M)).bind fun tbl =>
+  | m :: _, .cons x xs => (decodeV L m.table (x.raw.denote M)).bind fun tbl =>
     (decodeMachines T _ xs).map (.cons (instancesIn T m (Ty.down _ m.table_data tbl)))
 
 /-- The instance tables' well-formedness: each table's. -/
-def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun _ => Term) ms → Option Term
+def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Option Term
   | [], .nil => some tt
-  | m :: ms, .cons x xs => (wfT L m.table x).bind fun c => (wfMachines ms xs).map (.and c ·)
+  | m :: ms, .cons x xs => (wfT L m.table x.raw).bind fun c => (wfMachines ms xs).map (.and c ·)
 
 /-- The instance tables' values have their sorts' shape, as in every well-sorted model. -/
-def MachinesSorted : (ms : List (MachineV v.records v.event)) → PerMachine (fun _ => Term) ms → Prop
+def MachinesSorted : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Prop
   | [], .nil => True
-  | m :: ms, .cons x xs => Sorted L m.table (x.denote M) ∧ MachinesSorted ms xs
+  | m :: ms, .cons x xs => Sorted L m.table (x.raw.denote M) ∧ MachinesSorted ms xs
 
 /-- The SMT values of the machines' instance tables. -/
 def embedMachines : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Option (List Val)
@@ -111,11 +116,11 @@ def embedMachines : {ms : List (MachineV v.records v.event)} → Step.Machines m
     (embedV L m.table (Ty.up _ m.table_data (m.tableOf insts))).bind fun w => (embedMachines sms).map (w :: ·)
 
 /-- The tables denote the machines' instances: each table's entries, in key order. -/
-def MachinesRel (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun _ => Term) ms →
+def MachinesRel (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     Step.Machines ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons x xs, .cons insts sms =>
-    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M) ∧ insts = instancesIn T m tbl) ∧
+    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M) ∧ insts = instancesIn T m tbl) ∧
       MachinesRel T ms xs sms
 
 /-- The pending term denotes the pending requests, at the shapes, as a multiset: the table keeps a request in its
@@ -273,7 +278,7 @@ theorem decode_pending (shs : List (PendingShape v.event)) {w : Val} {ps : List 
   exact ⟨tbl, decode_rel _ _ _ ht, .refl _⟩
 
 /-- `decode_run` for the instances: the decoded instances are the ones the tables denote. -/
-theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) →
+theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
     {sms : Step.Machines ms} → decodeMachines M L T ms xs = some sms → MachinesRel M L T ms xs sms
   | [], .nil, _, h => by simp only [decodeMachines, Option.some.injEq] at h; subst h; trivial
   | m :: ms, .cons x xs, _, h => by
@@ -306,24 +311,24 @@ theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms
 
 /-- `decode_run` for the instances: decoding inverts the embedding of instances in the step's form. -/
 theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
-    (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2.1) → (xs : PerMachine (fun _ => Term) ms) → (ws : List Val) →
-    embedMachines L sms = some ws → xs.toList.map (Term.denote M) = ws → decodeMachines M L T ms xs = some sms
+    (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2.1) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (ws : List Val) →
+    embedMachines L sms = some ws → (tableTerms xs).map (Term.denote M) = ws → decodeMachines M L T ms xs = some sms
   | _, .nil, _, .nil, ws, h, _ => by
     simp only [embedMachines, Option.some.injEq] at h; subst h; rfl
   | m :: _, .cons insts sms, hok, .cons x xs, ws, h, hx => by
     simp only [embedMachines] at h
     obtain ⟨w, hw, h⟩ := bind_some.1 h
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-    simp only [PerMachine.toList_cons, List.map_cons, List.cons.injEq] at hx
+    simp only [tableTerms, List.map_cons, List.cons.injEq] at hx
     have hrest := decode_embedMachines T sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
     simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries T m insts (hok ⟨m, insts⟩ (by simp))]
 
-theorem machineVars_toList {r e : Ty} : (ms : List (MachineV r e)) → (k : Nat) →
-    (machineVars ms k).toList = (List.range ms.length).map fun j => Term.var (k + j)
+theorem machineVars_toList {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → (k : Nat) →
+    tableTerms (machineVars (L := L) ms k) = (List.range ms.length).map fun j => Term.var (k + j)
   | [], _ => rfl
   | _ :: ms, k => by
-    simp only [machineVars, PerMachine.toList_cons, machineVars_toList ms (k + 1), List.length_cons,
+    simp only [machineVars, tableTerms, TTerm.var, machineVars_toList ms (k + 1), List.length_cons,
       List.range_succ_eq_map, List.map_cons, List.map_map, Nat.add_zero]
     congr 1
     apply List.map_congr_left
@@ -348,7 +353,7 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
   have h4 := hM 4 (by simp)
   simp only [List.cons_append, List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1 h2 h3 h4
   have hlen : ws.length = v.machines.length := embedMachines_length s.machines ws hws
-  have hx : (machineVars v.machines (b + 5)).toList.map (Term.denote M) = ws := by
+  have hx : (tableTerms (machineVars (L := L) v.machines (b + 5))).map (Term.denote M) = ws := by
     rw [machineVars_toList]
     apply List.ext_getElem (by simp [hlen])
     intro j h1 h2
@@ -413,7 +418,7 @@ theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesU
   decode_reachable b T _ (run_inv T hP hv _ Step.init_inv is) (run_keys T _ (Step.init_keys T hord hidle) is)
 
 /-- The instance tables' well-formedness holds exactly when they decode. -/
-theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) →
+theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
     {c : Term} → wfMachines L ms xs = some c → MachinesSorted M L ms xs →
     (Holds M c ↔ (decodeMachines M L T ms xs).isSome = true)
   | [], .nil, _, hc, _ => by
@@ -424,7 +429,7 @@ theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.ev
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hc
     rw [holds_and, wf_iff _ _ _ hc1 hs.1, wfMachines_iff T ms xs hc2 hs.2]
     simp only [decodeMachines]
-    cases decodeV L m.table (x.denote M) <;> cases decodeMachines M L T ms xs <;> simp
+    cases decodeV L m.table (x.raw.denote M) <;> cases decodeMachines M L T ms xs <;> simp
 
 /-- The symbolic state's well-formedness characterizes the states it decodes to: for values of the state's sorts it
 holds exactly when they decode, so a model of a script that asserts it is a real state, and no state is lost. -/
@@ -465,7 +470,7 @@ theorem sorted_of_decodePending (shs : List (PendingShape v.event)) {w : Val} {p
   obtain ⟨tbl, ht, -⟩ := map_some.1 h; exact decode_sorted _ _ tbl ht
 
 theorem sorted_of_decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) →
-    (xs : PerMachine (fun _ => Term) ms) → {sms : Step.Machines ms} →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → {sms : Step.Machines ms} →
     decodeMachines M L T ms xs = some sms → MachinesSorted M L ms xs
   | [], .nil, _, _ => trivial
   | _ :: ms, .cons _ xs, _, h => by
