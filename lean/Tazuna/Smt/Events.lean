@@ -24,10 +24,10 @@ structure EventsOut (v : ServiceV) where
   news : List PendingSlot
   owns : List OwnSlot
   queued : Term
-  events : List (Slot 1)
+  events : List (Old.Slot 1)
 
 /-- The slots with each flag and-ed with `f`. -/
-def gateSlots {w : Nat} (f : Term) (S : List (Slot w)) : List (Slot w) := S.map fun (g, xs) => (Term.share (.and f g), xs)
+def gateSlots {w : Nat} (f : Term) (S : List (Old.Slot w)) : List (Old.Slot w) := S.map fun (g, xs) => (Term.share (.and f g), xs)
 
 section
 variable (L : Layout) (T : List TypeDecl)
@@ -38,7 +38,7 @@ place (own commands and queries), then every reaction's effects follow; the cond
 applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
-    List (Slot 1) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
+    List (Old.Slot 1) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
     Except EncodeGap (EventsOut v × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, ys) :: S, records, xs, n, q => do
@@ -59,10 +59,10 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
 /-- The slots of the events `on_answer` returns for the answer's code `ans`, from the site's code over the codes `σ`
 of the values it captured, with the condition that its source fits and the condition that its application fits. -/
 def encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e)))
-    (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot 1) × Term × Term) := do
+    (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Old.Slot 1) × Term × Term) := do
   let (oa, c1) ← site.code L σ
   let (evs, c2) ← oa (ans, ())
-  pure (slotsOf EL.d EL.dt EL.n 1 (Code.term (.list e) evs), c1, c2)
+  pure (Old.slotsOf EL.d EL.dt EL.n 1 (Code.term (.list e) evs), c1, c2)
 
 end
 
@@ -75,11 +75,11 @@ returns. -/
 theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
     (ht : t.isData = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code L t} (hac : Rel M L t (Ty.up _ ht a) ac)
-    {S : List (Slot 1)} {c1 c2 : Term} (h : encodeOnAnswer L EL site σ ac = .ok (S, c1, c2)) :
+    {S : List (Old.Slot 1)} {c1 c2 : Term} (h : encodeOnAnswer L EL site σ ac = .ok (S, c1, c2)) :
     (Holds M c1 ↔ ((site.fn env).fits L.count).1) ∧
       (Holds M c1 → (Holds M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
       (Holds M c1 → Holds M c2 →
-        ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
+        ∃ sv, Old.SlotsDen M S sv ∧ Holds2 (EBag L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
@@ -92,11 +92,12 @@ theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
   erw [Ty.up_fn _ _ _ hta hle] at hevs
   have hevt := (rel_term (Code.term?_eq (h := rfl)) _).1 hevs
   obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) evs from hevt) EL.h
+  have hS := Old.slotsOf_toOld (w := 1) rfl hS
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 
 theorem gate_true {f : Term} (hf : f.denote M = .bool true) {w : Nat} :
-    {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M (gateSlots f S) sv
+    {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv → Old.SlotsDen M (gateSlots f S) sv
   | [], [], _ => trivial
   | (g, xs) :: S, (b, vs) :: sv, ⟨hg, hxs, hS⟩ =>
     ⟨by simp [Term.denote, hf, hg, Val.toBool], hxs, gate_true hf (S := S) (sv := sv) hS⟩
@@ -124,7 +125,7 @@ theorem denotes_length : (xs : List Term) → (Term.denotes M xs).length = xs.le
 theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
     (hf : f.denote M = .bool false) {S : List PendingSlot} (n0 : Nat) :
     NewsRel M L shs ds (gatePending f S) [] n0 := by
-  have hS : SlotsDen M ((gatePending f S).map PendingSlot.slot)
+  have hS : Old.SlotsDen M ((gatePending f S).map PendingSlot.slot)
       ((S.map PendingSlot.slot).map fun sl => (false, Term.denotes M sl.2.1)) := by
     rw [gatePending_slot]
     induction S.map PendingSlot.slot with
@@ -147,7 +148,7 @@ theorem ownRel_gate {f : Term} (hf : f.denote M = .bool true) {S : List OwnSlot}
 /-- Own slots gated by a false flag hold nothing. -/
 theorem ownRel_gate_false {f : Term} (hf : f.denote M = .bool false) {S : List OwnSlot}
     (q0 : Nat) : OwnRel M L (gateOwns f S) ([] : List (OwnEffectV e)) q0 := by
-  have hS : SlotsDen M ((gateOwns f S).map OwnSlot.slot)
+  have hS : Old.SlotsDen M ((gateOwns f S).map OwnSlot.slot)
       ((S.map OwnSlot.slot).map fun sl => (false, Term.denotes M sl.2.1)) := by
     rw [gateOwns_slot]
     induction S.map OwnSlot.slot with
@@ -183,7 +184,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model}
 
 /-- An occupied slot of one item holds one term, denoting the item. -/
-theorem one_item {ys : SlotItems 1} {z : Val} (h : Term.denotes M ys.1 = [z]) :
+theorem one_item {ys : Old.SlotItems 1} {z : Val} (h : Term.denotes M ys.1 = [z]) :
     ∃ t, ys = ⟨[t], rfl⟩ ∧ t.denote M = z := by
   obtain ⟨t, rfl⟩ := ys.one
   simp only [Term.denotes, List.cons.injEq, and_true] at h; exact ⟨t, rfl, h⟩
@@ -197,7 +198,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- The events loop's event slots are the slots it ran over. -/
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term} :
-    (S : List (Slot 1)) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
+    (S : List (Old.Slot 1)) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
     {o : EventsOut v} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
@@ -233,7 +234,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term} :
-    (S : List (Slot 1)) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+    (S : List (Old.Slot 1)) → (sv : List (Bool × List Val)) → Old.SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
     {records : Term} → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
@@ -295,7 +296,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           obtain ⟨t, rfl, ht⟩ := one_item (hys.trans hz)
           rw [holds_ite_tt (b := true) (by simp [hf, Val.toBool])]
           simp only [true_implies, eventsFit]
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : SlotItems 1)[0]).denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : Old.SlotItems 1)[0]).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
@@ -366,7 +367,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, Term.denote, hf, Val.toBool] using hc1
           obtain ⟨hca, hcm, hcr⟩ : Holds M ca ∧ Holds M cm ∧ Holds M cr := by
             rw [holds_andT, holds_andT] at hc1'; exact hc1'
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : SlotItems 1)[0]).denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (⟨[t], rfl⟩ : Old.SlotItems 1)[0]).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=

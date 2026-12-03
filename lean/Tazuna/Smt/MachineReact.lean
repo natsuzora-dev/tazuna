@@ -15,7 +15,7 @@ hold it, and the picked entry is the first such entry's. -/
 theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) (dflt : Term) :
     (So : List InstSlot) → (sv : List (Bool × List Val)) → (hits : List (Term × Term × Term)) →
-    (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstSlot.slot) sv →
+    (ys : List (m.key.den × m.state.den)) → Old.SlotsDen M (So.map InstSlot.slot) sv →
     Forall2 (fun sl h => hitAt L m hkT kc sl = .ok h) So hits → Forall2 (ETab L m.key m.state) ys (occupied sv) →
     (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool (ys.any fun y => Ty.deq m.key y.1 k) ∧
       ∀ y, ys.find? (fun y => Ty.deq m.key y.1 k) = some y →
@@ -310,13 +310,13 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
+    (hS : Old.SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
     (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {nilT : Term}
     (hnil : RelV L (.list (.dsl .effect [e])) [] (nilT.denote M))
-    {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
+    {f first : Term} {xs : Old.SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
@@ -335,7 +335,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
   obtain ⟨nctxT, h7, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨xo, c3⟩, h12, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h2 h3 h7
+  simp only [Old.SlotItems.getElem_mk, List.getElem_cons_zero] at h2 h3 h7
   generalize hot : Code.term (Ty.next m.state) o = ot at *
   refine ⟨kt, _, rfl, hxs, ?_⟩
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
@@ -414,7 +414,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
       | .inr y => nomatch y
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {dn : Nat} {So : List InstSlot} {init : Term}
-    {dflt noneT records now : Term} {evc : Code L e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
+    {dflt noneT records now : Term} {evc : Code L e} {f first : Term} {xs : Old.SlotItems 1} {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ xs[0] = kt := by
@@ -432,7 +432,7 @@ theorem dedupBy_append_one {α : Type} {eq : α → α → Bool} (hsymm : ∀ a 
 /-- The terms that no earlier occupied slot holds the key: each earlier occupied item compared with it. -/
 theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) :
-    (prevS : List (Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) → SlotsDen M prevS svP →
+    (prevS : List (Old.Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) → Old.SlotsDen M prevS svP →
     Holds2 (EBag L m.key) ysP svP → {eqs : List Term} →
     prevS.mapM (fun (f', xs') => do
       pure (Term.and f' (← eqCode L m.key (Code.ofTerm m.key xs'[0] hkT) kc)))
@@ -461,7 +461,7 @@ theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code L 
         obtain ⟨t0, rfl⟩ := xs.one
         rw [hz] at hxs
         simp only [Term.denotes, List.cons.injEq, and_true] at hxs
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h4
+        simp only [Old.SlotItems.getElem_mk, List.getElem_cons_zero] at h4
         have hkt : Smt.Rel M L m.key y (Code.ofTerm m.key t0 hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
         have he := eqCode_rel hkt hk h4
         simp only [List.map_cons, allT, Term.denote, hf, he, Val.toBool, Bool.true_and, List.any_cons]
@@ -505,26 +505,26 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
+    (hS : Old.SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt : Term)
     (hfx : EffectCodeRel (M := M) (L := L) m rc.effect) {nilT : Term}
     (hnil : RelV L (.list (.dsl .effect [e])) [] (nilT.denote M)) :
-    (SB : List (Slot 1)) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
-    (prevS : List (Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
+    (SB : List (Old.Slot 1)) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
+    (prevS : List (Old.Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
     {firsts : List Term} → {outs : List ((InstSlot × Term) × Term)} →
-    SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
-    SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP →
+    Old.SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
+    Old.SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP →
     firstSlots L m.key hkT prevS SB = .ok firsts →
     Forall2 (fun p o => reactAt L m hkT rc dn So init dflt nilT records now evc p = .ok o) (SB.zip firsts)
       outs →
     (∀ o ∈ outs, Holds M o.2) →
-    ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
+    ∃ svN svX E, Old.SlotsDen M ((outs.map (·.1.1)).map InstSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
       dedupBy (Ty.semWith Dsl.base m.key).2 ((ysP ++ ysB).map (Ty.down _ m.key_data)) =
         dedupBy (Ty.semWith Dsl.base m.key).2 (ysP.map (Ty.down _ m.key_data)) ++ E ∧
       Holds2 (ETab L m.key m.state) (E.map (entryUp m (instancesOf T m tbl) recs tnow ev)) svN ∧
-      SlotsDen M ((outs.map fun ((sl, x), _) => (⟨sl.flag, sl.key, x⟩ : StartSlot)).map StartSlot.slot) svX ∧
+      Old.SlotsDen M ((outs.map fun ((sl, x), _) => (⟨sl.flag, sl.key, x⟩ : StartSlot)).map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX
   | [], [], ysB, prevS, svP, ysP, firsts, outs, _, hyB, _, _, hfs, ho, _ => by
     cases ysB with
@@ -546,8 +546,8 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
     obtain ⟨⟨sl, fx⟩, cj⟩ := o
     obtain ⟨kt, et, hsl, -⟩ := reactAt_shape m ho1
     subst hsl
-    have hSP' : SlotsDen M (prevS ++ [(f, xs)]) (svP ++ [(b, vs)]) := slotsDen_append hSP ⟨hf, hxs, trivial⟩
-    have hden2 : Term.denotes M (⟨[kt, et], rfl⟩ : SlotItems 2).1 = [kt.denote M, et.denote M] := rfl
+    have hSP' : Old.SlotsDen M (prevS ++ [(f, xs)]) (svP ++ [(b, vs)]) := Old.slotsDen_append hSP ⟨hf, hxs, trivial⟩
+    have hden2 : Term.denotes M (⟨[kt, et], rfl⟩ : Old.SlotItems 2).1 = [kt.denote M, et.denote M] := rfl
     cases b with
     | false =>
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
@@ -566,7 +566,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
       subst hz
       obtain ⟨t0, rfl⟩ := xs.one
       simp only [Term.denotes, List.cons.injEq, and_true] at hxs
-      simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h2
+      simp only [Old.SlotItems.getElem_mk, List.getElem_cons_zero] at h2
       have hkc : Smt.Rel M L m.key y (Code.ofTerm m.key t0 hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
       have hprev := prev_eqs m hkT hkc prevS svP ysP hSP hyP h2
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
@@ -614,8 +614,8 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
   | [], _ :: _, _, _, _, _, _, _, h, _, _, _, _, _, _ | _ :: _, [], _, _, _, _, _, _, h, _, _, _, _, _, _ =>
     h.elim
 
-theorem slotsDen_replicate {w : Nat} (b : Bool) (ts : SlotItems w) (hb : Term.denote M (.bool b) = .bool b) :
-    (j : Nat) → SlotsDen M (List.replicate j (Term.bool b, ts)) (List.replicate j (b, Term.denotes M ts.1))
+theorem slotsDen_replicate {w : Nat} (b : Bool) (ts : Old.SlotItems w) (hb : Term.denote M (.bool b) = .bool b) :
+    (j : Nat) → Old.SlotsDen M (List.replicate j (Term.bool b, ts)) (List.replicate j (b, Term.denotes M ts.1))
   | 0 => trivial
   | j + 1 => ⟨hb, rfl, slotsDen_replicate b ts hb j⟩
 
@@ -631,7 +631,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     (hc : Holds M cond) :
     (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
       instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) ∧
-    ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
+    ∃ svX E, Old.SlotsDen M (o.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
       E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
   have hpl := Ty.plain_of_orderable _ hor
@@ -670,8 +670,10 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) ⟨bagT⟩ :=
     (rel_term (hbt ▸ Code.term?_eq (h := rfl)) _).1 hbag
   obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' me.instances.h
+  have hSB := Old.slotsOf_toOld (w := 1) rfl hSB
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
+  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   rw [← instSlotsOf_slot] at hS
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
     tbl hS hp hh me.next.h (initial_rel m (need_ok.1 h9)) me.stateDefault.term hfx (nil_rel h3') _ svB ysB [] [] [] hSB hyB
@@ -709,13 +711,13 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   refine ⟨⟨m.tableOf S, ?_, instancesOf_entries T m S (hO ▸ hsorted)⟩, svX, E,
     by simpa [List.map_map, Function.comp_def, StartSlot.slot] using hX, hhX, hEp⟩
   obtain ⟨hf1, m1, hft1⟩ := collD_ok me.table.h
-  have hpad := slotsDen_replicate (M := M) false (⟨[me.keyDefault.term, me.stateDefault.term], rfl⟩ : SlotItems 2) rfl
+  have hpad := slotsDen_replicate (M := M) false (⟨[me.keyDefault.term, me.stateDefault.term], rfl⟩ : Old.SlotItems 2) rfl
     (me.table.n - me.instances.n)
-  have hlS : (slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length = me.instances.n := by simp [slotsOf]
+  have hlS : (Old.slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length = me.instances.n := by simp [Old.slotsOf]
   refine ⟨me.table.d, me.table.n, me.table.dt,
     svN ++ List.replicate (me.table.n - me.instances.n) (false, Term.denotes M [me.keyDefault.term, me.stateDefault.term]),
     Layout.coll?_of hf1 hft1, ?_,
-    slotsTerm_den me.table.d me.table.dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_,
+    Old.slotsTerm_den me.table.d me.table.dt (by rw [List.map_append, List.map_replicate]; exact Old.slotsDen_append hN hpad), ?_,
     E.map (entryUp m (instancesOf T m tbl) recs tnow ev), ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate, hlN, hlS]; omega
   · intro p hp

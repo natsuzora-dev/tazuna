@@ -161,9 +161,9 @@ theorem winners_unique (l : List α) : l.Pairwise fun a b => ¬(winsAll wins key
 end Pick
 
 /-- `bag.min_by` and `bag.max_by` on slots: the winning slot's item, or `Tie` or `Empty`, as `pick` gives. -/
-theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
-    (hlt : ∀ (ta tb : Term) (a b : Int), ta.denote M = .int a → tb.denote M = .int b →
-      (lt ta tb).denote M = .bool (wins a b))
+theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : Int → Int → Bool)
+    (hlt : ∀ (ta tb : TTerm .int) (a b : Int), ta.raw.denote M = .int a → tb.raw.denote M = .int b →
+      (lt ta tb).raw.denote M = .bool (wins a b))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
     {a : Ty} {xs : (Ty.bag a).den} {b : Term} (hb : Rel M L (.bag a) xs ⟨b⟩) {f : (Ty.fn [a] .int).den}
@@ -185,28 +185,28 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
   have hk : AlignedV M (EBag L a) (fun y v => v = .int (key y)) _ _ sv ys :=
     slotTerms_aligned (r := .int) hf (fun y => (y, ())) eBag_rels hS hh h2 hc
-  have hks : AlignedV M (EBag L a) (fun y v => v = .int (key y)) (slotsOf d dt n 1 b) (R.map fun r => Term.share r.1)
-      sv ys := by
-    have := alignedV_mapq (V' := fun y v => v = .int (key y)) Term.share
-      (fun y q hq => by rw [Term.denote_share]; exact hq) hk
+  have hks : AlignedV M (EBag L a) (fun y v => v = .int (key y)) (slotsOf d dt n [L.sort a] b)
+      (R.map fun r => TTerm.share (s := .int) r.1) sv ys := by
+    have := alignedV_mapq (V' := fun y v => v = .int (key y)) TTerm.share
+      (fun y q hq => by rw [TTerm.share, Term.denote_share]; exact hq) hk
     rwa [List.map_map] at this
-  generalize slotsOf d dt n 1 b = S at hS hks h4 ⊢
-  generalize R.map (fun r => Term.share r.1) = ks at hks h4 ⊢
+  generalize slotsOf d dt n [L.sort a] b = S at hS hks h4 ⊢
+  generalize R.map (fun r => TTerm.share (s := .int) r.1) = ks at hks h4 ⊢
   have hws : Aligned M (EBag L a) (winsAll wins key ys) S
-      (ks.map fun k => Term.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))) sv ys := by
+      (ks.map fun k => TTerm.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))) sv ys := by
     refine alignedV_mapq _ (fun y k hy => ?_) hks
     have hin : Aligned M (EBag L a) (fun z => !wins (key y) (key z)) S (ks.map fun k' => .not (lt k k')) sv ys :=
       alignedV_mapq _ (fun z k' hz => by
-        show Val.bool (!(Term.denote M (lt k k')).toBool) = _
+        show Val.bool (!(Term.denote M (lt k k').raw).toBool) = _
         rw [hlt k k' _ _ hy hz]; rfl) hks
-    simp only [Term.denote_share, Term.denote, countT_den hin]
+    simp only [TTerm.share, TTerm.eq, TTerm.int, Term.denote_share, Term.denote, countT_den hin]
     show Val.bool (Val.beq _ _) = _
     simp only [Val.beq, winsAll]
     congr 1
     cases e : (List.filter (fun z => !wins (key y) (key z)) ys).length == 1 <;> simp_all; omega
   have hany := anySlotT_den hws
-  have hne : (anySlotT S (S.map fun _ => tt)).denote M = .bool (ys.any fun _ => true) :=
-    anySlotT_den (aligned_map (V := fun _ v => v = .bool true) (fun _ => tt) (fun _ _ _ => rfl) hS hh)
+  have hne : (anySlotT S (S.map fun _ => .bool true)).raw.denote M = .bool (ys.any fun _ => true) :=
+    anySlotT_den (aligned_map (V := fun _ v => v = .bool true) (fun _ => .bool true) (fun _ _ _ => rfl) hS hh)
   have hW : winsAll wins key xs = winsAll wins key ys := funext fun y => by
     simp only [winsAll, (hperm.filter _).length_eq]
   have hfind : xs.find? (winsAll wins key ys) = ys.find? (winsAll wins key ys) := by
@@ -220,9 +220,10 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
   | some y =>
     have : ys.any (winsAll wins key ys) = true := List.any_eq_true.2 ⟨y, List.mem_of_find?_eq_some hy, List.find?_some hy⟩
     simp only [this, ite_true]
-    have hitem := pick_aligned (fun xs => xs[0]) (fun y v => RelV L a y v) (fun y xs he => by
+    have hitem := pick_aligned (fun (xs : SlotItems [L.sort a]) => xs.1.raw) (fun y v => RelV L a y v) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
-      obtain ⟨t, rfl⟩ := xs.one
+      obtain ⟨t, ⟨⟩⟩ := xs
+      change Term.denotes M [t.raw] = _ at hz
       simp only [Term.denotes, List.cons.injEq] at hz; simpa [hz.1] using hyz) dv hws y hy
     exact ctorOf_rel (vs := [[a], [Ty.pickError]]) ⟨0, by simp⟩ _ foundT h4 (y, ()) ⟨_, _, rfl, hitem, rfl⟩
   | none =>
@@ -446,7 +447,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => Ty.ok v
-      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit (TTerm.raw tok) (TTerm.raw terr)).denote M)
+      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit.raw (TTerm.raw tok) (TTerm.raw terr)).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
@@ -471,7 +472,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => next (v, ())
-      | none => Ty.error rej) ((Term.ite hit (TTerm.raw v) (TTerm.raw err)).denote M)
+      | none => Ty.error rej) ((Term.ite hit.raw (TTerm.raw v) (TTerm.raw err)).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
@@ -488,7 +489,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    show Rel M L .int (xs.length : Int) ((⟨sizeT (slotsOf d dt n 1 (TTerm.raw b))⟩ : TTerm .int))
+    show Rel M L .int (xs.length : Int) (sizeT (slotsOf d dt n [L.sort _] (TTerm.raw b)))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case bagFilter =>
     simp only [primCode] at h; cases h
@@ -514,7 +515,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotPreds_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, RelWith, countT_den ha, (hperm.filter _).length_eq]
+    simp only [RelV, RelWith]
+    refine (countT_den ha).trans ?_
+    simp only [(hperm.filter _).length_eq]
     rfl
   case bagSum =>
     simp only [primCode] at h; cases h
@@ -526,7 +529,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have ha : AlignedV M (EBag L _) (fun y v => v = .int (f (y, ()))) _ _ sv ys :=
       slotTerms_aligned (r := .int) hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, RelWith, sumSlotT_den ha, Prim.den, Builtin.sumBy, foldl_add, Int.zero_add]
+    simp only [RelV, RelWith]
+    refine (sumSlotT_den ha).trans ?_
+    simp only [Prim.den, Builtin.sumBy, foldl_add, Int.zero_add]
     exact congrArg Val.int (sum_perm (hperm.map (fun y => f (y, ()))))
   case bagMap =>
     simp only [primCode] at h; cases h
@@ -538,7 +543,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hg, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotTerms_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hg
-    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (fun y => f (y, ())) (fun _ q => ⟨[q], rfl⟩)
+    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (ss := [L.sort ((Ty.param 0).inst args)]) (ss' := [L.sort ((Ty.param 1).inst args)]) (fun y => f (y, ()))
+      (fun _ q => (q, ()))
       (fun _ _ _ _ hq => ⟨_, rfl, hq⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel h3 hS1 hw1 hh1 hc'
     exact bag_mk h4 hS' hl' hw' (hp'.trans (hperm.map _)) hh'
@@ -552,10 +558,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hg, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotTerms_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hg
-    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := ETab L _ _) (fun e => (e.1, f (e.1, e.2, ())))
-      (fun xs q => (⟨[xs[0], q], rfl⟩ : SlotItems 2)) (fun e xs q he hq => by
+    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := ETab L _ _) (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 2).inst args)]) (fun e => (e.1, f (e.1, e.2, ())))
+      (fun xs q => (xs.1, q, ())) (fun e xs q he hq => by
         obtain ⟨zk, zv, hxs, hzk, -⟩ := he
-        obtain ⟨tk, tv, rfl⟩ := xs.two
+        obtain ⟨tk, tv, ⟨⟩⟩ := xs
+        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
         simp only [Term.denotes, List.cons.injEq] at hxs
         exact ⟨zk, _, by simp [Term.denotes, hxs.1], hzk, hq⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel h3 hS1 hw1 hh1 hc'
@@ -565,11 +572,14 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨x, ()⟩ ⟨b, ()⟩ ⟨hb, _⟩ r c hr hc
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
-    have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys := aligned_map (fun _ => tt) (fun _ _ _ => trivial) hS hh
-    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (fun e => e.1) (fun xs _ => ⟨[xs[0]], rfl⟩)
+    have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys :=
+      aligned_map (fun _ => TTerm.bool true) (fun _ _ _ => trivial) hS hh
+    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (fun e => e.1)
+      (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 0).inst args)]) (fun xs _ => (xs.1, ()))
       (fun e xs q he _ => by
         obtain ⟨zk, zv, hxs, hzk, -⟩ := he
-        obtain ⟨tk, tv, rfl⟩ := xs.two
+        obtain ⟨tk, tv, ⟨⟩⟩ := xs
+        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
         simp only [Term.denotes, List.cons.injEq] at hxs
         exact ⟨zk, by simp [Term.denotes, hxs.1], hzk⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel hr hS1 hw1 hh1 hc
@@ -579,11 +589,14 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨x, ()⟩ ⟨b, ()⟩ ⟨hb, _⟩ r c hr hc
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
-    have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys := aligned_map (fun _ => tt) (fun _ _ _ => trivial) hS hh
-    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (fun e => e.2) (fun xs _ => ⟨[xs[1]], rfl⟩)
+    have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys :=
+      aligned_map (fun _ => TTerm.bool true) (fun _ _ _ => trivial) hS hh
+    obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (fun e => e.2)
+      (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 1).inst args)]) (fun xs _ => (xs.2.1, ()))
       (fun e xs q he _ => by
         obtain ⟨zk, zv, hxs, -, hzv⟩ := he
-        obtain ⟨tk, tv, rfl⟩ := xs.two
+        obtain ⟨tk, tv, ⟨⟩⟩ := xs
+        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
         simp only [Term.denotes, List.cons.injEq] at hxs
         exact ⟨zv, by simp [Term.denotes, hxs.2.1], hzv⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel hr hS1 hw1 hh1 hc
@@ -609,7 +622,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotPreds_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     refine (rel_bool _ _).2 ?_
-    rw [anySlotT_den ha, hperm.any_eq]
+    refine (anySlotT_den ha).trans ?_
+    rw [hperm.any_eq]
     simp only [Prim.den, toBool_ofBool]
   case bagAll =>
     simp only [primCode] at h; cases h
@@ -620,7 +634,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotPreds_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hc
     refine (rel_bool _ _).2 ?_
-    rw [allSlotT_den ha, hperm.all_eq]
+    refine (allSlotT_den ha).trans ?_
+    rw [hperm.all_eq]
     simp only [Prim.den, toBool_ofBool]
   case tableSize =>
     simp only [primCode] at h; cases h
@@ -628,7 +643,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
-    show Rel M L .int (x.1.length : Int) ((⟨sizeT (slotsOf d dt n 2 (TTerm.raw b))⟩ : TTerm .int))
+    show Rel M L .int (x.1.length : Int) (sizeT (slotsOf d dt n [L.sort _, L.sort _] (TTerm.raw b)))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case tableFilter =>
     simp only [primCode] at h; cases h
@@ -654,7 +669,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotPreds_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hc
     show RelV L .int _ _
-    simp only [RelV, RelWith, countT_den ha, (hperm.filter _).length_eq]
+    simp only [RelV, RelWith]
+    refine (countT_den ha).trans ?_
+    simp only [(hperm.filter _).length_eq]
     rfl
   case tableAny =>
     simp only [primCode] at h; cases h
@@ -665,7 +682,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotPreds_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hc
     refine (rel_bool _ _).2 ?_
-    rw [anySlotT_den ha, hperm.any_eq]
+    refine (anySlotT_den ha).trans ?_
+    rw [hperm.any_eq]
     simp only [Prim.den, toBool_ofBool]
   case tableAll =>
     simp only [primCode] at h; cases h
@@ -676,7 +694,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotPreds_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hc
     refine (rel_bool _ _).2 ?_
-    rw [allSlotT_den ha, hperm.all_eq]
+    refine (allSlotT_den ha).trans ?_
+    rw [hperm.all_eq]
     simp only [Prim.den, toBool_ofBool]
   case bagInsert =>
     simp only [primCode] at h; cases h
@@ -685,9 +704,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨xt, h2, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := bag_view hb h1
-    have hxt := (rel_term (need_ok.1 h2) x).1 hx
+    have hxt := (rel_term (Code.sorted?_raw (need_ok.1 h2)) x).1 hx
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ :=
-      insert_rel hS hw hh ⟨[xt], rfl⟩ x ⟨_, by simp [Term.denotes], hxt⟩ rfl hc
+      insert_rel hS hw hh (xt, ()) x ⟨_, rfl, hxt⟩ rfl hc
     exact bag_mk h1 hS' (hl'.trans hl) hw' (hperm'.trans (hperm.cons x)) hh'
   case tableNew =>
     simp only [primCode] at h; cases h
@@ -701,7 +720,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     refine table_mk h1 (empty_den xs n) (by simp) (fun p hp => ?_) (ys := []) (List.Perm.refl _)
       (by simp [Holds2, occupied_empty, Forall2])
     simp only [List.mem_replicate] at hp
-    rw [hp.2, denotes_eq_map, List.length_map, xs.2]; rfl
+    rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]; rfl
   case tableRemove =>
     simp only [primCode] at h; cases h
     intro ⟨x, key, ()⟩ ⟨b, sk, ()⟩ ⟨hb, hk, _⟩ r c hr hc
@@ -728,7 +747,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := put_den (eqFn_ok _ h2) hS hw hperm hh key val kt vt
-      ((rel_term (need_ok.1 h3) key).1 hk) ((rel_term (need_ok.1 h4) val).1 hv) hc
+      ((rel_term (Code.sorted?_raw (need_ok.1 h3)) key).1 hk) ((rel_term (Code.sorted?_raw (need_ok.1 h4)) val).1 hv) hc
     exact table_mk h1 hS' (hl'.trans hl) hw' hperm' hh'
   case bagFromList =>
     simp only [primCode] at h; cases h
@@ -753,10 +772,10 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     simp only [emptySlots] at h4
     obtain ⟨dx, -, h4⟩ := bind_ok.1 h4
     cases pure_ok.1 h4
-    obtain ⟨lv, hP, -, -, hlh⟩ := list_view hps h1'
+    obtain ⟨lv, hP, -, -, hlh⟩ := list_view hps h1' (.dt dp)
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := putFrom_rel heq d dt dp ⟨m, hdp⟩ hP hlh
       (t0 := Builtin.tableEmpty) (empty_den dx n)
-      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, denotes_eq_map, List.length_map, dx.2]; rfl)
+      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]; rfl)
       (ys := []) (List.Perm.refl _) (by simp [Holds2, occupied_empty, Forall2]) hc
     exact table_mk h1 hS' (by simpa using hl') hw' hperm' hh'
   case bagContains =>
@@ -768,14 +787,16 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     have hxt := (rel_term (need_ok.1 h3) x).1 hx
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map (fun xs => eq xt xs[0]) (fun y xs he => by
+    have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map
+        (fun (xs : SlotItems [L.sort _]) => ⟨eq xt xs.1.raw⟩) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
-      obtain ⟨t, rfl⟩ := xs.one
+      obtain ⟨t, ⟨⟩⟩ := xs
+      change Term.denotes M [t.raw] = _ at hz
       simp only [Term.denotes, List.cons.injEq] at hz
-      simp only [SlotItems.getElem_mk, List.getElem_cons_zero]
       exact eqFn_ok _ h2 x y _ _ hxt (hz.1 ▸ hyz)) hS hh
     refine (rel_bool _ _).2 ?_
-    rw [anySlotT_den ha, hperm.any_eq]
+    refine (anySlotT_den ha).trans ?_
+    rw [hperm.any_eq]
     simp only [Prim.den, toBool_ofBool]
     rfl
   case fresh =>

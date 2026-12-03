@@ -24,10 +24,10 @@ open Tazuna.Ir
 
 /-- The slots with only each item's second term: a request's entry without its wire id, an own effect without its
 place in the queue. -/
-def seconds (S : List (Slot 2)) : List (Slot 1) := S.map fun sl => (sl.1, ⟨[sl.2[1]], rfl⟩)
+def seconds (S : List (Old.Slot 2)) : List (Old.Slot 1) := S.map fun sl => (sl.1, ⟨[sl.2[1]], rfl⟩)
 
 /-- The slots with each flag and item shared: a multiset comparison reads each of them once for every slot. -/
-def shareSlots {w : Nat} (S : List (Slot w)) : List (Slot w) :=
+def shareSlots {w : Nat} (S : List (Old.Slot w)) : List (Old.Slot w) :=
   S.map fun sl => (sl.1.share, ⟨sl.2.1.map Term.share, by simp [sl.2.2]⟩)
 
 mutual
@@ -72,20 +72,20 @@ def Term.varBoundsC : List Term → VarsCache → Nat × VarsCache
 end
 
 /-- The item of the occupied slot at index `j` among `S`, whose first slot has index `i`; `d` where none is. -/
-def indexItem (j d : Term) : Nat → List (Slot 1) → Term
+def indexItem (j d : Term) : Nat → List (Old.Slot 1) → Term
   | _, [] => d
   | i, sl :: S => .ite (.and sl.1 (.eq j (.int i))) sl.2[0] (indexItem j d (i + 1) S)
 
 /-- Whether the slot at index `j` among `S`, whose first slot has index `i`, is occupied. -/
-def indexHit (j : Term) : Nat → List (Slot 1) → Term
+def indexHit (j : Term) : Nat → List (Old.Slot 1) → Term
   | _, [] => .bool false
   | i, sl :: S => .or (.and sl.1 (.eq j (.int i))) (indexHit j (i + 1) S)
 
 /-- A multiset comparison of two runs' slots: the item equality `eq` the question counts by, and the relation `same` on
 codes it reads (`ItemsEq`). -/
 structure CmpBag where
-  left : List (Slot 1)
-  right : List (Slot 1)
+  left : List (Old.Slot 1)
+  right : List (Old.Slot 1)
   eq : Term → Term → Term
   same : Val → Val → Bool
 
@@ -97,7 +97,7 @@ def witT (j : Term) (b : CmpBag) : Term :=
   | [] => tt
   | s0 :: S =>
     let x := (indexItem j s0.2[0] 0 (s0 :: S)).share
-    .or (.not (indexHit j 0 (s0 :: S))) (.eq (countEqT b.eq x b.left) (countEqT b.eq x b.right))
+    .or (.not (indexHit j 0 (s0 :: S))) (.eq (Old.countEqT b.eq x b.left) (Old.countEqT b.eq x b.right))
 
 /-- The code of a value of the data type `t` read as the value's canonical term: codes of values `==` finds equal,
 and only those, read alike (`dataKey_eq`). -/
@@ -131,11 +131,11 @@ def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (Term → Term → Term) := 
     pure fun x y => altsEqT d (L.effectsOf e).length fs x.share y.share
 
 /-- The items of the slots whose flag holds in the model. -/
-def codesOf (M : Model) (S : List (Slot 1)) : List Val :=
+def codesOf (M : Model) (S : List (Old.Slot 1)) : List Val :=
   S.filterMap fun sl => if (sl.1.denote M).toBool then some (sl.2[0].denote M) else none
 
 /-- The flags and items of the slots. -/
-def slotParts (S : List (Slot 1)) : List Term := S.flatMap fun sl => [sl.1, sl.2[0]]
+def slotParts (S : List (Old.Slot 1)) : List Term := S.flatMap fun sl => [sl.1, sl.2[0]]
 mutual
 theorem Term.varBoundC_ok : (t : Term) → (c : VarsCache) → c.Ok →
     (t.varBoundC c).1 = t.varBound ∧ (t.varBoundC c).2.Ok
@@ -211,14 +211,14 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-theorem slotsDen_share {w : Nat} : {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    SlotsDen M (shareSlots S) sv
+theorem slotsDen_share {w : Nat} : {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv →
+    Old.SlotsDen M (shareSlots S) sv
   | [], [], _ => trivial
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ =>
     ⟨by simp [hf], by rw [← hx]; simp [denotes_eq_map], slotsDen_share h⟩
 
-theorem seconds_den : {S : List (Slot 2)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    ∃ sv', SlotsDen M (seconds S) sv' ∧
+theorem seconds_den : {S : List (Old.Slot 2)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv →
+    ∃ sv', Old.SlotsDen M (seconds S) sv' ∧
       Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')
   | [], [], _ => ⟨[], trivial, trivial⟩
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
@@ -253,8 +253,8 @@ def ItemsEq (M : Model) (eq : Term → Term → Term) (same : Val → Val → Bo
 /-- How often an item occurs among the occupied slots, as `countEqT` with an item equality that reads their codes as
 `same` counts it. -/
 theorem countEqT_same {eq : Term → Term → Term} {same : Val → Val → Bool} {Z : List Val} (hI : ItemsEq M eq same Z)
-    {x : Term} (hx : x.denote M ∈ Z) : (S : List (Slot 1)) → (∀ y ∈ codesOf M S, y ∈ Z) →
-    (countEqT eq x S).denote M = .int (countBy same (x.denote M) (codesOf M S))
+    {x : Term} (hx : x.denote M ∈ Z) : (S : List (Old.Slot 1)) → (∀ y ∈ codesOf M S, y ∈ Z) →
+    (Old.countEqT eq x S).denote M = .int (countBy same (x.denote M) (codesOf M S))
   | [], _ => rfl
   | (f, xs) :: S, hS => by
     obtain ⟨t, rfl⟩ := xs.one
@@ -264,8 +264,8 @@ theorem countEqT_same {eq : Term → Term → Term} {same : Val → Val → Bool
     rw [hc] at hS ⊢
     have hS' : ∀ y ∈ codesOf M S, y ∈ Z := fun y hy => hS y (by split <;> simp [hy])
     have ih := countEqT_same hI hx S hS'
-    simp only [countEqT, countT, List.map_cons, List.zipWith_cons_cons, sumT] at ih ⊢
-    simp only [Term.denote, SlotItems.getElem_mk, List.getElem_cons_zero] at ih ⊢
+    simp only [Old.countEqT, Old.countT, List.map_cons, List.zipWith_cons_cons, sumT] at ih ⊢
+    simp only [Term.denote, Old.SlotItems.getElem_mk, List.getElem_cons_zero] at ih ⊢
     rw [ih]
     by_cases hb : (f.denote M).toBool = true
     · have ht : t.denote M ∈ Z := hS _ (by simp [hb])
@@ -283,7 +283,7 @@ theorem int_beq_int {n i : Nat} : (Val.int n == Val.int i) = (n == i) := by
 
 /-- Where the index `j` names an occupied slot of `S`, whose first slot has index `i`, `indexHit` holds and `indexItem`
 reads that slot's item. -/
-theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) → (S : List (Slot 1)) → (sl : Slot 1) →
+theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) → (S : List (Old.Slot 1)) → (sl : Old.Slot 1) →
     i ≤ n → S[n - i]? = some sl → Holds M sl.1 →
     Holds M (indexHit j i S) ∧ ∀ d, (indexItem j d i S).denote M = sl.2[0].denote M
   | _, [], _, _, h, _ => by simp at h
@@ -312,18 +312,18 @@ theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) 
       exact h2 d
 
 /-- An occupied slot's item is among the slots' items. -/
-theorem item_mem_codesOf {S : List (Slot 1)} {sl : Slot 1} (hs : sl ∈ S) (hf : Holds M sl.1) :
+theorem item_mem_codesOf {S : List (Old.Slot 1)} {sl : Old.Slot 1} (hs : sl ∈ S) (hf : Holds M sl.1) :
     sl.2[0].denote M ∈ codesOf M S :=
   List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.denote M).toBool = true from hf]⟩
 
-theorem codesOf_append (A B : List (Slot 1)) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
+theorem codesOf_append (A B : List (Old.Slot 1)) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
   simp [codesOf, List.filterMap_append]
 
 /-- Where the comparison holds at an index naming an occupied slot, and its item equality reads the items' codes as
 `same` does, that slot's item occurs as often among `left`'s occupied slots as among `right`'s, by `same`. -/
 theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right))) (h : Holds M (witT j b))
-    {sl : Slot 1} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
+    {sl : Old.Slot 1} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
     countBy b.same (sl.2[0].denote M) (codesOf M b.left) = countBy b.same (sl.2[0].denote M) (codesOf M b.right) := by
   have hmem : sl.2[0].denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
   have hsub : ∀ {S}, S = b.left ∨ S = b.right → ∀ y ∈ codesOf M S, y ∈ codesOf M (b.left ++ b.right) := by
@@ -344,8 +344,8 @@ theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     simpa [Val.beq, natCast_beq] using h'
 
 /-- An item of an occupied slot is the item of the slot at some index. -/
-theorem mem_codesOf {S : List (Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
-    ∃ (n : Nat) (sl : Slot 1), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2[0].denote M = y := by
+theorem mem_codesOf {S : List (Old.Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
+    ∃ (n : Nat) (sl : Old.Slot 1), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2[0].denote M = y := by
   obtain ⟨sl, hm, hy⟩ := List.mem_filterMap.1 h
   obtain ⟨n, hn, e⟩ := List.getElem_of_mem hm
   refine ⟨n, sl, by rw [List.getElem?_eq_getElem hn, e], ?_⟩
@@ -355,9 +355,9 @@ theorem mem_codesOf {S : List (Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
 
 /-- Slots whose items an item of either occurs in a different number of times, by `same`, have an occupied slot, among
 both lists', whose item does. -/
-theorem mismatch_of {A B : List (Slot 1)} {same : Val → Val → Bool}
+theorem mismatch_of {A B : List (Old.Slot 1)} {same : Val → Val → Bool}
     (h : ¬ ∀ y ∈ codesOf M A ++ codesOf M B, countBy same y (codesOf M A) = countBy same y (codesOf M B)) :
-    ∃ (n : Nat) (sl : Slot 1), (A ++ B)[n]? = some sl ∧ Holds M sl.1 ∧
+    ∃ (n : Nat) (sl : Old.Slot 1), (A ++ B)[n]? = some sl ∧ Holds M sl.1 ∧
       countBy same (sl.2[0].denote M) (codesOf M A) ≠ countBy same (sl.2[0].denote M) (codesOf M B) := by
   simp only [Classical.not_forall] at h
   obtain ⟨y, hy, hne⟩ := h
@@ -390,7 +390,7 @@ theorem perm_keys {β : Type} [DecidableEq β] (g : Val → β) {ys zs : List Va
 
 /-- The items of occupied slots that read only variables below `k` are the same in two models that differ only in
 the variables from `k` on. -/
-theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Slot 1)}
+theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Old.Slot 1)}
     (hS : ∀ t ∈ slotParts S, t.varBound ≤ k) : codesOf { M with vars := f } S = codesOf M S := by
   induction S with
   | nil => rfl
@@ -403,7 +403,7 @@ theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n
     rw [Term.denote_vars M hf _ h1, Term.denote_vars M hf _ h2, ih]
 
 /-- Slots whose terms denote these flags and items hold these occupied items in order. -/
-theorem codesOf_eq : {S : List (Slot 1)} → {sv : List (Bool × List Val)} → {ys : List Val} → SlotsDen M S sv →
+theorem codesOf_eq : {S : List (Old.Slot 1)} → {sv : List (Bool × List Val)} → {ys : List Val} → Old.SlotsDen M S sv →
     Holds2 (fun z vs => vs = [z]) ys sv → codesOf M S = ys
   | [], [], [], _, _ => rfl
   | [], [], _ :: _, _, h => h.elim
@@ -417,7 +417,7 @@ theorem codesOf_eq : {S : List (Slot 1)} → {sv : List (Bool × List Val)} → 
     · obtain ⟨y, ys'⟩ := ys
       · simp [Holds2, occupied, Forall2] at hh
       simp only [Holds2, occupied, List.filterMap_cons, ↓reduceIte, Forall2] at hh
-      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, ↓reduceIte, SlotItems.getElem_mk,
+      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, ↓reduceIte, Old.SlotItems.getElem_mk,
         List.getElem_cons_zero]
       rw [← hx] at hh
       obtain ⟨e, hh⟩ := hh
@@ -472,7 +472,7 @@ theorem relV_of_key {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : V
   exact Ty.relV_up_of hd (Ty.rel0_deq_right hc (Ty.rel0_refl t hc _) hq)
 
 /-- Event slots whose occupied items occur alike, by `==`, hold events that are the same as multisets. -/
-theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : List (Slot 1)}
+theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : List (Old.Slot 1)}
     {evs evs' : List v.event.den0} (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (he : ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),
       countBy (sameData L v.event) y (codesOf M (shareSlots S)) =
@@ -974,9 +974,9 @@ theorem news_codes {e : Ty} {shs : List (PendingShape e)} {ds : List (String × 
   · exact one hC z hz
 
 /-- The events two runs apply are codes of events. -/
-theorem events_codes {v : ServiceV} {S S' : List (Slot 1)} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
+theorem events_codes {v : ServiceV} {S S' : List (Old.Slot 1)} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
     (h' : EventsRel M L S' evs') : ∀ z ∈ codesOf M (shareSlots S ++ shareSlots S'), ∃ X, RelV L v.event X z := by
-  have one {S : List (Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) :
+  have one {S : List (Old.Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) :
       ∀ z ∈ codesOf M (shareSlots S), ∃ X, RelV L v.event X z := by
     obtain ⟨sv, hS, hh⟩ := h
     obtain ⟨zs, hz, hzo⟩ := forall2_ones hh

@@ -392,18 +392,12 @@ section
 variable {L : Layout} (hL : SortedLayout L)
 include hL
 
-theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems item.length)} {d n : Nat}
+theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
     (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
     (hi : ∀ u ∈ item, L.Has u ∧ u.sorted = true) (hlen : xs.length ≤ n) : (collT L c item xs).isSome = true := by
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
-  have hdef : (item.mapM (defaultT L)).isSome = true :=
-    (mapM_isSome_iff _ _).2 fun u hu => defaultT_isSome hL (hi u hu).1 (hi u hu).2
-  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 hdef
-  have hd : ∃ y, (defaultItems L item).toOption = some y := by
-    unfold defaultItems; split
-    · exact ⟨_, rfl⟩
-    · rename_i h; rw [h] at hds; cases hds
-  obtain ⟨y, hy⟩ := hd
+  obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
+  have hy : (defaultItems L item).toOption = some ds := by simp [defaultItems, need_ok.2 hds, Except.toOption]
   simp [collT, Layout.coll?_of hc hdt, hy, hlen]
 
 theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)) →

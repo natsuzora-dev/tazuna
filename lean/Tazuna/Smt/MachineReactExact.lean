@@ -62,11 +62,11 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
+    (hS : Old.SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
     {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     {init : Term} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M)) (dflt nilT : Term)
-    {f first : Term} {xs : SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
+    {f first : Term} {xs : Old.SlotItems 1} {zk : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M xs.1 = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
@@ -80,7 +80,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
   obtain ⟨nctxT, h7, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨xo, c3⟩, h12, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at h2 h3 h7
+  simp only [Old.SlotItems.getElem_mk, List.getElem_cons_zero] at h2 h3 h7
   generalize hot : Code.term (Ty.next m.state) o = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofTerm m.key kt hkT) := (rel_ofTerm Code.ofTerm?_eq _).2 hkr
@@ -204,7 +204,7 @@ theorem reactCode_exact (m : MachineV r e) {rc : ReactCode L m} {crc : Term} (hr
     (m.effect.code_exact (M := M) g4).1]
 
 theorem firstSlots_length (t : Ty) (ht : t.termCoded = true) :
-    (prev S : List (Slot 1)) → (fs : List Term) → firstSlots L t ht prev S = .ok fs →
+    (prev S : List (Old.Slot 1)) → (fs : List Term) → firstSlots L t ht prev S = .ok fs →
     fs.length = S.length
   | _, [], fs, h => by cases h; rfl
   | prev, (f, xs) :: rest, fs, h => by
@@ -216,11 +216,11 @@ theorem firstSlots_length (t : Ty) (ht : t.termCoded = true) :
 
 /-- Conditions of the form "where the slot is occupied": their conjunction holds exactly when the property each
 occupied slot's condition decides holds of every item. -/
-theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {w : Nat} (G : Slot w → Term → Prop)
+theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {w : Nat} (G : Old.Slot w → Term → Prop)
     (hG : ∀ sl c, G sl c → (sl.1.denote M = .bool false → Holds M c) ∧
       (∀ y, sl.1.denote M = .bool true → E y (Term.denotes M sl.2.1) → (Holds M c ↔ P y))) :
-    {S : List (Slot w)} → {sv : List (Bool × List Val)} → {ys : List α} → {cs : List Term} →
-    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S cs → (Holds M (allT cs) ↔ ∀ y ∈ ys, P y)
+    {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → {ys : List α} → {cs : List Term} →
+    Old.SlotsDen M S sv → Holds2 E ys sv → Forall2 G S cs → (Holds M (allT cs) ↔ ∀ y ∈ ys, P y)
   | [], [], [], [], _, _, _ => by simp [allT, Holds, tt, Term.denote, Val.toBool]
   | [], [], _ :: _, [], _, h, _ => nomatch h
   | (f, xs) :: S, (false, vs) :: sv, ys, c :: cs, ⟨hf, hx, h⟩, he, ⟨hc, hR⟩ => by
@@ -236,7 +236,7 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
 theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {dn : Nat} {So : List InstSlot} {init : Term}
-    {dflt nilT records now : Term} {evc : Code L e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
+    {dflt nilT records now : Term} {evc : Code L e} {f first : Term} {xs : Old.SlotItems 1} {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
@@ -297,10 +297,12 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) ⟨bagT⟩ :=
     (rel_term (hbt ▸ Code.term?_eq (h := rfl)) _).1 hbag
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
+  have hSB := Old.slotsOf_toOld (w := 1) rfl hSB
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
+  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   rw [← instSlotsOf_slot] at hS
-  have hlen : (slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length ≤ firsts.length := by
+  have hlen : (Old.slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length ≤ firsts.length := by
     rw [firstSlots_length (L := L) m.key _ [] _ firsts h11]; exact Nat.le_refl _
   have hF := forall2_zip_left hlen (mapM_ok _ _ _ h12)
   rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf T m tbl) recs tnow ev (Ty.down _ hkd y)) _ ?_ hSB

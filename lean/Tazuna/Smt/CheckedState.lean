@@ -78,8 +78,8 @@ theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     simp only [wfT, Layout.coll?_of hd hdt, eqable_of_plain k he.1 hk.1, ite_true, Option.isSome_map]
     refine mapM_some_of fun sl _ => ?_
     rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (wfT_isSome k hk' he.1 hkp sl.2[0])
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome w hw he.2 hk.2 sl.2[1])
+    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (wfT_isSome k hk' he.1 hkp sl.2.1.raw)
+    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome w hw he.2 hk.2 sl.2.2.1.raw)
     simp [hck, hcw]
   | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
 theorem wfFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
@@ -112,7 +112,7 @@ theorem wfT_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.H
   simp only [Ty.eqable, ite_true, Option.isSome_map]
   refine mapM_some_of fun sl _ => ?_
   rw [Option.isSome_map]
-  obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome _ hw he hk sl.2[1])
+  obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome _ hw he hk sl.2.2.1.raw)
   simp [hcw]
 
 theorem embeddable_pending {e : Ty} {shs : List (PendingShape e)} (he : (pendingEntry shs).embeddable = true) :

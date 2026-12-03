@@ -42,7 +42,7 @@ def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (e
 
 /-- Over event slots: whether some occupied slot's event satisfies `pred`, and the condition that `pred`'s terms are
 exact at every occupied slot. -/
-def slotHitsT (pred : Term → Except EncodeGap (Term × Term)) : List (Slot 1) → Except EncodeGap (Term × Term)
+def slotHitsT (pred : Term → Except EncodeGap (Term × Term)) : List (Old.Slot 1) → Except EncodeGap (Term × Term)
   | [] => pure (ff, tt)
   | (f, xs) :: S => do
     let (t, c) ← pred xs[0]

@@ -36,7 +36,7 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let (l, c1) ← rc (cx, evc, ())
     let lt := Code.term (.list (.dsl .effect [e])) l
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
-    let LS := slotsOf d dt nl 1 lt
+    let LS := Old.slotsOf d dt nl 1 lt
     let SP := splitItems senv.dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
     let (S, n') := requestSlots senv.dE senv.dP dU senv.pdflt js [] SP.1 n
     let (O, q') := ownSlots SP.2 q
@@ -161,6 +161,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     have hl := x.react.code_apply h1 hc0 _ _ (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3
       h4) h5 hc1
     obtain ⟨sv, hS, -, -, hh⟩ := list_view hl h7
+    have hS := Old.slotsOf_toOld (w := 1) rfl hS
     have hr1 := ReactionV.reach_effectsAt P x (hreach x (by simp)).used ev recs tnow
     have hat1 : ∀ eff ∈ x.effectsAt ev recs tnow, ShapedFrom shs ds (.reaction x.name) eff := fun eff he =>
       hshaped x (by simp) eff (ReactionV.reach_effectsAt _ x (fun _ h => h) ev recs tnow eff he)

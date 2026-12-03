@@ -1271,7 +1271,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varBound ≤ o.w) →
       codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
-  let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot 1), o.bags[i]? = some b ∧
+  let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Old.Slot 1), o.bags[i]? = some b ∧
     (b.left ++ b.right)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1 ∧
     countBy b.same (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.left) ≠
       countBy b.same (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.right)

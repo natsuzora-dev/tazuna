@@ -1,5 +1,6 @@
 import Tazuna.Smt.Admit
 import Tazuna.Smt.Order
+import Tazuna.Smt.SlotsOld
 
 /-! The step encoding of machine instances. A machine's instances are one table from key to entry
 (`MachineV.table`), whose slots have no order, while the step visits instances in the canonical order of their keys.
@@ -31,17 +32,17 @@ structure InstSlot where
   entry : Term
 
 /-- An instance slot as a slot of width two. -/
-def InstSlot.slot (s : InstSlot) : Slot 2 := (s.flag, ⟨[s.key, s.entry], rfl⟩)
+def InstSlot.slot (s : InstSlot) : Old.Slot 2 := (s.flag, ⟨[s.key, s.entry], rfl⟩)
 
-/-- The `n` slots of the instance table `s`, as `slotsOf` reads them. -/
+/-- The `n` slots of the instance table `s`, as `Old.slotsOf` reads them. -/
 def instSlotsOf (d dt n : Nat) (s : Term) : List InstSlot :=
   (List.range n).map fun i =>
     let x := Term.sel d 0 i s.share
     ⟨.sel dt 0 0 x, .sel dt 0 1 x, .sel dt 0 2 x⟩
 
 theorem instSlotsOf_slot (d dt n : Nat) (s : Term) :
-    (instSlotsOf d dt n s).map InstSlot.slot = slotsOf d dt n 2 s := by
-  simp only [instSlotsOf, slotsOf, List.map_map]
+    (instSlotsOf d dt n s).map InstSlot.slot = Old.slotsOf d dt n 2 s := by
+  simp only [instSlotsOf, Old.slotsOf, List.map_map]
   refine List.map_congr_left fun i _ => ?_
   simp only [Function.comp_apply, InstSlot.slot, Prod.mk.injEq, true_and]
   exact Subtype.ext (by simp [List.range_succ])
@@ -125,7 +126,7 @@ def ReactCode.of (m : MachineV r e) : Except EncodeGap (ReactCode L m × Term) :
 
 /-- The terms of `n` slots, each `(f, [k])` with the flag `f` and that no earlier occupied slot holds an equal item:
 the slots that hold the first occurrence of their item. -/
-def firstSlots (t : Ty) (ht : t.termCoded = true) : List (Slot 1) → List (Slot 1) → Except EncodeGap (List Term)
+def firstSlots (t : Ty) (ht : t.termCoded = true) : List (Old.Slot 1) → List (Old.Slot 1) → Except EncodeGap (List Term)
   | _, [] => pure []
   | prev, (f, xs) :: rest => do
     let k := Code.ofTerm t xs[0] ht
@@ -143,7 +144,7 @@ def hitAt (m : MachineV r e) (hk : m.key.termCoded = true) (kc : Code L m.key) :
 `first`, it holds the key and the state of the instance after the event. The effects are the `effect` code's list
 where the instance enters a state (it starts, or `on` gives Enter), else `nilT`, the empty list. -/
 def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode L m) (dn : Nat) (So : List InstSlot)
-    (init dflt nilT records now : Term) (evc : Code L e) : Slot 1 × Term → Except EncodeGap ((InstSlot × Term) × Term)
+    (init dflt nilT records now : Term) (evc : Code L e) : Old.Slot 1 × Term → Except EncodeGap ((InstSlot × Term) × Term)
   | ((f, xs), first) => do
     let key := xs[0]
     let kc := Code.ofTerm m.key key hk
@@ -169,7 +170,7 @@ structure StartSlot where
   effects : Term
 
 /-- A start slot as a slot of width two: the key and the effect list. -/
-def StartSlot.slot (s : StartSlot) : Slot 2 := (s.flag, ⟨[s.key, s.effects], rfl⟩)
+def StartSlot.slot (s : StartSlot) : Old.Slot 2 := (s.flag, ⟨[s.key, s.effects], rfl⟩)
 
 /-- What a machine's reaction encodes: the new instance table, and per slot of the instances bag its start slot. -/
 structure ReactOut where
@@ -188,13 +189,13 @@ def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machine
   let evc := Code.ofTerm e ev he
   let (bag, c0) ← rc.instances (rcd, ())
   let bagT := Code.term (.bag m.key) bag
-  let SB := slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT
+  let SB := Old.slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT
   let So := instSlotsOf me.table.d me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key me.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next.d So init me.stateDefault.term (TTerm.raw nilT) records now evc)
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot)
-  pure (⟨slotsTerm me.table.d me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
+  pure (⟨Old.slotsTerm me.table.d me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 

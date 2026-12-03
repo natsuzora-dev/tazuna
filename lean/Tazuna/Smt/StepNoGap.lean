@@ -225,7 +225,7 @@ theorem reactCode_sound {m : MachineV r e} (hc : MachineCodes L P ds H m) :
     sound_bind hc.effect fun _ h4 => ⟨h1, h2, h4⟩
 
 theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) (htc : t.termCoded = true) :
-    (prev S : List (Slot 1)) → Sound (fun _ => True) (firstSlots L t htc prev S)
+    (prev S : List (Old.Slot 1)) → Sound (fun _ => True) (firstSlots L t htc prev S)
   | _, [] => trivial
   | prev, (f, xs) :: rest => by
     simp only [firstSlots]
@@ -236,7 +236,7 @@ theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) (htc : 
 theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) {rc : ReactCode L m}
     (hon : CodeOk L P ds H _ rc.on) (hfx : CodeOk L P ds H _ rc.effect)
     (dn : Nat) (So : List InstSlot) (init : Term) (dflt nilT records now : Term) (evc : Code L e)
-    (hevc : CodeOk L P ds H e evc) (x : Slot 1 × Term) {hk : m.key.termCoded = true} :
+    (hevc : CodeOk L P ds H e evc) (x : Old.Slot 1 × Term) {hk : m.key.termCoded = true} :
     Sound (fun _ => True) (reactAt L m hk rc dn So init dflt nilT records now evc x) := by
   obtain ⟨⟨f, xs⟩, first⟩ := x
   simp only [reactAt]
@@ -423,7 +423,7 @@ structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × Exter
 
 theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    (now : Term) : (S : List (Slot 1)) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) →
+    (now : Term) : (S : List (Old.Slot 1)) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) →
     (n q : Term) → Sound (fun _ => True) (encodeEvents L T v shs senv apply now S records xs n q)
   | [], _, _, _, _ => trivial
   | (f, ys) :: S, records, xs, n, q => by

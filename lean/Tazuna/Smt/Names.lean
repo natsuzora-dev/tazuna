@@ -25,16 +25,16 @@ def namesT : Ty → Term → Option Term
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun (d, _) => namesFields d 0 ts x 0
   | .bag t, x => match L.coll? (.bag t) [t] with
     | some (d, m, dt) =>
-      ((slotsOf d dt m 1 x).mapM fun sl : Slot 1 => (namesT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
+      ((slotsOf d dt m [L.sort t] x).mapM fun sl => (namesT t sl.2.1.raw).map (Term.or (.not sl.1.raw) ·)).map allT
     | none => none
   | .list t, x => match L.coll? (.list t) [t] with
     | some (d, m, dt) =>
-      ((slotsOf d dt m 1 x).mapM fun sl : Slot 1 => (namesT t sl.2[0]).map (Term.or (.not sl.1) ·)).map allT
+      ((slotsOf d dt m [L.sort t] x).mapM fun sl => (namesT t sl.2.1.raw).map (Term.or (.not sl.1.raw) ·)).map allT
     | none => none
   | .table k w, x => match L.coll? (.table k w) [k, w] with
     | some (d, m, dt) =>
-      ((slotsOf d dt m 2 x).mapM fun sl : Slot 2 => ((namesT k sl.2[0]).bind fun ck =>
-        (namesT w sl.2[1]).map fun cw => Term.and ck cw).map (Term.or (.not sl.1) ·)).map allT
+      ((slotsOf d dt m [L.sort k, L.sort w] x).mapM fun sl => ((namesT k sl.2.1.raw).bind fun ck =>
+        (namesT w sl.2.2.1.raw).map fun cw => Term.and ck cw).map (Term.or (.not sl.1.raw) ·)).map allT
     | none => none
   | _, _ => none
 /-- The fields' names, from field `j` of constructor `k` of datatype `d`. -/
@@ -69,11 +69,11 @@ theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : T
 
 /-- The slot-wise part of the names: where the slots hold the items `ys`, a term per slot that holds when the slot is
 free or the item `R` holds of has its names below. -/
-theorem slots_names {α : Type} {w : Nat} {g : SlotItems w → Option Term} {E : α → List Val → Prop}
+theorem slots_names {α : Type} {ss : List SmtSort} {g : SlotItems ss → Option Term} {E : α → List Val → Prop}
     {R : α → Prop}
-    (hg : ∀ (xs : SlotItems w) c y, g xs = some c → E y (Term.denotes M xs.1) → (Holds M c ↔ R y)) :
-    (S : List (Slot w)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
-    (cs : List Term) → S.mapM (fun sl : Slot w => (g sl.2).map (Term.or (.not sl.1) ·)) = some cs →
+    (hg : ∀ (xs : SlotItems ss) c y, g xs = some c → E y (Term.denotes M xs.raws) → (Holds M c ↔ R y)) :
+    (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
+    (cs : List Term) → S.mapM (fun sl : Slot ss => (g sl.2).map (Term.or (.not sl.1.raw) ·)) = some cs →
     (Holds M (allT cs) ↔ ∀ y ∈ ys, R y)
   | [], [], _, ys, hy, cs, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
@@ -87,7 +87,7 @@ theorem slots_names {α : Type} {w : Nat} {g : SlotItems w → Option Term} {E :
     obtain ⟨c0, h0, cs', hcs, rfl⟩ := h
     obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.1 h0
     simp only [allT]
-    rw [holds_and, holds_or_not f c b hf]
+    rw [holds_and, holds_or_not f.raw c b hf]
     cases b with
     | false =>
       rw [slots_names hg S sv hS ys (by simpa [Holds2, occupied] using hy) cs' hcs]
@@ -152,11 +152,10 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
-    have hS := slotsOf_den d dt 1 x sv hx hw
-    rw [slots_names (g := fun xs => namesT L n t xs[0]) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
+    have hS := slotsOf_den d dt [L.sort t] x sv hx hw
+    rw [slots_names (g := fun xs : SlotItems [L.sort t] => namesT L n t xs.1.raw) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at hc'
-        exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS ys hh cs hcs]
+        exact names_iff hn t hc x0.raw c' hc' (hx0 ▸ hyz)) _ sv hS ys hh cs hcs]
     refine Iff.trans ?_ (multi_self_iff (r := Ty.relV (PartialBijection.below N) t) (fun _ _ h => relV_self_below (t := t) hc h)
       (xs := v)).symm
     exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
@@ -164,27 +163,25 @@ theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable
     simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
-    have hS := slotsOf_den d dt 1 x sv hx hw
-    rw [slots_names (g := fun xs => namesT L n t xs[0]) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
+    have hS := slotsOf_den d dt [L.sort t] x sv hx hw
+    rw [slots_names (g := fun xs : SlotItems [L.sort t] => namesT L n t xs.1.raw) (fun xs c' y hc' ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero] at hc'
-        exact names_iff hn t hc x0 c' hc' (hx0 ▸ hyz)) _ sv hS v hh cs hcs]
+        exact names_iff hn t hc x0.raw c' hc' (hx0 ▸ hyz)) _ sv hS v hh cs hcs]
     exact ⟨forall2_refl_of, forall2_self⟩
   | .table k w, hc, x, c, h, v, ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
     simp only [Ty.comparable, Bool.and_eq_true] at hc
     simp only [namesT, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     subst hm
-    have hS := slotsOf_den d dt 2 x sv hx hw
-    rw [slots_names (g := fun xs : SlotItems 2 => (namesT L n k xs[0]).bind fun ck =>
-        (namesT L n w xs[1]).map fun cw => Term.and ck cw)
+    have hS := slotsOf_den d dt [L.sort k, L.sort w] x sv hx hw
+    rw [slots_names (g := fun xs : SlotItems [L.sort k, L.sort w] => (namesT L n k xs.1.raw).bind fun ck =>
+        (namesT L n w xs.2.1.raw).map fun cw => Term.and ck cw)
       (R := fun e => Ty.relV (PartialBijection.below N) k e.1 e.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e.2)
       (fun xs c' e hc' ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨x0, x1, rfl, hx0, hx1⟩ := pair_terms hz
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero, List.getElem_cons_succ] at hc'
         obtain ⟨ck, hck, hc'⟩ := Option.bind_eq_some_iff.1 hc'
         obtain ⟨cw, hcw, rfl⟩ := Option.map_eq_some_iff.1 hc'
-        rw [holds_and, names_iff hn k hc.1 x0 ck hck (hx0 ▸ hk), names_iff hn w hc.2 x1 cw hcw (hx1 ▸ hv)])
+        rw [holds_and, names_iff hn k hc.1 x0.raw ck hck (hx0 ▸ hk), names_iff hn w hc.2 x1.raw cw hcw (hx1 ▸ hv)])
       _ sv hS ys hh cs hcs]
     refine Iff.trans ?_ (multi_self_iff
       (r := fun (e e' : k.den × w.den) => Ty.relV (PartialBijection.below N) k e.1 e'.1 ∧ Ty.relV (PartialBijection.below N) w e.2 e'.2)
@@ -260,8 +257,8 @@ captured values. The table's keys are wire ids, which the counter does not bound
 def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n pending : Term) : Option Term :=
   match L.coll? (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
   | some (d, m, dt) =>
-    ((slotsOf d dt m 2 pending).mapM fun sl : Slot 2 =>
-      (namesT L n (pendingEntry shs) sl.2[1]).map (Term.or (.not sl.1) ·)).map allT
+    ((slotsOf d dt m [.int, L.sort (pendingEntry shs)] pending).mapM fun sl =>
+      (namesT L n (pendingEntry shs) sl.2.2.1.raw).map (Term.or (.not sl.1.raw) ·)).map allT
   | none => none
 
 end
@@ -279,13 +276,12 @@ theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.d
   dsimp only at h
   obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
   subst hm
-  have hS := slotsOf_den d dt 2 pending sv hx hw
-  rw [slots_names (g := fun xs : SlotItems 2 => namesT L n (pendingEntry shs) xs[1])
+  have hS := slotsOf_den d dt [.int, L.sort (pendingEntry shs)] pending sv hx hw
+  rw [slots_names (g := fun xs : SlotItems [.int, L.sort (pendingEntry shs)] => namesT L n (pendingEntry shs) xs.2.1.raw)
     (R := fun y => Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2)
     (fun xs c' y hc' ⟨zk, zv, hz, _, hv⟩ => by
       obtain ⟨x0, x1, rfl, -, hx1⟩ := pair_terms hz
-      simp only [SlotItems.getElem_mk, List.getElem_cons_succ, List.getElem_cons_zero] at hc'
-      exact names_iff hn _ hc x1 c' hc' (hx1 ▸ hv)) _ sv hS ys hh cs hcs]
+      exact names_iff hn _ hc x1.raw c' hc' (hx1 ▸ hv)) _ sv hS ys hh cs hcs]
   exact ⟨fun h y hy => h y (hp.mem_iff.2 hy), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
 section

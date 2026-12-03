@@ -101,7 +101,7 @@ theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (S : List InstSlot) → (sv : List (Bool × List Val)) → (cs : List (InstCheck × Term)) →
-    (ys : List (m.key.den × m.state.den)) → SlotsDen M (S.map InstSlot.slot) sv →
+    (ys : List (m.key.den × m.state.den)) → Old.SlotsDen M (S.map InstSlot.slot) sv →
     Forall2 (fun sl y => instCheckAt L R m inv records now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
     Forall2 (ETab L m.key m.state) ys (occupied sv) →
     Forall2 (fun c y => RelV L m.key y.1 (c.key.denote M) ∧ brokenIn M c.rules =
@@ -146,6 +146,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
+  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   rw [← instSlotsOf_slot] at hS
   have hQ := occupied_checks m hinv recs tnow hrec hnow _ sv cs ys hS (mapM_ok _ _ _ h3)
     (fun y hy => (holds_allT _).1 hc y.2 (List.mem_map.2 ⟨y, hy, rfl⟩)) hh

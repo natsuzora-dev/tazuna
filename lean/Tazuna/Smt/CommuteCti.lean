@@ -15,8 +15,8 @@ section
 variable {M : Model}
 
 /-- Where `indexHit` holds, the index names an occupied slot. -/
-theorem indexHit_inv {j : Term} : (i : Nat) → (S : List (Slot 1)) → Holds M (indexHit j i S) →
-    ∃ (n : Nat) (sl : Slot 1), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1 ∧ j.denote M = .int n
+theorem indexHit_inv {j : Term} : (i : Nat) → (S : List (Old.Slot 1)) → Holds M (indexHit j i S) →
+    ∃ (n : Nat) (sl : Old.Slot 1), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1 ∧ j.denote M = .int n
   | _, [], h => by simp [indexHit, Holds, Term.denote, Val.toBool] at h
   | i, sl :: S, h => by
     rcases (holds_or _ _).1 h with h | h
@@ -147,7 +147,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Event slots of two runs whose events read as one multiset of canonical terms hold each code as often, by `==`. -/
-theorem events_counts (hc : v.event.comparable = true) {S S' : List (Slot 1)} {evs evs' : List v.event.den0}
+theorem events_counts (hc : v.event.comparable = true) {S S' : List (Old.Slot 1)} {evs evs' : List v.event.den0}
     (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (hp : (evs.map (Ty.canon v.event)).Perm (evs'.map (Ty.canon v.event))) :
     ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),

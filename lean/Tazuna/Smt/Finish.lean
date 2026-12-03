@@ -99,7 +99,7 @@ events loop's, then the cascade's). -/
 structure FinishOut (v : ServiceV) where
   settle : SettleOut v
   pending : Term
-  events : List (Slot 1)
+  events : List (Old.Slot 1)
   news : List PendingSlot
   invariants : List (String × Term)
   checks : PerMachine (fun _ => InstChecks) v.machines

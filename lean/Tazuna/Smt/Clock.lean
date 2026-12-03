@@ -52,7 +52,7 @@ theorem dueSlots_rel (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (recs : r.den0) {now : Term} {tnow : Int} (hnow : now.denote M = .int tnow) :
     {St : List (InstSlot × Term)} → {sv : List (Bool × List Val)} → {ys : List (m.key.den × m.state.den)} →
-    SlotsDen M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk M L m recs p.1 p.2) →
+    Old.SlotsDen M (St.map (·.1.slot)) sv → (∀ p ∈ St, TimerOk M L m recs p.1 p.2) →
     Holds2 (ETab L m.key m.state) ys sv →
     ∃ os, Forall2 (DueRel M) (dueSlots dopt dtm St now) os ∧
       os.filterMap id = (ys.map (instOfD m)).filterMap (dueOf recs tnow)
@@ -199,6 +199,7 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term} {t : Int} (htime : tim
     subst hsm
     have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
     obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
+    have hS := Old.slotsOf_toOld (w := 2) rfl hS
     rw [← instSlotsOf_slot] at hS
     have hzs : tms.map (·.1.slot) = (instSlotsOf me.table.d me.table.dt me.table.n x).map InstSlot.slot := by
       rw [← show tms.map (·.1) = instSlotsOf me.table.d me.table.dt me.table.n x from ht.1, List.map_map]; rfl

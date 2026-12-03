@@ -386,14 +386,18 @@ theorem defaultE_ok (hL : SortedLayout L) {t : Ty} (h : Got L t) : ∃ x, defaul
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL h.1 h.2)
   exact ⟨x, need_ok.2 hx⟩
 
+theorem defaultsS_isSome (hL : SortedLayout L) : {item : List Ty} → (∀ t ∈ item, Got L t) →
+    (defaultsS L item).isSome = true
+  | [], _ => rfl
+  | t :: ts, h => by
+    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL (h t (by simp)).1 (h t (by simp)).2)
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL (item := ts) fun u hu => h u (by simp [hu]))
+    simp [defaultsS, defaultS, hx, hy]
+
 theorem defaultItems_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, Got L t) :
     ∃ x, defaultItems L item = .ok x := by
-  unfold defaultItems; split
-  · exact ⟨_, rfl⟩
-  · rename_i hn
-    have := mapM_isSome (defaultT L) item
-    simp only [hn, Option.isSome_none] at this
-    exact absurd this.symm (by simpa [← Option.isSome_iff_ne_none] using fun t ht => defaultT_isSome hL (h t ht).1 (h t ht).2)
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL h)
+  exact ⟨x, need_ok.2 hx⟩
 
 theorem emptySlots_ok (hL : SortedLayout L) {item : List Ty} (h : ∀ t ∈ item, Got L t) (n : Nat) :
     ∃ x, emptySlots L item n = .ok x := by
@@ -437,7 +441,7 @@ theorem got_adt {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : Got L (.adt i
   have := hasWithss_get hv hs k
   exact got_mems rfl this.1 this.2
 
-theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (Slot item.length)) (ha : Avail L c)
+theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (Slot (item.map L.sort))) (ha : Avail L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
     (hi : Got L c → ∀ t ∈ item, Got L t) : Sound (fun _ => True) (collOf L c item S) := by
   unfold collOf
@@ -445,12 +449,13 @@ theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (
   obtain ⟨x, hx⟩ := defaultItems_ok hL (hi hr.2)
   simp only [hx]; trivial
 
-theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List Term) (ha : Avail L (.list t)) :
+theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (TTerm (L.sort t))) (ha : Avail L (.list t)) :
     Sound (fun _ => True) (listOf L t items) := by
   unfold listOf
   refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2, h.2.1⟩) fun r hr => ?_
-  obtain ⟨x, hx⟩ := defaultE_ok hL (got_list hr.2).1
-  simp only [hx]
+  obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (defaultT_isSome hL (got_list hr.2).1.1 (got_list hr.2).1.2)
+  have hx' : need (lacks t) (defaultS L t) = .ok ⟨x⟩ := need_ok.2 (by simp [defaultS, hx])
+  simp only [hx']
   split <;> trivial
 
 end
@@ -501,6 +506,9 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 theorem sound_termE {t : Ty} {c : Code L t} : Sound (fun x => Code.term? t c = some x) (Code.termE t c) :=
   sound_need fun _ => rfl
 
+theorem sound_sortedE {t : Ty} {c : Code L t} : Sound (fun x => Code.sorted? t c = some x) (Code.sortedE t c) :=
+  sound_need fun _ => rfl
+
 theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List α) → (∀ x ∈ xs, Sound (fun _ => True) (g x)) →
     Sound (fun _ => True) (xs.mapM g)
   | [], _ => trivial
@@ -509,21 +517,24 @@ theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List 
     exact sound_bind (h x (by simp)) fun _ _ =>
       sound_bind (sound_mapM xs fun y hy => h y (by simp [hy])) fun _ _ => trivial
 
-theorem slotTerms_sound {ps : List Ty} {r : Ty} {w : Nat} {f : Code L (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f)
-    (hps : ∀ t ∈ ps, Avail L t) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) := by
+theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} {f : Code L (.fn ps r)}
+    (hf : CodeOk L P ds H (.fn ps r) f) (hps : ∀ t ∈ ps, Avail L t) (hr : Avail L r) (S : List (Slot ss))
+    (hss : ps.map L.sort = ss) : Sound (fun _ => True) (slotTerms f S hss) := by
   unfold slotTerms
   refine sound_mapM S fun sl _ => ?_
   unfold slotApply
-  refine sound_bind (sound_bind sound_need_unencodable fun xs hxs => hf xs (codesOk_ofTerms hxs hps) hr) fun _ _ => ?_
-  exact sound_bind sound_termE fun _ _ => trivial
+  refine sound_bind (sound_bind sound_need_unencodable fun xs hxs =>
+    hf xs (codesOk_ofTerms ((Codes.ofItems?_eq L ps _).symm.trans hxs) hps) hr) fun _ _ => ?_
+  exact sound_bind (sound_need fun _ => rfl) fun _ _ => trivial
 
-theorem slotTerms_sound1 {a r : Ty} {w : Nat} {f : Code L (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
-    (ha : Got L a) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) :=
-  slotTerms_sound hf (by simpa using avail_of_got ha) hr S
+theorem slotTerms_sound1 {a r : Ty} {f : Code L (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
+    (ha : Got L a) (hr : Avail L r) (S : List (Slot [L.sort a])) : Sound (fun _ => True) (slotTerms f S) :=
+  slotTerms_sound hf (by simpa using avail_of_got ha) hr S rfl
 
-theorem slotTerms_sound2 {k v r : Ty} {w : Nat} {f : Code L (.fn [k, v] r)} (hf : CodeOk L P ds H (.fn [k, v] r) f)
-    (hk : Got L k) (hv : Got L v) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) :=
-  slotTerms_sound hf (by simp [avail_of_got hk, avail_of_got hv]) hr S
+theorem slotTerms_sound2 {k v r : Ty} {f : Code L (.fn [k, v] r)} (hf : CodeOk L P ds H (.fn [k, v] r) f)
+    (hk : Got L k) (hv : Got L v) (hr : Avail L r) (S : List (Slot [L.sort k, L.sort v])) :
+    Sound (fun _ => True) (slotTerms f S) :=
+  slotTerms_sound hf (by simp [avail_of_got hk, avail_of_got hv]) hr S rfl
 
 mutual
 theorem eqFn_sound (hL : SortedLayout L) : (t : Ty) → Avail L t → Sound (fun _ => True) (eqFn L t)
@@ -817,7 +828,7 @@ theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t key : Term) (h : Av
   obtain ⟨dv, hdv⟩ := defaultE_ok hL (got_table hr.2).2.1
   simp only [hdv]; exact hr.2
 
-theorem pickCode_sound (hL : SortedLayout L) (lt : Term → Term → Term) {a : Ty} (b : Term) {f : Code L (.fn [a] .int)}
+theorem pickCode_sound (hL : SortedLayout L) (lt : TTerm .int → TTerm .int → TTerm .bool) {a : Ty} (b : Term) {f : Code L (.fn [a] .int)}
     (hb : Avail L (.bag a)) (hf : CodeOk L P ds H (.fn [a] .int) f) (hr : Avail L (Ty.result a Ty.pickError)) :
     Sound (fun _ => True) (pickCode L lt a b f) := by
   unfold pickCode
@@ -895,7 +906,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
       sound_bind (slotTerms_sound1 hf (got_bag hc.2).1 avail_bool _) fun _ _ => avail_bool
   | .bagInsert, args, _ =>
     intro ⟨b, x, ()⟩ ⟨hb, _, _⟩ _
-    exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind sound_termE fun _ _ => hb
+    exact sound_bind (collD_bag hL hb) fun _ _ => sound_bind sound_sortedE fun _ _ => hb
   | .bagContains, args, _ =>
     intro ⟨b, x, ()⟩ ⟨hb, _, _⟩ _
     exact sound_bind (collD_bag hL hb) fun _ hc =>
@@ -958,8 +969,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .tableInsert, args, _ =>
     intro ⟨t, key, val, ()⟩ ⟨ht, _, _, _⟩ _
     exact sound_bind (collD_table hL ht) fun _ hc =>
-      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_termE fun _ _ =>
-        sound_bind sound_termE fun _ _ => ht
+      sound_bind (eqFn_sound hL _ (avail_of_got (got_table hc.2).1)) fun _ _ => sound_bind sound_sortedE fun _ _ =>
+        sound_bind sound_sortedE fun _ _ => ht
   | .bagFromList, args, _ =>
     intro ⟨items, ()⟩ ⟨hi, _⟩ hr
     exact sound_bind (collD_list hL hi) fun _ _ =>
@@ -1435,7 +1446,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     simp only [encode]
     refine sound_bind (encodeItems_sound hC items σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
       (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
-      fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono sound_termE fun _ _ => trivial) fun _ _ => ?_
+      fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono sound_sortedE fun _ _ => trivial) fun _ _ => ?_
     exact sound_bind (listOf_sound hC.sorted _ (ht _ (by simp [ExprAt.tys]))) fun _ _ => ht _ (by simp [ExprAt.tys])
   | _, _, .tuple es, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]

@@ -406,8 +406,8 @@ def RulesD.of : Except EncodeGap (RulesD L) := do
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
 def slotRules (R : RulesD L) (rs : Term) : List (Term × Term) :=
-  (slotsOf R.list.d R.list.dt R.list.n 1 rs).map fun sl =>
-    (.sel R.item.d 0 0 sl.2[0], .or (.not sl.1) (.sel R.item.d 0 1 sl.2[0]))
+  (slotsOf R.list.d R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
+    (.sel R.item.d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel R.item.d 0 1 sl.2.1.raw))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
@@ -559,17 +559,17 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     have ih := callers_any hc ht hcc xs ks' hks es he2
     simp only [anyT, Term.denote, heq, ih, Val.toBool, List.any_cons]
 
-theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) :
-    (S : List (Slot 1)) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) {s : SmtSort} :
+    (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (xs : Ty.rules.den0) → Holds2 (EBag L (.tuple [.str, Ty.bool])) (xs.map (Ty.up (.tuple [.str, Ty.bool]) rfl)) sv →
-    termsBroken M (S.map fun sl => (.sel d 0 0 sl.2[0], .or (.not sl.1) (.sel d 0 1 sl.2[0]))) =
+    termsBroken M (S.map fun sl => (.sel d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel d 0 1 sl.2.1.raw))) =
       Step.broken xs
   | [], [], _, xs, hx => by
     cases xs with
     | nil => rfl
     | cons _ _ => exact hx.elim
   | (f, ys) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, xs, hx => by
-    obtain ⟨y0, rfl⟩ := ys.one
+    obtain ⟨y0, ⟨⟩⟩ := ys
     cases b with
     | false =>
       have ih := rules_broken_map hdm S sv hS xs (by simpa [Holds2, occupied] using hx)
@@ -580,7 +580,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
       match xs, hx with
       | (n, bb, ()) :: xs, ⟨⟨z, hz, hxt⟩, hxs⟩ =>
         subst hz
-        have hy0 : y0.denote M = z := by simpa [Term.denotes] using hys
+        have hy0 : y0.raw.denote M = z := by simpa [Term.denotes] using hys
         have ih := rules_broken_map hdm S sv hS xs hxs
         obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
         rw [hdm] at hf'; cases hf'
@@ -589,7 +589,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
-        simp only [SlotItems.getElem_mk, List.getElem_cons_zero, Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
+        simp only [Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
           List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
         cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
@@ -599,7 +599,7 @@ theorem rules_broken {R : RulesD L} {rs : Term} {rules : List (String × Term)} 
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) ⟨rs⟩) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h (.dt R.item.d)
   erw [Ty.up_list _ _ rfl] at hh
   exact rules_broken_map R.item.h _ sv hS xs hh
 

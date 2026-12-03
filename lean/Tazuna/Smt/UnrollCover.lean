@@ -85,6 +85,7 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
+  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS j h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb

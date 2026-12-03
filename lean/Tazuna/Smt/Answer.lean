@@ -16,8 +16,8 @@ variable {T : List Ir.TypeDecl}
 section
 variable {M : Model} {L : Layout}
 
-theorem slot_at {w : Nat} : {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → (j : Nat) →
-    {f : Term} → {xs : SlotItems w} → S[j]? = some (f, xs) → ∃ b, (b, Term.denotes M xs.1) ∈ sv ∧ f.denote M = .bool b
+theorem slot_at {w : Nat} : {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv → (j : Nat) →
+    {f : Term} → {xs : Old.SlotItems w} → S[j]? = some (f, xs) → ∃ b, (b, Term.denotes M xs.1) ∈ sv ∧ f.denote M = .bool b
   | [], [], _, _, _, _, h => by simp at h
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, 0, _, _, h => by
     simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at h
@@ -120,7 +120,7 @@ theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
   · simp [h]
   · simp [h, Ne.symm h]
 
-theorem slot_mem {w : Nat} : {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → ∀ p ∈ sv,
+theorem slot_mem {w : Nat} : {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv → ∀ p ∈ sv,
     ∃ q ∈ S, q.1.denote M = .bool p.1 ∧ Term.denotes M q.2.1 = p.2
   | [], [], _, _, hp => by simp at hp
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, p, hp => by
@@ -145,6 +145,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
   replace hp := hlist.mem_iff.2 hp
   obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
+  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
   have hocc : (true, vs) ∈ sv := by
     simp only [occupied, List.mem_filterMap] at hvs
@@ -237,7 +238,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState v) (to value : Term) :
     Except EncodeGap (Encoded (AnswerOut v)) := do
   let de := senv.dP
-  let PS := slotsOf senv.dT senv.dtT senv.nT 2 S.pending
+  let PS := slotsOf senv.dT senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending
   let sl := pendingSlotAt senv.dT senv.dtT j S.pending
   let entry := sl.entry
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
@@ -351,7 +352,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
   obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view (M := M) htbl h1
-  obtain ⟨b, hbsv, hfb⟩ := slot_at hS jn h3'
+  have hSo := Old.slotsOf_toOld (w := 2) rfl hS
+  obtain ⟨b, hbsv, hfb⟩ := slot_at hSo jn h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb
   obtain ⟨y, hy, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_right hh _ (by
@@ -471,8 +473,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         erw [Ty.up_fn _ Ty.rules _ hte2 rfl] at hrs
         rw [rules_broken g6 _ hrs]
         rfl
-  have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n 2 S.pending)
-      (keepQs .eq toT (slotsOf d dt n 2 S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
+  have hrem : PendingRel L (sh0 :: rest) ((slotsTerm d dt (filterSlots (slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)
+      (keepQs .eq toT (slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
     have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) (eqOk_eq rfl) (to : Nat) toT hto hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd

@@ -296,8 +296,8 @@ theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = tru
     simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
     refine mapM_some_of fun sl _ => ?_
     rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2[0])
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (namesT_isSome w hw he.2 sl.2[1])
+    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2.1.raw)
+    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (namesT_isSome w hw he.2 sl.2.2.1.raw)
     simp [hck, hcw]
   | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
 theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →

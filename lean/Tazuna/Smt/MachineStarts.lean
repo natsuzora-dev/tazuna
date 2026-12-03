@@ -13,8 +13,8 @@ open Tazuna.Ir
 
 /-- A start slot's effect slots: the slots of its effect list, each flag and-ed with the start slot's, so a start slot
 that holds no first occurrence of a key starts nothing. -/
-def startItems (d dt n : Nat) (s : StartSlot) : List (Slot 1) :=
-  (slotsOf d dt n 1 s.effects).map fun (f, xs) => (Term.share (.and s.flag f), xs)
+def startItems (d dt n : Nat) (s : StartSlot) : List (Old.Slot 1) :=
+  (Old.slotsOf d dt n 1 s.effects).map fun (f, xs) => (Term.share (.and s.flag f), xs)
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
@@ -70,14 +70,14 @@ theorem zipIdx_once {α β : Type} (H : α → List β) :
       simp
 
 /-- Slots with each flag and-ed with a false term are all free. -/
-theorem gated_off {g : Term} (hg : g.denote M = .bool false) : (S : List (Slot 1)) →
-    SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) (S.map fun (_, xs) => (false, Term.denotes M xs.1))
+theorem gated_off {g : Term} (hg : g.denote M = .bool false) : (S : List (Old.Slot 1)) →
+    Old.SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) (S.map fun (_, xs) => (false, Term.denotes M xs.1))
   | [] => trivial
   | (_, _) :: S => ⟨by simp [Term.denote_share, Term.denote, hg, Val.toBool], rfl, gated_off hg S⟩
 
 /-- Slots with each flag and-ed with a true term are the slots. -/
-theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Slot 1)} → {sv : List (Bool × List Val)} →
-    SlotsDen M S sv → SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) sv
+theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Old.Slot 1)} → {sv : List (Bool × List Val)} →
+    Old.SlotsDen M S sv → Old.SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) sv
   | [], [], _ => trivial
   | (_, _) :: _, (_, _) :: _, ⟨hf, hx, h⟩ =>
     ⟨by simp [Term.denote_share, Term.denote, hg, hf, Val.toBool], hx, gated_on hg h⟩
@@ -87,7 +87,7 @@ theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Slot 1)}
 theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt))
     (w : StartSlot) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (EffectV e)}
     (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.denote M)) :
-    ∃ sv, SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
+    ∃ sv, Old.SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
   cases b with
   | false =>
     refine ⟨_, gated_off hf _, ?_⟩
@@ -97,7 +97,7 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
   | true =>
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
-    have hS := slotsOf_den d dt 1 w.effects sv hv hw
+    have hS := Old.slotsOf_den d dt 1 w.effects sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 
@@ -126,7 +126,7 @@ def CountOk (M : Model) (L : Layout) (m : MachineV r e) {α : Type} (κ : α →
 theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
     (W : α → Nat) (cnt : StartSlot → Term) :
     (ws : List StartSlot) → (sv : List (Bool × List Val)) → (E : List α) →
-    SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
+    Old.SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) → (sumT (ws.map cnt)).denote M = .int ((E.map W).sum)
   | [], [], E, _, hE, _ => by
     cases E with
@@ -154,7 +154,7 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
     (W : α → Nat) (cnt : StartSlot → Term) {ord : Term → Term → Term × Term} (hord : ordOf? L T m.key = some ord)
     {key0 : Term} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_data k0) (key0.denote M)) :
     (ws : List StartSlot) → (sv : List (Bool × List Val)) → (E : List α) →
-    SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
+    Old.SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →
     (sumT (ws.map fun w => .ite (ord w.key key0).1 (cnt w) (.int 0))).denote M =
       .int ((E.map fun b => if Ty.cmp T m.key (κ b) k0 = .lt then W b else 0).sum)

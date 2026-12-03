@@ -398,11 +398,11 @@ section
 variable {M : Model} {L : Layout}
 
 /-- A collection's constant: the slots hold the items in order, then the default items in free slots. -/
-theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems item.length)} {a : Term}
+theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {a : Term}
     (h : collT L c item xs = some a) :
     ∃ d n dt sv, L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧
       a.denote M = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = item.length) ∧
-      occupied sv = xs.map fun x => Term.denotes M x.1 := by
+      occupied sv = xs.map fun x => Term.denotes M x.raws := by
   unfold collT at h
   cases h1 : L.coll? c item with
   | none => simp [h1] at h
@@ -415,17 +415,17 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems item.length)}
       split at h
       · rename_i hle
         cases h
-        refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.1)) ++
-          List.replicate (n - xs.length) (false, Term.denotes M dflt.1), rfl, by simp; omega, ?_, ?_, ?_⟩
+        refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.raws)) ++
+          List.replicate (n - xs.length) (false, Term.denotes M dflt.raws), rfl, by simp; omega, ?_, ?_, ?_⟩
         · simp only [slotsTerm, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
             List.map_map, List.map_replicate]
           congr 2
-          · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map, tt]
+          · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map]
         · intro p hp
           simp only [List.mem_append, List.mem_map, List.mem_replicate] at hp
           rcases hp with ⟨x, -, rfl⟩ | ⟨-, rfl⟩
-          · simp [denotes_eq_map, x.2]
-          · simp [denotes_eq_map, dflt.2]
+          · simp [denotes_eq_map, SlotItems.length_raws]
+          · simp [denotes_eq_map, SlotItems.length_raws]
         · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
       · cases h
 

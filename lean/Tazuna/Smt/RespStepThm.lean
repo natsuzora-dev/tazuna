@@ -74,8 +74,8 @@ def PredExact (M : Model) (L : Layout) (v : ServiceV) (pred : Term → Except En
     (Holds M c ↔ F ev) ∧ (Holds M c → (Holds M t ↔ p ev = true))
 
 theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool} {F : v.event.den0 → Prop}
-    (hp : PredExact M L v pred p F) : (S : List (Slot 1)) → (sv : List (Bool × List Val)) → (evs : List v.event.den0) →
-    SlotsDen M S sv → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv → ∀ {h c : Term},
+    (hp : PredExact M L v pred p F) : (S : List (Old.Slot 1)) → (sv : List (Bool × List Val)) → (evs : List v.event.den0) →
+    Old.SlotsDen M S sv → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv → ∀ {h c : Term},
     slotHitsT pred S = .ok (h, c) → (Holds M c ↔ ∀ ev ∈ evs, F ev) ∧ (Holds M c → (Holds M h ↔ ∃ ev ∈ evs, p ev = true))
   | [], [], evs, _, he, h, c, henc => by
     cases pure_ok.1 henc
@@ -100,7 +100,7 @@ theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
       match evs, he with
       | ev :: evs', ⟨⟨z, hz, hr⟩, he'⟩ =>
         have ih := slotHitsT_iff hp S sv evs' hS he' h2
-        obtain ⟨a, rfl⟩ := SlotItems.one xs
+        obtain ⟨a, rfl⟩ := Old.SlotItems.one xs
         simp only [Term.denotes] at hx
         subst hx
         simp only [List.cons.injEq, and_true] at hz
@@ -210,7 +210,7 @@ theorem pred2T_sound {e : Ty} {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L
 variable {pred : Term → Except EncodeGap (Term × Term)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))
 include hp
 
-theorem slotHitsT_sound : (S : List (Slot 1)) → Sound (fun _ => True) (slotHitsT pred S)
+theorem slotHitsT_sound : (S : List (Old.Slot 1)) → Sound (fun _ => True) (slotHitsT pred S)
   | [] => trivial
   | (_, xs) :: S => sound_bind (hp xs[0]) fun _ _ => sound_bind (slotHitsT_sound S) fun _ _ => trivial
 
