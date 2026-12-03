@@ -258,18 +258,18 @@ theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L
 
 theorem encodeReact_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {rc : ReactCode L m} (hin : CodeOk L P ds H _ rc.instances) (hon : CodeOk L P ds H _ rc.on)
-    (hfx : CodeOk L P ds H _ rc.effect) (tbl records now ev : Term) {hrT : r.termCoded = true}
+    (hfx : CodeOk L P ds H _ rc.effect) (tbl : Term) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) {hrT : r.termCoded = true}
     {heT : e.termCoded = true} :
     Sound (fun _ => True) (encodeReact L hrT heT m me rc tbl records now ev) := by
   unfold encodeReact
   refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
-  refine sound_bind (apply_sound hin ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag)) fun _ _ => ?_
+  refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag)) fun _ _ => ?_
   refine sound_bind sound_need_unencodable fun _ _ => ?_
   refine sound_bind (firstSlots_sound hL (avail_of_got h.key) me.key _ _) fun _ _ => ?_
-  exact sound_bind (sound_mapM _ fun x _ => reactAt_sound hL h hon hfx _ _ _ _ _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) h.event) x) fun _ _ => trivial
+  exact sound_bind (sound_mapM _ fun x _ => reactAt_sound hL h hon hfx _ _ _ _ _ _ _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) h.event) x) fun _ _ => trivial
 
 theorem encodeMachine_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
-    (hc : MachineCodes L P ds H m) (tbl records now ev : Term) {hrT : r.termCoded = true} {heT : e.termCoded = true} :
+    (hc : MachineCodes L P ds H m) (tbl : Term) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) {hrT : r.termCoded = true} {heT : e.termCoded = true} :
     Sound (fun _ => True) (encodeMachine L hrT heT m me tbl records now ev) := by
   unfold encodeMachine
   exact sound_bind (reactCode_sound hc) fun _ ⟨h1, h2, h4⟩ =>
@@ -277,7 +277,7 @@ theorem encodeMachine_sound (hL : SortedLayout L) {m : MachineV r e} (h : Machin
 
 theorem encodeMachines_sound (hL : SortedLayout L) {hrT : r.termCoded = true} {heT : e.termCoded = true} :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (mes : PerMachine (MachineEnv L) ms) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (records now ev : Term) →
+    (mes : PerMachine (MachineEnv L) ms) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (records : TTerm (L.sort r)) → (now : Term) → (ev : TTerm (L.sort e)) →
     Sound (fun _ => True) (encodeMachines L hrT heT ms mes xs records now ev)
   | [], _, .nil, .nil, _, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons x xs, records, now, ev => by
@@ -360,7 +360,7 @@ theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String ×
 
 theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (hev : Avail L e) (hu : Got L (.tuple [])) {heT : e.termCoded = true} :
-    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now ev : Term) → (n : TTerm .int) →
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now : Term) → (ev : TTerm (L.sort e)) → (n : TTerm .int) →
     (q : TTerm .int) →
     Sound (fun _ => True) (encodeReactions L shs ds' senv heT xs records now ev n q)
   | [], _, _, _, _, _, _ => trivial
@@ -370,7 +370,7 @@ theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)
     refine sound_bind (sound_map (ctorOf_sound hx.context _ _)) fun _ _ => ?_
     refine sound_bind (collD_sound hL (avail_of_got hx.effects) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hu) has_find_tuple) fun _ _ => ?_
-    exact reactionSlots_sound senv _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hx.context) (ofTerm_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
+    exact reactionSlots_sound senv _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hx.context) (ofSorted_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
 
 end
 
@@ -437,7 +437,7 @@ theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
     have hL := h.sorted
     simp only [encodeEvents]
     refine sound_bind (sound_map (ctorOf_sound h.applyContext _ _)) fun _ _ => ?_
-    refine sound_bind (apply_sound happ ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.applyContext, (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.event)), trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
+    refine sound_bind (apply_sound happ ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.applyContext, (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.event)), trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
     refine sound_bind (encodeMachines_sound hL _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _)
       fun _ _ => ?_
     refine sound_bind (encodeStarts_sound hL T senv.toStepEnv _

@@ -43,11 +43,11 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     Except EncodeGap (EventsOut L v shs × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, records, xs, n, q => do
-    let ev := Term.share y.raw
+    let ev := TTerm.share y
     let rc := Code.ofTerm (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
-    let (r', ca) ← apply (rc, Code.ofTerm v.event ev senv.tys.event, ())
+    let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := TTerm.share (Code.sorted v.records r' senv.tys.records)
-    let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt.raw now ev
+    let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
     let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt.raw now ev
       nT qT
@@ -271,11 +271,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     generalize hrcE : Code.ofTerm (L := L) (Ty.applyContext v.records) ctxT rfl = rc at h3
-    generalize hecE : Code.ofTerm (L := L) v.event (Term.share y) senv.tys.event = ec at h3
+    generalize hecE : Code.ofSorted (L := L) v.event (TTerm.share ⟨y⟩) senv.tys.event = ec at h3
     generalize hrtE : Code.sorted v.records r' senv.tys.records = rtT at *
     obtain ⟨rt⟩ := rtT
     have h1 : Code.ofTerm? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofTerm?_eq
-    have h2 : Code.ofTerm? (L := L) v.event (Term.share y) = some ec := hecE ▸ Code.ofTerm?_eq
+    have h2 : Code.ofTerm? (L := L) v.event (Term.share y) = some ec := by
+      rw [← hecE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
     have h4 : Code.term? v.records r' = some rt := by
       rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩

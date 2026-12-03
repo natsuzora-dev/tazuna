@@ -395,9 +395,9 @@ def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) :
   | m :: ms, .cons st sts, .cons effs effss => StartSlots M L T once m st effs ∧ StartsRel M L T once ms sts effss
 
 /-- The machines' parts of an event step hold the effects each machine's instances start. -/
-theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records now evT : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
+theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : TTerm (L.sort v.records)} {now : Term} {evT : TTerm (L.sort v.event)}
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) (hnow : now.denote M = .int tnow)
+    (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.raw.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →

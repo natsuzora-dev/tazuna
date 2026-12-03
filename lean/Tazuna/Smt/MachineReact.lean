@@ -641,8 +641,8 @@ theorem slotsDen_replicate {ss : List SmtSort} (b : Bool) (ts : SlotItems ss)
 instances, in key order, are the machine's instances after the step. -/
 theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode L m}
     {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
-    {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
+    {records : TTerm (L.sort r)} {now : Term} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M))
+    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))
@@ -673,9 +673,9 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   generalize hbt : Code.term (.bag m.key) bag = bagT at *
   obtain ⟨hc0, hcs⟩ := (holds_andT _ _).1 hc
   have hnb : me.instances.n ≤ me.table.n := me.hslots
-  generalize hrcd' : Code.ofTerm r records hrT = rcd at h6
-  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (hrcd' ▸ Code.ofTerm?_eq) _).2 hrec
-  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofTerm e evT heT) := (rel_ofTerm Code.ofTerm?_eq _).2 hevT
+  generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
+  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
+  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofSorted e evT heT) := (rel_ofSorted _).2 hevT
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag := by

@@ -250,8 +250,8 @@ when `instances` fits at the records and the functions the step applies to each 
 (`keyFits`). -/
 theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCode L m}
     {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
-    {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
+    {records : TTerm (L.sort r)} {now : Term} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M))
+    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond)) :
@@ -275,18 +275,17 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize hbt : Code.term (.bag m.key) bag = bagT at *
-  generalize hrcd' : Code.ofTerm r records hrT = rcd at h6
-  have h4 : Code.ofTerm? (L := L) r records = some rcd := hrcd' ▸ Code.ofTerm?_eq
-  have h5 : Code.ofTerm? (L := L) e evT = some (Code.ofTerm e evT heT) := Code.ofTerm?_eq
+  generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
+  have h5 : Code.ofTerm? (L := L) e evT.raw = some (Code.ofTerm e evT.raw heT) := Code.ofTerm?_eq
   have hx := reactExact_of (M := M) m (ofTerm_notFn h5) hcodes hcrc
-  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm h4 _).2 hrec
-  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofTerm e evT heT) := (rel_ofTerm h5 _).2 hevT
+  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
+  have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofSorted e evT heT) := (rel_ofSorted _).2 hevT
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hrels : Smt.Rels M L [r] (Ty.up (.tuple [r]) hargs (recs, ())) (rcd, ()) := by
     show Smt.Rel M L _ (Ty.up (.tuple [r]) hargs (recs, ())).1 rcd ∧ True
     erw [Ty.up_tuple _ _ _ m.records_data rfl]; exact ⟨hrcd, trivial⟩
   have hc0x : Holds M c0 ↔ m.instances.appFits L.count (recs, ()) :=
-    m.instances.app_exact g1 hc1 (by simpa using ofTerm_notFn h4) _ _ hrels h6
+    m.instances.app_exact g1 hc1 (by simpa using ofTerm_notFn (Code.ofTerm?_eq (L := L) (x := records.raw) (h := hrT))) _ _ hrels h6
   rw [holds_andT, hc0x]
   refine and_congr_right fun hfit => ?_
   have hc0 := hc0x.2 hfit

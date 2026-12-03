@@ -186,18 +186,18 @@ occupied where the slot holds the first occurrence of a key; the instance with t
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding has a gap. -/
 def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    (rc : ReactCode L m) (tbl records now ev : Term) :
+    (rc : ReactCode L m) (tbl : Term) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) :
     Except EncodeGap (ReactOut L m × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
-  let rcd := Code.ofTerm r records hr
-  let evc := Code.ofTerm e ev he
+  let rcd := Code.ofSorted r records hr
+  let evc := Code.ofSorted e ev he
   let (bag, c0) ← rc.instances (rcd, ())
   let bagT := Code.term (.bag m.key) bag
   let SB := slotsOf me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT
   let So := instSlotsOf L m me.table.d me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key me.key [] SB
-  let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next So ⟨init⟩ me.stateDefault.term nilT records now evc)
+  let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next So ⟨init⟩ me.stateDefault.term nilT records.raw now evc)
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot ..)
   pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot)),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
