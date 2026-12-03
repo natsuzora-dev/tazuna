@@ -21,20 +21,17 @@ inductive Name where
   | wire (s : String)
 deriving DecidableEq, Repr, Inhabited
 
-/-- A key and a name of the same space: ids are named by id names, wire ids by wire names. -/
-def Key.isWire : Key → Bool
-  | .id _ => false
-  | .wire _ => true
-
-def Name.isWire : Name → Bool
-  | .id _ => false
-  | .wire _ => true
-
 /-- The ids among a list of keys, in order. -/
 def Key.ids (ks : List Key) : List IdV := ks.filterMap fun | .id x => some x | .wire _ => none
 
 /-- The wire ids among a list of keys, in order. -/
 def Key.wires (ks : List Key) : List Nat := ks.filterMap fun | .wire n => some n | .id _ => none
+
+/-- The id names among a list of names, in order. -/
+def Name.ids (ns : List Name) : List String := ns.filterMap fun | .id s => some s | .wire _ => none
+
+/-- The wire names among a list of names, in order. -/
+def Name.wires (ns : List Name) : List String := ns.filterMap fun | .wire s => some s | .id _ => none
 
 @[simp] theorem Key.mem_ids {ks : List Key} {x : IdV} : x ∈ Key.ids ks ↔ Key.id x ∈ ks := by
   simp only [Key.ids, List.mem_filterMap]
@@ -47,6 +44,30 @@ def Key.wires (ks : List Key) : List Nat := ks.filterMap fun | .wire n => some n
   constructor
   · rintro ⟨k, hk, h⟩; cases k <;> cases h; exact hk
   · intro h; exact ⟨_, h, rfl⟩
+
+@[simp] theorem Name.mem_ids {ns : List Name} {s : String} : s ∈ Name.ids ns ↔ Name.id s ∈ ns := by
+  simp only [Name.ids, List.mem_filterMap]
+  constructor
+  · rintro ⟨k, hk, h⟩; cases k <;> cases h; exact hk
+  · intro h; exact ⟨_, h, rfl⟩
+
+@[simp] theorem Name.mem_wires {ns : List Name} {s : String} : s ∈ Name.wires ns ↔ Name.wire s ∈ ns := by
+  simp only [Name.wires, List.mem_filterMap]
+  constructor
+  · rintro ⟨k, hk, h⟩; cases k <;> cases h; exact hk
+  · intro h; exact ⟨_, h, rfl⟩
+
+theorem Key.perm_split : (ks : List Key) → ks.Perm ((Key.ids ks).map .id ++ (Key.wires ks).map .wire)
+  | [] => .nil
+  | .id x :: ks => by simpa [Key.ids, Key.wires] using (Key.perm_split ks).cons (Key.id x)
+  | .wire n :: ks => by
+    simpa [Key.ids, Key.wires] using ((Key.perm_split ks).cons (Key.wire n)).trans List.perm_middle.symm
+
+theorem Name.perm_split : (ns : List Name) → ns.Perm ((Name.ids ns).map .id ++ (Name.wires ns).map .wire)
+  | [] => .nil
+  | .id s :: ns => by simpa [Name.ids, Name.wires] using (Name.perm_split ns).cons (Name.id s)
+  | .wire s :: ns => by
+    simpa [Name.ids, Name.wires] using ((Name.perm_split ns).cons (Name.wire s)).trans List.perm_middle.symm
 
 inductive Tree (α : Type) where
   | leaf (a : α)
