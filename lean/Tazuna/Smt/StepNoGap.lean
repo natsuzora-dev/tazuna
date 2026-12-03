@@ -680,10 +680,10 @@ structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × Externa
   onAnswer : SiteCodeOk L P ds H sh.onAnswer.any
   ensures : ∀ s ∈ sh.ensures.get?, SiteCodeOk L P ds H s.2.any
 
-theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
-    {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (de k : Nat) (entry : Term)
+theorem ensuresTerms_sound (hr : Got L Ty.rules) {e : Ty}
+    {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term)
     {vc : Code (answerTy sh.output sh.rejection)} (hvc : CodeOk L P ds H _ vc) {hi : sh.input.termCoded = true} :
-    Sound (fun _ => True) (ensuresTerms L R sh hi de k entry vc) := by
+    Sound (fun _ => True) (ensuresTerms L R sh hi E de k entry vc) := by
   unfold ensuresTerms
   split
   · trivial
@@ -691,7 +691,6 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
     have hg : Got L (.tuple Γ) := by
       have h := ha.ensuresΓ
       rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
-    refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) _ (capturedCodes_ok hg _ _ _ _)) fun _ hoe => ?_
     refine sound_bind (apply_sound hoe ⟨ofTerm_ok (P := P) (ds := ds) (H := H) ha.input, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
     exact sound_bind (litRules_sound _) fun _ _ => trivial
@@ -699,14 +698,12 @@ theorem ensuresTerms_sound (hL : SortedLayout L) (hr : Got L Ty.rules) {e : Ty}
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v)
-    (to value : Term) {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
-    Sound (fun _ => True) (encodeAnswer L T P live shs k sh hsh senv j fin S to value) := by
-  have hL := h.sorted
+    (to value : Term) {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
+    Sound (fun _ => True) (encodeAnswer L T P live shs k sh hm hsh senv j fin S to value) := by
   unfold encodeAnswer
-  refine sound_bind (findE_sound hL (avail_of_got ha.answerΓ) has_find_tuple) fun _ _ => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events sh.onAnswer ha.onAnswer (capturedCodes_ok ha.answerΓ _ _ _ _)
     (ofTerm_ok (P := P) (ds := ds) (H := H) ha.answer)) fun _ _ => ?_
-  refine sound_bind (ensuresTerms_sound hL h.rules ha _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) ha.answer)) fun _ _ => ?_
+  refine sound_bind (ensuresTerms_sound h.rules ha _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) ha.answer)) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
@@ -1479,8 +1476,12 @@ theorem serviceEnv_ofService :
     (xs := ((Layout.ofService v bnd).ownsOf v.event).flatMap OwnKey.stepTys) fun t ht => by
       obtain ⟨key, hk, ht⟩ := List.mem_flatMap.1 ht
       exact ownTys_ofService hv hk t ht
-  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs, os⟩, by
-    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs, hos]; rfl⟩
+  obtain ⟨as, has⟩ := Found.all_of (L := Layout.ofService v bnd) (t := fun sh => .tuple sh.answerΓ) (xs := shapes v)
+    fun _ hsh => has_find_tuple (answerOk_ofService hv hsh).answerΓ.1
+  obtain ⟨ns, hns⟩ := Found.all_of (L := Layout.ofService v bnd) (t := fun sh => .tuple sh.ensuresΓ) (xs := shapes v)
+    fun _ hsh => has_find_tuple (answerOk_ofService hv hsh).ensuresΓ.1
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs, os, as, ns⟩, by
+    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs, hos, has, hns]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
 every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/

@@ -65,8 +65,8 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
       (senv.tys.queries q (List.get_mem _ i)) qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
-    let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S
-      to value
+    let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] (List.getElem_mem _)
+      (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S to value
     pure ⟨.answer o, c, fin.fits, ← sitesT L P v, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do

@@ -82,13 +82,13 @@ variable (L : Layout) {v : ServiceV}
 
 /-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
 condition; a command's answers keep none. -/
-def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.termCoded = true) (de k : Nat) (entry : Term)
+def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.termCoded = true)
+    (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term)
     (vc : Code (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term) × Term) :=
   match sh.ensures.get? with
   | none => pure ([], tt)
   | some ⟨Γ, es⟩ => do
-    let (dn, _) ← L.findE (.tuple Γ)
-    let σe := tupleCodes dn Γ es.hΓ es.hF (.sel de k 2 entry) 0
+    let σe := tupleCodes E.d Γ es.hΓ es.hF (.sel de k 2 entry) 0
     let ic := Code.ofTerm sh.input (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
     let (rs, c') ← oe (ic, vc, ())
@@ -233,7 +233,7 @@ theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) �
   | none => h
 
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
-    (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
+    (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode v) (S : SymState v) (to value : Term) :
     Except EncodeGap (Encoded (AnswerOut v)) := do
   let de := senv.dP
@@ -241,11 +241,10 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let sl := pendingSlotAt senv.dT senv.dtT j S.pending
   let entry := sl.entry
   let hit := Term.and sl.flag (.and (.eq sl.id to) (.is de k entry))
-  let (da, _) ← L.findE (.tuple sh.answerΓ)
-  let σa := tupleCodes da sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (.sel de k 3 entry) 0
+  let σa := tupleCodes (senv.answerΓs sh hm).d sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (.sel de k 3 entry) 0
   let vc := Code.ofTerm (answerTy sh.output sh.rejection) value (answerTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnAnswer L senv.events sh.onAnswer σa vc
-  let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 de k entry vc
+  let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm senv.dT senv.dtT (filterSlots PS (keepQs .eq to PS))) o
@@ -308,8 +307,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     (hJ : ∀ (env : (Ty.tuple sh.answerΓ).den0) a1,
       Step.applyEvents T { state := s.filterPending (·.id != to) }
         ((sh.onAnswer.fn env).fn (value, ())) = .ok a1 → J a1)
-    {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true}
-    (henc : encodeAnswer L T P live shs k sh hsh senv j fin S toT valT =
+    {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true}
+    (henc : encodeAnswer L T P live shs k sh hm hsh senv j fin S toT valT =
       .ok ⟨o, cond⟩) (hcfx : SitesFit L P v) :
     let r := step T v s (.answer to ⟨_, value⟩)
     (Holds M cond ↔ (Holds M o.hit →
@@ -325,6 +324,10 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨happ, hinv⟩ := ServiceCode.of_ok hfin
   obtain ⟨hca, hci⟩ := (holds_andT _ _).1 hcf
   unfold encodeAnswer at henc
+  generalize senv.answerΓs sh hm = A at henc
+  obtain ⟨da, dan, h4⟩ := A
+  generalize senv.ensuresΓs sh hm = E at henc
+  obtain ⟨dn, dnn, hE⟩ := E
   have h1 := senv.hT
   have h2 := senv.hPE
   have h3' := pendingSlot_at (d := senv.dT) (dt := senv.dtT) j.2 S.pending
@@ -335,7 +338,6 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   generalize senv.dtT = dt at h1 h3' henc
   generalize senv.nT = n at h1 h3' henc
   generalize senv.dP = de at h2 henc
-  obtain ⟨⟨da, dan⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨evS, c1, c2⟩, h7, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rules, c3⟩, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
@@ -401,7 +403,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   have hY2 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.1 = Ty.down _ hd2 f2 := by rw [hdown]
   have hY3 : (Ty.down (.tuple sh.fields) sh.hdata (f0, f1, f2, f3, ())).2.2.2.1 = Ty.down _ hd3 f3 := by rw [hdown]
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
-  obtain rfl := find_det hfa (need_ok.1 h4)
+  obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.answerΓ f3 (tupleCodes da' sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (Term.sel de k 3 te) 0) :=
     tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
   generalize hvcE : Code.ofTerm (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
@@ -431,13 +433,12 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       simp [Ensures.fn, Ensures.get?, ensuresRules, ensuresFits, brokenIn, Step.broken, holds_tt]
     | query es =>
       obtain ⟨Γ, es⟩ := es
-      obtain ⟨⟨dn, dnn⟩, g1, h9⟩ := bind_ok.1 h9
       obtain ⟨⟨oe, ce⟩, g4, h9⟩ := bind_ok.1 h9
       obtain ⟨⟨rs, ce'⟩, g5, h9⟩ := bind_ok.1 h9
       obtain ⟨rl, g6, h9⟩ := bind_ok.1 h9
       cases pure_ok.1 h9
       obtain ⟨dn', nn', vals2, hfe, hv2e, hrel2⟩ := hv2
-      obtain rfl := find_det hfe (need_ok.1 g1)
+      obtain rfl := find_det hfe hE
       generalize hicE : Code.ofTerm si (Term.sel de k 1 te) hsi = ic at g5
       have g3 : Code.ofTerm? si (Term.sel de k 1 te) = some ic := hicE ▸ Code.ofTerm?_eq
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (Term.sel de k 2 te) 0) :=

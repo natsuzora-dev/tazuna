@@ -65,8 +65,8 @@ structure TermTys (v : ServiceV) : Prop where
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes
 `shs`, the types it codes by terms, each machine's environment, the origin type, the events' list, each command's
-context and result types, each query's context type, and the types each own kind's internal step builds values of
-(`OwnKey.stepTys`). -/
+context and result types, each query's context type, the types each own kind's internal step builds values of
+(`OwnKey.stepTys`), and each pending shape's tuples of captured values for `on_answer` and `ensures`. -/
 structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -76,6 +76,8 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
   queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
   ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
+  answerΓs : ∀ sh ∈ shs, Found L (.tuple sh.answerΓ)
+  ensuresΓs : ∀ sh ∈ shs, Found L (.tuple sh.ensuresΓ)
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
 def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
@@ -88,7 +90,9 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.records v.caller q.input) v.queries
   let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
-  pure ⟨s, tys, ms, o, es, cs, rs, qs, os⟩
+  let as ← Found.all L (fun sh => .tuple sh.answerΓ) shs
+  let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
+  pure ⟨s, tys, ms, o, es, cs, rs, qs, os, as, ns⟩
 
 /-- The lookup of a type the own kind `key` of the service builds values of. -/
 def ServiceEnv.own {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L v shs)
