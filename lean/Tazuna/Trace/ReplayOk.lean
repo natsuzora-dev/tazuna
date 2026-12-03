@@ -1196,7 +1196,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
   have hm : (step T v w.state x).outcome ≠ .halted (.refused .unmatched) := fun h => by rw [h] at hnf; cases hnf
   have hw' : ({ w with names := (w.inLine chk hsim.inv x hm).names, requests := (w.inLine chk hsim.inv x hm).requests } :
       Run v).finish' T v x (w.inLine chk hsim.inv x hm).line (w.inLine chk hsim.inv x hm).answerTo
-      (step_writes chk hsim.inv x _ hnf) = w' := hw
+      (step_writes chk hsim.inv x _ fun _ => hnf) = w' := hw
   clear hw
   generalize hil : w.inLine chk hsim.inv x hm = i at hw'
   obtain ⟨inLine, ns1, req1, answerTo⟩ := i

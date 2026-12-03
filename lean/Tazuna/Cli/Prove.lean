@@ -191,36 +191,35 @@ def reportOf (service : String) (step : LineStep) (target : Option Target) (unsa
   | .solverUnknown cause => .ok (.undecided (.undecided .unknown) service step target [("cause", Json.str cause.name)])
   | .failed out => .error (solverFailed out)
 
--- A step that does not reach its end shows no state after it; out lines without a wire form show as none.
+-- A step that does not reach its end shows no state after it.
 set_option linter.tazuna.silentDefault false in
-/-- A step's fields in a line: the state, the input, the state after it, its outcome and its out lines. -/
-def stepFields (s : State v) (x : Input v) (r : Result v) (after : Option (Acc v)) :
+/-- A step's fields in a line: the state, the input, the state after it, its outcome and its out lines. A state a
+model decodes to keeps the step invariant (`decode_inv`), so its out lines have wire forms. -/
+def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (String × Json)) := do
+  let r := step c.T v s x
   let st ← stateWire c.T s
   let inp ← inputWire c.T x
-  let aft ← match after with
+  let aft ← match Step.settled c.T s x with
     | some a => do pure (← stateWire c.T a.state).toJson
     | none => pure Json.null
-  let outs ← if hr : v.event.encodes c.T = true ∧ ∀ o ∈ r.out, o.input.1.encodes c.T = true then do
-      let (ns, outs) := outLines c.T v (← get) x none r ⟨nofun, hr.1, hr.2⟩
-      set ns
-      pure outs
-    else pure []
+  let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
+  set ns
   pure [("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
     ("outcome", r.outcome.json), ("out", Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
 -- A step that does not reach its invariant check shows no rules broken there.
 set_option linter.tazuna.silentDefault false in
-def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
+def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text
   reportOf v.name here (q.target.map .fault) (.unsat v.name here (q.target.map .fault)) fun vs =>
     let M := modelOf vs
-    match (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
+    match hS : (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
     | some s, some x =>
       let r := step c.T v s x
       let after := Step.settled c.T s x
-      let fields : List (String × Json) := (stepFields c v s x r after).run' {}
+      let fields : List (String × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
       | none => .ok (.boundReached v.name here)
       | some g =>
@@ -251,21 +250,19 @@ def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answ
 /-- The report of a response's target question (`respQuestions`): a model is a state, an input and a trigger whose step
 breaks the response, recomputed in Lean (`respBreaks`). Every model breaks a part (`resp_cti`), so a model that breaks
 none is an engine bug. -/
-def respReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) :
     Smt.Answer → Except String Report :=
   let name := here.text
   let g := Target.response resp.name
   reportOf v.name here (some g) (.unsat v.name here (some g)) fun vs =>
     let M := modelOf vs
-    match (SymState.vars (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
+    match hS : (SymState.vars (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
-      let r := step c.T v s x
-      let after := Step.settled c.T s x
       let shown : Show (List (String × Json) × (String × Json)) := do
-        let fields ← stepFields c v s x r after
+        let fields ← stepFields c v chk s (decode_inv chk.reach hS) x
         let trw ← wireOf c.T v.event tr
         pure (fields, ("trigger", trw.toJson))
       let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
@@ -424,7 +421,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
             items := items ++ [.ask v.name (some g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
                 respBoundReport v.name step g⟩,
               .ask v.name (some g) ⟨["response", v.name, g.text, inp.place an], tq.script,
-                respReport c v L senv sv.callerData resp step inp⟩]
+                respReport c v (c.checked v sv.mem) L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ gapItems c v L step (some g) r
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv sv.coded inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
@@ -445,7 +442,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
           if q.decided then .ready (.unsat v.name step (q.target.map .fault))
           else .ask v.name (q.target.map .fault) ⟨match q.target with
             | some g => ["target", v.name, g.text, inp.place an]
-            | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v L senv sv.callerData step q⟩) ++
+            | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v (c.checked v sv.mem) L senv sv.callerData step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event

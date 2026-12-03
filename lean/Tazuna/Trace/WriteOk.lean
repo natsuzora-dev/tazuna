@@ -128,10 +128,12 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
   exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
 
-/-- A taken step writes its out lines: its answer, its events and the requests it sends are of wire types. -/
+/-- A step writes its out lines, its answer too once taken: its answer, its events and the requests it sends are of
+wire types. -/
 theorem step_writes (chk : Ir.Checked P T v) {s : State v} (hinv : PendingInv P s) (x : Input v)
-    (answerTo : Option String) (hx : (step T v s x).outcome.taken = true) : (step T v s x).Writes T answerTo where
-  answer _ := ⟨hx, fun w h => wire_encodes chk ((step_outcome_tys T s x).1 w h),
+    (answerTo : Option String) (hx : answerTo.isSome → (step T v s x).outcome.taken = true) :
+    (step T v s x).Writes T answerTo where
+  answer h := ⟨hx h, fun w h => wire_encodes chk ((step_outcome_tys T s x).1 w h),
     fun w h => wire_encodes chk ((step_outcome_tys T s x).2 w h)⟩
   event := wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes]))
   out o ho := by
@@ -185,7 +187,7 @@ def Run.input (chk : Ir.Checked P T v) (run : Run v) (hinv : PendingInv P run.st
     (hx : (step T v run.state x).outcome.taken = true) : Run v :=
   let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx
   ({ run with names := i.names, requests := i.requests } : Run v).finish' T v x i.line i.answerTo
-    (step_writes chk hinv x _ hx)
+    (step_writes chk hinv x _ fun _ => hx)
 
 /-- The writer's run of inputs whose steps take place, from the run `w` on. -/
 def runOf (chk : Ir.Checked P T v) : (w : Run v) → PendingInv P w.state → (xs : List (Input v)) →
