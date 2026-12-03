@@ -688,7 +688,7 @@ structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × Externa
   ensures : ∀ s ∈ sh.ensures.get?, SiteCodeOk L P ds H s.2.any
 
 theorem ensuresTerms_sound (hr : Got L Ty.rules) {e : Ty}
-    {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term)
+    {sh : PendingShape e} (ha : AnswerOk L P ds H sh) (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : TTerm (.dt de))
     {vc : Code L (answerTy sh.output sh.rejection)} (hvc : CodeOk L P ds H _ vc) {hi : sh.input.termCoded = true} :
     Sound (fun _ => True) (ensuresTerms L R sh hi E de k entry vc) := by
   unfold ensuresTerms
@@ -699,7 +699,7 @@ theorem ensuresTerms_sound (hr : Got L Ty.rules) {e : Ty}
       have h := ha.ensuresΓ
       rwa [RequestShape.ensuresΓ, Ensures.capturedΓ_of_get? hes] at h
     refine sound_bind (ha.ensures ⟨Γ, es⟩ (by simp [hes]) _ (capturedCodes_ok hg _ _ _ _)) fun _ hoe => ?_
-    refine sound_bind (apply_sound hoe ⟨ofTerm_ok (P := P) (ds := ds) (H := H) ha.input, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
+    refine sound_bind (apply_sound hoe ⟨ofSorted_ok (P := P) (ds := ds) (H := H) ha.input, hvc, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
     exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
