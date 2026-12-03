@@ -220,7 +220,7 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
   | some y =>
     have : ys.any (winsAll wins key ys) = true := List.any_eq_true.2 ⟨y, List.mem_of_find?_eq_some hy, List.find?_some hy⟩
     simp only [this, ite_true]
-    have hitem := pick_aligned (fun (xs : SlotItems [L.sort a]) => xs.1.raw) (fun y v => RelV L a y v) (fun y xs he => by
+    have hitem := pick_aligned (fun (xs : SlotItems [L.sort a]) => xs.1) (fun y v => RelV L a y v) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
       change Term.denotes M [t.raw] = _ at hz
@@ -444,7 +444,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨tnil, h4, hr⟩ := bind_ok.1 hr
     obtain ⟨terr, h5, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => Ty.ok v
       | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit.raw (TTerm.raw tok) (TTerm.raw terr)).denote M)
@@ -457,7 +457,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Term.denote, hhit, Val.toBool, ite_true]
-      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [found] tok h3 (val, ())
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [found.raw] tok h3 (val, ())
         ⟨_, _, rfl, hval val hl, rfl⟩
   case tableLookup =>
     simp only [primCode] at h; cases h
@@ -469,7 +469,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨rt, h5, hr⟩ := bind_ok.1 hr
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => next (v, ())
       | none => Ty.error rej) ((Term.ite hit.raw (TTerm.raw v) (TTerm.raw err)).denote M)
@@ -482,7 +482,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Holds, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
-      exact hnext (val, ()) (fc, ()) ⟨(rel_ofTerm (need_ok.1 h3) _).2 (hval val hl), trivial⟩ v c1 h4 hc
+      exact hnext (val, ()) (fc, ()) ⟨(rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 (hval val hl), trivial⟩ v c1 h4 hc
   case bagSize =>
     simp only [primCode] at h; cases h
     intro ⟨xs, ()⟩ ⟨b, ()⟩ ⟨hb, _⟩ r c hr _
@@ -729,7 +729,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨kt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
-    have ha := keep_aligned (eqFn_ok _ h2) key kt ((rel_term (need_ok.1 h3) key).1 hk) hS hh
+    have ha := keep_aligned (eqFn_ok _ h2) key kt ((rel_term (Code.sorted?_raw (need_ok.1 h3)) key).1 hk) hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by
@@ -785,10 +785,10 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨xt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    have hxt := (rel_term (need_ok.1 h3) x).1 hx
+    have hxt := (rel_term (Code.sorted?_raw (need_ok.1 h3)) x).1 hx
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map
-        (fun (xs : SlotItems [L.sort _]) => ⟨eq xt xs.1.raw⟩) (fun y xs he => by
+        (fun (xs : SlotItems [L.sort _]) => eq xt xs.1) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
       change Term.denotes M [t.raw] = _ at hz

@@ -88,7 +88,7 @@ def tablesEqT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _ => T
   | [], .nil, .nil => .ok tt
   | m :: ms, .cons x xs, .cons y ys => do
     let f ← eqFn L m.table
-    pure (.and (f x y) (← tablesEqT ms xs ys))
+    pure (.and (f ⟨x⟩ ⟨y⟩).raw (← tablesEqT ms xs ys))
 
 /-- A commute question's terms: whether the two orders do not commute, the condition that every step reached fits, and
 the codes' condition. -/
@@ -112,7 +112,8 @@ def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut L v (shapes v)) : EventsOut
 /-- How two runs' events applied, requests sent and own commands and queries queued are compared as multisets: events
 by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eqN`, `==` on pending entries, and own
 effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
-def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
+def EventsOut.bags {v : ServiceV} (eqE : EqT (L.sort v.event)) (eqN : EqT (L.sort (pendingEntry (shapes v))))
+    (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
   [⟨_, shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
     ⟨_, shareSlots (seconds (o.news.map PendingSlot.slot)), shareSlots (seconds (o'.news.map PendingSlot.slot)), eqN,
       sameData L (pendingEntry (shapes v))⟩,
@@ -125,10 +126,11 @@ def witsT (w : Nat) (bags : List CmpBag) : List Term :=
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
 `==`, and their events, requests and own effects as multisets (`EventsOut.bags`) at the index variables from `w` on
 (`rel_of_runs`). -/
-def sameT (w : Nat) (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : Except EncodeGap Term := do
+def sameT (w : Nat) (eqE : EqT (L.sort v.event)) (eqN : EqT (L.sort (pendingEntry (shapes v))))
+    (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
-  pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
+  pure (allT ([(recEq ⟨o.records⟩ ⟨o'.records⟩).raw, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
 
 /-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
 canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
@@ -557,7 +559,7 @@ theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    exact ⟨insts_of_table (rel0_of_eqFn m.table_data htc hta htb hf hh.1),
+    exact ⟨insts_of_table (rel0_of_eqFn (a := ⟨x⟩) (b := ⟨y⟩) m.table_data htc hta htb hf hh.1),
       machines_of_eq ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) ha hb hc' hh.2⟩
 
 theorem fault_true {t : Term} {o : Option Fault} (h : t.denote M = .bool o.isSome) : Holds M t ↔ o.isSome := by
@@ -586,7 +588,8 @@ theorem WitsOk.right {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
-    {w : Nat} {eqE eqN eqO : Term → Term → Term} (heqE : eqFn L v.event = .ok eqE)
+    {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
+    {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term}
     (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags L eqE eqN eqO oX))
     (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
@@ -628,7 +631,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     hp.imp_mem fun p hp' q _ h => ⟨by have e : p.id = q.id := h.1; rw [← e]; exact hfix _ (a0.state.pending_lt p hp'), h.2⟩
   have houts : Multi (Step.OutLine.Rel ⟨ValRen.refl, W⟩) a0.out a0.out :=
     hout.imp_mem fun o ho' o' _ h => ⟨by have e : o.id = o'.id := h.1; rw [← e]; exact hfix _ (a0.out_lt o ho'), h.2⟩
-  refine ⟨W, hfix, ⟨⟨rel0_of_eqFn v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
+  refine ⟨W, hfix, ⟨⟨rel0_of_eqFn (a := ⟨_⟩) (b := ⟨_⟩) v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
     machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl⟩,
     hev0.append (events_multi hcE hevA hevX hev), houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h),
     hown0.append (owns_multi chk.sites (ownEqT_fields heqO) hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))

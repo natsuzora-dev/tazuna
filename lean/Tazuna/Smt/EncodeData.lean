@@ -584,37 +584,37 @@ theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : L
   exact ⟨d, n, dt, _, sv', ys', h1, rfl, h3, h4, by simpa using h5, h6, h7⟩
 
 /-- A builder of `==` terms that is Gleam's `==` on any two terms denoting values of `t`. -/
-def EqOk (M : Model) (L : Layout) (t : Ty) (eq : Term → Term → Term) : Prop :=
-  ∀ (x y : t.den) (a b : Term), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
-    (eq a b).denote M = .bool (Ty.deq t x y)
+def EqOk (M : Model) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
+  ∀ (x y : t.den) (a b : TTerm (L.sort t)), RelV L t x (a.raw.denote M) → RelV L t y (b.raw.denote M) →
+    (eq a b).raw.denote M = .bool (Ty.deq t x y)
 
 theorem eqOk_eq {t : Ty} (he : t.eqable = true) : EqOk M L t .eq := fun x y _ _ hx hy => by
-  simp only [Term.denote]; exact congrArg Val.bool (relV_beq t he x y _ _ hx hy)
+  simp only [TTerm.eq, Term.denote]; exact congrArg Val.bool (relV_beq t he x y _ _ hx hy)
 
 /-- The keys that `table.delete` keeps: the slot terms denote `!sameKey`. -/
-theorem keep_aligned {k w : Ty} {eq : Term → Term → Term} (heq : EqOk M L k eq) (key : k.den) (kt : Term)
-    (hkt : RelV L k key (kt.denote M))
+theorem keep_aligned {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk M L k eq) (key : k.den) (kt : TTerm (L.sort k))
+    (hkt : RelV L k key (kt.raw.denote M))
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hy : Holds2 (ETab L k w) ys sv) :
     Aligned M (ETab L k w) (fun e => !(k.deq key e.1 || k.deq e.1 key)) S (keepQs eq kt S) sv ys := by
-  refine aligned_map (fun (xs : SlotItems [L.sort k, L.sort w]) => ⟨.not (.or (eq kt xs.1.raw) (eq xs.1.raw kt))⟩) ?_ hS hy
+  refine aligned_map (fun (xs : SlotItems [L.sort k, L.sort w]) => TTerm.not (.or (eq kt xs.1) (eq xs.1 kt))) ?_ hS hy
   intro e xs he
   obtain ⟨zk, zv, hxs, hzk, _⟩ := he
   obtain ⟨tk, tv, ⟨⟩⟩ := xs
   change Term.denotes M [tk.raw, tv.raw] = _ at hxs
   simp only [Term.denotes, List.cons.injEq] at hxs
   have hzk' : RelV L k e.1 (tk.raw.denote M) := hxs.1 ▸ hzk
-  simp only [Term.denote, heq key e.1 kt tk.raw hkt hzk', heq e.1 key tk.raw kt hzk' hkt, Val.toBool]
+  simp only [TTerm.not, TTerm.or, Term.denote, heq key e.1 kt tk hkt hzk', heq e.1 key tk kt hzk' hkt, Val.toBool]
 
 /-- `table.insert` on slots: the key's slot freed, then the entry in the first free slot. -/
-theorem put_den {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
+theorem put_den {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den)
     (kt : TTerm (L.sort k)) (vt : TTerm (L.sort w)) (hkt : RelV L k key (kt.raw.denote M))
     (hvt : RelV L w val (vt.raw.denote M)) (hc : Holds M (putSlots eq S kt vt).2) :
     ∃ sv' ys', SlotsDen M (putSlots eq S kt vt).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
       ys'.Perm (Builtin.tableInsert key val t0).1 ∧ Holds2 (ETab L k w) ys' sv' := by
-  have ha := keep_aligned hk key kt.raw hkt hS hh
+  have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
   have hl' : sv'.length = sv.length := by simpa using congrArg List.length hsnd
   have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by
@@ -658,10 +658,10 @@ theorem filterSlots_any {ss : List SmtSort} : {S : List (Slot ss)} → {sv : Lis
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
 /-- The slots after `table.insert` denote some slots of the same shape, whatever the key and value. -/
-theorem putSlots_any {s1 s2 : SmtSort} (eq : Term → Term → Term) {S : List (Slot [s1, s2])} {sv : List (Bool × List Val)}
+theorem putSlots_any {s1 s2 : SmtSort} (eq : EqT s1) {S : List (Slot [s1, s2])} {sv : List (Bool × List Val)}
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = 2) (k : TTerm s1) (v : TTerm s2) :
     ∃ sv', SlotsDen M (putSlots eq S k v).1 sv' ∧ sv'.length = sv.length ∧ ∀ p ∈ sv', p.2.length = 2 := by
-  obtain ⟨sv1, h1, h2⟩ := filterSlots_any (keepQs eq k.raw S) hS (by simp [keepQs])
+  obtain ⟨sv1, h1, h2⟩ := filterSlots_any (keepQs eq k S) hS (by simp [keepQs])
   have hl1 : sv1.length = sv.length := by simpa using congrArg List.length h2
   have hw1 : ∀ p ∈ sv1, p.2.length = 2 := fun p hp => by
     have : p.2 ∈ sv.map (·.2) := h2 ▸ List.mem_map_of_mem hp
@@ -672,7 +672,7 @@ theorem putSlots_any {s1 s2 : SmtSort} (eq : Term → Term → Term) {S : List (
   exact ⟨_, hS', hl'.trans hl1, hw'⟩
 
 /-- `table.from_list` on a list's slots: each occupied slot's pair inserted in turn. -/
-theorem putFrom_rel {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
+theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot [.dt dp])} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
     {pairs : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
     {t0 : (Ty.table k w).den} → {S : List (Slot [L.sort k, L.sort w])} → {sv : List (Bool × List Val)} → {ys : List (k.den × w.den)} →
@@ -850,17 +850,18 @@ theorem find_perm {α : Type} {P : α → Bool} {xs ys : List α} (hp : xs.Perm 
     rw [h1, h2]
 
 /-- The value term of the first occupied slot whose hit holds relates to the first item satisfying `P`. -/
-theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool} {ss : List SmtSort} (R : SlotItems ss → Term)
-    (V : α → Val → Prop) (hR : ∀ y (xs : SlotItems ss), E y (Term.denotes M xs.raws) → V y ((R xs).denote M))
-    (dflt : Term) : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
+theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool} {ss : List SmtSort} {s : SmtSort}
+    (R : SlotItems ss → TTerm s) (V : α → Val → Prop)
+    (hR : ∀ y (xs : SlotItems ss), E y (Term.denotes M xs.raws) → V y ((R xs).raw.denote M))
+    (dflt : TTerm s) : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
     Aligned M E P S qs sv ys → ∀ y, ys.find? P = some y →
-      V y ((pickT dflt (List.zipWith (fun sl q => (sl.1.raw, q.raw, R sl.2)) S qs)).denote M)
+      V y ((TTerm.pickT dflt (List.zipWith (fun sl q => (sl.1, q, R sl.2)) S qs)).raw.denote M)
   | [], [], [], [], _, y, hy => by simp at hy
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩, y, hy => by
-    simp only [List.zipWith_cons_cons, pickT, Term.denote, hf, Val.toBool, Bool.false_and]
+    simp only [List.zipWith_cons_cons, TTerm.pickT, TTerm.ite, TTerm.and, Term.denote, hf, Val.toBool, Bool.false_and]
     exact pick_aligned R V hR dflt h y hy
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y' :: ys, ⟨hf, hx, he, hq, h⟩, y, hy => by
-    simp only [List.zipWith_cons_cons, pickT, Term.denote, hf, hq, Val.toBool, Bool.true_and]
+    simp only [List.zipWith_cons_cons, TTerm.pickT, TTerm.ite, TTerm.and, Term.denote, hf, hq, Val.toBool, Bool.true_and]
     rw [List.find?_cons] at hy
     cases hp : P y' with
     | true => simp only [hp] at hy ⊢; cases hy; exact hR y' xs (hx ▸ he)
@@ -868,24 +869,24 @@ theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool
 
 /-- A lookup in a table's slots: whether the key is there, and its value when it is. -/
 theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x ⟨t⟩)
-    {eq : Term → Term → Term} (heq : EqOk M L k eq) (hc : k.comparable = true) {d n dt : Nat}
+    {eq : EqT (L.sort k)} (heq : EqOk M L k eq) (hc : k.comparable = true) {d n dt : Nat}
     (h1 : collD L (.table k w) [k, w] = .ok (d, n, dt)) (key : k.den)
-    (kt' : Term) (hkt' : RelV L k key (kt'.denote M)) (dv : Term) :
+    (kt' : TTerm (L.sort k)) (hkt' : RelV L k key (kt'.raw.denote M)) (dv : TTerm (L.sort w)) :
     (lookupT eq kt' dv (slotsOf d dt n [L.sort k, L.sort w] t)).1.raw.denote M =
         .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
       ∀ val, lookupBy (Ty.deq k) key x.1 = some val →
-        RelV L w val ((lookupT eq kt' dv (slotsOf d dt n [L.sort k, L.sort w] t)).2.denote M) := by
+        RelV L w val ((lookupT eq kt' dv (slotsOf d dt n [L.sort k, L.sort w] t)).2.raw.denote M) := by
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
   let P : k.den × w.den → Bool := fun e => k.deq key e.1
   have ha : Aligned M (ETab L k w) P (slotsOf d dt n [L.sort k, L.sort w] t)
       (hitQs eq kt' (slotsOf d dt n [L.sort k, L.sort w] t)) sv ys := by
-    refine aligned_map (fun (xs : SlotItems [L.sort k, L.sort w]) => ⟨eq kt' xs.1.raw⟩) ?_ hS hh
+    refine aligned_map (fun (xs : SlotItems [L.sort k, L.sort w]) => eq kt' xs.1) ?_ hS hh
     intro e xs he
     obtain ⟨zk, zv, hxs, hzk, _⟩ := he
     obtain ⟨tk, tv, ⟨⟩⟩ := xs
     change Term.denotes M [tk.raw, tv.raw] = _ at hxs
     simp only [Term.denotes, List.cons.injEq] at hxs
-    exact heq key e.1 kt' tk.raw hkt' (hxs.1 ▸ hzk)
+    exact heq key e.1 kt' tk hkt' (hxs.1 ▸ hzk)
   have hu : ys.Pairwise (fun a b => ¬(P a = true ∧ P b = true)) := by
     refine (hperm.symm.pairwise x.2 fun h => ⟨h.2, h.1⟩).imp ?_
     intro a b hab hp
@@ -906,7 +907,7 @@ theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L
         List.find?_some hf⟩
   · rw [hfind] at hv
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 hv
-    refine pick_aligned (fun (xs : SlotItems [L.sort k, L.sort w]) => xs.2.1.raw) (fun y v => RelV L w y.2 v) ?_ dv ha y hy
+    refine pick_aligned (fun (xs : SlotItems [L.sort k, L.sort w]) => xs.2.1) (fun y v => RelV L w y.2 v) ?_ dv ha y hy
     intro e xs he
     obtain ⟨zk, zv, hxs, -, hzv⟩ := he
     obtain ⟨tk, tv, ⟨⟩⟩ := xs
@@ -918,87 +919,88 @@ theorem natCast_beq (m n : Nat) : ((m : Int) == (n : Int)) = (m == n) := by
   rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; omega
 
 /-- One `EqOk` builder per type, in order. -/
-def EqsOk (M : Model) (L : Layout) : List Ty → List (Term → Term → Term) → Prop
-  | [], fs => fs = []
-  | t :: ts, fs => ∃ f fs', fs = f :: fs' ∧ EqOk M L t f ∧ EqsOk M L ts fs'
+def EqsOk (M : Model) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
+  | [], _ => True
+  | t :: ts, (f, fs) => EqOk M L t f ∧ EqsOk M L ts fs
 
 /-- One `EqsOk` list per variant, in order. -/
-def EqssOk (M : Model) (L : Layout) : List (List Ty) → List (List (Term → Term → Term)) → Prop
-  | [], fss => fss = []
-  | ts :: vs, fss => ∃ fs fss', fss = fs :: fss' ∧ EqsOk M L ts fs ∧ EqssOk M L vs fss'
+def EqssOk (M : Model) (L : Layout) : (vs : List (List Ty)) → EqFnss L vs → Prop
+  | [], _ => True
+  | ts :: vs, (fs, fss) => EqsOk M L ts fs ∧ EqssOk M L vs fss
 
 /-- How often an item occurs among a bag's slots. -/
-theorem countEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {z : a.den} {x : Term}
-    (hz : RelV L a z (x.denote M)) {s : SmtSort} {S : List (Slot [s])} {sv : List (Bool × List Val)} {ys : List a.den}
+theorem countEqT_den {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk M L a eq) {z : a.den} {x : TTerm (L.sort a)}
+    (hz : RelV L a z (x.raw.denote M)) {S : List (Slot [L.sort a])} {sv : List (Bool × List Val)} {ys : List a.den}
     (hS : SlotsDen M S sv) (hh : Holds2 (EBag L a) ys sv) :
     (countEqT eq x S).raw.denote M = .int (ys.filter (Ty.deq a z)).length := by
   have ha : Aligned M (EBag L a) (fun y => Ty.deq a z y) S (hitQs eq x S) sv ys :=
-    aligned_map (fun (xs : SlotItems [s]) => ⟨eq x xs.1.raw⟩) (fun y xs he => by
+    aligned_map (fun (xs : SlotItems [L.sort a]) => eq x xs.1) (fun y xs he => by
       obtain ⟨w, hw, hyw⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
       change Term.denotes M [t.raw] = _ at hw
       simp only [Term.denotes, List.cons.injEq] at hw
-      exact heq z y x t.raw hz (hw.1 ▸ hyw)) hS hh
+      exact heq z y x t hz (hw.1 ▸ hyw)) hS hh
   exact countT_den ha
 
-theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : List (Term → Term → Term)} → EqsOk M L ts fs →
-    (j : Nat) → (x y : Ty.dens ts) → (a b : Term) → (pa pb va vb : List Val) → a.denote M = .ctor d k (pa ++ va) →
-    b.denote M = .ctor d k (pb ++ vb) → pa.length = j → pb.length = j → RelVs L ts x va → RelVs L ts y vb →
-    (fieldsEqT d k j fs a b).denote M = .bool ((Ty.semsWith Dsl.val ts).2 x y)
-  | [], _, h, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => by cases h; rfl
-  | t :: ts, _, ⟨f, fs, rfl, hf, hfs⟩, j, (x, xs), (y, ys), a, b, pa, pb, _, _, ha, hb, hpa, hpb, hx, hy => by
+theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : EqFns L ts} → EqsOk M L ts fs →
+    (j : Nat) → (x y : Ty.dens ts) → (a b : TTerm (.dt d)) → (pa pb va vb : List Val) →
+    a.raw.denote M = .ctor d k (pa ++ va) → b.raw.denote M = .ctor d k (pb ++ vb) → pa.length = j → pb.length = j →
+    RelVs L ts x va → RelVs L ts y vb → (fieldsEqT L d k j ts fs a b).raw.denote M = .bool ((Ty.semsWith Dsl.val ts).2 x y)
+  | [], _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | t :: ts, (f, fs), ⟨hf, hfs⟩, j, (x, xs), (y, ys), a, b, pa, pb, _, _, ha, hb, hpa, hpb, hx, hy => by
     obtain ⟨v, va, rfl, hx, hxs⟩ := hx
     obtain ⟨w, vb, rfl, hy, hys⟩ := hy
-    have sa : (Term.sel d k j a).denote M = v := by simp [Term.denote, ha, ← hpa]
-    have sb : (Term.sel d k j b).denote M = w := by simp [Term.denote, hb, ← hpb]
+    have sa : (TTerm.sel (s := L.sort t) d k j a).raw.denote M = v := by simp [Term.denote, ha, ← hpa]
+    have sb : (TTerm.sel (s := L.sort t) d k j b).raw.denote M = w := by simp [Term.denote, hb, ← hpb]
     have e := fieldsEqT_den d k ts hfs (j + 1) xs ys a b (pa ++ [v]) (pb ++ [w]) va vb (by simpa using ha)
       (by simpa using hb) (by simp [hpa]) (by simp [hpb]) hxs hys
-    simp only [fieldsEqT, Term.denote, e, hf x y _ _ (sa ▸ hx) (sb ▸ hy), Val.toBool, Ty.semsWith, Carrier.pair]
+    have hfe := hf x y _ _ (sa ▸ hx) (sb ▸ hy)
+    simp only [fieldsEqT, TTerm.and, Term.denote, e, hfe, Val.toBool, Ty.semsWith, Carrier.pair]
 
 /-- No variant from `k` on matches a value built by an earlier constructor. -/
-theorem altsEqT_early (d : Nat) : (k : Nat) → (fss : List (List (Term → Term → Term))) → (a b : Term) →
-    ((∃ j vs, a.denote M = .ctor d j vs ∧ j < k) ∨ (∃ j vs, b.denote M = .ctor d j vs ∧ j < k)) →
-    (altsEqT d k fss a b).denote M = .bool false
-  | _, [], _, _, _ => rfl
-  | k, _ :: fss, a, b, h => by
-    have e := altsEqT_early d (k + 1) fss a b (by
+theorem altsEqT_early (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (fss : EqFnss L vs) → (a b : TTerm (.dt d)) →
+    ((∃ j vs, a.raw.denote M = .ctor d j vs ∧ j < k) ∨ (∃ j vs, b.raw.denote M = .ctor d j vs ∧ j < k)) →
+    (altsEqT L d k vs fss a b).raw.denote M = .bool false
+  | _, [], _, _, _, _ => rfl
+  | k, _ :: vs, (_, fss), a, b, h => by
+    have e := altsEqT_early d (k + 1) vs fss a b (by
       rcases h with ⟨j, vs, h, hj⟩ | ⟨j, vs, h, hj⟩
       · exact .inl ⟨j, vs, h, by omega⟩
       · exact .inr ⟨j, vs, h, by omega⟩)
     rcases h with ⟨j, vs, h, hj⟩ | ⟨j, vs, h, hj⟩ <;>
       simp [altsEqT, Term.denote, e, h, Val.toBool, Nat.ne_of_lt hj]
 
-theorem altsEqT_den (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {fss : List (List (Term → Term → Term))} →
-    EqssOk M L vs fss → (x y : Ty.alts vs) → (a b : Term) → RelAlts L d k vs x (a.denote M) →
-    RelAlts L d k vs y (b.denote M) → (altsEqT d k fss a b).denote M = .bool ((Ty.semAltsWith Dsl.val vs).2 x y)
-  | k, fs :: _, _, ⟨_, fss, rfl, hfs, _⟩, .inl x, .inl y, a, b, ⟨va, ea, hx⟩, ⟨vb, eb, hy⟩ => by
+theorem altsEqT_den (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {fss : EqFnss L vs} →
+    EqssOk M L vs fss → (x y : Ty.alts vs) → (a b : TTerm (.dt d)) → RelAlts L d k vs x (a.raw.denote M) →
+    RelAlts L d k vs y (b.raw.denote M) → (altsEqT L d k vs fss a b).raw.denote M = .bool ((Ty.semAltsWith Dsl.val vs).2 x y)
+  | k, fs :: vs, (_, fss), ⟨hfs, _⟩, .inl x, .inl y, a, b, ⟨va, ea, hx⟩, ⟨vb, eb, hy⟩ => by
     have e1 := fieldsEqT_den d k fs hfs 0 x y a b [] [] va vb ea eb rfl rfl hx hy
-    have e2 := altsEqT_early d (k + 1) fss a b (.inl ⟨k, va, ea, by omega⟩)
+    have e2 := altsEqT_early d (k + 1) vs fss a b (.inl ⟨k, va, ea, by omega⟩)
     simp [altsEqT, Term.denote, ea, eb, e1, e2, Val.toBool, Ty.semAltsWith, Carrier.sum]
-  | k, _ :: vs, _, ⟨_, fss, rfl, _, hfss⟩, .inr x, .inr y, a, b, hx, hy => by
+  | k, _ :: vs, (_, fss), ⟨_, hfss⟩, .inr x, .inr y, a, b, hx, hy => by
     obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
     have e := altsEqT_den d (k + 1) vs hfss x y a b hx hy
     simp [altsEqT, Term.denote, ea, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
-  | k, _ :: vs, _, ⟨_, fss, rfl, _, _⟩, .inl _, .inr y, a, b, ⟨va, ea, _⟩, hy => by
+  | k, _ :: vs, (_, fss), _, .inl _, .inr y, a, b, ⟨va, ea, _⟩, hy => by
     obtain ⟨j, vb, eb, hj⟩ := relAlts_index d (k + 1) vs y _ hy
-    have e := altsEqT_early d (k + 1) fss a b (.inl ⟨k, va, ea, by omega⟩)
+    have e := altsEqT_early d (k + 1) vs fss a b (.inl ⟨k, va, ea, by omega⟩)
     simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
-  | k, _ :: vs, _, ⟨_, fss, rfl, _, _⟩, .inr x, .inl _, a, b, hx, ⟨vb, eb, _⟩ => by
+  | k, _ :: vs, (_, fss), _, .inr x, .inl _, a, b, hx, ⟨vb, eb, _⟩ => by
     obtain ⟨j, va, ea, hj⟩ := relAlts_index d (k + 1) vs x _ hx
-    have e := altsEqT_early d (k + 1) fss a b (.inr ⟨k, vb, eb, by omega⟩)
+    have e := altsEqT_early d (k + 1) vs fss a b (.inr ⟨k, vb, eb, by omega⟩)
     simp [altsEqT, Term.denote, ea, eb, e, Val.toBool, Ty.semAltsWith, Carrier.sum, show j ≠ k by omega]
 
-theorem bagEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {d n dt : Nat}
+theorem bagEqT_den {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk M L a eq) {d n dt : Nat}
     (h1 : collD L (.bag a) [a] = .ok (d, n, dt)) : EqOk M L (.bag a) fun x y =>
-      bagEqT eq (slotsOf d dt n [L.sort a] x) (slotsOf d dt n [L.sort a] y) := by
+      bagEqT eq (slotsOf d dt n [L.sort a] x.raw) (slotsOf d dt n [L.sort a] y.raw) := by
   intro x y sa sb hx hy
-  obtain ⟨svA, ysA, hSA, -, -, hpA, hhA⟩ := bag_view (M := M) (b := sa) hx h1
-  obtain ⟨svB, ysB, hSB, -, -, hpB, hhB⟩ := bag_view (M := M) (b := sb) hy h1
+  obtain ⟨svA, ysA, hSA, -, -, hpA, hhA⟩ := bag_view (M := M) (b := sa.raw) hx h1
+  obtain ⟨svB, ysB, hSB, -, -, hpB, hhB⟩ := bag_view (M := M) (b := sb.raw) hy h1
   show _ = Val.bool (bagBeq (Ty.deq a) x y)
   rw [← bagBeq_perm _ hpA hpB]
   have hq : Aligned M (EBag L a) (fun z => countBy (Ty.deq a) z ysA == countBy (Ty.deq a) z ysB) _ _ svA ysA :=
-    aligned_map (fun (xs : SlotItems [L.sort a]) => .eq (countEqT eq xs.1.raw (slotsOf d dt n [L.sort a] sa))
-      (countEqT eq xs.1.raw (slotsOf d dt n [L.sort a] sb))) (fun z xs he => by
+    aligned_map (fun (xs : SlotItems [L.sort a]) => .eq (countEqT eq xs.1 (slotsOf d dt n [L.sort a] sa.raw))
+      (countEqT eq xs.1 (slotsOf d dt n [L.sort a] sb.raw))) (fun z xs he => by
       obtain ⟨w, hw, hzw⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
       change Term.denotes M [t.raw] = _ at hw
@@ -1014,33 +1016,35 @@ theorem bagEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) 
   show Val.bool (Val.beq _ _ && _) = _
   simp only [Val.beq, Val.toBool, natCast_beq]
 
-theorem tableEqT_den {k v : Ty} {keq eq : Term → Term → Term} (hkeq : EqOk M L k keq) (hc : k.comparable = true)
-    (heq : EqOk M L v eq) {d n dt : Nat} (h1 : collD L (.table k v) [k, v] = .ok (d, n, dt)) (dv : Term) :
-    EqOk M L (.table k v) fun x y =>
-      tableEqT keq eq dv (slotsOf d dt n [L.sort k, L.sort v] x) (slotsOf d dt n [L.sort k, L.sort v] y) := by
+theorem tableEqT_den {k v : Ty} {keq : EqT (L.sort k)} {eq : EqT (L.sort v)} (hkeq : EqOk M L k keq)
+    (hc : k.comparable = true) (heq : EqOk M L v eq) {d n dt : Nat} (h1 : collD L (.table k v) [k, v] = .ok (d, n, dt))
+    (dv : TTerm (L.sort v)) : EqOk M L (.table k v) fun x y =>
+      tableEqT keq eq dv (slotsOf d dt n [L.sort k, L.sort v] x.raw) (slotsOf d dt n [L.sort k, L.sort v] y.raw) := by
   intro x y sa sb hx hy
-  obtain ⟨svA, ysA, hSA, -, -, hpA, hhA⟩ := table_view (M := M) (b := sa) hx h1
-  obtain ⟨svB, ysB, hSB, -, -, hpB, hhB⟩ := table_view (M := M) (b := sb) hy h1
+  obtain ⟨svA, ysA, hSA, -, -, hpA, hhA⟩ := table_view (M := M) (b := sa.raw) hx h1
+  obtain ⟨svB, ysB, hSB, -, -, hpB, hhB⟩ := table_view (M := M) (b := sb.raw) hy h1
   show _ = Val.bool (tableBeq (Ty.deq k) (Ty.deq v) x.1 y.1)
   have hq : Aligned M (ETab L k v) (fun (a, b) => match lookupBy (Ty.deq k) a y.1 with
       | some w => Ty.deq v b w
       | none => false) _ _ svA ysA :=
     aligned_map (fun (xs : SlotItems [L.sort k, L.sort v]) =>
-      ⟨.and (lookupT keq xs.1.raw dv (slotsOf d dt n [L.sort k, L.sort v] sb)).1.raw
-        (eq xs.2.1.raw (lookupT keq xs.1.raw dv (slotsOf d dt n [L.sort k, L.sort v] sb)).2)⟩) (fun e xs he => by
+      TTerm.and (lookupT keq xs.1 dv (slotsOf d dt n [L.sort k, L.sort v] sb.raw)).1
+        (eq xs.2.1 (lookupT keq xs.1 dv (slotsOf d dt n [L.sort k, L.sort v] sb.raw)).2)) (fun e xs he => by
       obtain ⟨ek, ev⟩ := e
       obtain ⟨zk, zv, hxs, hzk, hzv⟩ := he
       obtain ⟨tk, tv, ⟨⟩⟩ := xs
       change Term.denotes M [tk.raw, tv.raw] = _ at hxs
       simp only [Term.denotes, List.cons.injEq] at hxs
-      obtain ⟨hh1, hh2⟩ := lookupT_rel (M := M) (t := sb) hy hkeq hc h1 ek tk.raw (hxs.1 ▸ hzk) dv
-      simp only [Term.denote, hh1]
+      obtain ⟨hh1, hh2⟩ := lookupT_rel (M := M) (t := sb.raw) hy hkeq hc h1 ek tk (hxs.1 ▸ hzk) dv
+      simp only [TTerm.and, Term.denote, hh1]
       cases hl : lookupBy (Ty.deq k) ek y.1 with
       | none => simp [Val.toBool]
       | some w =>
-        have := heq ev w tv.raw _ (hxs.2.1 ▸ hzv) (hh2 w hl)
+        have := heq ev w tv _ (hxs.2.1 ▸ hzv) (hh2 w hl)
         simp only [Option.isSome_some, Val.toBool, Bool.true_and, this]) hSA hhA
-  simp only [tableEqT, TTerm.and, Term.denote, allSlotT_den hq]
+  simp only [tableEqT]
+  rw [TTerm.and]
+  simp only [Term.denote, allSlotT_den hq]
   simp only [TTerm.eq, Term.denote, sizeT_den hSA, sizeT_den hSB, ← holds2_length hhA,
     ← holds2_length hhB, tableBeq, hpA.length_eq, hpB.length_eq, hpA.all_eq]
   show Val.bool (Val.beq _ _ && _) = _
@@ -1050,13 +1054,14 @@ theorem tableEqT_den {k v : Ty} {keq eq : Term → Term → Term} (hkeq : EqOk M
   split <;> split <;> simp_all
 
 /-- The item of the `k`-th occupied slot, where `r` counts `c` occupied slots before them, is the list's item `k`. -/
-theorem nthT_den {a : Ty} {s : SmtSort} (dv : Term) (k : Nat) : {S : List (Slot [s])} → {sv : List (Bool × List Val)} →
-    {ys : List a.den} → (r : Term) → (c : Nat) → SlotsDen M S sv → Holds2 (EBag L a) ys sv → r.denote M = .int c →
-    (hc : c ≤ k) → (hk : k < c + ys.length) → RelV L a (ys[k - c]'(by omega)) ((nthT dv k r S).denote M)
+theorem nthT_den {a : Ty} {s : SmtSort} (dv : TTerm s) (k : Nat) : {S : List (Slot [s])} → {sv : List (Bool × List Val)} →
+    {ys : List a.den} → (r : TTerm .int) → (c : Nat) → SlotsDen M S sv → Holds2 (EBag L a) ys sv →
+    r.raw.denote M = .int c → (hc : c ≤ k) → (hk : k < c + ys.length) →
+    RelV L a (ys[k - c]'(by omega)) ((nthT dv k r S).raw.denote M)
   | [], [], [], _, _, _, _, _, hc, hk => by simp at hk; omega
   | [], [], _ :: _, _, _, _, hh, _, _, _ => by simp [Holds2, occupied, Forall2] at hh
   | (f, xs) :: S, (false, vs) :: sv, ys, r, c, ⟨hf, _, hS⟩, hh, hr, hc, hk => by
-    have ih := nthT_den (a := a) dv k (Term.share (.add r (.ite f.raw (.int 1) (.int 0)))) c hS
+    have ih := nthT_den (a := a) dv k (.share (.add r (.ite f (.int 1) (.int 0)))) c hS
       (by simpa [Holds2, occupied] using hh) (by simp [Term.denote, hr, hf, Val.toBool, Val.toInt]) hc hk
     simpa [nthT, Term.denote, hf, Val.toBool] using ih
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r, c, ⟨hf, hx, hS⟩, hh, hr, hc, hk => by
@@ -1070,12 +1075,13 @@ theorem nthT_den {a : Ty} {s : SmtSort} (dv : Term) (k : Nat) : {S : List (Slot 
       have hself : (Val.int (c : Int) == Val.int (c : Int)) = true := by
         show Val.beq _ _ = true; simp [Val.beq]
       simpa [nthT, Term.denote, hf, hr, Val.toBool, hx.1, hself] using hz
-    · have ih := nthT_den (a := a) dv k (Term.share (.add r (.ite f.raw (.int 1) (.int 0)))) (c + 1) hS hh.2
+    · have ih := nthT_den (a := a) dv k (.share (.add r (.ite f (.int 1) (.int 0)))) (c + 1) hS hh.2
         (by simp [Term.denote, hr, hf, Val.toBool, Val.toInt]) (by omega) (by simp at hk; omega)
       have hne : (Val.int (c : Int) == Val.int (k : Int)) = false := by
         show Val.beq _ _ = false; simp [Val.beq]; omega
       have hi : k - c = (k - (c + 1)) + 1 := by omega
-      simp only [nthT, Term.denote, hf, hr, hne, Val.toBool, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
+      simp only [nthT, TTerm.ite, TTerm.and, TTerm.eq, TTerm.int, Term.denote, hf, hr, hne, Val.toBool, Bool.true_and,
+        Bool.false_eq_true, ↓reduceIte]
       simp only [hi, List.getElem_cons_succ]
       exact ih
   | (_, _) :: _, (true, _) :: _, [], _, _, _, hh, _, _, _ => by simp [Holds2, occupied, Forall2] at hh
@@ -1094,23 +1100,30 @@ theorem listBeq_iff {α : Type} {f : α → α → Bool} : {xs ys : List α} →
     · rintro ⟨h, h2⟩
       exact ⟨h2 0 (by omega), h, fun k hk => h2 (k + 1) (by omega)⟩
 
-theorem listEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq) {d n dt : Nat}
-    (h1 : collD L (.list a) [a] = .ok (d, n, dt)) (dv : Term) : EqOk M L (.list a) fun x y =>
-      listEqT eq dv (slotsOf d dt n [L.sort a] x) (slotsOf d dt n [L.sort a] y) := by
+theorem listEqT_den {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk M L a eq) {d n dt : Nat}
+    (h1 : collD L (.list a) [a] = .ok (d, n, dt)) (dv : TTerm (L.sort a)) : EqOk M L (.list a) fun x y =>
+      listEqT eq dv (slotsOf d dt n [L.sort a] x.raw) (slotsOf d dt n [L.sort a] y.raw) := by
   intro (x : List a.den) (y : List a.den) sa sb hx hy
-  obtain ⟨svA, hSA, hlA, -, hhA⟩ := list_view (M := M) (b := sa) hx h1
-  obtain ⟨svB, hSB, -, -, hhB⟩ := list_view (M := M) (b := sb) hy h1
+  obtain ⟨svA, hSA, hlA, -, hhA⟩ := list_view (M := M) (b := sa.raw) hx h1
+  obtain ⟨svB, hSB, -, -, hhB⟩ := list_view (M := M) (b := sb.raw) hy h1
   show _ = Val.bool (listBeq (Ty.deq a) x y)
-  have hxn : x.length ≤ (slotsOf d dt n [L.sort a] sa).length := by
+  have hxn : x.length ≤ (slotsOf d dt n [L.sort a] sa.raw).length := by
     rw [slotsDen_length hSA, holds2_length hhA]; exact occupied_length_le svA
-  simp only [listEqT, Term.denote, Term.denote_share, sizeT_den hSA, sizeT_den hSB, allT_denote,
-    ← holds2_length hhA, ← holds2_length hhB]
+  obtain ⟨Q, hQ⟩ : ∃ Q : Nat → TTerm .bool, Q = fun k => eq (nthT dv k (.int 0) (slotsOf d dt n [L.sort a] sa.raw)).share
+      (nthT dv k (.int 0) (slotsOf d dt n [L.sort a] sb.raw)).share := ⟨_, rfl⟩
+  have hL : listEqT eq dv (slotsOf d dt n [L.sort a] sa.raw) (slotsOf d dt n [L.sort a] sb.raw) =
+      .and (.eq (sizeT (slotsOf d dt n [L.sort a] sa.raw)).share (sizeT (slotsOf d dt n [L.sort a] sb.raw)))
+        (TTerm.allT ((List.range (slotsOf d dt n [L.sort a] sa.raw).length).map fun k =>
+          .or (.not (.lt (.int (k : Nat)) (sizeT (slotsOf d dt n [L.sort a] sa.raw)).share)) (Q k))) := by
+    subst hQ; rfl
+  simp only []
+  rw [hL]
+  simp only [TTerm.and, TTerm.eq, TTerm.share, Term.denote, Term.denote_share, sizeT_den hSA, sizeT_den hSB,
+    TTerm.allT_denote, ← holds2_length hhA, ← holds2_length hhB]
   congr 1
   by_cases hl : x.length = y.length
-  · have hall : ∀ k (hk : k < x.length),
-        (eq (nthT dv k (.int 0) (slotsOf d dt n [L.sort a] sa)).share
-          (nthT dv k (.int 0) (slotsOf d dt n [L.sort a] sb)).share).denote M =
-          .bool (Ty.deq a x[k] (y[k]'(hl ▸ hk))) := fun k hk => by
+  · have hall : ∀ k (hk : k < x.length), (Q k).raw.denote M = .bool (Ty.deq a x[k] (y[k]'(hl ▸ hk))) := fun k hk => by
+      subst hQ
       have ea := nthT_den (a := a) dv k (.int 0) 0 hSA hhA rfl (Nat.zero_le _) (by omega)
       have eb := nthT_den (a := a) dv k (.int 0) 0 hSB hhB rfl (Nat.zero_le _) (by omega)
       simp only [Nat.sub_zero] at ea eb
@@ -1123,14 +1136,14 @@ theorem listEqT_den {a : Ty} {eq : Term → Term → Term} (heq : EqOk M L a eq)
     · intro h
       refine ⟨hl, fun k hk => ?_⟩
       have := h k (by omega)
-      simp only [Term.denote, Term.denote_share, sizeT_den hSA, ← holds2_length hhA, Val.toBool, Bool.or_eq_true,
-        Bool.not_eq_true'] at this
+      simp only [TTerm.or, TTerm.not, TTerm.lt, TTerm.int, Term.denote, Term.denote_share, sizeT_den hSA,
+        ← holds2_length hhA, Val.toBool, Bool.or_eq_true, Bool.not_eq_true'] at this
       rcases this with h' | h'
       · simp [Val.toInt] at h'; omega
       · rwa [hall k hk] at h'
     · rintro ⟨_, h⟩ k _
-      simp only [Term.denote, Term.denote_share, sizeT_den hSA, ← holds2_length hhA, Val.toBool, Bool.or_eq_true,
-        Bool.not_eq_true']
+      simp only [TTerm.or, TTerm.not, TTerm.lt, TTerm.int, Term.denote, Term.denote_share, sizeT_den hSA,
+        ← holds2_length hhA, Val.toBool, Bool.or_eq_true, Bool.not_eq_true']
       by_cases hk : k < x.length
       · right; rw [hall k hk]; exact h k hk
       · left; simp [Val.toInt]; omega
@@ -1162,7 +1175,7 @@ end
 
 mutual
 /-- A type with an `==` term is comparable. -/
-theorem eqFn_comparable : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → t.comparable = true
+theorem eqFn_comparable : (t : Ty) → {f : EqT (L.sort t)} → eqFn L t = .ok f → t.comparable = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .dsl k a, _, h => by
     simp only [eqFn] at h
@@ -1202,7 +1215,7 @@ theorem eqFn_comparable : (t : Ty) → {f : Term → Term → Term} → eqFn L t
     obtain ⟨f, h2, -⟩ := bind_ok.1 h
     exact eqFn_comparable a h2
   | .fn .., _, h | .param _, _, h => by cases h
-theorem eqFns_comparable : (ts : List Ty) → {fs : List (Term → Term → Term)} → eqFns L ts = .ok fs →
+theorem eqFns_comparable : (ts : List Ty) → {fs : EqFns L ts} → eqFns L ts = .ok fs →
     Ty.comparables ts = true
   | [], _, _ => rfl
   | t :: ts, _, h => by
@@ -1210,7 +1223,7 @@ theorem eqFns_comparable : (ts : List Ty) → {fs : List (Term → Term → Term
     obtain ⟨f, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, -⟩ := bind_ok.1 h
     simp only [Ty.comparables, eqFn_comparable t h1, eqFns_comparable ts h2, Bool.and_self]
-theorem eqFnss_comparable : (vs : List (List Ty)) → {fss : List (List (Term → Term → Term))} → eqFnss L vs = .ok fss →
+theorem eqFnss_comparable : (vs : List (List Ty)) → {fss : EqFnss L vs} → eqFnss L vs = .ok fss →
     Ty.comparabless vs = true
   | [], _, _ => rfl
   | ts :: vs, _, h => by
@@ -1221,7 +1234,7 @@ theorem eqFnss_comparable : (vs : List (List Ty)) → {fss : List (List (Term �
 end
 
 mutual
-theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f → EqOk M L t f
+theorem eqFn_ok : (t : Ty) → {f : EqT (L.sort t)} → eqFn L t = .ok f → EqOk M L t f
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => by cases h; exact eqOk_eq rfl
   | .dsl k a, _, h => by
     simp only [eqFn] at h
@@ -1232,10 +1245,9 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
     simp only [eqFn] at h
     split at h
     · rename_i he; cases h; exact eqOk_eq (by simpa [Ty.eqable] using he)
-    · obtain ⟨d, h1, h⟩ := bind_ok.1 h
+    · obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
       obtain ⟨fs, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
-      obtain ⟨n, hf⟩ := tupleD_ok h1
       intro x y a b ⟨d1, n1, va, hf1, ea, hx⟩ ⟨d2, n2, vb, hf2, eb, hy⟩
       obtain rfl := find_det hf hf1
       obtain rfl := find_det hf hf2
@@ -1245,10 +1257,9 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
     simp only [eqFn] at h
     split at h
     · rename_i he; cases h; exact eqOk_eq (by simpa [Ty.eqable] using he)
-    · obtain ⟨⟨d, n⟩, h1, h⟩ := bind_ok.1 h
+    · obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
       obtain ⟨fss, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
-      have hf := need_ok.1 h1
       intro x y a b ⟨d1, n1, hf1, hx⟩ ⟨d2, n2, hf2, hy⟩
       obtain rfl := find_det hf hf1
       obtain rfl := find_det hf hf2
@@ -1275,23 +1286,23 @@ theorem eqFn_ok : (t : Ty) → {f : Term → Term → Term} → eqFn L t = .ok f
     cases pure_ok.1 h
     exact listEqT_den (eqFn_ok a h2) h1 dv
   | .fn .., _, h | .param _, _, h => by cases h
-theorem eqFns_ok : (ts : List Ty) → {fs : List (Term → Term → Term)} → eqFns L ts = .ok fs → EqsOk M L ts fs
-  | [], _, h => by cases h; rfl
+theorem eqFns_ok : (ts : List Ty) → {fs : EqFns L ts} → eqFns L ts = .ok fs → EqsOk M L ts fs
+  | [], _, _ => trivial
   | t :: ts, _, h => by
     simp only [eqFns] at h
     obtain ⟨f, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨f, fs, rfl, eqFn_ok t h1, eqFns_ok ts h2⟩
-theorem eqFnss_ok : (vs : List (List Ty)) → {fss : List (List (Term → Term → Term))} → eqFnss L vs = .ok fss →
+    exact ⟨eqFn_ok t h1, eqFns_ok ts h2⟩
+theorem eqFnss_ok : (vs : List (List Ty)) → {fss : EqFnss L vs} → eqFnss L vs = .ok fss →
     EqssOk M L vs fss
-  | [], _, h => by cases h; rfl
+  | [], _, _ => trivial
   | ts :: vs, _, h => by
     simp only [eqFnss] at h
     obtain ⟨fs, h1, h⟩ := bind_ok.1 h
     obtain ⟨fss, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨fs, fss, rfl, eqFns_ok ts h1, eqFnss_ok vs h2⟩
+    exact ⟨eqFns_ok ts h1, eqFnss_ok vs h2⟩
 end
 
 /-- `==` on codes is Gleam's `==`. -/
@@ -1302,13 +1313,14 @@ theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x s
   obtain ⟨tx, h2, h⟩ := bind_ok.1 h
   obtain ⟨ty, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact eqFn_ok t h1 x y tx ty ((rel_term (need_ok.1 h2) x).1 hx) ((rel_term (need_ok.1 h3) y).1 hy)
+  exact eqFn_ok t h1 x y tx ty ((rel_term (Code.sorted?_raw (need_ok.1 h2)) x).1 hx)
+    ((rel_term (Code.sorted?_raw (need_ok.1 h3)) y).1 hy)
 
 theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x ⟨t⟩) (key : k.den)
-    (kt : Term) (hkt : RelV L k key (kt.denote M)) {hit : TTerm .bool} {found : Term}
+    (kt : TTerm (L.sort k)) (hkt : RelV L k key (kt.raw.denote M)) {hit : TTerm .bool} {found : TTerm (L.sort w)}
     (h : lookupCode L k w t kt = .ok (hit, found)) :
     hit.raw.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧
-      ∀ val, lookupBy (Ty.deq k) key x.1 = some val → RelV L w val (found.denote M) := by
+      ∀ val, lookupBy (Ty.deq k) key x.1 = some val → RelV L w val (found.raw.denote M) := by
   simp only [lookupCode] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨eq, h2, h⟩ := bind_ok.1 h

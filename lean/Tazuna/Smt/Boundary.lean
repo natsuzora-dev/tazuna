@@ -781,7 +781,7 @@ theorem ownEqT_sound {L : Layout} {e : Ty} (hL : SortedLayout L) (heff : L.Has (
       · cases hu
     split
     · trivial
-    · refine sound_bind (findE_sound hL (fun _ => heff) fun h => h.2) fun _ _ => ?_
+    · refine sound_bind (foundOf_sound hL (fun _ => heff) fun h => h.2) fun _ _ => ?_
       refine sound_bind (eqFnss_sound hL _ fun fs hfs t ht => ?_) fun _ _ => trivial
       obtain ⟨key, hk, rfl⟩ := List.mem_map.1 hfs
       have hw := hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem hk))

@@ -412,6 +412,11 @@ theorem allT_denote : (ts : List Term) → (allT ts).denote M = .bool (ts.all fu
   | [] => rfl
   | t :: ts => by simp [allT, Term.denote, allT_denote ts, Val.toBool]
 
+theorem TTerm.allT_denote : (ts : List (TTerm .bool)) →
+    (TTerm.allT ts).raw.denote M = .bool (ts.all fun t => (t.raw.denote M).toBool)
+  | [] => rfl
+  | t :: ts => by simp [TTerm.allT, Term.denote, TTerm.allT_denote ts, Val.toBool]
+
 theorem occupied_length_le : (sv : List (Bool × List Val)) → (occupied sv).length ≤ sv.length
   | [] => by simp [occupied]
   | (b, vs) :: sv => by

@@ -138,12 +138,12 @@ theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
 /-- `table.insert` on slots finds a slot exactly when the table it gives fits them. -/
-theorem put_exact {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
+theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den) (kt : TTerm (L.sort k))
     (vt : TTerm (L.sort w)) (hkt : RelV L k key (kt.raw.denote M)) :
     Holds M (putSlots eq S kt vt).2 ↔ (Builtin.tableInsert key val t0).1.length ≤ sv.length := by
-  have ha := keep_aligned hk key kt.raw hkt hS hh
+  have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
   have hl' : sv'.length = sv.length := by simpa using congrArg List.length hsnd
   have hins := insert_exact (x := (kt, vt, ())) hS' (p := .bool true) rfl
@@ -157,7 +157,7 @@ theorem put_exact {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) 
 
 /-- `table.from_list` on a list's slots finds a slot for each insertion exactly when every table it builds on its
 way fits. -/
-theorem putFrom_exact {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq) (d dt dp : Nat)
+theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt dp : Nat)
     (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot [.dt dp])} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
     {pairs : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
@@ -465,7 +465,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     obtain ⟨rt, h5, hr⟩ := bind_ok.1 hr
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
     refine ⟨?_, fun _ => trivial⟩
     show Holds M (.ite hit.raw c1 tt) ↔ (match lookupBy (Ty.deq _) key tb.1 with
       | .some v => (φn (v, ()) (FT.dflt _, ())).1
@@ -479,8 +479,8 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [hhit, Val.toBool, ite_true]
-      exact (hfn (val, ()) (FT.dflt _, ()) (fc, ()) ⟨(rel_ofTerm (need_ok.1 h3) _).2 (hval val hl), trivial⟩
-        ⟨frel_of_notFn (ofTerm_notFn (need_ok.1 h3)) _ _ _, trivial⟩ v c1 h4).1
+      exact (hfn (val, ()) (FT.dflt _, ()) (fc, ()) ⟨(rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 (hval val hl), trivial⟩
+        ⟨frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3))) _ _ _, trivial⟩ v c1 h4).1
   case bagSize =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_

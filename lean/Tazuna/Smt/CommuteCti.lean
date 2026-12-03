@@ -15,21 +15,21 @@ section
 variable {M : Model}
 
 /-- Where `indexHit` holds, the index names an occupied slot. -/
-theorem indexHit_inv {j : Term} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
-    ∃ (n : Nat) (sl : Slot [s]), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1.raw ∧ j.denote M = .int n
+theorem indexHit_inv {j : TTerm .int} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
+    ∃ (n : Nat) (sl : Slot [s]), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1.raw ∧ j.raw.denote M = .int n
   | _, [], h => by simp [indexHit, Holds, Term.denote, Val.toBool] at h
   | i, sl :: S, h => by
     rcases (holds_or _ _).1 h with h | h
     · obtain ⟨hf, he⟩ := (holds_and _ _).1 h
       refine ⟨i, sl, Nat.le_refl _, by simp, hf, ?_⟩
-      have he' : Val.beq (j.denote M) (.int i) = true := he
-      cases hj : j.denote M <;> rw [hj] at he' <;> simp [Val.beq] at he'
+      have he' : Val.beq (j.raw.denote M) (.int i) = true := he
+      cases hj : j.raw.denote M <;> rw [hj] at he' <;> simp [Val.beq] at he'
       rw [he']
     · obtain ⟨n, sl', hn, hs, hf, hj⟩ := indexHit_inv (i + 1) S h
       exact ⟨n, sl', by omega, by rw [show n - i = (n - (i + 1)) + 1 by omega]; simpa using hs, hf, hj⟩
 
 /-- A multiset comparison whose items occur as often in one run as in the other, by `same`, holds at every index. -/
-theorem witT_of_counts (j : Term) {b : CmpBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
+theorem witT_of_counts (j : TTerm .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
     (hc : ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)) :
     Holds M (witT j b) := by
@@ -44,12 +44,13 @@ theorem witT_of_counts (j : Term) {b : CmpBag} (hI : ItemsEq M b.eq b.same (code
       obtain ⟨-, hp⟩ := indexHit_of hj 0 (s0 :: S) sl (Nat.zero_le _) hs hf
       have hmem : sl.2.1.raw.denote M ∈ codesOf M (b.left ++ b.right) :=
         item_mem_codesOf (he ▸ List.mem_of_getElem? (by simpa using hs)) hf
-      have hx : (indexItem j s0.2.1.raw 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
-        rw [Term.denote_share, hp]; exact hmem
+      have hx : (indexItem j s0.2.1 0 (s0 :: S)).share.raw.denote M ∈ codesOf M (b.left ++ b.right) := by
+        rw [TTerm.share, Term.denote_share, hp]; exact hmem
       refine (holds_or _ _).2 (.inr ?_)
       have hcnt := hc _ (by rw [← codesOf_append]; exact hmem)
       show Val.beq _ _ = true
-      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), Term.denote_share, hp, hcnt]
+      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), TTerm.share,
+        Term.denote_share, hp, hcnt]
       exact Val.beq_refl _
     · exact (holds_or _ _).2 (.inl ((holds_not _).2 hh))
 
@@ -92,9 +93,9 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Gleam's `==` holds between codes of values of one canonical term. -/
-theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : Term}
-    (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
-    {f : Term → Term → Term} (hf : eqFn L t = .ok f) (h : Ty.canon t x = Ty.canon t y) : Holds M (f a b) := by
+theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : TTerm (L.sort t)}
+    (hx : RelV L t (Ty.up t hd x) (a.raw.denote M)) (hy : RelV L t (Ty.up t hd y) (b.raw.denote M))
+    {f : EqT (L.sort t)} (hf : eqFn L t = .ok f) (h : Ty.canon t x = Ty.canon t y) : Holds M (f a b).raw := by
   have he := eqFn_ok t hf _ _ a b hx hy
   simp only [Holds, he, Val.toBool]
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y]
@@ -138,7 +139,7 @@ theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    exact (holds_and _ _).2 ⟨eqFn_holds m.table_data htc hta htb hf (table_canon ht.1),
+    exact (holds_and _ _).2 ⟨eqFn_holds (a := ⟨_⟩) (b := ⟨_⟩) m.table_data htc hta htb hf (table_canon ht.1),
       tables_holds ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) ha hb hc' ht.2⟩
 
 end
@@ -540,7 +541,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 the same by `sameT` at every index, where no own kind is listed twice. -/
 theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
-    {w : Nat} {eqE eqN eqO : Term → Term → Term} (heqE : eqFn L v.event = .ok eqE)
+    {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
+    {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term}
     (hc : sameT L v w eqE eqN eqO oA oX = .ok c)
     {k : Nat} (ht : orderTerm _root_.id a0.state.nextId A = orderTerm _root_.id a0.state.nextId (X.withFresh k))
@@ -597,7 +599,7 @@ theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
   refine (holds_allT _).2 fun t ht => ?_
   simp only [List.cons_append, List.mem_cons, List.nil_append] at ht
   rcases ht with rfl | rfl | ht
-  · exact eqFn_holds v.records_data chk.recordsComparable hrA hrX hrecEq hrec
+  · exact eqFn_holds (a := ⟨_⟩) (b := ⟨_⟩) v.records_data chk.recordsComparable hrA hrX hrecEq hrec
   · exact tables_holds v.machines chk.machinesComparable hmA hmX htabEq htab
   · obtain ⟨⟨b, i⟩, hm, rfl⟩ := List.mem_map.1 ht
     exact hb i b (List.mem_zipIdx_iff_getElem?.1 hm)
