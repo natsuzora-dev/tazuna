@@ -588,21 +588,21 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
 include hv
 
-theorem unrollKind_gap (S : SymState v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
+theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v) (shown : List (Term × Term)) (sel : Term) (inp : SymInput v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
     {x : SymInput v (shapes v) senv.nT × EncodeGap}
     (h : unrollKind (Layout.ofService v bnd) T c.P v senv .taken S shown sel inp = .error x) : x.2.isLayout = false := by
   unfold unrollKind at h
   cases h1 : encodeStep (Layout.ofService v bnd) T c.P v senv S inp with
   | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv T senv S inp) h1
   | ok t =>
-    cases h2 : inp.validT (Layout.ofService v bnd) S.fresh with
-    | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh ha.2) h2
+    cases h2 : inp.validT (Layout.ofService v bnd) S.fresh.raw with
+    | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh.raw ha.2) h2
     | ok valid =>
       cases h3 : need (lacksDatas inp.dataTys) (inp.wf (Layout.ofService v bnd)) with
       | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.2) h3
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
-theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
+theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
     ∀ p ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).gaps, p.2.isLayout = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
@@ -614,7 +614,7 @@ theorem unrollOne_gap (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
   · cases hr
 
 omit hv in
-theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
+theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) :
     ∀ t ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).tys, Avail (Layout.ofService v bnd) t := by
   intro t ht
   simp only [unrollOne, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
@@ -623,7 +623,7 @@ theorem unrollOne_avail (S : SymState v) (shown : List (Term × Term)) (i b : Na
   · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
     exact (unrollKinds_avail v k hk b').1 t ht
 
-theorem unrollSteps_gap : (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option (PickKind v))) →
+theorem unrollSteps_gap : (S : SymState (Layout.ofService v bnd) v) → (shown : List (Term × Term)) → (i b : Nat) → (fs : List (Option (PickKind v))) →
     (∀ p ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).gaps, p.2.isLayout = false) ∧
       ∀ t ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).tys,
         Avail (Layout.ofService v bnd) t
@@ -835,13 +835,13 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       simp only [ownNames, Option.isSome_map]
       exact mapM_some_of fun x hx => namesT_isSome n x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 _
-  have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars 0)
+  have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars (L := Layout.ofService v bnd) 0)
       (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by
     unfold commuteSteps commuteStep
     refine sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_
     have step := fun (t : StepTerms (Layout.ofService v bnd) v (shapes v)) eff (k : OwnPlace (Layout.ofService v bnd) v.event) =>
       encodeOwnKind_sound h T senv ((Layout.ofService v bnd).effectsOf v.event).length happ t.done.records
-        (SymState.vars 0 : SymState v).now t.fresh t.done.nextId t.done.queued eff t.done.tables k
+        (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v).now.raw t.fresh t.done.nextId t.done.queued eff t.done.tables k
         (List.getElem_mem (l := (Layout.ofService v bnd).ownsOf v.event) k.2)
     refine sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k2) fun _ _ =>
       sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k1) fun _ _ => ?_
@@ -862,7 +862,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
   refine sound_bind (hnm k2 _ _) fun _ _ => ?_
-  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars 0 : SymState v).fresh (SymState.vars 0 : SymState v).pending
+  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v).fresh.raw (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v).pending
   refine sound_bind_ok (need_ok.2 hnp) ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty

@@ -234,7 +234,7 @@ theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) �
 
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState v) (to value : Term) :
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v) (to value : Term) :
     Except EncodeGap (Encoded (AnswerOut L v shs)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending
@@ -245,8 +245,8 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let vc := Code.ofTerm (answerTy sh.output sh.rejection) value (answerTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnAnswer L senv.events sh.onAnswer σa vc
   let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
-  let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh
+  let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now.raw evs S.records.raw S.machines S.nextId.raw (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw S.fresh.raw
     (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq (⟨to⟩ : TTerm .int) PS))).raw o
   pure ⟨⟨hit, rules, fo⟩,
     .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt⟩
@@ -297,7 +297,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
+    {S : SymState L v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
     {o : AnswerOut L v shs} {cond : Term}
@@ -567,7 +567,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       rw [hb]
       split <;> rfl
     have hnil : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) = [] →
-        Holds M cf ∧ AccRel M L T (sh0 :: rest) { state := s' } oe S.fresh 0
+        Holds M cf ∧ AccRel M L T (sh0 :: rest) { state := s' } oe S.fresh.raw 0
           (Step.applyEvents T { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       intro hb
       have hall : (allT (rules.map (·.2))).denote M = .bool true := by

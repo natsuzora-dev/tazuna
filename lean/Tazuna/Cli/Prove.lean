@@ -238,7 +238,7 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
   let name := here.text
   reportOf v.name here (.ofTarget (q.target.map .fault)) fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
+    match hS : (SymState.vars (L := L) (v := v) 0).decode M L c.T (shapes v), q.input.decode M L hc with
     | some s, some x =>
       let r := step c.T v s x
       let after := Step.settled c.T s x
@@ -280,7 +280,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
   let g := Target.response resp.name
   reportOf v.name here (.target g) fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
+    match hS : (SymState.vars (L := L) (v := v) 0).decode M L c.T (shapes v), inp.decode M L hc,
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
@@ -365,7 +365,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     Smt.Answer → Except String Report :=
   reportOf v.name step (.target g) fun vs =>
     let M := modelOf vs
-    match (SymState.vars (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (commuteVar v)),
+    match (SymState.vars (L := L) (v := v) 0).decode M L c.T (shapes v), decodeOwn L c.P v k1 (M.vars (commuteVar v)),
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }

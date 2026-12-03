@@ -149,7 +149,7 @@ theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
     rw [hnil]
     simp [tt, ff, Holds, Term.denote, Val.toBool]
 
-theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : State v}
+theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {x : Input v} (hx : inp.decode M L hc = some x)
     {mes : PerMachine (MachineEnv L) v.machines} {t : Term} (henc : kindTimelyT L mes S inp = .ok t) :
     Holds M t ↔ ClockFits L s x ∧ Step.timelyAt s x = true := by
@@ -159,7 +159,7 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ET := timersAll_encode (T := T) s.records hR.records v.machines mes S.machines s.machines hR.machines h0
-    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes tmss ⟨tm⟩))) ↔
+    show Holds M (andT ct (timelyT S.now.raw tm (lateAll L v.machines mes tmss ⟨tm⟩))) ↔
       timersFit L.count s.records s.machines ∧ Step.timely s time = true
     rw [holds_andT, ET.1]
     exact and_congr_right fun htf => timelyT_holds hR htm h0 (ET.1.2 htf)
@@ -226,7 +226,7 @@ end
 theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
     {v : ServiceV} {n : Nat}
     (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
-    (S : SymState v) : (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L mes S inp)
+    (S : SymState L v) : (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L mes S inp)
   | .clock _ _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
@@ -295,10 +295,10 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
 
 /-- An accepted step reaches its end, from a step in progress at the time after the step. -/
 theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s) (hx : inp.decode M L hc = some x)
+    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a,
-      (inp.nowAfter (SymState.vars 0)).denote M = .int a.state.now ∧
+      (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int a.state.now ∧
       Finished M L T (shapes v) fo s0 a (step T v s x) := by
   generalize step T v s x = r at hrel hacc
   cases inp with
@@ -363,11 +363,11 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
 /-- An accepted step's end, as the terms say: the step is accepted by them (`acceptedT`), the records term after it
 denotes its records, the time after it is `nowAfter`'s, and every machine's `instances` fits at its records. -/
 theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s) (hx : inp.decode M L hc = some x)
+    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M (acceptedT out) ∧
       RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.denote M) ∧
-      (inp.nowAfter (SymState.vars 0)).denote M = .int (step T v s x).state.now ∧
+      (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int (step T v s x).state.now ∧
       instFitsAt L.count v.machines (step T v s x).state.records := by
   obtain ⟨fo, hfo, hre, s0, a, hnow, hF, hm⟩ := rel_reached hR hx hrel hacc
   generalize step T v s x = r at hacc hm
@@ -503,17 +503,17 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     {ca cq cd : Term} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
     (hfd : resp.deadline.code L = .ok (fd, cd)) (hca : Holds M ca) (hcq : Holds M cq) (hcd : Holds M cd)
     {hc : v.caller.isData = true} {n : Nat} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {fo : FinishOut L v (shapes v)}
-    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s)
+    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hacc : (step T v s x).outcome = .accepted)
     (hrec' : RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.denote M))
-    (hnow' : (inp.nowAfter (SymState.vars 0)).denote M = .int (step T v s x).state.now)
+    (hnow' : (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int (step T v s x).state.now)
     {tr : v.event.den0} {trT : Term} (htrRel : RelV L v.event (Ty.up _ v.event_data tr) (trT.denote M))
     {opens co has d c1 an can has' d' c2 : Term}
     {O : Found L (Ty.option (.point .ms))} {tys : TermTys v}
     (e1 : kindHitsT (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
-      (inp.nowAfter (SymState.vars 0))) out = .ok (opens, co))
-    (e2 : deadlineT L tys O fd (SymState.vars (v := v) 0).records trT = .ok (has, d, c1))
+      (inp.nowAfter (SymState.vars (L := L) 0))) out = .ok (opens, co))
+    (e2 : deadlineT L tys O fd (SymState.vars (L := L) (v := v) 0).records.raw trT = .ok (has, d, c1))
     (e3 : kindHitsT (pred2T tys.event fq trT) out = .ok (an, can))
     (e4 : deadlineT L tys O fd fo.settle.terms.done.records trT = .ok (has', d', c2)) :
     (Holds M co ↔ ∀ ev ∈ (step T v s x).events, resp.after.appFits L.count (ev, ()) ∧
@@ -533,7 +533,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
         ∀ dl, resp.deadlineAt (step T v s x).state.records tr = some dl → d'.denote M = .int dl) := by
   have hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
   have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
-      (inp.nowAfter (SymState.vars 0)))
+      (inp.nowAfter (SymState.vars (L := L) 0)))
       (fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
         !(match resp.deadlineAt (step T v s x).state.records ev with
           | some dl => decide (dl ≤ (step T v s x).state.now + (resp.withinNat : Int))
@@ -560,7 +560,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     | none => cases resp.opens ev <;> cases resp.answers ev (step T v s x).moment <;> simp
     | some dv =>
       have hle := holds_le_of (M := M) (x3b dv hdl)
-        (show (Term.add (inp.nowAfter (SymState.vars 0)) (.int (resp.withinNat : Int))).denote M =
+        (show (Term.add (inp.nowAfter (SymState.vars (L := L) 0)) (.int (resp.withinNat : Int))).denote M =
           .int ((step T v s x).state.now + (resp.withinNat : Int)) by simp [Term.denote, hnow', Val.toInt])
       rw [hle]
       cases resp.opens ev <;> cases resp.answers ev (step T v s x).moment <;> simp
@@ -583,10 +583,10 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
-    {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr))
@@ -1100,7 +1100,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     {resp : ResponseV v.records v.event} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L tq.tys[n] (M.vars n))
     (hctx : ∀ c ∈ tq.context, Holds M c) :
-    ∃ s x tr, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
+    ∃ s x tr, (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
       decodeV L v.event (M.vars (trigVar inp)) = some tr := by
   obtain ⟨ht, -, -⟩ := respQuestions_facts ha hq tq (by simp)
   obtain ⟨_, -, hq'⟩ := bind_ok.1 hq
@@ -1203,7 +1203,7 @@ theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded
     {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)
-    {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr)) :
     respBreaks T resp s x tr ≠ [] := by

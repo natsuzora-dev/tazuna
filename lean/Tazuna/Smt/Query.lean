@@ -111,10 +111,10 @@ the time, the outside caller and the input. The condition asks only for what the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c)
     (C : Found L (Ty.queryContext r c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
-    (qe : QueryEnv L q) (S : SymState v) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
+    (qe : QueryEnv L q) (S : SymState L v) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin input, ())
+  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now.raw origin input, ())
   pure (⟨a, Code.term q.output o hq.2⟩, a.gate c1 c2)
 
 end
@@ -143,7 +143,7 @@ when what the step applies fits (`queryFits`), and wherever it holds the outcome
 the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term}
-    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState v}
+    (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v}
     (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))

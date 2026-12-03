@@ -103,7 +103,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
-    (goal : StepGoal L v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option (PickKind v)) :
+    (goal : StepGoal L v senv.nT) (S : SymState L v) (shown : List (Term × Term)) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB

@@ -70,11 +70,11 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
 /-- A state whose constants from `v<b>` on hold values of their sorts and satisfy the state's well-formedness and the
 bound on its pending wire ids decodes. -/
 theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c cb : Term}
-    (hw : (SymState.vars (v := v) b).wf L shs = some c) (hH : Holds M c)
-    (hb : pendingBelowT L shs (SymState.vars (v := v) b).pending (SymState.vars (v := v) b).nextId = .ok cb)
+    (hw : (SymState.vars (L := L) (v := v) b).wf L shs = some c) (hH : Holds M c)
+    (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) b).pending (SymState.vars (L := L) (v := v) b).nextId.raw = .ok cb)
     (hbH : Holds M cb)
     (hs : ∀ n (h : n < (stateTys v shs).length), Sorted L (stateTys v shs)[n] (M.vars (b + n))) :
-    ∃ s, (SymState.vars (v := v) b).decode M L T shs = some s := by
+    ∃ s, (SymState.vars (L := L) (v := v) b).decode M L T shs = some s := by
   have h0 := hs 0 (by simp [stateTys])
   have h1 := hs 1 (by simp [stateTys])
   have h2 := hs 2 (by simp [stateTys])
@@ -88,10 +88,10 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
   simp only [stateTys] at h0 h1 h2 h3 h4
   rw [List.getElem_append_left (by simp)] at h0 h1 h2 h3 h4
   simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero, Sorted] at h0 h1 h2 h3 h4
-  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, Term.denote] using h0)
-    (by simpa [PendingSorted, SymState.vars, Term.denote] using h4)
-    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, Term.denote] using h1)
-    (by simpa [SymState.vars, Term.denote] using h2) (by simpa [SymState.vars, Term.denote] using h3)
+  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, TTerm.var, Term.denote] using h0)
+    (by simpa [PendingSorted, SymState.vars, TTerm.var, Term.denote] using h4)
+    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, TTerm.var, Term.denote] using h1)
+    (by simpa [SymState.vars, TTerm.var, Term.denote] using h2) (by simpa [SymState.vars, TTerm.var, Term.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
 /-- An input whose terms hold values of their types' sorts and satisfy the input's well-formedness decodes, where
@@ -160,7 +160,7 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded 
     {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs))
     {q : Question v (shapes v) senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
-    ∃ s x, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x := by
+    ∃ s x, (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x := by
   have htys := questions_tys L T P v senv hq q hqm
   rw [htys] at hM
   have hin := stepInputs_data hc hmem
@@ -171,7 +171,7 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded 
   cases pure_ok.1 hq
   obtain ⟨iwf, shape, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
   have hcx : q.ask.context = [(stateContext coded).wf, iwf, (stateContext coded).below, (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines, inputT L inp] := by
+      asking [boundsT L (SymState.vars (L := L) (v := v) 0).records.raw (SymState.vars (L := L) (v := v) 0).machines, inputT L inp] := by
     rcases List.mem_cons.1 hqm with rfl | hqm
     · exact hbase
     · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase
@@ -275,7 +275,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
     {k1 k2 : OwnPlace L v.event}
     {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.context, Holds M a) :
-    ∃ s e1 e2, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧
+    ∃ s e1 e2, (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s ∧
       decodeOwn L P v k1 (M.vars (commuteVar v)) = some e1 ∧ decodeOwn L P v k2 (M.vars (commuteVar v + 1)) = some e2 := by
   obtain ⟨o, -, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
@@ -290,7 +290,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   have hcx : q.context = [(stateContext coded).wf, (stateContext coded).below, (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
-      asking [boundsT L (SymState.vars (v := v) 0).records (SymState.vars (v := v) 0).machines] := by
+      asking [boundsT L (SymState.vars (L := L) (v := v) 0).records.raw (SymState.vars (L := L) (v := v) 0).machines] := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx
   rw [htys] at hM

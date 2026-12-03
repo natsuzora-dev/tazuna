@@ -62,11 +62,11 @@ section
 variable (L : Layout)
 
 /-- A clock line at `time` from `S` is timely (`timelyT`), where every `due` fits. Other kinds ask nothing. -/
-def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState v) :
+def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v) :
     SymInput v (shapes v) n → Except EncodeGap Term
   | .clock time _ => do
-    let (tmss, ct) ← timersAll L v.machines mes S.machines S.records
-    pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss ⟨time⟩)))
+    let (tmss, ct) ← timersAll L v.machines mes S.machines S.records.raw
+    pure (andT ct (timelyT S.now.raw time (lateAll L v.machines mes tmss ⟨time⟩)))
   | _ => pure tt
 
 end
@@ -106,9 +106,9 @@ def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut 
   | none => ff
 
 /-- The time after an accepted step of the kind: a clock line's, else the state's. -/
-def SymInput.nowAfter {shs : List (PendingShape v.event)} {n : Nat} (S : SymState v) : SymInput v shs n → Term
+def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v) : SymInput v shs n → Term
   | .clock time _ => time
-  | _ => S.now
+  | _ => S.now.raw
 
 section
 variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
@@ -128,7 +128,7 @@ the step opens a trigger late; the step closes or delays the item of `tr`, or is
 time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
 def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
-    (S : SymState v) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind)
+    (S : SymState L v) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term) : Except EncodeGap (Term × Term × Term) := do
   match out.finish? with
   | none => pure (ff, ff, tt)
@@ -137,12 +137,12 @@ def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : Li
     let now' := inp.nowAfter S
     let acc := acceptedT out
     let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out records' now') out
-    let (has, d, c1) ← deadlineT L tys O fd S.records tr
+    let (has, d, c1) ← deadlineT L tys O fd S.records.raw tr
     let (an, can) ← kindHitsT (pred2T tys.event fq tr) out
     let (has', d', c2) ← deadlineT L tys O fd records' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
-      | .clock time _ => andT has (andT (.lt d time) (.not (.eq time S.now)))
+      | .clock time _ => andT has (andT (.lt d time) (.not (.eq time S.now.raw)))
       | _ => ff
     pure (andT acc opens, andT acc (.or moved past), andT co (andT c1 (andT can c2)))
 
@@ -172,10 +172,10 @@ def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV
   let tr : Term := .var (trigVar inp)
   let twf ← need (lacksData v.event) (wfT L v.event tr)
   let srt ← need (lacks v.event) (L.srt? v.event)
-  let S : SymState v := SymState.vars 0
+  let S : SymState L v := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
-  let fits ← instFitsT L senv.tys.records v.machines S.records
+  let fits ← instFitsT L senv.tys.records v.machines S.records.raw
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)

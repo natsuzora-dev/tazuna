@@ -56,14 +56,14 @@ service's codes, the terms of the state, the outside caller and the input. The c
 end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
-    (S : SymState v) (caller input : Term) :
+    (S : SymState L v) (caller input : Term) :
     Except EncodeGap (Encoded (CommandOut L v shs)) := do
   let origin := outsideT L senv.origin caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
     origin input
-  let cx := encodeContext L (senv.commandContexts x hx) S.records S.now S.fresh origin input
-  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now (.add S.fresh (.int 1))
+  let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now.raw S.fresh.raw origin input
+  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now.raw S.records.raw S.machines S.nextId.raw (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw (.add S.fresh.raw (.int 1))
     S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
 
@@ -117,7 +117,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {ce : CommandEnv L v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
-    {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
+    {S : SymState L v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
     {o : CommandOut L v shs} {cond : Term}
@@ -159,10 +159,10 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
-    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [Term.denote, hR.fresh, s1, Val.toInt])
+    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh.raw (.int 1)) (by simp [Term.denote, hR.fresh, s1, Val.toInt])
     h2
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
-      (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
+      (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh.raw (.int 1)) 0
       (Step.applyEvents T { state := s1 } events)) =>
     finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
       (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx

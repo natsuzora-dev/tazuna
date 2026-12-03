@@ -49,7 +49,7 @@ variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
+    (S : SymState L v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller input => do
@@ -142,7 +142,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
 /-- The service's codes a step's terms carry are the ones `ServiceCode.of` builds. -/
-theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState v}
+theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState L v}
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
     ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
@@ -150,7 +150,7 @@ theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv 
 
 /-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
 every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
-theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState v)
+theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState L v)
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
@@ -181,7 +181,7 @@ the step applies fits, and wherever it holds the step from `s` is the one the te
 waits only on own effects a value codes (`QueueCoded`). -/
 theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v))
-    {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
+    {S : SymState L v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧

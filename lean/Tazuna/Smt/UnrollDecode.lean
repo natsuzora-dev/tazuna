@@ -181,30 +181,30 @@ theorem machinesRel_ite_neg {c : Term} (h : ¬ Holds M c) : (ms : List (MachineV
 variable {shs : List (PendingShape v.event)}
 
 /-- Where `c` holds, the state whose components are `a`'s where `c` holds denotes what `a` denotes. -/
-theorem stateRel_ite_pos {c : Term} (h : Holds M c) {a : SymState v} (b : SymState v) {s : State v}
+theorem stateRel_ite_pos {c : Term} (h : Holds M c) {a : SymState L v} (b : SymState L v) {s : State v}
     (hR : StateRel M L T shs a s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, denote_ite_pos h] using hR.records
-  now := by simpa only [SymState.ite, denote_ite_pos h] using hR.now
-  fresh := by simpa only [SymState.ite, denote_ite_pos h] using hR.fresh
-  nextId := by simpa only [SymState.ite, denote_ite_pos h] using hR.nextId
-  pending := by simpa only [SymState.ite, denote_ite_pos h] using hR.pending
+  records := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.records
+  now := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.now
+  fresh := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.fresh
+  nextId := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.nextId
+  pending := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.pending
   machines := machinesRel_ite_pos h _ _ _ _ hR.machines
 
-theorem stateRel_ite_neg {c : Term} (h : ¬ Holds M c) (a : SymState v) {b : SymState v} {s : State v}
+theorem stateRel_ite_neg {c : Term} (h : ¬ Holds M c) (a : SymState L v) {b : SymState L v} {s : State v}
     (hR : StateRel M L T shs b s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, denote_ite_neg h] using hR.records
-  now := by simpa only [SymState.ite, denote_ite_neg h] using hR.now
-  fresh := by simpa only [SymState.ite, denote_ite_neg h] using hR.fresh
-  nextId := by simpa only [SymState.ite, denote_ite_neg h] using hR.nextId
-  pending := by simpa only [SymState.ite, denote_ite_neg h] using hR.pending
+  records := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.records
+  now := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.now
+  fresh := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.fresh
+  nextId := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.nextId
+  pending := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.pending
   machines := machinesRel_ite_neg h _ _ _ _ hR.machines
 
 /-- A step that takes a counter and leaves the rest. -/
-theorem stateRel_bump {S : SymState v} {s : State v} (hR : StateRel M L T shs S s) :
+theorem stateRel_bump {S : SymState L v} {s : State v} (hR : StateRel M L T shs S s) :
     StateRel M L T shs { S with fresh := .add S.fresh (.int 1) } { s with fresh := s.fresh + 1 } where
   records := hR.records
   now := hR.now
-  fresh := by simp only [Term.denote, hR.fresh, Val.toInt]; rfl
+  fresh := by simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt]; rfl
   nextId := hR.nextId
   pending := hR.pending
   machines := hR.machines
@@ -212,8 +212,8 @@ theorem stateRel_bump {S : SymState v} {s : State v} (hR : StateRel M L T shs S 
 /-- A step's end: its `ok` term holds exactly when the result takes place (an end never refuses, so exactly when it does
 not fault), and then the state its terms end with denotes the result's state. -/
 theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v}
-    (hf : Finished M L T shs fo s0 a r) {now : Term}
-    (hnow : now.denote M = .int a.state.now) :
+    (hf : Finished M L T shs fo s0 a r) {now : TTerm .int}
+    (hnow : now.raw.denote M = .int a.state.now) :
     (Holds M fo.ok ↔ r.outcome.taken = true) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
   obtain ⟨hF, hm⟩ := hf
   have hok : Holds M fo.ok ↔ ¬ Holds M fo.settle.faultT ∧ brokenIn M fo.invariants = [] ∧
@@ -245,7 +245,7 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
       simpa [FinishOut.state, EndVals.result] using hfr
 
 /-- `after_rel` for every kind of step's terms but an answer that names no request. -/
-theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : State v}
+theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
@@ -349,7 +349,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           r = ⟨s, .halted (.refused w), [], []⟩ →
           ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
             (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
-              StateRel M L T (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
+              StateRel M L T (shapes v) (o.finish.state ⟨st⟩) r.state)) := fun _ hn hr => by
         subst hr
         exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       split at hrel
@@ -361,7 +361,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           split at hrel
           · rename_i hfd
             have hfd' : Holds M o.found := hfd
-            have fin := finished_after hrel (now := st) hst
+            have fin := finished_after hrel (now := ⟨st⟩) hst
             exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
           · rename_i hfd
             exact refused _ (fun h => hfd h.2.2) hrel
@@ -376,7 +376,7 @@ holds exactly where the step takes place (neither faults nor is refused, `Outcom
 `StepOut.after` reads off the terms denotes the result's state. So a model of an unrolled run takes only steps that
 take place, and every run whose steps take place is one. An answer that names no request is refused and its `ok` term
 is false. -/
-theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : State v}
+theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState L v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
     (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
@@ -451,18 +451,18 @@ theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : P
     obtain ⟨h1, h2⟩ := h
     exact ⟨by simpa only [Term.denote_share] using h1, machinesRel_share ms xs sms h2⟩
 
-theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState v} {s : State v}
+theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v} {s : State v}
     (hR : StateRel M L T shs S s) : StateRel M L T shs S.share s where
-  records := by simpa only [SymState.share, Term.denote_share] using hR.records
-  now := by simpa only [SymState.share, Term.denote_share] using hR.now
-  fresh := by simpa only [SymState.share, Term.denote_share] using hR.fresh
-  nextId := by simpa only [SymState.share, Term.denote_share] using hR.nextId
-  pending := by simpa only [SymState.share, Term.denote_share] using hR.pending
+  records := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.records
+  now := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.now
+  fresh := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.fresh
+  nextId := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.nextId
+  pending := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.pending
   machines := machinesRel_share _ _ _ hR.machines
 
 /-- A chain of states chosen by conditions denotes the state of the first condition that holds. -/
-theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α → Term) (a : α → SymState v)
-    (S : SymState v) {s : State v} : (l : List α) → {y : α} →
+theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α → Term) (a : α → SymState L v)
+    (S : SymState L v) {s : State v} : (l : List α) → {y : α} →
     l.find? (fun x => ((g x).denote M).toBool) = some y → StateRel M L T shs (a y) s →
     StateRel M L T shs (l.foldr (fun x r => SymState.ite (g x) (a x) r) S) s
   | [], _, h, _ => by cases h
@@ -501,7 +501,7 @@ variable {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes
 /-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
 shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
-theorem unrollOne_at (hL : SortedLayout L) (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) {s : State v}
+theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
@@ -602,7 +602,7 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
     · rename_i hm; simp [MachineV.table] at hm
 
 /-- The initial state's constants denote the initial state. -/
-theorem init_rel {S0 : SymState v} (h : initState L v = some S0) : StateRel M L T (shapes v) S0 (Step.State.init v) := by
+theorem init_rel {S0 : SymState L v} (h : initState L v = some S0) : StateRel M L T (shapes v) S0 (Step.State.init v) := by
   simp only [initState] at h
   obtain ⟨r, hr, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h

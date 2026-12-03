@@ -249,8 +249,8 @@ def namesMachinesT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun _
 
 /-- The symbolic state's records and instance tables hold only names below its counter. Pending requests are not
 read: their table's keys are wire ids. -/
-def namesStateT {v : ServiceV} (S : SymState v) : Option Term :=
-  (namesT L S.fresh v.records S.records).bind fun c => (namesMachinesT L S.fresh v.machines S.machines).map (.and c)
+def namesStateT {v : ServiceV} (S : SymState L v) : Option Term :=
+  (namesT L S.fresh.raw v.records S.records.raw).bind fun c => (namesMachinesT L S.fresh.raw v.machines S.machines).map (.and c)
 
 /-- Every pending request's entry holds only names below `n`: its requester's key, its input and its kept functions'
 captured values. The table's keys are wire ids, which the counter does not bound. -/
@@ -330,7 +330,7 @@ end
 /-- A state whose names are below its counter, as every state on valid inputs is, makes the symbolic state's names
 term hold. -/
 theorem stateSupp_names {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)}
-    {S : SymState v} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateSupp s)
+    {S : SymState L v} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateSupp s)
     (hrc : v.records.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)
     {c : Term} (h : namesStateT L S = some c) : Holds M c := by

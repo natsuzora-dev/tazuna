@@ -242,11 +242,11 @@ theorem holds_eq_of {a b : Term} {x y : Int} (ha : a.denote M = .int x) (hb : b.
   simp [ha, hb, Val.beq]
 
 /-- The timely term holds exactly when the clock line is timely, where every `due` fits. -/
-theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState v} {s : State v}
+theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v} {s : State v}
     (hR : StateRel M L T shs S s) {st : Term} {time : Int} (hst : st.denote M = .int time)
     {mes : PerMachine (MachineEnv L) v.machines} {tmss : PerMachine (fun m => List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term}
-    (h0 : timersAll L v.machines mes S.machines S.records = .ok (tmss, ct)) (hct : Holds M ct) :
-    Holds M (timelyT S.now st (lateAll L v.machines mes tmss ⟨st⟩)) ↔ Step.timely s time = true := by
+    (h0 : timersAll L v.machines mes S.machines S.records.raw = .ok (tmss, ct)) (hct : Holds M ct) :
+    Holds M (timelyT S.now.raw st (lateAll L v.machines mes tmss ⟨st⟩)) ↔ Step.timely s time = true := by
   have ET := timersAll_encode (T := T) s.records hR.records v.machines mes S.machines s.machines hR.machines h0
   obtain ⟨os, hF, hP⟩ := lateAll_rel (T := T) s.records (time := ⟨st⟩) hst v.machines mes S.machines s.machines hR.machines (ET.2 hct)
   have hhas := anyDue_den hF
@@ -412,19 +412,19 @@ def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : Clock
 step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches
 it. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState v) (time : Term)
+    (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState L v) (time : Term)
     (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
-  let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
+  let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records.raw
   let timeT : TTerm .int := ⟨time⟩
   let lates := lateAll L v.machines senv.machines tmss timeT
-  let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.records timeT
-  let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
+  let (os, cf) ← encodeFires L v.machines senv.machines tmss tm S.records.raw timeT
+  let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId.raw
     (.int 0)
   let found := foundT v.machines os tm
-  let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
-    ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-  let forward := Term.le S.now time
-  pure ⟨⟨forward, timelyT S.now time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt⟩
+  let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh.raw S.pending
+    ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+  let forward := Term.le S.now.raw time
+  pure ⟨⟨forward, timelyT S.now.raw time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt⟩
 
 end
 
@@ -588,14 +588,14 @@ its timer, and where it does, the step's end continues from what the firing leav
 theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
-    {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
+    {S : SymState L v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v.machines tm t) (senv : ServiceEnv L v shs)
     {tmss : PerMachine (fun m => List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term}
-    (h0 : timersAll L v.machines senv.machines S.machines S.records = .ok (tmss, ct))
+    (h0 : timersAll L v.machines senv.machines S.machines S.records.raw = .ok (tmss, ct))
     {os : PerMachine (FireOut L) v.machines} {cf : Term}
-    (h1 : encodeFires L v.machines senv.machines tmss tm S.records ⟨st⟩ = .ok (os, cf))
+    (h1 : encodeFires L v.machines senv.machines tmss tm S.records.raw ⟨st⟩ = .ok (os, cf))
     {news : List (PendingSlot L shs)} {n : Term} {owns : List (OwnSlot L v.event)} {no : Term}
-    (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
+    (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId.raw (.int 0) =
       .ok ⟨news, n, owns, no⟩)
     (hct : Holds M ct) (hcf : Holds M cf) :
     ∃ fb, (foundT v.machines os tm).denote M = .bool fb ∧
@@ -603,8 +603,8 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
       | none => fb = false
       | some (s', effs) => fb = true ∧
           AccRel M L T shs { state := { s with now := time } }
-            ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-            S.fresh 0 (Step.start { state := s' } effs) ∧
+            ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+            S.fresh.raw 0 (Step.start { state := s' } effs) ∧
           Step.PendingInv P s' ∧ Step.EffsReach P effs ∧ Step.EffsFrom v effs := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode (T := T) s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
@@ -628,7 +628,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ effss
       hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
     rw [hfl] at hcnt hnews hcntO hown
-    have hnid : (Term.share (.add S.nextId n)).denote M =
+    have hnid : (Term.share (.add S.nextId.raw n)).denote M =
         .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int) := by
       rw [Term.denote_share]; simp only [Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
     have hq : (Term.share no).denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int) := by
@@ -654,7 +654,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
-    {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
+    {S : SymState L v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v.machines tm t)
     (senv : ServiceEnv L v shs)
     {o : ClockOut L v shs} {cond : Term}
@@ -686,15 +686,15 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   cases pure_ok.1 henc
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode (T := T) s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
-  have hfw : (Term.le S.now st).denote M = .bool (decide (s.now ≤ time)) := by
+  have hfw : (Term.le S.now.raw st).denote M = .bool (decide (s.now ≤ time)) := by
     simp only [Term.denote, hR.now, hst, Val.toInt]
   let s0 : State v := { s with now := time }
   have hinv0 : Step.PendingInv P s0 := hinv.congr rfl
   have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffsReach P effs →
       Step.EffsFrom v effs →
       AccRel M L T shs { state := s0 }
-        ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
-        S.fresh 0 (Step.start { state := s' } effs) → _ := fun s' effs hfire hinv' hreach hfrom hdone =>
+        ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+        S.fresh.raw 0 (Step.start { state := s' } effs) → _ := fun s' effs hfire hinv' hreach hfrom hdone =>
     finish_encode chk hshs hshp happ hca hci hcinv senv s { state := s0 } rfl hst hR.pending hdone
       (fun a1 h => ⟨Step.start_inv chk.sites chk.reach { state := s' } effs hinv' hreach hfrom h,
         Step.start_queue { state := s' } effs h (by simp [Step.QueueOk]) hreach⟩) J hJl hJr
@@ -741,18 +741,18 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
       obtain ⟨hct, hc'⟩ := (holds_andT _ _).1 hc
       obtain ⟨hcf, hrest⟩ := (holds_andT _ _).1 hc'
       have hT := timelyT_holds hR hst h0 hct
-      show if ((timelyT S.now st lates).denote M).toBool then _ else _
+      show if ((timelyT S.now.raw st lates).denote M).toBool then _ else _
       by_cases htl : Step.timely s time = true
       case neg =>
-        have hf : ((timelyT S.now st lates).denote M).toBool = false := by
-          cases h : ((timelyT S.now st lates).denote M).toBool
+        have hf : ((timelyT S.now.raw st lates).denote M).toBool = false := by
+          cases h : ((timelyT S.now.raw st lates).denote M).toBool
           · rfl
           · exact absurd (hT.1 h) htl
         have hcr : Step.clockRefusal s time = some .timerLate := by
           unfold Step.clockRefusal; simp [hlt, htl]
         simp only [hf, Bool.false_eq_true, ite_false, r, Step.step_clockRefused T hcr]
       have hcr : Step.clockRefusal s time = none := Step.clockRefusal_none.2 ⟨hlt, htl⟩
-      simp only [show ((timelyT S.now st lates).denote M).toBool = true from hT.2 htl, ite_true]
+      simp only [show ((timelyT S.now.raw st lates).denote M).toBool = true from hT.2 htl, ite_true]
       obtain ⟨fb, hfb, hm⟩ := clock_parts chk hshs hshp s hinv time t hR hst htm senv h0 h1 h2 hct hcf
       show if ((foundT v.machines os tm).denote M).toBool then _ else _
       rw [hfb]

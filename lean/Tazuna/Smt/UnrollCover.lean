@@ -200,7 +200,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 subscription or clock line has, and an answer kind's case holds only at the slot that holds the request its wire id
 names, a request whose answers have the answer's type where the answer names a request. -/
 theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) senv.nT)}
-    (hp : p ∈ unrollKinds v (shapes v) senv.nT ans) (c : Nat) {S : SymState v} {s : State v}
+    (hp : p ∈ unrollKinds v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .halted (.refused .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
@@ -620,7 +620,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 fitting values from a state within the bounds, on a valid input of shown ids, that is not refused, holds its
 assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
 is `unrollOne_at`'s, for a step of a run. -/
-theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState v) (shown : List (Term × Term))
+theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v) (shown : List (Term × Term))
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, (L.srt? t).isSome = true)
@@ -883,7 +883,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List A
 
 /-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
 sort holds one, all data. -/
-theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
+theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v) (shown : List (Term × Term)) (i b : Nat)
     (f : Option (PickKind v)) (x : Input v) :
     Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
       ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, t.isData = true := by
@@ -902,12 +902,12 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState v) (shown : L
       exact (unrollKinds_shape chk.callerData hpk c).2.2 t ht
 
 /-- The constant after an unrolled step is past its values. -/
-theorem unrollOne_next_vals (S : SymState v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :
+theorem unrollOne_next_vals (S : SymState L v) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :
     (unrollOne L T P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerData senv.nT i b x).length := by
   rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
 
 theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKind v))) → fs.length = xs.length →
-    (S : SymState v) → (shown : List (Term × Term)) → (i b : Nat) →
+    (S : SymState L v) → (shown : List (Term × Term)) → (i b : Nat) →
     Forall2 (SortedIf L) (unrollSteps L T P v senv S shown i b fs).tys (runVals L v chk.callerData senv.nT i b xs) ∧
       ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
   | [], [], _, _, _, _, _ => by simp [unrollSteps, runVals, Forall2]
@@ -927,7 +927,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
 exactly `seen`, whose constants hold a fitting run's values, hold their assertions and are that run; the state their
 last step leaves denotes the run's last state, and their shown positions are exactly the ids its out lines showed. -/
 theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
-    PicksFit fs xs → (S : SymState v) →
+    PicksFit fs xs → (S : SymState L v) →
     (shown : List (Term × Term)) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
     Step.PendingInv P s → (i = 0 → s.pending = []) → IdsExact M L shown seen →
     (∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, (L.srt? t).isSome = true) →

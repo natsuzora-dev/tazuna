@@ -59,20 +59,20 @@ def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
-theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
+theorem unrollSteps_length (S : SymState L v) (shown : List (Term × Term)) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
-theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
+theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v) (shown shown' : List (Term × Term))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
 /-- An unrolled run's constants depend only on its number of steps. -/
-theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState v) →
+theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v) →
     (shown shown' : List (Term × Term)) → (i b : Nat) →
     (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
@@ -90,7 +90,7 @@ def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollP
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
-theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState v) → (shown : List (Term × Term)) →
+theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term × Term)) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L T P v senv S shown i b fs1).append
         (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last

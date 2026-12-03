@@ -753,7 +753,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     {k1 k2 : OwnPlace (Layout.ofService v bnd) v.event}
     {bq tq : TypedScript} (hq : commuteQuestions (Layout.ofService v bnd) c.T c.P v senv coded k1 k2 = .ok (bq, tq))
     {M : Model} (hM : ∀ a ∈ tq.script.asserts, Holds M a) {s : State v}
-    (hS : (SymState.vars (v := v) 0).decode M (Layout.ofService v bnd) c.T (shapes v) = some s)
+    (hS : (SymState.vars (L := Layout.ofService v bnd) (v := v) 0).decode M (Layout.ofService v bnd) c.T (shapes v) = some s)
     {x1 x2 : OwnEffectV v.event}
     (hd1 : decodeOwn (Layout.ofService v bnd) c.P v k1 (M.vars (commuteVar v)) = some x1)
     (hd2 : decodeOwn (Layout.ofService v bnd) c.P v k2 (M.vars (commuteVar v + 1)) = some x2) :
@@ -832,11 +832,11 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
-  have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → (SymState.vars (v := v) 0).now.denote M = .int b.state.now :=
+  have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → (SymState.vars (L := L) (v := v) 0).now.raw.denote M = .int b.state.now :=
     fun h => by rw [h]; exact hR.now
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh
     hR.nextId hq0 hR.machines (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h1 hy1
-  have hfr1 : (Term.add (SymState.vars (v := v) 0).fresh (.int 1)).denote M =
+  have hfr1 : (Term.add (SymState.vars (L := L) (v := v) 0).fresh.raw (.int 1)).denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca
@@ -871,7 +871,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨c', hc'⟩ := hC1.ok
   have hC1c : AccRel M L c.T (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c') := hc' ▸ hC1
   obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
-  have hff : (SymState.vars (v := v) 0).fresh.denote M = .int (Int.ofNat (c'.withFresh a0.state.fresh).state.fresh) := by
+  have hff : (SymState.vars (L := L) (v := v) 0).fresh.raw.denote M = .int (Int.ofNat (c'.withFresh a0.state.fresh).state.fresh) := by
     simp only [Step.Acc.withFresh]; rw [hR.fresh]
   have eC2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (c'.withFresh a0.state.fresh) happ hca senv hcr
     (hnowOf (b := c'.withFresh a0.state.fresh) (by simpa [Step.Acc.withFresh] using hcnow)) hff hcn hcq hcm
