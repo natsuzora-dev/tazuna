@@ -49,12 +49,12 @@ theorem mem_commutePlaces {L : Layout} {e : Ty} (p : OwnPlace L e × OwnPlace L 
 /-- The fields of the own kind `k`'s variant of the effect at `z` are well formed, as an input's are (`SymInput.wf`):
 its caller, its input and its `on_answer`'s captured values, so a model's effect of the kind decodes. -/
 def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : TTerm (.dt dE)) : Option Term :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allT
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allTRaw
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
 `on_answer`'s captured values, as a waiting effect's do (`Step.BelowCounter`). -/
 def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : Term) (z : TTerm (.dt dE)) : Option Term :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allTRaw
 
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
 (`decodeOwn`). A kind the layout lists but the program never builds has no effect that reaches `P`
@@ -85,7 +85,7 @@ variable (L : Layout)
 /-- Each machine's instance tables compared by Gleam's `==`. -/
 def tablesEqT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     Except EncodeGap Term
-  | [], .nil, .nil => .ok tt
+  | [], .nil, .nil => .ok ttRaw
   | m :: ms, .cons x xs, .cons y ys => do
     let f ← eqFn L m.table
     pure (.and (f x y).raw (← tablesEqT ms xs ys))
@@ -130,7 +130,7 @@ def sameT (w : Nat) (eqE : EqT (L.sort v.event)) (eqN : EqT (L.sort (pendingEntr
     (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
-  pure (allT ([(recEq o.records o'.records).raw, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
+  pure (allTRaw ([(recEq o.records o'.records).raw, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
 
 /-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
 canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
@@ -152,7 +152,7 @@ def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.re
 
 /-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
 def commuteStart (S : SymState L v (shapes v)) (fresh : TTerm .int) : StepTerms L v (shapes v) :=
-  ⟨tt, ⟨S.records, S.machines, S.nextId, [], [], .int 0, []⟩, fresh⟩
+  ⟨ttRaw, ⟨S.records, S.machines, S.nextId, [], [], .int 0, []⟩, fresh⟩
 
 /-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
 order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
@@ -166,7 +166,7 @@ def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k1
   let b2 ← step { b1.out.terms with fresh := S.fresh } e1 k1
   let d1 ← step (commuteStart L v S S.fresh) e2 k2
   let d2 ← step d1.out.terms e1 k1
-  pure ⟨a1, a2, b1, b2, d1, d2, allT [ca, ← ownCodesT L P v (L.ownsOf v.event)[k1], ← ownCodesT L P v (L.ownsOf v.event)[k2]]⟩
+  pure ⟨a1, a2, b1, b2, d1, d2, allTRaw [ca, ← ownCodesT L P v (L.ownsOf v.event)[k1], ← ownCodesT L P v (L.ownsOf v.event)[k2]]⟩
 
 /-- A commute target's question from its six internal steps. The other order ends the same as A where A's result
 matches the canonical order's or the actual order's with every counter kept and the wire ids matched one to one:
@@ -192,10 +192,10 @@ def encodeCommute (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k
   let sameC ← sameT L v w eqE eqN eqO (a1.done.join a2.done) (b1.done.join b2.done)
   let sameD ← sameT L v (w + 3) eqE eqN eqO (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := Term.or (.and a2.fault b2.fault) (.and (.not a2.fault)
-    (.or (.and (.not b2.fault) sameC) (allT [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
+    (.or (.and (.not b2.fault) sameC) (allTRaw [r.d1.cond, r.d2.cond, .not d1.fault, .not d2.fault, sameD])))
   let viol := Term.and (.not a1.fault) (.or (.and b1.fault (.not a2.fault)) (.and (.not b1.fault) (.not agree)))
-  pure ⟨viol, allT [r.a1.cond, r.b1.cond, .ite a1.fault tt r.a2.cond, .ite b1.fault tt r.b2.cond, r.d1.cond,
-    .ite d1.fault tt r.d2.cond], r.codes, bags, w⟩
+  pure ⟨viol, allTRaw [r.a1.cond, r.b1.cond, .ite a1.fault ttRaw r.a2.cond, .ite b1.fault ttRaw r.b2.cond, r.d1.cond,
+    .ite d1.fault ttRaw r.d2.cond], r.codes, bags, w⟩
 
 mutual
 /-- That a value of type `t`, coded by `z`, is what the pattern says (`SPat.Fits`). -/
@@ -315,12 +315,12 @@ theorem relAlts_of_inj (d : Nat) : (k : Nat) → {vs : List (List Ty)} → (v : 
 mutual
 /-- A coded value that is what the pattern says satisfies the pattern's term. -/
 theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → RelV L t x (z.denote M) →
-    p.Fits t x → Holds M (patT L p t z)
+    p.Fits t x → HoldsRaw M (patT L p t z)
   | .int n, .int, x, z, hr, hf => by
     have hr' : z.denote M = .int x := hr
     have hf' : x = n := hf
     subst hf'
-    simp [patT, Holds, Term.denote, hr', Val.toBool, BEq.beq, Val.beq]
+    simp [patT, HoldsRaw, Term.denote, hr', Val.toBool, BEq.beq, Val.beq]
     rfl
   | .ctor k fs, .adt i a vs, x, z, hr, hf => by
     obtain ⟨d, nn, hd, hra⟩ := hr
@@ -328,10 +328,10 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → 
     obtain ⟨vals, hz, hrs⟩ := relAlts_of_inj d 0 w y _ hra
     subst hk
     simp only [Nat.zero_add] at hz
-    simp only [patT, hd, holds_and, w.isLt, ↓reduceDIte]
-    refine ⟨by simp [Holds, Term.denote, hz, Val.toBool], ?_⟩
+    simp only [patT, hd, holds_andRaw, w.isLt, ↓reduceDIte]
+    refine ⟨by simp [HoldsRaw, Term.denote, hz, Val.toBool], ?_⟩
     exact patsT_holds fs (vs.get w) y d w.val 0 z vals hz (by simpa using hrs) hfs
-  | .any, _, _, _, _, _ => by simp [patT, Holds, Term.denote, Val.toBool]
+  | .any, _, _, _, _, _ => by simp [patT, HoldsRaw, Term.denote, Val.toBool]
   | .int _, .str, _, _, _, _ | .int _, .list _, _, _, _, _ | .int _, .bag _, _, _, _, _
   | .int _, .tuple _, _, _, _, _ | .int _, .fn .., _, _, _, _ | .int _, .adt .., _, _, _, _
   | .int _, .table .., _, _, _, _ | .int _, .dsl .., _, _, _, _ | .int _, .param _, _, _, _, _
@@ -340,21 +340,21 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term) → 
   | .ctor .., .bag _, _, _, _, _ | .ctor .., .tuple _, _, _, _, _ | .ctor .., .fn .., _, _, _, _
   | .ctor .., .bool, _, _, _, _ | .ctor .., .table .., _, _, _, _ | .ctor .., .dsl .., _, _, _, _
   | .ctor .., .param _, _, _, _, _ | .ctor .., .point _, _, _, _, _ | .ctor .., .id, _, _, _, _ | .int _, .bool, _, _, _, _ => by
-    simp [patT, Holds, Term.denote, Val.toBool]
+    simp [patT, HoldsRaw, Term.denote, Val.toBool]
 theorem patsT_holds : (ps : List SPat) → (ts : List Ty) → (xs : Ty.dens ts) → (d k j : Nat) → (z : Term) →
     (vals : List Val) → z.denote M = .ctor d k vals → RelVs L ts xs (vals.drop j) → SPat.Fitss ps ts xs →
-    Holds M (patsT L ps ts d k j z)
+    HoldsRaw M (patsT L ps ts d k j z)
   | p :: ps, t :: ts, (x, xs), d, k, j, z, vals, hz, hr, hf => by
     obtain ⟨w, ws, hw, hrw, hrs⟩ := hr
     have hj : vals[j]? = some w := by rw [← List.head?_drop, hw]; rfl
     have hsel : (Term.sel d k j z).denote M = w := by
       simp [Term.denote, hz, hj]
-    simp only [patsT, holds_and]
+    simp only [patsT, holds_andRaw]
     refine ⟨patT_holds p t x _ (by rw [hsel]; exact hrw) hf.1, patsT_holds ps ts xs d k (j + 1) z vals hz ?_ hf.2⟩
     rw [← List.drop_drop, hw]
     simpa using hrs
   | [], _, _, _, _, _, _, _, _, _, _ | _ :: _, [], _, _, _, _, _, _, _, _, _ => by
-    simp [patsT, Holds, Term.denote, Val.toBool]
+    simp [patsT, HoldsRaw, Term.denote, Val.toBool]
 end
 
 end
@@ -374,7 +374,7 @@ theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S
       commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
       commuteStep L T P v senv apply S.now.raw r.d1.out.terms e1 k1 = .ok r.d2 ∧
       ownCodesT L P v (L.ownsOf v.event)[k1] = .ok x1 ∧ ownCodesT L P v (L.ownsOf v.event)[k2] = .ok x2 ∧
-      r.codes = allT [ca, x1, x2] := by
+      r.codes = allTRaw [ca, x1, x2] := by
   obtain ⟨⟨apply, ca⟩, happ, h⟩ := bind_ok.1 h
   obtain ⟨_, h1, h⟩ := bind_ok.1 h
   obtain ⟨_, h2, h⟩ := bind_ok.1 h
@@ -414,14 +414,14 @@ question's context, which asserts them, holds at every two effects a step can qu
 in a sorted layout, which is what decoding a table's keys needs. -/
 theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n)) {k : OwnPlace L v.event}
     {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term}
-    (hw : ownWf L v.event d k (.var i) = some c) : Holds M c := by
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {c : Term}
+    (hw : ownWf L v.event d k (.var i) = some c) : HoldsRaw M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
   obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hr
   have hk : k0 = k.val := by
-    simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
+    simp [HoldsRaw, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
   subst hk
   have hkey : (L.ownsOf v.event)[k] = key := by
@@ -430,7 +430,7 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   unfold ownWf at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allT]
+  rw [holds_allTRaw]
   intro c' hc'
   obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
@@ -474,15 +474,15 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
 names term (`ownNames`) hold. -/
 theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
     (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
-    Holds M c := by
+    HoldsRaw M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
   obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hr
   have hk : k0 = k.val := by
-    simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
+    simp [HoldsRaw, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
   subst hk
   have hkey : (L.ownsOf v.event)[k] = key := by
@@ -491,7 +491,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   unfold ownNames at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allT]
+  rw [holds_allTRaw]
   intro c' hc'
   obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
@@ -504,14 +504,14 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
 /-- An effect that reaches `P` and is coded at an own kind's variant has a kind the program builds. -/
 theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat}
-    (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i)) (ht : Holds M (.is d (L.ownCtor v.event k) (.var i)))
+    (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i)) (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i)))
     (hr : x.Reach P) : ownFound P L v.event k = true := by
   obtain ⟨d', n', hd', hrel⟩ := hx
   rw [hd] at hd'
   cases hd'
   obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hrel
   have hk : k0 = k.val := by
-    simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
+    simp [HoldsRaw, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
   subst hk
   have hkey : (L.ownsOf v.event)[k] = key := by
@@ -527,13 +527,13 @@ theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .ef
 /-- The variant test of an own kind's place and an effect's code give the kind's facts of the effect. -/
 theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z : Val}
     (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) z) {k : OwnPlace L v.event} {t : Term}
-    (ht : Holds M (.is senv.dE (L.ownCtor v.event k) t)) (hz : t.denote M = z) :
+    (ht : HoldsRaw M (.is senv.dE (L.ownCtor v.event k) t)) (hz : t.denote M = z) :
     ∃ vals, z = .ctor senv.dE (L.ownCtor v.event k) vals ∧ (L.ownsOf v.event)[k].Holds L x vals := by
   have hx' : EffRel L (EffectV.own x) z := hx
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
   obtain ⟨k', key', vals, hk', rfl, hh⟩ := hx'
-  simp only [Holds, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
+  simp only [HoldsRaw, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
   simp only [Layout.ownCtor] at ht ⊢
   have hk : k' = k := by omega
   subst hk
@@ -545,7 +545,7 @@ theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z :
 theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     {xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
-    MachinesRel M L T ms ys sb → {c : Term} → tablesEqT L ms xs ys = .ok c → Holds M c →
+    MachinesRel M L T ms ys sb → {c : Term} → tablesEqT L ms xs ys = .ok c → HoldsRaw M c →
     Step.Machines.Rel ValRen.refl sa sb
   | [], _, .nil, .nil, .nil, .nil, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons y ys, .cons ia sa, .cons ib sb, ⟨⟨ta, hta, hia⟩, ha⟩, ⟨⟨tb, htb, hib⟩, hb⟩, c, h,
@@ -554,7 +554,7 @@ theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     obtain ⟨f, hf, h⟩ := bind_ok.1 h
     obtain ⟨c', hc', h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    rw [holds_and] at hh
+    rw [holds_andRaw] at hh
     have hm := hc m (List.mem_cons_self ..)
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
@@ -562,15 +562,15 @@ theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     exact ⟨insts_of_table (rel0_of_eqFn (a := x) (b := y) m.table_data htc hta htb hf hh.1),
       machines_of_eq ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) ha hb hc' hh.2⟩
 
-theorem fault_true {t : Term} {o : Option Fault} (h : t.denote M = .bool o.isSome) : Holds M t ↔ o.isSome := by
-  simp [Holds, h, Val.toBool]
+theorem fault_true {t : Term} {o : Option Fault} (h : t.denote M = .bool o.isSome) : HoldsRaw M t ↔ o.isSome := by
+  simp [HoldsRaw, h, Val.toBool]
 
 /-- What the multiset comparisons at the index variables from `w` on say of the slots they read, at a model whose
 index values the proof picked (`commute_sound`): where each comparison holds and its item equality reads the items'
 codes as its `same` does, every item occurs as often in one run as in the other, by `same`. -/
 def WitsOk (M : Model) (w : Nat) (bags : List CmpBag) : Prop :=
   ∀ i b, bags[i]? = some b → ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)) →
-    Holds M (witT (.var (w + i)) b) → ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
+    HoldsRaw M (witT (.var (w + i)) b) → ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)
 
 theorem WitsOk.left {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (B ++ C)) :
@@ -591,16 +591,16 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term}
-    (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags L eqE eqN eqO oX))
+    (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : HoldsRaw M c) (hw : WitsOk M w (oA.bags L eqE eqN eqO oX))
     (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
     ∃ W : PartialBijection, (∀ i < a0.state.nextId, W.rel i i) ∧ Step.Acc.Rel ⟨ValRen.refl, W⟩ A X ∧
       A.state.nextId = X.state.nextId ∧ a0.state.nextId ≤ A.state.nextId := by
   obtain ⟨recEq, hrecEq, hc⟩ := bind_ok.1 hc
   obtain ⟨tabEq, htabEq, hc⟩ := bind_ok.1 hc
   cases pure_ok.1 hc
-  have hwit : ∀ i b, (oA.bags L eqE eqN eqO oX)[i]? = some b → Holds M (witT (.var (w + i)) b) := fun i b hb =>
-    (holds_allT _).1 hs _ (List.mem_append_right _ (List.mem_map.2 ⟨(b, i), List.mem_zipIdx_iff_getElem?.2 hb, rfl⟩))
-  simp only [holds_allT, List.cons_append, List.mem_cons, forall_eq_or_imp] at hs
+  have hwit : ∀ i b, (oA.bags L eqE eqN eqO oX)[i]? = some b → HoldsRaw M (witT (.var (w + i)) b) := fun i b hb =>
+    (holds_allTRaw _).1 hs _ (List.mem_append_right _ (List.mem_map.2 ⟨(b, i), List.mem_zipIdx_iff_getElem?.2 hb, rfl⟩))
+  simp only [holds_allTRaw, List.cons_append, List.mem_cons, forall_eq_or_imp] at hs
   obtain ⟨hrq, htq, -⟩ := hs
   obtain ⟨recsA, msA, frA, evsA, effsA, osA, hWA, hrA, hmA, -, -, hNA, -, hOA, hevA⟩ := hA
   obtain ⟨recsX, msX, frX, evsX, effsX, osX, hWX, hrX, hmX, -, -, hNX, -, hOX, hevX⟩ := hX
@@ -640,11 +640,11 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
 /-- An own kind's internal step whose condition holds: its fault term holds exactly when the step faults. -/
 theorem fault_iff_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : OwnEffectV v.event}
     {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term} {q0 : Nat}
-    (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
+    (he : HoldsRaw M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn T a x = .error f
       | none => AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x))
-    (hc : Holds M c) : Holds M st.fault ↔ ∃ g, Step.runOwn T a x = .error g := by
+    (hc : HoldsRaw M c) : HoldsRaw M st.fault ↔ ∃ g, Step.runOwn T a x = .error g := by
   obtain ⟨h1, h2⟩ := he hc
   revert h2
   cases hk : ko.fault? M with
@@ -659,11 +659,11 @@ theorem fault_iff_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v}
 /-- An own kind's internal step whose condition holds and whose fault term does not runs as its terms say. -/
 theorem acc_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : OwnEffectV v.event}
     {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term} {q0 : Nat}
-    (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
+    (he : HoldsRaw M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn T a x = .error f
       | none => AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x))
-    (hc : Holds M c) (hf : ¬ Holds M st.fault) : AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x) := by
+    (hc : HoldsRaw M c) (hf : ¬ HoldsRaw M st.fault) : AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x) := by
   obtain ⟨h1, h2⟩ := he hc
   revert h2
   cases hk : ko.fault? M with
@@ -683,10 +683,10 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.raw.denote M))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
+    {k1 k2 : OwnPlace L v.event} (ht1 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
+    (ht2 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
-    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M o.w o.bags) :
+    (hcodes : HoldsRaw M o.codes) (hcond : HoldsRaw M o.cond) (hviol : ¬ HoldsRaw M o.viol) (hw : WitsOk M o.w o.bags) :
     Step.Commutes T a0 x1 x2 := by
   have hac := (Step.actual_canon T hv hsa hb1 hb2).2
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
@@ -700,7 +700,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
-  simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes hcond
+  simp only [holds_allTRaw, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes hcond
   obtain ⟨hca, hy1, hy2⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
   replace hy2 := (ownCodesT_exact hq2).1 hy2
@@ -720,12 +720,12 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     hk2 h3 hy2
   have h0 := (hsa PartialBijection.refl fun _ _ => rfl).1
   intro b hb
-  have hfa1 : ¬ Holds M a1.fault := fun h => by
+  have hfa1 : ¬ HoldsRaw M a1.fault := fun h => by
     obtain ⟨g, hg⟩ := (fault_iff_of_encode eA1.2 hc1).1 h
     rw [hb] at hg; cases hg
-  have hc2' : Holds M c2 := by
-    rw [holds_ite] at hc2
-    simpa [show (a1.fault.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
+  have hc2' : HoldsRaw M c2 := by
+    rw [holds_iteRaw] at hc2
+    simpa [show (a1.fault.denote M).toBool = false by simpa [HoldsRaw] using hfa1] using hc2
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
   have hA1b : AccRel M L T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
@@ -733,8 +733,8 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hqb := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x1 hb
   have hinvb := Step.runOwn_inv T chk.sites chk.reach a0 hinv x1 hb
   have hfb := Step.runOwn_fresh T hb
-  have hv1 : ¬ Holds M _ := fun h => hviol ((holds_and _ _).2 ⟨(holds_not _).2 hfa1, h⟩)
-  have runA : ¬ Holds M a2.fault → ∃ A, Step.runOwn T b x2 = .ok A ∧
+  have hv1 : ¬ HoldsRaw M _ := fun h => hviol ((holds_andRaw _ _).2 ⟨(holds_notRaw _).2 hfa1, h⟩)
+  have runA : ¬ HoldsRaw M a2.fault → ∃ A, Step.runOwn T b x2 = .ok A ∧
       AccRel M L T (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) ∧ Step.QueueOk P A ∧
       A.state.fresh = a0.state.fresh + 2 := fun hfa2 => by
     have hA2 := acc_of_encode eA2.2 hc2' hfa2
@@ -747,16 +747,16 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     refine ⟨A, hA, by unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj, Step.runOwn_queue T chk.sites chk.reach b hinvb hqb x2 hA, ?_⟩
     rw [Step.runOwn_fresh T hA, hfb]
   refine ⟨fun c hc => ?_, fun g hg => ?_⟩
-  · have hfb1 : ¬ Holds M b1.fault := fun h => by
+  · have hfb1 : ¬ HoldsRaw M b1.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eC1.2 hc3).1 h
       rw [hc] at hg; cases hg
     have hag := Classical.byContradiction fun h =>
-      hv1 ((holds_or _ _).2 (.inr ((holds_and _ _).2 ⟨(holds_not _).2 hfb1, (holds_not _).2 h⟩)))
-    simp only [holds_or, holds_and, holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false,
+      hv1 ((holds_orRaw _ _).2 (.inr ((holds_andRaw _ _).2 ⟨(holds_notRaw _).2 hfb1, (holds_notRaw _).2 h⟩)))
+    simp only [holds_orRaw, holds_andRaw, holds_notRaw, holds_allTRaw, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq] at hag
-    have hc4' : Holds M c4 := by
-      rw [holds_ite] at hc4
-      simpa [show (b1.fault.denote M).toBool = false by simpa [Holds] using hfb1] using hc4
+    have hc4' : HoldsRaw M c4 := by
+      rw [holds_iteRaw] at hc4
+      simpa [show (b1.fault.denote M).toBool = false by simpa [HoldsRaw] using hfb1] using hc4
     have hC1 := acc_of_encode eC1.2 hc3 hfb1
     have hC1c : AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c) := hc ▸ hC1
     obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
@@ -832,9 +832,9 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       rw [hD] at h2
       rw [hA]
       exact Diamond.Agree.trans Diamond.EqvGen.equiv (Or.inl (show Diamond.Lift _ (.ok A) (.ok D) from hsame)) h2
-  · have hfb1 : Holds M b1.fault := (fault_iff_of_encode eC1.2 hc3).2 ⟨g, hg⟩
-    have ha2 : Holds M a2.fault := Classical.byContradiction fun h =>
-      hv1 ((holds_or _ _).2 (.inl ((holds_and _ _).2 ⟨hfb1, (holds_not _).2 h⟩)))
+  · have hfb1 : HoldsRaw M b1.fault := (fault_iff_of_encode eC1.2 hc3).2 ⟨g, hg⟩
+    have ha2 : HoldsRaw M a2.fault := Classical.byContradiction fun h =>
+      hv1 ((holds_orRaw _ _).2 (.inl ((holds_andRaw _ _).2 ⟨hfb1, (holds_notRaw _).2 h⟩)))
     obtain ⟨g2, hg2⟩ := (fault_iff_of_encode eA2.2 hc2').1 ha2
     rw [hg2]
     trivial
@@ -854,10 +854,10 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : TTerm (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.raw.denote M))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
-    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
-    Holds M o.cond ↔ CommuteFits L.count T a0 x1 x2 := by
+    {k1 k2 : OwnPlace L v.event} (ht1 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
+    (ht2 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
+    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : HoldsRaw M o.codes) :
+    HoldsRaw M o.cond ↔ CommuteFits L.count T a0 x1 x2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
@@ -865,7 +865,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   subst hrc
   iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
-  simp only [holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
+  simp only [holds_allTRaw, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hcodes ⊢
   obtain ⟨hca, hy1, hy2⟩ := hcodes
   replace hy1 := (ownCodesT_exact hq1).1 hy1
   replace hy2 := (ownCodesT_exact hq2).1 hy2
@@ -880,8 +880,8 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
-  have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
-      ∀ b, Step.runOwn T a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
+  have second1 : HoldsRaw M c1 → (HoldsRaw M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
+      ∀ b, Step.runOwn T a0 x1 = .ok b → (HoldsRaw M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
     obtain ⟨hfA1, hA1⟩ := eA1.2 hc1
     revert hA1
     cases hko1 : ko1.fault? M with
@@ -900,8 +900,8 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
         hbq hbm x2 hreach2 he2 hk2 h2 hy2).1
   have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x2 hreach2 he2 hk2 h5 hy2
-  have second5 : Holds M c5 → (Holds M d1.fault ↔ ∃ g, Step.runOwn T a0 x2 = .error g) ∧
-      ∀ d, Step.runOwn T a0 x2 = .ok d → (Holds M c6 ↔ ownFits L.count T d.state x1) := fun hc5 => by
+  have second5 : HoldsRaw M c5 → (HoldsRaw M d1.fault ↔ ∃ g, Step.runOwn T a0 x2 = .error g) ∧
+      ∀ d, Step.runOwn T a0 x2 = .ok d → (HoldsRaw M c6 ↔ ownFits L.count T d.state x1) := fun hc5 => by
     obtain ⟨hfD1, hD1⟩ := eD1.2 hc5
     revert hD1
     cases hko5 : ko5.fault? M with
@@ -917,9 +917,9 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, _, -, hdq, -⟩ := hD1.ends
       exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hR.now.trans (by rw [hdnow])) hdf hdn
         hdq hdm x1 hreach1 he1 hk1 h6 hy1).1
-  have second3 : Holds M c3 → (Holds M b1.fault ↔ ∃ g, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
+  have second3 : HoldsRaw M c3 → (HoldsRaw M b1.fault ↔ ∃ g, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
       ∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .ok c →
-        (Holds M c4 ↔ ownFits L.count T (c.withFresh a0.state.fresh).state x1) := fun hc3 => by
+        (HoldsRaw M c4 ↔ ownFits L.count T (c.withFresh a0.state.fresh).state x1) := fun hc3 => by
     obtain ⟨hfC1, hC1⟩ := eC1.2 hc3
     revert hC1
     cases hko3 : ko3.fault? M with
@@ -940,13 +940,13 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
         simp only [Step.Acc.withFresh] at hcnow ⊢; rw [hcnow]; exact hR.now
       exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (c.withFresh a0.state.fresh) happ hca senv hcr
         hnow' hff hcn hcq hcm x1 hreach1 he1 hk1 h4 hy1).1
-  have ite_iff : ∀ {f g : Term} {P Q : Prop}, (Holds M f ↔ P) → (¬ P → (Holds M g ↔ Q)) →
-      (Holds M (.ite f tt g) ↔ (¬ P → Q)) := fun {f g P Q} hf hg => by
-    rw [holds_ite]
-    by_cases hp : Holds M f
+  have ite_iff : ∀ {f g : Term} {P Q : Prop}, (HoldsRaw M f ↔ P) → (¬ P → (HoldsRaw M g ↔ Q)) →
+      (HoldsRaw M (.ite f ttRaw g) ↔ (¬ P → Q)) := fun {f g P Q} hf hg => by
+    rw [holds_iteRaw]
+    by_cases hp : HoldsRaw M f
     · simp only [show (f.denote M).toBool = true from hp, ↓reduceIte]
-      exact ⟨fun _ hn => absurd (hf.1 hp) hn, fun _ => holds_tt⟩
-    · have hb : (f.denote M).toBool = false := by simpa [Holds] using hp
+      exact ⟨fun _ hn => absurd (hf.1 hp) hn, fun _ => holds_ttRaw⟩
+    · have hb : (f.denote M).toBool = false := by simpa [HoldsRaw] using hp
       simp only [hb, Bool.false_eq_true, ↓reduceIte]
       have hnp : ¬ P := fun h => hp (hf.2 h)
       exact ⟨fun h _ => (hg hnp).1 h, fun h => (hg hnp).2 (h hnp)⟩
@@ -957,11 +957,11 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     obtain ⟨hf5, hs5⟩ := second5 hc5
     refine ⟨(eA1.1).1 hc1, (eC1.1).1 hc3, fun b hb => (hs1 b hb).1 ?_, fun c hc => (hs3 c hc).1 ?_, (eD1.1).1 hc5,
       fun d hd => (hs5 d hd).1 ?_⟩
-    · have := (ite_iff hf1 fun _ => Iff.rfl (a := Holds M c2)).1 hc2
+    · have := (ite_iff hf1 fun _ => Iff.rfl (a := HoldsRaw M c2)).1 hc2
       exact this fun ⟨g, hg⟩ => by rw [hb] at hg; cases hg
-    · have := (ite_iff hf3 fun _ => Iff.rfl (a := Holds M c4)).1 hc4
+    · have := (ite_iff hf3 fun _ => Iff.rfl (a := HoldsRaw M c4)).1 hc4
       exact this fun ⟨g, hg⟩ => by rw [hc] at hg; cases hg
-    · have := (ite_iff hf5 fun _ => Iff.rfl (a := Holds M c6)).1 hc6
+    · have := (ite_iff hf5 fun _ => Iff.rfl (a := HoldsRaw M c6)).1 hc6
       exact this fun ⟨g, hg⟩ => by rw [hd] at hg; cases hg
   · rintro ⟨hp1, hp3, hp2, hp4, hp5, hp6⟩
     have hc1 := (eA1.1).2 hp1
@@ -989,12 +989,12 @@ def CommuteCodesFit (L : Layout) (P : List AnySite) (v : ServiceV) (k1 k2 : OwnP
 
 theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : TTerm (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
-    Holds M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
+    HoldsRaw M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, -, -, -, -, -, -, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   iterate 5 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
-  simp only [hrc, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+  simp only [hrc, holds_allTRaw, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
     (v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit]
 
 /-- What a commute line's answers say, whichever verdict it reads: its target question is unsat or the two kinds are alone
@@ -1040,9 +1040,9 @@ theorem not_alone {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 :
 pattern terms (`ownPat`). -/
 theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : OwnPlace L v.event} {n : Nat}
     {x : OwnEffectV v.event} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars n))
-    (ht : Holds M (.is senv.dE (L.ownCtor v.event k) (.var n)))
+    (ht : HoldsRaw M (.is senv.dE (L.ownCtor v.event k) (.var n)))
     (hf : x.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x.site)) :
-    ∀ a ∈ ownPat L P v senv k n, Holds M a := by
+    ∀ a ∈ ownPat L P v senv k n, HoldsRaw M a := by
   obtain ⟨vals, hz, hh⟩ := own_key hx ht rfl
   rw [← OwnKey.holds_site hh] at hf
   unfold ownPat
@@ -1079,7 +1079,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
 the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh.raw S.pending = some c) :
-    Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
+    HoldsRaw M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
   have hc : (pendingEntry (shapes v)).comparable = true :=
     comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.1
@@ -1113,14 +1113,14 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
     (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
-    (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
+    (ht1 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
+    (ht2 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P) :
     ∃ o, encodeCommute L T P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2 (commuteVar v + 2) = .ok o ∧
-      (Unsat L bq → Holds M o.codes ∧ Holds M o.cond) ∧
+      (Unsat L bq → HoldsRaw M o.codes ∧ HoldsRaw M o.cond) ∧
       (Unsat L tq → x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site) →
         x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site) →
-        Holds M o.codes → Holds M o.cond → ¬ Holds M o.viol) := by
+        HoldsRaw M o.codes → HoldsRaw M o.cond → ¬ HoldsRaw M o.viol) := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
   obtain ⟨w2, hw2, hq⟩ := bind_ok.1 hq
@@ -1139,7 +1139,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
       (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines], Holds M a := by
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines], HoldsRaw M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false, asking, List.mem_filter]
     rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)
@@ -1160,7 +1160,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     · exact (hna (hpre a ha)).elim
     simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
     subst ha
-    simp only [holds_or, holds_not, not_or, Classical.not_not] at hna
+    simp only [holds_orRaw, holds_notRaw, not_or, Classical.not_not] at hna
     exact hna
   · obtain ⟨a, ha, hna⟩ := htq.noModel M hM hW
     rcases List.mem_append.1 ha with ha | ha
@@ -1180,13 +1180,13 @@ pass (`commutePlaces_complete`). -/
 theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1))) :
-    ∃ p ∈ L.commutePlaces v.event, Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) ∧
-      Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
+    ∃ p ∈ L.commutePlaces v.event, HoldsRaw M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) ∧
+      HoldsRaw M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
   obtain ⟨p, hp, d, n, vals1, vals2, hd, hz1, hz2⟩ := commutePlaces_complete hx1 hx2
   obtain rfl := find_det hd senv.hE
   have htest : ∀ (j : OwnPlace L v.event) (vals : List Val) (i : Nat), M.vars i = .ctor senv.dE (L.ownCtor v.event j) vals →
-      Holds M (.is senv.dE (L.ownCtor v.event j) (.var i)) := fun j vals i h => by
-    simp [Holds, Term.denote, h, Val.toBool]
+      HoldsRaw M (.is senv.dE (L.ownCtor v.event j) (.var i)) := fun j vals i h => by
+    simp [HoldsRaw, Term.denote, h, Val.toBool]
   exact ⟨p, hp, htest _ _ _ hz1, htest _ _ _ hz2⟩
 
 /-- The variables of a commute target's questions: the state's and the effects', then Int's up to the last index
@@ -1244,8 +1244,8 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    (ht1 : Holds M0 (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
-    (ht2 : Holds M0 (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
+    (ht1 : HoldsRaw M0 (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
+    (ht2 : HoldsRaw M0 (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hp1 : x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.Commutes T a0 x1 x2 := by
@@ -1263,10 +1263,10 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     rw [hbase ws _ (by omega)]; exact hx1
   have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mo ws).vars (commuteVar v + 1)) := fun ws => by
     rw [hbase ws _ (by omega)]; exact hx2
-  have ht1w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
-    simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
-  have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
-    simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
+  have ht1w : ∀ ws, HoldsRaw (Mo ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
+    simpa only [HoldsRaw, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+  have ht2w : ∀ ws, HoldsRaw (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
+    simpa only [HoldsRaw, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
@@ -1276,7 +1276,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws _ S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
   let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
-    (b.left ++ b.right)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1.raw ∧
+    (b.left ++ b.right)[n]? = some sl ∧ HoldsRaw (Mo fun _ => 0) sl.1.raw ∧
     countBy b.same (sl.2.1.raw.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.left) ≠
       countBy b.same (sl.2.1.raw.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.right)
   classical
@@ -1303,7 +1303,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
     rw [hp] at hj
     have heq := witT_holds hj hI hh hsl' (by
-      simpa only [Holds, hden pick _ (hpart sl'.1.raw (by simp))] using hf')
+      simpa only [HoldsRaw, hden pick _ (hpart sl'.1.raw (by simp))] using hf')
     rw [hden pick _ (hpart sl'.2.1.raw (by simp)),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_left _ ht),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_right _ ht)] at heq
@@ -1312,7 +1312,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   obtain rfl : o = o' := Except.ok.inj (ho.symm.trans ho')
   have hR := decode_state (hS pick)
   have hinv := decode_inv chk.reach (hS pick)
-  have hcc : Holds (Mo pick) o.codes ∧ Holds (Mo pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
+  have hcc : HoldsRaw (Mo pick) o.codes ∧ HoldsRaw (Mo pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
     have hcodes := (commute_codes ho).2 hc
     ⟨hcodes, (commute_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho
       hcodes).2 hf⟩

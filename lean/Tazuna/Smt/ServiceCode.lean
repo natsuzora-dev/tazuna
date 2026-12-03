@@ -23,7 +23,7 @@ def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L
   pure ⟨apply, ca, inv, ci⟩
 
 /-- Both codes' conditions. -/
-abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : Term := andT fin.applyFits fin.invariantsFits
+abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : Term := andTRaw fin.applyFits fin.invariantsFits
 
 section
 variable {L : Layout} {v : ServiceV}
@@ -37,9 +37,9 @@ theorem ServiceCode.of_ok {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok 
 
 /-- The service's codes' own condition is exact: it holds exactly when `apply` and `invariants` fit. -/
 theorem serviceCode_exact {M : Model} {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok fin) :
-    Holds M fin.fits ↔ (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
+    HoldsRaw M fin.fits ↔ (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
   obtain ⟨h1, h2⟩ := ServiceCode.of_ok h
-  rw [holds_andT, (v.apply.code_exact (M := M) h1).1, (v.invariants.code_exact (M := M) h2).1]
+  rw [holds_andTRaw, (v.apply.code_exact (M := M) h1).1, (v.invariants.code_exact (M := M) h2).1]
 
 end
 

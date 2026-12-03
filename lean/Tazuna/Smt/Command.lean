@@ -63,16 +63,16 @@ def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except Encod
   let (a, c1) ← x.accepts.code L
   let (d, c2) ← x.decide.code L
   let (n, c3) ← x.ensures.code L
-  pure (⟨a, d, n⟩, andT c1 (andT c2 c3))
+  pure (⟨a, d, n⟩, andTRaw c1 (andTRaw c2 c3))
 
 theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r e c}
-    {cc : CommandCode L x} {cx : Term} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
+    {cc : CommandCode L x} {cx : Term} (h : CommandCode.of L x = .ok (cc, cx)) (hc : HoldsRaw M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  have hc := (holds_andT _ _).1 hc
-  have hc' := (holds_andT _ _).1 hc.2
+  have hc := (holds_andTRaw _ _).1 hc
+  have hc' := (holds_andTRaw _ _).1 hc.2
   exact ⟨x.accepts.code_fn h1 hc.1, x.decide.code_fn h2 hc'.1, x.ensures.code_fn h3 hc'.2⟩
 
 section
@@ -81,12 +81,12 @@ variable {M : Model} {L : Layout}
 /-- A command's codes' own condition is exact: it holds exactly when its three kept sources fit. -/
 theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {cx : Term}
     (h : CommandCode.of L x = .ok (cc, cx)) :
-    Holds M cx ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
+    HoldsRaw M cx ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  rw [holds_andT, holds_andT, (x.accepts.code_exact (M := M) h1).1, (x.decide.code_exact (M := M) h2).1,
+  rw [holds_andTRaw, holds_andTRaw, (x.accepts.code_exact (M := M) h1).1, (x.decide.code_exact (M := M) h2).1,
     (x.ensures.code_exact (M := M) h3).1]
 
 end

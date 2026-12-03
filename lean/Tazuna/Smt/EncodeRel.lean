@@ -2,7 +2,7 @@ import Tazuna.Smt.Encode
 
 /-! The relations `encode_agrees` is stated with: a Lean value and an SMT value (`RelV`, and `RelD` for stored
 data), and a value and its code (`Rel`). The lemmas here are the ones every case of the proof reads: moving data up
-and down, terms and shared terms, and `Holds`. -/
+and down, terms and shared terms, and `HoldsRaw`. -/
 
 namespace Tazuna.Smt
 
@@ -12,7 +12,10 @@ section
 variable (M : Model) (L : Layout)
 
 /-- A condition holds in the model. -/
-def Holds (c : Term) : Prop := (c.denote M).toBool = true
+def HoldsRaw (c : Term) : Prop := (c.denote M).toBool = true
+
+/-- A condition holds in the model. -/
+def Holds (c : TTerm .bool) : Prop := (c.raw.denote M).toBool = true
 
 /-- An id as a value of its datatype `d`: a fresh one by its step's counter and label, an outside one by its name. -/
 def idVal (d : Nat) : IdV → Val
@@ -154,7 +157,7 @@ mutual
 /-- A value and its code: a term denoting the value, or a function that maps related arguments to a related result
 wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code L t → Prop
-  | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
+  | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → HoldsRaw M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M (TTerm.raw s))
   | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s.raw)
   | .str, x, s => RelV L .str x (Term.denote M s.raw)
@@ -341,24 +344,24 @@ theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) �
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
 
-theorem holds_and (a b : Term) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
-  simp [Holds, Term.denote, Val.toBool]
+theorem holds_andRaw (a b : Term) : HoldsRaw M (.and a b) ↔ HoldsRaw M a ∧ HoldsRaw M b := by
+  simp [HoldsRaw, Term.denote, Val.toBool]
 
-theorem holds_andT (a b : Term) : Holds M (andT a b) ↔ Holds M a ∧ Holds M b := by
-  unfold andT
+theorem holds_andTRaw (a b : Term) : HoldsRaw M (andTRaw a b) ↔ HoldsRaw M a ∧ HoldsRaw M b := by
+  unfold andTRaw
   split
-  · simp [Holds, Term.denote, Val.toBool]
-  · simp [Holds, Term.denote, Val.toBool]
-  · exact holds_and a b
+  · simp [HoldsRaw, Term.denote, Val.toBool]
+  · simp [HoldsRaw, Term.denote, Val.toBool]
+  · exact holds_andRaw a b
 
-theorem holds_tt : Holds M tt := rfl
+theorem holds_ttRaw : HoldsRaw M ttRaw := rfl
 
-theorem holds_ite (c a b : Term) : Holds M (.ite c a b) ↔ if (c.denote M).toBool then Holds M a else Holds M b := by
-  simp only [Holds, Term.denote]; split <;> simp
+theorem holds_iteRaw (c a b : Term) : HoldsRaw M (.ite c a b) ↔ if (c.denote M).toBool then HoldsRaw M a else HoldsRaw M b := by
+  simp only [HoldsRaw, Term.denote]; split <;> simp
 
 theorem denote_andT (a b : Term) (x y : Bool) (ha : a.denote M = .bool x) (hb : b.denote M = .bool y) :
-    (andT a b).denote M = .bool (x && y) := by
-  unfold andT
+    (andTRaw a b).denote M = .bool (x && y) := by
+  unfold andTRaw
   split
   · simp only [Term.denote] at ha; cases ha; simpa using hb
   · simp only [Term.denote] at hb; cases hb; simpa using ha
@@ -385,17 +388,17 @@ end
 section
 variable {M : Model}
 
-theorem holds_ite_tt {c a : Term} {b : Bool} (h : (c.denote M).toBool = b) : Holds M (.ite c a tt) ↔ (b = true → Holds M a) := by
-  rw [holds_ite, h]; cases b <;> simp [holds_tt]
+theorem holds_ite_ttRaw {c a : Term} {b : Bool} (h : (c.denote M).toBool = b) : HoldsRaw M (.ite c a ttRaw) ↔ (b = true → HoldsRaw M a) := by
+  rw [holds_iteRaw, h]; cases b <;> simp [holds_ttRaw]
 
-theorem holds_ite_hit {c a : Term} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
-  rw [holds_ite]; unfold Holds; cases (c.denote M).toBool <;> simp; rfl
+theorem holds_ite_hitRaw {c a : Term} : HoldsRaw M (.ite c a ttRaw) ↔ (HoldsRaw M c → HoldsRaw M a) := by
+  rw [holds_iteRaw]; unfold HoldsRaw; cases (c.denote M).toBool <;> simp; rfl
 
-/-- A guarded condition `ite c a tt` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
+/-- A guarded condition `ite c a ttRaw` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
 under `c`. -/
-theorem holds_ite_split {c a : Term} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
-    (Holds M (.ite c a tt) ↔ (Holds M c → Q)) ∧ (Holds M (.ite c a tt) → Holds M c → R) := by
-  rw [holds_ite_hit]
+theorem holds_ite_splitRaw {c a : Term} {Q R : Prop} (h : HoldsRaw M c → (HoldsRaw M a ↔ Q) ∧ (HoldsRaw M a → R)) :
+    (HoldsRaw M (.ite c a ttRaw) ↔ (HoldsRaw M c → Q)) ∧ (HoldsRaw M (.ite c a ttRaw) → HoldsRaw M c → R) := by
+  rw [holds_ite_hitRaw]
   exact ⟨imp_congr_right fun hc => (h hc).1, fun ha hc => (h hc).2 (ha hc)⟩
 
 end

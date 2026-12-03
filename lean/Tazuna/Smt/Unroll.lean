@@ -88,7 +88,7 @@ def FinishOut.state {L : Layout} {v : ServiceV} {shs : List (PendingShape v.even
 /-- Whether a step's end does not fault: no internal step faults and no place past the bound is taken, and every
 invariant of the service and every instance's holds on the state the cascade leaves. -/
 def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) : Term :=
-  andT (.not fo.settle.faultT) (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT)))
+  andTRaw (.not fo.settle.faultT) (andTRaw (allTRaw (fo.invariants.map (·.2))) (allTRaw (fo.checks.toList.map instHoldT)))
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (neither faults nor is
 refused, `Outcome.taken`), and the state after it where it does. Where the step reaches its end the state is the
@@ -97,15 +97,15 @@ answer that breaks its request's rules and a clock line the state does not enabl
 def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shapes v)) :
     (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term × SymState L v (shapes v)
   | .command .., .command o =>
-    let admitted := andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok)
-    let reached := andT admitted (allT (o.decided.ensures.map (·.2)))
-    (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
+    let admitted := andTRaw o.callerOk (andTRaw (allTRaw (o.rules.map (·.2))) o.decided.ok)
+    let reached := andTRaw admitted (allTRaw (o.decided.ensures.map (·.2)))
+    (andTRaw (.or (.not admitted) (allTRaw (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
       SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
-  | .query .., .query _ => (tt, S)
-  | .answer .., .answer o => (andT (allT (o.rules.map (·.2))) o.finish.ok, o.finish.state S.now)
+  | .query .., .query _ => (ttRaw, S)
+  | .answer .., .answer o => (andTRaw (allTRaw (o.rules.map (·.2))) o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
-  | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)
+  | .clock time _, .clock o => (andTRaw o.taken o.finish.ok, o.finish.state time)
 
 section
 variable (L : Layout) {v : ServiceV} {n : Nat}
@@ -115,8 +115,8 @@ def SymInput.validT (fresh : Term) : SymInput L v (shapes v) n → Except Encode
   | .command i caller input => do
     let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
     let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
-    pure (andT c x)
-  | .query .. | .clock .. | .unmatched .. => pure tt
+    pure (andTRaw c x)
+  | .query .. | .clock .. | .unmatched .. => pure ttRaw
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (namesT L fresh t value)
@@ -125,12 +125,12 @@ def SymInput.validT (fresh : Term) : SymInput L v (shapes v) n → Except Encode
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
 def SymInput.knownT (shown : List (Term × Term)) : SymInput L v (shapes v) n → Term
-  | .command i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
-  | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
+  | .command i caller input => andTRaw (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
+  | .query i caller input => andTRaw (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
   | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
   | .event i value => Smt.knownT L shown (v.subscribes.get i).event value
   | .clock _ (some ⟨j, k⟩) => Smt.knownT L shown (v.machines.get j).key k
-  | .clock _ none | .unmatched .. => tt
+  | .clock _ none | .unmatched .. => ttRaw
 
 end
 
@@ -138,7 +138,7 @@ end
 holds. -/
 def firstPicks : List Term → Term → List Term
   | [], _ => []
-  | p :: ps, before => andT before p :: firstPicks ps (Term.share (andT before (.not p)))
+  | p :: ps, before => andTRaw before p :: firstPicks ps (Term.share (andTRaw before (.not p)))
 
 /-- A symbolic input with the terms of its step. -/
 abbrev KindStep (L : Layout) (v : ServiceV) (n : Nat) := (inp : SymInput L v (shapes v) n) × EncodedStep L v inp.stepKind
@@ -155,7 +155,7 @@ structure UnrollStep (L : Layout) (v : ServiceV) (n : Nat) where
 /-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
 terms ask about (for an answer, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV} {n : Nat} (sel : Term) (k : KindStep L v n) : Term :=
-  andT (.eq sel (.int k.1.kind.pick)) k.2.out.case
+  andTRaw (.eq sel (.int k.1.kind.pick)) k.2.out.case
 
 /-- Whether the step takes the kind (`selectsT` of its selector). -/
 def UnrollStep.picks {L : Layout} {v : ServiceV} {n : Nat} (st : UnrollStep L v n) (k : KindStep L v n) :
@@ -184,7 +184,7 @@ def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L 
 /-- The goal is the unrolled script's last assertion: a model of the script's assertions is one of the run's and of the
 goal, and back. -/
 theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : Term) :
-    (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
+    (∀ a ∈ (B.withGoal goal).script.asserts, HoldsRaw M a) ↔ (∀ a ∈ B.asserts, HoldsRaw M a) ∧ HoldsRaw M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
 section
@@ -261,8 +261,8 @@ def unrollKind (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (show
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
       .or (.not picks)
-        (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out)
-          (andT valid (inp.knownT L shown)))))))),
+        (andTRaw wf (andTRaw (inputT L inp) (andTRaw t.codes (andTRaw t.sites (andTRaw t.cond (andTRaw (goal S inp t.out)
+          (andTRaw valid (inp.knownT L shown)))))))),
       (t.out.after S inp).2⟩
   | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
 
@@ -280,9 +280,9 @@ def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown
   let oks := rs.filterMap fun | .ok x => some x | .error _ => none
   let gaps := rs.filterMap fun | .error x => some x | .ok _ => none
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
-  let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
+  let shows := (oks.zip (firstPicks (oks.map (·.picks)) ttRaw)).flatMap fun (x, g) =>
     guardIds g (x.kind.2.out.shownT L x.kind.1)
-  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [anyT (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩,
+  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [anyTRaw (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩,
     gaps, e⟩
 
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out

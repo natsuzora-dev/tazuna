@@ -58,7 +58,10 @@ def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : 
 /-- A slot's occupied flag and its item terms. -/
 abbrev Slot (ss : List SmtSort) := TTerm .bool × SlotItems ss
 
-def tt : Term := .bool true
+def ttRaw : Term := .bool true
+
+/-- The condition that always holds. -/
+def tt : TTerm .bool := .bool true
 
 /-- The `n` slots of the collection `s`, each with items of sorts `ss`. They select from `s` `n * (ss.length + 1)`
 times, so `s` is shared. -/
@@ -71,37 +74,37 @@ def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) : List (Slot 
 def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : TTerm (.dt d) :=
   TTerm.share (.ctor d 0 (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)))
 
-def sumT : List Term → Term
+def sumTRaw : List Term → Term
+  | [] => .int 0
+  | a :: r => .add a (sumTRaw r)
+
+def anyTRaw : List Term → Term
+  | [] => .bool false
+  | a :: r => .or a (anyTRaw r)
+
+def allTRaw : List Term → Term
+  | [] => ttRaw
+  | a :: r => .and a (allTRaw r)
+
+@[simp] def sumT : List (TTerm .int) → TTerm .int
   | [] => .int 0
   | a :: r => .add a (sumT r)
 
-def anyT : List Term → Term
+@[simp] def anyT : List (TTerm .bool) → TTerm .bool
   | [] => .bool false
   | a :: r => .or a (anyT r)
 
-def allT : List Term → Term
-  | [] => tt
+@[simp] def allT : List (TTerm .bool) → TTerm .bool
+  | [] => .bool true
   | a :: r => .and a (allT r)
 
-@[simp] def TTerm.sumT : List (TTerm .int) → TTerm .int
-  | [] => .int 0
-  | a :: r => .add a (TTerm.sumT r)
-
-@[simp] def TTerm.anyT : List (TTerm .bool) → TTerm .bool
-  | [] => .bool false
-  | a :: r => .or a (TTerm.anyT r)
-
-@[simp] def TTerm.allT : List (TTerm .bool) → TTerm .bool
-  | [] => .bool true
-  | a :: r => .and a (TTerm.allT r)
-
-theorem TTerm.sumT_raw : (ts : List (TTerm .int)) → (TTerm.sumT ts).raw = _root_.Tazuna.Smt.sumT (ts.map TTerm.raw)
+theorem sumT_raw : (ts : List (TTerm .int)) → (sumT ts).raw = sumTRaw (ts.map TTerm.raw)
   | [] => rfl
-  | a :: r => by simp only [TTerm.sumT, TTerm.add, List.map_cons, _root_.Tazuna.Smt.sumT, TTerm.sumT_raw r]
+  | a :: r => by simp only [sumT, TTerm.add, List.map_cons, sumTRaw, sumT_raw r]
 
-theorem TTerm.anyT_raw : (ts : List (TTerm .bool)) → (TTerm.anyT ts).raw = _root_.Tazuna.Smt.anyT (ts.map TTerm.raw)
+theorem anyT_raw : (ts : List (TTerm .bool)) → (anyT ts).raw = anyTRaw (ts.map TTerm.raw)
   | [] => rfl
-  | a :: r => by simp only [TTerm.anyT, TTerm.or, List.map_cons, _root_.Tazuna.Smt.anyT, TTerm.anyT_raw r]
+  | a :: r => by simp only [anyT, TTerm.or, List.map_cons, anyTRaw, anyT_raw r]
 
 /-- The slots with `x` in the first free one, after the pending flag `p` (whether `x` still waits for a slot); the
 second result is whether it still waits after the last slot. The flags are shared: each slot's flag holds every
@@ -211,13 +214,13 @@ theorem slotsTerm_den (d dt : Nat) {S : List (Slot ss)} {sv : List (Bool × List
   simp only [slotsTerm, TTerm.share, TTerm.ctor, Term.denote_share, slotsVal, Term.denote, denotes_slots dt h]
 
 /-- The number of occupied slots. -/
-def sizeT (S : List (Slot ss)) : TTerm .int := TTerm.sumT (S.map fun (f, _) => .ite f (.int 1) (.int 0))
+def sizeT (S : List (Slot ss)) : TTerm .int := sumT (S.map fun (f, _) => .ite f (.int 1) (.int 0))
 def countT (S : List (Slot ss)) (qs : List (TTerm .bool)) : TTerm .int :=
-  TTerm.sumT (List.zipWith (fun (f, _) q => .ite (.and f q) (.int 1) (.int 0)) S qs)
+  sumT (List.zipWith (fun (f, _) q => .ite (.and f q) (.int 1) (.int 0)) S qs)
 def anySlotT (S : List (Slot ss)) (qs : List (TTerm .bool)) : TTerm .bool :=
-  TTerm.anyT (List.zipWith (fun (f, _) q => .and f q) S qs)
+  anyT (List.zipWith (fun (f, _) q => .and f q) S qs)
 def allSlotT (S : List (Slot ss)) (qs : List (TTerm .bool)) : TTerm .bool :=
-  TTerm.allT (List.zipWith (fun (f, _) q => .or (.not f) q) S qs)
+  allT (List.zipWith (fun (f, _) q => .or (.not f) q) S qs)
 def filterSlots (S : List (Slot ss)) (qs : List (TTerm .bool)) : List (Slot ss) :=
   List.zipWith (fun (f, xs) q => (.and f q, xs)) S qs
 
@@ -226,7 +229,7 @@ theorem sizeT_den : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → 
   | [], [], _ => rfl
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, _, h⟩ => by
     have := sizeT_den h
-    simp only [sizeT, TTerm.sumT, TTerm.ite, TTerm.int, TTerm.add, List.map_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [sizeT, sumT, TTerm.ite, TTerm.int, TTerm.add, List.map_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; cases b
     · simp [occupied]
     · simp [occupied]; omega
@@ -259,11 +262,11 @@ theorem countT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv 
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := countT_den h
-    simp only [countT, TTerm.sumT, TTerm.ite, TTerm.and, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [countT, sumT, TTerm.ite, TTerm.and, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := countT_den h
-    simp only [countT, TTerm.sumT, TTerm.ite, TTerm.and, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
+    simp only [countT, sumT, TTerm.ite, TTerm.and, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
     rw [this]; cases hP : P y
     · simp [hP]
     · simp [hP]; omega
@@ -273,11 +276,11 @@ theorem anySlotT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {s
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := anySlotT_den h
-    simp only [anySlotT, TTerm.anyT, TTerm.and, TTerm.or, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
+    simp only [anySlotT, anyT, TTerm.and, TTerm.or, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := anySlotT_den h
-    simp only [anySlotT, TTerm.anyT, TTerm.and, TTerm.or, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
+    simp only [anySlotT, anyT, TTerm.and, TTerm.or, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
     rw [this]; simp
 
 theorem allSlotT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
@@ -285,11 +288,11 @@ theorem allSlotT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {s
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := allSlotT_den h
-    simp only [allSlotT, TTerm.allT, TTerm.and, TTerm.or, TTerm.not, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
+    simp only [allSlotT, allT, TTerm.and, TTerm.or, TTerm.not, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := allSlotT_den h
-    simp only [allSlotT, TTerm.allT, TTerm.and, TTerm.or, TTerm.not, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
+    simp only [allSlotT, allT, TTerm.and, TTerm.or, TTerm.not, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
     rw [this]; simp
 
 theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
@@ -310,7 +313,7 @@ theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} →
 end
 
 /-- The guards of per-slot conditions: each must hold where its slot is occupied. -/
-def guardsT (S : List (Slot ss)) (cs : List Term) : Term := allT (List.zipWith (fun (f, _) c => .or (.not f.raw) c) S cs)
+def guardsTRaw (S : List (Slot ss)) (cs : List Term) : Term := allTRaw (List.zipWith (fun (f, _) c => .or (.not f.raw) c) S cs)
 
 /-- What inserting `xv` into the slots `sv` gives, with whether it still waits for a slot. -/
 def insertVals (xv : List Val) : Bool → List (Bool × List Val) → List (Bool × List Val) × Bool
@@ -386,16 +389,16 @@ theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V :
     (hG : ∀ sl r y, G sl r → sl.1.raw.denote M = .bool true → E y (Term.denotes M sl.2.raws) → (r.2.denote M).toBool = true →
       V y (r.1.raw.denote M)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (TTerm s × Term)} →
-    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsT S (R.map (·.2))).denote M).toBool = true →
+    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsTRaw S (R.map (·.2))).denote M).toBool = true →
     AlignedV M E V S (R.map (·.1)) sv ys
   | [], [], [], [], _, _, _, _ => trivial
   | [], [], _ :: _, [], _, h, _, _ => nomatch h
   | (f, xs) :: S, (false, vs) :: sv, ys, r :: R, ⟨hf, hx, h⟩, he, ⟨_, hR⟩, hg => by
-    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
+    simp only [guardsTRaw, allTRaw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
       Bool.and_eq_true] at hg
     exact ⟨hf, hx, aligned_of G hG h (by simpa [Holds2, occupied] using he) hR hg.2⟩
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r :: R, ⟨hf, hx, h⟩, he, ⟨hr, hR⟩, hg => by
-    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
+    simp only [guardsTRaw, allTRaw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
       Bool.and_eq_true, Bool.not_true, Bool.false_or] at hg
     simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
     exact ⟨hf, hx, he.1, hG _ r y hr hf (by rw [hx]; exact he.1) hg.1,
@@ -403,18 +406,18 @@ theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V :
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _, _ => by
     simp [Holds2, occupied, Forall2] at he
 
-theorem anyT_denote : (ts : List Term) → (anyT ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
+theorem anyTRaw_denote : (ts : List Term) → (anyTRaw ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
   | [] => rfl
-  | t :: ts => by simp [anyT, Term.denote, anyT_denote ts, Val.toBool]
+  | t :: ts => by simp [anyTRaw, Term.denote, anyTRaw_denote ts, Val.toBool]
 
-theorem allT_denote : (ts : List Term) → (allT ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
+theorem allTRaw_denote : (ts : List Term) → (allTRaw ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
+  | [] => rfl
+  | t :: ts => by simp [allTRaw, Term.denote, allTRaw_denote ts, Val.toBool]
+
+theorem allT_denote : (ts : List (TTerm .bool)) →
+    (allT ts).raw.denote M = .bool (ts.all fun t => (t.raw.denote M).toBool)
   | [] => rfl
   | t :: ts => by simp [allT, Term.denote, allT_denote ts, Val.toBool]
-
-theorem TTerm.allT_denote : (ts : List (TTerm .bool)) →
-    (TTerm.allT ts).raw.denote M = .bool (ts.all fun t => (t.raw.denote M).toBool)
-  | [] => rfl
-  | t :: ts => by simp [TTerm.allT, Term.denote, TTerm.allT_denote ts, Val.toBool]
 
 theorem occupied_length_le : (sv : List (Bool × List Val)) → (occupied sv).length ≤ sv.length
   | [] => by simp [occupied]
@@ -463,7 +466,7 @@ theorem alignedV_mapq {α : Type} {s s' : SmtSort} {E : α → List Val → Prop
 
 /-- The sum of the Int terms of the occupied slots. -/
 def sumSlotT (S : List (Slot ss)) (qs : List (TTerm .int)) : TTerm .int :=
-  TTerm.sumT (List.zipWith (fun (f, _) q => .ite f q (.int 0)) S qs)
+  sumT (List.zipWith (fun (f, _) q => .ite f q (.int 0)) S qs)
 
 theorem sumSlotT_den {α : Type} {E : α → List Val → Prop} {g : α → Int} :
     {S : List (Slot ss)} → {qs : List (TTerm .int)} → {sv : List (Bool × List Val)} → {ys : List α} →
@@ -471,11 +474,11 @@ theorem sumSlotT_den {α : Type} {E : α → List Val → Prop} {g : α → Int}
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := sumSlotT_den h
-    simp only [sumSlotT, TTerm.sumT, TTerm.ite, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [sumSlotT, sumT, TTerm.ite, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := sumSlotT_den h
-    simp only [sumSlotT, TTerm.sumT, TTerm.ite, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
+    simp only [sumSlotT, sumT, TTerm.ite, TTerm.int, TTerm.add, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
 
 /-- The slots with each one's items replaced by `N` of its items and its term in `qs`; flags stay. -/

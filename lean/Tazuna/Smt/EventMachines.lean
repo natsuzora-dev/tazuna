@@ -21,27 +21,27 @@ def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machi
     (tbl : TTerm (L.sort m.table)) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) : Except EncodeGap (ReactOut L m × Term) := do
   let (rc, c0) ← ReactCode.of L m
   let (o, c1) ← encodeReact L hr he m me rc tbl records now ev
-  pure (o, andT c0 c1)
+  pure (o, andTRaw c0 c1)
 
 /-- Every machine's reaction to an event, from its instance table, in the service's order. -/
 def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     (records : TTerm (L.sort r)) → (now : Term) → (ev : TTerm (L.sort e)) → Except EncodeGap (PerMachine (ReactOut L) ms × Term)
-  | [], .nil, .nil, _, _, _ => pure (.nil, tt)
+  | [], .nil, .nil, _, _, _ => pure (.nil, ttRaw)
   | m :: ms, .cons me mes, .cons x xs, records, now, ev => do
     let (a, c) ← encodeMachine L hr he m me x records now ev
     let (as, cs) ← encodeMachines hr he ms mes xs records now ev
-    pure (.cons a as, andT c cs)
+    pure (.cons a as, andTRaw c cs)
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
 def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
     (records now : Term) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × Term)
-  | [], .nil, .nil, _, _ => pure (.nil, tt)
+  | [], .nil, .nil, _, _ => pure (.nil, ttRaw)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
     let (cs, c1) ← encodeInstInvariants L T R m me inv x records now
     let (rest, c2) ← encodeInstChecks R ms mes xs records now
-    pure (.cons cs rest, andT c0 (andT c1 c2))
+    pure (.cons cs rest, andTRaw c0 (andTRaw c1 c2))
 
 /-- The broken instance invariants the checks read from the model, each with its machine, machines in order. -/
 def checksBroken (M : Model) :
@@ -79,14 +79,14 @@ theorem machine_starts (m : MachineV r e) (hor : m.key.orderable = true)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
-    (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) (hc : Holds M c) :
+    (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) (hc : HoldsRaw M c) :
     ∃ svX E, SlotsDen M (mo.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
       E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
+  obtain ⟨hc0, hc1⟩ := (holds_andTRaw _ _).1 hc
   exact (react_step (T := T) m hor h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2 hc1).2
 
 end
@@ -109,7 +109,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot L m} {c : InstCheck} {cj : Term}
-    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag.raw X tt := by
+    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag.raw X ttRaw := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
@@ -117,7 +117,7 @@ theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineCont
 /-- One occupied slot's instance invariant check: its condition holds exactly when the invariants fit at that
 instance. -/
 theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : Term}
-    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records now : Term}
+    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : HoldsRaw M ci) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
     (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
@@ -125,7 +125,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk)
     (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
     {c : InstCheck} {cj : Term} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
-    Holds M cj ↔ m.invariants.appFits L.count (.inl (recs, k0, e0, tnow, ()), ()) := by
+    HoldsRaw M cj ↔ m.invariants.appFits L.count (.inl (recs, k0, e0, tnow, ()), ()) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
@@ -137,20 +137,20 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) ctx := hctx
-  have hite : Holds M (.ite f.raw c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
+  have hite : HoldsRaw M (.ite f.raw c1 ttRaw) ↔ HoldsRaw M c1 := by simp [holds_iteRaw, hf, Val.toBool]
   rw [hite]
   exact m.invariants.app_exact hci hcic (by simp [Ty.machineContext, Ty.isFn]) _ _ (ctx_rels m hcx _) h3
 
 /-- The condition of the instances' invariant checks is exact: it holds exactly when the invariants fit at every
 instance the table holds. -/
 theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {ci : Term} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int)
+    {ci : Term} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : HoldsRaw M ci) (recs : r.den0) (tnow : Int)
     {records now : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) {x : TTerm (L.sort m.table)} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) :
-    Holds M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (recs, i.key, i.state, tnow, ()), ()) := by
+    HoldsRaw M cond ↔ ∀ i ∈ instancesOf T m tbl, m.invariants.appFits L.count (.inl (recs, i.key, i.state, tnow, ()), ()) := by
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨p0, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -180,7 +180,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
     obtain ⟨X, hX⟩ := instCheckAt_cond m hg
     refine ⟨fun hf => ?_, fun y hf hey => ?_⟩
     · simp only [InstSlot.slot] at hf
-      rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
+      rw [hX]; simp [holds_iteRaw, hf, Val.toBool, holds_ttRaw]
     · obtain ⟨zk, zv, hz, hk, he⟩ := hey
       exact instCheck_exact m hci hcic recs tnow hrec hnow hf hz (Ty.down _ m.key_data y.1)
         (Ty.down _ m.state_data y.2) (by rw [Ty.up_down]; exact hk) (by rw [Ty.up_down]; exact he) hg
@@ -205,18 +205,18 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
     (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) :
-    (Holds M c ↔ machineFits L.count ⟨m, instancesIn T m tbl⟩ recs tnow ev) ∧
-    (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.raw.denote M) ∧
+    (HoldsRaw M c ↔ machineFits L.count ⟨m, instancesIn T m tbl⟩ recs tnow ev) ∧
+    (HoldsRaw M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.raw.denote M) ∧
       instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) := by
   have hpl := Ty.plain_of_orderable _ hor
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨?_, fun hc => ?_⟩
-  · rw [holds_andT, machineFits, ← reactCode_exact (M := M) m h1]
+  · rw [holds_andTRaw, machineFits, ← reactCode_exact (M := M) m h1]
     exact ⟨fun ⟨hc0, hc1⟩ => ⟨hc0, (react_exact (T := T) m hpl h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2).1 hc1⟩,
       fun ⟨hc0, p1⟩ => ⟨hc0, (react_exact (T := T) m hpl h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2).2 p1⟩⟩
-  · obtain ⟨hc0, hc1⟩ := (holds_andT _ _).1 hc
+  · obtain ⟨hc0, hc1⟩ := (holds_andTRaw _ _).1 hc
     exact (react_step (T := T) m hor h1 hc0 recs tnow ev hrec hnow hevT tbl htbl h2 hc1).1
 
 end
@@ -245,12 +245,12 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) →
-    (Holds M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm recs tnow ev) ∧
-    (Holds M c → MachinesRel M L T ms (outs.map (·.table)) (Step.reactMachines T recs tnow ev sms).1)
+    (HoldsRaw M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm recs tnow ev) ∧
+    (HoldsRaw M c → MachinesRel M L T ms (outs.map (·.table)) (Step.reactMachines T recs tnow ev sms).1)
   | [], .nil, .nil, .nil, outs, c, _, _, henc => by
     simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
-    exact ⟨by simp [holds_tt], fun _ => trivial⟩
+    exact ⟨by simp [holds_ttRaw], fun _ => trivial⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, outs, c, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hor, henc => by
     obtain ⟨⟨a, c1⟩, h1, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨as, c2⟩, h2, henc⟩ := bind_ok.1 henc
@@ -259,9 +259,9 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
     have E := machine_encode (T := T) m (hor m (by simp)) recs tnow ev hrec hnow hevT tbl htbl h1
     have IH := machines_encode recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2
     refine ⟨?_, fun hc => ?_⟩
-    · rw [holds_andT, E.1, IH.1]
+    · rw [holds_andTRaw, E.1, IH.1]
       simp only [PerMachine.toSigma_cons, List.mem_cons, forall_eq_or_imp]
-    · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    · obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
       obtain ⟨tbl', ht', hi'⟩ := E.2 hc1
       exact ⟨⟨tbl', ht', hi'.symm⟩, IH.2 hc2⟩
 
@@ -273,12 +273,12 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Te
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : Term} →
     encodeInstChecks L T R ms mes xs records now = .ok (checks, c) →
-    (Holds M c ↔ instChecksFit L.count recs tnow sms) ∧
-    (Holds M c → checksBroken M ms checks = instancesBroken recs tnow sms)
+    (HoldsRaw M c ↔ instChecksFit L.count recs tnow sms) ∧
+    (HoldsRaw M c → checksBroken M ms checks = instancesBroken recs tnow sms)
   | [], .nil, .nil, .nil, _, _, checks, c, henc => by
     simp only [encodeInstChecks, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
-    exact ⟨by simp [instChecksFit, holds_tt], fun _ => rfl⟩
+    exact ⟨by simp [instChecksFit, holds_ttRaw], fun _ => rfl⟩
   | m :: ms, .cons me mes, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hord, checks, c, henc => by
     obtain ⟨⟨inv, c0⟩, h1, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨cs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -290,14 +290,14 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Te
     have IH := instChecks_encode recs tnow hrec hnow ms mes xs sms hrest (fun m' hm => hord m' (by simp [hm])) h3
     refine ⟨?_, fun hc => ?_⟩
     · simp only [instChecksFit]
-      rw [holds_andT, holds_andT, e0, IH.1]
+      rw [holds_andTRaw, holds_andTRaw, e0, IH.1]
       constructor
       · rintro ⟨p0, p1, p2⟩
         exact ⟨p0, (instInvariants_exact m h1 (e0.2 p0) recs tnow hrec' hnow tbl htbl h2).1 p1, p2⟩
       · rintro ⟨p0, p1, p2⟩
         exact ⟨p0, (instInvariants_exact m h1 (e0.2 p0) recs tnow hrec' hnow tbl htbl h2).2 p1, p2⟩
-    · obtain ⟨hc0, hc12⟩ := (holds_andT _ _).1 hc
-      obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc12
+    · obtain ⟨hc0, hc12⟩ := (holds_andTRaw _ _).1 hc
+      obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc12
       have hinv := m.invariants.code_fn h1 hc0
       have hb := instBroken_eq m (hord m (by simp)) hinv recs tnow hrec' hnow tbl htbl h2 hc1
       have ih := IH.2 hc2

@@ -21,18 +21,18 @@ def Term.falsy : Term → Bool
   | .ite _ a b => a.falsy && b.falsy
   | _ => false
 
-theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → ¬ Holds M t
-  | .bool false, _ => by simp [Holds, Term.denote, Val.toBool]
+theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → ¬ HoldsRaw M t
+  | .bool false, _ => by simp [HoldsRaw, Term.denote, Val.toBool]
   | .and a b, h => by
     simp only [Term.falsy, Bool.or_eq_true] at h
-    rw [holds_and]
+    rw [holds_andRaw]
     intro hab
     rcases h with h | h
     · exact Term.not_holds_of_falsy a h hab.1
     · exact Term.not_holds_of_falsy b h hab.2
   | .ite c a b, h => by
     simp only [Term.falsy, Bool.and_eq_true] at h
-    rw [holds_ite]
+    rw [holds_iteRaw]
     split
     · exact Term.not_holds_of_falsy a h.1
     · exact Term.not_holds_of_falsy b h.2
@@ -40,7 +40,7 @@ theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → 
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
 def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term) : Term :=
-  andT (allT (B.asserts.drop Bj.asserts.length)) goal
+  andTRaw (allTRaw (B.asserts.drop Bj.asserts.length)) goal
 
 /-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
 depth's run, whose constants are the cube's) and that run as the context, written once (`Script.sentPrefix`). -/
@@ -291,7 +291,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], Holds M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], HoldsRaw M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -300,13 +300,13 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, HoldsRaw M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with ha | rfl
     · exact hA.1 a (hBa ▸ List.mem_append_left _ ha)
-    · rw [cubeGoal, holds_andT, holds_allT]
+    · rw [cubeGoal, holds_andTRaw, holds_allTRaw]
       exact ⟨fun c hc => hA.1 c (hBa ▸ List.mem_append_right _ hc), hA.2⟩
   | dead _ hd => exact hd.elim
   | @split ps hp _ ih =>

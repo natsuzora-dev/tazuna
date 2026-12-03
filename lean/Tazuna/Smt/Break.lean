@@ -19,7 +19,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
 breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
 def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
-  anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
+  anyTRaw (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
@@ -28,20 +28,20 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .halted (.fault f))
     (hg : g.covers f = true) :
-    Holds M (breakT g inp out) := by
+    HoldsRaw M (breakT g inp out) := by
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
+  exact (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
 def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
-  anyT ((out.targets inp.command?).map (out.breaks inp.command?))
+  anyTRaw ((out.targets inp.command?).map (out.breaks inp.command?))
 
 theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
-    (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
-  obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
+    (h : HoldsRaw M (breakT g inp out)) : HoldsRaw M (breakAnyT inp out) := by
+  obtain ⟨t, ht, hh⟩ := (holds_anyTRaw _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht
-  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.1 hg').1, hh⟩
+  exact (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.1 hg').1, hh⟩
 
 end
 
@@ -62,7 +62,7 @@ end
 /-- What a break cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps before the last,
 which `B` adds to `Bj`, and the break step's (`breakAfter`). -/
 def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List Term) : Term :=
-  andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
+  andTRaw (allTRaw (B.asserts.drop Bj.asserts.length)) (allTRaw brk)
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
@@ -232,10 +232,10 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
     have hM : ∀ n (h : n < Bd.tys.length), VarSorted L Bd.tys[n] (M.vars n) :=
       fun n h => varSorted_of_sorted (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)
     have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hdata
-    have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
+    have hgoal : HoldsRaw M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
-      rw [breakGoal, holds_andT, holds_allT, holds_allT]
+      rw [breakGoal, holds_andTRaw, holds_allTRaw, holds_allTRaw]
       exact ⟨fun c hc' => hA c (List.mem_of_mem_drop hc'), hbrk.1⟩
     have hBa : asserts = Bj.asserts ++ asserts.drop Bj.asserts.length := by
       simp only [extendBase] at hB
@@ -248,7 +248,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
       refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
-          ys.length tys.length (some k)).asserts], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
+          ys.length tys.length (some k)).asserts], HoldsRaw M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with ha | rfl
@@ -278,7 +278,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg
-      have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ Holds M goal := fun goal hu =>
+      have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ HoldsRaw M goal := fun goal hu =>
         stepAsk_goal chk senv ha hS hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
           (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
             ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
@@ -290,7 +290,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         | some w =>
           rw [hk] at hf0
           simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
+          simp only [HoldsRaw, Term.const?_denote M _ hk, hf0] at hbrk
           cases hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>

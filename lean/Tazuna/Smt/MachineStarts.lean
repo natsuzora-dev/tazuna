@@ -21,7 +21,7 @@ def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (dt n : Nat) (s : Star
 start slot paired with the term that counts its effects. -/
 def rankBase {L : Layout} {r e : Ty} {m : MachineV r e} (ord : Term → Term → Term × Term) (n : TTerm .int)
     (all : List (StartSlot L m × TTerm .int)) (s : StartSlot L m) : TTerm .int :=
-  TTerm.share (.add n (TTerm.sumT (all.map fun (s', c) => .ite ⟨(ord s'.key.raw s.key.raw).1⟩ c (.int 0))))
+  TTerm.share (.add n (sumT (all.map fun (s', c) => .ite ⟨(ord s'.key.raw s.key.raw).1⟩ c (.int 0))))
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
@@ -131,7 +131,7 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
     (W : α → Nat) (cnt : StartSlot L m → Term) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
-    (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) → (sumT (ws.map cnt)).denote M = .int ((E.map W).sum)
+    (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) → (sumTRaw (ws.map cnt)).denote M = .int ((E.map W).sum)
   | [], [], E, _, hE, _ => by
     cases E with
     | nil => rfl
@@ -141,13 +141,13 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
     cases b with
     | false =>
       have ih := count_sum m κ F W cnt ws sv E hS (by simpa [Holds2, occupied] using hE) hc'
-      simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).1 hf, ih, Val.toInt]
+      simp only [List.map_cons, sumTRaw, Term.denote, (hc w List.mem_cons_self).1 hf, ih, Val.toInt]
       simp
     | true =>
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := count_sum m κ F W cnt ws sv E hS hE hc'
-        simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).2 a hf
+        simp only [List.map_cons, sumTRaw, Term.denote, (hc w List.mem_cons_self).2 a hf
           (by rw [show Term.denotes M [w.key.raw, w.effects.raw] = vs from hvs]; exact ha), ih,
           Val.toInt, List.sum_cons]
         simp
@@ -161,7 +161,7 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →
-    (sumT (ws.map fun w => .ite (ord w.key.raw key0).1 (cnt w) (.int 0))).denote M =
+    (sumTRaw (ws.map fun w => .ite (ord w.key.raw key0).1 (cnt w) (.int 0))).denote M =
       .int ((E.map fun b => if Ty.cmp T m.key (κ b) k0 = .lt then W b else 0).sum)
   | [], [], E, _, hE, _ => by
     cases E with
@@ -172,7 +172,7 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
     cases b with
     | false =>
       have ih := rank_sum m κ F W cnt hord hk0 ws sv E hS (by simpa [Holds2, occupied] using hE) hc'
-      simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).1 hf, ih, ite_self, Val.toInt]
+      simp only [List.map_cons, sumTRaw, Term.denote, (hc w List.mem_cons_self).1 hf, ih, ite_self, Val.toInt]
       simp
     | true =>
       match E, hE with
@@ -184,7 +184,7 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
         have hlt := ordOf_rel (M := M) L T m.key w.key.raw key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
-        simp only [List.map_cons, sumT, Term.denote, hlt.1, hca, ih, Val.toBool, Val.toInt, List.sum_cons]
+        simp only [List.map_cons, sumTRaw, Term.denote, hlt.1, hca, ih, Val.toBool, Val.toInt, List.sum_cons]
         by_cases hc : Ty.cmp T m.key (κ a) k0 = .lt
         · simp [hc]
         · have : (Ty.cmp T m.key (κ a) k0 == .lt) = false := by simpa using hc

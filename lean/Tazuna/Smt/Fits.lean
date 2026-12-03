@@ -76,13 +76,13 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
   | .bagFromList, args, _ => fun (xs, ()) _ => (xs.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagInsert, args, _ => fun (xs, _, ()) _ => (xs.length + 1 ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagFilter, _, _ | .bagCount, _, _ | .bagSum, _, _ | .bagAny, _, _ | .bagAll, _, _ | .bagMinBy, _, _
-  | .bagMaxBy, _, _ => fun (xs, _, ()) (_, ff, ()) => (allFit xs (fun x => (ff (x, ()) (FT.dflt _, ())).1), ())
-  | .bagMap, args, _ => fun (xs, _, ()) (_, ff, ()) =>
-    (allFit xs (fun x => (ff (x, ()) (FT.dflt _, ())).1) ∧ xs.length ≤ S (.bag ((Ty.param 1).inst args)), ())
-  | .tableFilter, _, _ | .tableCount, _, _ | .tableAny, _, _ | .tableAll, _, _ => fun (t, _, ()) (_, ff, ()) =>
-    (allFit t.1 (fun e => (ff (e.1, e.2, ()) (FT.dflt _, FT.dflt _, ())).1), ())
-  | .tableMap, args, _ => fun (t, _, ()) (_, ff, ()) =>
-    (allFit t.1 (fun e => (ff (e.1, e.2, ()) (FT.dflt _, FT.dflt _, ())).1) ∧
+  | .bagMaxBy, _, _ => fun (xs, _, ()) (_, ffRaw, ()) => (allFit xs (fun x => (ffRaw (x, ()) (FT.dflt _, ())).1), ())
+  | .bagMap, args, _ => fun (xs, _, ()) (_, ffRaw, ()) =>
+    (allFit xs (fun x => (ffRaw (x, ()) (FT.dflt _, ())).1) ∧ xs.length ≤ S (.bag ((Ty.param 1).inst args)), ())
+  | .tableFilter, _, _ | .tableCount, _, _ | .tableAny, _, _ | .tableAll, _, _ => fun (t, _, ()) (_, ffRaw, ()) =>
+    (allFit t.1 (fun e => (ffRaw (e.1, e.2, ()) (FT.dflt _, FT.dflt _, ())).1), ())
+  | .tableMap, args, _ => fun (t, _, ()) (_, ffRaw, ()) =>
+    (allFit t.1 (fun e => (ffRaw (e.1, e.2, ()) (FT.dflt _, FT.dflt _, ())).1) ∧
       t.1.length ≤ S (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args)), ())
   | .tableKeys, args, _ => fun (t, ()) _ => (t.1.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .tableValues, args, _ => fun (t, ()) _ => (t.1.length ≤ S (.bag ((Ty.param 1).inst args)), ())

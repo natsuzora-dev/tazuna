@@ -32,7 +32,7 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs L G} {Γ : List
 
 /-- The globals' codes relate to their values. -/
 def GRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gs : Encs L G) : Prop :=
-  ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → Holds M c → Rel M L t (v.get g) s
+  ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → HoldsRaw M c → Rel M L t (v.get g) s
 
 section
 variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (hg : GRel M L g gs)
@@ -44,7 +44,7 @@ mutual
 /-- `encode_agrees`: wherever its condition holds, an expression's code denotes the value `eval` computes, in every model whose
 variables denote the values of the expression's variables. -/
 theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (s : Code L t) → (c : Term) → encode L gs e σ = .ok (s, c) → Holds M c →
+    Rels M L Γ ρ σ → (s : Code L t) → (c : Term) → encode L gs e σ = .ok (s, c) → HoldsRaw M c →
     Rel M L t (e.eval D g ρ) s
   | .int n, _, _, _, s, c, h, _ => by cases h; simp [Rel, RelV, RelWith, ExprAt.eval, Term.denote]
   | .str lit, _, _, _, s, c, h, _ => by
@@ -99,7 +99,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     · rename_i d n hf
       obtain ⟨⟨ys, c2⟩, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
-      obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+      obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
       obtain ⟨d', n', hf', hr⟩ := hx hc1
       obtain rfl := find_det hf hf'
       refine ⟨d, n, hf, ?_⟩
@@ -121,8 +121,8 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨⟨ss, c2⟩, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c3⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc'⟩ := (holds_andT _ _).1 hc
-    obtain ⟨hc2, hc3⟩ := (holds_andT _ _).1 hc'
+    obtain ⟨hc1, hc'⟩ := (holds_andTRaw _ _).1 hc
+    obtain ⟨hc2, hc3⟩ := (holds_andTRaw _ _).1 hc'
     exact encode_agrees f σ ρ hσ sf c1 h1 hc1 _ _ (rels_share (encodes_agrees args σ ρ hσ ss c2 h2 hc2)) _ c3 h3 hc3
   | .lam body, σ, ρ, hσ, s, c, h, _ => by
     cases h
@@ -133,14 +133,14 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact encode_agrees body _ (e.eval D g ρ, ρ) ⟨rel_share (encode_agrees e σ ρ hσ x c1 h1 hc1), hσ⟩ _ c2 h2 hc2
   | .case e cs hx, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact encodeClauses_agrees cs σ ρ hσ _ _ (rel_share (encode_agrees e σ ρ hσ x c1 h1 hc1)) _ _ c2
       (by rw [encodeClauses_case (cs := cs) (h := rfl), h2]; rfl) hc2
   | @ExprAt.list _ _ _ t items, σ, ρ, hσ, s, c, h, hc => by
@@ -148,7 +148,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact listOf_rel (items_terms (encodeItems_agrees items σ ρ hσ ss c1 h1 hc1) (mapM_ok _ ss ts h2)) h3 hc2
   | @ExprAt.tuple _ _ _ ts es, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
@@ -163,7 +163,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨⟨y, c2⟩, h2, h⟩ := bind_ok.1 h
     obtain ⟨z, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact encodeBin_agrees op x y _ _ (encode_agrees l σ ρ hσ x c1 h1 hc1) (encode_agrees r σ ρ hσ y c2 h2 hc2) _ h3
   | .not e, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
@@ -193,7 +193,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     exact ⟨rfl, rfl, relVs_up Γ' hΓ _ _ (by erw [Ty.up_down]; exact hv)⟩
   | .closeEffect .., _, _, _, _, _, h, _ => by simp only [encode] at h; cases h
 theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (ss : Codes L ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) → Holds M c →
+    Rels M L Γ ρ σ → (ss : Codes L ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) → HoldsRaw M c →
     Rels M L ts (ExprsAt.eval D g es ρ) ss
   | .nil, _, _, _, _, _, _, _ => trivial
   | .cons e es, σ, ρ, hσ, ss, c, h, hc => by
@@ -201,10 +201,10 @@ theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → 
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact ⟨encode_agrees e σ ρ hσ x c1 h1 hc1, encodes_agrees es σ ρ hσ xs c2 h2 hc2⟩
 theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (ss : List (Code L t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) → Holds M c →
+    Rels M L Γ ρ σ → (ss : List (Code L t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) → HoldsRaw M c →
     Forall2 (Rel M L t) (ItemsAt.eval D g items ρ) ss
   | .nil, _, _, _, ss, c, h, _ => by cases h; trivial
   | .cons e es, σ, ρ, hσ, ss, c, h, hc => by
@@ -212,11 +212,11 @@ theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → 
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     exact ⟨encode_agrees e σ ρ hσ x c1 h1 hc1, encodeItems_agrees es σ ρ hσ xs c2 h2 hc2⟩
 theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) → (c : Term) →
-    encodePatch L gs p σ keep j = .ok (ys, c) → Holds M c → (xs : Ty.dens ts) →
+    encodePatch L gs p σ keep j = .ok (ys, c) → HoldsRaw M c → (xs : Ty.dens ts) →
     RelVs L ts xs (Term.denotes M ((List.range ts.length).map fun i => keep (j + i))) →
     RelVs L ts (PatchAt.eval D g p ρ xs) (Term.denotes M ys)
   | .nil, _, _, _, _, _, ys, c, h, _, (), _ => by cases h; rfl
@@ -238,7 +238,7 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     obtain ⟨y, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨zs, c2⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
     obtain ⟨v, vs, e', hv, hvs⟩ := hk
     simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, Term.denotes,
       List.cons.injEq] at e'
@@ -251,7 +251,7 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
 theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (σ : Codes L Γ) → (ρ : Ty.dens Γ) → Rels M L Γ ρ σ → (s : Code L t) → (x : t.den) → Rel M L t x s →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (v : Code L r) → (c : Term) →
-    encodeClauses L gs cs σ s = .ok (some (v, c)) → Holds M c → Rel M L r (ClausesAt.eval D g cs ρ x hx) v
+    encodeClauses L gs cs σ s = .ok (some (v, c)) → HoldsRaw M c → Rel M L r (ClausesAt.eval D g cs ρ x hx) v
   | .nil, _, _, _, _, _, _, _, _, _, h, _ => by cases h
   | .cons p body rest, σ, ρ, hσ, s, x, hs, hx, v, c, h, hc => by
     simp only [encodeClauses] at h
@@ -270,7 +270,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hcb : Holds M cb := by simpa [holds_ite, hm, Val.toBool] using hc
+        have hcb : HoldsRaw M cb := by simpa [holds_iteRaw, hm, Val.toBool] using hc
         refine rel_ite? (need_ok.1 h4) _ ?_
         simp only [hm, Val.toBool, Option.isSome_some, ite_true]
         exact hb hcb
@@ -283,7 +283,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
         refine rel_ite? (need_ok.1 h4) _ ?_
-        have hcr : Holds M cr := by simpa [holds_ite, hm, Val.toBool] using hc
+        have hcr : HoldsRaw M cr := by simpa [holds_iteRaw, hm, Val.toBool] using hc
         simpa [hm, Val.toBool] using encodeClauses_agrees rest σ ρ hσ s x hs _ vr cr h3 hcr
   | .guarded p guard body rest, σ, ρ, hσ, s, x, hs, hx, v, c, h, hc => by
     simp only [encodeClauses] at h
@@ -302,7 +302,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
       cases o with
       | none =>
         cases pure_ok.1 h
-        obtain ⟨hcg, hcb⟩ := (holds_andT _ _).1 hc
+        obtain ⟨hcg, hcb⟩ := (holds_andTRaw _ _).1 hc
         split
         · exact hb hcb
         · exact absurd hx (by rw [encodeClauses_none rest σ s h4]; simp)
@@ -310,18 +310,18 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hc' : Holds M (andT cg (.ite vg.raw cb cr)) := by simpa [holds_ite, hm, Val.toBool] using hc
-        obtain ⟨hcg, hci⟩ := (holds_andT _ _).1 hc'
+        have hc' : HoldsRaw M (andTRaw cg (.ite vg.raw cb cr)) := by simpa [holds_iteRaw, hm, Val.toBool] using hc
+        obtain ⟨hcg, hci⟩ := (holds_andTRaw _ _).1 hc'
         have hvg := (rel_bool _ _).1 (hgd hcg)
         refine rel_ite? (need_ok.1 h5) _ ?_
         simp only [TTerm.and, Term.denote, hm, hvg, Val.toBool, Option.isSome_some, Bool.true_and]
         split
         · rename_i hgt
-          have := (holds_ite _ _ _).1 hci
+          have := (holds_iteRaw _ _ _).1 hci
           rw [hvg] at this
           exact hb (by simpa [Val.toBool, hgt] using this)
         · rename_i hgt
-          have := (holds_ite _ _ _).1 hci
+          have := (holds_iteRaw _ _ _).1 hci
           rw [hvg] at this
           exact encodeClauses_agrees rest σ ρ hσ s x hs hx vr cr h4 (by simpa [Val.toBool, hgt] using this)
     · rename_i hpm
@@ -333,7 +333,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
         refine rel_ite? (need_ok.1 h5) _ ?_
-        have hcr : Holds M cr := by simpa [holds_ite, hm, Val.toBool] using hc
+        have hcr : HoldsRaw M cr := by simpa [holds_iteRaw, hm, Val.toBool] using hc
         simpa [Term.denote, hm, Val.toBool] using encodeClauses_agrees rest σ ρ hσ s x hs hx vr cr h4 hcr
 end
 

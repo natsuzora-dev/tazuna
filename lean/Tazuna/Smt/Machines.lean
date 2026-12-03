@@ -97,7 +97,7 @@ def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code L (Ty.fn [Ty.machi
   | ⟨f, key, entry⟩ => do
     let cx ← instContextT L m key.raw entry.raw records now
     let (rs, c) ← inv (cx, ())
-    pure (⟨f.raw, key.raw, ← ruleTerms L R rs⟩, Term.ite f.raw c tt)
+    pure (⟨f.raw, key.raw, ← ruleTerms L R rs⟩, Term.ite f.raw c ttRaw)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
 A gap when the key type has no order terms. -/
@@ -107,7 +107,7 @@ def encodeInstInvariants (R : RulesD L) (m : MachineV r e) (me : MachineEnv L m)
   let checks ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
     (instCheckAt L R m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
-  pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
+  pure (⟨order, checks.map (·.1)⟩, allTRaw (checks.map (·.2)))
 
 variable {L} in
 /-- The codes of the functions a machine's reaction to an event reads. -/
@@ -121,7 +121,7 @@ def ReactCode.of (m : MachineV r e) : Except EncodeGap (ReactCode L m × Term) :
   let (i, c1) ← m.instances.code L
   let (o, c2) ← m.on.code L
   let (x, c3) ← m.effect.code L
-  pure (⟨i, o, x⟩, andT c1 (andT c2 c3))
+  pure (⟨i, o, x⟩, andTRaw c1 (andTRaw c2 c3))
 
 /-- The terms of `n` slots, each `(f, [k])` with the flag `f` and that no earlier occupied slot holds an equal item:
 the slots that hold the first occurrence of their item. -/
@@ -132,7 +132,7 @@ def firstSlots (t : Ty) (ht : t.termCoded = true) :
     let k := Code.ofSorted t x ht
     let eqs ← prev.mapM fun (f', x', ()) => do
       pure (TTerm.and f' (← eqCode L t (Code.ofSorted t x' ht) k))
-    pure (TTerm.share (.and f (TTerm.allT (eqs.map .not))) :: (← firstSlots t ht (prev ++ [(f, x, ())]) rest))
+    pure (TTerm.share (.and f (allT (eqs.map .not))) :: (← firstSlots t ht (prev ++ [(f, x, ())]) rest))
 
 /-- Whether an old table slot holds the key `kc`: its flag, the equality term, and its entry. -/
 def hitAt (m : MachineV r e) (hk : m.key.termCoded = true) (kc : Code L m.key) :
@@ -151,7 +151,7 @@ def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode L m
   | ((f, key, ()), first) => do
     let kc := Code.ofSorted m.key key hk
     let hits ← So.mapM (hitAt L m hk kc)
-    let found := TTerm.anyT (hits.map fun (g, h, _) => .and g h)
+    let found := anyT (hits.map fun (g, h, _) => .and g h)
     let old := TTerm.pickT dflt hits
     let octx ← instContextT L m key.raw old.raw records now
     let (o, c1) ← rc.on (octx, evc, ())
@@ -161,7 +161,7 @@ def reactAt (m : MachineV r e) (hk : m.key.termCoded = true) (rc : ReactCode L m
     let entered := TTerm.or (.not found) (.is N.d 1 ot)
     let (x, c2) ← rc.effect (nctx, ())
     pure ((⟨first, key, st⟩, TTerm.share (.ite entered x nilT)),
-      Term.ite f.raw (andT (.ite found.raw c1 tt) (.ite entered.raw c2 tt)) tt)
+      Term.ite f.raw (andTRaw (.ite found.raw c1 ttRaw) (.ite entered.raw c2 ttRaw)) ttRaw)
 
 /-- A slot of the keys machine `m`'s instances start effects at: whether it holds an instance, its key, and the list
 of effects the instance starts. -/
@@ -200,7 +200,7 @@ def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machine
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot ..)
   pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot)),
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
-    andT c0 (allT (slots.map (·.2))))
+    andTRaw c0 (allTRaw (slots.map (·.2))))
 
 /-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms `order`. -/
 def keyLEIn (M : Model) (order : Term → Term → Term × Term) (a b : InstCheck) : Bool :=

@@ -433,12 +433,12 @@ structure AdmitOut where
   rules : List (String × Term)
 
 /-- Whether the request is admitted: its origin is listed and every `accepts` rule holds. -/
-abbrev AdmitOut.admitted (a : AdmitOut) : Term := andT a.callerOk (allT (a.rules.map (·.2)))
+abbrev AdmitOut.admitted (a : AdmitOut) : Term := andTRaw a.callerOk (allTRaw (a.rules.map (·.2)))
 
 /-- A step's condition behind its admission: the admission's own condition `c` where the origin is listed, and `rest`
 only where the rules hold too. -/
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
-  .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
+  .ite a.callerOk (andTRaw c (.ite (allTRaw (a.rules.map (·.2))) rest ttRaw)) ttRaw
 
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
@@ -450,7 +450,7 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.term
   let ic := Code.ofSorted i input hi
   let (rs, c1) ← accepts (ic, ())
   let rules ← ruleTerms L R rs
-  pure (⟨(TTerm.anyT eqs).raw, rules⟩, c1)
+  pure (⟨(anyT eqs).raw, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : TTerm (L.sort c)) : TTerm (L.sort (Ty.origin c)) :=
@@ -521,9 +521,9 @@ theorem brokenIn_nil (rules : List (String × Term)) :
     split <;> simp_all
 
 /-- The rules' conjunction holds exactly when none is broken. -/
-theorem allT_rules (rules : List (String × Term)) :
-    (allT (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
-  rw [allT_denote]
+theorem allTRaw_rules (rules : List (String × Term)) :
+    (allTRaw (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
+  rw [allTRaw_denote]
   congr 1
   cases h : brokenIn M rules with
   | nil => exact (brokenIn_nil rules).1 h
@@ -533,15 +533,15 @@ theorem allT_rules (rules : List (String × Term)) :
     simpa using this
 
 theorem toBool_allT_rules (rules : List (String × Term)) :
-    ((allT (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
-  rw [allT_rules]; cases brokenIn M rules <;> rfl
+    ((allTRaw (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
+  rw [allTRaw_rules]; cases brokenIn M rules <;> rfl
 
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
 theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
     (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List Term) →
     callerTerms L hc callers = some ks → (eqs : List (TTerm .bool)) →
     ks.mapM (fun k => eqCode L c cc (Code.ofTerm c k ht)) = .ok eqs →
-    (TTerm.anyT eqs).raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
+    (anyT eqs).raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
   | [], ks, hk, eqs, he => by
     simp only [callerTerms, List.mapM_nil, Option.pure_def, Option.some.injEq] at hk; subst hk
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at he; subst he; rfl
@@ -559,7 +559,7 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     have heq := eqCode_rel hcc hxk he1
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc ht hcc xs ks' hks es he2
-    simp only [TTerm.anyT, TTerm.or, Term.denote, heq, ih, Val.toBool, List.any_cons]
+    simp only [anyT, TTerm.or, Term.denote, heq, ih, Val.toBool, List.any_cons]
 
 theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) {s : SmtSort} :
     (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
@@ -694,7 +694,7 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
     {a : AdmitOut} {c1 : Term} {R : RulesD L}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L R hit rfl ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
-      (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
+      (HoldsRaw M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨rules, h5, henc⟩ := bind_ok.1 henc
@@ -765,10 +765,10 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 /-- `accepts`' condition in a request's admission is exact. -/
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
-    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
+    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : HoldsRaw M ca)
     {ks : List Term} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
     {a : AdmitOut} {c1 : Term} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
-    Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
+    HoldsRaw M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc

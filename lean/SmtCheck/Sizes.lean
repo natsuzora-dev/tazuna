@@ -33,7 +33,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
+  let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure ttRaw).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 
 /-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). A whole

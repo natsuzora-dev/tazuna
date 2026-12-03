@@ -64,7 +64,7 @@ def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShap
 /-- The codes' condition of the command or query an own kind runs. -/
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap Term := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
-  | .unreached _ => pure tt
+  | .unreached _ => pure ttRaw
   | .command x _ _ _ _ => pure (← CommandCode.of L x).2
   | .query x _ _ _ _ => pure (← QueryCode.of L x).2
 
@@ -136,7 +136,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff.raw
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
-  | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
+  | .unreached name => pure ⟨⟨.missing name, ⟨ttRaw, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, ttRaw⟩
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
@@ -146,7 +146,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let (o, c) ← encodeOwnCommand L T v shs senv x hx cc (senv.own hk (by simp [htys]))
       (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (.sel senv.dE (nR + j) 0 eff) xs
     let fault := Term.or (.not o.callerOk)
-      (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
+      (.or (.not (allTRaw (o.rules.map (·.2)))) (.and o.decided.ok (.not (allTRaw (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
       ⟨fault, o.done, .add fresh (.int 1)⟩⟩, c⟩
   | .query x hx Γ site htys =>
@@ -156,7 +156,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (sel 1) 0
     let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
-    pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
+    pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allTRaw (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
 /-- Whether the cascade asks for the own kind: the step can queue an effect with its answer site (`SymInput.live`), or
@@ -176,9 +176,9 @@ def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
     pure (ownLive live (L.ownsOf v.event)[k], Term.share (.is senv.dE (nR + k) eff.raw),
       ← encodeOwnKind L T P v shs senv nR apply records now fresh n q eff xs k (L.ownsOf v.event)[k] (List.getElem_mem k.2))
   let ls := (ks.filter (·.1)).map (·.2)
-  let base : StepTerms L v shs := ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
+  let base : StepTerms L v shs := ⟨ttRaw, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
   pure ⟨⟨ls.map fun k => (k.1, k.2.out.kind), ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) base⟩,
-    allT (ls.map fun k => .ite k.1 k.2.cond tt)⟩
+    allTRaw (ls.map fun k => .ite k.1 k.2.cond ttRaw)⟩
 
 end
 
@@ -260,9 +260,9 @@ theorem ownQuery_isSome {n : String} {i o : Ty}
   simp only [hn, beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
 theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej) :
-    Term.denote M (.or (.not o.callerOk) (.or (.not (allT (o.rules.map (·.2))))
-      (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))) = .bool ((OwnKindOut.command name o).fault? M).isSome := by
-  simp only [Term.denote, allT_rules, OwnKindOut.fault?, toBool_bool]
+    Term.denote M (.or (.not o.callerOk) (.or (.not (allTRaw (o.rules.map (·.2))))
+      (.and o.decided.ok (.not (allTRaw (o.decided.ensures.map (·.2))))))) = .bool ((OwnKindOut.command name o).fault? M).isSome := by
+  simp only [Term.denote, allTRaw_rules, OwnKindOut.fault?, toBool_bool]
   cases (o.callerOk.denote M).toBool
   · rfl
   · cases brokenIn M o.rules with
@@ -270,9 +270,9 @@ theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej :
     | nil => cases (o.decided.ok.denote M).toBool <;> cases brokenIn M o.decided.ensures <;> rfl
 
 theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : OwnQueryOut L v shs) :
-    Term.denote M (.or (.not o.callerOk) (.not (allT (o.rules.map (·.2))))) =
+    Term.denote M (.or (.not o.callerOk) (.not (allTRaw (o.rules.map (·.2))))) =
       .bool ((OwnKindOut.query name o).fault? M).isSome := by
-  simp only [Term.denote, allT_rules, OwnKindOut.fault?, toBool_bool]
+  simp only [Term.denote, allTRaw_rules, OwnKindOut.fault?, toBool_bool]
   cases (o.callerOk.denote M).toBool
   · rfl
   · cases brokenIn M o.rules <;> rfl
@@ -287,7 +287,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca)
+    (hca : HoldsRaw M ca)
     (senv : ServiceEnv L v shs)
     {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : TTerm (.dt senv.dE)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
@@ -300,8 +300,8 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     (henc : encodeOwnKind L T P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key hk =
       .ok ⟨⟨ko, st⟩, c⟩)
     (hfit : ownCodesFit L.count (ownShape v P key)) :
-    (Holds M c ↔ ownFits L.count T a.state x) ∧
-    (Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
+    (HoldsRaw M c ↔ ownFits L.count T a.state x) ∧
+    (HoldsRaw M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn T a x = .error f
       | none => AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x)) := by
@@ -663,7 +663,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
-    (hca : Holds M ca)
+    (hca : HoldsRaw M ca)
     (senv : ServiceEnv L v shs)
     {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : TTerm (L.sort (.dsl .effect [v.event]))} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
@@ -675,8 +675,8 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {o : OwnStepOut L v shs} {cond : Term}
     (henc : encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond⟩)
     (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
-    (Holds M cond ↔ ownFits L.count T a.state x) ∧
-    (Holds M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
+    (HoldsRaw M cond ↔ ownFits L.count T a.state x) ∧
+    (HoldsRaw M cond → o.terms.fault.denote M = .bool (o.fault? M).isSome ∧
     match o.fault? M with
     | some f => Step.runOwn T a x = .error f
     | none => AccRel M L T shs a o.terms.done o.terms.fresh q0 (Step.runOwn T a x)) := by
@@ -726,34 +726,34 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
   have hcxk := hfit key (List.mem_of_getElem? hk)
   refine ⟨?_, fun hc => ?_⟩
   · rw [← (ownKind_encode chk hshs hshp a happ hca senv hrec hnow hfresh hn hq hms x
-      hreach heff' hkey hkind hcxk).1, holds_allT]
+      hreach heff' hkey hkind hcxk).1, holds_allTRaw]
     have htk := hltests m _ hlm
     simp only [decide_true, TTerm.share, Found.view, TTerm.cast] at htk
     constructor
     · intro h
-      have := (holds_ite _ _ _).1 (h _ (List.mem_map.2 ⟨_, List.mem_of_getElem? hlm, rfl⟩))
+      have := (holds_iteRaw _ _ _).1 (h _ (List.mem_map.2 ⟨_, List.mem_of_getElem? hlm, rfl⟩))
       simpa [htk, toBool_bool] using this
     · intro h t ht
       obtain ⟨y, hy, rfl⟩ := List.mem_map.1 ht
       obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hy
       have hti := hltests i ls[i] (List.getElem?_eq_getElem hi)
-      rw [holds_ite, hti, toBool_bool]
+      rw [holds_iteRaw, hti, toBool_bool]
       by_cases him : i = m
       · subst him
         rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hlm
         simp only [decide_true, ite_true]
         rw [hlm]; exact h
       · simp only [him, decide_false, Bool.false_eq_true, ite_false]
-        exact holds_tt
-  · have hcall := (holds_allT _).1 hc _ (List.mem_map.2 ⟨_, List.mem_of_getElem? hlm, rfl⟩)
+        exact holds_ttRaw
+  · have hcall := (holds_allTRaw _).1 hc _ (List.mem_map.2 ⟨_, List.mem_of_getElem? hlm, rfl⟩)
     have htk := hltests m _ hlm
     simp only [decide_true, TTerm.share, Found.view, TTerm.cast] at htk
-    have hck : Holds M c := by
-      have := (holds_ite _ _ _).1 hcall
+    have hck : HoldsRaw M c := by
+      have := (holds_iteRaw _ _ _).1 hcall
       simpa [htk, toBool_bool] using this
     obtain ⟨hfault, hrun⟩ := (ownKind_encode chk hshs hshp a happ hca senv hrec hnow hfresh hn hq
       hms x hreach heff' hkey hkind hcxk).2 hck
-    obtain ⟨hag, htab⟩ := fold_hit (e := v.event) (M := M) (L := L) ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩ ⟨rfl, rfl, rfl⟩
+    obtain ⟨hag, htab⟩ := fold_hit (e := v.event) (M := M) (L := L) ⟨ttRaw, ⟨records, xs, n, [], [], q, []⟩, fresh⟩ ⟨rfl, rfl, rfl⟩
       (ls.map fun k => (k.1, k.2.out.terms)) m (c := Term.share (.is senv.dE ((L.effectsOf v.event).length + k) (TTerm.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff)).raw))
       (st := st) (by simp [hlm])
       (fun i y hy => by
@@ -762,7 +762,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
         exact hltests i z hz)
     rw [List.foldr_map] at hag htab
     have hfk : (OwnStepOut.fault? M ⟨ls.map fun k => (k.1, k.2.out.kind),
-        ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩) =
+        ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) ⟨ttRaw, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩) =
         ko.fault? M := by
       unfold OwnStepOut.fault?
       rw [find_hit (k := m) (ls.map fun k => (k.1, k.2.out.kind))

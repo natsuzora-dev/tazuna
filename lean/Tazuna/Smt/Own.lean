@@ -14,7 +14,7 @@ open Tazuna.Ir
 /-- Whether the effect value `t` of the effect datatype `dE` is an own command or query: one of the `nO` variants
 after the `nR` request variants. -/
 def isOwnT (L : Layout) (e : Ty) (nR nO : Nat) (t : TTerm (L.sort (.dsl .effect [e]))) : TTerm .bool :=
-  TTerm.anyT ((List.range nO).map fun k => .is (L.dtOf (.dsl .effect [e])) (nR + k) t)
+  anyT ((List.range nO).map fun k => .is (L.dtOf (.dsl .effect [e])) (nR + k) t)
 
 /-- A slot of the own queue a step writes: whether it holds an own command or query, its place in the queue and the
 effect. -/
@@ -53,7 +53,7 @@ def splitItems (L : Layout) (e : Ty) (nR nO : Nat) (noOwn : Bool) (S : List (Slo
 term of the effect's sort, where none does). An internal step runs the own effect at its place. -/
 def queueAt {L : Layout} {e : Ty} (dflt : TTerm (L.sort (.dsl .effect [e]))) (S : List (OwnSlot L e)) (k : Int) :
     Term × TTerm (L.sort (.dsl .effect [e])) :=
-  (anyT (S.map fun s => .and s.flag.raw (.eq s.place.raw (.int k))),
+  (anyTRaw (S.map fun s => .and s.flag.raw (.eq s.place.raw (.int k))),
     TTerm.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.effect)))
 
 section
@@ -99,13 +99,13 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
     (isOwnT L e (L.effectsOf e).length (L.ownsOf e).length t).raw.denote M = .bool (!x.isRequest) := by
   obtain ⟨d, n, hd, h⟩ := h
   obtain rfl : dE = d := find_det hE hd
-  rw [isOwnT, TTerm.anyT_raw, List.map_map]
+  rw [isOwnT, anyT_raw, List.map_map]
   simp only [Function.comp_def, TTerm.is, Layout.dtOf_eq hE]
   cases x with
   | request =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.effectsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+    simp only [anyTRaw_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
       EffectV.isRequest, Bool.not_true]
     congr 1
     rw [List.any_eq_false]
@@ -115,7 +115,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   | own =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [anyT_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+    simp only [anyTRaw_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
       EffectV.isRequest, Bool.not_false]
     congr 1
     rw [List.any_eq_true]
@@ -267,7 +267,7 @@ theorem queueAt_at (dflt : TTerm (L.sort (.dsl .effect [e]))) {S : List (OwnSlot
   obtain ⟨sv, zs, hS, -, hh, hp⟩ := h
   obtain ⟨h1, h2⟩ := queueAt_slots dflt (k := .int k) (K := ((q0 + i : Nat) : Int)) (by simp [Term.denote, hk]) S sv zs hS hh
   have h1' : (queueAt dflt S k).1.denote M = .bool (zs.any fun z => (z.2 : Int) == ((q0 + i : Nat) : Int)) := by
-    rw [← h1]; exact anyT_denote _
+    rw [← h1]; exact anyTRaw_denote _
   have hplace : ∀ z ∈ zs, (z.2 : Int) = ((q0 + i : Nat) : Int) → ∃ hi : i < os.length, z = (os[i], q0 + i) := by
     intro z hz he
     have hm := hp.mem_iff.1 hz

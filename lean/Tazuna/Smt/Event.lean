@@ -46,10 +46,10 @@ variable {L : Layout} {T : List TypeDecl} {M : Model}
 denotes the event the wrap gives. -/
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw))
-    (hcw : Holds M cw) {sv : TTerm (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.raw.denote M)) {et : TTerm (L.sort v.event)} {c : Term}
+    (hcw : HoldsRaw M cw) {sv : TTerm (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.raw.denote M)) {et : TTerm (L.sort v.event)} {c : Term}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
-    (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ())) ∧
-    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.raw.denote M)) := by
+    (HoldsRaw M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ())) ∧
+    (HoldsRaw M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.raw.denote M)) := by
   obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   rw [Code.sorted_raw]
@@ -75,7 +75,7 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let (et, cw) ← encodeWrap senv.tys w value
   let (o, c) ← encodeEvents L T v shs senv fin.apply S.now.raw [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw S.fresh S.pending o
-  pure ⟨fo, andT cw (andT c cf)⟩
+  pure ⟨fo, andTRaw cw (andTRaw c cf)⟩
 
 end
 
@@ -89,9 +89,9 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscribes.length)
     (value : (v.subscribes.get i).event.den0) {fin : ServiceCode L v}
-    (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
+    (hfin : ServiceCode.of L v = .ok fin) (hcf0 : HoldsRaw M fin.fits)
     {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))
-    (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L T shs S s) {sv : TTerm (L.sort _)}
+    (hcw0 : HoldsRaw M cw0) {S : SymState L v shs} (hR : StateRel M L T shs S s) {sv : TTerm (L.sort _)}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.raw.denote M))
     (senv : ServiceEnv L v shs)
     {o : FinishOut L v shs} {c : Term}
@@ -102,33 +102,33 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (henc : encodeEvent L T P live v shs senv fin w S sv = .ok ⟨o, c⟩)
     (hcx : SitesFit L P v) :
     let ev := (v.subscribes.get i).wrap.fn (value, ())
-    (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
+    (HoldsRaw M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
       finishFits L.count L.written T shs (Step.applyEvents T { state := s } [ev])) ∧
-    (Holds M c → Finished M L T shs o s { state := s } (step T v s (.event i value))) ∧
-    (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
+    (HoldsRaw M c → Finished M L T shs o s { state := s } (step T v s (.event i value))) ∧
+    (HoldsRaw M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev
   obtain ⟨apply, c1, inv, c3⟩ := fin
   obtain ⟨g1, g3⟩ := ServiceCode.of_ok hfin
-  obtain ⟨hc1, hc3⟩ := (holds_andT _ _).1 hcf0
+  obtain ⟨hc1, hc3⟩ := (holds_andTRaw _ _).1 hcf0
   obtain ⟨⟨et, cw⟩, hwr, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨eo, ce'⟩, hev, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, hf, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have ew := wrap_encode i value hw hcw0 hsv hwr
-  have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
+  have hevT : HoldsRaw M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
       (occupied [(true, [et.raw.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
-  have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
+  have e2 : ∀ hcw : HoldsRaw M cw, (HoldsRaw M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
     (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.raw.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
-  have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
+  have hacc := fun (hcw : HoldsRaw M cw) (hc : HoldsRaw M ce') =>
     loop_acc (T := T) chk hshs hshp g1 hc1 senv
       { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.raw.denote M])]) ⟨rfl, rfl, trivial⟩
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
-  have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
+  have ef := fun (hcw : HoldsRaw M cw) (hc : HoldsRaw M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s
       { state := s } rfl hR.now hR.pending (hacc hcw hc)
       (applyEvents_ok chk.sites chk.reach _ rfl hinv _) J hJl hJr hJ hf hcx
-  rw [holds_andT, holds_andT]
+  rw [holds_andTRaw, holds_andTRaw]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,
     fun ⟨hcw, hc, hcf⟩ => (ef hcw hc).2 hcf, fun ⟨hcw, hc, _⟩ => (hacc hcw hc).queueCoded rfl⟩
   have hcw := ew.1.2 p1

@@ -15,7 +15,7 @@ section
 variable {M : Model} {L : Layout}
 
 theorem decode_of_wf {t : Ty} {x : TTerm (L.sort t)} {c : Term} (hc : wfT L t x = some c) (hs : Sorted L t (x.raw.denote M))
-    (h : Holds M c) : ∃ y, decodeV L t (x.raw.denote M) = some y :=
+    (h : HoldsRaw M c) : ∃ y, decodeV L t (x.raw.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
 /-- A data type's variable holds a value of its sort as `Sorted` reads it: only an effect type's is read otherwise,
@@ -70,9 +70,9 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
 /-- A state whose constants from `v<b>` on hold values of their sorts and satisfy the state's well-formedness and the
 bound on its pending wire ids decodes. -/
 theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c cb : Term}
-    (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : Holds M c)
+    (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : HoldsRaw M c)
     (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId.raw = .ok cb)
-    (hbH : Holds M cb)
+    (hbH : HoldsRaw M cb)
     (hs : ∀ n (h : n < (stateTys v shs).length), Sorted L (stateTys v shs)[n] (M.vars (b + n))) :
     ∃ s, (SymState.vars (L := L) (v := v) (shs := shs) b).decode M L T = some s := by
   have h0 := hs 0 (by simp [stateTys])
@@ -98,22 +98,22 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
 its types are data. -/
 theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term}
-    (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
+    (hw : inp.wf L = some c) (hH : HoldsRaw M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to.raw)) = some c →
+  have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value).map (andTRaw (.le (.int 0) to.raw)) = some c →
       Sorted L .int (to.raw.denote M) → Sorted L t (value.raw.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
-    rw [holds_andT] at hH
+    rw [holds_andTRaw] at hH
     obtain ⟨y, hy⟩ := decode_of_wf hcv hv hH.2
     obtain ⟨k, hk⟩ := hto
-    have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
+    have h0 : 0 ≤ k := by simpa [HoldsRaw, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
     exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, ht, natOf, hk, h0, hy])
   cases inp with
   | command i caller input | query i caller input =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
-    rw [holds_andT] at hH
+    rw [holds_andTRaw] at hH
     obtain ⟨y1, h1⟩ := decode_of_wf hc1 hs.1 hH.1
     obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
@@ -159,7 +159,7 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded 
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs))
     {q : Question L v (shapes v) senv.nT} (hqm : q ∈ qs)
-    (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
+    (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, HoldsRaw M a) :
     ∃ s x, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s ∧ inp.decode M L hc = some x := by
   have htys := questions_tys L T P v senv hq q hqm
   rw [htys] at hM
@@ -212,12 +212,12 @@ theorem isDatas_mem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, 
 decodes. -/
 theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {i : Nat} (hz : EffSorted L v.event (M.vars i))
-    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term} (hw : ownWf L v.event d k (.var i) = some c)
-    (hH : Holds M c) (hf : ownFound P L v.event k = true) : ∃ x, decodeOwn L P v k (M.vars i) = some x := by
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {c : Term} (hw : ownWf L v.event d k (.var i) = some c)
+    (hH : HoldsRaw M c) (hf : ownFound P L v.event k = true) : ∃ x, decodeOwn L P v k (M.vars i) = some x := by
   obtain ⟨d', n', kc, vals, hE', hzv, hfs⟩ := hz
   rw [hE] at hE'
   cases hE'
-  have hkc : kc = L.ownCtor v.event k := by simpa [Holds, Term.denote, hzv, Val.toBool] using ht
+  have hkc : kc = L.ownCtor v.event k := by simpa [HoldsRaw, Term.denote, hzv, Val.toBool] using ht
   subst hkc
   have hfsk : (L.effectFields v.event)[L.ownCtor v.event k]? = some (L.ownsOf v.event)[k].fields := by
     simp [Layout.effectFields, Layout.ownCtor]
@@ -229,7 +229,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
     (hL.owns _ (List.mem_filter.1 (List.getElem_mem k.isLt)).1).2
   unfold ownWf at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allT] at hH
+  rw [holds_allTRaw] at hH
   have hF := mapM_forall2 hcs
   have hdec : ∀ (j : Nat) (t : Ty), (L.ownsOf v.event)[k].fields[j]? = some t → ∃ z, vals[j]? = some z ∧ ∃ x, readData L t z = some x := by
     intro j t hj
@@ -274,7 +274,7 @@ hold values of their sorts decodes to a state and two own effects. -/
 theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {k1 k2 : OwnPlace L v.event}
     {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)
-    (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.context, Holds M a) :
+    (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.context, HoldsRaw M a) :
     ∃ s e1 e2, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s ∧
       decodeOwn L P v k1 (M.vars (commuteVar v)) = some e1 ∧ decodeOwn L P v k2 (M.vars (commuteVar v + 1)) = some e2 := by
   obtain ⟨o, -, hq⟩ := bind_ok.1 hq
@@ -300,7 +300,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
     have : VarSorted L (commuteTys v ++ List.replicate (o.w + 6 - (commuteVar v + 2)) Ty.int)[n] (M.vars n) := hM n hn
     rwa [List.getElem_append_left h] at this
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
-    have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]
+    have hfalse : ¬ HoldsRaw M (.bool false) := by simp [HoldsRaw, Term.denote, Val.toBool]
     cases h1 : ownFound P L v.event k1 <;> cases h2 : ownFound P L v.event k2 <;>
       first | exact ⟨rfl, rfl⟩ | exact (hfalse (hctx (.bool false)
         (List.mem_append_left _ (List.mem_append_right _ (by simp [h1, h2]))))).elim

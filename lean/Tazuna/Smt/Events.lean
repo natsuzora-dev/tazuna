@@ -41,7 +41,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
     List (Slot [L.sort v.event]) → (records : TTerm (L.sort v.records)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) → (n q : TTerm .int) →
     Except EncodeGap (EventsOut L v shs × Term)
-  | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
+  | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, ttRaw)
   | (f, y, ()) :: S, records, xs, n, q => do
     let ev := TTerm.share y
     let rc := Code.ofSorted (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
@@ -54,7 +54,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     let (o, c) ← encodeEvents v shs senv apply now S (TTerm.share (.ite f rt records))
       (PerMachine.zipWith (fun a x => TTerm.share (.ite f a x)) (outs.map (·.table)) xs) (TTerm.share (.ite f nR n)) (TTerm.share (.ite f qR q))
     pure (⟨o.records, o.tables, o.nextId, gatePending f.raw (news ++ rnews) ++ o.news, gateOwns f.raw (oS ++ rown) ++ o.owns,
-      o.queued, (f, y, ()) :: o.events⟩, andT (.ite f.raw (andT ca (andT cm cr)) tt) c)
+      o.queued, (f, y, ()) :: o.events⟩, andTRaw (.ite f.raw (andTRaw ca (andTRaw cm cr)) ttRaw) c)
 
 /-- The slots of the events `on_answer` returns for the answer's code `ans`, from the site's code over the codes `σ`
 of the values it captured, with the condition that its source fits and the condition that its application fits. -/
@@ -76,9 +76,9 @@ theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
     (ht : t.isData = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code L t} (hac : Rel M L t (Ty.up _ ht a) ac)
     {S : List (Slot [L.sort e])} {c1 c2 : Term} (h : encodeOnAnswer L EL site σ ac = .ok (S, c1, c2)) :
-    (Holds M c1 ↔ ((site.fn env).fits L.count).1) ∧
-      (Holds M c1 → (Holds M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
-      (Holds M c1 → Holds M c2 →
+    (HoldsRaw M c1 ↔ ((site.fn env).fits L.count).1) ∧
+      (HoldsRaw M c1 → (HoldsRaw M c2 ↔ (site.fn env).appFits L.count ⟨a, ()⟩)) ∧
+      (HoldsRaw M c1 → HoldsRaw M c2 →
         ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L e) (((site.fn env).fn ⟨a, ()⟩).map (Ty.up _ he)) sv) := by
   obtain ⟨⟨oa, c1'⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨evs, c2'⟩, h2, h⟩ := bind_ok.1 h
@@ -230,15 +230,15 @@ start, and the own slots hold those at the places from `q0`. -/
 theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term} (hap : v.apply.code L = .ok (apply, ca0))
-    (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term} :
+    (hca0 : HoldsRaw M ca0) (senv : ServiceEnv L v shs) {now : Term} :
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
     {records : TTerm (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_data s.records) (records.raw.denote M) →
     {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : TTerm .int} →
     {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
-    (Holds M c ↔ eventsFit L.count T s evs) ∧
-    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → Holds M c →
+    (HoldsRaw M c ↔ eventsFit L.count T s evs) ∧
+    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → HoldsRaw M c →
       RelV L v.records (Ty.up _ v.records_data (Step.reactAll T s evs).1.records) (o.records.raw.denote M) ∧
       MachinesRel M L T v.machines o.tables (Step.reactAll T s evs).1.machines ∧
       o.nextId.raw.denote M = .int ((n0 + (Step.reqsOf (Step.reactAll T s evs).2).length : Nat) : Int) ∧
@@ -251,7 +251,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     | nil =>
       simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
       obtain ⟨rfl, rfl⟩ := henc
-      refine ⟨by simp [holds_tt, eventsFit], fun hn hq _ => ?_⟩
+      refine ⟨by simp [holds_ttRaw, eventsFit], fun hn hq _ => ?_⟩
       exact ⟨hrec, hms, by simpa [Step.reactAll] using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2],
         [], by simp [Step.reactAll], trivial⟩, by simpa [Step.reactAll] using hq, ownRel_nil _⟩
   | (⟨f⟩, ⟨y⟩, ()) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, ⟨records⟩, hrec, xs, hms, ⟨n⟩, ⟨q⟩, o, c, henc => by
@@ -280,7 +280,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have h4 : Code.term? v.records r' = some rt := by
       rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
-    · rw [holds_andT]
+    · rw [holds_andTRaw]
       cases b with
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
@@ -288,7 +288,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           simpa [Term.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
-        rw [holds_ite_tt (b := false) (by simp [hf, Val.toBool])]
+        rw [holds_ite_ttRaw (b := false) (by simp [hf, Val.toBool])]
         simp only [Bool.false_eq_true, false_implies, true_and]
         exact (events_encode chk hshs hshp hap hca0 senv S sv hS evs (by simpa [Holds2, occupied] using hev) s hnow hrec'
           hms' h8).1
@@ -296,7 +296,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         match evs, hev with
         | ev :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
           have ht : y.denote M = z := by simpa [Term.denotes] using hys.trans hz
-          rw [holds_ite_tt (b := true) (by simp [hf, Val.toBool])]
+          rw [holds_ite_ttRaw (b := true) (by simp [hf, Val.toBool])]
           simp only [true_implies, eventsFit]
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share y).denote M) := by
             simpa [ht] using hez
@@ -304,25 +304,25 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
             (rel_ofTerm h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
-          have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
+          have e1 : HoldsRaw M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
             v.apply.app_exact hap hca0 (by
               intro t ht
               simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
               rcases ht with rfl | rfl
               · exact ofTerm_notFn h1
               · exact ofTerm_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
-          have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := fun hca => by
+          have hrt : HoldsRaw M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := fun hca => by
             have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
             rw [Term.denote_share]; exact (rel_term h4 _).1 hr'
-          have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
+          have e2 : ∀ hca : HoldsRaw M ca, (HoldsRaw M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
             fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
-          have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
+          have e3 : ∀ hca : HoldsRaw M ca, (HoldsRaw M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
             fun hca => (reactions_encode chk.sites hshs senv.toStepEnv recs' s.now ev v.records_data v.event_data
               (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).1
-          have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count T (Step.react T s ev).1 evs) :=
+          have e4 : ∀ (hca : HoldsRaw M ca) (hcm : HoldsRaw M cm), (HoldsRaw M c' ↔ eventsFit L.count T (Step.react T s ev).1 evs) :=
             fun hca hcm => by
               have hrel := (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
                 outs hms hor h5).2 hcm
@@ -334,7 +334,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
               have hre := react_eq (T := T) s ev
               exact (events_encode chk hshs hshp hap hca0 senv S sv hS evs hrest (Step.react T s ev).1 hnow
                 (by rw [hre]; exact hrec') (by rw [hre]; exact hms') h8).1
-          rw [holds_andT, holds_andT]
+          rw [holds_andTRaw, holds_andTRaw]
           constructor
           · rintro ⟨⟨p0, p1, p2⟩, p3⟩
             exact ⟨⟨e1.1 p0, (e2 p0).1 p1, (e3 p0).1 p2⟩, (e4 p0 p1).1 p3⟩
@@ -342,7 +342,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             have hca := e1.2 p0
             have hcm := (e2 hca).2 p1
             exact ⟨⟨hca, hcm, (e3 hca).2 p2⟩, (e4 hca hcm).2 p3⟩
-    · obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
+    · obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc
       have hfl : ∀ a b : List (Requester × EffectV v.event), Step.reqsOf (a ++ b) = Step.reqsOf a ++ Step.reqsOf b ∧
           Step.queuedOf (a ++ b) = Step.queuedOf a ++ Step.queuedOf b := fun _ _ => by
         simp [Step.reqsOf, Step.queuedOf, List.filter_append, List.filterMap_append]
@@ -366,9 +366,9 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         match evs, hev with
         | ev :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
           have ht : y.denote M = z := by simpa [Term.denotes] using hys.trans hz
-          have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, Term.denote, hf, Val.toBool] using hc1
-          obtain ⟨hca, hcm, hcr⟩ : Holds M ca ∧ Holds M cm ∧ Holds M cr := by
-            rw [holds_andT, holds_andT] at hc1'; exact hc1'
+          have hc1' : HoldsRaw M (andTRaw ca (andTRaw cm cr)) := by simpa [HoldsRaw, Term.denote, hf, Val.toBool] using hc1
+          obtain ⟨hca, hcm, hcr⟩ : HoldsRaw M ca ∧ HoldsRaw M cm ∧ HoldsRaw M cr := by
+            rw [holds_andTRaw, holds_andTRaw] at hc1'; exact hc1'
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share y).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())

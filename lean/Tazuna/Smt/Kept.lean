@@ -73,31 +73,31 @@ theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf :
 wherever its condition holds. -/
 theorem _root_.Tazuna.Ir.Source.code_rel {Γ : List Ty} {t : Ty} (s : Source Γ t) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term} (h : s.code L σ = .ok (o, c))
-    (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, s, env⟩) o :=
+    (hc : HoldsRaw M c) : Rel M L t (Closure.eval ⟨Γ, s, env⟩) o :=
   encode_agrees s.defs s.defs.eval (s.defs.encode L) (Defs.encode_agrees M L s.defs) s.body σ _ hσ o c h hc
 
 /-- The same for a site, as the step applies the kept function written there to data. -/
 theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
-    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
+    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term} (h : s.code L σ = .ok (o, c)) (hc : HoldsRaw M c) :
     Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSource.code_rel hσ h hc
 
 /-- A closure record's code denotes its meaning, wherever its condition holds. -/
 theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code L t} {c : Term} (h : f.code L = .ok (s, c))
-    (hc : Holds M c) : Smt.Rel M L t f.eval s := by
+    (hc : HoldsRaw M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
 
 /-- The same, for a kept function as the step applies it to data. -/
 theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : Term}
-    (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
+    (h : f.code L = .ok (s, c)) (hc : HoldsRaw M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
 /-- A kept function that returns effects, applied to codes of its arguments, yields the code of what it returns:
 its effects as their variants of the effect datatype (`encode_agrees` at the kept source). -/
 theorem _root_.Tazuna.Ir.EffectFun.code_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
-    {c : Term} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
-    (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
+    {c : Term} (h : f.code L = .ok (s, c)) (hc : HoldsRaw M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
+    (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term} (ho : s cs = .ok (o, c')) (hc' : HoldsRaw M c') :
     Smt.Rel M L r (f.apply xs) o :=
   f.code_rel h hc _ _ hxs o c' ho hc'
 

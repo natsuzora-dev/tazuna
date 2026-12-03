@@ -114,8 +114,8 @@ theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v (shapes v)
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh.raw = .ok valid ∧ inp.wf L = some wf ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
         .or (.not (selectsT sel ⟨inp, t⟩))
-          (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond (andT (goal S inp t.out)
-            (andT valid (inp.knownT L shown)))))))),
+          (andTRaw wf (andTRaw (inputT L inp) (andTRaw t.codes (andTRaw t.sites (andTRaw t.cond (andTRaw (goal S inp t.out)
+            (andTRaw valid (inp.knownT L shown)))))))),
         (t.out.after S inp).2⟩ := by
   unfold unrollKind at h
   split at h

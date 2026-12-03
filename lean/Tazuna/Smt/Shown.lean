@@ -13,7 +13,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The positions with each condition and-ed with `g`. -/
-def guardIds (g : Term) (ps : List (Term × Term)) : List (Term × Term) := ps.map fun p => (andT g p.1, p.2)
+def guardIds (g : Term) (ps : List (Term × Term)) : List (Term × Term) := ps.map fun p => (andTRaw g p.1, p.2)
 
 section
 variable (L : Layout)
@@ -23,7 +23,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- Each id position of the value `x` of type `t`, with the condition under which the value holds an id there. -/
 def idsT : (t : Ty) → TTerm (L.sort t) → List (Term × Term)
-  | .id, x => [(tt, x.raw)]
+  | .id, x => [(ttRaw, x.raw)]
   | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some _ => idsAlts (L.dtOf (.adt i a vs)) 0 vs x
     | none => []
@@ -56,9 +56,9 @@ end
 condition holds. -/
 def knownT (shown : List (Term × Term)) (t : Ty) (x : TTerm (L.sort t)) : Term :=
   match L.find? .id with
-  | some (d, _) => allT ((idsT L t x).map fun p =>
-      .or (.not p.1) (.or (.not (.is d 0 p.2)) (anyT (shown.map fun q => andT q.1 (.eq q.2 p.2)))))
-  | none => tt
+  | some (d, _) => allTRaw ((idsT L t x).map fun p =>
+      .or (.not p.1) (.or (.not (.is d 0 p.2)) (anyTRaw (shown.map fun q => andTRaw q.1 (.eq q.2 p.2)))))
+  | none => ttRaw
 
 end
 
@@ -84,8 +84,8 @@ end
 /-- The positions whose conditions hold are exactly the ids `l` holds: each such position's value is one of them, and
 each of them is some such position's value. -/
 def IdsExact (M : Model) (L : Layout) (ps : List (Term × Term)) (l : List IdV) : Prop :=
-  (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
-    ∀ i ∈ l, ∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)
+  (∀ p ∈ ps, HoldsRaw M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
+    ∀ i ∈ l, ∃ p ∈ ps, HoldsRaw M p.1 ∧ RelV L .id i (p.2.denote M)
 
 section
 variable {M : Model} {L : Layout}
@@ -106,19 +106,19 @@ theorem IdsExact.congr {ps : List (Term × Term)} {l m : List IdV} (h : IdsExact
     IdsExact M L ps m :=
   ⟨fun p hp hc => let ⟨i, hi, h1⟩ := h.1 p hp hc; ⟨i, (e i).1 hi, h1⟩, fun i hi => h.2 i ((e i).2 hi)⟩
 
-theorem IdsExact.guard {g : Term} {ps : List (Term × Term)} {l : List IdV} (hg : Holds M g) (h : IdsExact M L ps l) :
+theorem IdsExact.guard {g : Term} {ps : List (Term × Term)} {l : List IdV} (hg : HoldsRaw M g) (h : IdsExact M L ps l) :
     IdsExact M L (guardIds g ps) l := by
   refine ⟨fun p hp hc => ?_, fun i hi => ?_⟩
   · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp
-    exact h.1 q hq ((holds_andT _ _).1 hc).2
+    exact h.1 q hq ((holds_andTRaw _ _).1 hc).2
   · obtain ⟨q, hq, hc, e⟩ := h.2 i hi
-    exact ⟨_, List.mem_map_of_mem hq, (holds_andT _ _).2 ⟨hg, hc⟩, e⟩
+    exact ⟨_, List.mem_map_of_mem hq, (holds_andTRaw _ _).2 ⟨hg, hc⟩, e⟩
 
-theorem IdsExact.guard_neg {g : Term} (hg : ¬ Holds M g) (ps : List (Term × Term)) :
+theorem IdsExact.guard_neg {g : Term} (hg : ¬ HoldsRaw M g) (ps : List (Term × Term)) :
     IdsExact M L (guardIds g ps) [] := by
   refine ⟨fun p hp hc => ?_, nofun⟩
   obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp
-  exact absurd ((holds_andT _ _).1 hc).1 hg
+  exact absurd ((holds_andTRaw _ _).1 hc).1 hg
 
 /-- Exact positions name each id they hold by one value: a position whose condition holds and whose value is `i`'s is
 one exactly when `i` is held. -/
@@ -129,7 +129,7 @@ theorem relV_id_inj {i j : IdV} {w : Val} (h : RelV L .id i w) (h' : RelV L .id 
   exact idVal_inj (e.symm.trans e')
 
 theorem IdsExact.held {ps : List (Term × Term)} {l : List IdV} (h : IdsExact M L ps l) (i : IdV) :
-    (∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)) ↔ i ∈ l :=
+    (∃ p ∈ ps, HoldsRaw M p.1 ∧ RelV L .id i (p.2.denote M)) ↔ i ∈ l :=
   ⟨fun ⟨p, hp, hc, e⟩ => let ⟨_, hj, e'⟩ := h.1 p hp hc; relV_id_inj e e' ▸ hj, h.2 i⟩
 
 /-- The slot-wise part of the positions: where the slots hold the items `ys`, each slot's positions guarded by its
@@ -146,14 +146,14 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Te
     simp only [List.flatMap_cons]
     cases b with
     | false =>
-      have h := (IdsExact.guard_neg (M := M) (L := L) (g := fl.raw) (by simp [Holds, hf, Val.toBool]) (g xs)).append
+      have h := (IdsExact.guard_neg (M := M) (L := L) (g := fl.raw) (by simp [HoldsRaw, hf, Val.toBool]) (g xs)).append
         (slots_ids hg S sv hS ys (by simpa [Holds2, occupied] using hy))
       simpa using h
     | true =>
       match ys, hy with
       | y :: ys, ⟨hy1, hy2⟩ =>
         simp only [List.flatMap_cons]
-        exact (IdsExact.guard (by simp [Holds, hf, Val.toBool]) (hg xs y (hxs ▸ hy1))).append
+        exact (IdsExact.guard (by simp [HoldsRaw, hf, Val.toBool]) (hg xs y (hxs ▸ hy1))).append
           (slots_ids hg S sv hS ys hy2)
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
@@ -163,7 +163,7 @@ theorem idsAlts_none {d' j : Nat} {x : TTerm (.dt d')} {vals : List Val} (hx : x
   | _, _, [] => .nil
   | k, hk, fs :: vs => by
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := (TTerm.is d' k x).raw)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
+      (by simp [HoldsRaw, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
       (idsAlts_none hx (k + 1) (by omega) vs)
     simpa [idsAlts] using h
 
@@ -185,7 +185,7 @@ theorem ids_exact : (t : Ty) → (x : TTerm (L.sort t)) → {v : t.den} → RelV
     · simp only [idsT, List.mem_singleton] at hp; subst hp
       exact ⟨v, List.Mem.head _, hx⟩
     · rcases hi with _ | ⟨_, ⟨⟩⟩
-      exact ⟨_, List.Mem.head _, holds_tt, hx⟩
+      exact ⟨_, List.Mem.head _, holds_ttRaw, hx⟩
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
   | .dsl k _, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
   | .adt _ _ vs, x, v, ⟨d', _, hf, hx⟩ => by
@@ -239,14 +239,14 @@ theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : TTerm (.dt d')) �
 theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (List Ty)) →
     (x : TTerm (.dt d')) → {v : Ty.alts vs} → RelAlts L d' k vs v (x.raw.denote M) → IdsExact M L (idsAlts L d' k vs x) (idsAltsV vs v)
   | k, fs :: vs, x, .inl v, ⟨vals, hx, hvs⟩ => by
-    have h := (IdsExact.guard (g := (TTerm.is d' k x).raw) (by simp [Holds, Term.denote, hx, Val.toBool])
+    have h := (IdsExact.guard (g := (TTerm.is d' k x).raw) (by simp [HoldsRaw, Term.denote, hx, Val.toBool])
       (idsFields_exact d' k fs x vals hx 0 (by simpa using hvs))).append
       (idsAlts_none (L := L) hx (k + 1) (by omega) vs)
     simpa [idsAlts, idsAltsV] using h
   | k, fs :: vs, x, .inr v, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k + 1) vs v _ hv
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := (TTerm.is d' k x).raw)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
+      (by simp [HoldsRaw, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
       (idsAlts_exact d' (k + 1) vs x hv)
     simpa [idsAlts, idsAltsV] using h
 end
@@ -314,7 +314,7 @@ variable {M : Model} {L : Layout}
 /-- The input check is exact: where `shown` is exact for `seen`, `knownT` holds exactly when every id the value holds
 is from outside or among `seen`. -/
 theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty}
-    {x : TTerm (L.sort t)} {v : t.den} (hv : RelV L t v (x.raw.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
+    {x : TTerm (L.sort t)} {v : t.den} (hv : RelV L t v (x.raw.denote M)) : HoldsRaw M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
   have hx := ids_exact t x hv
   unfold knownT
   split
@@ -322,20 +322,20 @@ theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExac
     have hid : ∀ i w, RelV L .id i w → w = idVal d i := fun i w ⟨d', n', hf, e⟩ => by
       obtain ⟨rfl, -⟩ : d = d' ∧ nd = n' := by simpa using hd.symm.trans hf
       exact e
-    have his : ∀ i : IdV, ∀ y : Term, RelV L .id i (y.denote M) → (Holds M (.is d 0 y) ↔ ∃ c n, i = .fresh c n) :=
-      fun i y hy => by cases i <;> simp [Holds, Term.denote, hid _ _ hy, idVal, Val.toBool]
-    have hany : ∀ y : Term, Holds M (anyT (shown.map fun q => andT q.1 (.eq q.2 y))) ↔
-        ∃ q ∈ shown, Holds M q.1 ∧ q.2.denote M = y.denote M := fun y => by
-      rw [holds_anyT]
+    have his : ∀ i : IdV, ∀ y : Term, RelV L .id i (y.denote M) → (HoldsRaw M (.is d 0 y) ↔ ∃ c n, i = .fresh c n) :=
+      fun i y hy => by cases i <;> simp [HoldsRaw, Term.denote, hid _ _ hy, idVal, Val.toBool]
+    have hany : ∀ y : Term, HoldsRaw M (anyTRaw (shown.map fun q => andTRaw q.1 (.eq q.2 y))) ↔
+        ∃ q ∈ shown, HoldsRaw M q.1 ∧ q.2.denote M = y.denote M := fun y => by
+      rw [holds_anyTRaw]
       constructor
       · rintro ⟨_, hm, hh⟩
         obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hm
-        obtain ⟨h1, h2⟩ := (holds_andT _ _).1 hh
-        exact ⟨q, hq, h1, Val.eq_of_beq _ _ (by simp only [Holds, Term.denote, Val.toBool] at h2; exact h2)⟩
+        obtain ⟨h1, h2⟩ := (holds_andTRaw _ _).1 hh
+        exact ⟨q, hq, h1, Val.eq_of_beq _ _ (by simp only [HoldsRaw, Term.denote, Val.toBool] at h2; exact h2)⟩
       · rintro ⟨q, hq, h1, h2⟩
-        refine ⟨_, List.mem_map_of_mem hq, (holds_andT _ _).2 ⟨h1, ?_⟩⟩
+        refine ⟨_, List.mem_map_of_mem hq, (holds_andTRaw _ _).2 ⟨h1, ?_⟩⟩
         show Val.beq _ _ = true; rw [h2]; exact Val.beq_refl _
-    simp only [holds_allT, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, holds_or, holds_not]
+    simp only [holds_allTRaw, List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂, holds_orRaw, holds_notRaw]
     constructor
     · intro h i hi
       obtain ⟨p, hp, hc, e⟩ := hx.2 i hi
@@ -350,7 +350,7 @@ theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExac
           obtain ⟨q, hq, hq1, hq2⟩ := (hany _).1 h
           exact (hs.held _).1 ⟨q, hq, hq1, hq2 ▸ e⟩
     · intro h p hp
-      by_cases hc : Holds M p.1
+      by_cases hc : HoldsRaw M p.1
       · obtain ⟨i, hi, e⟩ := hx.1 p hp hc
         cases i with
         | named s => exact .inr (.inl fun h' => by obtain ⟨_, _, h''⟩ := (his _ _ e).1 h'; cases h'')
@@ -359,7 +359,7 @@ theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExac
           exact .inr (.inr ((hany _).2 ⟨q, hq, hq1, (hid _ _ hq2).trans (hid _ _ e).symm⟩))
       · exact .inl hc
   · rename_i hd
-    refine iff_of_true holds_tt fun i hi => ?_
+    refine iff_of_true holds_ttRaw fun i hi => ?_
     obtain ⟨p, -, -, d', n', hf, -⟩ := hx.2 i hi
     exact absurd (hd.symm.trans hf) (by simp)
 

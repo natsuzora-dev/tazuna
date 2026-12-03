@@ -12,7 +12,10 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-def ff : Term := .bool false
+def ffRaw : Term := .bool false
+
+/-- The condition that never holds. -/
+def ff : TTerm .bool := .bool false
 
 /-- Two orders combined lexicographically: before when the first is, or when it ties and the second is. -/
 def lexT (a b : Term × Term) : Term × Term :=
@@ -75,8 +78,8 @@ def idOrd (d : Nat) (x y : Term) : Term × Term :=
   let fr := lexT (.lt sx sy, .le sx sy) (.slt ix iy, .or (.slt ix iy) (.eq ix iy))
   let nx := Term.sel d 1 0 x
   let ny := Term.sel d 1 0 y
-  (.ite fx (.ite fy fr.1 tt) (.ite fy ff (.slt nx ny)),
-   .ite fx (.ite fy fr.2 tt) (.ite fy ff (.or (.slt nx ny) (.eq nx ny))))
+  (.ite fx (.ite fy fr.1 ttRaw) (.ite fy ffRaw (.slt nx ny)),
+   .ite fx (.ite fy fr.2 ttRaw) (.ite fy ffRaw (.or (.slt nx ny) (.eq nx ny))))
 
 /-- Whether Bool's value `x` is variant `k`: True is variant 0. -/
 def boolIs (k : Nat) (x : Term) : Term := if k = 0 then x else .not x
@@ -101,7 +104,7 @@ def ordOf? : (t : Ty) → Option (Term → Term → Term × Term)
   | _ => none
 /-- The fields of constructor 0 of datatype `d` from field `j` on, compared in order. -/
 def ordFields? (d : Nat) : List Ty → Nat → Option (Term → Term → Term × Term)
-  | [], _ => some fun _ _ => (ff, tt)
+  | [], _ => some fun _ _ => (ffRaw, ttRaw)
   | t :: ts, j => do
     let a ← ordOf? t
     let b ← ordFields? d ts (j + 1)
@@ -236,10 +239,10 @@ theorem id_ord (T : List TypeDecl) {x y : Term} {d : Nat} (a b : IdV) (ha : x.de
       simp [Val.toBool, h1, h2]
     | named n =>
       simp only [OrdDen, idOrd, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl]
-      simp [Val.toBool, tt, Term.denote, erl_compare, ErlangTerm.cmp_tuple_bin]
+      simp [Val.toBool, ttRaw, Term.denote, erl_compare, ErlangTerm.cmp_tuple_bin]
   | named n =>
     cases b <;> simp only [OrdDen, idOrd, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl] <;>
-      simp [Val.toBool, Val.toStr, Term.denote, ff, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple,
+      simp [Val.toBool, Val.toStr, Term.denote, ffRaw, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple,
         (string_cmp _ _).1, (string_cmp _ _).2]
 
 mutual
