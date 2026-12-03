@@ -10,12 +10,37 @@ decides a verdict, so the reduction needs no proof, only to be deterministic. -/
 
 namespace Tazuna.Ir.Content
 
+/-- What a node of a content term is, by the expression form it comes from. A pattern and an operator are held as
+their canonical text, which is all content reads of them. -/
+inductive Head where
+  | int (n : Int)
+  | str (s : String)
+  | bool (b : Bool)
+  | ctor (name : String)
+  | field (label : String) (k : Nat)
+  | index (k : Nat)
+  | update
+  | call
+  | lam
+  | let_
+  | case_
+  | list
+  | tuple
+  | bin (op : String)
+  | not
+  | neg
+  | prim (p : Prim) (args : List Ty)
+  | keep
+  | set
+  | clause (pat : String)
+  | guarded (pat : String)
+
 /-- A term without types: `var` reads a local by de Bruijn index, `bind n` binds `n` locals in its body, `close`
 holds a kept function's captured values (over the outer locals) and its body (over the captures alone), and `gref`
 reads the definition at that index, the oldest first. -/
 inductive ContentTerm where
   | var (i : Nat)
-  | node (tag : String) (kids : List ContentTerm)
+  | node (head : Head) (kids : List ContentTerm)
   | bind (n : Nat) (body : ContentTerm)
   | close (site : SiteId) (caps : String) (env : List ContentTerm) (body : ContentTerm)
   | gref (k : Nat)
@@ -45,6 +70,35 @@ def declText (d : TypeDecl) : String :=
     name := shortName d.name
     variants := d.variants.map fun var => { var with fields := var.fields.map fun f => { f with ty := f.ty.unindexed } } } ""
 
+/-- The head as a digest reads it. -/
+def Head.tag : Head → String
+  | .int n => s!"int {n}"
+  | .str s => s!"str {s.length}:{s}"
+  | .bool b => s!"bool {b}"
+  | .ctor name => s!"ctor {name}"
+  | .field label k => s!"field {label} {k}"
+  | .index k => s!"index {k}"
+  | .update => "update"
+  | .call => "call"
+  | .lam => "lam"
+  | .let_ => "let"
+  | .case_ => "case"
+  | .list => "list"
+  | .tuple => "tuple"
+  | .bin op => s!"bin {op}"
+  | .not => "not"
+  | .neg => "neg"
+  | .prim p args => s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}"
+  | .keep => "keep"
+  | .set => "set"
+  | .clause pat => s!"clause {pat}"
+  | .guarded pat => s!"guarded {pat}"
+
+/-- The built-ins whose third argument is the `on_answer` of the payload they send or request. -/
+def awaitsAnswer : Prim → Bool
+  | .sendCommand | .sendQuery | .requestCommand | .requestQuery => true
+  | _ => false
+
 section
 variable (T : List TypeDecl) {G : List Ty}
 
@@ -52,27 +106,27 @@ variable (T : List TypeDecl) {G : List Ty}
 set_option linter.tazuna.silentDefault false in
 mutual
 def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → ContentTerm
-  | .int n => .node s!"int {n}" []
-  | .str s => .node s!"str {s.1.length}:{s.1}" []
-  | .bool b => .node s!"bool {b}" []
+  | .int n => .node (.int n) []
+  | .str s => .node (.str s.1) []
+  | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref (G.length - 1 - v.idx)
   | @Expr.ctor _ _ i _ vs v es =>
     let name := ((T[i]?.bind (·.variants[v.val]?)).map (·.name)).getD (toString v.val)
-    .node s!"ctor {name}" (ofExprs es)
-  | .field label k _ e => .node s!"field {label} {k}" [ofExpr e]
-  | .index e k => .node s!"index {k.val}" [ofExpr e]
-  | .update e p => .node "update" (ofExpr e :: ofPatch p)
-  | .call f args => .node "call" (ofExpr f :: ofExprs args)
-  | @Expr.lam _ _ ps _ body => .node "lam" [.bind ps.length (ofExpr body)]
-  | .let_ e body => .node "let" [ofExpr e, .bind 1 (ofExpr body)]
-  | .case e cs _ => .node "case" (ofExpr e :: ofClauses cs)
-  | .list items => .node "list" (ofItems items)
-  | .tuple es => .node "tuple" (ofExprs es)
-  | .bin op l r => .node s!"bin {Canonical.binOp op ""}" [ofExpr l, ofExpr r]
-  | .not e => .node "not" [ofExpr e]
-  | .neg e => .node "neg" [ofExpr e]
-  | .prim p args _ => .node s!"prim {reprStr p}{String.join (args.map (" " ++ tyText ·))}" []
+    .node (.ctor name) (ofExprs es)
+  | .field label k _ e => .node (.field label k) [ofExpr e]
+  | .index e k => .node (.index k.val) [ofExpr e]
+  | .update e p => .node .update (ofExpr e :: ofPatch p)
+  | .call f args => .node .call (ofExpr f :: ofExprs args)
+  | @Expr.lam _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
+  | .let_ e body => .node .let_ [ofExpr e, .bind 1 (ofExpr body)]
+  | .case e cs _ => .node .case_ (ofExpr e :: ofClauses cs)
+  | .list items => .node .list (ofItems items)
+  | .tuple es => .node .tuple (ofExprs es)
+  | .bin op l r => .node (.bin (Canonical.binOp op "")) [ofExpr l, ofExpr r]
+  | .not e => .node .not [ofExpr e]
+  | .neg e => .node .neg [ofExpr e]
+  | .prim p args _ => .node (.prim p args) []
   | @Expr.close _ _ Γ' _ site env _ _ _ body =>
     .close site s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ _ body =>
@@ -85,14 +139,14 @@ def ofItems {Γ : List Ty} {t : Ty} : Items G Γ t → List ContentTerm
   | .cons e es => ofExpr e :: ofItems es
 def ofPatch {Γ ts : List Ty} : Patch G Γ ts → List ContentTerm
   | .nil => []
-  | .keep rest => .node "keep" [] :: ofPatch rest
-  | .set e rest => .node "set" [ofExpr e] :: ofPatch rest
+  | .keep rest => .node .keep [] :: ofPatch rest
+  | .set e rest => .node .set [ofExpr e] :: ofPatch rest
 def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List ContentTerm
   | .nil => []
   | @Clauses.cons _ _ _ _ _ _ Δ p body rest =>
-    .node s!"clause {Canonical.pat p ""}" [.bind Δ.length (ofExpr body)] :: ofClauses rest
+    .node (.clause (Canonical.pat p "")) [.bind Δ.length (ofExpr body)] :: ofClauses rest
   | @Clauses.guarded _ _ _ _ _ _ Δ p g body rest =>
-    .node s!"guarded {Canonical.pat p ""}" [.bind Δ.length (ofExpr g), .bind Δ.length (ofExpr body)] ::
+    .node (.guarded (Canonical.pat p "")) [.bind Δ.length (ofExpr g), .bind Δ.length (ofExpr body)] ::
       ofClauses rest
 end
 
@@ -106,7 +160,7 @@ def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array ContentTerm
 /-- The term with `d` added to each local at or past `c`. -/
 partial def shift (d c : Nat) : ContentTerm → ContentTerm
   | .var i => .var (if i < c then i else i + d)
-  | .node tag kids => .node tag (kids.map (shift d c))
+  | .node h kids => .node h (kids.map (shift d c))
   | .bind n body => .bind n (shift d (c + n) body)
   | .close s caps env body => .close s caps (env.map (shift d c)) body
   | .gref k => .gref k
@@ -118,21 +172,21 @@ partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentT
     if i < c then .var i
     else if h : i - c < args.size then shift c 0 args[i - c]
     else .var (i - args.size)
-  | .node tag kids => .node tag (kids.map (inst args c))
+  | .node h kids => .node h (kids.map (inst args c))
   | .bind n body => .bind n (inst args (c + n) body)
   | .close s caps env body => .close s caps (env.map (inst args c)) body
   | .gref k => .gref k
 
 /-- The term with each call of a function written in place reduced, as long as `fuel` lasts. -/
 partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
-  | .node "call" (f :: args) =>
+  | .node .call (f :: args) =>
     let args := args.map (reduce fuel)
     match reduce fuel f with
-    | .node "lam" [.bind n body] =>
+    | .node .lam [.bind n body] =>
       if n == args.length && fuel > 0 then reduce (fuel - 1) (inst args.toArray 0 body)
-      else .node "call" (.node "lam" [.bind n body] :: args)
-    | f => .node "call" (f :: args)
-  | .node tag kids => .node tag (kids.map (reduce fuel))
+      else .node .call (.node .lam [.bind n body] :: args)
+    | f => .node .call (f :: args)
+  | .node h kids => .node h (kids.map (reduce fuel))
   | .bind n body => .bind n (reduce fuel body)
   | .close s caps env body => .close s caps (env.map (reduce fuel)) (reduce fuel body)
   | t => t
@@ -142,7 +196,7 @@ set_option linter.tazuna.silentDefault false in
 /-- The term with each definition it reads put in place, `defs` holding each definition's own. -/
 partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
   | .gref k => defs[k]?.getD (.gref k)
-  | .node tag kids => .node tag (kids.map (inline defs))
+  | .node h kids => .node h (kids.map (inline defs))
   | .bind n body => .bind n (inline defs body)
   | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
   | .var i => .var i
@@ -159,7 +213,7 @@ partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
     match seen.idxOf? (i - c) with
     | some k => return .var (c + k)
     | none => set (seen ++ [i - c]); return .var (c + seen.length)
-  | .node tag kids => return .node tag (← kids.mapM (renumber c))
+  | .node h kids => return .node h (← kids.mapM (renumber c))
   | .bind n body => return .bind n (← renumber (c + n) body)
   | .close s caps env body => return .close s caps (← env.mapM (renumber c)) body
   | .gref k => return .gref k
@@ -167,7 +221,7 @@ partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
 /-- The text a digest reads: each tag length-prefixed, so no tag reads as a delimiter; sites leave no trace. -/
 partial def text : ContentTerm → String → String
   | .var i, out => out ++ s!"v{i} "
-  | .node tag kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{tag.length}:{tag} {kids.length} ")
+  | .node h kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{h.tag.length}:{h.tag} {kids.length} ")
   | .bind n body, out => text body (out ++ s!"b{n} ")
   | .close _ caps env body, out =>
     text body (env.foldl (fun o k => text k o) (out ++ s!"c{caps.length}:{caps} {env.length} "))
@@ -176,16 +230,11 @@ partial def text : ContentTerm → String → String
 /-- The literal parts of a payload, as its label shows them: the payload where it is a literal, else the literal
 parts of a constructor's or a tuple's fields; nothing else is read. -/
 partial def literals : ContentTerm → List String
-  | .node tag kids =>
-    if tag.startsWith "ctor " then
-      if kids.isEmpty then [(tag.drop 5).toString] else kids.flatMap literals
-    else if tag.startsWith "int " then [(tag.drop 4).toString]
-    else if tag.startsWith "bool " then [if tag == "bool true" then "True" else "False"]
-    else if tag.startsWith "str " then
-      let s := ((tag.drop 4).dropWhile (· != ':')).drop 1
-      [s!"\"{s}\""]
-    else if tag == "tuple" then kids.flatMap literals
-    else []
+  | .node (.ctor name) [] => [name]
+  | .node (.ctor _) kids | .node .tuple kids => kids.flatMap literals
+  | .node (.int n) _ => [toString n]
+  | .node (.bool b) _ => [if b then "True" else "False"]
+  | .node (.str s) _ => [s!"\"{s}\""]
   | _ => []
 
 /-- What a site's content gives the names of the own kinds it answers: the payload's label and the digest. -/
@@ -196,9 +245,8 @@ structure Info where
 /-- The kept functions and sends of a term: each site with its content, and each send's or external request's payload
 and captured values beside its `on_answer` site. -/
 partial def collect : ContentTerm → List (SiteId × String × ContentTerm × Option (ContentTerm × List ContentTerm))
-  | .node "call" (.node tag [] :: kids) =>
-    let here := if ["sendCommand", "sendQuery", "requestCommand", "requestQuery"].any
-        (fun p => tag.startsWith s!"prim Tazuna.Ir.Prim.{p}") then
+  | .node .call (.node (.prim p _) [] :: kids) =>
+    let here := if awaitsAnswer p then
       match kids with
       | [_, payload, .close s caps env body] => [(s, caps, body, some (payload, env))]
       | _ => []
