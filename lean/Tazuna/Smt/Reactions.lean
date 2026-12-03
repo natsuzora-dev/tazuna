@@ -15,12 +15,12 @@ section
 variable (L : Layout) {r e : Ty}
 
 /-- The context a reaction reads: the records and the time. -/
-def reactionContextT (records now : Term) : Except EncodeGap Term :=
-  TTerm.raw <$> ctorOf L (Ty.reactionContext r) 0 [records, now]
+def reactionContextT (records now : Term) : Except EncodeGap (TTerm (L.sort (Ty.reactionContext r))) :=
+  ctorOf L (Ty.reactionContext r) 0 [records, now]
 
 /-- The context `apply` reads: the records and the time. -/
-def applyContextT (records now : Term) : Except EncodeGap Term :=
-  TTerm.raw <$> ctorOf L (Ty.applyContext r) 0 [records, now]
+def applyContextT (records now : Term) : Except EncodeGap (TTerm (L.sort (Ty.applyContext r))) :=
+  ctorOf L (Ty.applyContext r) 0 [records, now]
 
 /-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
 the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
@@ -52,7 +52,7 @@ def encodeReactions (shs : List (PendingShape e)) (ds : List (String × External
     Except EncodeGap (List (PendingSlot L shs) × TTerm .int × List (OwnSlot L e) × TTerm .int × Term)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
-    let cx := Code.ofTerm (Ty.reactionContext r) (← reactionContextT (r := r) L records now)
+    let cx := Code.ofSorted (Ty.reactionContext r) (← reactionContextT (r := r) L records now)
     let evc := Code.ofSorted e ev he
     let (d, nl, dt) ← collD L (.list (.dsl .effect [e])) [.dsl .effect [e]]
     let (dU, _) ← L.findE (.tuple [])
@@ -76,11 +76,11 @@ theorem up_rctx {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (
 
 /-- The term of a context of the records and the time denotes it. -/
 theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (hrd : r.isData = true) {recs : r.den0}
-    {tnow : Int} {records now ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (h2 : TTerm.raw <$> adtCtor L i [r] [[r, .point .ms]] 0 [records, now] = .ok ctxT) :
-    RelV L (Ty.adt i [r] [[r, .point .ms]]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
-  obtain ⟨c, hc, rfl⟩ := map_ok.1 h2
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ hc
+    {tnow : Int} {records now : Term} {ctxT : TTerm (L.sort (Ty.adt i [r] [[r, .point .ms]]))}
+    (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
+    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [[r, .point .ms]] 0 [records, now] = .ok ctxT) :
+    RelV L (Ty.adt i [r] [[r, .point .ms]]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.raw.denote M) := by
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ h2
     (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_rctx h hrd recs tnow] at hctx
   exact hctx
@@ -92,10 +92,10 @@ abbrev reactionEffects (xs : List (ReactionV r e)) (ev : e.den0) (recs : r.den0)
 
 /-- The arguments a reaction is applied to: its context and the event. -/
 theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true)
-    (hed : e.isData = true) {records now evT ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
+    (hed : e.isData = true) {records now evT : Term} {ctxT : TTerm (L.sort (Ty.reactionContext r))} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
     (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
-    (h3 : Code.ofTerm? _ ctxT = some cx) (h4 : Code.ofTerm? e evT = some evc) :
+    (h3 : Code.ofTerm? _ ctxT.raw = some cx) (h4 : Code.ofTerm? e evT = some evc) :
     Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
   have hcd : (Ty.reactionContext r).isData = true := by
@@ -112,8 +112,9 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now : Term} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (hev : RelV L e (Ty.up _ hed ev) (evT.raw.denote M)) {ctxT : Term} (h2 : reactionContextT (r := r) L records now = .ok ctxT)
-    {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofTerm? _ ctxT = some cx) {evc : Code L e}
+    (hev : RelV L e (Ty.up _ hed ev) (evT.raw.denote M)) {ctxT : TTerm (L.sort (Ty.reactionContext r))}
+    (h2 : reactionContextT (r := r) L records now = .ok ctxT)
+    {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofTerm? _ ctxT.raw = some cx) {evc : Code L e}
     (h4 : Code.ofTerm? e evT.raw = some evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
     (h8 : L.find? (.tuple []) = some (dU, nU)) :
@@ -208,8 +209,8 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     obtain ⟨ctxT, h2, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨dU, nU⟩, h8, henc⟩ := bind_ok.1 henc
-    exact reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2 (Code.ofTerm?_eq (h := rfl))
-      (by rw [Code.ofSorted_eq]; exact Code.ofTerm?_eq) h7 (need_ok.1 h8) (x :: xs) hreach
+    exact reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2
+      (Code.ofTerm?_ofSorted (t := Ty.reactionContext r)) (by rw [Code.ofSorted_eq]; exact Code.ofTerm?_eq) h7 (need_ok.1 h8) (x :: xs) hreach
       hshaped henc
 
 end

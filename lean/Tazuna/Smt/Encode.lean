@@ -417,6 +417,10 @@ theorem Code.ofSorted_eq {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true
   simp only [Code.ofSorted, Code.ofTerm]
   exact Option.get_congr e
 
+theorem Code.ofTerm?_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
+    Code.ofTerm? (L := L) t x.raw = some (Code.ofSorted t x h) := by
+  rw [Code.ofSorted_eq]; exact Code.ofTerm?_eq
+
 /-- The codes of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, each read by a selector of its
 field type's sort, the sort the layout declares the field with; none where a field's values are no terms. -/
 def Codes.sels? (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → Option (Codes L ts)

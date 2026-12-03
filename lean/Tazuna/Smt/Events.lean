@@ -44,7 +44,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, records, xs, n, q => do
     let ev := TTerm.share y
-    let rc := Code.ofTerm (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
+    let rc := Code.ofSorted (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
     let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := TTerm.share (Code.sorted v.records r' senv.tys.records)
     let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
@@ -270,11 +270,11 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     obtain ⟨⟨rnews, nR, rown, qR, cr⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨o', c'⟩, h8, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    generalize hrcE : Code.ofTerm (L := L) (Ty.applyContext v.records) ctxT rfl = rc at h3
+    generalize hrcE : Code.ofSorted (L := L) (Ty.applyContext v.records) ctxT rfl = rc at h3
     generalize hecE : Code.ofSorted (L := L) v.event (TTerm.share ⟨y⟩) senv.tys.event = ec at h3
     generalize hrtE : Code.sorted v.records r' senv.tys.records = rtT at *
     obtain ⟨rt⟩ := rtT
-    have h1 : Code.ofTerm? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofTerm?_eq
+    have h1 : Code.ofTerm? (L := L) _ ctxT.raw = some rc := hrcE ▸ Code.ofTerm?_ofSorted (t := Ty.applyContext v.records)
     have h2 : Code.ofTerm? (L := L) v.event (Term.share y) = some ec := by
       rw [← hecE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
     have h4 : Code.term? v.records r' = some rt := by

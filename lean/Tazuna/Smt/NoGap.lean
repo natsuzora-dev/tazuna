@@ -35,11 +35,6 @@ theorem sound_bind_ok {x : Except EncodeGap α} {f : α → Except EncodeGap β}
     Sound q (x >>= f) := by
   subst hx; exact hf
 
-theorem sound_map {x : Except EncodeGap α} {f : α → β} (hx : Sound p x) : Sound (fun b => ∃ a, p a ∧ f a = b) (f <$> x) := by
-  cases x with
-  | error r => exact hx
-  | ok a => exact ⟨a, hx, rfl⟩
-
 theorem sound_mono {x : Except EncodeGap α} {p' : α → Prop} (hx : Sound p x) (h : ∀ a, p a → p' a) : Sound p' x := by
   cases x with
   | error r => exact hx

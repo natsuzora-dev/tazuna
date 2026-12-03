@@ -462,12 +462,12 @@ def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term := .ctor O.d 1 []
 fresh counter. -/
 def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records now fresh caller input : Term) :
     Code L (Ty.commandContext r c i) :=
-  Code.ofTerm (Ty.commandContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now, fresh]))
+  Code.ofSorted (Ty.commandContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records, caller, input, now, fresh])))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records now caller input : Term) :
     Code L (Ty.queryContext r c i) :=
-  Code.ofTerm (Ty.queryContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now]))
+  Code.ofSorted (Ty.queryContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records, caller, input, now])))
 
 end
 
@@ -720,7 +720,7 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
   rw [← up_ctx hr hi hc hctx] at hctxT
-  exact (rel_ofTerm Code.ofTerm?_eq _).2 (by rw [Term.denote_share]; exact hctxT)
+  exact (rel_ofSorted _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, Term.denote_share]; exact hctxT)
 
 /-- A query's context code denotes the query context at the state the terms denote. -/
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
@@ -735,7 +735,7 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) 
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT
-  exact (rel_ofTerm Code.ofTerm?_eq _).2 (by rw [Term.denote_share]; exact hctxT)
+  exact (rel_ofSorted _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, Term.denote_share]; exact hctxT)
 
 end
 

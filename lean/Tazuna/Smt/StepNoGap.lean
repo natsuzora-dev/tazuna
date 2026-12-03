@@ -123,7 +123,7 @@ theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (O : F
     Sound (fun _ => True) (encodeQuery L R O q C hq qe S caller input) := by
   unfold encodeQuery
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
-  refine sound_bind (apply_sound hres ⟨ofTerm_ok (P := P) (ds := ds) (H := H) (avail_queryContext hrec hc hi C), trivial⟩ ho)
+  refine sound_bind (apply_sound hres ⟨ofSorted_ok (P := P) (ds := ds) (H := H) (avail_queryContext hrec hc hi C), trivial⟩ ho)
     fun _ _ => ?_
   exact trivial
 
@@ -367,10 +367,10 @@ theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)
   | x :: xs, h, records, now, ev, n, q => by
     have hx := h x (by simp)
     simp only [encodeReactions]
-    refine sound_bind (sound_map (ctorOf_sound hx.context _ _)) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound hx.context _ _) fun _ _ => ?_
     refine sound_bind (collD_sound hL (avail_of_got hx.effects) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hu) has_find_tuple) fun _ _ => ?_
-    exact reactionSlots_sound senv _ _ _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hx.context) (ofSorted_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
+    exact reactionSlots_sound senv _ _ _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hx.context) (ofSorted_ok (P := P) (ds := ds) (H := H) hev) (x :: xs) h _ _
 
 end
 
@@ -436,8 +436,8 @@ theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
   | (f, ys) :: S, records, xs, n, q => by
     have hL := h.sorted
     simp only [encodeEvents]
-    refine sound_bind (sound_map (ctorOf_sound h.applyContext _ _)) fun _ _ => ?_
-    refine sound_bind (apply_sound happ ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.applyContext, (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.event)), trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
+    refine sound_bind (ctorOf_sound h.applyContext _ _) fun _ _ => ?_
+    refine sound_bind (apply_sound happ ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.applyContext, (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.event)), trivial⟩ (avail_of_got h.records)) fun _ _ => ?_
     refine sound_bind (encodeMachines_sound hL _ (fun m hm => (h.machines m hm).1) senv.machines _ _ _ _)
       fun _ _ => ?_
     refine sound_bind (encodeStarts_sound hL T senv.toStepEnv _
@@ -513,7 +513,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
   have hL := h.sorted
   unfold encodeOwnCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofTerm_ok (P := P) (ds := ds) (H := H)
+  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofSorted_ok (P := P) (ds := ds) (H := H)
     (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
     _ _ _ _ _) fun _ _ => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofTerm_ok (P := P) (ds := ds) (H := H)
@@ -532,7 +532,7 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
   have hL := h.sorted
   unfold encodeOwnQuery
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (apply_sound hres ⟨ofTerm_ok (P := P) (ds := ds) (H := H)
+  refine sound_bind (apply_sound hres ⟨ofSorted_ok (P := P) (ds := ds) (H := H)
     (avail_queryContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.queryContexts x hm)), trivial⟩ hx.output)
     fun _ hout => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ hout) fun _ _ => ?_
@@ -647,7 +647,7 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   have hL := h.sorted
   unfold encodeCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofTerm_ok (P := P) (ds := ds) (H := H)
+  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofSorted_ok (P := P) (ds := ds) (H := H)
     (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
     _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
