@@ -334,20 +334,10 @@ theorem Names.Sub.trans {a b c : Names} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :
   ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp)⟩
 
 theorem Names.Good.one {ns : Names} (h : ns.Good) : ns.bindOf.OneToOne where
-  ids _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl)
-  idNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj (h.ok.names ▸ idNames_nodup _) hs hs' rfl)
-  wires _ _ _ hs hs' := congrArg Prod.snd (nodup_map_inj h.wkeys hs hs' rfl)
-  wireNames _ _ _ hs hs' := congrArg Prod.fst (nodup_map_inj (h.wnames ▸ wireNames_nodup _) hs hs' rfl)
-
-theorem Names.Good.idOf {ns : Names} (h : ns.Good) {x : IdV} {s : String} (hx : (x, s) ∈ ns.ids) :
-    ns.bindOf.idOf s = some x := by
-  simp only [Bind.idOf, Names.bindOf]
-  rw [find_pair hx fun y hy => h.one.idNames y x s hy hx]
-
-theorem Names.Good.wire? {ns : Names} (h : ns.Good) {n : Nat} {s : String} (hn : (n, s) ∈ ns.wires) :
-    ns.bindOf.wire? s = some n := by
-  simp only [Bind.wire?, Names.bindOf]
-  exact find_pair hn fun y hy => h.one.wireNames y n s hy hn
+  ids := ⟨fun _ _ _ hs hs' => congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl),
+    fun _ _ _ hs hs' => congrArg Prod.fst (nodup_map_inj (h.ok.names ▸ idNames_nodup _) hs hs' rfl)⟩
+  wires := ⟨fun _ _ _ hs hs' => congrArg Prod.snd (nodup_map_inj h.wkeys hs hs' rfl),
+    fun _ _ _ hs hs' => congrArg Prod.fst (nodup_map_inj (h.wnames ▸ wireNames_nodup _) hs hs' rfl)⟩
 
 theorem Names.bindOne_ids (ns : Names) (x : IdV) : (ns.bindOne x).wires = ns.wires ∧
     ((ns.bindOne x).ids = ns.ids ∨ ns.ids.any (·.1 == x) = false ∧ (∃ a b, x = .fresh a b) ∧
@@ -871,10 +861,10 @@ theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wir
 
 theorem idOf_of_bind {ns : Names} (hg : ns.Good) {xs : List IdV}
     (hk : ∀ a b, IdV.fresh a b ∈ xs → ∃ n, (IdV.fresh a b, n) ∈ ns.ids) :
-    ∀ n s, (n, s) ∈ (ns.bind xs).ids → ns.bindOf.idOf s = some n := by
+    ∀ n s, (n, s) ∈ (ns.bind xs).ids → ns.bindOf.ids.keyOf s = some n := by
   intro n s hm
   rcases Names.bind_mem xs ns _ hm with hm | ⟨hx, hb, a, b, he⟩
-  · exact hg.idOf hm
+  · exact hg.one.ids.keyOf_of_mem hm
   · simp only at he hx hb
     subst he
     obtain ⟨m, hm'⟩ := hk _ _ hx
@@ -896,7 +886,7 @@ theorem finIdx_none {α : Type} {xs : List α} {p : α → Bool} (h : ∀ j, p (
 
 theorem wire_of_mem {ns : Names} (hg : ns.Good) {n : Nat} {s : String} (h : (n, s) ∈ ns.wires) : ns.wire n = (ns, s) := by
   obtain ⟨c, hc⟩ := lookup_isSome h
-  have : c = s := hg.one.wires n c s (lookup_mem hc) h
+  have : c = s := hg.one.wires.keys n c s (lookup_mem hc) h
   subst this
   simp [Names.wire, hc]
 
@@ -948,7 +938,7 @@ theorem answerWire_dec {ns : Names} {lookup : String → Option IdV} {o : Ty} (h
     (∀ j, rj = some j → j.ordered T = true ∧ j.comparable = true) → (hj : ∀ j, rj = some j → j.encodes T = true) →
     (x : (answerTy o rj).den0) →
     (∀ a b s, (ns.answerWire T o he rj hj x).1.name (.fresh a b) = some s → lookup s = some (.fresh a b)) →
-    ∃ x', (∀ b : Bind, b.idOf = lookup → decAnswer T b o rj (ns.answerWire T o he rj hj x).2 = some x') ∧
+    ∃ x', (∀ b : Bind, b.ids.keyOf = lookup → decAnswer T b o rj (ns.answerWire T o he rj hj x).2 = some x') ∧
       Ty.Same (answerTy o rj) x x' ∧
       ∀ a b, IdV.fresh a b ∈ idsOf T (answerTy o rj) x ↔ IdV.fresh a b ∈ idsOf T (answerTy o rj) x'
   | some j, hjo, hj, .inl (x, ()), hid => by
@@ -1021,7 +1011,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
   rw [List.nodup_append] at hreq
   -- What the in line holds is written with names that grow to the names after it, which verify's binding reads.
   have named : ∀ {ns : Names}, w.names.bind (x.ids T) = ns → ∀ {ns' : Names}, ns'.Sub ns →
-      ∀ a b s, ns'.name (.fresh a b) = some s → w.names.bindOf.idOf s = some (.fresh a b) := fun hn _ hs a b s h =>
+      ∀ a b s, ns'.name (.fresh a b) = some s → w.names.bindOf.ids.keyOf s = some (.fresh a b) := fun hn _ hs a b s h =>
     hid _ s (hn ▸ hs.ids _ (lookup_mem h))
   cases x with
   | command i caller input =>
@@ -1100,7 +1090,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       rw [ha] at this
       simp only [Input.ids]
       exact this.symm
-    obtain ⟨x', hdec, hsx, hids⟩ := answerWire_dec (ns := w.names) (lookup := w.names.bindOf.idOf)
+    obtain ⟨x', hdec, hsx, hids⟩ := answerWire_dec (ns := w.names) (lookup := w.names.bindOf.ids.keyOf)
       (wire_ordered chk hso).1 (wire_ordered chk hso).2 (wire_encodes chk hso) p.request.rejection
       (fun j hj => wire_ordered chk (hsj j hj)) (fun j hj => wire_encodes chk (hsj j hj)) value
       (by rw [ha]; exact named hn1 (.refl _))
@@ -1122,7 +1112,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       refine ⟨.answer to ⟨_, x'⟩, hn1.symm, rfl,
         ?_, .answer rfl (.mk hsx), fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun a' b' => hids a' b'⟩
-      have hwire : w.names.bindOf.wire? wn = some to := hpid ▸ hg.wire? hwn
+      have hwire : w.names.bindOf.wires.keyOf wn = some to := hpid ▸ hg.one.wires.keyOf_of_mem hwn
       simp [readIn, hnow, hwire, hq, hdec _ rfl]
   | event i value =>
     unfold Run.inLine at hw
@@ -1229,12 +1219,11 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
       · rfl
   have hst' : (step T v run1.state x) = step T v w.state x := by rw [hst]
   refine ⟨inLine, outs, step T v s x', expects v x' answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
-    hstep, ⟨?_, ?_, ?_, ?_, on.covers, on.good.one⟩, lw _ on.good.fits, by rw [hstate, hst'],
+    hstep, ⟨⟨?_, ?_, fun x hx => on.covers _ (Key.mem_ids.1 hx), on.good.one.ids⟩,
+      ⟨?_, ?_, fun n hn => on.covers _ (Key.mem_wires.1 hn), on.good.one.wires⟩⟩, lw _ on.good.fits, by rw [hstate, hst'],
     ⟨on.good, ?_, ?_, ?_, ?_, step_inv T chk.sites chk.reach s hsim.vinv x'⟩⟩
   · intro p hp
     exact on.sub.ids _ (s1.ids _ hp)
-  · intro p hp
-    exact on.sub.wires _ (s1.wires _ hp)
   · intro p hp
     rcases on.newIds p hp with hp | hp
     · rw [hna] at hp
@@ -1246,11 +1235,13 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
         obtain ⟨m, hm⟩ := hk _ _ hx
         have : w.names.ids.any (·.1 == IdV.fresh a b) = true := List.any_eq_true.2 ⟨_, hm, by simp⟩
         rw [hb] at this; cases this
-    · exact .inr hp
+    · exact .inr (Key.mem_ids.2 hp)
+  · intro p hp
+    exact on.sub.wires _ (s1.wires _ hp)
   · intro p hp
     rcases on.newWires p hp with hp | hp
     · exact .inl (show p ∈ w.names.wires by rw [← ww1]; exact hp)
-    · exact .inr hp
+    · exact .inr (Key.mem_wires.2 hp)
   · rw [hstate, hst']; exact hrs.1
   · rw [hstate, hst']; exact step_inv T chk.sites chk.reach w.state hsim.inv x
   · intro p hp

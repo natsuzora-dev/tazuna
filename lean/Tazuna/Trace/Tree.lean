@@ -30,6 +30,24 @@ def Name.isWire : Name → Bool
   | .id _ => false
   | .wire _ => true
 
+/-- The ids among a list of keys, in order. -/
+def Key.ids (ks : List Key) : List IdV := ks.filterMap fun | .id x => some x | .wire _ => none
+
+/-- The wire ids among a list of keys, in order. -/
+def Key.wires (ks : List Key) : List Nat := ks.filterMap fun | .wire n => some n | .id _ => none
+
+@[simp] theorem Key.mem_ids {ks : List Key} {x : IdV} : x ∈ Key.ids ks ↔ Key.id x ∈ ks := by
+  simp only [Key.ids, List.mem_filterMap]
+  constructor
+  · rintro ⟨k, hk, h⟩; cases k <;> cases h; exact hk
+  · intro h; exact ⟨_, h, rfl⟩
+
+@[simp] theorem Key.mem_wires {ks : List Key} {n : Nat} : n ∈ Key.wires ks ↔ Key.wire n ∈ ks := by
+  simp only [Key.wires, List.mem_filterMap]
+  constructor
+  · rintro ⟨k, hk, h⟩; cases k <;> cases h; exact hk
+  · intro h; exact ⟨_, h, rfl⟩
+
 inductive Tree (α : Type) where
   | leaf (a : α)
   | atom (e : ErlangTerm)

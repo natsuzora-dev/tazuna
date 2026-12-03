@@ -14,41 +14,64 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- The implementation's names for the spec's ids and wire ids. -/
-structure Bind where
-  ids : List (IdV × String) := []
-  wires : List (Nat × String) := []
+/-- One space's names: each of the spec's keys with the trace's name for it. -/
+abbrev Bind1 (κ : Type) := List (κ × String)
 
-def Bind.idOf (b : Bind) (s : String) : Option IdV := (b.ids.find? (·.2 == s)).map (·.1)
+namespace Bind1
 
-def Bind.wire? (b : Bind) (s : String) : Option Nat := (b.wires.find? (·.2 == s)).map (·.1)
+variable {κ : Type} [DecidableEq κ]
+
+/-- The key a name reads as. -/
+def keyOf (b : Bind1 κ) (s : String) : Option κ := (b.find? (·.2 == s)).map (·.1)
 
 -- A key the binding leaves unbound has no name; `Reads` binds every key a window shows.
 set_option linter.tazuna.silentDefault false in
+def name (b : Bind1 κ) (k : κ) : String := (b.lookup k).getD ""
+
+def Binds (b : Bind1 κ) (k : κ) : Prop := ∃ s, (k, s) ∈ b
+
+/-- No key has two names, and no name two keys. -/
+structure OneToOne (b : Bind1 κ) : Prop where
+  keys : ∀ k s s', (k, s) ∈ b → (k, s') ∈ b → s = s'
+  names : ∀ k k' s, (k, s) ∈ b → (k', s) ∈ b → k = k'
+
+/-- `b'` is `b` grown one to one by names for keys among `ks`, and names every key of `ks`. -/
+structure Grows (b : Bind1 κ) (ks : List κ) (b' : Bind1 κ) : Prop where
+  keeps : ∀ p ∈ b, p ∈ b'
+  new : ∀ p ∈ b', p ∈ b ∨ p.1 ∈ ks
+  covers : ∀ k ∈ ks, b'.Binds k
+  one : b'.OneToOne
+
+end Bind1
+
+/-- The implementation's names for the spec's ids and wire ids. -/
+structure Bind where
+  ids : Bind1 IdV := []
+  wires : Bind1 Nat := []
+
 /-- The binding's names as a binding of every id and wire id. -/
-def Bind.binding (b : Bind) : Binding := ⟨fun x => (b.ids.lookup x).getD "", fun n => (b.wires.lookup n).getD ""⟩
+def Bind.binding (b : Bind) : Binding := ⟨b.ids.name, b.wires.name⟩
 
 abbrev Bind.name (b : Bind) : Key → Name := b.binding.name
 
-/-- No id or wire id has two names, and no name two ids or two wire ids. -/
 structure Bind.OneToOne (b : Bind) : Prop where
-  ids : ∀ x s s', (x, s) ∈ b.ids → (x, s') ∈ b.ids → s = s'
-  idNames : ∀ x x' s, (x, s) ∈ b.ids → (x', s) ∈ b.ids → x = x'
-  wires : ∀ n s s', (n, s) ∈ b.wires → (n, s') ∈ b.wires → s = s'
-  wireNames : ∀ n n' s, (n, s) ∈ b.wires → (n', s) ∈ b.wires → n = n'
+  ids : b.ids.OneToOne
+  wires : b.wires.OneToOne
 
 def Bind.Binds (b : Bind) : Key → Prop
-  | .id x => ∃ s, (x, s) ∈ b.ids
-  | .wire n => ∃ s, (n, s) ∈ b.wires
+  | .id x => b.ids.Binds x
+  | .wire n => b.wires.Binds n
 
-/-- `b'` is `b` grown one to one by names for keys among `ks`, and names every key of `ks`. -/
+/-- `b'` is `b` grown one to one by names for keys among `ks`, space by space. -/
 structure Grows (b : Bind) (ks : List Key) (b' : Bind) : Prop where
-  ids : ∀ p ∈ b.ids, p ∈ b'.ids
-  wires : ∀ p ∈ b.wires, p ∈ b'.wires
-  newIds : ∀ p ∈ b'.ids, p ∈ b.ids ∨ Key.id p.1 ∈ ks
-  newWires : ∀ p ∈ b'.wires, p ∈ b.wires ∨ Key.wire p.1 ∈ ks
-  covers : ∀ k ∈ ks, b'.Binds k
-  one : b'.OneToOne
+  ids : b.ids.Grows (Key.ids ks) b'.ids
+  wires : b.wires.Grows (Key.wires ks) b'.wires
+
+theorem Grows.one {b b' : Bind} {ks : List Key} (h : Grows b ks b') : b'.OneToOne := ⟨h.ids.one, h.wires.one⟩
+
+theorem Grows.covers {b b' : Bind} {ks : List Key} (h : Grows b ks b') : ∀ k ∈ ks, b'.Binds k
+  | .id _, hk => h.ids.covers _ (Key.mem_ids.2 hk)
+  | .wire _, hk => h.wires.covers _ (Key.mem_wires.2 hk)
 
 /-- Why an in line does not read as an input the spec takes at the state verify reached. -/
 inductive Unread where
@@ -163,15 +186,15 @@ def unreadable (b : Bind) (t : Ty) (w : Wire) (what name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .unread (.wideString s)
   | none =>
-    match (dec T (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.idOf s).isNone with
+    match (dec T (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
     | true, some s => .unread (.unshownId s)
     | _, _ => .unread (.notType what name)
 
 /-- An answer to a request, read from its wire form: a command's output or rejection, a query's output. -/
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
-  | some _, .ok w => (dec T b.idOf o w).map fun x => .inl (x, ())
-  | some j, .error w => (dec T b.idOf j w).map fun x => .inr (.inl (x, ()))
-  | none, .ok w => dec T b.idOf o w
+  | some _, .ok w => (dec T b.ids.keyOf o w).map fun x => .inl (x, ())
+  | some j, .error w => (dec T b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
+  | none, .ok w => dec T b.ids.keyOf o w
   | none, .error _ => none
 
 /-- The input an in line writes, read with the binding so far, and the id its answer names. -/
@@ -179,23 +202,23 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
   | .clock t none => .ok (.clock t none, none)
   | .clock t (some (name, w)) => do
     let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted "machine" name)
-    match dec T b.idOf (v.machines.get k).key w with
+    match dec T b.ids.keyOf (v.machines.get k).key w with
     | some x => .ok (.clock t (some ⟨k, x⟩), none)
     | none => .error (unreadable T b (v.machines.get k).key w "key" name)
   | .request t id name c i => do
     if t != s.now then throw (.unread (.time t s.now))
-    let caller ← (dec T b.idOf v.caller c).elim (.error (unreadable T b v.caller c "caller" name)) .ok
+    let caller ← (dec T b.ids.keyOf v.caller c).elim (.error (unreadable T b v.caller c "caller" name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
-    | some k, _ => match dec T b.idOf (v.commands.get k).input i with
+    | some k, _ => match dec T b.ids.keyOf (v.commands.get k).input i with
       | some x => .ok (.command k caller x, some id)
       | none => .error (unreadable T b (v.commands.get k).input i "input" name)
-    | none, some k => match dec T b.idOf (v.queries.get k).input i with
+    | none, some k => match dec T b.ids.keyOf (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id)
       | none => .error (unreadable T b (v.queries.get k).input i "input" name)
     | none, none => .error (.unread <| .unlisted "request" name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some id := b.wire? to | throw (.refused .unmatched)
+    let some id := b.wires.keyOf to | throw (.refused .unmatched)
     match s.pending.find? (·.id == id) with
     | none => .error (.refused .unmatched)
     | some p =>
@@ -209,7 +232,7 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
     let some k := finIdx v.subscribes fun sub => v.eventName sub == name | throw (.unread <| .unlisted "source" name)
-    match dec T b.idOf (v.subscribes.get k).event w with
+    match dec T b.ids.keyOf (v.subscribes.get k).event w with
     | some x => .ok (.event k x, none)
     | none => .error (unreadable T b (v.subscribes.get k).event w "event" name)
   | _ => .error (.unread .outLine)
@@ -239,7 +262,7 @@ def Expect.keys (now : Int) (e : Expect v) : List Key := ((e.tree T v now).map T
 
 /-- The wire form `w` writes the value `x` of type `t` under the binding: decoded with the binding's names for ids, it
 is `x` up to the order of its bags and tables. -/
-def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec T b.idOf t w = some y ∧ Ty.Same t x y
+def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec T b.ids.keyOf t w = some y ∧ Ty.Same t x y
 
 -- A trace line of another kind than the expected line writes nothing of it.
 set_option linter.tazuna.silentDefault false in
@@ -254,7 +277,7 @@ def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
     | .halted (.invalid w), .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
     | _, _ => False
   | .applied ev, .applied t w => t = now ∧ b.Writes T v.event ev w
-  | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wire? wn = some id ∧ b.Writes T ty i w
+  | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wires.keyOf wn = some id ∧ b.Writes T ty i w
   | _, _ => False
 
 /-- The trace reads as the spec from `s` under `b`: each in line reads as an input under the binding so far, and its
@@ -481,17 +504,17 @@ theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀
     · rfl
     · exact find?_congr_mem l fun x hx => h x (List.mem_cons_of_mem _ hx)
 
-theorem unreadable_congr {b b' : Bind} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.idOf x = b'.idOf x) :
+theorem unreadable_congr {b b' : Bind} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.ids.keyOf x = b'.ids.keyOf x) :
     unreadable T b t w = unreadable T b' t w := by
   funext what name
   unfold unreadable
-  rw [find?_congr_mem (p := fun s => (b.idOf s).isNone) (q := fun s => (b'.idOf s).isNone) w.freshNames
+  rw [find?_congr_mem (p := fun s => (b.ids.keyOf s).isNone) (q := fun s => (b'.ids.keyOf s).isNone) w.freshNames
     fun s hs => by rw [h s (Wire.freshNames_strs w s hs)]]
 
 theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bind} {l : Line}
-    (hid : ∀ x, Name.id x ∈ l.inNames → b.idOf x = b'.idOf x)
-    (hw : ∀ to, Name.wire to ∈ l.inNames → b.wire? to = b'.wire? to) : readIn T v s b l = readIn T v s b' l := by
-  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.idOf t w = dec T b'.idOf t w :=
+    (hid : ∀ x, Name.id x ∈ l.inNames → b.ids.keyOf x = b'.ids.keyOf x)
+    (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn T v s b l = readIn T v s b' l := by
+  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.ids.keyOf t w = dec T b'.ids.keyOf t w :=
     fun hs t => dec_congr T t _ fun x hx => hid x (hs x hx)
   have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable T b t w = unreadable T b' t w :=
     fun hs _ => unreadable_congr T fun x hx => hid x (hs x hx)
@@ -641,8 +664,8 @@ theorem mem_bind_wires {n : Nat} {s : String} : (n, s) ∈ C.bind.wires ↔ ([.w
 /-- Where a name lies in no undecided block, a binding that agrees with the blocks reads it as the decided bindings
 do. -/
 theorem idOf_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x : String}
-    (hd : Name.id x ∈ C.names → ∃ k, ([k], [Name.id x]) ∈ C.blocks) : b.idOf x = C.bind.idOf x := by
-  simp only [Bind.idOf]
+    (hd : Name.id x ∈ C.names → ∃ k, ([k], [Name.id x]) ∈ C.blocks) : b.ids.keyOf x = C.bind.ids.keyOf x := by
+  simp only [Bind1.keyOf]
   by_cases hx : Name.id x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
     have hkm : k ∈ C.keys := mem_keys hk (by simp)
@@ -666,8 +689,8 @@ theorem idOf_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x 
       find_none (L := C.bind.ids) fun y hy => hx (mem_names (mem_bind_ids.1 hy) (by simp))]
 
 theorem wire?_bind (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {x : String}
-    (hd : Name.wire x ∈ C.names → ∃ k, ([k], [Name.wire x]) ∈ C.blocks) : b.wire? x = C.bind.wire? x := by
-  simp only [Bind.wire?]
+    (hd : Name.wire x ∈ C.names → ∃ k, ([k], [Name.wire x]) ∈ C.blocks) : b.wires.keyOf x = C.bind.wires.keyOf x := by
+  simp only [Bind1.keyOf]
   by_cases hx : Name.wire x ∈ C.names
   · obtain ⟨k, hk⟩ := hd hx
     have hkm : k ∈ C.keys := mem_keys hk (by simp)
@@ -713,17 +736,21 @@ theorem lookup_isSome {α γ : Type} [BEq α] [LawfulBEq α] {a : α} {c : γ} :
       · cases e; simp at he
       · exact lookup_isSome h
 
+theorem Bind1.OneToOne.name_of_mem {κ : Type} [DecidableEq κ] {b : Bind1 κ} (h : b.OneToOne) {k : κ} {s : String}
+    (hk : (k, s) ∈ b) : b.name k = s := by
+  obtain ⟨s', hs'⟩ := lookup_isSome hk
+  simp only [Bind1.name, hs', Option.getD_some]
+  exact h.keys k s' s (lookup_mem hs') hk
+
+theorem Bind1.OneToOne.keyOf_of_mem {κ : Type} {b : Bind1 κ} (h : b.OneToOne) {k : κ} {s : String}
+    (hk : (k, s) ∈ b) : b.keyOf s = some k :=
+  find_pair hk fun _ hy => h.names _ k s hy hk
+
 theorem Bind.name_id {b : Bind} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x, s) ∈ b.ids) :
-    b.name (.id x) = .id s := by
-  obtain ⟨s', hs'⟩ := lookup_isSome hx
-  simp only [Bind.name, Bind.binding, Binding.name, hs', Option.getD_some, Name.id.injEq]
-  exact h.ids x s' s (lookup_mem hs') hx
+    b.name (.id x) = .id s := congrArg Name.id (h.ids.name_of_mem hx)
 
 theorem Bind.name_wire {b : Bind} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
-    b.name (.wire n) = .wire s := by
-  obtain ⟨s', hs'⟩ := lookup_isSome hn
-  simp only [Bind.name, Bind.binding, Binding.name, hs', Option.getD_some, Name.wire.injEq]
-  exact h.wires n s' s (lookup_mem hs') hn
+    b.name (.wire n) = .wire s := congrArg Name.wire (h.wires.name_of_mem hn)
 
 theorem forall2_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} :
     {as : List α} → {bs : List β} → {cs : List γ} → Forall2 A as bs → Forall2 B bs cs →
@@ -813,36 +840,30 @@ theorem treeW_body {β : Key → Name} {now : Int} {e : Expect v} {l : Line} (h 
   simp only [Tree.map, Tree.maps_eq, List.map_cons, List.map_nil, Tree.same_seq, Forall2] at hs
   exact ⟨b, bl, hb, hbl, hs.2.1⟩
 
-theorem Bind.idOf_mem {b : Bind} {s : String} {i : IdV} (h : b.idOf s = some i) : (i, s) ∈ b.ids := by
-  simp only [Bind.idOf, Option.map_eq_some_iff] at h
-  obtain ⟨p, hp, rfl⟩ := h
-  have h2 : p.2 = s := by simpa using List.find?_some hp
-  rw [← h2]; exact List.mem_of_find?_eq_some hp
-
-theorem Bind.wire?_mem {b : Bind} {s : String} {n : Nat} (h : b.wire? s = some n) : (n, s) ∈ b.wires := by
-  simp only [Bind.wire?, Option.map_eq_some_iff] at h
+theorem Bind1.keyOf_mem {κ : Type} {b : Bind1 κ} {s : String} {k : κ} (h : b.keyOf s = some k) : (k, s) ∈ b := by
+  simp only [Bind1.keyOf, Option.map_eq_some_iff] at h
   obtain ⟨p, hp, rfl⟩ := h
   have h2 : p.2 = s := by simpa using List.find?_some hp
   rw [← h2]; exact List.mem_of_find?_eq_some hp
 
 /-- Where the binding names every id among `ks`, it reads each back by its name. -/
 theorem Bind.undoes {b : Bind} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
-    Undoes b.idOf b.name ks := fun i s hi he => by
+    Undoes b.ids.keyOf b.name ks := fun i s hi he => by
   obtain ⟨t, ht⟩ := hk _ hi
   rw [Bind.name_id hone ht] at he
   have hts : t = s := by injection he
   subst hts
-  exact find_pair ht fun y hy => hone.idNames y i t hy ht
+  exact hone.ids.keyOf_of_mem ht
 
 theorem writes_of_tree {b : Bind} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
     {te : Tree Key} {tl : Tree Name} (h1 : valTree T t x = some te) (h2 : wireTree T t w = some tl)
     (h3 : Tree.Same (te.map b.name) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes T t x w :=
-  tree_dec T b.idOf b.name t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
+  tree_dec T b.ids.keyOf b.name t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
 
 theorem tree_of_writes {b : Bind} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes T t x w) :
     ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map b.name) tl := by
   obtain ⟨y, hy, hs⟩ := h
-  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree T b.idOf b.name (fun _ _ h => Bind.name_id hone (Bind.idOf_mem h)) t w y hy
+  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree T b.ids.keyOf b.name (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
   obtain ⟨te', h1', hs'⟩ := valTree_same T t y x (Ty.same_symm hs) te h1
   exact ⟨te', tl, h1', h2, (Tree.Same.map b.name hs').symm.trans h3⟩
 
@@ -927,7 +948,7 @@ theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     rw [Bind.name_wire hone hm] at hw
     have hmw : m = wn := by injection hw
     subst hmw
-    exact ⟨rfl, rfl, rfl, find_pair hm fun y hy => hone.wireNames y id m hy hm,
+    exact ⟨rfl, rfl, rfl, hone.wires.keyOf_of_mem hm,
       writes_of_tree hone (hc ty rfl) hte htl hs.2.1 fun k hk' => hk k (by simp [Tree.leavess, Tree.leaves, hk'])⟩
 
 /-- A trace line that writes an expected line matches it as verify compares them, where the binding is one to one. -/
@@ -969,7 +990,7 @@ theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     refine treeW_of (b := [.leaf (.wire id), te]) (bl := [.leaf (.wire wn), tl]) (by simp [Expect.body, h1]) rfl
       (by simp [Line.body, Expect.ty, h2]) ⟨?_, h3, trivial⟩
     show Tree.Same (.leaf (b.name (.wire id))) _
-    rw [Bind.name_wire hone (Bind.wire?_mem hw)]; rfl
+    rw [Bind.name_wire hone (Bind1.keyOf_mem hw)]; rfl
 
 theorem mem_reading {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
     (h : reading T v now es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v now) ∧
@@ -1055,7 +1076,7 @@ theorem agrees_keys {C' : Candidates} {b : Bind} (hk : ∀ k, k ∈ C.keys ↔ k
 
 theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) : b.OneToOne := by
   have inj := h.inj hC
-  refine ⟨fun x s s' h1 h2 => ?_, fun x x' s h1 h2 => ?_, fun n s s' h1 h2 => ?_, fun n n' s h1 h2 => ?_⟩
+  refine ⟨⟨fun x s s' h1 h2 => ?_, fun x x' s h1 h2 => ?_⟩, ⟨fun n s s' h1 h2 => ?_, fun n n' s h1 h2 => ?_⟩⟩
   · exact ((ha.1 x s).1 h1).2.symm.trans ((ha.1 x s').1 h2).2
   · have e := inj _ ((ha.1 x s).1 h1).1 _ ((ha.1 x' s).1 h2).1
       (by simp [Binding.name, ((ha.1 x s).1 h1).2, ((ha.1 x' s).1 h2).2])
@@ -1146,21 +1167,20 @@ theorem name_eq (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {k : 
 
 theorem grows_of {C₀ C₁ : Candidates} {b₀ b₁ : Bind} {ks : List Key} (hC₁ : C₁.Ok) (h₁ : C₁.Has β)
     (ha₀ : Agrees b₀ β C₀) (ha₁ : Agrees b₁ β C₁) (hk : ∀ k, k ∈ C₁.keys ↔ k ∈ C₀.keys ∨ k ∈ ks) : Grows b₀ ks b₁ := by
-  refine ⟨fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun p hp => ?_, fun k hk' => ?_, agrees_one hC₁ h₁ ha₁⟩
+  have hone := agrees_one hC₁ h₁ ha₁
+  refine ⟨⟨fun p hp => ?_, fun p hp => ?_, fun x hx => ?_, hone.ids⟩, ⟨fun p hp => ?_, fun p hp => ?_, fun n hn => ?_, hone.wires⟩⟩
   · obtain ⟨h1, h2⟩ := (ha₀.1 p.1 p.2).1 hp; exact (ha₁.1 p.1 p.2).2 ⟨(hk _).2 (.inl h1), h2⟩
-  · obtain ⟨h1, h2⟩ := (ha₀.2 p.1 p.2).1 hp; exact (ha₁.2 p.1 p.2).2 ⟨(hk _).2 (.inl h1), h2⟩
   · obtain ⟨h1, h2⟩ := (ha₁.1 p.1 p.2).1 hp
     rcases (hk _).1 h1 with h1 | h1
     · exact .inl ((ha₀.1 p.1 p.2).2 ⟨h1, h2⟩)
-    · exact .inr h1
+    · exact .inr (Key.mem_ids.2 h1)
+  · exact ⟨_, (ha₁.1 x _).2 ⟨(hk _).2 (.inr (Key.mem_ids.1 hx)), rfl⟩⟩
+  · obtain ⟨h1, h2⟩ := (ha₀.2 p.1 p.2).1 hp; exact (ha₁.2 p.1 p.2).2 ⟨(hk _).2 (.inl h1), h2⟩
   · obtain ⟨h1, h2⟩ := (ha₁.2 p.1 p.2).1 hp
     rcases (hk _).1 h1 with h1 | h1
     · exact .inl ((ha₀.2 p.1 p.2).2 ⟨h1, h2⟩)
-    · exact .inr h1
-  · have hk1 := (hk k).2 (.inr hk')
-    cases k with
-    | id x => exact ⟨_, (ha₁.1 x _).2 ⟨hk1, rfl⟩⟩
-    | wire n => exact ⟨_, (ha₁.2 n _).2 ⟨hk1, rfl⟩⟩
+    · exact .inr (Key.mem_wires.2 h1)
+  · exact ⟨_, (ha₁.2 n _).2 ⟨(hk _).2 (.inr (Key.mem_wires.1 hn)), rfl⟩⟩
 
 end Candidates
 
@@ -1398,14 +1418,14 @@ theorem Bind.name_inj {b : Bind} (h : b.OneToOne) {a c : Key} (ha : b.Binds a) (
     | id y =>
       obtain ⟨t, ht⟩ := ha; obtain ⟨t', ht'⟩ := hc
       rw [Bind.name_id h ht, Bind.name_id h ht'] at he
-      cases he; rw [h.idNames x y t ht ht']
+      cases he; rw [h.ids.names x y t ht ht']
     | wire _ => simp [Bind.name, Binding.name] at he
   | wire n =>
     cases c with
     | wire m =>
       obtain ⟨t, ht⟩ := ha; obtain ⟨t', ht'⟩ := hc
       rw [Bind.name_wire h ht, Bind.name_wire h ht'] at he
-      cases he; rw [h.wireNames n m t ht ht']
+      cases he; rw [h.wires.names n m t ht ht']
     | id _ => simp [Bind.name, Binding.name] at he
 
 theorem Bind.binds_of_agrees {b : Bind} {β : Binding} {C : Candidates} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
@@ -1497,8 +1517,8 @@ theorem readFrom_complete {I : State v → Prop}
       have hβ' : ∀ k ∈ C.keys, β.name k = b'.name k := by
         intro k hk
         cases k with
-        | id x => exact (Bind.name_id hone (hgrow.ids _ ((ha.1 x _).2 ⟨hk, rfl⟩))).symm
-        | wire m => exact (Bind.name_wire hone (hgrow.wires _ ((ha.2 m _).2 ⟨hk, rfl⟩))).symm
+        | id x => exact (Bind.name_id hone (hgrow.ids.keeps _ ((ha.1 x _).2 ⟨hk, rfl⟩))).symm
+        | wire m => exact (Bind.name_wire hone (hgrow.wires.keeps _ ((ha.2 m _).2 ⟨hk, rfl⟩))).symm
       have hβ₀ := Candidates.Has.congr hβ' hβ
       have ha₀ := Candidates.agrees_congr hβ' ha
       obtain ⟨ets, hets, R, hR, hsame⟩ := reading_complete (hes ▸ expects_heads v hIr.2 x a _)
@@ -1511,7 +1531,7 @@ theorem readFrom_complete {I : State v → Prop}
         have := hsame'.leaves
         simpa [Tree.leaves_map, Tree.leaves] using this
       have bindsC₀ : ∀ k ∈ C.keys, b'.Binds k := fun k hk =>
-        Bind.binds_mono hgrow.ids hgrow.wires (Bind.binds_of_agrees ha₀ hk)
+        Bind.binds_mono hgrow.ids.keeps hgrow.wires.keeps (Bind.binds_of_agrees ha₀ hk)
       have bindsK : ∀ k ∈ Tree.leavess ets, b'.Binds k := fun k hk => hgrow.covers k (hks ▸ hk)
       obtain ⟨C₁, hC₁, hβ₁⟩ := Candidates.addNew_complete hβ₀ (ks := Tree.leavess ets) (ns := Tree.leavess R)
         (fun a ha' c hc he => by
@@ -1527,14 +1547,14 @@ theorem readFrom_complete {I : State v → Prop}
         have binds1 : ∀ k ∈ C₁.keys, b'.Binds k := fun k hk => ((hkeys₁ k).1 hk).elim (bindsC₀ k) (bindsK k)
         refine ⟨fun x t => ⟨fun hp => ⟨?_, Name.id.inj (Bind.name_id hone hp)⟩, fun ⟨hk, he⟩ => ?_⟩,
           fun m t => ⟨fun hp => ⟨?_, Name.wire.inj (Bind.name_wire hone hp)⟩, fun ⟨hk, he⟩ => ?_⟩⟩
-        · rcases hgrow.newIds _ hp with hp | hp
+        · rcases hgrow.ids.new _ hp with hp | hp
           · exact (hkeys₁ _).2 (.inl ((ha₀.1 x t).1 hp).1)
-          · exact (hkeys₁ _).2 (.inr (hks ▸ hp))
+          · exact (hkeys₁ _).2 (.inr (hks ▸ Key.mem_ids.1 hp))
         · obtain ⟨t', ht'⟩ := binds1 _ hk
           exact ((Name.id.inj (Bind.name_id hone ht')).symm.trans he) ▸ ht'
-        · rcases hgrow.newWires _ hp with hp | hp
+        · rcases hgrow.wires.new _ hp with hp | hp
           · exact (hkeys₁ _).2 (.inl ((ha₀.2 m t).1 hp).1)
-          · exact (hkeys₁ _).2 (.inr (hks ▸ hp))
+          · exact (hkeys₁ _).2 (.inr (hks ▸ Key.mem_wires.1 hp))
         · obtain ⟨t', ht'⟩ := binds1 _ hk
           exact ((Name.wire.inj (Bind.name_wire hone ht')).symm.trans he) ▸ ht'
       rw [hR]
