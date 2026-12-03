@@ -1022,18 +1022,18 @@ variable {v : ServiceV}
 `n0` on, at the same counter and next wire id and at the same time: the base of the equivalence the own cascade is
 checked up to. Names made before stay as they are, as the oracle keeps the names earlier lines showed. -/
 def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
-  ∃ R : Renaming, R.ctr.shift = 0 ∧ Acc.Rel R a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
-    n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → R.ctr.rel n n) ∧ ∀ i < n0, R.wire.rel i i
+  ∃ P W : PartialBijection, Acc.Rel ⟨P, W⟩ a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
+    n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → P.rel n n) ∧ ∀ i < n0, W.rel i i
 
 theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' → RenamedFrom f0 n0 a' a
-  | ⟨R, hs, h, hf, hn, hn0, hfix, hw⟩ =>
-    ⟨R.inv, by simp [Renaming.inv, ValRen.inv, hs], Acc.rel_inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
+  | ⟨P, W, h, hf, hn, hn0, hfix, hw⟩ =>
+    ⟨P.inv, W.inv, Acc.rel_inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
 
 /-- Fixing more names is a finer equivalence. -/
 theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a a' : Acc v} :
     RenamedFrom f1 n1 a a' → RenamedFrom f0 n0 a a'
-  | ⟨R, hs, h, hfr, hni, hn1, hfix, hw⟩ =>
-    ⟨R, hs, h, hfr, hni, Nat.le_trans hn hn1, fun n hn' => hfix n (hn'.imp (fun h => by omega) id),
+  | ⟨P, W, h, hfr, hni, hn1, hfix, hw⟩ =>
+    ⟨P, W, h, hfr, hni, Nat.le_trans hn hn1, fun n hn' => hfix n (hn'.imp (fun h => by omega) id),
       fun i hi => hw i (by omega)⟩
 
 /-- The two orders' equivalence: the same up to renaming the wire ids and the ids made from the counter `f0` and the
@@ -1053,24 +1053,25 @@ any one of them has a partner on the other side that ends equivalently or also f
 theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) :
     Diamond.Simulates (ownSys T v) (Same (v := v) f0 n0) := by
   refine Diamond.Simulates.closure RenamedFrom.symm ?_
-  intro a a' ⟨R, hs, ha, hf, hn, hn0, hfix, hw⟩
+  intro a a' ⟨P, W, ha, hf, hn, hn0, hfix, hw⟩
   have hown := ha.2.2.2.2.2
   refine ⟨hown.length_eq, fun (i : Fin a.own.length) => ?_⟩
   obtain ⟨j, hj, hij, hm⟩ := hown.eraseIdx i i.2
   refine ⟨⟨j, hj⟩, ?_⟩
-  have ha1 : Acc.Rel R { a with own := a.own.eraseIdx i } { a' with own := a'.own.eraseIdx j } :=
+  have ha1 : Acc.Rel ⟨P, W⟩ { a with own := a.own.eraseIdx i } { a' with own := a'.own.eraseIdx j } :=
     ⟨ha.1, ha.2.1, ha.2.2.1, ha.2.2.2.1, ha.2.2.2.2.1, hm⟩
-  have hctr : R.ctr.rel a.state.fresh a'.state.fresh := hf ▸ hfix _ (.inr (Nat.le_refl _))
+  have hctr : P.rel a.state.fresh a'.state.fresh := hf ▸ hfix _ (.inr (Nat.le_refl _))
   have hl := runOwn_rel T hv ha1 hctr hij
   simp only [ownSys, Fin.getElem_fin]
-  rcases hl with ⟨h1, h2⟩ | ⟨b, b', R', h1, h2, hc, hb, hmono, hfb, hnb, hl, hext⟩
+  rcases hl with ⟨h1, h2⟩ | ⟨b, b', ⟨c', W'⟩, h1, h2, hc, hb, hmono, hfb, hnb, hl, hext⟩
   · exact .inr ⟨h1, h2⟩
-  · rw [h1, h2]
+  · obtain rfl : c' = P := hc
+    rw [h1, h2]
     have : a.state.fresh = a'.state.fresh := hf
     have : a.state.nextId = a'.state.nextId := hn
     simp only at hfb hnb hl hext
-    refine .inl ⟨R', hc ▸ hs, hb, by omega, by omega, by omega,
-      fun n hn' => hc ▸ hfix n (hn'.imp id fun h => Nat.le_trans hmono h), fun i hi => ?_⟩
+    refine .inl ⟨P, W', hb, by omega, by omega, by omega,
+      fun n hn' => hfix n (hn'.imp id fun h => Nat.le_trans hmono h), fun i hi => ?_⟩
     exact hext (by omega) (by omega) (hw i hi)
 
 end Step

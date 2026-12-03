@@ -62,7 +62,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     simp only [RelD, RelWith] at hx hy
     rw [hx] at hy
     cases hy
-    exact ValRen.point_of_eq rfl rfl
+    exact PartialBijection.point_of_eq rfl
   | .str, ⟨_, _⟩, ⟨_, _⟩, _, hx, hy => by
     simp only [RelD, RelWith] at hx hy
     rw [hx] at hy

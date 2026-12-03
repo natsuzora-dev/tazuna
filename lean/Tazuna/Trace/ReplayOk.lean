@@ -740,7 +740,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wrap
     unfold Input.shownEvents; rw [hx]; split
     · exact forall2_drop 1 hev0
     · exact hev0
-  have hnow : r.state.now = r'.state.now := ValRen.point_eq rfl hst.2.2.2.1
+  have hnow : r.state.now = r'.state.now := PartialBijection.point_eq hst.2.2.2.1
   have hsh : ∀ i ∈ r.writtenIds T x, i ∈ outcomeIds T r.outcome ∨ i ∈ (x.shownEvents r.events).flatMap (idsOf T v.event) ∨
       i ∈ r.out.flatMap fun o => idsOf T o.input.1 o.input.2 := fun i hi => by
     simp only [Result.writtenIds, List.mem_append] at hi
@@ -1040,7 +1040,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
         ∀ w', (step T v w.state x).outcome ≠ .rejected w') ∧
       ∀ a b, IdV.fresh a b ∈ x.ids T ↔ IdV.fresh a b ∈ x'.ids T := by
   have hid := idOf_of_bind hg hk
-  have hnow : w.state.now = s.now := ValRen.point_eq rfl hsame.2.2.2.1
+  have hnow : w.state.now = s.now := PartialBijection.point_eq hsame.2.2.2.1
   have hreq := chk.requests
   rw [List.nodup_append] at hreq
   -- What the in line holds is written with names that grow to the names after it, which verify's binding reads.
@@ -1181,7 +1181,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
     rcases tm with _ | ⟨j, key⟩
     · simp only [Run.input] at hw
       exact ⟨.clock t none, .clock t none, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl,
-        .clock (t := t) (ValRen.point_of_eq rfl rfl) .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
+        .clock (t := t) (PartialBijection.point_of_eq rfl) .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun _ _ => Iff.rfl⟩
     · unfold Run.input at hw
       rcases h1 : w.names.enc T (v.machines.get j).key key with ⟨ns1, kw⟩
@@ -1196,7 +1196,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
       refine ⟨.clock t (some ((v.machines.get j).name, kw)), .clock t (some ⟨j, key'⟩), none,
-        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock (ValRen.point_of_eq rfl rfl) (.some j hse),
+        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock (PartialBijection.point_of_eq rfl) (.some j hse),
         fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
       · simp only [List.get_eq_getElem] at hfin hde
         simp [readIn, hfin, hde]

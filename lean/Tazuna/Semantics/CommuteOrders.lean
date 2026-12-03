@@ -183,34 +183,34 @@ def CtrRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
 def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
   ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
-theorem instTerm_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = 0) {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
+theorem instTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
+    {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel P i j) :
     instTerm σ' i = instTerm σ j := by
   obtain ⟨hk, hs⟩ := h
-  simp only [instTerm, Ty.canonBy_rel hσ h0 _ _ _ hk, Ty.canonBy_rel hσ h0 _ _ _ hs]
+  simp only [instTerm, Ty.canonBy_rel hσ _ _ _ hk, Ty.canonBy_rel hσ _ _ _ hs]
 
-theorem machinesTerm_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = 0) {r e : Ty} :
-    {ms : List (MachineV r e)} → (x y : Machines ms) → Machines.Rel R x y → machinesTerm σ' x = machinesTerm σ y
+theorem machinesTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
+    {r e : Ty} :
+    {ms : List (MachineV r e)} → (x y : Machines ms) → Machines.Rel P x y → machinesTerm σ' x = machinesTerm σ y
   | [], .nil, .nil, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, h => by
-    have h' : Insts.Rel R _ _ ∧ Machines.Rel R _ _ := h
-    simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ h0 hij) h'.1.1,
-      machinesTerm_rel hσ h0 _ _ h'.2]
+    have h' : Insts.Rel P _ _ ∧ Machines.Rel P _ _ := h
+    simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ hij) h'.1.1,
+      machinesTerm_rel hσ _ _ h'.2]
 
-theorem wireTerm_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = 0) {x y : WireVal} (h : WireVal.Rel R x y) : wireTerm σ' x = wireTerm σ y := by
-  cases h with | mk h => simp only [wireTerm, Ty.canonBy_rel hσ h0 _ _ _ h]
+theorem wireTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
+    {x y : WireVal} (h : WireVal.Rel P x y) : wireTerm σ' x = wireTerm σ y := by
+  cases h with | mk h => simp only [wireTerm, Ty.canonBy_rel hσ _ _ _ h]
 
-theorem funTerm_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c')
-    (h0 : R.shift = 0) {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : funTerm σ' f = funTerm σ g := by
+theorem funTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
+    {t : Ty} {f g : Fun t} (h : Fun.Rel P f g) : funTerm σ' f = funTerm σ g := by
   obtain ⟨env', rfl, he⟩ := h
-  simp only [funTerm, Ty.canonBy_rel hσ h0 _ _ _ he]
+  simp only [funTerm, Ty.canonBy_rel hσ _ _ _ he]
 
 /-- Steps in progress related by `R` with the same counter and next wire id are one term once each side's names are
 renamed so that the names `R` relates meet. -/
-theorem accTerm_rel {R : Renaming} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, R.ctr.rel c c' → σ' c = σ c')
-    (hτ : ∀ {i j}, R.wire.rel i j → τ' i = τ j) (h0 : R.ctr.shift = 0) {a b : Acc v} (h : Acc.Rel R a b)
+theorem accTerm_rel {P W : PartialBijection} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
+    (hτ : ∀ {i j}, W.rel i j → τ' i = τ j) {a b : Acc v} (h : Acc.Rel ⟨P, W⟩ a b)
     (hf : a.state.fresh = b.state.fresh) (hn : a.state.nextId = b.state.nextId) :
     accTerm σ' τ' (funTerm σ') a = accTerm σ τ (funTerm σ) b := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, -, -⟩, hev, hout, -, -, hown⟩ := h
@@ -221,31 +221,31 @@ theorem accTerm_rel {R : Renaming} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c
     (fun ⟨_, ps, _, pr⟩ ⟨_, qs, _, qr⟩ ⟨hi, hs, hx, hr⟩ => by
       have hs' : requesterTerm σ' ps = requesterTerm σ qs := by
         cases hs with
-        | machine n hk => simp only [requesterTerm, wireTerm_rel hσ h0 hk]
+        | machine n hk => simp only [requesterTerm, wireTerm_rel hσ hk]
         | reaction n => rfl
       have hr' : requestTerm σ' (funTerm σ') pr = requestTerm σ (funTerm σ) qr := by
         cases hr with
         | mk n i o j hv he ha =>
           cases he with
-          | command => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Ensures.get?, Option.toList, List.map,
-              funTerm_rel hσ h0 ha]
-          | query he => simp only [requestTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, Ensures.get?, Option.toList, List.map,
-              funTerm_rel hσ h0 ha, funTerm_rel hσ h0 he]
+          | command => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
+              funTerm_rel hσ ha]
+          | query he => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
+              funTerm_rel hσ ha, funTerm_rel hσ he]
       rw [hτ hi, hs', hx, hr']) hpend
   have ho := Multi.sort_map
     (f := fun o : OutLine => ErlangTerm.tuple [.int (τ' o.id), .bin o.external, .bin o.name, wireTerm σ' o.input])
     (g := fun o : OutLine => ErlangTerm.tuple [.int (τ o.id), .bin o.external, .bin o.name, wireTerm σ o.input])
-    (fun o o' ⟨hi, hx, hm, hw⟩ => by rw [hτ hi, hx, hm, wireTerm_rel hσ h0 hw]) hout
+    (fun o o' ⟨hi, hx, hm, hw⟩ => by rw [hτ hi, hx, hm, wireTerm_rel hσ hw]) hout
   have hq := Multi.sort_map (f := ownTerm σ' (funTerm σ')) (g := ownTerm σ (funTerm σ))
     (fun x y hxy => by
       cases hxy with
-      | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, funTerm_rel hσ h0 hf]
-      | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ h0 _ _ _ hv, funTerm_rel hσ h0 hf]) hown
-  simp only [accTerm, Ty.canonBy_rel hσ h0 _ _ _ hrec, machinesTerm_rel hσ h0 _ _ hmach, hp,
-    ValRen.point_eq h0 hnow, hf, hn, Multi.sort_map (fun x y => Ty.canonBy_rel hσ h0 v.event x y) hev, ho, hq]
+      | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
+      | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]) hown
+  simp only [accTerm, Ty.canonBy_rel hσ _ _ _ hrec, machinesTerm_rel hσ _ _ hmach, hp,
+    PartialBijection.point_eq hnow, hf, hn, Multi.sort_map (fun x y => Ty.canonBy_rel hσ v.event x y) hev, ho, hq]
 
 /-- A counter renaming that fixes every counter but `f` and `f + 1` agrees with keeping or swapping the two. -/
-theorem ctr_choice {R : ValRen} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
+theorem ctr_choice {R : PartialBijection} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
     ∃ ρ, CtrRen f ρ ∧ ∀ {c c'}, R.rel c c' → ρ c = c' := by
   have out : ∀ {c c'}, R.rel c c' → (c < f ∨ f + 2 ≤ c ∨ c' < f ∨ f + 2 ≤ c') → c = c' := by
     intro c c' h hc
@@ -296,11 +296,11 @@ theorem eraseNew_rel {W : PartialBijection} (hw : ∀ i < n0, W.rel i i) {i j : 
 
 theorem covered_of_renamed {a b : Acc v} (h : RenamedFrom f n0 a b) (hf : a.state.fresh = f + 2) :
     SwapCovered f n0 a b := by
-  obtain ⟨R, h0, hr, hfr, hn, -, hfix, hw⟩ := h
-  obtain ⟨ρ, hρ, hρR⟩ := ctr_choice (R := R.ctr) (f := f) fun n hn' => hfix n (hf ▸ hn')
+  obtain ⟨P, W, hr, hfr, hn, -, hfix, hw⟩ := h
+  obtain ⟨ρ, hρ, hρR⟩ := ctr_choice (R := P) (f := f) fun n hn' => hfix n (hf ▸ hn')
   intro σ hσ
   exact ⟨σ ∘ ρ, hσ.comp hρ, (accTerm_rel (fun {c c'} h => by simp only [Function.comp, hρR h])
-    (fun h => eraseNew_rel hw h) h0 hr hfr hn).symm⟩
+    (fun h => eraseNew_rel hw h) hr hfr hn).symm⟩
 
 /-- `Same` keeps the counter, and from the counter two effects end at, each side covers the other. -/
 theorem covered_of_same {a b : Acc v} (h : Same f n0 a b) :
@@ -343,16 +343,16 @@ theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : B
     (h1 : runOwn T a0 e2 = .ok c1) (h2 : runOwn T c1 e1 = .ok D) (hC : canonOther T a0 e1 e2 = .ok C) :
     orderTerm id a0.state.nextId D = orderTerm (swapFn a0.state.fresh) a0.state.nextId C := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
-  have hA := (ha _ (ValRen.swap_fixes f)).1
-  have hctr : (ValRen.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
-  have hl := runOwn_rel T hv (R := ⟨ValRen.swap f, PartialBijection.refl⟩) (a := a0)
-    (a' := a0.withFresh (f + 1)) (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (ValRen.swap_fixes f))
+  have hA := (ha _ (PartialBijection.swap_fixes f)).1
+  have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
+  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0)
+    (a' := a0.withFresh (f + 1)) (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
   have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T h1, hf]
   rcases hl with ⟨h1', -⟩ | ⟨b, c', R', hb1, hc1, hc, hb, -, -, hn, hl1, hw1⟩
   · rw [h1] at h1'; exact h1'.elim
   rw [h1] at hb1; cases hb1
   have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
-  have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (ValRen.swap_fixes f))
+  have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
   have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
   rw [← hb1] at hl2
   simp only [canonOther, hf, hc1, bind, Except.bind] at hC
@@ -369,11 +369,9 @@ theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : B
   have hw : ∀ i < a0.state.nextId,
       (R''.wire.post (wireSwap a0.state.nextId c'.state.nextId d'.state.nextId) wireSwap_inj).rel i i := fun i hi =>
     ⟨i, hw2 (by omega) (by omega) (hw1 hi (by omega) rfl), by unfold wireSwap; split <;> (try split) <;> omega⟩
-  refine accTerm_rel (fun {c c2} h => ?_) (fun h => eraseNew_rel hw h) (by show R''.ctr.shift = 0; rw [hc', hc]; rfl)
+  rw [show R''.ctr = PartialBijection.swap f from hc'.trans hc] at hrel
+  refine accTerm_rel (P := PartialBijection.swap f) (fun {c c2} h' => ?_) (fun h => eraseNew_rel hw h)
     hrel (by simp [Acc.mapWire, Acc.withFresh, hfD]) (by simp [Acc.mapWire, Acc.withFresh]; omega)
-  have h' : (ValRen.swap f).rel c c2 := by
-    have e : R''.ctr = ValRen.swap f := hc'.trans hc
-    rw [← e]; exact h
   change c2 = swapFn f c at h'
   rw [h', swapFn_swapFn]
   rfl

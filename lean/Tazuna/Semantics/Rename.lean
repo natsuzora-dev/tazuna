@@ -30,10 +30,10 @@ def PartialBijection.refl : PartialBijection where
   inj := by rintro _ _ _ rfl rfl; rfl
 
 /-- The renaming a relation on values reads (`Ty.relWith`): a partial bijection on the step counters fresh ids are
-made from, and a move of every instant by `shift` milliseconds, 0 by default. No spec can write an instant, so no step
-can tell a shifted state from its original (Lamport, "Real-Time Model Checking is Really Simple", 2005). -/
+made from, and a move of every instant by `shift` milliseconds. No spec can write an instant, so no step can tell a
+shifted state from its original (Lamport, "Real-Time Model Checking is Really Simple", 2005). -/
 structure ValRen extends PartialBijection where
-  shift : Int := 0
+  shift : Int
 
 def ValRen.inv (p : ValRen) : ValRen := { p.toPartialBijection.inv with shift := -p.shift }
 
@@ -54,17 +54,23 @@ theorem ValRen.point_ms_eq {R : ValRen} {a b : Int} (h : R.point .ms a b) : b = 
 
 theorem ValRen.point_ms_of {R : ValRen} {a b : Int} (h : b = a + R.shift) : R.point .ms a b := h
 
-theorem ValRen.point_of_eq {R : ValRen} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : a = b) :
-    R.point u a b := by
+/-- `P` read on values: its counters, and every instant kept. A caller that must not move instants takes a
+`PartialBijection` and reads values under it through this coercion. -/
+@[coe] def PartialBijection.toValRen (P : PartialBijection) : ValRen := { P with shift := 0 }
+
+instance : Coe PartialBijection ValRen := ⟨PartialBijection.toValRen⟩
+
+theorem PartialBijection.point_of_eq {P : PartialBijection} {u : TimeUnit} {a b : Int} (h : a = b) :
+    P.toValRen.point u a b := by
   cases u with
   | day => exact h
-  | ms => simp only [ValRen.point, hs] at h ⊢; omega
+  | ms => show b = a + 0; omega
 
-theorem ValRen.point_eq {R : ValRen} (hs : R.shift = 0) {u : TimeUnit} {a b : Int} (h : R.point u a b) :
+theorem PartialBijection.point_eq {P : PartialBijection} {u : TimeUnit} {a b : Int} (h : P.toValRen.point u a b) :
     a = b := by
   cases u with
   | day => exact h
-  | ms => simp only [ValRen.point, hs] at h ⊢; omega
+  | ms => have h : b = a + 0 := h; omega
 
 theorem ValRen.point_beq {R : ValRen} {u : TimeUnit} {a b a' b' : Int} (h : R.point u a b) (h' : R.point u a' b') :
     (a == a') = (b == b') := by
@@ -76,7 +82,7 @@ theorem ValRen.point_beq {R : ValRen} {u : TimeUnit} {a b a' b' : Int} (h : R.po
     omega
 
 /-- Each number to itself, and every instant kept. -/
-def ValRen.refl : ValRen := { PartialBijection.refl with }
+abbrev ValRen.refl : ValRen := PartialBijection.refl.toValRen
 
 /-- A renaming of the names steps make: `ctr` renames the step counters fresh ids are made from, `wire` the wire ids of
 requests. -/
@@ -497,8 +503,8 @@ theorem Multi.sort_map {α β γ : Type} [Ord γ] [Std.TransOrd γ] [Std.LawfulE
 mutual
 /-- Related data values are one term once each side's counters are renamed so that related counters meet:
 `Ty.canonBy` reads exactly what `Ty.rel0` compares by equality, and reads functions as nothing. -/
-theorem Ty.canonBy_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
-    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Ty.canonBy σ' 0 t x = Ty.canonBy σ 0 t y
+theorem Ty.canonBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c') :
+    (t : Ty) → (x y : t.den0) → Ty.rel0 P.toValRen t x y → Ty.canonBy σ' 0 t x = Ty.canonBy σ 0 t y
   | .int, _, _, h | .str, _, _, h | .span, _, _, h => by
     show Ty.canonBy σ' 0 _ _ = Ty.canonBy σ 0 _ _
     cases h; rfl
@@ -506,16 +512,16 @@ theorem Ty.canonBy_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.
     obtain rfl : _ = _ := h
     cases x <;> rfl
   | .point u, _, _, h => by
-    cases u <;> simp only [Ty.canonBy] <;> rw [ValRen.point_eq hshift h]
-  | .list t, _, _, h => congrArg ErlangTerm.list (forall2_map_eq _ _ (Ty.canonBy_rel hσ hshift t) h)
-  | .bag t, _, _, h => congrArg ErlangTerm.list (Multi.sort_map (Ty.canonBy_rel hσ hshift t) h)
+    cases u <;> simp only [Ty.canonBy] <;> rw [PartialBijection.point_eq h]
+  | .list t, _, _, h => congrArg ErlangTerm.list (forall2_map_eq _ _ (Ty.canonBy_rel hσ t) h)
+  | .bag t, _, _, h => congrArg ErlangTerm.list (Multi.sort_map (Ty.canonBy_rel hσ t) h)
   | .table k v, x, y, h => by
     have e := Multi.sort_map (f := fun e => (Ty.canonBy σ' 0 k e.1, Ty.canonBy σ' 0 v e.2))
       (g := fun e => (Ty.canonBy σ 0 k e.1, Ty.canonBy σ 0 v e.2))
-      (fun a b hab => by rw [Ty.canonBy_rel hσ hshift k _ _ hab.1, Ty.canonBy_rel hσ hshift v _ _ hab.2]) h
+      (fun a b hab => by rw [Ty.canonBy_rel hσ k _ _ hab.1, Ty.canonBy_rel hσ v _ _ hab.2]) h
     simp only [Ty.canonBy, e]
-  | .tuple ts, x, y, h => congrArg ErlangTerm.tuple (Ty.canonsBy_rel hσ hshift ts x y h)
-  | .adt _ _ vs, x, y, h => Ty.canonAltsBy_rel hσ hshift 0 vs x y h
+  | .tuple ts, x, y, h => congrArg ErlangTerm.tuple (Ty.canonsBy_rel hσ ts x y h)
+  | .adt _ _ vs, x, y, h => Ty.canonAltsBy_rel hσ 0 vs x y h
   | .fn .., _, _, _ | .param _, _, _, _ => rfl
   | .id, x, y, h => by
     rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩
@@ -523,18 +529,18 @@ theorem Ty.canonBy_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.
     · simp only [Ty.canonBy, hσ hc]
   | .dsl k _, x, y, h => by
     cases k <;> first | rfl | exact congrArg (fun n : Nat => ErlangTerm.int n) (hσ h)
-theorem Ty.canonsBy_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) :
-    (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) → Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y →
+theorem Ty.canonsBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c') :
+    (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) → Ty.relsWith Dsl.base (Dsl.rel0 P.toValRen) P.toValRen ts x y →
     Ty.canonsBy σ' 0 ts x = Ty.canonsBy σ 0 ts y
   | [], (), (), _ => rfl
   | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => by
-    simp only [Ty.canonsBy, Ty.canonBy_rel hσ hshift t x y h, Ty.canonsBy_rel hσ hshift ts xs ys hs]
-theorem Ty.canonAltsBy_rel {R : ValRen} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, R.rel c c' → σ' c = σ c') (hshift : R.shift = 0) (k : Nat) :
+    simp only [Ty.canonsBy, Ty.canonBy_rel hσ t x y h, Ty.canonsBy_rel hσ ts xs ys hs]
+theorem Ty.canonAltsBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c') (k : Nat) :
     (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.canonAltsBy σ' 0 k vs x = Ty.canonAltsBy σ 0 k vs y
+    Ty.relAltsWith Dsl.base (Dsl.rel0 P.toValRen) P.toValRen vs x y → Ty.canonAltsBy σ' 0 k vs x = Ty.canonAltsBy σ 0 k vs y
   | [], x, _, _ => nomatch x
-  | fs :: _, .inl x, .inl y, h => by simp only [Ty.canonAltsBy, Ty.canonsBy_rel hσ hshift fs x y h]
-  | _ :: vs, .inr x, .inr y, h => Ty.canonAltsBy_rel hσ hshift (k + 1) vs x y h
+  | fs :: _, .inl x, .inl y, h => by simp only [Ty.canonAltsBy, Ty.canonsBy_rel hσ fs x y h]
+  | _ :: vs, .inr x, .inr y, h => Ty.canonAltsBy_rel hσ (k + 1) vs x y h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 end
 

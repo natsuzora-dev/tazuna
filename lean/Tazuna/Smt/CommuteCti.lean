@@ -256,8 +256,8 @@ theorem ownTerm_of_rel {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel ValRen.
     ownTerm _root_.id (funTerm _root_.id) x = ownTerm _root_.id (funTerm _root_.id) y := by
   have hσ : ∀ {c c'}, ValRen.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
   cases h with
-  | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, funTerm_rel hσ rfl hf]
-  | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, funTerm_rel hσ rfl hf]
+  | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
+  | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
 
 /-- The term of an own effect; none for a request. -/
 def effTerm {e : Ty} : EffectV e → ErlangTerm
@@ -324,16 +324,16 @@ theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q)
   obtain ⟨hs, hx, hr⟩ := h
   have hs' : requesterTerm _root_.id ps = requesterTerm _root_.id qs := by
     cases hs with
-    | machine n hk => simp only [requesterTerm, wireTerm_rel hσ rfl hk]
+    | machine n hk => simp only [requesterTerm, wireTerm_rel hσ hk]
     | reaction n => rfl
   have hr' : requestTerm _root_.id (funTerm _root_.id) pr = requestTerm _root_.id (funTerm _root_.id) qr := by
     cases hr with
     | mk n i o j hv he ha =>
       cases he with
-      | command => simp only [requestTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, Ensures.get?, Option.toList, List.map,
-          funTerm_rel hσ rfl ha]
-      | query he => simp only [requestTerm, Ty.canonBy_rel hσ rfl _ _ _ hv, Ensures.get?, Option.toList, List.map,
-          funTerm_rel hσ rfl ha, funTerm_rel hσ rfl he]
+      | command => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
+          funTerm_rel hσ ha]
+      | query he => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
+          funTerm_rel hσ ha, funTerm_rel hσ he]
   dsimp only at hx
   simp only [restTerm, hs', hx, hr']
 
@@ -490,7 +490,7 @@ variable {M : Model} {L : Layout} {e : Ty}
 theorem key_of_relV {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
     (hY : RelV L t Y zb) (h : Ty.relV ValRen.refl t X Y) : dataKey L t za = dataKey L t zb := by
   rw [dataKey_of hc hX, dataKey_of hc hY]
-  exact congrArg some (Ty.canonBy_rel (fun h => h) rfl t _ _ (Ty.rel0_down _ h))
+  exact congrArg some (Ty.canonBy_rel (fun h => h) t _ _ (Ty.rel0_down _ h))
 
 /-- News slots of two runs whose requests, read without their wire ids, are one multiset of terms hold each code as
 often, by `==`, where each shape is listed once by its key. -/
@@ -670,7 +670,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hc
   have hf : ∀ (j : Nat) (t : Ty), key.fields[j]? = some t → ∀ (y : t.den0) (z : Val), vals[j]? = some z → RelD L t y z →
-      Ty.rel0 (ValRen.below N) t y y := by
+      Ty.rel0 (PartialBijection.below N) t y y := by
     intro j t hj y z hzj hy
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? (mapM_forall2 hcs) (i := j) (a := (t, j))
       (by simp [List.getElem?_zipIdx]; simpa using hj)
@@ -715,7 +715,7 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     {c : Term} → namesMachinesT L n ms xs = some c → Holds M c →
-    ∀ {Q : ValRen}, Q.Fixes N → Step.Machines.Rel Q sms sms
+    ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, c, h, hh, Q, hQ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
@@ -800,7 +800,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     have hn := hH (stateContext coded).names (by simp)
     rw [← hce, holds_and] at hn
     intro Q hQ
-    exact Step.State.Self.acc hQ.1 ⟨Ty.self_of_below hQ _ chk.recordsComparable
+    exact Step.State.Self.acc ⟨Ty.self_of_below hQ _ chk.recordsComparable
       ((names_rel0 hR.fresh chk.recordsComparable hcr hR.records).1 hn.1),
       machines_below hR.fresh v.machines chk.machinesComparable _ _ hR.machines hcm hn.2 hQ,
       (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np (by simp)) Q hQ⟩ hbelow

@@ -472,7 +472,7 @@ names term (`ownNames`) hold. -/
 theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
-    (hb : OwnEffectV.Rel (ValRen.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
+    (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
     Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
@@ -636,7 +636,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     (List.mem_append.1 ho').elim (fun h' => Nat.lt_of_lt_of_le (ho o h') (Nat.le_add_right _ _))
       fun h' => by obtain ⟨p, hp', rfl⟩ := List.mem_map.1 h'; exact (hrange h p hp').2
   refine ⟨W, hfix, ⟨⟨rel0_of_eqFn v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
-    machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, ValRen.point_of_eq rfl rfl,
+    machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl,
     hbelow hidA, hbelow hidX⟩, hev0.append (events_multi hcE hevA hevX hev),
     houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h), hobelow hidA, hobelow hidX,
     hown0.append (owns_multi chk.sites (ownEqT_fields heqO) hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))
@@ -723,7 +723,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2
     hk2 h3 hy2
-  have h0 := (hsa ValRen.refl ⟨rfl, fun _ _ => rfl⟩).1
+  have h0 := (hsa PartialBijection.refl fun _ _ => rfl).1
   intro b hb
   have hfa1 : ¬ Holds M a1.fault := fun h => by
     obtain ⟨g, hg⟩ := (fault_iff_of_encode eA1.2 hc1).1 h
@@ -802,7 +802,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
         (by simpa [Step.Acc.withFresh] using hlt)
       rw [hA]
       simp only [Step.canonOther, hc, hCr, bind, Except.bind, pure, Except.pure]
-      refine .inl (.base ⟨_, rfl, hrel', ?_, ?_, ?_, fun _ _ => rfl, fun i hi => ⟨i, hfix i hi, ?_⟩⟩)
+      refine .inl (.base ⟨PartialBijection.refl, _, hrel', ?_, ?_, ?_, fun _ _ => rfl, fun i hi => ⟨i, hfix i hi, ?_⟩⟩)
       · simp [Step.Acc.mapWire, Step.Acc.withFresh, hfA]
       · simp [Step.Acc.mapWire, Step.Acc.withFresh, hnext]
       · simpa [Step.Acc.withFresh] using hle
@@ -832,7 +832,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       have hfD : D.state.fresh = a0.state.fresh + 2 := by
         rw [Step.runOwn_fresh T hD, Step.runOwn_fresh T hd]
       have hsame : Step.Same a0.state.fresh a0.state.nextId A D :=
-        .base ⟨⟨ValRen.refl, W⟩, rfl, hrel, hfA.trans hfD.symm, hnext, hle, fun _ _ => rfl, hfix⟩
+        .base ⟨PartialBijection.refl, W, hrel, hfA.trans hfD.symm, hnext, hle, fun _ _ => rfl, hfix⟩
       have h2 := hac d hd
       rw [hD] at h2
       rw [hA]
@@ -1084,7 +1084,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
 the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState v} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
-    Holds M c ↔ ∀ Q : ValRen, Q.Fixes s.fresh → ∀ p ∈ s.pending,
+    Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
   have hc : (pendingEntry (shapes v)).comparable = true :=
     comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.1
@@ -1102,7 +1102,7 @@ theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState
     exact ⟨show _ = _ from rfl, pendingOf_alike _ _ _ h1⟩
   · intro hs y hy
     have hp : pendingOf (shapes v) y.1 y.2 ∈ s.pending := hperm.mem_iff.1 (List.mem_map_of_mem hy)
-    exact pendingOf_self _ _ (hs _ (ValRen.below_fixes _) _ hp).2
+    exact pendingOf_self _ _ (hs _ (PartialBijection.below_fixes _) _ hp).2
 
 /-- A commute target's questions at a model of their variables whose state is one a commute question assumes (within the
 written bounds, pending ids below the next id, names below the counter) and whose effect variables hold the target's kinds: the questions' context holds,
@@ -1115,8 +1115,8 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
     (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) (hsb : L.written.state s = true)
-    {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (ValRen.below s.fresh) x1 x1)
-    (hb2 : OwnEffectV.Rel (ValRen.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
+    {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
+    (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
     (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
@@ -1273,7 +1273,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
     simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp hsb
-    (hb1 _ (ValRen.below_fixes _)) (hb2 _ (ValRen.below_fixes _)) (hx1w ws) (hx2w ws)
+    (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
   have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
     fun ws t h => by rw [hrest ws]; exact Term.denote_vars _ (hvars ws) t h

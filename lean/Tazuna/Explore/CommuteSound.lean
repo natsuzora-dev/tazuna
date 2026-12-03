@@ -54,19 +54,19 @@ theorem sort_read {r : α → β → Prop} {f : α → ErlangTerm} {g : β → E
 end Lists
 
 section Read
-variable {σ σ' : Nat → Nat} {R : ValRen}
+variable {σ σ' : Nat → Nat} {R : PartialBijection}
 
 /-- Values of a comparable type whose terms are equal relate by `R`, where `R` relates the counters `σ` and `σ'`
 rename alike. -/
-theorem canonBy_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') (hsh : R.shift = 0) {t : Ty} (hc : t.comparable = true)
+theorem canonBy_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') {t : Ty} (hc : t.comparable = true)
     {x y : t.den0} (h : Ty.canonBy σ 0 t x = Ty.canonBy σ' 0 t y) : Ty.rel0 R t x y :=
-  keyBy_read (A := fun _ => True) (B := fun _ => True) (fun c c' _ _ => hR c c') (by rw [hsh]; rfl) t hc x y
+  keyBy_read (A := fun _ => True) (B := fun _ => True) (fun c c' _ _ => hR c c') rfl t hc x y
     (fun _ _ => trivial) (fun _ _ => trivial) h
 
 /-- Kept functions of the unique sites `P` whose terms are equal relate: the site gives the source, and the captured
 values read back. -/
 theorem funTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = 0) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
+    {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (h : funTerm σ f = funTerm σ' g) : Fun.Rel R f g := by
   have hcf := Fun.comparable f
   simp only [funTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
@@ -78,25 +78,25 @@ theorem funTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ 
   obtain ⟨rfl, e⟩ := e
   simp only [heq_eq_eq] at e
   cases e
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (canonBy_read hR hsh hcf he)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (canonBy_read hR hcf he)
 
-theorem wireTerm_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') (hsh : R.shift = 0) {w w' : WireVal}
+theorem wireTerm_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') {w w' : WireVal}
     (hc : w.1.comparable = true) (h : wireTerm σ w = wireTerm σ' w') : WireVal.Rel R w w' := by
   obtain ⟨t, x⟩ := w
   obtain ⟨t', x'⟩ := w'
   simp only [wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
   obtain ⟨ht, hx⟩ := h
   obtain rfl := Ty.term_inj _ ht
-  exact .mk (canonBy_read hR hsh hc hx)
+  exact .mk (canonBy_read hR hc hx)
 
-theorem requesterTerm_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') (hsh : R.shift = 0) {a b : Requester}
+theorem requesterTerm_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') {a b : Requester}
     (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (h : requesterTerm σ a = requesterTerm σ' b) :
     Requester.Rel R a b := by
   match a, b, h with
   | .machine n ⟨t, k⟩, .machine n' w, h =>
     simp only [requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     obtain ⟨rfl, hk⟩ := h
-    exact .machine n (wireTerm_read hR hsh (ha n t k rfl) hk)
+    exact .machine n (wireTerm_read hR (ha n t k rfl) hk)
   | .reaction n, .reaction n', h =>
     simp only [requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     subst h
@@ -109,7 +109,7 @@ abbrev pendTerm (σ τ : Nat → Nat) {e : Ty} (p : Pending e) : ErlangTerm :=
 
 /-- Pending requests whose terms are equal relate, but for their wire ids, which the terms rename. -/
 theorem pendingTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = 0) {τ τ' : Nat → Nat} {e : Ty} {p q : Pending e} (hp : PendingKeyable P p)
+    {τ τ' : Nat → Nat} {e : Ty} {p q : Pending e} (hp : PendingKeyable P p)
     (hq : PendingKeyable P q) (h : pendTerm σ τ p = pendTerm σ' τ' q) :
     τ p.id = τ' q.id ∧ Requester.Rel R p.requester q.requester ∧ p.external = q.external ∧
       RequestV.Rel R p.request q.request := by
@@ -126,19 +126,19 @@ theorem pendingTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c',
       List.cons.injEq, and_true, reduceCtorEq] at h ⊢
     · rw [Ty.term_inj _ h]
   obtain rfl := hopt rej rej' hrej
-  refine ⟨hid, requesterTerm_read hR hsh hp.requester hsnd, rfl, .mk _ _ _ _ (canonBy_read hR hsh hp.input hval) ?_
-    (funTerm_read hP hR hsh hp.onAnswer.1 hq.onAnswer.1 hon)⟩
+  refine ⟨hid, requesterTerm_read hR hp.requester hsnd, rfl, .mk _ _ _ _ (canonBy_read hR hp.input hval) ?_
+    (funTerm_read hP hR hp.onAnswer.1 hq.onAnswer.1 hon)⟩
   cases ens with
   | command => cases ens' with
     | command => exact .command
   | query f => cases ens' with
     | query g =>
       simp only [Ensures.get?, Option.toList, List.map_cons, List.map_nil, List.cons.injEq, and_true] at hens
-      exact .query (funTerm_read hP hR hsh (hp.ensures f rfl).1 (hq.ensures g rfl).1 hens)
+      exact .query (funTerm_read hP hR (hp.ensures f rfl).1 (hq.ensures g rfl).1 hens)
 
 /-- Own effects of the unique sites `P` whose terms are equal relate: their inputs are comparable. -/
 theorem ownTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
-    (hsh : R.shift = 0) {e : Ty} {x y : OwnEffectV e} (hx : x.Reach P) (hy : y.Reach P)
+    {e : Ty} {x y : OwnEffectV e} (hx : x.Reach P) (hy : y.Reach P)
     (h : ownTerm σ (funTerm σ) x = ownTerm σ' (funTerm σ') y) :
     OwnEffectV.Rel R x y := by
   match x, y, h with
@@ -148,14 +148,14 @@ theorem ownTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ 
     obtain rfl := Ty.term_inj _ hc'
     obtain rfl := Ty.term_inj _ hi
     obtain rfl := Ty.term_inj _ hj
-    exact .command n c i j (canonBy_read hR hsh hx.2 hv) (funTerm_read hP hR hsh hx.1 hy.1 hf)
+    exact .command n c i j (canonBy_read hR hx.2 hv) (funTerm_read hP hR hx.1 hy.1 hf)
   | .query n c i o v f, .query n' c' i' o' v' f', h =>
     simp only [ownTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     obtain ⟨-, rfl, hc', hi, ho, hv, hf⟩ := h
     obtain rfl := Ty.term_inj _ hc'
     obtain rfl := Ty.term_inj _ hi
     obtain rfl := Ty.term_inj _ ho
-    exact .query n c i o (canonBy_read hR hsh hx.2 hv) (funTerm_read hP hR hsh hx.1 hy.1 hf)
+    exact .query n c i o (canonBy_read hR hx.2 hv) (funTerm_read hP hR hx.1 hy.1 hf)
   | .command .., .query .., h | .query .., .command .., h => simp [ownTerm] at h
 
 end Read
@@ -235,7 +235,7 @@ theorem line_rel {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.Rel R p 
 theorem instTerm_read {r e : Ty} {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     {i j : Instance m} (h : instTerm id i = instTerm id j) : Instance.Rel ValRen.refl i j := by
   simp only [instTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
-  exact ⟨canonBy_read (fun _ _ h => h) rfl hk h.1, canonBy_read (fun _ _ h => h) rfl hs h.2⟩
+  exact ⟨canonBy_read (fun _ _ h => h) hk h.1, canonBy_read (fun _ _ h => h) hs h.2⟩
 
 theorem machinesTerm_read {r e : Ty} : {ms : List (MachineV r e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (x y : Machines ms) →
@@ -298,7 +298,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
       (q.id < n0 → p.id = q.id)) A.state.pending zs := by
     refine forall2_zip_imp hF fun x hx he => ?_
     obtain ⟨hpm, hqm⟩ := List.of_mem_zip hx
-    obtain ⟨hid, hrq, hext, hreq⟩ := pendingTerm_read hP hR rfl (keyable chk hA.inv _ hpm)
+    obtain ⟨hid, hrq, hext, hreq⟩ := pendingTerm_read hP hR (keyable chk hA.inv _ hpm)
       (keyable chk hX.inv _ (hperm.mem_iff.1 hqm)) he
     obtain ⟨e1, e2, e3⟩ := eraseNew_cases hid
     have hw : W.rel x.1.id x.2.id := by
@@ -338,11 +338,11 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   obtain ⟨_, _, ⟨_, hmA, _, _, hbA, _⟩, _, _, hoA', _, _⟩ := hA.self
   obtain ⟨_, _, ⟨_, hmX, _, _, hbX, _⟩, _, _, hoX', _, _⟩ := hX.self
   have hcE : v.event.comparable = true := comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1.1
-  refine ⟨⟨ValRen.refl, W⟩, rfl, ⟨⟨canonBy_read hR rfl chk.recordsComparable hrec,
+  refine ⟨PartialBijection.refl, W, ⟨⟨canonBy_read hR chk.recordsComparable hrec,
     machinesTerm_read hcm _ _ hmA hmX hmach, ⟨zs, forall2_imp (fun _ _ h => h.1) hF', hperm⟩,
     by show _ = _ + 0; omega, hbA, hbX⟩,
-    sort_read (fun a _ b _ => canonBy_read hR rfl hcE) hev, hout, hoA', hoX',
-    sort_read (fun a ha b hb => ownTerm_read hP hR rfl (hA.queue a ha) (hX.queue b hb)) hown⟩,
+    sort_read (fun a _ b _ => canonBy_read hR hcE) hev, hout, hoA', hoX',
+    sort_read (fun a ha b hb => ownTerm_read hP hR (hA.queue a ha) (hX.queue b hb)) hown⟩,
     hfr, hnx, hA.next, fun _ _ => rfl, hW⟩
 
 /-- Two own effects whose orders `commuteOrders` reads as not violated commute, from a step in progress whose names are
@@ -354,7 +354,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
     (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2)
     (h : (commuteOrders T a0 e1 e2).violated = false) : Commutes T a0 e1 e2 := by
-  have hfix : ∀ n, ValRen.refl.Fixes n := fun _ => ⟨rfl, fun _ _ => rfl⟩
+  have hfix : ∀ n, PartialBijection.refl.Fixes n := fun _ _ _ => rfl
   have hS0 := (ha _ (hfix _)).1
   have h0 : ReadOk P a0.state.pending a0.out a0.state.nextId a0 :=
     ⟨⟨_, fun _ _ => rfl, hS0⟩, hi, hq, ⟨[], by simp, by simp⟩, Nat.le_refl _⟩
@@ -426,7 +426,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           obtain ⟨W, hW, hself⟩ := hd''.self
           have hfixw : ∀ i < a0.state.nextId, wireSwap a0.state.nextId c.state.nextId d.state.nextId i = i := by
             intro i hi; unfold wireSwap; split <;> (try split) <;> omega
-          refine .trans (.base (orderTerm_read chk hb0 hS0.2.2.1 hob hA hd'' e.symm)) (.base ⟨_, rfl,
+          refine .trans (.base (orderTerm_read chk hb0 hS0.2.2.1 hob hA hd'' e.symm)) (.base ⟨PartialBijection.refl, _,
             hself.mapWire wireSwap_inj fun _ => wireSwap_lt, rfl, rfl, hd''.next, fun _ _ => rfl,
             fun i hi => ⟨i, hW i hi, (hfixw i hi).symm⟩⟩)
         · exact viaD ((swap_meets T hv ha he1 he2 hc1 hD h4).trans e)

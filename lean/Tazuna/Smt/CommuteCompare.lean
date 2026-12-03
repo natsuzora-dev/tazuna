@@ -444,7 +444,7 @@ theorem dataKey_of {t : Ty} (hc : t.comparable = true) {X : t.den} {z : Val} (hX
   obtain ⟨Y, hY, hrel⟩ := decode_of_relV hc hX
   have hd := Ty.isData_of_comparable t hc
   simp only [dataKey, hd, ↓reduceDIte, hY, Option.map_some, Option.some.injEq]
-  exact Ty.canonBy_rel (R := ValRen.refl) (fun {c c'} h => (h : c = c') ▸ rfl) rfl t _ _
+  exact Ty.canonBy_rel (P := PartialBijection.refl) (fun {c c'} h => (h : c = c') ▸ rfl) t _ _
     (Ty.rel0_down hd hrel)
 
 /-- Codes of two values read alike exactly where Gleam's `==` finds the values equal. -/

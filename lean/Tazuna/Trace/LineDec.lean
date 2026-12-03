@@ -10,9 +10,8 @@ exactly when decoding the wire form with the binding's names gives the value, up
 namespace Tazuna.Ir
 
 theorem ValRen.refl_inv : ValRen.refl.inv = ValRen.refl := by
-  simp only [ValRen.inv, ValRen.refl, PartialBijection.inv, PartialBijection.refl, ValRen.mk.injEq,
-    PartialBijection.mk.injEq]
-  refine ⟨?_, rfl⟩
+  simp only [ValRen.inv, ValRen.refl, PartialBijection.toValRen, PartialBijection.inv, PartialBijection.refl,
+    ValRen.mk.injEq, PartialBijection.mk.injEq, Int.neg_zero, and_true]
   funext a b; exact propext eq_comm
 
 theorem Ty.same_symm {t : Ty} {x y : t.den0} (h : Ty.Same t x y) : Ty.Same t y x := by
@@ -177,7 +176,7 @@ theorem valTree_same : (t : Ty) → (x y : t.den0) → Ty.Same t x y → (te : T
   | .int, x, y, h, te, hx | .str, x, y, h, te, hx | .span, x, y, h, te, hx | .bool, x, y, h, te, hx => by
     have h : x = y := h; subst h; exact ⟨te, hx, rfl⟩
   | .point _, x, y, h, te, hx => by
-    have h : x = y := ValRen.point_eq rfl h; subst h; exact ⟨te, hx, rfl⟩
+    have h : x = y := PartialBijection.point_eq h; subst h; exact ⟨te, hx, rfl⟩
   | .id, x, y, h, te, hx => by
     have h : IdV.Rel ValRen.refl x y := h
     rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩

@@ -53,8 +53,8 @@ theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Mach
 /-- Every id a state whose names are below its counter holds is kept by each renaming that keeps those counters. -/
 theorem stateIds_self {s : State v} (hs : StateSupp s) {a : IdV} (ha : a ∈ stateIds s) :
     Below (fun P a => IdV.Rel P a a) s.fresh a := by
-  obtain ⟨h1, h2, h3⟩ := hs _ (ValRen.below_fixes s.fresh)
-  have hr : Multi (IdV.Rel (ValRen.below s.fresh)) (stateIds s) (stateIds s) :=
+  obtain ⟨h1, h2, h3⟩ := hs _ (PartialBijection.below_fixes s.fresh)
+  have hr : Multi (IdV.Rel (PartialBijection.below s.fresh)) (stateIds s) (stateIds s) :=
     ((idsIn_rel _ _ _ h1).append (machineIds_self h2)).append
       (Multi.flatMap (fun _ _ hab => pendingIds_rel (R := ⟨_, PartialBijection.refl⟩) hab)
         (Multi.of_forall2 (forall2_refl_of h3)))
@@ -72,7 +72,7 @@ theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} 
     (hs : StateSupp n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateIds n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
     x.Valid n.state := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
-  have hself : ∀ R : ValRen, R.Fixes n.state.fresh → ∀ (d : Domain), (∃ count, d.ids = n.ids sc count) →
+  have hself : ∀ R : PartialBijection, R.Fixes n.state.fresh → ∀ (d : Domain), (∃ count, d.ids = n.ids sc count) →
       ∀ p t, t.comparable = true → ∀ y ∈ cands d p t, Ty.rel0 R t y y := by
     intro R hR d ⟨count, hd⟩ p t ht y hy
     have hids : ∀ a ∈ d.ids, IdV.Rel R a a := by
@@ -88,7 +88,7 @@ theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} 
         · obtain ⟨s, -, rfl⟩ := List.mem_map.1 ha
           exact .inl ⟨s, rfl, rfl⟩
     exact forall2_self (cands_rel ⟨rfl, rfl, rfl, forall2_refl_of hids,
-      forall2_refl_of fun _ _ => ValRen.point_of_eq hR.1 rfl, rfl⟩ p t ht) y hy
+      forall2_refl_of fun _ _ => PartialBijection.point_of_eq rfl, rfl⟩ p t ht) y hy
   simp only [inputsOf, List.mem_append, List.mem_flatMap, List.mem_map] at hx
   rcases hx with (((⟨i, -, c, hc, y, hy, rfl⟩ | ⟨i, -, c, hc, y, hy, rfl⟩) | ⟨p, hp, y, hy, rfl⟩) |
     ⟨i, -, y, hy, rfl⟩) | ⟨t, -, hx⟩
