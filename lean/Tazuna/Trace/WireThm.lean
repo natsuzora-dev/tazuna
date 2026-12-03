@@ -220,4 +220,91 @@ end
 
 end
 
+theorem mapM_isSome {α β : Type} {f : α → Option β} : (xs : List α) → (∀ x ∈ xs, (f x).isSome) →
+    (xs.mapM f).isSome
+  | [], _ => rfl
+  | x :: xs, h => by
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (h x List.mem_cons_self)
+    obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 (mapM_isSome xs fun z hz => h z (List.mem_cons_of_mem _ hz))
+    simp [List.mapM_cons, hy, hys]
+
+section
+variable (T : List TypeDecl) (name : IdV → Option String)
+
+theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
+    encs T name ts x = some ws → ws.length = ts.length
+  | [], (), ws, h => by simp only [encs, Option.some.injEq] at h; subst h; rfl
+  | t :: ts, (y, ys), ws, h => by
+    simp only [encs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, -, ws', hws', rfl⟩ := h
+    simp only [List.length_cons, encs_length ts ys ws' hws']
+
+mutual
+/-- A value of a type that encodes has a wire form once every fresh id it holds has a name. -/
+theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
+    (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
+  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
+  | .id, _, .fresh a b, h => by simpa [enc] using h a b (List.mem_singleton_self _)
+  | .id, _, .named _, _ => rfl
+  | .list t, he, xs, h => by
+    simp only [enc, Option.isSome_map]
+    exact mapM_isSome xs fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+  | .bag t, he, xs, h => by
+    simp only [enc, Option.isSome_map]
+    exact mapM_isSome _ fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+  | .tuple ts, he, x, h => by
+    simp only [enc, Option.isSome_map]
+    exact encs_isSome ts he x h
+  | .adt 0 _ _, he, _, _ => by simp [Ty.encodes] at he
+  | .adt 1 _ vs, he, x, _ => by
+    simp only [Ty.encodes] at he
+    split at he
+    · match x with
+      | .inl () => rfl
+    · cases he
+  | .adt (i + 2) _ vs, he, x, h => by
+    simp only [Ty.encodes] at he
+    exact encAlts_isSome vs _ 0 he x h
+  | .table k v, he, x, h => by
+    simp only [Ty.encodes, Bool.and_eq_true] at he
+    simp only [enc, Option.isSome_map]
+    refine mapM_isSome _ fun e he' => ?_
+    have hk := enc_isSome k he.1 e.1 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_left _ hi⟩)
+    have hv := enc_isSome v he.2 e.2 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_right _ hi⟩)
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hk
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hv
+    simp [ha, hb]
+  | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp [Ty.encodes] at he
+theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
+    (∀ a b, IdV.fresh a b ∈ idsOfs T ts x → (name (.fresh a b)).isSome) → (encs T name ts x).isSome
+  | [], _, (), _ => rfl
+  | t :: ts, he, (x, xs), h => by
+    simp only [Ty.encodess, Bool.and_eq_true] at he
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1
+      (enc_isSome t he.1 x fun a b hi => h a b (List.mem_append_left _ hi))
+    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
+      (encs_isSome ts he.2 xs fun a b hi => h a b (List.mem_append_right _ hi))
+    simp [encs, hw, hws]
+theorem encAlts_isSome : (vs : List (List Ty)) → (decl : List Variant) → (k : Nat) →
+    Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
+    (∀ a b, IdV.fresh a b ∈ idsOfAlts T vs x → (name (.fresh a b)).isSome) →
+    (encAlts T name decl k vs x).isSome
+  | [], _, _, _, x, _ => nomatch x
+  | fs :: _, decl, k, he, .inl x, h => by
+    simp only [Ty.encodesAlts, Bool.and_eq_true] at he
+    obtain ⟨⟨hv, hfs⟩, -⟩ := he
+    split at hv
+    · rename_i tag keys hvar
+      simp only [beq_iff_eq] at hv
+      obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1 (encs_isSome fs hfs x h)
+      have hlen := encs_length T name fs x ws hws
+      simp [encAlts, hvar, hws, hv, hlen]
+    · cases hv
+  | _ :: vs, decl, k, he, .inr y, h => by
+    simp only [Ty.encodesAlts, Bool.and_eq_true] at he
+    exact encAlts_isSome vs decl (k + 1) he.2 y h
+end
+
+end
+
 end Tazuna.Trace

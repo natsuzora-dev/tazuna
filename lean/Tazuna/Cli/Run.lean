@@ -277,15 +277,12 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     | some (.error m) => pure (.error m)
 
 /-- The trace of a run a search found, or why it has none. A run whose steps take place (`TakenRun`) and whose inputs
-carry only ids from outside or ones an earlier out line showed always writes (`traceOf_ok`), and its trace reads as
-the spec (`foundTrace_reads`). -/
+carry only ids from outside or ones an earlier out line showed has a trace, which reads as the spec
+(`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
-    if knownRun T [] (State.init v) xs then
-      match h : traceOf T v xs with
-      | .ok tr => .ok tr
-      | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
+    if knownRun T [] (State.init v) xs then .ok (traceOf chk xs hnf)
     else .error "carries an id no earlier out line showed"
   else
     match (run T v (State.init v) xs).2.zipIdx.find? (!·.1.outcome.taken) with
@@ -302,13 +299,8 @@ theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
   · rename_i hnf
     split at h
     · rename_i hkn
-      split at h
-      · rename_i tr' htr
-        cases h
-        exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf hkn htr
-      · rename_i htr
-        obtain ⟨tr'', h''⟩ := traceOf_ok chk hnf
-        rw [h''] at htr; cases htr
+      cases h
+      exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf hkn
     · cases h
   · split at h <;> cases h
 
@@ -450,7 +442,7 @@ theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant
 end
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget)
+variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P T v)
 
 /-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the
 initial state, run in Lean, takes every step before its last (none faults or is refused) and faults there by a fault
@@ -460,20 +452,18 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
-    if TakenRun T (State.init v) xs.dropLast then
-      match (step T v (run T v (State.init v) xs.dropLast).1 x).outcome with
+    if hnf : TakenRun T (State.init v) xs.dropLast then
+      let w := runOf chk { state := State.init v } init_inv xs.dropLast hnf
+      match ho : (step T v w.state x).outcome with
       | .halted (.fault f) =>
         if g.covers f then
-          match (do let run ← runOf T v xs.dropLast; let (_, l, _) ← run.inLine T v xs.length x; pure (run.lines ++ [l]) :
-              Except Stop (List Line)) with
-          | .ok lines =>
-            let tr : TraceFile := ⟨v.name, lines⟩
-            match replayAt T v tr.numbered with
-            | .fault n f' =>
-              if n == lines.length + 1 && g.covers f' then .ok (tr, f)
-              else .error s!"replays to a fault at line {n}, not to the target's at its last"
-            | _ => .error "does not replay to its fault"
-          | _ => .error "writes no trace that ends at its fault"
+          let lines := w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]
+          let tr : TraceFile := ⟨v.name, lines⟩
+          match replayAt T v tr.numbered with
+          | .fault n f' =>
+            if n == lines.length + 1 && g.covers f' then .ok (tr, f)
+            else .error s!"replays to a fault at line {n}, not to the target's at its last"
+          | _ => .error "does not replay to its fault"
         else .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
@@ -482,37 +472,36 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
 step before its last and faults there by a fault the target covers, and verify replays the written trace to such a
 fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
-    (h : breakTrace T v g xs = .ok (tr, f)) :
+    (h : breakTrace T v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
       (step T v (run T v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       ∃ f', replayAt T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h
   · cases h
-  · rename_i x hx
-    obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 hx
-    simp only [List.dropLast_concat] at h
+  rename_i x hx
+  obtain ⟨ys, rfl⟩ := List.getLast?_eq_some_iff.1 hx
+  split at h
+  · rename_i hnf
+    dsimp only at h
     split at h
-    · rename_i hnf
+    · rename_i f0 ho
       split at h
-      · rename_i f0 ho
+      · rename_i hcov
         split at h
-        · rename_i hcov
+        · rename_i n f' hr
           split at h
-          · rename_i lines _
-            split at h
-            · rename_i n f' hr
-              split at h
-              · rename_i hok
-                cases h
-                simp only [Bool.and_eq_true, beq_iff_eq] at hok
-                exact ⟨ys, x, rfl, hnf, ho, hcov, f', by rw [hr, hok.1], hok.2⟩
-              · cases h
-            all_goals cases h
-          all_goals cases h
-        · cases h
-      all_goals cases h
-    · cases h
+          · rename_i hok
+            cases h
+            simp only [Bool.and_eq_true, beq_iff_eq] at hok
+            rw [runOf_state] at ho
+            simp only [List.dropLast_concat] at hnf ho
+            exact ⟨ys, x, rfl, hnf, ho, hcov, f', by rw [hr, hok.1], hok.2⟩
+          · cases h
+        all_goals cases h
+      · cases h
+    all_goals cases h
+  · cases h
 
 end
 

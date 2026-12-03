@@ -90,12 +90,9 @@ a step that faults or names no input the state takes, or an input that carries a
 def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
   let ⟨xs, hnf⟩ ← scenarioInputs T v steps
-  match hk : firstUnshown T [] (State.init v) xs 1 with
+  match firstUnshown T [] (State.init v) xs 1 with
   | some k => throw (.badStep k .unshownId)
-  | none =>
-    match h : traceOf T v xs with
-    | .ok tr => pure tr
-    | .error _ => absurd h (by obtain ⟨tr, h'⟩ := traceOf_ok chk hnf; rw [h']; nofun)
+  | none => pure (traceOf chk xs hnf)
 
 /-- A scenario's trace reads as the spec from the initial state at its first line's time, so verify replays it as
 passed unless it runs out of tries (`replayAt_iff`). -/
@@ -111,13 +108,8 @@ theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps
     split at h
     · cases h
     · rename_i hk
-      split at h
-      · rename_i tr' htr
-        cases h
-        exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf (knownRun_of_firstUnshown _ _ _ _ hk) htr
-      · rename_i htr
-        obtain ⟨tr'', h''⟩ := traceOf_ok chk hnf
-        rw [h''] at htr; cases htr
+      cases h
+      exact traceOf_reads chk ⟨hv, fun m hm => (chk.keys m hm).2⟩ hnf (knownRun_of_firstUnshown _ _ _ _ hk)
 
 end Scenario
 

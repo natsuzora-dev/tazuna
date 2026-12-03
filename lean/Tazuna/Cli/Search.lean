@@ -325,7 +325,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
         match ← asks with
         | .error m => pure (.error m)
         | .ok asks => return (← searchDepths solver cache sv g.text ds (breakCube L c.T c.P v sv.senv g)
-            (breakDead g asks) (breakTrace c.T v g)).map .brk
+            (breakDead g asks) (breakTrace c.T v g (c.checked v sv.mem))).map .brk
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨v.name, .fault g, file, scope, v.firingTexts, r⟩

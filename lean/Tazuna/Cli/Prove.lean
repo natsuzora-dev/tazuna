@@ -33,9 +33,9 @@ abbrev Show := StateM Names
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 set_option linter.tazuna.silentDefault false in
 def wireOf (T : List TypeDecl) (t : Ty) (x : t.den0) : Show Wire := do
-  let (ns, w) := (← get).enc T t x
+  let ns := (← get).bind (idsOf T t x)
   set ns
-  pure (w.getD .null)
+  pure ((Trace.enc T ns.name t x).getD .null)
 
 def stateWire (T : List TypeDecl) {v : ServiceV} (s : State v) : Show Wire := do
   let records ← wireOf T v.records s.records
@@ -201,10 +201,13 @@ def stepFields (s : State v) (x : Input v) (r : Result v) (after : Option (Acc v
   let aft ← match after with
     | some a => do pure (← stateWire c.T a.state).toJson
     | none => pure Json.null
-  let (ns, outs) := outLines c.T v (← get) x none r
-  set ns
+  let outs ← if hr : v.event.encodes c.T = true ∧ ∀ o ∈ r.out, o.input.1.encodes c.T = true then do
+      let (ns, outs) := outLines c.T v (← get) x none r ⟨nofun, hr.1, hr.2⟩
+      set ns
+      pure outs
+    else pure []
   pure [("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
-    ("outcome", r.outcome.json), ("out", Json.arr ((outs.getD []).map (·.toWire.toJson)).toArray)]
+    ("outcome", r.outcome.json), ("out", Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
 -- A step that does not reach its invariant check shows no rules broken there.
 set_option linter.tazuna.silentDefault false in

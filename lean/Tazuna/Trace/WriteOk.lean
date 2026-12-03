@@ -1,140 +1,17 @@
-import Tazuna.Trace.WireThm
 import Tazuna.Trace.Run
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.BehaviorTarget
 
-/-! Writing never fails where check's facts hold: a value of a type that `encodes` has a wire form once every id it holds
-has a name (`enc_isSome`), every type a run writes is one of the service's wire types, whose values check found to
-encode, and the writer names every fresh id; an id from outside is written as itself. So a run whose steps take
-place (`TakenRun`) writes a trace (`traceOf_ok`). -/
+/-! The writer of a run whose steps take place (`TakenRun`): check's facts make every value it writes of a type that
+encodes, so every line has its wire form (`Names.enc`). Every type a run writes is one of the service's wire types,
+whose values check found to encode; an answer's request is pending with the answer's type, since the step takes it. -/
 
 namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-theorem mapM_isSome {α β : Type} {f : α → Option β} : (xs : List α) → (∀ x ∈ xs, (f x).isSome) →
-    (xs.mapM f).isSome
-  | [], _ => rfl
-  | x :: xs, h => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (h x List.mem_cons_self)
-    obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 (mapM_isSome xs fun z hz => h z (List.mem_cons_of_mem _ hz))
-    simp [List.mapM_cons, hy, hys]
-
-section
-variable (T : List TypeDecl) (name : IdV → Option String)
-
-theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
-    encs T name ts x = some ws → ws.length = ts.length
-  | [], (), ws, h => by simp only [encs, Option.some.injEq] at h; subst h; rfl
-  | t :: ts, (y, ys), ws, h => by
-    simp only [encs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨w, -, ws', hws', rfl⟩ := h
-    simp only [List.length_cons, encs_length ts ys ws' hws']
-
--- One mutual block proves the theorems together.
-set_option linter.unusedSectionVars false
-
-mutual
-theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
-    (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
-  | .id, _, .fresh a b, h => by simpa [enc] using h a b (List.mem_singleton_self _)
-  | .id, _, .named _, _ => rfl
-  | .list t, he, xs, h => by
-    simp only [enc, Option.isSome_map]
-    exact mapM_isSome xs fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
-  | .bag t, he, xs, h => by
-    simp only [enc, Option.isSome_map]
-    exact mapM_isSome _ fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
-  | .tuple ts, he, x, h => by
-    simp only [enc, Option.isSome_map]
-    exact encs_isSome ts he x h
-  | .adt 0 _ _, he, _, _ => by simp [Ty.encodes] at he
-  | .adt 1 _ vs, he, x, _ => by
-    simp only [Ty.encodes] at he
-    split at he
-    · match x with
-      | .inl () => rfl
-    · cases he
-  | .adt (i + 2) _ vs, he, x, h => by
-    simp only [Ty.encodes] at he
-    exact encAlts_isSome vs _ 0 he x h
-  | .table k v, he, x, h => by
-    simp only [Ty.encodes, Bool.and_eq_true] at he
-    simp only [enc, Option.isSome_map]
-    refine mapM_isSome _ fun e he' => ?_
-    have hk := enc_isSome k he.1 e.1 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_left _ hi⟩)
-    have hv := enc_isSome v he.2 e.2 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_right _ hi⟩)
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hk
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 hv
-    simp [ha, hb]
-  | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp [Ty.encodes] at he
-theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
-    (∀ a b, IdV.fresh a b ∈ idsOfs T ts x → (name (.fresh a b)).isSome) → (encs T name ts x).isSome
-  | [], _, (), _ => rfl
-  | t :: ts, he, (x, xs), h => by
-    simp only [Ty.encodess, Bool.and_eq_true] at he
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1
-      (enc_isSome t he.1 x fun a b hi => h a b (List.mem_append_left _ hi))
-    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
-      (encs_isSome ts he.2 xs fun a b hi => h a b (List.mem_append_right _ hi))
-    simp [encs, hw, hws]
-theorem encAlts_isSome : (vs : List (List Ty)) → (decl : List Variant) → (k : Nat) →
-    Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (∀ a b, IdV.fresh a b ∈ idsOfAlts T vs x → (name (.fresh a b)).isSome) →
-    (encAlts T name decl k vs x).isSome
-  | [], _, _, _, x, _ => nomatch x
-  | fs :: _, decl, k, he, .inl x, h => by
-    simp only [Ty.encodesAlts, Bool.and_eq_true] at he
-    obtain ⟨⟨hv, hfs⟩, -⟩ := he
-    split at hv
-    · rename_i tag keys hvar
-      simp only [beq_iff_eq] at hv
-      obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1 (encs_isSome fs hfs x h)
-      have hlen := encs_length T name fs x ws hws
-      simp [encAlts, hvar, hws, hv, hlen]
-    · cases hv
-  | _ :: vs, decl, k, he, .inr y, h => by
-    simp only [Ty.encodesAlts, Bool.and_eq_true] at he
-    exact encAlts_isSome vs decl (k + 1) he.2 y h
-end
-
-end
-
 section
 variable {T : List TypeDecl} {v : ServiceV}
-
-/-- What writing one item keeps: names that keep `Names.Ok`, and a line. -/
-def Keeps {α : Type} (f : Names → α → Names × Option Line) (a : α) : Prop :=
-  ∀ ns : Names, ns.Ok → (f ns a).1.Ok ∧ (f ns a).2.isSome
-
-theorem Names.enc_ok {ns : Names} (h : ns.Ok) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
-    (ns.enc T t x).1.Ok ∧ (ns.enc T t x).2.isSome := by
-  obtain ⟨h1, -, h3⟩ := Names.bind_ok h (idsOf T t x)
-  exact ⟨h1, enc_isSome T _ t he x h3⟩
-
-theorem Names.wire_ok {ns : Names} (h : ns.Ok) (n : Nat) : (ns.wire n).1.Ok := by
-  unfold Names.wire
-  split
-  · exact h
-  · exact ⟨h.fresh, h.names⟩
-
-theorem writeAll_ok {α : Type} {f : Names → α → Names × Option Line} :
-    (as : List α) → (∀ a ∈ as, Keeps f a) → ∀ ns : Names, ns.Ok →
-      (writeAll f ns as).1.Ok ∧ (writeAll f ns as).2.isSome
-  | [], _, _, h => ⟨h, rfl⟩
-  | a :: as, hk, ns, h => by
-    obtain ⟨h1, h3⟩ := hk a List.mem_cons_self ns h
-    obtain ⟨l, hl⟩ := Option.isSome_iff_exists.1 h3
-    have ih := writeAll_ok as (fun b hb => hk b (List.mem_cons_of_mem _ hb)) _ h1
-    simp only [writeAll]
-    revert h1 hl ih
-    generalize f ns a = r
-    obtain ⟨ns', l'⟩ := r
-    intro h1 hl ih
-    simp only at hl
-    subst hl
-    exact ⟨ih.1, by simp [Option.isSome_map, ih.2]⟩
 
 theorem wire_encodes {P : List AnySite} (chk : Ir.Checked P T v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.encodes T = true := by
@@ -233,118 +110,6 @@ end
 section
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-/-- The out lines of a result that faults nowhere, whose values are of wire types, are written. -/
-theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (x : Input v) (answerTo : Option String) (r : Result v)
-    (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .halted (.answered w) → w.1 ∈ v.wireTys)
-    (hrej : ∀ w, r.outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
-    (outLines T v ns x answerTo r).1.Ok ∧ (outLines T v ns x answerTo r).2.isSome := by
-  have hev : v.event ∈ v.wireTys := ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes])
-  have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok →
-      (match writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) with
-        | (ns, none) => (ns, none)
-        | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))).1.Ok ∧
-      (match writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) with
-        | (ns, none) => (ns, none)
-        | (ns, some evs) => let o := writeAll (sentLine T r.state.now) ns r.out;
-          (o.1, o.2.map (a ++ evs ++ ·))).2.isSome := by
-    intro ns1 a hok1
-    have hevs := writeAll_ok (f := eventLine T v r.state.now) (x.shownEvents r.events) (fun ev _ ns' h' => by
-      obtain ⟨h1, h3⟩ := Names.enc_ok h' (wire_encodes chk hev) ev
-      exact ⟨h1, by simpa [eventLine] using h3⟩) ns1 hok1
-    revert hevs
-    generalize writeAll (eventLine T v r.state.now) ns1 (x.shownEvents r.events) = q
-    obtain ⟨nsq, evq⟩ := q
-    intro hevs
-    obtain ⟨evs, rfl⟩ := Option.isSome_iff_exists.1 hevs.2
-    have houts := writeAll_ok (f := sentLine T r.state.now) r.out (fun o ho ns' h' => by
-      have hw1 := Names.wire_ok h' o.id
-      obtain ⟨h1, h3⟩ := Names.enc_ok hw1 (wire_encodes chk (hout o ho)) o.input.2
-      exact ⟨h1, by simpa [sentLine] using h3⟩) nsq hevs.1
-    exact ⟨houts.1, by simp [Option.isSome_map, houts.2]⟩
-  unfold outLines
-  cases answerTo with
-  | none => exact rest ns [] h
-  | some to =>
-    dsimp only
-    have hl : (answerLine T ns r.state.now to r.outcome).1.Ok ∧
-        (answerLine T ns r.state.now to r.outcome).2.isSome := by
-      revert hnf hans hrej
-      cases r.outcome with
-      | accepted => intros; exact ⟨h, rfl⟩
-      | halted o =>
-        cases o with
-        | invalid => intros; exact ⟨h, rfl⟩
-        | refused _ | fault _ => intro hnf; cases hnf
-        | answered w =>
-          obtain ⟨t, x⟩ := w
-          intro _ hans _
-          obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hans _ rfl)) x
-          simp only [answerLine]
-          exact ⟨h1, by simpa using h3⟩
-        | rejected w =>
-          obtain ⟨t, x⟩ := w
-          intro _ _ hrej
-          obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hrej _ rfl)) x
-          simp only [answerLine]
-          exact ⟨h1, by simpa using h3⟩
-    revert hl
-    generalize answerLine T ns r.state.now to r.outcome = q
-    obtain ⟨ns1, l⟩ := q
-    intro hl
-    obtain ⟨l, rfl⟩ := Option.isSome_iff_exists.1 hl.2
-    exact rest ns1 [l] hl.1
-
-end
-
-section
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-
-theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o.encodes T = true)
-    (hj : ∀ j, rj = some j → j.encodes T = true) (x : (answerTy o rj).den0) :
-    (ns.answerWire T o rj x).1.Ok ∧ (ns.answerWire T o rj x).2.isSome := by
-  match rj, x with
-  | some j, .inl (x, ()) =>
-    have := Names.enc_ok h ho x
-    simpa [Names.answerWire] using this
-  | some j, .inr (.inl (x, ())) =>
-    have := Names.enc_ok h (hj j rfl) x
-    simpa [Names.answerWire] using this
-  | none, x =>
-    have := Names.enc_ok h ho x
-    simpa [Names.answerWire] using this
-
-/-- A run's step that takes place writes its out lines. -/
-theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
-    (input : Input v) (inLine : Line) (answerTo : Option String) (k : Nat)
-    (hnf : (step T v run.state input).outcome.taken = true) :
-    ∃ run', run.finish' T v input inLine answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
-      run'.names.Ok := by
-  have hout : ∀ o ∈ (step T v run.state input).out, o.input.1 ∈ v.wireTys := fun o ho => by
-    obtain ⟨p, hp, rfl⟩ := step_outsWait T run.state input o ho
-    exact (atShapes_tys ((step_inv T chk.sites chk.reach run.state hinv input).shaped p hp)).1
-  have hw := outLines_ok chk hok input answerTo _ hnf (step_outcome_tys T run.state input).1
-    (step_outcome_tys T run.state input).2 hout
-  unfold Run.finish'
-  revert hnf hw
-  generalize step T v run.state input = r
-  intro hnf hw
-  rcases ho : r.outcome with _ | (_ | _ | _ | _ | _)
-  all_goals try (rw [ho] at hnf; cases hnf; done)
-  all_goals
-    simp only [pure, Except.pure]
-    revert hw
-    generalize outLines T v run.names input answerTo r = q
-    obtain ⟨ns, outs⟩ := q
-    intro hw
-    obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2
-    simp only [ho]
-    exact ⟨_, rfl, rfl, hw.1⟩
-
-end
-
-section
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-
 theorem caller_wire : v.caller ∈ v.wireTys := ServiceV.wire_of_line (what := "caller") (by simp [ServiceV.lineTypes])
 
 theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).input ∈ v.wireTys := by
@@ -362,124 +127,89 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
   simp only [ServiceV.wireTys]
   exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
-/-- The in line of an input a run's step does not refuse is written, and keeps the state. -/
-theorem inLine_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
-    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
-    ∃ run1 l a, run.inLine T v k x = .ok (run1, l, a) ∧ run1.state = run.state ∧ run1.names.Ok := by
-  have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
-      ∃ run1 l a, Run.inLine.request T v run k name caller value = .ok (run1, l, a) ∧
-        run1.state = run.state ∧ run1.names.Ok := by
-    intro name caller value hv
-    obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk caller_wire) caller
-    obtain ⟨h4, h6⟩ := Names.enc_ok h1 (wire_encodes chk hv) value.2
-    unfold Run.inLine.request
-    revert h1 h3 h4 h6
-    generalize run.names.enc T v.caller caller = q1
-    obtain ⟨ns1, c⟩ := q1
-    intro h1 h3
-    obtain ⟨c, rfl⟩ := Option.isSome_iff_exists.1 h3
-    dsimp only
-    generalize ns1.enc T value.1 value.2 = q2
-    obtain ⟨ns2, i⟩ := q2
-    intro h4 h6
-    obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.1 h6
-    exact ⟨_, _, _, rfl, rfl, h4⟩
-  cases x with
-  | command i caller input => exact request _ caller ⟨_, input⟩ (command_wire i)
-  | query i caller input => exact request _ caller ⟨_, input⟩ (query_wire i)
-  | answer to w =>
-    obtain ⟨ty, value⟩ := w
-    unfold Run.inLine
-    dsimp only
-    cases hp : run.state.pending.find? (·.id == to) with
-    | none =>
-      have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .halted (.refused .unmatched) := by
-        rw [step_unmatched T fun p h => by rw [hp] at h; cases h]
-      rw [this] at hnf; cases hnf
+
+/-- A taken step writes its out lines: its answer, its events and the requests it sends are of wire types. -/
+theorem step_writes (chk : Ir.Checked P T v) {s : State v} (hinv : PendingInv P s) (x : Input v)
+    (answerTo : Option String) (hx : (step T v s x).outcome.taken = true) : (step T v s x).Writes T answerTo where
+  answer _ := ⟨hx, fun w h => wire_encodes chk ((step_outcome_tys T s x).1 w h),
+    fun w h => wire_encodes chk ((step_outcome_tys T s x).2 w h)⟩
+  event := wire_encodes chk (ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes]))
+  out o ho := by
+    obtain ⟨p, hp, rfl⟩ := step_outsWait T s x o ho
+    exact wire_encodes chk (atShapes_tys ((step_inv T chk.sites chk.reach s hinv x).shaped p hp)).1
+
+/-- An input's in line, and what writing it leaves the run. -/
+structure InLine where
+  line : Line
+  names : Names
+  requests : Nat
+  /-- The name of the request whose answer the step's out lines write: a command's or a query's. -/
+  answerTo : Option String
+
+/-- An input's in line: what scenarios and the traces explore and search write share, so the two cannot write an input
+differently. A request's id is the count of requests so far; an answer names the request by the name the trace gave
+its wire id, and the step finds that request pending with the answer's type unless it refuses the answer. -/
+def Run.inLine (chk : Ir.Checked P T v) (run : Run v) (hinv : PendingInv P run.state) :
+    (x : Input v) → (step T v run.state x).outcome ≠ .halted (.refused .unmatched) → InLine
+  | .command i caller input, _ => request (v.commands.get i).name caller ⟨_, input⟩ (command_wire i)
+  | .query i caller input, _ => request (v.queries.get i).name caller ⟨_, input⟩ (query_wire i)
+  | .answer to ⟨ty, value⟩, hm =>
+    match hp : run.state.pending.find? (·.id == to) with
+    | none => (hm (by rw [step_unmatched T fun p h => by rw [hp] at h; cases h])).elim
     | some p =>
-      dsimp only
-      cases hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
-      | none =>
-        have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .halted (.refused .unmatched) := by
-          rw [step_unmatched T fun p' h => by rw [hp] at h; cases h; exact hty]
-        rw [this] at hnf; cases hnf
-      | some e =>
-        obtain ⟨e⟩ := e
-        subst e
-        dsimp only
-        have hpm := List.mem_of_find?_eq_some hp
-        obtain ⟨-, hso, hsj⟩ := atShapes_tys (hinv.shaped p hpm)
-        have hw1 := Names.wire_ok hok p.id
-        obtain ⟨h1, h3⟩ := answerWire_ok hw1 p.request.output p.request.rejection (wire_encodes chk hso)
-          (fun j hj => wire_encodes chk (hsj j hj)) value
-        revert hw1 h1 h3
-        generalize run.names.wire p.id = q1
-        obtain ⟨ns1, wn⟩ := q1
-        intro hw1
-        generalize ns1.answerWire T p.request.output p.request.rejection value = q2
-        obtain ⟨ns2, a⟩ := q2
-        intro h1 h3
-        obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.1 h3
-        exact ⟨_, _, _, rfl, rfl, h1⟩
-  | event i value =>
-    unfold Run.inLine
-    dsimp only
-    obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value
-    revert h1 h3
-    generalize run.names.enc T (v.subscribes.get i).event value = q
-    obtain ⟨ns1, w⟩ := q
-    intro h1 h3
-    obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
-    exact ⟨_, _, _, rfl, rfl, h1⟩
-  | clock t tm =>
-    rcases tm with _ | ⟨j, key⟩
-    · exact ⟨_, _, _, rfl, rfl, hok⟩
-    · unfold Run.inLine
-      dsimp only
-      obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (key_wire j)) key
-      revert h1 h3
-      generalize run.names.enc T (v.machines.get j).key key = q
-      obtain ⟨ns1, w⟩ := q
-      intro h1 h3
-      obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
-      exact ⟨_, _, _, rfl, rfl, h1⟩
+      match hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
+      | none => (hm (by rw [step_unmatched T fun p' h => by rw [hp] at h; cases h; exact hty])).elim
+      | some ⟨h⟩ =>
+        have hs := atShapes_tys (hinv.shaped p (List.mem_of_find?_eq_some hp))
+        let (ns, w) := run.names.wire p.id
+        let (ns, a) := ns.answerWire T p.request.output (wire_encodes chk hs.2.1) p.request.rejection
+          (fun j hj => wire_encodes chk (hs.2.2 j hj)) (h ▸ value)
+        ⟨.answer run.state.now w a, ns, run.requests, none⟩
+  | .event i value, _ =>
+    let sub := v.subscribes.get i
+    let (ns, w) := run.names.enc T (wire_encodes chk (subscribe_wire i)) value
+    ⟨.event run.state.now (v.eventName sub) w, ns, run.requests, none⟩
+  | .clock t none, _ => ⟨.clock t none, run.names, run.requests, none⟩
+  | .clock t (some tm), _ =>
+    let (ns, w) := run.names.enc T (wire_encodes chk (key_wire tm.machine)) tm.key
+    ⟨.clock t (some ((v.machines.get tm.machine).name, w)), ns, run.requests, none⟩
+where
+  request (name : String) (caller : v.caller.den0) (value : WireVal) (hv : value.1 ∈ v.wireTys) : InLine :=
+    let id := toString (run.requests + 1)
+    let (ns, c) := run.names.enc T (wire_encodes chk caller_wire) caller
+    let (ns, i) := ns.enc T (wire_encodes chk hv) value.2
+    ⟨.request run.state.now id name c i, ns, run.requests + 1, some id⟩
 
-/-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
-theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
-    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
-    ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
-  obtain ⟨run1, l, a, h1, hs, ho⟩ := inLine_ok chk hinv hok k x hnf
-  unfold Run.input
-  rw [h1]
-  exact hs ▸ finish'_ok chk (hs ▸ hinv) ho x l a k (hs ▸ hnf)
+/-- One input whose step takes place, written as its in line, run, and its out lines. -/
+def Run.input (chk : Ir.Checked P T v) (run : Run v) (hinv : PendingInv P run.state) (x : Input v)
+    (hx : (step T v run.state x).outcome.taken = true) : Run v :=
+  let i := run.inLine chk hinv x fun h => by rw [h] at hx; cases hx
+  ({ run with names := i.names, requests := i.requests } : Run v).finish' T v x i.line i.answerTo
+    (step_writes chk hinv x _ hx)
 
-end
+/-- The writer's run of inputs whose steps take place, from the run `w` on. -/
+def runOf (chk : Ir.Checked P T v) : (w : Run v) → PendingInv P w.state → (xs : List (Input v)) →
+    TakenRun T w.state xs → Run v
+  | w, _, [], _ => w
+  | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
+    runOf chk (w.input chk hinv x hx) (step_inv T chk.sites chk.reach w.state hinv x) xs hxs
 
-section
-variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
+theorem runOf_state (chk : Ir.Checked P T v) : (w : Run v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+    (h : TakenRun T w.state xs) → (runOf chk w hinv xs h).state = (run T v w.state xs).1
+  | _, _, [], _ => by simp [runOf, run]
+  | w, hinv, x :: xs, ⟨hx, hxs⟩ =>
+    (runOf_state chk (w.input chk hinv x hx) (step_inv T chk.sites chk.reach w.state hinv x) xs hxs).trans
+      (by simp [run]; rfl)
 
-theorem foldInputs_ok (chk : Ir.Checked P T v) : (xs : List (Input v)) → (w : Run v) → (k : Nat) →
-    PendingInv P w.state → w.names.Ok → TakenRun T w.state xs →
-    ∃ r, xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1)) (w, k) = .ok r
-  | [], w, k, _, _, _ => ⟨(w, k), rfl⟩
-  | x :: xs, w, k, hinv, hok, ⟨hnf, hrest⟩ => by
-    obtain ⟨w', hw, hs, ho⟩ := runInput_ok chk hinv hok (k + 1) x hnf
-    have hinv' : PendingInv P w'.state := hs ▸ step_inv T chk.sites chk.reach w.state hinv x
-    obtain ⟨r, hr⟩ := foldInputs_ok chk xs w' (k + 1) hinv' ho (hs ▸ hrest)
-    refine ⟨r, ?_⟩
-    rw [List.foldlM_cons]
-    dsimp only
-    rw [hw]
-    exact hr
+theorem runOf_inv (chk : Ir.Checked P T v) : (w : Run v) → (hinv : PendingInv P w.state) → (xs : List (Input v)) →
+    (h : TakenRun T w.state xs) → PendingInv P (runOf chk w hinv xs h).state
+  | _, hinv, [], _ => hinv
+  | w, hinv, x :: xs, ⟨_, hxs⟩ => runOf_inv chk _ (step_inv T chk.sites chk.reach w.state hinv x) xs hxs
 
-/-- A run from the initial state whose every step takes place writes a trace: check's facts make every value it writes
-have a wire form. -/
-theorem traceOf_ok (chk : Ir.Checked P T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
-    ∃ tr, traceOf T v xs = .ok tr := by
-  obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v } 0 init_inv Names.ok_empty hnf
-  unfold traceOf runOf
-  rw [hr]
-  exact ⟨_, rfl⟩
+/-- The trace of a run from the initial state whose steps take place: what explore, search and test write, in the
+format of snapshots. -/
+def traceOf (chk : Ir.Checked P T v) (xs : List (Input v)) (h : TakenRun T (State.init v) xs) : TraceFile :=
+  ⟨v.name, (runOf chk { state := State.init v } init_inv xs h).lines⟩
 
 end
 

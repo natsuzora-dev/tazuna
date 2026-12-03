@@ -1,5 +1,6 @@
 import Tazuna.Semantics.Run
 import Tazuna.Trace.Line
+import Tazuna.Trace.WireThm
 
 /-! Running a scenario: each step becomes one input line, the step runs, and its outputs become out lines. The trace
 names fresh ids `id1`, `id2`, ... and the requests the service sends `r1`, `r2`, ... in the order they first appear,
@@ -54,18 +55,18 @@ theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == 
       simp only [List.lookup, hax]
       exact lookup_of_any (by simpa [Ne.symm hx] using h)
 
-theorem Names.bindOne_ok {ns : Names} (h : ns.Ok) (x : IdV) : (ns.bindOne x).Ok ∧
+theorem Names.bindOne_ok {ns : Names} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) ∧
     ∀ y n, ns.name y = some n → (ns.bindOne x).name y = some n := by
   have keep : ∀ (q : IdV × String), ∀ y n, ns.name y = some n → (ns.ids ++ [q]).lookup y = some n :=
     fun q y n hy => by rw [List.lookup_append]; simp [Names.name] at hy; simp [hy]
   unfold Names.bindOne
   match x with
-  | .named s => exact ⟨h, fun _ _ hy => hy⟩
+  | .named s => exact ⟨id, fun _ _ hy => hy⟩
   | .fresh a b =>
     dsimp only
     split
-    · exact ⟨h, fun _ _ hy => hy⟩
-    · refine ⟨⟨fun p hp s' => ?_, ?_⟩, keep _⟩
+    · exact ⟨id, fun _ _ hy => hy⟩
+    · refine ⟨fun h => ⟨fun p hp s' => ?_, ?_⟩, keep _⟩
       · rcases List.mem_append.1 hp with hp | hp
         · exact h.fresh p hp s'
         · simp at hp; subst hp; simp
@@ -78,35 +79,38 @@ theorem Names.bindOne_names {ns : Names} (a : Nat) (b : Str) : ((ns.bindOne (.fr
   · exact lookup_of_any (by assumption)
   · simp [Names.name, List.lookup_append, List.lookup]
 
-/-- The names of a trace never fail a fresh id: binding ids keeps `Names.Ok` and names each fresh one, no two alike;
-ids named before keep their names. -/
-theorem Names.bind_ok {ns : Names} (h : ns.Ok) : (xs : List IdV) →
-    (ns.bind xs).Ok ∧ (∀ y n, ns.name y = some n → (ns.bind xs).name y = some n) ∧
-      ∀ a b, .fresh a b ∈ xs → ((ns.bind xs).name (.fresh a b)).isSome
-  | [] => ⟨h, fun _ _ hy => hy, nofun⟩
-  | x :: xs => by
-    obtain ⟨h1, hk1⟩ := Names.bindOne_ok h x
-    obtain ⟨h2, hk2, hn2⟩ := Names.bind_ok h1 xs
-    refine ⟨h2, fun y n hy => hk2 y n (hk1 y n hy), fun a b hy => ?_⟩
-    rcases List.mem_cons.1 hy with he | hy
+theorem Names.bind_keeps {ns : Names} : (xs : List IdV) → ∀ {y n}, ns.name y = some n → (ns.bind xs).name y = some n
+  | [], _, _, hy => hy
+  | x :: xs, _, _, hy => Names.bind_keeps (ns := ns.bindOne x) xs ((Names.bindOne_ok x).2 _ _ hy)
+
+/-- Binding ids names each fresh one. -/
+theorem Names.bind_named {ns : Names} : (xs : List IdV) → ∀ a b, IdV.fresh a b ∈ xs → ((ns.bind xs).name (.fresh a b)).isSome
+  | [], _, _, h => nomatch h
+  | x :: xs, a, b, h => by
+    rcases List.mem_cons.1 h with he | h
     · subst he
       obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 (Names.bindOne_names (ns := ns) a b)
       show (((ns.bindOne _).bind xs).name _).isSome
-      rw [hk2 _ n hn]; rfl
-    · exact hn2 a b hy
+      rw [Names.bind_keeps xs hn]; rfl
+    · exact Names.bind_named (ns := ns.bindOne x) xs a b h
 
-/-- The wire form of a value, naming the ids it holds first. -/
-def Names.enc (ns : Names) (T : List TypeDecl) (t : Ty) (x : t.den0) : Names × Option Wire :=
+/-- The wire form of a value of a type that encodes, naming the ids it holds first: every id is then named, so the
+value has one (`enc_isSome`). -/
+def Names.enc (ns : Names) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) : Names × Wire :=
   let ns := ns.bind (idsOf T t x)
-  (ns, Trace.enc T ns.name t x)
+  (ns, (Trace.enc T ns.name t x).get (enc_isSome T ns.name t he x (Names.bind_named _)))
+
+theorem Names.enc_wire (ns : Names) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
+    (ns.enc T he x).1 = ns.bind (idsOf T t x) ∧ Trace.enc T (ns.enc T he x).1.name t x = some (ns.enc T he x).2 :=
+  ⟨rfl, (Option.some_get _).symm⟩
 
 /-- The wire form of an answer to a request: a command's output under `ok` and its rejection under `error`, a
 query's output under `ok`. -/
-def Names.answerWire (ns : Names) (T : List TypeDecl) (o : Ty) :
-    (rj : Option Ty) → (answerTy o rj).den0 → Names × Option (Except Wire Wire)
-  | some _, .inl (x, ()) => let (ns, w) := ns.enc T o x; (ns, w.map .ok)
-  | some j, .inr (.inl (x, ())) => let (ns, w) := ns.enc T j x; (ns, w.map .error)
-  | none, x => let (ns, w) := ns.enc T o x; (ns, w.map .ok)
+def Names.answerWire (ns : Names) (T : List TypeDecl) (o : Ty) (ho : o.encodes T = true) :
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes T = true) → (answerTy o rj).den0 → Names × Except Wire Wire
+  | some _, _, .inl (x, ()) => let (ns, w) := ns.enc T ho x; (ns, .ok w)
+  | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc T (hj j rfl) x; (ns, .error w)
+  | none, _, x => let (ns, w) := ns.enc T ho x; (ns, .ok w)
 
 /-- Why a scenario step cannot run: what the scenario wrote, never an engine state. -/
 inductive BadStep where
@@ -124,16 +128,6 @@ inductive BadStep where
   as the id a reader saw. -/
   | unshownId
 
-/-- Why a scenario stopped before its end. -/
-inductive Stop where
-  /-- The spec faulted at step `step`. -/
-  | fault (step : Nat) (f : Fault)
-  /-- Step `step` cannot run (`BadStep`). -/
-  | badStep (step : Nat) (why : BadStep)
-  /-- Step `step` reached a state the engine's facts rule out (a value with no wire form in a checked spec, an answer
-  to a request no longer pending): an engine bug. -/
-  | internal (step : Nat) (message : String)
-
 def _root_.Tazuna.Ir.Requester.matches : Requester → Requester → Bool
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩ =>
     n == n' && match Ty.same t t' with
@@ -148,27 +142,36 @@ def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length)
 section
 variable (T : List TypeDecl) (v : ServiceV)
 
-/-- Each item written in order by `f` with the names so far: their lines, or none from the first that has no wire
-form. -/
-def writeAll {α : Type} (f : Names → α → Names × Option Line) : Names → List α → Names × Option (List Line)
-  | ns, [] => (ns, some [])
-  | ns, a :: as => match f ns a with
-    | (ns, some l) => let r := writeAll f ns as; (r.1, r.2.map (l :: ·))
-    | (ns, none) => (ns, none)
+/-- Each item written in order by `f` with the names so far. -/
+def writeAll {α : Type} {p : α → Prop} (f : Names → (a : α) → p a → Names × Line) :
+    Names → (as : List α) → (∀ a ∈ as, p a) → Names × List Line
+  | ns, [], _ => (ns, [])
+  | ns, a :: as, h =>
+    let (ns, l) := f ns a (h a List.mem_cons_self)
+    let (ns, ls) := writeAll f ns as fun b hb => h b (List.mem_cons_of_mem _ hb)
+    (ns, l :: ls)
 
 /-- An Invalid answer as its out line writes it. -/
 def _root_.Tazuna.Ir.Inadmissible.answer : Inadmissible → Answer
   | .callers => .invalidCaller
   | .rules rs => .invalid rs
 
-/-- The line answering the request named `to` with the outcome, at time `t`; none for a fault, which no line writes,
-and for a refusal, which no request line gets. -/
-def answerLine (ns : Names) (t : Int) (to : String) : Outcome → Names × Option Line
-  | .accepted => (ns, some (.answered t to .accepted))
-  | .halted (.answered ⟨ty, x⟩) => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.answered w))
-  | .halted (.rejected ⟨ty, x⟩) => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.rejected w))
-  | .halted (.invalid w) => (ns, some (.answered t to w.answer))
-  | .halted (.refused _) | .halted (.fault _) => (ns, none)
+/-- What writing the answer to a request needs of the step's outcome: the step takes place, so a line answers it, and
+an output or rejection it answers with is of a type that encodes. -/
+structure _root_.Tazuna.Ir.Outcome.Writes (T : List TypeDecl) (o : Outcome) : Prop where
+  taken : o.taken = true
+  answered : ∀ w, o = .halted (.answered w) → w.1.encodes T = true
+  rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes T = true
+
+/-- The line answering the request named `to` with the outcome, at time `t`. -/
+def answerLine (ns : Names) (t : Int) (to : String) : (o : Outcome) → o.Writes T → Names × Line
+  | .accepted, _ => (ns, .answered t to .accepted)
+  | .halted (.answered ⟨_, x⟩), h =>
+    let (ns, w) := ns.enc T (h.answered _ rfl) x; (ns, .answered t to (.answered w))
+  | .halted (.rejected ⟨_, x⟩), h =>
+    let (ns, w) := ns.enc T (h.rejected _ rfl) x; (ns, .answered t to (.rejected w))
+  | .halted (.invalid w), _ => (ns, .answered t to w.answer)
+  | .halted (.refused _), h | .halted (.fault _), h => nomatch h.taken
 
 /-- Whether the input is an event line, whose step applies its subscription's `wrap` of the line's value first. -/
 def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
@@ -191,28 +194,35 @@ def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result 
     r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
 /-- An applied event's line at time `t`. -/
-def eventLine (t : Int) (ns : Names) (ev : v.event.den0) : Names × Option Line :=
-  let (ns, w) := ns.enc T v.event ev
-  (ns, w.map (.applied t))
+def eventLine (t : Int) (he : v.event.encodes T = true) (ns : Names) (ev : v.event.den0) (_ : True) : Names × Line :=
+  let (ns, w) := ns.enc T he ev
+  (ns, .applied t w)
 
 /-- A sent request's line at time `t`, its wire id named. -/
-def sentLine (t : Int) (ns : Names) (o : OutLine) : Names × Option Line :=
+def sentLine (t : Int) (ns : Names) (o : OutLine) (he : o.input.1.encodes T = true) : Names × Line :=
   let (ns, id) := ns.wire o.id
-  let (ns, w) := ns.enc T o.input.1 o.input.2
-  (ns, w.map (.sent t id o.external o.name))
+  let (ns, w) := ns.enc T he o.input.2
+  (ns, .sent t id o.external o.name w)
+
+variable {v} in
+/-- What writing a step's out lines needs: an answer to a request, where the step's out lines write one, writes
+(`Outcome.Writes`), and the events and the requests sent are of types that encode. -/
+structure _root_.Tazuna.Ir.Result.Writes (r : Result v) (answerTo : Option String) : Prop where
+  answer : answerTo.isSome → r.outcome.Writes T
+  event : v.event.encodes T = true
+  out : ∀ o ∈ r.out, o.input.1.encodes T = true
 
 /-- The out lines of one step on the input `x` with the result `r`: the answer to a request (named by `answerTo`), each
 event its out lines show (`Input.shownEvents`), each request sent. -/
-def outLines (ns : Names) (x : Input v) (answerTo : Option String) (r : Result v) : Names × Option (List Line) :=
+def outLines (ns : Names) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes T answerTo) :
+    Names × List Line :=
   let t := r.state.now
-  let a : Names × Option (List Line) := match answerTo with
-    | some to => let (ns, l) := answerLine T ns t to r.outcome; (ns, l.map ([·]))
-    | none => (ns, some [])
-  match a with
-  | (ns, none) => (ns, none)
-  | (ns, some a) => match writeAll (eventLine T v t) ns (x.shownEvents r.events) with
-    | (ns, none) => (ns, none)
-    | (ns, some evs) => let o := writeAll (sentLine T t) ns r.out; (o.1, o.2.map (a ++ evs ++ ·))
+  let a : Names × List Line := match answerTo, hr.answer with
+    | some to, h => let l := answerLine T ns t to r.outcome (h rfl); (l.1, [l.2])
+    | none, _ => (ns, [])
+  let e := writeAll (eventLine T v t hr.event) a.1 (x.shownEvents r.events) fun _ _ => trivial
+  let o := writeAll (sentLine T t) e.1 r.out hr.out
+  (o.1, a.2 ++ e.2 ++ o.2)
 
 /-- What runs a scenario step needs between steps. -/
 structure Run where
@@ -222,55 +232,11 @@ structure Run where
   lines : List Line := []
 
 /-- Runs the input and appends its in line and out lines. -/
-def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String) (k : Nat) :
-    Except Stop (Run v) := do
+def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String)
+    (hr : (step T v run.state input).Writes T answerTo) : Run v :=
   let r := step T v run.state input
-  match r.outcome with
-  | .halted (.fault f) => throw (.fault k f)
-  | .halted (.refused w) => throw (.badStep k (.refused w))
-  | _ => pure ()
-  let (ns, outs) := outLines T v run.names input answerTo r
-  let some outs := outs | throw (.internal k "an output has no wire form")
-  pure { run with state := r.state, names := ns, lines := run.lines ++ [inLine] ++ outs }
-
-/-- An input's in line, with the run's names and request count after it and the name of the request whose answer
-the step's out lines write: what scenarios and the traces explore and search write share, so the two cannot write an
-input differently. A request's id is the count of requests so far; an answer names the request by the name the trace
-gave its wire id. -/
-def Run.inLine (run : Run v) (k : Nat) : Input v → Except Stop (Run v × Line × Option String)
-  | .command i caller input => request (v.commands.get i).name caller ⟨_, input⟩
-  | .query i caller input => request (v.queries.get i).name caller ⟨_, input⟩
-  | .answer to ⟨ty, value⟩ => do
-    let some p := run.state.pending.find? (·.id == to) | throw (.internal k s!"no pending request has wire id {to}")
-    let some ⟨h⟩ := Ty.same ty (answerTy p.request.output p.request.rejection)
-      | throw (.internal k s!"the answer's type is not the type of answers to {p.external}.{p.request.name}")
-    let (ns, w) := run.names.wire p.id
-    let (ns, a) := ns.answerWire T p.request.output p.request.rejection (h ▸ value)
-    let some a := a | throw (.internal k "the answer has no wire form")
-    pure ({ run with names := ns }, .answer run.state.now w a, none)
-  | .event i value => do
-    let sub := v.subscribes.get i
-    let (ns, w) := run.names.enc T sub.event value
-    let some w := w | throw (.internal k "the event has no wire form")
-    pure ({ run with names := ns }, .event run.state.now (v.eventName sub) w, none)
-  | .clock t none => pure (run, .clock t none, none)
-  | .clock t (some tm) => do
-    let m := v.machines.get tm.machine
-    let (ns, w) := run.names.enc T m.key tm.key
-    let some w := w | throw (.internal k "the timer's key has no wire form")
-    pure ({ run with names := ns }, .clock t (some (m.name, w)), none)
-where
-  request (name : String) (caller : v.caller.den0) (value : WireVal) : Except Stop (Run v × Line × Option String) := do
-    let id := toString (run.requests + 1)
-    let (ns, c) := run.names.enc T v.caller caller
-    let (ns, i) := ns.enc T value.1 value.2
-    let (some c, some i) := (c, i) | throw (.internal k "the request has no wire form")
-    pure ({ run with names := ns, requests := run.requests + 1 }, .request run.state.now id name c i, some id)
-
-/-- One input, written as its in line, run, and its out lines. -/
-def Run.input (run : Run v) (k : Nat) (x : Input v) : Except Stop (Run v) := do
-  let (run1, l, answerTo) ← run.inLine T v k x
-  run1.finish' T v x l answerTo k
+  let o := outLines T v run.names input answerTo r hr
+  { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
 /-- The input a scenario step names at the state `s`, or why it names none. -/
 def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
@@ -376,16 +342,5 @@ theorem TraceFile.read_wires (tr : TraceFile) :
   induction tr.lines with
   | nil => rfl
   | cons l ls ih => simp [List.mapM_cons, Line.ofWire_toWire, ih]; rfl
-
-/-- The writer's run of the inputs from the initial state, or why a step stopped. -/
-def runOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except Stop (Run v) := do
-  let (run, _) ← xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1))
-    (({ state := State.init v } : Run v), 0)
-  pure run
-
-/-- The trace of a run of the inputs from the initial state: what explore and search write, in the format of snapshots, or why
-a step stopped. -/
-def traceOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except Stop TraceFile := do
-  pure ⟨v.name, (← runOf T v xs).lines⟩
 
 end Tazuna.Trace
