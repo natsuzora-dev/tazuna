@@ -397,7 +397,7 @@ theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term} {tables 
     instancesT_iff _ _ _ _ hm]
 
 /-- `boundsT` of a state's terms holds exactly when the state they code is within the written bounds. -/
-theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v} {s : State v} (hS : StateRel M L T shs S s) :
+theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) :
     Holds M (boundsT L S.records.raw S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.records hS.machines
 

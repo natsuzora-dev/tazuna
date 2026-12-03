@@ -56,7 +56,7 @@ service's codes, the terms of the state, the outside caller and the input. The c
 end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
-    (S : SymState L v) (caller input : Term) :
+    (S : SymState L v shs) (caller input : Term) :
     Except EncodeGap (Encoded (CommandOut L v shs)) := do
   let origin := outsideT L senv.origin caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
@@ -117,7 +117,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {ce : CommandEnv L v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
-    {S : SymState L v} (hR : StateRel M L T shs S s) {sc si : Term}
+    {S : SymState L v shs} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
     {o : CommandOut L v shs} {cond : Term}

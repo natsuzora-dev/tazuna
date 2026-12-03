@@ -121,10 +121,10 @@ def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDec
 
 /-- The pending table with the new entries moved into its free slots, and the condition that they fit. -/
 def encodePending (shs : List (PendingShape e)) (pending : Term) (news : List (PendingSlot L shs)) :
-    Except EncodeGap (Term × Term) := do
+    Except EncodeGap (TTerm (L.sort (pendingTable shs)) × Term) := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   let (S, c) := moveAll d dt (slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] pending) (news.map PendingSlot.slot)
-  pure ((slotsTerm (L.dtOf (pendingTable shs)) dt S).raw, c.raw)
+  pure (slotsTerm (L.dtOf (pendingTable shs)) dt S, c.raw)
 
 end
 
@@ -652,9 +652,9 @@ theorem pending_rel {v : ServiceV} {shs : List (PendingShape v.event)} {ds : Lis
     {zs : List ((Ty.dsl .fresh []).den × (pendingEntry shs).den)} (hS : SlotsDen M (news.map PendingSlot.slot) sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
     {xs : List ((Requester × EffectV v.event) × Nat)} (hxs : xs.Perm (effs.zipIdx n0)) (hq : Forall2 (WritesEntry shs ds) xs zs)
-    {pT c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) (hc : Holds M c) :
+    {pT : TTerm (L.sort (pendingTable shs))} {c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) (hc : Holds M c) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps ∧
-      PendingRel L shs (pT.denote M) (ps0 ++ ps) := by
+      PendingRel L shs (pT.raw.denote M) (ps0 ++ ps) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨tbl, ⟨d', n', dt', sv0, hc0, hl, hv, hw0, ys0, hp0, hh0⟩, hlist⟩ := hpend
@@ -716,7 +716,7 @@ theorem pending_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     (hw : ∀ p ∈ sv, p.2.length = 2) (hh : Holds2 (ETab L (.dsl .fresh []) (pendingEntry shs)) zs sv)
     {xs : List ((Requester × EffectV v.event) × Nat)} {n0 : Nat} (hxs : xs.Perm (effs.zipIdx n0))
     {ds : List (String × ExternalDeclaredV)} (hq : Forall2 (WritesEntry shs ds) xs zs)
-    {pT c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) :
+    {pT : TTerm (L.sort (pendingTable shs))} {c : Term} (henc : encodePending L shs pending news = .ok (pT, c)) :
     Holds M c ↔ ps0.length + effs.length ≤ L.count (pendingTable shs) := by
   obtain ⟨⟨d, n, dt⟩, h1, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc

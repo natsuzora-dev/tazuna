@@ -37,7 +37,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
 /-- A decoded state keeps the step invariant: its pending requests come from the service's shapes, so they reach only
 the program's sites. -/
-theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s) :
+theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) :
     Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨fun p hp => ?_, fun p hp => ?_⟩
@@ -54,7 +54,7 @@ terms say. -/
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : Term}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
@@ -78,7 +78,7 @@ theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
     (inp : SymInput v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) {q : Question v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
       ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → t.out.Rel M L T (shapes v) s x (step T v s x) := by

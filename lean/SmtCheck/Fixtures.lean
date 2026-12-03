@@ -72,9 +72,9 @@ def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
 as `stepAsk` reads them, asserting the state well formed with its pending ids below the next id: what a sizes row
 of one encoder adds its assertions to. -/
 def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Term) : Except String Script := do
-  let S : SymState L v := SymState.vars (L := L) 0
-  let some wf := S.wf L (shapes v) | throw "no well-formedness"
-  let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId.raw)
+  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+  let some wf := S.wf L | throw "no well-formedness"
+  let below ← enc (pendingBelowT L (shapes v) S.pending.raw S.nextId.raw)
   let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
   let some dts := L.datatypes? | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
@@ -293,14 +293,14 @@ def eventsLayout (slots : Nat) : Layout := svcLayout writeSvc slots [] [(.list .
 
 def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
-  let S := SymState.vars (L := L) 0
+  let S := SymState.vars (L := L) (shs := writeShapes) 0
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (dl, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
   let events : Term := .var (stateWidth writeSvc)
   let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOf dl dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
-  let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
+  let (_, cp) ← enc (encodePending L writeShapes S.pending.raw o.news)
   let some wfl := wfT L (.list .int) events | throw "no list well-formedness"
   overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
@@ -344,7 +344,7 @@ def answerFive : DataSite [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := �
 
 def internalScriptOf (slots : Nat) : Except String Script := do
   let L := svcLayout twiceSvc slots (siteTys answerFive)
-  let S := SymState.vars (L := L) 0
+  let S := SymState.vars (L := L) (shs := twiceShapes) 0
   let (cc, cx) ← enc (CommandCode.of L twiceC)
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
@@ -392,7 +392,7 @@ def dispLayoutOf (slots : Nat) : Layout :=
 
 def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Except String Script := do
   let L := dispLayoutOf slots
-  let S := SymState.vars (L := L) 0
+  let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
   let eff : Term := .var (stateWidth dispSvc)
@@ -405,7 +405,7 @@ def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Exc
 
 def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except EncodeGap Term)) : Except String Script := do
   let L := dispLayoutOf slots
-  let S := SymState.vars (L := L) 0
+  let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
   let effs ← effects.mapM fun f => enc (f L)

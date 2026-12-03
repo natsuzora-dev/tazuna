@@ -578,7 +578,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact h
   | clock _ tm => obtain ⟨_, tx, rfl, -, -⟩ := decode_clock hx; cases tm <;> cases tx <;> exact h
 
-theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S : SymState L v}
+theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)}
     {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L P x) :
     Holds M t.sites := by
@@ -596,7 +596,7 @@ right shape whose names are below its counter and to an input, in the case the q
 theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
@@ -644,7 +644,7 @@ theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp 
 there. -/
 theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : ServiceEnv L v (shapes v)}
     {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ok : StepAskOk L T P v senv coded inp a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s) (hside : Holds M a.side) :
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hside : Holds M a.side) :
     Holds M a.held ↔ Step.invariants s = [] := by
   obtain ⟨rules, ci, checks, ck, hrules, hchecks, hheld, hsd⟩ := ok.invariants
   rw [hsd] at hside
@@ -673,7 +673,7 @@ and the step's terms say what the step from the state on the input does. -/
 theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
@@ -715,7 +715,7 @@ conditions, the invariants' terms and the step's condition hold, so the goal doe
 theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
@@ -755,7 +755,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
     {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok
     (gs, qs))
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
@@ -779,7 +779,7 @@ stays within the bounds. -/
 theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput v (shapes v) senv.nT)
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)

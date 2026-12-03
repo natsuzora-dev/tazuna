@@ -225,13 +225,13 @@ theorem stateCoded_ofService (hk : Checked defs.sites T v) : StateCoded (Layout.
   ⟨hk.stateTysOk, stepTys_has defs hk⟩
 
 /-- The well-formedness term of a symbolic state is always built in a layout that codes the state. -/
-theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v) : (S.wf L (shapes v)).isSome = true := by
+theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shapes v)) : (S.wf L).isSome = true := by
   have hs := coded.has
   obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
     (wfT_isSome v.records (hs _ (by simp [stepTys])) her hkr S.records.raw)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
-    (wfT_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
+    (wfT_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending.raw)
   obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (wfMachines_isSome v.machines
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), hms m hm⟩) S.machines)
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]

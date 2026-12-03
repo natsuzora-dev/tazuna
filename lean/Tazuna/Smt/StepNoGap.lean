@@ -119,7 +119,7 @@ theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (O : F
     (C : Found L (Ty.queryContext r c q.input)) (qe : QueryEnv L q)
     (hacc : CodeOk L P ds H _ qe.code.accepts) (hres : CodeOk L P ds H _ qe.code.resolve) (hc : Avail L (Ty.origin c))
     (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hrec : Avail L r)
-    (S : SymState L v) (caller input : Term) {hq : q.input.termCoded = true ∧ q.output.termCoded = true} :
+    (S : SymState L v (shapes v)) (caller input : Term) {hq : q.input.termCoded = true ∧ q.output.termCoded = true} :
     Sound (fun _ => True) (encodeQuery L R O q C hq qe S caller input) := by
   unfold encodeQuery
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
@@ -628,7 +628,7 @@ theorem instFitsT_sound {r e : Ty} {hrT : r.termCoded = true} :
 
 theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    {inv : Code L (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv) (now : Term) (fresh : TTerm .int) (pending : Term)
+    {inv : Code L (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv) (now : Term) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs)))
     (o : EventsOut L v shs) : Sound (fun _ => True) (encodeFinish L T P live v shs senv apply inv now fresh pending o) := by
   have hL := h.sorted
   unfold encodeFinish
@@ -642,7 +642,7 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {ce : CommandEnv L v x} (hacc : CodeOk L P ds H _ ce.code.accepts) (hdec : CodeOk L P ds H _ ce.code.decide)
     (hens : CodeOk L P ds H _ ce.code.ensures) {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply)
-    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v) (caller input : Term) (hm : x ∈ v.commands) :
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs) (caller input : Term) (hm : x ∈ v.commands) :
     Sound (fun _ => True) (encodeCommand L T P live v shs senv x hm ce fin S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
@@ -662,7 +662,7 @@ theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code L (Ty.fn [(v.su
 theorem encodeEvent_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {fin : ServiceCode L v} (ha : CodeOk L P ds H _ fin.apply)
     (hn : CodeOk L P ds H _ fin.invariants) {i : Fin v.subscribes.length}
-    {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} (hw : CodeOk L P ds H _ w) (S : SymState L v) (value : Term) :
+    {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} (hw : CodeOk L P ds H _ w) (S : SymState L v shs) (value : Term) :
     Sound (fun _ => True) (encodeEvent L T P live v shs senv fin w S value) := by
   unfold encodeEvent
   refine sound_bind (encodeWrap_sound hw (h.subscribes i).1 (avail_of_got h.event) _) fun _ _ => ?_
@@ -704,7 +704,7 @@ theorem ensuresTerms_sound (hr : Got L Ty.rules) {e : Ty}
 
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v)
+    {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs)
     (to value : Term) {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
     Sound (fun _ => True) (encodeAnswer L T P live shs k sh hm hsh senv j fin S to value) := by
   unfold encodeAnswer
@@ -794,7 +794,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply)
-    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v) (time : Term) (tm : Option (Fin v.machines.length × Term)) :
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs) (time : Term) (tm : Option (Fin v.machines.length × Term)) :
     Sound (fun _ => True) (encodeClock L T P live v shs senv fin S time tm) := by
   unfold encodeClock
   refine sound_bind (timersAll_sound _ (fun m hm => (h.machines m hm).1) senv.machines _ _) fun _ _ => ?_
@@ -831,7 +831,7 @@ theorem queryEnv_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v 
 pending shapes' types and sites. -/
 theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     (hans : ∀ sh ∈ shapes v, AnswerOk L P ds H sh) (T : List TypeDecl) (senv : ServiceEnv L v (shapes v))
-    (S : SymState L v) (inp : SymInput v (shapes v) senv.nT) :
+    (S : SymState L v (shapes v)) (inp : SymInput v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep L T P v senv S inp) := by
   unfold encodeStep
   refine sound_bind (serviceCode_sound h) fun fin ⟨happ, hinv⟩ => ?_
@@ -1494,7 +1494,7 @@ theorem serviceEnv_ofService :
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
 every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/
 theorem encodeStep_ofService (T : List TypeDecl) (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
-    (S : SymState (Layout.ofService v bnd) v) (inp : SymInput v (shapes v) senv.nT) :
+    (S : SymState (Layout.ofService v bnd) v (shapes v)) (inp : SymInput v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep (Layout.ofService v bnd) T c.P v senv S inp) :=
   encodeStep_sound (serviceGot_ofService hv) (fun _ hsh => answerOk_ofService hv hsh) T senv S inp
 

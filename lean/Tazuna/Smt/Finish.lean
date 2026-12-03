@@ -98,7 +98,7 @@ the cascade leaves, and the slots of every event the step applies and of every r
 events loop's, then the cascade's). -/
 structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   settle : SettleOut L v shs
-  pending : Term
+  pending : TTerm (L.sort (pendingTable shs))
   events : List (Slot [L.sort v.event])
   news : List (PendingSlot L shs)
   invariants : List (String × Term)
@@ -112,10 +112,10 @@ condition. The pending write and the invariants are asked only where the cascade
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
-    (now : Term) (fresh : TTerm .int) (pending : Term) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
+    (now : Term) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
-  let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
+  let (pT, cp) ← encodePending L shs pending.raw (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records.raw
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records.raw now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records.raw
@@ -162,7 +162,7 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.raw.denote M = .int (e.fresh : Int)
   nextId : fo.settle.terms.done.nextId.raw.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
-  pending : PendingRel L shs (fo.pending.denote M) (a.state.pending ++ e.written)
+  pending : PendingRel L shs (fo.pending.raw.denote M) (a.state.pending ++ e.written)
   events : EventsRel M L fo.events e.events
   news : ∃ effs, NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
     Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
@@ -205,8 +205,8 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
-    {now : Term} {fresh : TTerm .int} {pending : Term} (hnow : now.denote M = .int a.state.now)
-    (hpend : PendingRel L shs (pending.denote M) a.state.pending)
+    {now : Term} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
+    (hpend : PendingRel L shs (pending.raw.denote M) a.state.pending)
     {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)

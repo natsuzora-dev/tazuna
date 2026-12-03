@@ -344,7 +344,7 @@ structure StateContext where
 section
 variable {L : Layout} {v : ServiceV}
 
-theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v) : (namesStateT L S).isSome = true := by
+theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
     (namesT_isSome S.fresh.raw v.records (coded.has _ (by simp [stepTys])) her S.records.raw)
@@ -355,16 +355,16 @@ theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v) : (namesS
 /-- The context of the symbolic state at `v0`, built in a layout that codes the state, so none of its terms is
 missing. -/
 def stateContext (coded : StateCoded L v) : StateContext :=
-  let S : SymState L v := SymState.vars (L := L) 0
-  ⟨(S.wf L (shapes v)).get (wf_isSome coded S),
-    (pendingBelowT L (shapes v) S.pending S.nextId.raw).toOption.get (pendingBelowT_isSome coded _ _),
+  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
+  ⟨(S.wf L).get (wf_isSome coded S),
+    (pendingBelowT L (shapes v) S.pending.raw S.nextId.raw).toOption.get (pendingBelowT_isSome coded _ _),
     (namesStateT L S).get (namesStateT_isSome coded S)⟩
 
 theorem stateContext_ok (coded : StateCoded L v) :
-    (SymState.vars (L := L) 0 : SymState L v).wf L (shapes v) = some (stateContext coded).wf ∧
-      pendingBelowT L (shapes v) (SymState.vars (L := L) (v := v) 0).pending (SymState.vars (L := L) (v := v) 0).nextId.raw =
+    (SymState.vars (L := L) 0 : SymState L v (shapes v)).wf L = some (stateContext coded).wf ∧
+      pendingBelowT L (shapes v) (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).nextId.raw =
         .ok (stateContext coded).below ∧
-      namesStateT L (SymState.vars (L := L) 0 : SymState L v) = some (stateContext coded).names := by
+      namesStateT L (SymState.vars (L := L) 0 : SymState L v (shapes v)) = some (stateContext coded).names := by
   refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩
   have get : ∀ (x : Except EncodeGap Term) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
     | .ok _, _ => rfl
@@ -373,7 +373,7 @@ theorem stateContext_ok (coded : StateCoded L v) :
 /-- The state's context holds wherever the symbolic state decodes to a state whose names are below its counter. -/
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
-    (hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s) (hsupp : Step.StateSupp s) :
+    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateSupp s) :
     Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
@@ -399,7 +399,7 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
 
 def stepAsk (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap
     (StepAsk L v inp.stepKind) := do
-  let S : SymState L v := SymState.vars (L := L) 0
+  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let t ← encodeStep L T P v senv S inp
   let ctx := stateContext coded
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
@@ -444,16 +444,16 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   dts : L.datatypes? = some a.base.datatypes
   vars : a.base.tys.mapM L.srt? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
-    shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) 0).machines
-      (SymState.vars (L := L) (v := v) 0).records.raw = .ok shape ∧
+    shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
+      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw = .ok shape ∧
     a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
       (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) 0).records.raw (SymState.vars (L := L) (v := v) 0).machines, inputT L inp]
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
-    encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) 0).records.raw =
+    encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw =
       .ok (rules, ci) ∧
-    encodeInstChecks L T senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) 0).machines (SymState.vars (L := L) (v := v) 0).records.raw
-      (SymState.vars (L := L) (v := v) 0).now.raw = .ok (checks, ck) ∧
+    encodeInstChecks L T senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw
+      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now.raw = .ok (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 

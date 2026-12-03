@@ -18,12 +18,12 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The state's data as terms. -/
-structure SymState (L : Layout) (v : ServiceV) where
+structure SymState (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   records : TTerm (L.sort v.records)
   now : TTerm .int
   fresh : TTerm .int
   nextId : TTerm .int
-  pending : Term
+  pending : TTerm (L.sort (pendingTable shs))
   machines : PerMachine (fun m => TTerm (L.sort m.table)) v.machines
 
 /-- The constants `v<k>`, `v<k + 1>`, ..., one per machine. -/
@@ -38,7 +38,7 @@ def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachi
 
 /-- The symbolic state held by the constants from `v<b>` on: the pending table at `v<b + 4>` and the machines'
 instance tables from `v<b + 5>` on. -/
-def SymState.vars {L : Layout} {v : ServiceV} (b : Nat) : SymState L v :=
+def SymState.vars {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (b : Nat) : SymState L v shs :=
   ⟨.var b, .var (b + 1), .var (b + 2), .var (b + 3), .var (b + 4), machineVars (L := L) v.machines (b + 5)⟩
 
 def intOf : Val → Option Int
@@ -130,23 +130,23 @@ def PendingRel (shs : List (PendingShape v.event)) (w : Val) (ps : List (Step.Pe
   ∃ tbl, RelV L (pendingTable shs) tbl w ∧ (pendingList _ tbl).Perm ps
 
 /-- The terms denote the state: what decoding gives (`decode_state`) and what every step theorem starts from. -/
-structure StateRel (T : List TypeDecl) (shs : List (PendingShape v.event)) (S : SymState L v) (s : State v) : Prop where
+structure StateRel (T : List TypeDecl) (shs : List (PendingShape v.event)) (S : SymState L v shs) (s : State v) : Prop where
   records : RelV L v.records (Ty.up _ v.records_data s.records) (S.records.raw.denote M)
   now : S.now.raw.denote M = .int s.now
   fresh : S.fresh.raw.denote M = .int (Int.ofNat s.fresh)
   nextId : S.nextId.raw.denote M = .int (Int.ofNat s.nextId)
-  pending : PendingRel L shs (S.pending.denote M) s.pending
+  pending : PendingRel L shs (S.pending.raw.denote M) s.pending
   machines : MachinesRel M L T v.machines S.machines s.machines
 
 /-- The state whose data a model's values of the symbolic state are, with the pending requests of the shapes `shs`
 and the instances in the canonical order of the type table `T`; none where a pending wire id is not below the next
 one, which a question asserts (`pendingBelowT`). -/
-def SymState.decode (S : SymState L v) (T : List TypeDecl) (shs : List (PendingShape v.event)) : Option (State v) :=
+def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) (T : List TypeDecl) : Option (State v) :=
   (decodeV L v.records (S.records.raw.denote M)).bind fun r =>
   (intOf (S.now.raw.denote M)).bind fun now =>
   (natOf (S.fresh.raw.denote M)).bind fun fresh =>
   (natOf (S.nextId.raw.denote M)).bind fun nextId =>
-  (decodeV L (pendingTable shs) (S.pending.denote M)).bind fun tbl =>
+  (decodeV L (pendingTable shs) (S.pending.raw.denote M)).bind fun tbl =>
   (decodeMachines M L T v.machines S.machines).bind fun machines =>
   if h : ∀ p ∈ pendingList shs tbl, p.id < nextId then
     some { records := Ty.down _ v.records_data r, machines, pending := pendingList shs tbl, now, fresh, nextId,
@@ -155,8 +155,8 @@ def SymState.decode (S : SymState L v) (T : List TypeDecl) (shs : List (PendingS
 
 /-- The well-formedness of the symbolic state, which a script asserts: the records, the pending table and the
 instance tables decode and the counters are not negative. -/
-def SymState.wf (S : SymState L v) (shs : List (PendingShape v.event)) : Option Term :=
-  (wfT L v.records S.records.raw).bind fun c => (wfPending L shs S.pending).bind fun cp =>
+def SymState.wf {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option Term :=
+  (wfT L v.records S.records.raw).bind fun c => (wfPending L shs S.pending.raw).bind fun cp =>
     (wfMachines L v.machines S.machines).map fun cm =>
     .and c (.and (.and (.le (.int 0) S.fresh.raw) (.le (.int 0) S.nextId.raw)) (.and cp cm))
 
@@ -288,8 +288,8 @@ theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.e
       decode_machines T ms xs hrest⟩
 
 /-- `decode_run` for the state: the decoded state is the one the model's values denote. -/
-theorem decode_state {S : SymState L v} {T : List TypeDecl} {shs : List (PendingShape v.event)} {s : State v}
-    (h : S.decode M L T shs = some s) : StateRel M L T shs S s := by
+theorem decode_state {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {s : State v}
+    (h : S.decode M L T = some s) : StateRel M L T shs S s := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
   obtain ⟨fr, hfr, h⟩ := bind_some.1 h
@@ -342,7 +342,7 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
     (pv : PendingVal shs) (hpv : pv.list = s.pending)
     (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk T sm.1 sm.2.1) (vals : List Val) (h : embedState L s pv = some vals)
     (hM : ∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) :
-    (SymState.vars (v := v) b).decode M L T shs = some s := by
+    (SymState.vars (v := v) (shs := shs) b).decode M L T = some s := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
@@ -401,7 +401,7 @@ theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : S
     (hkeys : Step.KeysOk T s) :
     ∃ pv : PendingVal (shapes v), pv.list = s.pending ∧ ∀ vals, embedState L s pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        (SymState.vars (v := v) b).decode M L T (shapes v) = some s := by
+        (SymState.vars (v := v) (shs := shapes v) b).decode M L T = some s := by
   obtain ⟨pv, hpv⟩ := exists_pendingVal (shapes v) s.pending hinv.shaped s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM =>
     decode_embedState b T s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
@@ -414,7 +414,7 @@ theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesU
     ∃ pv : PendingVal (shapes v), pv.list = (run T v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run T v (Step.State.init v) is).1 pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        (SymState.vars (v := v) b).decode M L T (shapes v) = some (run T v (Step.State.init v) is).1 :=
+        (SymState.vars (v := v) (shs := shapes v) b).decode M L T = some (run T v (Step.State.init v) is).1 :=
   decode_reachable b T _ (run_inv T hP hv _ Step.init_inv is) (run_keys T _ (Step.init_keys T hord hidle) is)
 
 /-- The instance tables' well-formedness holds exactly when they decode. -/
@@ -433,15 +433,15 @@ theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.ev
 
 /-- The symbolic state's well-formedness characterizes the states it decodes to: for values of the state's sorts it
 holds exactly when they decode, so a model of a script that asserts it is a real state, and no state is lost. -/
-theorem wf_decode {S : SymState L v} {T : List TypeDecl} {shs : List (PendingShape v.event)} {c : Term}
-    (hc : S.wf L shs = some c)
-    (hs : Sorted L v.records (S.records.raw.denote M)) (hp : PendingSorted L shs (S.pending.denote M))
+theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term}
+    (hc : S.wf L = some c)
+    (hs : Sorted L v.records (S.records.raw.denote M)) (hp : PendingSorted L shs (S.pending.raw.denote M))
     (hm : MachinesSorted M L v.machines S.machines)
     (hnow : ∃ n, S.now.raw.denote M = .int n)
     (hfr : ∃ n, S.fresh.raw.denote M = .int n) (hni : ∃ n, S.nextId.raw.denote M = .int n)
-    (hb : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → ∀ n : Nat, S.nextId.raw.denote M = .int n →
+    (hb : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → ∀ n : Nat, S.nextId.raw.denote M = .int n →
       ∀ p ∈ ps, p.id < n) :
-    Holds M c ↔ (S.decode M L T shs).isSome = true := by
+    Holds M c ↔ (S.decode M L T).isSome = true := by
   obtain ⟨cr, hcr, h⟩ := bind_some.1 hc
   obtain ⟨cp, hcp, h⟩ := bind_some.1 h
   obtain ⟨cm, hcm, rfl⟩ := map_some.1 h
@@ -449,17 +449,17 @@ theorem wf_decode {S : SymState L v} {T : List TypeDecl} {shs : List (PendingSha
   obtain ⟨fr, hfr⟩ := hfr
   obtain ⟨ni, hni⟩ := hni
   have hw := wf_iff (M := M) v.records S.records.raw cr hcr hs
-  have hwp : Holds M cp ↔ (decodePending L shs (S.pending.denote M)).isSome = true := by
+  have hwp : Holds M cp ↔ (decodePending L shs (S.pending.raw.denote M)).isSome = true := by
     rw [wf_iff _ _ _ hcp hp]; simp only [decodePending, Option.isSome_map]
   have hwm := wfMachines_iff T v.machines S.machines hcm hm
   rw [holds_and, holds_and, holds_and, holds_and, hw, hwp, hwm]
   simp only [Holds, Term.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
-  have hb' : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
+  have hb' : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
     fun ps h h0 p hp => by
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
       omega
   simp only [SymState.decode, hnow, hfr, hni, intOf, natOf, Option.bind_some]
-  rcases hpd : decodeV L (pendingTable shs) (S.pending.denote M) with _ | tbl <;>
+  rcases hpd : decodeV L (pendingTable shs) (S.pending.raw.denote M) with _ | tbl <;>
     cases decodeV L v.records (S.records.raw.denote M) <;> cases decodeMachines M L T v.machines S.machines <;>
     simp [decodePending, hpd]
   all_goals by_cases h1 : 0 ≤ fr <;> by_cases h2 : 0 ≤ ni <;> simp [h1, h2]
@@ -479,8 +479,8 @@ theorem sorted_of_decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.re
     exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines T ms xs hrest⟩
 
 /-- Every state a model decodes to satisfies the well-formedness, embedded states among them. -/
-theorem wf_of_decodeState {S : SymState L v} {T : List TypeDecl} {shs : List (PendingShape v.event)} {c : Term}
-    (hc : S.wf L shs = some c) {s : State v} (h : S.decode M L T shs = some s) : Holds M c := by
+theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term}
+    (hc : S.wf L = some c) {s : State v} (h : S.decode M L T = some s) : Holds M c := by
   have h' := h
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
@@ -492,7 +492,7 @@ theorem wf_of_decodeState {S : SymState L v} {T : List TypeDecl} {shs : List (Pe
   case isFalse => cases h
   rename_i hlt
   cases h
-  have hps : decodePending L shs (S.pending.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
+  have hps : decodePending L shs (S.pending.raw.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
   refine (wf_decode (T := T) hc (decode_sorted _ _ r hrec) (sorted_of_decodePending shs hps)
     (sorted_of_decodeMachines T _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩ ?_).2
     (by rw [h']; rfl)

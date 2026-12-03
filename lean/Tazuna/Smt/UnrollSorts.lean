@@ -98,7 +98,7 @@ theorem unrollKinds_terms {ans : Bool} :
   · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
-theorem unrollOne_next (S : SymState L v) (shown : List (Term × Term)) (i b : Nat) (p : Option (PickKind v)) :
+theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term × Term)) (i b : Nat) (p : Option (PickKind v)) :
     (unrollOne L T P v senv .taken S shown i b p).next =
       b + (unrollOne L T P v senv .taken S shown i b p).tys.length := by
   have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
@@ -108,7 +108,7 @@ theorem unrollOne_next (S : SymState L v) (shown : List (Term × Term)) (i b : N
   have e1 : (inps.flatMap fun x => x.tys).length = (inps.flatMap SymInput.tys).length := rfl
   omega
 
-theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v} {shown : List (Term × Term)} {sel : Term}
+theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v (shapes v)} {shown : List (Term × Term)} {sel : Term}
     {inp : SymInput v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh.raw = .ok valid ∧ inp.wf L = some wf ∧
@@ -131,7 +131,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
 /-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
 theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
-    (fs : List (Option (PickKind v))) → (S : SymState L v) → (shown : List (Term × Term)) → (i b : Nat) →
+    (fs : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term × Term)) → (i b : Nat) →
     ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
   | [], _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b => by

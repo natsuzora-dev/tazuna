@@ -170,7 +170,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
       (∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n) ∧
       (∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n)) ∧
       (∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws)) ∧
-      (∀ w ws, (SymState.vars (L := L) (v := v) 0).decode (Mw w ws) L T (shapes v) = some s) ∧
+      (∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L T = some s) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)) := by
   obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hW

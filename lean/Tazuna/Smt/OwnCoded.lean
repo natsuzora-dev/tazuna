@@ -16,7 +16,7 @@ variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 /-- A commute question's encoding of its first step: where the codes hold and the effect's own step fits the slots, each
 own effect the step queues is coded. -/
 theorem commute_queued {P : List AnySite} (chk : Checked P T v)
-    (senv : ServiceEnv L v (shapes v)) {S : SymState L v} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
+    (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     {t1 t2 : Term} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M))
     (hreach1 : x1.Reach P)

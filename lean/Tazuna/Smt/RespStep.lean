@@ -62,7 +62,7 @@ section
 variable (L : Layout)
 
 /-- A clock line at `time` from `S` is timely (`timelyT`), where every `due` fits. Other kinds ask nothing. -/
-def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v) :
+def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput v (shapes v) n → Except EncodeGap Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.records.raw
@@ -106,7 +106,7 @@ def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut 
   | none => ff
 
 /-- The time after an accepted step of the kind: a clock line's, else the state's. -/
-def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v) : SymInput v shs n → Term
+def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput v shs n → Term
   | .clock time _ => time
   | _ => S.now.raw
 
@@ -128,7 +128,7 @@ the step opens a trigger late; the step closes or delays the item of `tr`, or is
 time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
 def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
-    (S : SymState L v) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind)
+    (S : SymState L v (shapes v)) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term) : Except EncodeGap (Term × Term × Term) := do
   match out.finish? with
   | none => pure (ff, ff, tt)
@@ -172,7 +172,7 @@ def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV
   let tr : Term := .var (trigVar inp)
   let twf ← need (lacksData v.event) (wfT L v.event tr)
   let srt ← need (lacks v.event) (L.srt? v.event)
-  let S : SymState L v := SymState.vars (L := L) 0
+  let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
   let fits ← instFitsT L senv.tys.records v.machines S.records.raw

@@ -346,15 +346,15 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
   {coded : StateCoded L v}
-  {S : SymState L v}
+  {S : SymState L v (shapes v)}
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
 theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT valT : Term}
     {t : EncodedStep L v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
-    t.out.case = Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending).flag.raw
-      (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending).id.raw toT)
-        (.is senv.dP k (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending).entry.raw)) := by
+    t.out.case = Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).flag.raw
+      (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).id.raw toT)
+        (.is senv.dP k (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).entry.raw)) := by
   obtain ⟨_, -, h⟩ := bind_ok.1 h
   obtain ⟨⟨o, c⟩, hans, h⟩ := bind_ok.1 h
   obtain ⟨_, -, h⟩ := bind_ok.1 h
@@ -394,7 +394,7 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
     (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ etys).length),
       Sorted L (stateTys v (shapes v) ++ inp.tys ++ etys)[j] (M.vars j)) ∧
     LayoutSorted L (stateTys v (shapes v) ++ inp.tys ++ etys) M ∧
-    (SymState.vars (L := L) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
+    (SymState.vars (L := L) (shs := shapes v) 0).decode M L T = some s ∧ inp.decode M L hc = some x ∧
     (∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
@@ -433,7 +433,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
   have hext : ∀ j (hj : j < ws.length), M.vars (stateWidth v + ivs.length + j) = ws[j] := fun j hj =>
     coverModel_vars (by rw [List.getElem?_append_right (by simp; omega), List.length_append, hlen,
       Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj])
-  have hS : (SymState.vars (L := L) (v := v) 0).decode M L T (shapes v) = some s :=
+  have hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s :=
     decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst
   have hsorted := embedState_sorted hvals
   have hsrt := embedState_srtVal hvals
@@ -540,10 +540,10 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           have hfirst : ∃ (k : Fin (shapes v).length) (j : Fin senv.nT),
               (s.front (.answer to ⟨t, value⟩) = s → j.1 = 0) ∧ p.request.output = (shapes v)[k].output ∧
               p.request.rejection = (shapes v)[k].rejection ∧
-              Holds M (Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) 0).pending).flag.raw
-                (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) 0).pending).id.raw
+              Holds M (Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw).flag.raw
+                (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw).id.raw
                   (.var (stateWidth v)))
-                  (.is senv.dP k (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) 0).pending).entry.raw))) := by
+                  (.is senv.dP k (pendingSlotAt L (shapes v) senv.dT senv.dtT j (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw).entry.raw))) := by
             by_cases hfr : s.front (.answer to ⟨t, value⟩) = s
             · have hps : s.pending = p :: s.pending.filter (·.id != to) := by
                 have := congrArg State.pending hfr
@@ -560,7 +560,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
                 obtain ⟨r, -, hv1⟩ := bind_some.1 hvals
                 obtain ⟨pw, hpw, hv2⟩ := bind_some.1 hv1
                 obtain ⟨ms, -, hv3⟩ := map_some.1 hv2
-                have hden : (SymState.vars (L := L) (v := v) 0).pending.denote M = pw := by
+                have hden : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw.denote M = pw := by
                   subst hv3
                   have := hst 4 (by simp)
                   simp only [SymState.vars, TTerm.var, Term.denote, Nat.zero_add] at this ⊢
@@ -664,7 +664,7 @@ question with the kind's variables has an assertion the model fails. -/
 structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isData = true
-  state : (SymState.vars (L := L) 0).decode M L T (shapes v) = some s
+  state : (SymState.vars (L := L) (shs := shapes v) 0).decode M L T = some s
   input : inp.decode M L caller = some x
   case : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case
   inv : Step.PendingInv P s
