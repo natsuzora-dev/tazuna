@@ -12,10 +12,10 @@ open Tazuna.Ir
 
 /-- The terms of `decide` and what follows it: whether it accepted, its rejection, what the events loop leaves (nothing
 on a rejection), and the `ensures` rules on the records after. -/
-structure DecideOut (L : Layout) (v : ServiceV) where
+structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   ok : Term
   rejection : Term
-  after : EventsOut L v
+  after : EventsOut L v shs
   ensures : List (String × Term)
 
 section
@@ -27,7 +27,7 @@ the records it leaves, at the context code `ctx`, with the condition: `decide`'s
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
-    (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) : Except EncodeGap (DecideOut L v × Term) := do
+    (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) : Except EncodeGap (DecideOut L v shs × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let d := (senv.commandResults x hx).d
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
@@ -98,7 +98,7 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {records : Term} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
     {n q : Term} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
-    {o : EventsOut L v} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
+    {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
     let effs := (Step.reactAll T a.state evs).2
     RelV L v.records (Ty.up _ v.records_data (Step.reactAll T a.state evs).1.records) (o.records.denote M) ∧
@@ -122,7 +122,7 @@ the fresh counter `fresh` denotes, the events `evs` applied, as the event slots 
 wire ids from `a`'s next id (for whichever pending requests `ps` the step writes for them, as the news slots hold),
 and the own commands and queries `os` queued at places from `q0`, as the own slots hold. -/
 def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (a : Step.Acc v)
-    (o : EventsOut L v) (fresh : Term) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
+    (o : EventsOut L v shs) (fresh : Term) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (recs : v.records.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
     (effs : List (Requester × EffectV v.event)) (os : List (OwnEffectV v.event)),
     (∀ ps, (hps : Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps) →
@@ -145,7 +145,7 @@ def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShap
 def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z
 
 /-- A run from a step in progress with no waiting effect leaves, where it ends, only own effects the own slots code. -/
-theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v} {fresh : Term}
+theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {fresh : Term}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o fresh q0 r) (hown : a.own = []) :
     ∀ a1, r = .ok a1 → QueueCoded L a1 := by
   intro a1 hr
@@ -166,7 +166,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
     {n q fresh : Term} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
     (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    {o : EventsOut L v} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
+    {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
     AccRel M L T shs a o fresh q0 (Step.applyEvents T a evs) := by
   obtain ⟨r1, r2, r3, r4, r5, r6, hr⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS hev hrec hms hn hq henc hc
@@ -192,12 +192,12 @@ theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
 
 /-- A run that sets only the fresh counter of `a` leaves, as `AccRel` says, what it leaves from `a`: the relation sets
 the fresh counter itself. -/
-theorem AccRel.of_fresh {shs : List (PendingShape v.event)} {a : Step.Acc v} {k : Nat} {o : EventsOut L v} {f : Term}
+theorem AccRel.of_fresh {shs : List (PendingShape v.event)} {a : Step.Acc v} {k : Nat} {o : EventsOut L v shs} {f : Term}
     {q0 : Nat} {r : Except Fault (Step.Acc v)}
     (h : AccRel M L T shs { a with state := { a.state with fresh := k } } o f q0 r) : AccRel M L T shs a o f q0 r := h
 
 /-- What a run that ends at `a'` leaves, as the terms say: the facts the next part of a step continues from. -/
-theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o : EventsOut L v} {f : Term} {q0 : Nat}
+theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o : EventsOut L v shs} {f : Term} {q0 : Nat}
     (h : AccRel M L T shs a o f q0 (.ok a')) :
     RelV L v.records (Ty.up _ v.records_data a'.state.records) (o.records.denote M) ∧
       MachinesRel M L T v.machines o.tables a'.state.machines ∧ f.denote M = .int (Int.ofNat a'.state.fresh) ∧
@@ -209,7 +209,7 @@ theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o :
   exact ⟨r1, r2, r3, by rw [r4]; simp only [forall2_zipIdx_length _ _ hps]; rfl, rfl, os, rfl, r6, r7⟩
 
 /-- A run that `AccRel` describes ends without a fault. -/
-theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v} {f : Term} {q0 : Nat}
+theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {f : Term} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o f q0 r) : ∃ a', r = .ok a' := by
   obtain ⟨_, _, _, _, _, _, hr, -, -, -, -, r5, -, -, -⟩ := h
   obtain ⟨ps, hps⟩ := newsRel_writes r5
@@ -217,7 +217,7 @@ theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : Even
 
 /-- Two runs in turn: what the first leaves, then the second from the state the first's terms denote, is what the
 two leave together, the news, own and event slots of both. -/
-theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v} {f1 f2 : Term}
+theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v shs} {f1 f2 : Term}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} {g : Step.Acc v → Except Fault (Step.Acc v)}
     (h1 : AccRel M L T shs a o1 f1 q0 r)
     (h2 : ∀ a1 (os : List (OwnEffectV v.event)), r = .ok a1 → a1.own = a.own ++ os →
@@ -267,7 +267,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))
     (hq : q.denote M = .int q0) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    {hx : x ∈ v.commands} {o : DecideOut L v} {c : Term}
+    {hx : x ∈ v.commands} {o : DecideOut L v shs} {c : Term}
     (henc : encodeDecide L T v shs senv x hx cc apply ctx now records xs n q = .ok (o, c)) :
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧
     (Holds M c → match x.decide.fn (cv, ()) with

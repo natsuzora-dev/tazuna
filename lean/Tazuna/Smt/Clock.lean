@@ -399,21 +399,21 @@ def foundT : (ms : List (MachineV r e)) → PerMachine (FireOut L) ms → Option
 
 /-- What a clock line's step encodes: whether time moves forward, whether the line is timely, whether the timer it
 names is found, and the step's end. -/
-structure ClockOut (L : Layout) (v : ServiceV) where
+structure ClockOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   forward : Term
   timely : Term
   found : Term
-  finish : FinishOut L v
+  finish : FinishOut L v shs
 
 /-- Whether the clock line takes place: time moves forward, the line is timely and its timer is found. -/
-def ClockOut.taken {v : ServiceV} (o : ClockOut L v) : Term := andT o.forward (andT o.timely o.found)
+def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : ClockOut L v shs) : Term := andT o.forward (andT o.timely o.found)
 
 /-- A clock line's step from the state terms: the timer `tm` names, if any, fires at the line's time `time`, then the
 step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches
 it. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState v) (time : Term)
-    (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut L v)) := do
+    (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
   let timeT : TTerm .int := ⟨time⟩
   let lates := lateAll L v.machines senv.machines tmss timeT
@@ -637,7 +637,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
 
 /-- What a clock line's terms say of its result `r` from the state `s`, for the line to `time`. -/
 def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (time : Int) (o : ClockOut L v) (r : Result v) : Prop :=
+    (s : State v) (time : Int) (o : ClockOut L v shs) (r : Result v) : Prop :=
   if (o.forward.denote M).toBool then
     if (o.timely.denote M).toBool then
       if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } r
@@ -657,7 +657,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v.machines tm t)
     (senv : ServiceEnv L v shs)
-    {o : ClockOut L v} {cond : Term}
+    {o : ClockOut L v shs} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')

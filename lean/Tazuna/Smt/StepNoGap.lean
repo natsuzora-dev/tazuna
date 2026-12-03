@@ -607,7 +607,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    (dflt now : Term) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) →
+    (dflt now : Term) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) →
     Sound (fun _ => True) (encodeSettle L T P live v shs senv apply dflt now fuel k S t)
   | 0, _, _, _ => trivial
   | f + 1, k, S, t => by
@@ -629,7 +629,7 @@ theorem instFitsT_sound {r e : Ty} {hrT : r.termCoded = true} :
 theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
     {inv : Code L (Ty.fn [v.records] Ty.rules)} (hinv : CodeOk L P ds H _ inv) (now fresh pending : Term)
-    (o : EventsOut L v) : Sound (fun _ => True) (encodeFinish L T P live v shs senv apply inv now fresh pending o) := by
+    (o : EventsOut L v shs) : Sound (fun _ => True) (encodeFinish L T P live v shs senv apply inv now fresh pending o) := by
   have hL := h.sorted
   unfold encodeFinish
   refine sound_bind (encodeSettle_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_

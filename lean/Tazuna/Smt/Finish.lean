@@ -96,8 +96,8 @@ end
 /-- The terms of a step's end: the cascade, the new pending table, the invariants and instance checks on the state
 the cascade leaves, and the slots of every event the step applies and of every request it writes, each in order (the
 events loop's, then the cascade's). -/
-structure FinishOut (L : Layout) (v : ServiceV) where
-  settle : SettleOut L v
+structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
+  settle : SettleOut L v shs
   pending : Term
   events : List (Old.Slot 1)
   news : List PendingSlot
@@ -112,7 +112,7 @@ condition. The pending write and the invariants are asked only where the cascade
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
-    (now fresh pending : Term) (o : EventsOut L v) : Except EncodeGap (Encoded (FinishOut L v)) := do
+    (now fresh pending : Term) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
@@ -154,7 +154,7 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
 its events: accepted, with the records, machines and fresh counter the terms denote, the events applied as the event
 slots hold, the requests written for the requests `effs` the step starts, at wire ids from the next id in order, and
 sent, as the news slots hold, and the pending table and next id terms denoting what follows (pending as a multiset). -/
-structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut L v)
+structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
@@ -175,7 +175,7 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
 else every broken invariant (the service's, then each machine's instances in key order), else what the step's end
 leaves (`Ended`). A fault leaves `s0`. -/
 def Finished (M : Model) (L : Layout) (T : List TypeDecl)
-    (shs : List (PendingShape v.event)) (fo : FinishOut L v) (s0 : State v) (a : Step.Acc v)
+    (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
@@ -207,12 +207,12 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
     {now fresh pending : Term} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
-    {o : EventsOut L v} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
+    {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
-    {fo : FinishOut L v} {c : Term}
+    {fo : FinishOut L v shs} {c : Term}
     (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
     (Holds M c ↔ finishFits L.count L.written T shs r) ∧

@@ -17,7 +17,7 @@ open Tazuna.Ir
 /-- What a list of events encodes: the records and instance tables after them, the next wire id after the requests
 they start, those requests' pending slots, the own slots of the own commands and queries they queue, the queue
 place after them, and the slots of the events applied, in order. -/
-structure EventsOut (L : Layout) (v : ServiceV) where
+structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   records : Term
   tables : PerMachine (fun _ => Term) v.machines
   nextId : Term
@@ -39,7 +39,7 @@ applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
     List (Old.Slot 1) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
-    Except EncodeGap (EventsOut L v × Term)
+    Except EncodeGap (EventsOut L v shs × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, ys) :: S, records, xs, n, q => do
     let ev := Term.share ys[0]
@@ -201,7 +201,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term} :
     (S : List (Old.Slot 1)) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
-    {o : EventsOut L v} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
+    {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
     simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
@@ -241,7 +241,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (s : State v) → now.denote M = .int s.now →
     {records : Term} → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
     {xs : PerMachine (fun _ => Term) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : Term} →
-    {o : EventsOut L v} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
+    {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     (Holds M c ↔ eventsFit L.count T s evs) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
       RelV L v.records (Ty.up _ v.records_data (Step.reactAll T s evs).1.records) (o.records.denote M) ∧

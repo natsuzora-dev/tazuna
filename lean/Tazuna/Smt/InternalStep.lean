@@ -15,20 +15,20 @@ open Tazuna.Ir
 
 /-- The terms of an own command's internal step: whether the origin is listed and the `accepts` rules, `decide` and
 what follows it, and what the events loop leaves after `on_answer`'s events. -/
-structure OwnCommandOut (L : Layout) (v : ServiceV) extends AdmitOut where
-  decided : DecideOut L v
-  answered : EventsOut L v
+structure OwnCommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends AdmitOut where
+  decided : DecideOut L v shs
+  answered : EventsOut L v shs
 
 /-- What an own command's internal step leaves: the loop after `on_answer`, with the news, own and event slots of
 both loops. -/
-def OwnCommandOut.done {L : Layout} {v : ServiceV} (o : OwnCommandOut L v) : EventsOut L v :=
+def OwnCommandOut.done {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : OwnCommandOut L v shs) : EventsOut L v shs :=
   { o.answered with news := o.decided.after.news ++ o.answered.news, owns := o.decided.after.owns ++ o.answered.owns,
                     events := o.decided.after.events ++ o.answered.events }
 
 /-- The terms of an own query's internal step: whether the origin is listed, the `accepts` rules, and what the
 events loop leaves after `on_answer`'s events. -/
-structure OwnQueryOut (L : Layout) (v : ServiceV) extends AdmitOut where
-  answered : EventsOut L v
+structure OwnQueryOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends AdmitOut where
+  answered : EventsOut L v shs
 
 section
 variable (L : Layout) (T : List TypeDecl)
@@ -41,7 +41,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes L Γ)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
-    (records now fresh n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnCommandOut L v × Term) := do
+    (records now fresh n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnCommandOut L v shs × Term) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl cc.accepts callers caller
     input
   let cx := encodeContext L (senv.commandContexts x hx) records now fresh caller input
@@ -64,7 +64,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
-    (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnQueryOut L v × Term) := do
+    (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnQueryOut L v shs × Term) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.queries x hx).1 rfl qc.accepts callers caller
     input
   let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) records now caller input, ())
@@ -139,7 +139,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.denote M))
-    {o : OwnCommandOut L v} {cond : Term}
+    {o : OwnCommandOut L v shs} {cond : Term}
     {hx : x ∈ v.commands}
     {N : Found L Ty.nil} {R : Found L (Ty.result Ty.nil x.rejection)}
     (henc : encodeOwnCommand L T v shs senv x hx cc N R site σ apply ks records now fresh n q sc si xs = .ok (o, cond)) :
@@ -382,7 +382,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.denote M))
-    {o : OwnQueryOut L v} {cond : Term}
+    {o : OwnQueryOut L v shs} {cond : Term}
     {hx : x ∈ v.queries}
     (henc : encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
     let ctx := Step.queryContext a.state a.state.records caller input

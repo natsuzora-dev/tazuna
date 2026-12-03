@@ -80,13 +80,13 @@ def SymState.share {v : ServiceV} (S : SymState v) : SymState v :=
 
 /-- The state a step's end leaves where it does not fault: what the cascade leaves, the pending table it writes, and
 the time `now`. -/
-def FinishOut.state {L : Layout} {v : ServiceV} (fo : FinishOut L v) (now : Term) : SymState v :=
+def FinishOut.state {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (now : Term) : SymState v :=
   ⟨fo.settle.terms.done.records, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
 /-- Whether a step's end does not fault: no internal step faults and no place past the bound is taken, and every
 invariant of the service and every instance's holds on the state the cascade leaves. -/
-def FinishOut.ok {L : Layout} {v : ServiceV} (fo : FinishOut L v) : Term :=
+def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) : Term :=
   andT (.not fo.settle.faultT) (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT)))
 
 /-- What a step of the kind does to the state `S`, read off its terms: whether it takes place (neither faults nor is
@@ -94,7 +94,7 @@ refused, `Outcome.taken`), and the state after it where it does. Where the step 
 end's; elsewhere it is Invalid, rejected (a command's still takes a counter), refused or a query, and the state stays. An
 answer that breaks its request's rules and a clock line the state does not enable are refused, so no run takes them. -/
 def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState v) :
-    (inp : SymInput v (shapes v) n) → StepOut L v inp.stepKind → Term × SymState v
+    (inp : SymInput v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term × SymState v
   | .command .., .command o =>
     let admitted := andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok)
     let reached := andT admitted (allT (o.decided.ensures.map (·.2)))
@@ -215,7 +215,7 @@ end
 
 /-- What an unrolled step asserts of the step its taken kind makes from the state `S`, beside its encoding: that it takes
 place, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
-abbrev StepGoal (L : Layout) (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (shapes v) n) → StepOut L v inp.stepKind → Term
+abbrev StepGoal (L : Layout) (v : ServiceV) (n : Nat) := SymState v → (inp : SymInput v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term
 
 /-- A run's step takes place: it neither faults nor is refused (`StepOut.after`). -/
 def StepGoal.taken {L : Layout} {v : ServiceV} {n : Nat} : StepGoal L v n := fun S inp out => (out.after S inp).1

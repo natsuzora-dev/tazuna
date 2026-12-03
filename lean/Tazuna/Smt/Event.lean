@@ -69,7 +69,7 @@ variable (L : Layout) (T : List TypeDecl)
 wrap code and the terms of the state and the received value. -/
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (fin : ServiceCode L v) {i : Fin v.subscribes.length} (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event))
-    (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut L v)) := do
+    (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
   let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
@@ -92,7 +92,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (hcw0 : Holds M cw0) {S : SymState v} (hR : StateRel M L T shs S s) {sv : Term}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
     (senv : ServiceEnv L v shs)
-    {o : FinishOut L v} {c : Term}
+    {o : FinishOut L v shs} {c : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')

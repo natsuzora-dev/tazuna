@@ -106,13 +106,13 @@ variable (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEn
 variable {L} in
 /-- Two internal steps in turn as one: the second's records, tables, next id and queue place, and the news, own and
 event slots of both (`AccRel.bind`). -/
-def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut L v) : EventsOut L v :=
+def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut L v (shapes v)) : EventsOut L v (shapes v) :=
   { o2 with news := o1.news ++ o2.news, owns := o1.owns ++ o2.owns, events := o1.events ++ o2.events }
 
 /-- How two runs' events applied, requests sent and own commands and queries queued are compared as multisets: events
 by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eqN`, `==` on pending entries, and own
 effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
-def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v) : List CmpBag :=
+def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
   [⟨shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
     ⟨shareSlots (seconds (o.news.map (·.slot))), shareSlots (seconds (o'.news.map (·.slot))), eqN,
       sameData L (pendingEntry (shapes v))⟩,
@@ -125,7 +125,7 @@ def witsT (w : Nat) (bags : List CmpBag) : List Term :=
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
 `==`, and their events, requests and own effects as multisets (`EventsOut.bags`) at the index variables from `w` on
 (`rel_of_runs`). -/
-def sameT (w : Nat) (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v) : Except EncodeGap Term := do
+def sameT (w : Nat) (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
   pure (allT ([recEq o.records o'.records, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
@@ -133,29 +133,29 @@ def sameT (w : Nat) (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v
 /-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
 canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
 and of the two own kinds. -/
-structure CommuteSteps (L : Layout) (v : ServiceV) where
-  a1 : Encoded (OwnKindStep L v)
-  a2 : Encoded (OwnKindStep L v)
-  b1 : Encoded (OwnKindStep L v)
-  b2 : Encoded (OwnKindStep L v)
-  d1 : Encoded (OwnKindStep L v)
-  d2 : Encoded (OwnKindStep L v)
+structure CommuteSteps (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
+  a1 : Encoded (OwnKindStep L v (shapes v))
+  a2 : Encoded (OwnKindStep L v (shapes v))
+  b1 : Encoded (OwnKindStep L v (shapes v))
+  b2 : Encoded (OwnKindStep L v (shapes v))
+  d1 : Encoded (OwnKindStep L v (shapes v))
+  d2 : Encoded (OwnKindStep L v (shapes v))
   codes : Term
 
 /-- The internal step of the own kind at place `k` for the effect term `eff`, from the given terms. -/
 def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term)
-    (t : StepTerms L v) (eff : Term) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v)) :=
+    (t : StepTerms L v (shapes v)) (eff : Term) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v (shapes v))) :=
   encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
     t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
 
 /-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
-def commuteStart (S : SymState v) (fresh : Term) : StepTerms L v :=
+def commuteStart (S : SymState v) (fresh : Term) : StepTerms L v (shapes v) :=
   ⟨tt, ⟨S.records, S.machines, S.nextId, [], [], .int 0, []⟩, fresh⟩
 
 /-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
 order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
 actual other order (`e2` then `e1`, each at the counter it gets). -/
-def commuteSteps (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v) := do
+def commuteSteps (S : SymState v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
   let (apply, ca) ← v.apply.code L
   let step := commuteStep L T P v senv apply S.now
   let a1 ← step (commuteStart L v S S.fresh) e1 k1
@@ -362,7 +362,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {coded : St
 
 /-- What `commuteSteps` built: `apply`'s code, each step its own kind's from the step before, and the two kinds' codes'
 conditions. -/
-theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {e1 e2 : Term} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v}
+theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState v} {e1 e2 : Term} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
     (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
     ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
       commuteStep L T P v senv apply S.now (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
@@ -584,7 +584,7 @@ theorem WitsOk.right {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (
 (`WitsOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
 `a0`'s next one kept. -/
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
-    (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v} {fA fX : Term}
+    (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE eqN eqO : Term → Term → Term} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term}
@@ -636,7 +636,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
 
 /-- An own kind's internal step whose condition holds: its fault term holds exactly when the step faults. -/
 theorem fault_iff_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : OwnEffectV v.event}
-    {ko : OwnKindOut L v} {st : StepTerms L v} {c : Term} {q0 : Nat}
+    {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term} {q0 : Nat}
     (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn T a x = .error f
@@ -655,7 +655,7 @@ theorem fault_iff_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v}
 
 /-- An own kind's internal step whose condition holds and whose fault term does not runs as its terms say. -/
 theorem acc_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : OwnEffectV v.event}
-    {ko : OwnKindOut L v} {st : StepTerms L v} {c : Term} {q0 : Nat}
+    {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term} {q0 : Nat}
     (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
       | some f => Step.runOwn T a x = .error f

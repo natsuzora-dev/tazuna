@@ -411,7 +411,7 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except EncodeG
   let effs ← effects.mapM fun f => enc (f L)
   let e :: _ := effs | throw "no effect"
   let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, ⟨e⟩⟩
-  let t : StepTerms L dispSvc := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
+  let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
   let ⟨_, cond⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
     fuel 0 queue t)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))

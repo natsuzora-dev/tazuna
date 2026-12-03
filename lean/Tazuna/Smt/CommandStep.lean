@@ -11,9 +11,9 @@ open Tazuna.Ir
 
 /-- The terms of a command step's outcome: whether the origin is listed and the `accepts` rules, `decide` and what
 follows it, and the step's end. -/
-structure CommandOut (L : Layout) (v : ServiceV) extends AdmitOut where
-  decided : DecideOut L v
-  finish : FinishOut L v
+structure CommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends AdmitOut where
+  decided : DecideOut L v shs
+  finish : FinishOut L v shs
 
 /-- What a command step reads besides the state, the input and the service's codes: the command's codes and the
 constants of the origins the command lists. -/
@@ -57,7 +57,7 @@ end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState v) (caller input : Term) :
-    Except EncodeGap (Encoded (CommandOut L v)) := do
+    Except EncodeGap (Encoded (CommandOut L v shs)) := do
   let origin := outsideT L senv.origin caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
     origin input
@@ -87,7 +87,7 @@ end
 
 /-- What a command step's terms say of its result `r` from the state `s`, for the command at `i`. -/
 def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (i : Fin v.commands.length) (o : CommandOut L v) (r : Result v) : Prop :=
+    (s : State v) (i : Fin v.commands.length) (o : CommandOut L v shs) (r : Result v) : Prop :=
   let s' := { s with fresh := s.fresh + 1 }
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
@@ -120,7 +120,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
-    {o : CommandOut L v} {cond : Term}
+    {o : CommandOut L v shs} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')

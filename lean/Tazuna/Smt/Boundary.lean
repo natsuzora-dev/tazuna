@@ -839,7 +839,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by
     unfold commuteSteps commuteStep
     refine sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_
-    have step := fun (t : StepTerms (Layout.ofService v bnd) v) eff (k : OwnPlace (Layout.ofService v bnd) v.event) =>
+    have step := fun (t : StepTerms (Layout.ofService v bnd) v (shapes v)) eff (k : OwnPlace (Layout.ofService v bnd) v.event) =>
       encodeOwnKind_sound h T senv ((Layout.ofService v bnd).effectsOf v.event).length happ t.done.records
         (SymState.vars 0 : SymState v).now t.fresh t.done.nextId t.done.queued eff t.done.tables k
         (List.getElem_mem (l := (Layout.ofService v bnd).ownsOf v.event) k.2)
@@ -849,7 +849,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       sound_bind (ownCodesT_sound h (List.getElem_mem _)) fun _ _ => trivial
   unfold commuteQuestions encodeCommute
   refine sound_bind (p := fun _ => True) (sound_bind hsteps fun r _ => ?_) fun o _ => ?_
-  · have same : ∀ w eqE eqN eqO (o o' : EventsOut (Layout.ofService v bnd) v),
+  · have same : ∀ w eqE eqN eqO (o o' : EventsOut (Layout.ofService v bnd) v (shapes v)),
         Sound (fun _ => True) (sameT (Layout.ofService v bnd) v w eqE eqN eqO o o') :=
       fun w _ _ _ o o' => sound_bind (eqFn_sound hL v.records (avail_of_got h.records)) fun _ _ =>
         sound_bind (tablesEqT_sound hL v.machines (fun m hm => avail_of_got (h.machines m hm).1.1.table) _ _)

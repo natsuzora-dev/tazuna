@@ -112,7 +112,7 @@ theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
         rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
 
 /-- A step of the kind applies no event where it has no end or does not reach it. -/
-theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind}
+theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
     (step T v s x).events = [] := by
@@ -122,7 +122,7 @@ theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n}
 
 theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool}
     {F : v.event.den0 → Prop} (hp : PredExact M L v pred p F) {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
+    {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f))
     {h c : Term}
     (henc : kindHitsT pred out = .ok (h, c)) :
@@ -214,7 +214,7 @@ theorem slotHitsT_sound : (S : List (Old.Slot 1)) → Sound (fun _ => True) (slo
   | [] => trivial
   | (_, xs) :: S => sound_bind (hp xs[0]) fun _ _ => sound_bind (slotHitsT_sound S) fun _ _ => trivial
 
-theorem kindHitsT_sound {k : StepKind} (out : StepOut L v k) : Sound (fun _ => True) (kindHitsT pred out) := by
+theorem kindHitsT_sound {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) : Sound (fun _ => True) (kindHitsT pred out) := by
   unfold kindHitsT
   split
   · exact sound_bind (slotHitsT_sound hp _) fun _ _ => trivial
@@ -293,7 +293,7 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   simp only [Holds, his, Val.toBool, ResponseV.deadlineAt]
 
 /-- An accepted step reaches its end, from a step in progress at the time after the step. -/
-theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind}
+theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a,
@@ -361,7 +361,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
 
 /-- An accepted step's end, as the terms say: the step is accepted by them (`acceptedT`), the records term after it
 denotes its records, the time after it is `nowAfter`'s, and every machine's `instances` fits at its records. -/
-theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind}
+theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M (acceptedT out) ∧
@@ -391,11 +391,11 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       exact ⟨hre, by simp [Holds, hft, Val.toBool], (holds_allT_rules _).2 hb1, instHold_of_nil _ _ hb2⟩
 
 /-- A step that is not accepted leaves the records and the time as they were. -/
-theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind}
+theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hna : (step T v s x).outcome ≠ .accepted) :
     (step T v s x).state.records = s.records ∧ (step T v s x).state.now = s.now := by
-  have fin : ∀ {fo : FinishOut L v} {s0 : State v} {a : Step.Acc v} {r : Result v}, s0 = s →
+  have fin : ∀ {fo : FinishOut L v (shapes v)} {s0 : State v} {a : Step.Acc v} {r : Result v}, s0 = s →
       Finished M L T (shapes v) fo s0 a r → r.outcome ≠ .accepted →
       r.state.records = s.records ∧ r.state.now = s.now := by
     intro fo s0 a r h0 hF hn
@@ -501,7 +501,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {ca cq cd : Term} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
     (hfd : resp.deadline.code L = .ok (fd, cd)) (hca : Holds M ca) (hcq : Holds M cq) (hcd : Holds M cd)
-    {hc : v.caller.isData = true} {n : Nat} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind} {fo : FinishOut L v}
+    {hc : v.caller.isData = true} {n : Nat} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {fo : FinishOut L v (shapes v)}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hacc : (step T v s x).outcome = .accepted)
@@ -1141,7 +1141,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
 
 /-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold
 after it. -/
-theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind}
+theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (h : Holds M (acceptedT out)) : (step T v s x).outcome = .accepted := by
   unfold acceptedT at h

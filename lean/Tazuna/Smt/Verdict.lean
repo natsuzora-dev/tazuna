@@ -286,7 +286,7 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
   exact ⟨_, hmem, rfl, hb⟩
 
 /-- An internal step's fault breaks its kind's targets, as the kind's terms say. -/
-theorem kind_breaks {f : Fault} : (k : OwnKindOut L v) → k.fault? M = some f →
+theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
     BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
     simp only [OwnKindOut.fault?] at h
@@ -336,12 +336,12 @@ theorem kind_breaks {f : Fault} : (k : OwnKindOut L v) → k.fault? M = some f �
     subst h
     exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
 
-theorem kind_breaks_ne {k : OwnKindOut L v} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
+theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
 /-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
 kind's, or a place past the bound is occupied. -/
-theorem settle_breaks {f : Fault} (o : SettleOut L v) (h : o.fault? M = some f) :
+theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : SettleOut L v shs) (h : o.fault? M = some f) :
     BreaksAll f o.targets fun g => Holds M (o.breaks g) := by
   unfold SettleOut.fault? at h
   split at h
@@ -371,7 +371,7 @@ theorem settle_breaks {f : Fault} (o : SettleOut L v) (h : o.fault? M = some f) 
       exact ⟨.cascade, by simp [SettleOut.targets], rfl, hover⟩
     · cases h
 
-theorem settle_targets_ne {o : SettleOut L v} {g : FaultTarget} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
+theorem settle_targets_ne {shs : List (PendingShape v.event)} {o : SettleOut L v shs} {g : FaultTarget} (h : g ∈ o.targets) : ∀ m r, g ≠ .invariant m r := by
   intro m r hg
   subst hg
   simp only [SettleOut.targets, List.mem_append, List.mem_flatMap, List.mem_singleton] at h
@@ -381,7 +381,7 @@ theorem settle_targets_ne {o : SettleOut L v} {g : FaultTarget} (h : g ∈ o.tar
 
 /-- Where a step's end faults with `f`, the cascade breaks its targets, or the cascade
 does not fault and the end breaks invariant targets. -/
-theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v} {s0 : State v} {a : Step.Acc v}
+theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
     (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
@@ -424,8 +424,8 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v}
       rw [h.result] at ho
       cases ho
 
-theorem breaks_of_finished {k : StepKind} {o : StepOut L v k} {cmd : Option String} {fo : FinishOut L v} (hfo : o.finish? = some fo)
-    (hreach : Holds M o.reached) {shs : List (PendingShape v.event)} {s0 : State v} {a : Step.Acc v} {res : Result v}
+theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o : StepOut L v shs k} {cmd : Option String} {fo : FinishOut L v shs} (hfo : o.finish? = some fo)
+    (hreach : Holds M o.reached) {s0 : State v} {a : Step.Acc v} {res : Result v}
     {f : Fault} (hf : Finished M L T shs fo s0 a res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
@@ -442,7 +442,7 @@ theorem breaks_of_finished {k : StepKind} {o : StepOut L v k} {cmd : Option Stri
 
 /-- Where a step's terms say what its result is and the result faults with `f`, every rule `f` names is met by one of
 the step's targets that its terms break. `cmd` is the command the input names. -/
-theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v k} {x : Input v} {res : Result v}
+theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Result v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by

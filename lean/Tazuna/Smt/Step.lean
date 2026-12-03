@@ -19,17 +19,17 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The terms of a step of an input of the kind. -/
-inductive StepOut (L : Layout) (v : ServiceV) : StepKind → Type where
-  | command (o : CommandOut L v) : StepOut L v .command
-  | query (o : QueryOut) : StepOut L v .query
-  | answer (o : AnswerOut L v) : StepOut L v .answer
-  | unmatched (u : Term) : StepOut L v .unmatched
-  | event (o : FinishOut L v) : StepOut L v .event
-  | clock (o : ClockOut L v) : StepOut L v .clock
+inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : StepKind → Type where
+  | command (o : CommandOut L v shs) : StepOut L v shs .command
+  | query (o : QueryOut) : StepOut L v shs .query
+  | answer (o : AnswerOut L v shs) : StepOut L v shs .answer
+  | unmatched (u : Term) : StepOut L v shs .unmatched
+  | event (o : FinishOut L v shs) : StepOut L v shs .event
+  | clock (o : ClockOut L v shs) : StepOut L v shs .clock
 
 /-- The case a script asks about, which its theorems assume: for an answer, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {L : Layout} {v : ServiceV} {k : StepKind} : StepOut L v k → Term
+def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term
   | .answer o => o.hit
   | .unmatched u => u
   | _ => tt
@@ -38,7 +38,7 @@ def StepOut.case {L : Layout} {v : ServiceV} {k : StepKind} : StepOut L v k → 
 `codesFit`), the codes the cascade's internal steps build at captured values, and the service's codes the step built
 (`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
 structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
-  out : StepOut L v k
+  out : StepOut L v (shapes v) k
   cond : Term
   codes : Term
   sites : Term
@@ -127,7 +127,7 @@ variable (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's terms say of its result `r` from the state `s` and the input. -/
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
-    StepOut L v k → Input v → Result v → Prop
+    StepOut L v shs k → Input v → Result v → Prop
   | .command o, .command i _ _, r => o.Rel M L T shs s i r
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).output r.outcome
   | .answer o, .answer to _, r => o.Rel M L T shs s to r
