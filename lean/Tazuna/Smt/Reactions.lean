@@ -30,7 +30,7 @@ as they are. -/
 def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (d nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
     List (ReactionV r e) → (n : Term) → (q : TTerm .int) →
-    Except EncodeGap (List PendingSlot × Term × List (OwnSlot L e) × TTerm .int × Term)
+    Except EncodeGap (List (PendingSlot L shs) × Term × List (OwnSlot L e) × TTerm .int × Term)
   | [], n, q => pure ([], n, [], q, tt)
   | x :: xs, n, q => do
     let (rc, c0) ← x.react.code L
@@ -39,9 +39,9 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
     let LS := slotsOf d dt nl [L.sort (.dsl .effect [e])] lt
     let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
-    let (S, n') := requestSlots senv.dE senv.dP dU senv.pdflt js [] SP.1 n
+    let (S, n') := requestSlots L shs senv.dE senv.dP dU senv.pdflt js [] SP.1 ⟨n⟩
     let (O, q') := ownSlots SP.2 q
-    let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv d nl dt dU cx evc xs n' q'
+    let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv d nl dt dU cx evc xs n'.raw q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 
 /-- Every reaction's effects on the event `ev` from the records and the time (`reactionSlots`); the context, the
@@ -49,7 +49,7 @@ event, the effect list and the empty tuple are looked up once, and only when som
 def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (he : e.termCoded = true) :
     List (ReactionV r e) → (records now ev n : Term) → (q : TTerm .int) →
-    Except EncodeGap (List PendingSlot × Term × List (OwnSlot L e) × TTerm .int × Term)
+    Except EncodeGap (List (PendingSlot L shs) × Term × List (OwnSlot L e) × TTerm .int × Term)
   | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
     let cx := Code.ofTerm (Ty.reactionContext r) (← reactionContextT (r := r) L records now)
@@ -119,7 +119,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (h8 : L.find? (.tuple []) = some (dU, nU)) :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
     (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
-    {n : Term} → {q : TTerm .int} → {news : List PendingSlot} → {n' : Term} →
+    {n : Term} → {q : TTerm .int} → {news : List (PendingSlot L shs)} → {n' : Term} →
     {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : Term} →
     reactionSlots L shs ds senv d nl dt dU cx evc xs n q = .ok (news, n', owns, q', c) →
     (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
@@ -189,7 +189,7 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {heT : e.termCoded = true} :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
     (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
-    {n : Term} → {q : TTerm .int} → {news : List PendingSlot} → {n' : Term} →
+    {n : Term} → {q : TTerm .int} → {news : List (PendingSlot L shs)} → {n' : Term} →
     {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : Term} →
     encodeReactions L shs ds senv heT xs records now evT n q = .ok (news, n', owns, q', c) →
     (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧

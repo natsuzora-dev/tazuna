@@ -100,7 +100,7 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   settle : SettleOut L v shs
   pending : Term
   events : List (Old.Slot 1)
-  news : List PendingSlot
+  news : List (PendingSlot L shs)
   invariants : List (String × Term)
   checks : PerMachine (fun _ => InstChecks) v.machines
 

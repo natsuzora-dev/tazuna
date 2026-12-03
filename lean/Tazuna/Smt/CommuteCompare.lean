@@ -952,16 +952,21 @@ theorem news_entries {e : Ty} {shs : List (PendingShape e)} {zs : List ((Ty.dsl 
     obtain ⟨-, rfl, -⟩ := e2
     exact ⟨_, e3, hea⟩) (forall2_comp hh h2))
 
+theorem newsDen_toOld {e : Ty} {shs : List (PendingShape e)} {S : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
+    (h : SlotsDen M (S.map PendingSlot.slot) sv) :
+    Old.SlotsDen M (S.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)) sv := by
+  have := Old.slotsDen_toOld h; simp only [List.map_map] at this; exact this
+
 /-- The requests two runs send, read without their wire ids, are codes of pending entries. -/
 theorem news_codes {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
-    {A C : List PendingSlot} {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat}
+    {A C : List (PendingSlot L shs)} {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat}
     (hA : NewsRel M L shs ds A effsA nA) (hC : NewsRel M L shs ds C effsC nC) :
-    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot))) ++ shareSlots (seconds (C.map (·.slot)))),
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))) ++ shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
       ∃ X, RelV L (pendingEntry shs) X z := by
-  have one {A : List PendingSlot} {effs : List (Requester × EffectV e)} {n : Nat} (h : NewsRel M L shs ds A effs n) :
-      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))), ∃ X, RelV L (pendingEntry shs) X z := by
+  have one {A : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n : Nat} (h : NewsRel M L shs ds A effs n) :
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))), ∃ X, RelV L (pendingEntry shs) X z := by
     obtain ⟨sv, zs, hS, -, hh, -⟩ := h
-    obtain ⟨sv', hS', h2⟩ := seconds_den hS
+    obtain ⟨sv', hS', h2⟩ := seconds_den (newsDen_toOld hS)
     obtain ⟨es, hz, he⟩ := news_entries hh h2
     rw [codesOf_eq (slotsDen_share hS') he]
     intro z hzm
@@ -993,19 +998,19 @@ theorem events_codes {v : ServiceV} {S S' : List (Old.Slot 1)} {evs evs' : List 
 /-- News slots whose occupied items are the same multiset, read without their wire ids, hold requests written from the first wire ids `nA`
 and `nC` that are alike as multisets. -/
 theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true)
-    {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
+    {ds : List (String × ExternalDeclaredV)} {A C : List (PendingSlot L shs)}
     {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC)
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
-      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
-        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (·.slot)))))) :
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
+      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) =
+        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧
       Multi (PendingAlike ValRen.refl) psA psC := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
   have entries := @news_entries L e shs
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den (newsDen_toOld hSA)
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den (newsDen_toOld hSC)
   obtain ⟨esA, hzA, heA⟩ := entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC] at h

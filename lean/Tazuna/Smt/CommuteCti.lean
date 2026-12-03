@@ -495,18 +495,18 @@ theorem key_of_relV {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : V
 /-- News slots of two runs whose requests, read without their wire ids, are one multiset of terms hold each code as
 often, by `==`, where each shape is listed once by its key. -/
 theorem news_counts {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
-    (hc : (pendingEntry shs).comparable = true) {ds : List (String × ExternalDeclaredV)} {A C : List PendingSlot}
+    (hc : (pendingEntry shs).comparable = true) {ds : List (String × ExternalDeclaredV)} {A C : List (PendingSlot L shs)}
     {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC) {psA psC : List (Step.Pending e)}
     (hwA : Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA) (hwC : Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC)
     (hp : (psA.map restTerm).Perm (psC.map restTerm)) :
-    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
-      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
-        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (·.slot))))) := by
+    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
+      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) =
+        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den (newsDen_toOld hSA)
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den (newsDen_toOld hSC)
   obtain ⟨esA, hzA, heA⟩ := news_entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := news_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC]

@@ -21,7 +21,7 @@ structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   records : Term
   tables : PerMachine (fun _ => Term) v.machines
   nextId : Term
-  news : List PendingSlot
+  news : List (PendingSlot L shs)
   owns : List (OwnSlot L v.event)
   queued : Term
   events : List (Old.Slot 1)
@@ -103,10 +103,6 @@ theorem gate_true {f : Term} (hf : f.denote M = .bool true) {w : Nat} :
     ⟨by simp [Term.denote, hf, hg, Val.toBool], hxs, gate_true hf (S := S) (sv := sv) hS⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem gatePending_slot (f : Term) (S : List PendingSlot) :
-    (gatePending f S).map PendingSlot.slot = gateSlots f (S.map PendingSlot.slot) := by
-  simp [gatePending, gateSlots, PendingSlot.slot]
-
 theorem gateOwns_true {f : Term} (hf : f.denote M = .bool true) : {S : List (OwnSlot L e)} →
     {sv : List (Bool × List Val)} → SlotsDen M (S.map OwnSlot.slot) sv → SlotsDen M ((gateOwns f S).map OwnSlot.slot) sv
   | [], [], _ => trivial
@@ -115,11 +111,18 @@ theorem gateOwns_true {f : Term} (hf : f.denote M = .bool true) : {S : List (Own
       gateOwns_true hf hS⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
+theorem gatePending_true {shs : List (PendingShape e)} {f : Term} (hf : f.denote M = .bool true) :
+    {S : List (PendingSlot L shs)} → {sv : List (Bool × List Val)} → SlotsDen M (S.map PendingSlot.slot) sv →
+    SlotsDen M ((gatePending f S).map PendingSlot.slot) sv
+  | [], [], _ => trivial
+  | _ :: _, (_, _) :: _, ⟨hg, hxs, hS⟩ => ⟨by simp [Term.denote, hf, hg, Val.toBool], hxs, gatePending_true hf hS⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
 theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
-    (hf : f.denote M = .bool true) {S : List PendingSlot} {effs : List (Requester × EffectV e)} {n0 : Nat}
+    (hf : f.denote M = .bool true) {S : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat}
     (h : NewsRel M L shs ds S effs n0) : NewsRel M L shs ds (gatePending f S) effs n0 := by
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
-  exact ⟨sv, zs, by rw [gatePending_slot]; exact gate_true hf hS, hw, hh, xs, hp, hq⟩
+  exact ⟨sv, zs, gatePending_true hf hS, hw, hh, xs, hp, hq⟩
 
 theorem denotes_length : (xs : List Term) → (Term.denotes M xs).length = xs.length
   | [] => rfl
@@ -127,22 +130,21 @@ theorem denotes_length : (xs : List Term) → (Term.denotes M xs).length = xs.le
 
 /-- Slots gated by a false flag hold nothing. -/
 theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term}
-    (hf : f.denote M = .bool false) {S : List PendingSlot} (n0 : Nat) :
+    (hf : f.denote M = .bool false) {S : List (PendingSlot L shs)} (n0 : Nat) :
     NewsRel M L shs ds (gatePending f S) [] n0 := by
-  have hS : Old.SlotsDen M ((gatePending f S).map PendingSlot.slot)
-      ((S.map PendingSlot.slot).map fun sl => (false, Term.denotes M sl.2.1)) := by
-    rw [gatePending_slot]
-    induction S.map PendingSlot.slot with
+  have hS : SlotsDen M ((gatePending f S).map PendingSlot.slot)
+      (S.map fun s => (false, Term.denotes M [s.id.raw, s.entry.raw])) := by
+    induction S with
     | nil => trivial
     | cons sl S ih => exact ⟨by simp [Term.denote, hf, Val.toBool], rfl, ih⟩
-  have hocc : occupied ((S.map PendingSlot.slot).map fun sl => (false, Term.denotes M sl.2.1)) = [] := by
+  have hocc : occupied (S.map fun s => (false, Term.denotes M [s.id.raw, s.entry.raw])) = [] := by
     induction S with
     | nil => rfl
     | cons sl S ih => simp [occupied]
   refine ⟨_, [], hS, ?_, by rw [Holds2, hocc]; trivial, [], by simp, trivial⟩
   intro p hp
   obtain ⟨sl, -, rfl⟩ := List.mem_map.1 hp
-  simp [denotes_length, sl.2.2]
+  simp [Term.denotes]
 
 theorem ownRel_gate {f : Term} (hf : f.denote M = .bool true) {S : List (OwnSlot L e)} {os : List (OwnEffectV e)}
     {q0 : Nat} (h : OwnRel M L S os q0) : OwnRel M L (gateOwns f S) os q0 := by

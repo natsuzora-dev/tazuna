@@ -78,7 +78,7 @@ theorem eventsRel_gate_false {f : Term} (hf : f.denote M = .bool false) (S : Lis
   gate_false_events hf S
 
 /-- The news slots name pending requests for the requests they hold: externals list each. -/
-theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)} {news : List PendingSlot}
+theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)} {news : List (PendingSlot L shs)}
     {effs : List (Requester × EffectV v.event)} {n0 : Nat} (h : NewsRel M L shs ds news effs n0) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps := by
   obtain ⟨sv, zs, -, -, -, xs, hp, hq⟩ := h

@@ -19,9 +19,9 @@ def entryIds (d : Nat) (entry : Term) : List (PendingShape e) → Nat → List (
   | sh :: shs, k => guardIds (.is d k entry) (idsT L sh.input (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
 
 /-- The id positions of the inputs of the requests the slots write. -/
-def newsIdsT (shs : List (PendingShape e)) (news : List PendingSlot) : List (Term × Term) :=
+def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : List (Term × Term) :=
   match L.find? (pendingEntry shs) with
-  | some (d, _) => news.flatMap fun ps => guardIds ps.flag (entryIds L d ps.entry shs 0)
+  | some (d, _) => news.flatMap fun ps => guardIds ps.flag.raw (entryIds L d ps.entry.raw shs 0)
   | none => []
 
 /-- The id positions a step's end shows: its events', then its requests' inputs'. -/
@@ -154,7 +154,7 @@ theorem Old.slots_ids {α : Type} {w : Nat} {g : Old.SlotItems w → List (Term 
 
 /-- The news slots' positions are exactly the ids of the inputs of the requests the step writes for them. -/
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
-    {news : List PendingSlot} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
+    {news : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
     (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
     IdsExact M L (newsIdsT L shs news) (linesIds T written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
@@ -164,10 +164,13 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
     unfold newsIdsT
     split
     · rename_i dP nP hf
-      have := Old.slots_ids (M := M) (L := L) (g := fun xs : Old.SlotItems 2 => entryIds L dP xs[1] shs 0)
+      have := slots_ids (M := M) (L := L)
+        (g := fun xs : SlotItems [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] => entryIds L dP xs.2.1.raw shs 0)
         (E := ETab L (.dsl .fresh []) (pendingEntry shs)) (f := f)
         (fun xs z ⟨zk, zv, hz, _, hv⟩ => by
-          obtain ⟨x0, x1, rfl, -, hx1⟩ := Old.pair_terms hz
+          obtain ⟨⟨x0⟩, ⟨x1⟩, ⟨⟩⟩ := xs
+          have hx1 : x1.denote M = zv := by
+            simp only [SlotItems.raws, Term.denotes, List.cons.injEq] at hz; exact hz.2.1
           obtain ⟨dP', nP', hf', hra⟩ := hv
           obtain ⟨rfl, -⟩ : dP = dP' ∧ _ := by simpa using hf.symm.trans hf'
           simpa using entryIds_exact z.1 shs 0 z.2 (hx1 ▸ hra)) (news.map PendingSlot.slot) sv hS zs hh

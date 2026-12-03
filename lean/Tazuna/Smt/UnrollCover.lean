@@ -73,25 +73,24 @@ variable {M : Model} {L : Layout} {v : ServiceV}
 theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {pending toT : Term}
     (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
     (senv : StepEnv L shs) (k : Fin shs.length) (j : Fin senv.nT)
-    (hhit : Holds M (Term.and (pendingSlotAt senv.dT senv.dtT j pending).flag
-      (.and (.eq (pendingSlotAt senv.dT senv.dtT j pending).id toT)
-        (.is senv.dP k (pendingSlotAt senv.dT senv.dtT j pending).entry)))) :
+    (hhit : Holds M (Term.and (pendingSlotAt L shs senv.dT senv.dtT j pending).flag.raw
+      (.and (.eq (pendingSlotAt L shs senv.dT senv.dtT j pending).id.raw toT)
+        (.is senv.dP k (pendingSlotAt L shs senv.dT senv.dtT j pending).entry.raw)))) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.output = shs[k].output ∧
       p.request.rejection = shs[k].rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
-  have h3' := pendingSlot_at (d := senv.dT) (dt := senv.dtT) j.2 pending
-  generalize pendingSlotAt senv.dT senv.dtT j pending = sl at h3' hhit
-  obtain ⟨f, tk, te⟩ := sl
+  have h3' := pendingSlot_at L shs (d := senv.dT) (dt := senv.dtT) j.2 pending
+  generalize pendingSlotAt L shs senv.dT senv.dtT j pending = sl at h3' hhit
+  obtain ⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩ := sl
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
-  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS j h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb
   obtain ⟨y, hy, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_right hh _ (by
     simp only [occupied, List.mem_filterMap]; exact ⟨_, hbsv, rfl⟩)
-  simp only [Term.denotes, List.cons.injEq, and_true] at hxs
+  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   have hkey : (y.1 : Nat) = to := by
     have e := Val.eq_of_beq _ _ (by simp only [Holds, Term.denote, Val.toBool] at hheq; exact hheq)

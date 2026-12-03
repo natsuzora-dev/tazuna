@@ -476,7 +476,7 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.e
   records : a.done.records.denote M = b.done.records.denote M
   nextId : a.done.nextId.denote M = b.done.nextId.denote M
   queued : a.done.queued.denote M = b.done.queued.denote M
-  news : ∀ (shs : List (PendingShape e)) ds effs n0, NewsRel M L shs ds b.done.news effs n0 →
+  news : ∀ ds effs n0, NewsRel M L shs ds b.done.news effs n0 →
     NewsRel M L shs ds a.done.news effs n0
   owns : ∀ (os : List (OwnEffectV v.event)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
@@ -488,7 +488,7 @@ theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v sh
     AccRel M L T shs acc a.done a.fresh q0 r := by
   obtain ⟨recs, ms, fr, evs, effs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   exact ⟨recs, ms, fr, evs, effs, os, hr, hab.records ▸ h1, machinesRel_congr _ _ _ _ ht.symm h2, hab.fresh ▸ h3,
-    hab.nextId ▸ h4, hab.news _ _ _ _ h5, hab.queued ▸ h6, hab.owns _ _ h7, hab.events _ h8⟩
+    hab.nextId ▸ h4, hab.news _ _ _ h5, hab.queued ▸ h6, hab.owns _ _ h7, hab.events _ h8⟩
 
 theorem pick_tables {r e : Ty} {c : Term} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV r e)} →
     (A B : PerMachine (fun _ => Term) ms) →
@@ -531,13 +531,13 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
       t.done.records.denote M = base.done.records.denote M ∧ t.done.nextId.denote M = base.done.nextId.denote M ∧
       t.done.queued.denote M = base.done.queued.denote M ∧
       Term.denotes M t.done.tables.toList = Term.denotes M base.done.tables.toList ∧
-      (∀ (shs : List (PendingShape e)) ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
+      (∀ ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
       (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
         EventsRel M L t.done.events ([] : List v.event.den0)
   | [], _ => by
     simp only [List.foldr_nil, hb]
     exact ⟨trivial, trivial, trivial, trivial, trivial, trivial,
-      fun _ _ _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
+      fun _ _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩,
       fun q0 => ownRel_nil q0, eventsRel_nil⟩
   | (c, a) :: ks, hf => by
     have hc : c.denote M = .bool false := hf (c, a) (by simp)
@@ -545,9 +545,9 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
     have hpick : ∀ x y : Term, (Term.share (.ite c x y)).denote M = y.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     simp only [List.foldr_cons, pickTerms, hpick]
-    refine ⟨i1, i2, i3, i4, i5, ?_, fun shs ds n0 => ?_, fun q0 => ?_, ?_⟩
+    refine ⟨i1, i2, i3, i4, i5, ?_, fun ds n0 => ?_, fun q0 => ?_, ?_⟩
     · rw [pick_tables_false hc]; exact i6
-    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (i7 shs ds n0)
+    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (i7 ds n0)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (i8 q0)
     · exact eventsRel_append (eventsRel_gate_false hc _) i9
 
@@ -570,9 +570,9 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
         simpa using ht (i + 1) ks[i] (by simp))
     have hpick : ∀ x y : Term, (Term.share (.ite c' x y)).denote M = x.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
-    refine ⟨⟨hpick _ _, hpick _ _, hpick _ _, hpick _ _, hpick _ _, fun shs ds effs n0 h => ?_, fun os q0 h => ?_,
+    refine ⟨⟨hpick _ _, hpick _ _, hpick _ _, hpick _ _, hpick _ _, fun ds effs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
-    · have := newsRel_append (newsRel_gate (L := L) hc h) (i7 shs ds (n0 + effs.length))
+    · have := newsRel_append (newsRel_gate (L := L) hc h) (i7 ds (n0 + effs.length))
       rw [List.append_nil] at this
       exact this
     · have := ownRel_append (ownRel_gate (L := L) hc h) (i8 (q0 + os.length))
@@ -592,9 +592,9 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     have hpick : ∀ x y : Term, (Term.share (.ite c' x y)).denote M = y.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     refine ⟨⟨(hpick _ _).trans h1.fault, (hpick _ _).trans h1.fresh, (hpick _ _).trans h1.records,
-      (hpick _ _).trans h1.nextId, (hpick _ _).trans h1.queued, fun shs ds effs n0 h => ?_, fun os q0 h => ?_,
+      (hpick _ _).trans h1.nextId, (hpick _ _).trans h1.queued, fun ds effs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
-    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news shs ds effs n0 h)
+    · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news ds effs n0 h)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (h1.owns os q0 h)
     · exact eventsRel_append (eventsRel_gate_false hc _) (h1.events evs h)
     · show Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c' x y)) a.done.tables

@@ -114,7 +114,7 @@ by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eq
 effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
 def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
   [⟨shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
-    ⟨shareSlots (seconds (o.news.map (·.slot))), shareSlots (seconds (o'.news.map (·.slot))), eqN,
+    ⟨shareSlots (seconds (o.news.map (fun s : PendingSlot L (shapes v) => Old.Slot.toOld s.slot))), shareSlots (seconds (o'.news.map (fun s : PendingSlot L (shapes v) => Old.Slot.toOld s.slot))), eqN,
       sameData L (pendingEntry (shapes v))⟩,
     ⟨shareSlots (seconds (o.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), shareSlots (seconds (o'.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), eqO, sameOwn L v.event⟩]
 
