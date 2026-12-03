@@ -156,7 +156,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- An answer that names a request names a pending request whose answers have its type. -/
 theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
-    (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .refused .unmatched) :
+    (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.refused .unmatched)) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
   refine Classical.byContradiction fun hn => hno ?_
   rw [Step.step_unmatched T fun p hf => ?_]
@@ -201,7 +201,7 @@ subscription or clock line has, and an answer kind's case holds only at the slot
 names, a request whose answers have the answer's type where the answer names a request. -/
 theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) senv.nT)}
     (hp : p ∈ unrollKinds v (shapes v) senv.nT ans) (c : Nat) {S : SymState v} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .refused .unmatched)
+    (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .halted (.refused .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     {b : Nat} (hb : M.vars b = .int (x.kind.pick : Int)) {t : EncodedStep v (p.2 c).stepKind}
@@ -627,7 +627,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal v senv.nT) (S : 
     (hnr : (unrollOne L T P v senv goal S shown i b f).gaps = []) {x : Input v}
     (hvs : (unrollVals L chk.callerData x).isSome) (hxb : L.written.input x = true) (hfit : StepFits L T P v s x)
     (hsh : x.Shown T seen s)
-    (hnu : ∀ w, (step T v s x).outcome ≠ .refused w)
+    (hnu : ∀ w, (step T v s x).outcome ≠ .halted (.refused w))
     (hgoal : ∀ inp t, inp.decode M L chk.callerData = some x → encodeStep L T P v senv S inp = .ok t →
       t.out.Rel M L T (shapes v) s x (step T v s x) → Holds M (goal S inp t.out))
     (hf : f.all (· == x.kind) = true)

@@ -371,14 +371,19 @@ theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s'
   rw [machineInvariants_ren hrec hnow ho.equi.machines hmach]
   exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants.fn _ _ ⟨hrec, trivial⟩))
 
-/-- Outcomes related by `R`: the same fault on both sides, or the same outcome with related values. -/
-def Outcome.Renaming (R : Renaming) : Outcome → Outcome → Prop
-  | .accepted, .accepted => True
+/-- Halts related by `R`: the same fault on both sides, or the same halt with related values. -/
+def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
   | .answered w, .answered w' => WireVal.Rel R.ctr w w'
   | .rejected w, .rejected w' => WireVal.Rel R.ctr w w'
   | .invalid w, .invalid w' => w = w'
   | .refused w, .refused w' => w = w'
   | .fault f, .fault f' => f = f'
+  | _, _ => False
+
+/-- Outcomes related by `R`: both accepted, or related halts. -/
+def Outcome.Renaming (R : Renaming) : Outcome → Outcome → Prop
+  | .accepted, .accepted => True
+  | .halted h, .halted h' => Halt.Renaming R h h'
   | _, _ => False
 
 /-- Results related by `R`, item by item. -/
@@ -575,7 +580,7 @@ inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
 
 /-- Related places where two steps stand once begun: related outcomes, or related steps in progress or faults. -/
 def BegunRen (R : Renaming) : Begun v → Begun v → Prop
-  | .done h, .done h' => Outcome.Renaming R h.outcome h'.outcome
+  | .done h, .done h' => Halt.Renaming R h h'
   | .cascade a, .cascade a' => ExRen R a a'
   | _, _ => False
 

@@ -223,8 +223,8 @@ def answerReport (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.
       | some g =>
         let violated := match g, r.outcome with
           | .invariant .., _ => (after.map fun (a : Acc v) => brokenAt a.state g).getD []
-          | _, .fault (.ensures _ ns) => ns
-          | _, .fault (.invalidEffect _ (.inadmissible (.rules rs))) => rs
+          | _, .halted (.fault (.ensures _ ns)) => ns
+          | _, .halted (.fault (.invalidEffect _ (.inadmissible (.rules rs)))) => rs
           | _, _ => []
         .ok (.violated v.name here (.fault g) (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
@@ -319,7 +319,7 @@ def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
 
 /-- Where one order of two own effects ends: its fault, or the state with the events it applied and the own effects it queued. -/
 def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
-  | .error f => pure (.mkObj [("outcome", (Outcome.fault f).json)])
+  | .error f => pure (.mkObj [("outcome", (Halt.fault f).json)])
   | .ok a => do
     let st ← stateWire T a.state
     let evs ← a.events.mapM (wireOf T v.event)

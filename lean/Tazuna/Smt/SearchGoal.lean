@@ -214,7 +214,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
     exact ⟨_, .inr ⟨o, ho, rfl⟩, rfl⟩
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     r.outcome = .accepted := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -228,7 +228,7 @@ answer is in a class the target aims at. -/
 theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : AnswerHits T v g x (step T v s x)) :
+    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits T v g x (step T v s x)) :
     Holds M (answerHitT L T g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
   generalize step T v s x = r at hrel hno hcm
@@ -286,43 +286,46 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
       obtain ⟨-, hq⟩ := hrel
       simp only [answerHitT]
       cases hro : r.outcome with
-      | invalid w =>
-        rw [hro] at hq hcm
-        simp only [QueryOut.Rel, AdmitOut.invalid] at hq
-        split at hq
-        · rename_i hcall
+      | accepted => rw [hro] at hq; exact hq.elim
+      | halted o =>
+        cases o with
+        | invalid w =>
+          rw [hro] at hq hcm
+          simp only [QueryOut.Rel, AdmitOut.invalid] at hq
           split at hq
-          · cases hq
-          · rename_i m ms hb
+          · rename_i hcall
+            split at hq
+            · cases hq
+            · rename_i m ms hb
+              cases hq
+              simp only [answerClasses, List.mem_map] at hcm
+              obtain ⟨r', hr', rfl⟩ := hcm
+              rw [hcov]
+              simp only [beq_self_eq_true, ite_true]
+              exact invalidT_holds hcall (by rw [hb]; exact hr')
+          · rename_i hcall
             cases hq
-            simp only [answerClasses, List.mem_map] at hcm
-            obtain ⟨r', hr', rfl⟩ := hcm
+            simp only [answerClasses, List.mem_singleton] at hcm
+            subst hcm
             rw [hcov]
             simp only [beq_self_eq_true, ite_true]
-            exact invalidT_holds hcall (by rw [hb]; exact hr')
-        · rename_i hcall
-          cases hq
+            exact (holds_not _).2 hcall
+        | answered w =>
+          rw [hro] at hq hcm
+          obtain ⟨t, y⟩ := w
+          obtain ⟨hnone, -⟩ := hq
           simp only [answerClasses, List.mem_singleton] at hcm
           subst hcm
-          rw [hcov]
-          simp only [beq_self_eq_true, ite_true]
-          exact (holds_not _).2 hcall
-      | answered w =>
-        rw [hro] at hq hcm
-        obtain ⟨t, y⟩ := w
-        obtain ⟨hnone, -⟩ := hq
-        simp only [answerClasses, List.mem_singleton] at hcm
-        subst hcm
-        cases hcov
-        simp only [beq_self_eq_true, ite_true, holds_andT]
-        simp only [AdmitOut.invalid] at hnone
-        split at hnone
-        · rename_i hcall
+          cases hcov
+          simp only [beq_self_eq_true, ite_true, holds_andT]
+          simp only [AdmitOut.invalid] at hnone
           split at hnone
-          · rename_i hb; exact ⟨hcall, (holds_allT_rules _).2 hb⟩
+          · rename_i hcall
+            split at hnone
+            · rename_i hb; exact ⟨hcall, (holds_allT_rules _).2 hb⟩
+            · cases hnone
           · cases hnone
-        · cases hnone
-      | _ => rw [hro] at hq; exact hq.elim
+        | _ => rw [hro] at hq; exact hq.elim
   | answer k j to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     simp [answerClasses] at hcm
@@ -432,7 +435,7 @@ ends as the end's terms say, from a step in progress with no event and no out li
 event or sends a request reaches its end. -/
 theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) :
+    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished M L T (shapes v) fo s0 a (step T v s x)) ∧
     ((step T v s x).events ≠ [] ∨ (step T v s x).out ≠ [] →
@@ -505,7 +508,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shape
         · subst hrel; cases hacc
 
 theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ evs, r.events = a.events ++ evs ∧ EventsRel M L fo.events evs := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -516,7 +519,7 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut v} {
       exact ⟨e.events, by rw [h.result]; rfl, h.events⟩
 
 theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .fault f) :
+    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ ps effs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf
@@ -570,7 +573,7 @@ the step shows a class the target aims at. -/
 theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (hhit : Hits T v g x (step T v s x)) :
+    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : Hits T v g x (step T v s x)) :
     Holds M (kindHitT L T g inp out) := by
   cases g with
   | event V =>

@@ -785,7 +785,8 @@ theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result
       (fun _ _ h => by rw [h.2.1, h.2.2.1]) hout]
   congr 1
   revert ho
-  cases r.outcome <;> cases r'.outcome <;> intro ho <;> cases ho <;> cases hx <;> try rfl
+  rcases r.outcome with _ | (_ | _ | _ | _ | _) <;>
+    rcases r'.outcome with _ | (_ | _ | _ | _ | _) <;> intro ho <;> cases ho <;> cases hx <;> try rfl
   all_goals first
     | (simp only [answerClasses]; done)
     | (cases ‹Inadmissible› <;> rfl)
@@ -850,7 +851,8 @@ theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
   refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel T h) (Multi.of_forall2 hev)))
     (Multi.flatMap (fun o o' h => ?_) (Multi.of_forall2 hout))
   · revert ho
-    cases r.outcome <;> cases r'.outcome <;> intro ho <;> cases ho <;> first | exact Multi.nil | skip
+    rcases r.outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases r'.outcome with _ | (_ | _ | _ | _ | _) <;> intro ho <;> cases ho <;> first | exact Multi.nil | skip
     all_goals (rename_i hw; exact idsOf_rel T hw)
   · obtain ⟨-, -, -, hw⟩ := h
     revert hw
@@ -870,7 +872,7 @@ related nodes, break the same commute targets in their cascades, and take place 
 theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
     classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
-      (∀ f, (move T w a x).result.outcome = .fault f ↔ (move T w b x').result.outcome = .fault f) ∧
+      (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
       (move T w a x).broken = (move T w b x').broken ∧ Option.Rel (NodeRen R) (move T w a x).next (move T w b x').next ∧
       ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
@@ -881,9 +883,10 @@ theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node
   have hro := hr.2.1
   refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
     commuteBreak_ren ho hmo h.state hx, ?_⟩
-  · show (step T v a.state x).outcome = .fault f ↔ (step T v b.state x').outcome = .fault f
+  · show (step T v a.state x).outcome = .halted (.fault f) ↔ (step T v b.state x').outcome = .halted (.fault f)
     revert hro
-    cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
+    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       simp
   · unfold move moveOf
     simp only
@@ -894,16 +897,20 @@ theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node
     obtain ⟨st, oc, evs, out⟩ := ra
     obtain ⟨st', oc', evs', out'⟩ := rb
     dsimp only at hro ⊢
-    cases oc <;> cases oc' <;> first | exact .none | (simp [Outcome.Renaming] at hro; done) |
+    rcases oc with _ | (_ | _ | _ | _ | _) <;>
+      rcases oc' with _ | (_ | _ | _ | _ | _) <;>
+      first | exact .none | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
       (dsimp only; rw [Written.state_ren w hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩)
   · show (step T v a.state x).outcome = .accepted ↔ (step T v b.state x').outcome = .accepted
     revert hro
-    cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
+    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       simp
   · show (step T v a.state x).outcome.taken = (step T v b.state x').outcome.taken
     revert hro
-    cases (step T v a.state x).outcome <;> cases (step T v b.state x').outcome <;> intro hro <;> cases hro <;>
+    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       rfl
 
 theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, r a b → s a b) :
@@ -917,7 +924,7 @@ first's kind, breaks the same commute targets, and takes place where the first d
 theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
-      (∀ f, (move T w a x).result.outcome = .fault f ↔ (move T w b x').result.outcome = .fault f) ∧
+      (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
       (move T w a x).broken = (move T w b x').broken ∧ Option.Rel Link (move T w a x).next (move T w b x').next ∧
       ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧

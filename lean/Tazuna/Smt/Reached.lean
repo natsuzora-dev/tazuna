@@ -369,7 +369,7 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
 type and leaves the state as it was. -/
 theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
-    (inputVals L chk.callerData x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩ := by
+    (inputVals L chk.callerData x).isSome ∨ step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
     simpa only [Bool.and_eq_true] using List.all_eq_true.1 hin t ht
   have hfit : ∀ t ∈ inputTys v, ∀ (h : t.isData = true) (y : t.den0), Ty.atMost L.written.atMost t y = true →
@@ -475,7 +475,7 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
       ∀ x, L.written.input x = true → Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →
-        (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+        (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
   exact ⟨hW, fun x hxb hcov =>
@@ -492,7 +492,7 @@ theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L T P v senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp :=
     fun inp hm => (hq inp hm).2
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib

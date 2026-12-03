@@ -217,7 +217,7 @@ is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending toT : Term} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
-    step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
+    step T v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   exact Step.step_unmatched T fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
 end
@@ -299,7 +299,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut v) (r : Result v) : Prop :=
   match brokenIn M o.rules with
-  | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
+  | n :: ns => r = ⟨s, .halted (.refused (.answerBreaks (n :: ns))), [], []⟩
   | [] => Finished M L T shs o.finish s { state := s.filterPending (·.id != to) } r
 
 /-- An answer at the slot `j` and the shape `sh`: where the codes' conditions hold and the slot holds the request the
@@ -561,7 +561,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     have hbroken : brokenIn M rules = Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) := by
       rw [hholds]; exact hens.2 hc3
     have hstep : step T v s (.answer to ⟨_, value⟩) = match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
-        | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
+        | r :: rs => ⟨s, .halted (.refused (.answerBreaks (r :: rs))), [], []⟩
         | [] => Step.finish T s (Step.applyEvents T { state := s.filterPending (·.id != to) }
             ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       have e : (answerTy sh.output sh.rejection).same

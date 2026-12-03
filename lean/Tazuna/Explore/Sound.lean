@@ -136,7 +136,7 @@ breaks; its kind as a pair's first, at the key it reaches, where it is accepted 
 pair's second, at the key of `n`, where it takes place. -/
 structure Recorded (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes T v x (move T w n x).result, st.classes.has c = true
-  faults : ∀ f, (move T w n x).result.outcome = .fault f → st.faults.has f = true
+  faults : ∀ f, (move T w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
   responses : ∀ j ∈ (move T w n x).broken, st.responses.has j = true
   pairIn : ∀ a n', inputKind T v n.state x = some a → (move T w n x).result.outcome = .accepted →
     (move T w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ st.pairIn.getD n'.key [], e.1 = a
@@ -323,19 +323,22 @@ theorem visit_spec (hg : Good T w sc st) (hn : ∃ k, Reach T w sc k n) (hx : x 
     | _ :: _, .accepted => commuteBreaks T checks n.state x
     | _, _ => []) st.commutes
   have hf : (∀ f, st.faults.has f = true → (match (move T w n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, i, x⟩ st.faults f
+        | .halted (.fault f) => addHit ⟨k + 1, i, x⟩ st.faults f
         | _ => st.faults).has f = true) ∧
-      (∀ f, (move T w n x).result.outcome = .fault f → (match (move T w n x).result.outcome with
-        | .fault f => addHit ⟨k + 1, i, x⟩ st.faults f
+      (∀ f, (move T w n x).result.outcome = .halted (.fault f) → (match (move T w n x).result.outcome with
+        | .halted (.fault f) => addHit ⟨k + 1, i, x⟩ st.faults f
         | _ => st.faults).has f = true) := by
     generalize (move T w n x).result.outcome = o
     cases o with
-    | fault f =>
-      refine ⟨fun d hd => addHit_mono _ _ f d hd, fun d hd => ?_⟩
-      simp only [Outcome.fault.injEq] at hd
-      subst hd
-      exact addHit_self _ _ _
-    | _ => exact ⟨fun _ h => h, fun _ h => nomatch h⟩
+    | accepted => exact ⟨fun _ h => h, fun _ h => nomatch h⟩
+    | halted o =>
+      cases o with
+      | fault f =>
+        refine ⟨fun d hd => addHit_mono _ _ f d hd, fun d hd => ?_⟩
+        simp only [Outcome.halted.injEq, Halt.fault.injEq] at hd
+        subst hd
+        exact addHit_self _ _ _
+      | _ => exact ⟨fun _ h => h, fun _ h => nomatch h⟩
   have hk := keep_spec (cap := cap) (i := i) (x := x) (st := st) (move T w n x).next
   unfold visit at p1 p2 p3 p4 ⊢
   simp only [moveChecked_eq] at p1 p2 p3 p4 ⊢
@@ -456,7 +459,7 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
 /-- Related nodes move alike, through any chain of links. -/
 theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
-      (∀ f, (move T w a x).result.outcome = .fault f ↔ (move T w b x').result.outcome = .fault f) ∧
+      (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
       (move T w a x).broken = (move T w b x').broken ∧ Option.Rel (Sim P) (move T w a x).next (move T w b x').next ∧
       ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
@@ -741,7 +744,7 @@ theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiv
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
     (∀ c ∈ classes T v x (move T w m x).result, ∃ h, (c, h) ∈ (bfs T v w sc depth cap checks).classes) ∧
-      (∀ f, (move T w m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (bfs T v w sc depth cap checks).faults) ∧
+      (∀ f, (move T w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs T v w sc depth cap checks).faults) ∧
       (∀ r ∈ (move T w m x).broken, ∃ h, (r, h) ∈ (bfs T v w sc depth cap checks).responses) := by
   have ho : Ordered T v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
   obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
@@ -764,7 +767,8 @@ theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiva
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
     (∀ c ∈ classes T v x (move T w m x).result, ∃ h, (c, h) ∈ (bfs T v w sc depth cap checks).classes) ∧
-      (∀ f, (move T w m x).result.outcome = .fault f → ∃ h, (f, h) ∈ (bfs T v w sc depth cap checks).faults) :=
+      (∀ f, (move T w m x).result.outcome = .halted (.fault f) →
+        ∃ h, (f, h) ∈ (bfs T v w sc depth cap checks).faults) :=
   have h := explore_covers chk hv sc depth cap hm hcov hx
   ⟨h.1, h.2.1⟩
 

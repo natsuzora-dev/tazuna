@@ -269,7 +269,7 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x 
 
 /-- A clock line that is not timely is refused, and leaves the state as it was. -/
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
-    ∃ why, step T v s x = ⟨s, .refused why, [], []⟩ := by
+    ∃ why, step T v s x = ⟨s, .halted (.refused why), [], []⟩ := by
   cases x with
   | clock time t =>
     simp only [timelyAt] at h

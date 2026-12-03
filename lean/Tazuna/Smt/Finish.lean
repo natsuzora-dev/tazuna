@@ -175,9 +175,9 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
     (r : Result v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
-  | some f => r = ⟨s0, .fault f, [], []⟩
+  | some f => r = ⟨s0, .halted (.fault f), [], []⟩
   | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
-    | b :: bs => r = ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
+    | b :: bs => r = ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ∃ e, Ended M L T shs fo a r e
 
 /-- Whether a step's end fits, for the result `r` of its events: the internal steps the cascade runs

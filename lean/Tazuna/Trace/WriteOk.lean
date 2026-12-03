@@ -196,13 +196,13 @@ section
 variable (T : List TypeDecl) {v : ServiceV}
 
 theorem finish_answers {s0 : State v} {r : Except Fault (Acc v)} {w : WireVal} :
-    (finish T s0 r).outcome ≠ .answered w ∧ (finish T s0 r).outcome ≠ .rejected w := by
+    (finish T s0 r).outcome ≠ .halted (.answered w) ∧ (finish T s0 r).outcome ≠ .halted (.rejected w) := by
   rcases finish_outcome (T := T) s0 r with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 /-- A step answers with a query's output and rejects with a command's rejection, which are wire types. -/
 theorem step_outcome_tys (s : State v) (x : Input v) :
-    (∀ w, (step T v s x).outcome = .answered w → w.1 ∈ v.wireTys) ∧
-      (∀ w, (step T v s x).outcome = .rejected w → w.1 ∈ v.wireTys) := by
+    (∀ w, (step T v s x).outcome = .halted (.answered w) → w.1 ∈ v.wireTys) ∧
+      (∀ w, (step T v s x).outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) := by
   have hc : ∀ i : Fin v.commands.length, (v.commands.get i).rejection ∈ v.wireTys := fun i => by
     exact ServiceV.wire_of_line (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _,
       List.mem_cons_of_mem _ List.mem_cons_self⟩)))
@@ -235,8 +235,8 @@ variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 /-- The out lines of a result that faults nowhere, whose values are of wire types, are written. -/
 theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (x : Input v) (answerTo : Option String) (r : Result v)
-    (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .answered w → w.1 ∈ v.wireTys)
-    (hrej : ∀ w, r.outcome = .rejected w → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
+    (hnf : r.outcome.taken = true) (hans : ∀ w, r.outcome = .halted (.answered w) → w.1 ∈ v.wireTys)
+    (hrej : ∀ w, r.outcome = .halted (.rejected w) → w.1 ∈ v.wireTys) (hout : ∀ o ∈ r.out, o.input.1 ∈ v.wireTys) :
     (outLines T v ns x answerTo r).1.Ok ∧ (outLines T v ns x answerTo r).2.isSome := by
   have hev : v.event ∈ v.wireTys := ServiceV.wire_of_line (what := "event") (by simp [ServiceV.lineTypes])
   have rest : ∀ (ns1 : Names) (a : List Line), ns1.Ok →
@@ -270,20 +270,23 @@ theorem outLines_ok (chk : Ir.Checked P T v) {ns : Names} (h : ns.Ok) (x : Input
         (answerLine T ns r.state.now to r.outcome).2.isSome := by
       revert hnf hans hrej
       cases r.outcome with
-      | accepted | invalid => intros; exact ⟨h, rfl⟩
-      | refused _ | fault _ => intro hnf; cases hnf
-      | answered w =>
-        obtain ⟨t, x⟩ := w
-        intro _ hans _
-        obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hans _ rfl)) x
-        simp only [answerLine]
-        exact ⟨h1, by simpa using h3⟩
-      | rejected w =>
-        obtain ⟨t, x⟩ := w
-        intro _ _ hrej
-        obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hrej _ rfl)) x
-        simp only [answerLine]
-        exact ⟨h1, by simpa using h3⟩
+      | accepted => intros; exact ⟨h, rfl⟩
+      | halted o =>
+        cases o with
+        | invalid => intros; exact ⟨h, rfl⟩
+        | refused _ | fault _ => intro hnf; cases hnf
+        | answered w =>
+          obtain ⟨t, x⟩ := w
+          intro _ hans _
+          obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hans _ rfl)) x
+          simp only [answerLine]
+          exact ⟨h1, by simpa using h3⟩
+        | rejected w =>
+          obtain ⟨t, x⟩ := w
+          intro _ _ hrej
+          obtain ⟨h1, h3⟩ := Names.enc_ok h (wire_encodes chk (hrej _ rfl)) x
+          simp only [answerLine]
+          exact ⟨h1, by simpa using h3⟩
     revert hl
     generalize answerLine T ns r.state.now to r.outcome = q
     obtain ⟨ns1, l⟩ := q
@@ -325,19 +328,17 @@ theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P r
   revert hnf hw
   generalize step T v run.state input = r
   intro hnf hw
-  cases ho : r.outcome with
-  | fault f => rw [ho] at hnf; cases hnf
-  | refused w => rw [ho] at hnf; cases hnf
-  | _ =>
-    all_goals
-      simp only [pure, Except.pure]
-      revert hw
-      generalize outLines T v run.names input answerTo r = q
-      obtain ⟨ns, outs⟩ := q
-      intro hw
-      obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2
-      simp only [ho]
-      exact ⟨_, rfl, rfl, hw.1⟩
+  rcases ho : r.outcome with _ | (_ | _ | _ | _ | _)
+  all_goals try (rw [ho] at hnf; cases hnf; done)
+  all_goals
+    simp only [pure, Except.pure]
+    revert hw
+    generalize outLines T v run.names input answerTo r = q
+    obtain ⟨ns, outs⟩ := q
+    intro hw
+    obtain ⟨outs, rfl⟩ := Option.isSome_iff_exists.1 hw.2
+    simp only [ho]
+    exact ⟨_, rfl, rfl, hw.1⟩
 
 end
 
@@ -398,14 +399,14 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P 
     dsimp only
     cases hp : run.state.pending.find? (·.id == to) with
     | none =>
-      have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
+      have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .halted (.refused .unmatched) := by
         rw [step_unmatched T fun p h => by rw [hp] at h; cases h]
       rw [this] at hnf; cases hnf
     | some p =>
       dsimp only
       cases hty : Ty.same ty (answerTy p.request.output p.request.rejection) with
       | none =>
-        have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .refused .unmatched := by
+        have : (step T v run.state (.answer to ⟨ty, value⟩)).outcome = .halted (.refused .unmatched) := by
           rw [step_unmatched T fun p' h => by rw [hp] at h; cases h; exact hty]
         rw [this] at hnf; cases hnf
       | some e =>

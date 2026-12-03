@@ -383,7 +383,7 @@ theorem settle_targets_ne {o : SettleOut v} {g : FaultTarget} (h : g ∈ o.targe
 does not fault and the end breaks invariant targets. -/
 theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {s0 : State v} {a : Step.Acc v}
     {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a res)
-    (ho : res.outcome = .fault f) :
+    (ho : res.outcome = .halted (.fault f)) :
     (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
     (¬ Holds M fo.settle.faultT ∧ BreaksAll f (invariantTargets fo.invariants fo.checks) fun g =>
       ∃ mach rule, g = .invariant mach rule ∧ Holds M (fo.broken mach rule)) := by
@@ -426,7 +426,7 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut v} {
 
 theorem breaks_of_finished {k : StepKind} {o : StepOut v k} {cmd : Option String} {fo : FinishOut v} (hfo : o.finish? = some fo)
     (hreach : Holds M o.reached) {shs : List (PendingShape v.event)} {s0 : State v} {a : Step.Acc v} {res : Result v}
-    {f : Fault} (hf : Finished M L T shs fo s0 a res) (ho : res.outcome = .fault f) :
+    {f : Fault} (hf : Finished M L T shs fo s0 a res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
   · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hfo, hg], ?_⟩
@@ -444,7 +444,7 @@ theorem breaks_of_finished {k : StepKind} {o : StepOut v k} {cmd : Option String
 the step's targets that its terms break. `cmd` is the command the input names. -/
 theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut v k} {x : Input v} {res : Result v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
-    (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .fault f) :
+    (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .halted (.fault f)) :
     BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   cases o with
   | command co =>
@@ -763,7 +763,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
     (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
-    (step T v s x).outcome ≠ .fault f := by
+    (step T v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   simp only [questions, ha] at hq
   cases pure_ok.1 hq

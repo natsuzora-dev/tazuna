@@ -19,7 +19,8 @@ theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
 /-- The fault targets miss no rule: every rule a step's fault names, and the cascade bound, is met by a target of
 `faultTargetsOf`. Of an own effect's acceptance (`.effect n`) the theorem says nothing. -/
 theorem faultTargets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
-    (chk : Ir.Checked P T v) (s : State v) (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
+    (chk : Ir.Checked P T v) (s : State v) (x : Input v) (f : Fault)
+    (hf : (step T v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n :=
   faultTargets_literal T chk.literalRules s x f hf
 

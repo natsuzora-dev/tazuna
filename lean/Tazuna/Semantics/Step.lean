@@ -147,10 +147,11 @@ inductive Fault where
   | invalidEffect (name : String) (why : Unaccepted)
 deriving DecidableEq, Hashable
 
-/-- The outcome of a step. `invalid` answers a request line, and the answer shows on the wire; `refused` is an input
-of another kind that the state does not enable, which no correct outside sends. Both leave the state as it was. -/
-inductive Outcome where
-  | accepted
+/-- How a step that is not accepted ended: a query's answer, a command's rejection, an Invalid request line, a refused
+input, or a fault, a command's own before any cascade or one its cascade met. `invalid` answers a request line, and
+the answer shows on the wire; `refused` is an input of another kind that the state does not enable, which no correct
+outside sends. Both leave the state as it was. -/
+inductive Halt where
   | answered (output : WireVal)
   | rejected (rejection : WireVal)
   | invalid (why : Inadmissible)
@@ -161,8 +162,7 @@ def Inadmissible.summary : Inadmissible → String
   | .callers => "callers"
   | .rules rs => s!"rules {rs}"
 
-def Outcome.summary : Outcome → String
-  | .accepted => "accepted"
+def Halt.summary : Halt → String
   | .answered _ => "answered"
   | .rejected _ => "rejected"
   | .invalid w => s!"invalid {w.summary}"
@@ -177,6 +177,15 @@ def Outcome.summary : Outcome → String
   | .fault (.invalidEffect n (.inadmissible w)) => s!"fault invalidEffect {n} {w.summary}"
   | .fault (.invalidEffect n .unlisted) => s!"fault invalidEffect {n} unlisted"
   | .fault (.invalidEffect n .undeclared) => s!"fault invalidEffect {n} undeclared"
+
+/-- The outcome of a step: accepted, its cascade run to rest, or halted. -/
+inductive Outcome where
+  | accepted
+  | halted (h : Halt)
+
+def Outcome.summary : Outcome → String
+  | .accepted => "accepted"
+  | .halted h => h.summary
 
 /-- What one step yields: the next state, the outcome, every event it applied in order, and the out lines. -/
 structure Result (v : ServiceV) where
@@ -493,9 +502,9 @@ theorem settle_keeps (P : Acc v → Prop)
 /-- How a step ends once its cascade has: a fault or a broken invariant leaves the state as `s0`; otherwise the step is
 accepted. -/
 def ended (s0 : State v) : Except Fault (Acc v) → Result v
-  | .error f => ⟨s0, .fault f, [], []⟩
+  | .error f => ⟨s0, .halted (.fault f), [], []⟩
   | .ok a => match invariants a.state with
-    | b :: bs => ⟨s0, .fault (.invariant (b :: bs)), [], []⟩
+    | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ⟨a.state, .accepted, a.events, a.out⟩
 
 /-- Ends a step: runs what waits and checks the invariants (`ended`). -/
@@ -560,24 +569,6 @@ def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Reques
   | none => some (s, [])
   | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
-/-- How a step ended before any cascade: a query's answer, a command's rejection or own fault, an Invalid request
-line, or a refused input. Never accepted. -/
-inductive Halt where
-  | answered (output : WireVal)
-  | rejected (rejection : WireVal)
-  | invalid (why : Inadmissible)
-  | refused (why : NotEnabled)
-  | fault (f : Fault)
-
-def Halt.outcome : Halt → Outcome
-  | .answered o => .answered o
-  | .rejected j => .rejected j
-  | .invalid w => .invalid w
-  | .refused why => .refused why
-  | .fault f => .fault f
-
-theorem Halt.outcome_ne (h : Halt) : h.outcome ≠ .accepted := by cases h <;> nofun
-
 /-- The state a step leaves where it starts no cascade or its cascade meets a fault: a command's with the counter
 advanced, so the next command's ids stay fresh; any other input's as it was. -/
 def base (s : State v) : Input v → State v
@@ -626,10 +617,10 @@ def begin (s : State v) : Input v → Begun v
 
 /-- The step's result from where it began, resting on the state `s0`: a cascade ends through `finish`. -/
 def Begun.finish (s0 : State v) : Begun v → Result v
-  | .done h => ⟨s0, h.outcome, [], []⟩
+  | .done h => ⟨s0, .halted h, [], []⟩
   | .cascade a => Step.finish T s0 a
 
-@[simp] theorem Begun.finish_done (s0 : State v) (h : Halt) : (Begun.done h).finish T s0 = ⟨s0, h.outcome, [], []⟩ :=
+@[simp] theorem Begun.finish_done (s0 : State v) (h : Halt) : (Begun.done h).finish T s0 = ⟨s0, .halted h, [], []⟩ :=
   rfl
 
 @[simp] theorem Begun.finish_cascade (s0 : State v) (a : Except Fault (Acc v)) :
@@ -653,7 +644,7 @@ variable (T : List TypeDecl) {v : ServiceV}
 /-- A step's result: one that ended before any cascade, or `finish` of the cascade it began, each on the `base`
 state. -/
 @[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
-    (done : ∀ h, begin T s x = .done h → motive ⟨base s x, h.outcome, [], []⟩)
+    (done : ∀ h, begin T s x = .done h → motive ⟨base s x, .halted h, [], []⟩)
     (cascade : ∀ a, begin T s x = .cascade a → motive (finish T (base s x) a)) : motive (step T v s x) := by
   simp only [step]
   cases hb : begin T s x with
@@ -779,15 +770,15 @@ theorem begins_of_cascade {s : State v} {x : Input v} {a : Acc v}
     (h : begin T s x = .cascade (.ok a)) : begins T s x = some a := by
   simp [begins, h, Begun.acc, Except.toOption]
 
-/-- A step that ended before any cascade rests on the `base` state, with its halt's outcome, no event and no out line. -/
+/-- A step that ended before any cascade rests on the `base` state with its halt as outcome, no event and no out line. -/
 theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin T s x = .done h) :
-    step T v s x = ⟨base s x, h.outcome, [], []⟩ := by
+    step T v s x = ⟨base s x, .halted h, [], []⟩ := by
   simp only [step, hb, Begun.finish_done]
 
 /-- A query's step ends before any cascade, so it leaves the state as it was and says nothing. -/
 theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) : ∃ h, begin T s (.query i caller input) = .done h ∧
-      step T v s (.query i caller input) = ⟨s, h.outcome, [], []⟩ := by
+      step T v s (.query i caller input) = ⟨s, .halted h, [], []⟩ := by
   have : ∃ h, begin T s (.query i caller input) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
   obtain ⟨h, hb⟩ := this
   exact ⟨h, hb, step_done T hb⟩
@@ -795,24 +786,25 @@ theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.d
 /-- An answer that names no pending request of its type is refused as unmatched and leaves the state as it was. -/
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
-    step T v s (.answer to ⟨t, value⟩) = ⟨s, .refused .unmatched, [], []⟩ := by
+    step T v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
-  | none => simp only [step, begin, hf, Begun.finish_done, base, Halt.outcome]
-  | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, base, Halt.outcome]
+  | none => simp only [step, begin, hf, Begun.finish_done, base]
+  | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, base]
 
 /-- A clock line the state refuses leaves the state as it was. -/
 theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
-    (h : clockRefusal s time = some why) : step T v s (.clock time t) = ⟨s, .refused why, [], []⟩ := by
-  simp only [step, begin, h, Begun.finish_done, base, Halt.outcome]
+    (h : clockRefusal s time = some why) : step T v s (.clock time t) = ⟨s, .halted (.refused why), [], []⟩ := by
+  simp only [step, begin, h, Begun.finish_done, base]
 
 /-- A clock line the state does not refuse whose timer is not due is refused and leaves the state as it was. -/
 theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
-    (hf : fire { s with now := time } t = none) : step T v s (.clock time t) = ⟨s, .refused .timerNotDue, [], []⟩ := by
-  simp only [step, begin, h, hf, Begun.finish_done, base, Halt.outcome]
+    (hf : fire { s with now := time } t = none) :
+    step T v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
+  simp only [step, begin, h, hf, Begun.finish_done, base]
 
 /-- A finished cascade is accepted or a fault. -/
 theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
-    (finish T s0 a).outcome = .accepted ∨ ∃ f, (finish T s0 a).outcome = .fault f := by
+    (finish T s0 a).outcome = .accepted ∨ ∃ f, (finish T s0 a).outcome = .halted (.fault f) := by
   unfold finish ended
   split
   · exact .inr ⟨_, rfl⟩

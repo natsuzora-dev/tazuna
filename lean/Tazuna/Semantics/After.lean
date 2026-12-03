@@ -33,7 +33,7 @@ accepted with that state. -/
 theorem step_settled (T : List TypeDecl) {v : ServiceV} (s : State v) (x : Input v) {a : Step.Acc v}
     (h : Step.settled T s x = some a) :
     step T v s x = match Step.invariants a.state with
-      | b :: bs => ⟨(step T v s x).state, .fault (.invariant (b :: bs)), [], []⟩
+      | b :: bs => ⟨(step T v s x).state, .halted (.fault (.invariant (b :: bs))), [], []⟩
       | [] => ⟨a.state, .accepted, a.events, a.out⟩ := by
   obtain ⟨a0, hb, hs⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨s0, hstep⟩ := Step.step_of_begins T hb

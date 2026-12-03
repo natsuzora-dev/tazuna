@@ -300,13 +300,16 @@ def Ir.Fault.fields : Ir.Fault → List (String × Json)
   | .invalidEffect n .undeclared => [("request", Json.str n), ("cause", Json.str "undeclared")]
 
 /-- A step's outcome as an output line shows it: a tag and its fields. An answer's value shows on its out line. -/
-def Ir.Outcome.json : Ir.Outcome → Json
-  | .accepted => .mkObj [("tag", Json.str "accepted")]
+def Ir.Halt.json : Ir.Halt → Json
   | .answered _ => .mkObj [("tag", Json.str "answered")]
   | .rejected _ => .mkObj [("tag", Json.str "rejected")]
   | .invalid w => .mkObj ([("tag", Json.str "invalid")] ++ w.fields)
   | .refused w => .mkObj ([("tag", Json.str "refused")] ++ w.fields)
   | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ f.fields)
+
+def Ir.Outcome.json : Ir.Outcome → Json
+  | .accepted => .mkObj [("tag", Json.str "accepted")]
+  | .halted h => h.json
 
 end
 

@@ -298,7 +298,7 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
 /-- A clock line naming an instance of a machine without a timer is refused and leaves the state as it was. -/
 theorem step_untimed (T : List TypeDecl) {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timers = Option.none) :
-    ∃ w, step T v s (.clock time (some t)) = ⟨s, .refused w, [], []⟩ := by
+    ∃ w, step T v s (.clock time (some t)) = ⟨s, .halted (.refused w), [], []⟩ := by
   cases hcr : clockRefusal s time with
   | some why => exact ⟨why, step_clockRefused T hcr⟩
   | none => exact ⟨_, step_timerNotDue T hcr (fire_untimed _ t hm)⟩

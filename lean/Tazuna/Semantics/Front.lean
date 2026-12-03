@@ -68,8 +68,8 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
   | _ => rfl
 
 /-- A refused step leaves the state as it was and says nothing. -/
-theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .refused w) :
-    step T v s x = ⟨s, .refused w, [], []⟩ := by
+theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .halted (.refused w)) :
+    step T v s x = ⟨s, .halted (.refused w), [], []⟩ := by
   revert h
   refine step_cases T (fun hl hb h => ?_) (fun a _ h => ?_)
   · simp only at h

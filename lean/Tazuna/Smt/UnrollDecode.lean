@@ -346,7 +346,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
       simp only [StepOut.after, ClockOut.taken, holds_andT]
       have refused : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
-          r = ⟨s, .refused w, [], []⟩ →
+          r = ⟨s, .halted (.refused w), [], []⟩ →
           ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
             (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
               StateRel M L T (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by

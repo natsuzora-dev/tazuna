@@ -76,7 +76,7 @@ theorem query_unshown {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State
   have hq : (v.queries.get i).name ∈ v.queries.map (·.name) := List.mem_map_of_mem (List.get_mem _ _)
   obtain ⟨hl, hb, hs⟩ := Step.query_done T s i c y
   simp only [classes, hs, List.map_nil, List.append_nil] at hcl
-  rcases Step.done_inv T hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ <;> simp only [Step.Halt.outcome] at hcl
+  rcases Step.done_inv T hb with ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩
   · cases w <;>
     · simp only [answerClasses, List.mem_cons, List.not_mem_nil, or_false, List.mem_map] at hcl
       first
@@ -180,7 +180,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) : ¬ Hits T v g x (step T v s x) := by
+    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) : ¬ Hits T v g x (step T v s x) := by
   cases hmay : mayShow P T g inp
   · exact mayShow_sound T hmay hx hinv
   intro hhit
@@ -213,7 +213,7 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv coded F inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true)
-    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
+    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
@@ -255,7 +255,7 @@ theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
       ShowsLine L T g P senv coded (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true)
-    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
+    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
 
@@ -270,7 +270,7 @@ theorem unshown_sound (chk : Checked P T v) (he : v.Equivariant) (senv : Service
     (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ShowsLine L T g P senv coded False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true)
     (x : Input v) (hxb : L.written.input x = true)
-    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f) :
+    (hno : ∀ f, (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f)) :
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) := by
   have hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp :=
     fun inp hm => (hl inp hm).1

@@ -149,7 +149,8 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     (halone : KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x)
     (hW : Within L (shapes v) (run T v (Step.State.init v) is).1) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
-      step T v (run T v (Step.State.init v) is).1 x = ⟨(run T v (Step.State.init v) is).1, .refused .unmatched, [], []⟩)
+      step T v (run T v (Step.State.init v) is).1 x =
+        ⟨(run T v (Step.State.init v) is).1, .halted (.refused .unmatched), [], []⟩)
     (hfit : StepFits L T P v (run T v (Step.State.init v) is).1 x ∨ BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome →
       RespFits L T resp (run T v (Step.State.init v) is).1 x tr) ∨ RespBoundUnsat L T P senv coded resp inp) :

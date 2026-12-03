@@ -28,10 +28,11 @@ abbrev ValidRun : State v → List (Input v) → Prop := EachStep T fun s x => x
 
 /-- The step took place: it neither faults nor is refused. -/
 def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
-  | .refused _ | .fault _ => false
+  | .halted (.refused _) | .halted (.fault _) => false
   | _ => true
 
-theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) : o ≠ .fault f := by
+theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) (f : Fault) :
+    o ≠ .halted (.fault f) := by
   rintro rfl; cases h
 
 /-- Every step of the run takes place: none faults, none is refused. A fault is a spec bug that prove reports on its
@@ -53,7 +54,7 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
 sends. -/
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with
-    | .answered ⟨t, x⟩ | .rejected ⟨t, x⟩ => Ir.idsOf T t x
+    | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf T t x
     | _ => []) ++ r.events.flatMap (Ir.idsOf T v.event) ++ r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
 /-- Whether an id is from outside the service, or one of `seen`. -/

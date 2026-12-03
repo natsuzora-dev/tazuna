@@ -154,12 +154,12 @@ variable (T : List TypeDecl) (v : ServiceV)
 for other inputs, which get no answer line. -/
 def answerClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
-  | .command i .., .rejected w => [.rejected (v.commands.get i).name (variantOf T w.1 w.2)]
-  | .command i .., .invalid .callers => [.invalidCaller (v.commands.get i).name]
-  | .command i .., .invalid (.rules rs) => rs.map (.invalid (v.commands.get i).name)
-  | .query i .., .answered _ => [.answered (v.queries.get i).name]
-  | .query i .., .invalid .callers => [.invalidCaller (v.queries.get i).name]
-  | .query i .., .invalid (.rules rs) => rs.map (.invalid (v.queries.get i).name)
+  | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf T w.1 w.2)]
+  | .command i .., .halted (.invalid .callers) => [.invalidCaller (v.commands.get i).name]
+  | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalid (v.commands.get i).name)
+  | .query i .., .halted (.answered _) => [.answered (v.queries.get i).name]
+  | .query i .., .halted (.invalid .callers) => [.invalidCaller (v.queries.get i).name]
+  | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalid (v.queries.get i).name)
   | _, _ => []
 
 /-- The classes of out line a step's result `r` on the input `x` shows: the answer, each event applied, each request
@@ -666,13 +666,13 @@ theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.cal
 
 theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0) :
-    (∀ w, (step T v s (.command i caller input)).outcome = .invalid w →
+    (∀ w, (step T v s (.command i caller input)).outcome = .halted (.invalid w) →
       admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some w) ∧
-    (∀ w, (step T v s (.command i caller input)).outcome = .rejected w →
+    (∀ w, (step T v s (.command i caller input)).outcome = .halted (.rejected w) →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
   refine step_cases T (fun h hb => ?_) (fun a _ => ?_)
-  · obtain ⟨w, rfl, he⟩ | ⟨b, j, rfl, he⟩ | ⟨f, rfl, -⟩ := done_inv T hb <;> simp only [Halt.outcome]
+  · obtain ⟨w, rfl, he⟩ | ⟨b, j, rfl, he⟩ | ⟨f, rfl, -⟩ := done_inv T hb
     · exact ⟨fun _ h => by cases h; exact execCommand_invalid he, nofun⟩
     · obtain ⟨cx, hd⟩ := execCommand_rejected he
       exact ⟨nofun, fun _ h => by cases h; exact ⟨cx, j, rfl, hd⟩⟩
@@ -682,7 +682,7 @@ theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller :
 /-- A query's answer: Invalid with admission's rules, or answered. -/
 theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) (w : Inadmissible)
-    (h : (step T v s (.query i caller input)).outcome = .invalid w) :
+    (h : (step T v s (.query i caller input)).outcome = .halted (.invalid w)) :
     admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some w := by
   obtain ⟨hl, hb, hs⟩ := query_done T s i caller input
   rw [hs] at h
@@ -718,26 +718,28 @@ theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts
 
 /-- A command step whose answer is not Invalid admitted its outside caller. -/
 theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
-    (input : (v.commands.get i).input.den0) (h : ∀ w, (step T v s (.command i caller input)).outcome ≠ .invalid w) :
+    (input : (v.commands.get i).input.den0)
+    (h : ∀ w, (step T v s (.command i caller input)).outcome ≠ .halted (.invalid w)) :
     (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
   · have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some .callers := by
       unfold admit; rw [hany]; rfl
     have hex : execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid .callers) := by
       unfold execCommand; rw [had]
-    exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex, Halt.outcome]) (h .callers)
+    exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
 /-- A query step whose answer is not Invalid admitted its outside caller. -/
 theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) (h : ∀ w, (step T v s (.query i caller input)).outcome ≠ .invalid w) :
+    (input : (v.queries.get i).input.den0)
+    (h : ∀ w, (step T v s (.query i caller input)).outcome ≠ .halted (.invalid w)) :
     (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
   · have had : admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some .callers := by
       unfold admit; rw [hany]; rfl
     have hex : execQuery s (v.queries.get i) (outside caller) input = .error .callers := by
       unfold execQuery; rw [had]
-    exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex, Halt.outcome]) (h .callers)
+    exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
 end
@@ -787,7 +789,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
-      have hout : (∀ w, (step T v s (.command i caller input)).outcome ≠ .invalid w) →
+      have hout : (∀ w, (step T v s (.command i caller input)).outcome ≠ .halted (.invalid w)) →
           hasOutside (v.commands.get i).callers = true :=
         fun h => hasOutside_of_any (step_command_admitted (T := T) s i caller input h)
       cases ho : (step T v s (.command i caller input)).outcome with
@@ -798,29 +800,31 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
         have hO := hout fun rs h => by rw [ho] at h; cases h
         refine inCmd _ (List.mem_append_left _ ?_)
         simp only [hO, ↓reduceIte]; exact List.mem_cons_self
-      | rejected w =>
-        rw [ho] at hc
-        simp only [answerClasses, List.mem_singleton] at hc
-        subst hc
-        have hO := hout fun rs h => by rw [ho] at h; cases h
-        obtain ⟨cx, j, rfl, hd⟩ := hrej w ho
-        refine inCmd _ (List.mem_append_left _ ?_)
-        simp only [hO, ↓reduceIte]
-        exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem T _ cx j hd, rfl⟩)
-      | invalid w =>
-        rw [ho] at hc
-        have had := hinv w ho
-        cases w with
-        | callers =>
+      | halted h =>
+        cases h with
+        | rejected w =>
+          rw [ho] at hc
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc
-          exact inCmd _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
-        | rules rs =>
-          simp only [answerClasses] at hc
-          obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
-          obtain ⟨hany, rfl⟩ := admit_rules had
-          exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
-      | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+          have hO := hout fun rs h => by rw [ho] at h; cases h
+          obtain ⟨cx, j, rfl, hd⟩ := hrej w ho
+          refine inCmd _ (List.mem_append_left _ ?_)
+          simp only [hO, ↓reduceIte]
+          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem T _ cx j hd, rfl⟩)
+        | invalid w =>
+          rw [ho] at hc
+          have had := hinv w ho
+          cases w with
+          | callers =>
+            simp only [answerClasses, List.mem_singleton] at hc
+            subst hc
+            exact inCmd _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
+          | rules rs =>
+            simp only [answerClasses] at hc
+            obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
+            obtain ⟨hany, rfl⟩ := admit_rules had
+            exact inCmd _ (List.mem_append_right _ (invalidRule_covered hany (hr.1 i input n hn)))
+        | answered _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
@@ -828,27 +832,31 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       cases ho : (step T v s (.query i caller input)).outcome with
-      | answered _ =>
-        rw [ho] at hc
-        simp only [answerClasses, List.mem_singleton] at hc
-        subst hc
-        have hO := hasOutside_of_any (step_query_admitted (T := T) s i caller input fun w h => by rw [ho] at h; cases h)
-        refine inQ _ (List.mem_append_left _ ?_)
-        simp only [hO, ↓reduceIte]; exact List.mem_cons_self
-      | invalid w =>
-        rw [ho] at hc
-        have had := step_query_outcome (T := T) s i caller input w ho
-        cases w with
-        | callers =>
+      | accepted => rw [ho] at hc; simp [answerClasses] at hc
+      | halted h =>
+        cases h with
+        | answered _ =>
+          rw [ho] at hc
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc
-          exact inQ _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
-        | rules rs =>
-          simp only [answerClasses] at hc
-          obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
-          obtain ⟨hany, rfl⟩ := admit_rules had
-          exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
-      | accepted | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
+          have hO := hasOutside_of_any
+            (step_query_admitted (T := T) s i caller input fun w h => by rw [ho] at h; cases h)
+          refine inQ _ (List.mem_append_left _ ?_)
+          simp only [hO, ↓reduceIte]; exact List.mem_cons_self
+        | invalid w =>
+          rw [ho] at hc
+          have had := step_query_outcome (T := T) s i caller input w ho
+          cases w with
+          | callers =>
+            simp only [answerClasses, List.mem_singleton] at hc
+            subst hc
+            exact inQ _ (List.mem_append_right _ (invalidCaller_covered (rules := rules) hx (admit_callers had)))
+          | rules rs =>
+            simp only [answerClasses] at hc
+            obtain ⟨n, hn, rfl⟩ := List.mem_map.1 hc
+            obtain ⟨hany, rfl⟩ := admit_rules had
+            exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
+        | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait T s x o ho

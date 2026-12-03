@@ -26,7 +26,8 @@ holds. -/
 theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
     {inp : SymInput v shs n} {out : StepOut v inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
-    (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .fault f) (hg : g.covers f = true) :
+    (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .halted (.fault f))
+    (hg : g.covers f = true) :
     Holds M (breakT g inp out) := by
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
   exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
@@ -132,7 +133,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun T (Step.State.init v) ys) {f : Fault}
-    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false := by
+    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
   obtain ⟨hinYs, hinX⟩ := eachStep_last ys _ hin
   obtain ⟨hshYs, hshX⟩ := shownRun_last ys _ _ hshown
@@ -310,7 +311,7 @@ theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]))
     (hno : Step.TakenRun T (Step.State.init v) ys) {f : Fault}
-    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false :=
+    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false :=
   noModel_breaks chk senv hL (hc (ys.length + 1) (by omega) hlen) rfl hin hshown hno hf
 
 end

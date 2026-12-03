@@ -167,7 +167,7 @@ theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
     (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨hfits, hq⟩ := faultVerdict_proved_lines hr h
   simp only [Bool.and_eq_true] at hfits
   exact proved_sound chk he senv g f hf hinit hfits.2 hfits.1 hq is hvalid hib x hxb
@@ -184,7 +184,7 @@ theorem faultVerdict_within (chk : Checked P T v) (he : v.Equivariant)
     (hfit : StepFits L T P v (run T v (Step.State.init v) is).1 x)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   refine fault_sound chk he senv (coded := coded) g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx hxb
   obtain ⟨_, gs, qs, -, hq, -, htg⟩ := faultVerdict_lines hr h inp hinp
   obtain ⟨a, ha, -⟩ := questions_bound hq

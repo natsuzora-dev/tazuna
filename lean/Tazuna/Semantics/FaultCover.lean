@@ -172,7 +172,7 @@ theorem invariants_from (s : State v) : ∀ b ∈ Step.invariants s, AtomFrom v 
     exact ⟨m, hmv, rfl, _, hi⟩
 
 theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom v x) :
-    ∀ f, (Step.finish T s0 x).outcome = .fault f → FaultFrom v f := by
+    ∀ f, (Step.finish T s0 x).outcome = .halted (.fault f) → FaultFrom v f := by
   intro f hf
   unfold Step.finish Step.ended at hf
   cases hs : x >>= Step.settle T v.cascadeNat with
@@ -195,7 +195,7 @@ theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom
 
 /-- Every rule a step's fault names comes from a declaration of the service. -/
 theorem step_from (s : State v) (x : Input v) :
-    ∀ f, (step T v s x).outcome = .fault f → FaultFrom v f := by
+    ∀ f, (step T v s x).outcome = .halted (.fault f) → FaultFrom v f := by
   refine Step.step_cases T (fun r hb f hf => ?_) (fun a hb => finish_from T _ a ?_)
   · have h := Step.done_inv T hb
     cases x with
@@ -223,7 +223,7 @@ end
 
 /-- The fault targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
 theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
-    (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .fault f) :
+    (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by
   intro a ha
   have hfrom := step_from T s x f hf a ha

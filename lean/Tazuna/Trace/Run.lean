@@ -166,10 +166,10 @@ def _root_.Tazuna.Ir.Inadmissible.answer : Inadmissible → Answer
 and for a refusal, which no request line gets. -/
 def answerLine (ns : Names) (t : Int) (to : String) : Outcome → Names × Option Line
   | .accepted => (ns, some (.answered t to .accepted))
-  | .answered ⟨ty, x⟩ => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.answered w))
-  | .rejected ⟨ty, x⟩ => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.rejected w))
-  | .invalid w => (ns, some (.answered t to w.answer))
-  | .refused _ | .fault _ => (ns, none)
+  | .halted (.answered ⟨ty, x⟩) => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.answered w))
+  | .halted (.rejected ⟨ty, x⟩) => let (ns, w) := ns.enc T ty x; (ns, w.map fun w => .answered t to (.rejected w))
+  | .halted (.invalid w) => (ns, some (.answered t to w.answer))
+  | .halted (.refused _) | .halted (.fault _) => (ns, none)
 
 /-- Whether the input is an event line, whose step applies its subscription's `wrap` of the line's value first. -/
 def _root_.Tazuna.Ir.Input.wraps {v : ServiceV} : Input v → Bool
@@ -187,7 +187,7 @@ but those only its subscription's `wrap` holds, which a wrap's event holds alrea
 `ctx` to make an id with. -/
 def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result v) : List IdV :=
   (match r.outcome with
-    | .answered ⟨t, y⟩ | .rejected ⟨t, y⟩ => Ir.idsOf T t y
+    | .halted (.answered ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf T t y
     | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf T v.event) ++
     r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
@@ -227,8 +227,8 @@ def Run.finish' (run : Run v) (input : Input v) (inLines : List Line) (answerTo 
     Except Stop (Run v) := do
   let r := step T v run.state input
   match r.outcome with
-  | .fault f => throw (.fault k f (run.lines ++ inLines))
-  | .refused w => throw (.badStep k (.refused w))
+  | .halted (.fault f) => throw (.fault k f (run.lines ++ inLines))
+  | .halted (.refused w) => throw (.badStep k (.refused w))
   | _ => pure ()
   let (ns, outs) := outLines T v run.names input answerTo r
   let some outs := outs | throw (.internal k "an output has no wire form")
@@ -316,9 +316,9 @@ partial def scenarioFrom (s : State v) (k : Nat) :
     let x ← (stepInput v s st).mapError (.badStep (k + 1))
     let r := step T v s x
     match hr : r.outcome with
-    | .fault f => throw (.fault (k + 1) f)
-    | .refused w => throw (.badStep (k + 1) (.refused w))
-    | .accepted | .answered _ | .rejected _ | .invalid _ =>
+    | .halted (.fault f) => throw (.fault (k + 1) f)
+    | .halted (.refused w) => throw (.badStep (k + 1) (.refused w))
+    | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) =>
       have hx : r.outcome.taken = true := by rw [hr]; rfl
       let ⟨(ys, k1), hys⟩ ← match st with
         | .command _ _ _ next => scenarioFrom r.state (k + 1) (next s.fresh)

@@ -433,7 +433,7 @@ theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ cs.length)
     (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofBreaks, a.Holds T (Step.State.init v) (ys ++ [x])) {f : Fault}
-    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .fault f) : g.covers f = false := by
+    (hf : (step T v (run T v (Step.State.init v) ys).1 x).outcome = .halted (.fault f)) : g.covers f = false := by
   have hshown : Step.ShownRun T [] (Step.State.init v) (ys ++ [x]) := has .validInputs (by simp [Step.Assumption.ofBreaks])
   have hno : Step.TakenRun T (Step.State.init v) ys := by
     simpa [Step.Assumption.Holds] using has .noFaultBeforeLast (by simp [Step.Assumption.ofBreaks])

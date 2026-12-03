@@ -462,7 +462,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   | some x =>
     if TakenRun T (State.init v) xs.dropLast then
       match (step T v (run T v (State.init v) xs.dropLast).1 x).outcome with
-      | .fault f =>
+      | .halted (.fault f) =>
         if g.covers f then
           match traceOf T v xs with
           | .error (.fault _ _ lines) =>
@@ -473,7 +473,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
               else .error s!"replays to a fault at line {n}, not to the target's at its last"
             | _ => .error "does not replay to its fault"
           | _ => .error "writes no trace that ends at its fault"
-        else .error s!"faults by {(Outcome.fault f).summary}, which the target does not name"
+        else .error s!"faults by {(Halt.fault f).summary}, which the target does not name"
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
 
@@ -483,7 +483,7 @@ fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
-      (step T v (run T v (State.init v) ys).1 x).outcome = .fault f ∧ g.covers f = true ∧
+      (step T v (run T v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       ∃ f', replayAt T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h

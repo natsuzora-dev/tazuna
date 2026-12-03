@@ -287,7 +287,7 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
         | .fault g => do
           let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
             let (tr, f) ← foundRun pre (breakTrace c.T v g (found.hitPath h))
-            pure (tr, h.depth, [("outcome", (Outcome.fault f).json)])
+            pure (tr, h.depth, [("outcome", (Halt.fault f).json)])
           pure ⟨met, .violated, .notViolated, some (Assumption.ofBreaks.map (·.text))⟩
         | .response n => do
           let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)

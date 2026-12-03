@@ -90,15 +90,15 @@ def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (
   let s' := { s with fresh := s.fresh + 1 }
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
-    | n :: ns => r = ⟨s', .invalid (.rules (n :: ns)), [], []⟩
+    | n :: ns => r = ⟨s', .halted (.invalid (.rules (n :: ns))), [], []⟩
     | [] =>
       if (o.decided.ok.denote M).toBool then
         match brokenIn M o.decided.ensures with
-        | n :: ns => r = ⟨s', .fault (.ensures (v.commands.get i).name (n :: ns)), [], []⟩
+        | n :: ns => r = ⟨s', .halted (.fault (.ensures (v.commands.get i).name (n :: ns))), [], []⟩
         | [] => Finished M L T shs o.finish s' { state := s' } r
-      else r.state = s' ∧ ∃ j, r.outcome = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
+      else r.state = s' ∧ ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
         RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
-  else r = ⟨s', .invalid .callers, [], []⟩
+  else r = ⟨s', .halted (.invalid .callers), [], []⟩
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
@@ -220,7 +220,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       exact ⟨hc1, (hrest hc1).2 px⟩
   · simp only [CommandOut.Rel, r, step, Step.begin, Step.execCommand, Step.admit, bind, Except.bind]
     cases hin : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
-    case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.base, Step.Halt.outcome]
+    case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false, Step.Begun.finish_done, Step.base]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by

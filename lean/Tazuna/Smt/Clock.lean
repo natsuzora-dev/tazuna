@@ -636,9 +636,9 @@ def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (sh
   if (o.forward.denote M).toBool then
     if (o.timely.denote M).toBool then
       if (o.found.denote M).toBool then Finished M L T shs o.finish s { state := { s with now := time } } r
-      else r = ⟨s, .refused .timerNotDue, [], []⟩
-    else r = ⟨s, .refused .timerLate, [], []⟩
-  else r = ⟨s, .refused .clockBackwards, [], []⟩
+      else r = ⟨s, .halted (.refused .timerNotDue), [], []⟩
+    else r = ⟨s, .halted (.refused .timerLate), [], []⟩
+  else r = ⟨s, .halted (.refused .clockBackwards), [], []⟩
 
 /-- A clock line: where the codes' conditions hold, the condition holds exactly when, for a time not before the
 state's, the timers' and the firing's functions fit and, where the line's timer fires, the step's end fits; wherever

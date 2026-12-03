@@ -382,7 +382,7 @@ theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedSte
     rfl
 
 theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.length) (caller input) (f : Fault) :
-    (step T v s (.query i caller input)).outcome ≠ .fault f := by
+    (step T v s (.query i caller input)).outcome ≠ .halted (.fault f) := by
   obtain ⟨hl, hb, hs⟩ := Step.query_done T s i caller input
   rw [hs]
   obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv T hb <;> nofun
@@ -417,9 +417,9 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       CoveredWith L T P v senv etys ws inp s x) ∨
-      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+      (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hs
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   have hlen : vals.length = stateWidth v := by
@@ -593,9 +593,9 @@ theorem covered (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : St
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
-      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+      (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   rcases covered_with chk senv hkeys hs x hx [] [] trivial trivial (by simp) with ⟨inp, hmem, -, hcov⟩ | h
   · exact .inl ⟨inp, hmem, hcov⟩
   · exact .inr h
@@ -621,11 +621,11 @@ theorem stepFits_front {s : State v} {x : Input v} : StepFits L T P v (s.front x
 
 /-- A step that leaves the moved state as it was, faults never and starts no cascade does so from the state. -/
 theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
-    (h : (∀ f, (step T v (s.front x) x).outcome ≠ .fault f) ∧ Step.begins T (s.front x) x = none ∧
+    (h : (∀ f, (step T v (s.front x) x).outcome ≠ .halted (.fault f)) ∧ Step.begins T (s.front x) x = none ∧
       (step T v (s.front x) x).state = s.front x ∧
-      ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v (s.front x) x = ⟨s.front x, .refused w, [], []⟩)) :
-    (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧ (step T v s x).state = s ∧
-      ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+      ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v (s.front x) x = ⟨s.front x, .halted (.refused w), [], []⟩)) :
+    (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧ (step T v s x).state = s ∧
+      ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   obtain ⟨h1, h2, -, h4⟩ := h
   have ho := (Step.step_front (T := T) s x).1
   rcases h4 with ⟨i, c, y, rfl⟩ | ⟨w, hw⟩
@@ -640,9 +640,9 @@ theorem covered_front_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes 
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), CoveredWith L T P v senv etys ws inp (s.front x) x) ∨
-      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+      (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   by_cases hfr : s.front x = s
   · rcases covered_with chk senv hkeys hs x hx etys ws hws hwv hed with ⟨inp, hmem, hat, hcov⟩ | h
     · exact .inl ⟨inp, List.mem_filter.2 ⟨hmem, hat hfr⟩, by rw [hfr]; exact hcov⟩
@@ -657,9 +657,9 @@ theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp (s.front x) x) ∨
-      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+      (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
 /-- What a step a kind's questions cover gives at the state `s` it is from: a model whose values decode to `s` and the
@@ -695,9 +695,9 @@ theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
     (hxb : L.written.input x = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L T P v senv inp M (s.front x) x) ∨
-      (∀ f, (step T v s x).outcome ≠ .fault f) ∧ Step.begins T s x = none ∧
+      (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
-        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .refused w, [], []⟩) := by
+        ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   refine (covered_front chk senv hkeys hs x hx).imp_left fun ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, _⟩ => ?_
   simp only [List.append_nil] at hM hsel
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
@@ -722,7 +722,7 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv coded g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
-    (step T v s x).outcome ≠ .fault f := by
+    (step T v s x).outcome ≠ .halted (.fault f) := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
@@ -763,7 +763,7 @@ theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (inp : SymInput v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv coded g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hcov : Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f :=
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   kind_fault chk senv g f hf hinv hsupp hkeys hheld hsb x hxb inp hq hcov
 
@@ -778,7 +778,7 @@ theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
       FaultLine L T P v senv coded g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .fault f := by
+    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   rcases covered_front chk senv hkeys hs x hivs with ⟨inp, hmem, hcov⟩ | h

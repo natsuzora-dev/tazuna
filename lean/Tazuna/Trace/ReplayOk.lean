@@ -605,7 +605,7 @@ theorem sentLine_reads {ns : Names} (hg : ns.Good) {t : Int} {o o' : OutLine} (h
 
 /-- The ids an answer's outcome shows. -/
 def outcomeIds (T : List TypeDecl) : Outcome → List IdV
-  | .answered ⟨t, x⟩ | .rejected ⟨t, x⟩ => idsOf T t x
+  | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf T t x
   | _ => []
 
 theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o o' : Outcome}
@@ -621,20 +621,20 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
     have hb : Expect.body T v (.answered to .accepted) = some [] := rfl
     exact ⟨(OutNames.refl hg).congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β _ => treeW_of hb rfl rfl trivial, rfl, by simp [outcomeIds, freshKeys]⟩
-  | .invalid w, .invalid w', ho =>
+  | .halted (.invalid w), .halted (.invalid w'), ho =>
     have ho : w = w' := ho
     subst ho
     simp only [answerLine, Prod.mk.injEq, Option.some.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
     cases w with
     | callers =>
-      have hb : Expect.body T v (.answered to (.invalid .callers)) = some [.atom (.atom "callers")] := rfl
+      have hb : Expect.body T v (.answered to (.halted (.invalid .callers))) = some [.atom (.atom "callers")] := rfl
       refine ⟨(OutNames.refl hg).congr fun k => ?_,
         fun β _ => treeW_of hb rfl rfl ⟨by simp [Tree.Same, Tree.map, Tree.erl], trivial⟩, rfl, by simp [outcomeIds, freshKeys]⟩
       rw [keys_of hb]
       simp [Tree.leavess, Tree.leaves]
     | rules rs =>
-      have hb : Expect.body T v (.answered to (.invalid (.rules rs))) =
+      have hb : Expect.body T v (.answered to (.halted (.invalid (.rules rs)))) =
           some [.atom (.atom "rules"), .bag (rs.map (.atom ∘ .bin))] := rfl
       have hm : rs.map (Tree.atom (α := Key) ∘ ErlangTerm.bin) = (rs.map ErlangTerm.bin).map Tree.atom := by simp
       refine ⟨(OutNames.refl hg).congr fun k => ?_,
@@ -648,29 +648,29 @@ theorem answerLine_reads {ns : Names} (hg : ns.Good) {t : Int} {to : String} {o 
           rfl
         rw [e]
         rfl
-  | .answered ⟨ty, x⟩, .answered w', ho =>
+  | .halted (.answered ⟨ty, x⟩), .halted (.answered w'), ho =>
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine] at hw
     obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
     obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hw'
-    have hb : Expect.body T v (.answered to (.answered ⟨ty, x'⟩)) = some [te'] := by simp [Expect.body, h1]
+    have hb : Expect.body T v (.answered to (.halted (.answered ⟨ty, x'⟩))) = some [te'] := by simp [Expect.body, h1]
     refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β hβ => treeW_of (bl := [tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨h3 β hβ, trivial⟩, rfl,
       fun k hk => ?_⟩
     obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
-  | .rejected ⟨ty, x⟩, .rejected w', ho =>
+  | .halted (.rejected ⟨ty, x⟩), .halted (.rejected w'), ho =>
     obtain ⟨x', rfl, hs⟩ := wireVal_rel_inv ho
     simp only [answerLine] at hw
     obtain ⟨rfl, w, hw', rfl⟩ := enc_parts hw
     obtain ⟨te', tl, h1, h2, h3, h4, h5⟩ := enc_value hg hs hw'
-    have hb : Expect.body T v (.answered to (.rejected ⟨ty, x'⟩)) = some [te'] := by simp [Expect.body, h1]
+    have hb : Expect.body T v (.answered to (.halted (.rejected ⟨ty, x'⟩))) = some [te'] := by simp [Expect.body, h1]
     refine ⟨h4.congr fun k => by simp [keys_of hb, Tree.leavess],
       fun β hβ => treeW_of (bl := [tl]) hb rfl (by simp [Line.body, Expect.ty, h2]) ⟨h3 β hβ, trivial⟩, rfl,
       fun k hk => ?_⟩
     obtain ⟨a, b, rfl, hi⟩ := mem_freshKeys hk
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
-  | .fault _, .fault _, _ => simp [answerLine] at hw
+  | .halted (.fault _), .halted (.fault _), _ => simp [answerLine] at hw
 
 /-- Items written in order, each read as the spec's expected line it relates to, each item's keys `G` among the
 expected lines'. -/
@@ -728,7 +728,7 @@ theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {x x
 with a result the same up to order, and name every id and wire id they show. -/
 theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wraps = x'.wraps)
     {answerTo : Option String} {r r' : Result v} (hrs : ResultSame r r')
-    (hans : answerTo = none → (∀ w, r.outcome ≠ .answered w) ∧ ∀ w, r.outcome ≠ .rejected w)
+    (hans : answerTo = none → (∀ w, r.outcome ≠ .halted (.answered w)) ∧ ∀ w, r.outcome ≠ .halted (.rejected w))
     {ns' : Names} {outs : List Line} (hw : outLines T v ns x answerTo r = (ns', some outs)) :
     OutNames ns ns' ((expects v x' answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       (∀ β, ns'.Fits β → Forall2 (TreeW T v β r'.state.now) (expects v x' answerTo r') outs) ∧
@@ -745,7 +745,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wrap
       i ∈ r.out.flatMap fun o => idsOf T o.input.1 o.input.2 := fun i hi => by
     simp only [Result.writtenIds, List.mem_append] at hi
     rcases hi with (hi | hi) | hi
-    · exact .inl (by revert hi; cases r.outcome <;> simp [outcomeIds])
+    · exact .inl (by revert hi; rcases r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [outcomeIds])
     · exact .inr (.inl hi)
     · exact .inr (.inr hi)
   have rest : ∀ (ns1 : Names) (a : List Line) (Ea : List (Expect v)), ns1.Good →
@@ -821,7 +821,7 @@ theorem outLines_reads {ns : Names} (hg : ns.Good) {x x' : Input v} (hx : x.wrap
   | none =>
     have hno : outcomeIds T r.outcome = [] := by
       obtain ⟨h1, h2⟩ := hans rfl
-      revert h1 h2; cases r.outcome <;> simp [outcomeIds]
+      revert h1 h2; rcases r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [outcomeIds]
     exact rest ns [] [] hg (OutNames.refl hg) (fun _ _ => trivial) nofun (by simp [hno, freshKeys]) hw
   | some to =>
     dsimp only at hw
@@ -845,8 +845,8 @@ variable {T : List TypeDecl} {v : ServiceV}
 theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inLines : List Line}
     {answerTo : Option String} {k : Nat} {w' : Run v} (hw : run.finish' T v input inLines answerTo k = .ok w')
     {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step T v run.state input) r')
-    (hans : answerTo = none → (∀ w, (step T v run.state input).outcome ≠ .answered w) ∧
-      ∀ w, (step T v run.state input).outcome ≠ .rejected w) :
+    (hans : answerTo = none → (∀ w, (step T v run.state input).outcome ≠ .halted (.answered w)) ∧
+      ∀ w, (step T v run.state input).outcome ≠ .halted (.rejected w)) :
     ∃ outs, w'.lines = run.lines ++ inLines ++ outs ∧ w'.state = (step T v run.state input).state ∧
       w'.requests = run.requests ∧
       OutNames run.names w'.names ((expects v x' answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
@@ -861,19 +861,17 @@ theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inL
   generalize step T v run.state input = r
   intro hw hrs hans
   rcases hq : outLines T v run.names input answerTo r with ⟨ns, outs⟩
-  cases ho : r.outcome with
-  | fault f => simp only [ho] at hw; cases hw
-  | refused w => simp only [ho] at hw; cases hw
-  | _ =>
-    all_goals
-      simp only [ho, hq] at hw
-      cases outs with
-      | none => simp at hw
-      | some outs =>
-        simp only [pure, Except.pure, Except.ok.injEq] at hw
-        subst hw
-        obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hx hrs hans hq
-        exact ⟨outs, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
+  rcases ho : r.outcome with _ | (_ | _ | _ | _ | _)
+  all_goals try (simp only [ho] at hw; cases hw; done)
+  all_goals
+    simp only [ho, hq] at hw
+    cases outs with
+    | none => simp at hw
+    | some outs =>
+      simp only [pure, Except.pure, Except.ok.injEq] at hw
+      subst hw
+      obtain ⟨o1, lw1, in1, g1, g2⟩ := outLines_reads hg hx hrs hans hq
+      exact ⟨outs, rfl, rfl, rfl, o1, lw1, in1, g1, g2⟩
 
 theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable = true) {name : IdV → Option String}
     {lookup : String → Option IdV} (hid : ∀ a b s, name (.fresh a b) = some s → lookup s = some (.fresh a b))
@@ -1001,7 +999,7 @@ theorem request_types {R : ValRen} {e : Ty} {a b : RequestV e} (h : RequestV.Rel
 
 /-- A step on an input that is no request answers nothing. -/
 theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
-    (∀ w, (step T v s x).outcome ≠ .answered w) ∧ ∀ w, (step T v s x).outcome ≠ .rejected w := by
+    (∀ w, (step T v s x).outcome ≠ .halted (.answered w)) ∧ ∀ w, (step T v s x).outcome ≠ .halted (.rejected w) := by
   cases x with
   | command i c y => exact absurd rfl (hc i c y)
   | query i c y => exact absurd rfl (hq i c y)
@@ -1036,8 +1034,8 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
     ∃ inLine x' answerTo, ∃ run1 : Run v, run1.state = w.state ∧ run1.lines = w.lines ∧
       run1.names = w.names.bind (x.ids T) ∧ run1.finish' T v x [inLine] answerTo k = .ok w' ∧ inLine.isIn = true ∧
       readIn T v s w.names.bindOf inLine = .ok (x', answerTo) ∧ Input.Same x x' ∧
-      (answerTo = none → (∀ w', (step T v w.state x).outcome ≠ .answered w') ∧
-        ∀ w', (step T v w.state x).outcome ≠ .rejected w') ∧
+      (answerTo = none → (∀ w', (step T v w.state x).outcome ≠ .halted (.answered w')) ∧
+        ∀ w', (step T v w.state x).outcome ≠ .halted (.rejected w')) ∧
       ∀ a b, IdV.fresh a b ∈ x.ids T ↔ IdV.fresh a b ∈ x'.ids T := by
   have hid := idOf_of_bind hg hk
   have hnow : w.state.now = s.now := PartialBijection.point_eq hsame.2.2.2.1
@@ -1241,7 +1239,8 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
   have hnf' : (step T v s x').outcome.taken = true := by
     have h := hrs.2.1
     revert h hnf
-    cases (step T v w.state x).outcome <;> cases (step T v s x').outcome <;> intro hn h <;>
+    rcases (step T v w.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step T v s x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hn h <;>
       first | rfl | exact h.elim | cases hn
   have hstep : ∀ n, stepIn T v s w.names.bindOf n inLine = .ok (step T v s x', expects v x' answerTo (step T v s x')) :=
     fun n => by
@@ -1316,11 +1315,11 @@ theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
   have hs : clockRefusal (State.init v) t = none := by
     cases hc : clockRefusal (State.init v) t with
     | none => rfl
-    | some w => simp [step, begin, hc, Halt.outcome, Outcome.taken] at h
+    | some w => simp [step, begin, hc, Outcome.taken] at h
   have hs' : clockRefusal ({ State.init v with now := t } : State v) t = none := by
     simp [clockRefusal, timely_init]
   cases hfire : fire ({ State.init v with now := t } : State v) k with
-  | none => simp [step, begin, hs, hfire, Halt.outcome, Outcome.taken] at h
+  | none => simp [step, begin, hs, hfire, Outcome.taken] at h
   | some p =>
     simp only [step, begin, base, hs, hfire, Begun.finish_cascade, finish] at h
     simp only [step, begin, base, hs']

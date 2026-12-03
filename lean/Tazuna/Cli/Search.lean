@@ -362,7 +362,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
-        ("outcome", (Outcome.fault f).json)])
+        ("outcome", (Halt.fault f).json)])
     -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last take place, breaks the target at its last step.
     | .brk (.noModel k) =>

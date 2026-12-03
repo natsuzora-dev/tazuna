@@ -110,7 +110,7 @@ theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
 /-- A step of the kind applies no event where it has no end or does not reach it. -/
 theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .fault f) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
+    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
     (step T v s x).events = [] := by
   refine Classical.byContradiction fun hne => ?_
   obtain ⟨fo, hfo, hre⟩ := (rel_end hx hrel hno).2 (.inl hne)
@@ -119,7 +119,8 @@ theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n}
 theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool}
     {F : v.event.den0 → Prop} (hp : PredExact M L v pred p F) {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hno : ∀ f, (step T v s x).outcome ≠ .fault f) {h c : Term}
+    (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f))
+    {h c : Term}
     (henc : kindHitsT pred out = .ok (h, c)) :
     (Holds M c ↔ ∀ ev ∈ (step T v s x).events, F ev) ∧
       (Holds M c → (Holds M h ↔ ∃ ev ∈ (step T v s x).events, p ev = true)) := by
@@ -525,7 +526,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.eve
       (Holds M c2 ↔ resp.deadline.appFits L.count ((step T v s x).state.records, tr, ())) ∧
       (Holds M c2 → (Holds M has' ↔ (resp.deadlineAt (step T v s x).state.records tr).isSome) ∧
         ∀ dl, resp.deadlineAt (step T v s x).state.records tr = some dl → d'.denote M = .int dl) := by
-  have hno : ∀ f, (step T v s x).outcome ≠ .fault f := fun f h => by rw [hacc] at h; cases h
+  have hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
   have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
       (inp.nowAfter (SymState.vars 0)))
       (fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
@@ -780,7 +781,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     (hfix : s.front x = s) (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
-      step T v s x = ⟨s, .refused .unmatched, [], []⟩)
+      step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       KindCovers L T P senv inp s x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
@@ -860,7 +861,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         (by rw [hvar]; exact decode_embed _ _ _ htw) hunB
     · have hna : (step T v s x).outcome ≠ .accepted := by
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-        · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact hl.outcome_ne
+        · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact nofun
         · rw [h]; simp
       have hq := (Step.step_quiet T hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
@@ -878,7 +879,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb hb
     have hR := decode_state hS
     by_cases hacc : (step T v s x).outcome = .accepted
-    · have hno : ∀ f, (step T v s x).outcome ≠ .fault f := fun f h => by rw [hacc] at h; cases h
+    · have hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
       obtain ⟨fo, hfo, -, -, -, hfitpost⟩ := accepted_end hR hxd hrel hacc
       obtain ⟨_, _, hre, -, hF⟩ := (rel_end hxd hrel hno).1 fo hfo (by
         have := (accepted_end hR hxd hrel hacc); obtain ⟨fo', hfo', hacT, -⟩ := this
@@ -901,7 +902,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
       rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
-      · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact hl.outcome_ne
+      · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact nofun
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
 
@@ -942,7 +943,7 @@ theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {co
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
-      step T v s x = ⟨s, .refused .unmatched, [], []⟩)
+      step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       KindCovers L T P senv inp (s.front x) x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
@@ -964,7 +965,7 @@ response bound question is unsat). -/
 def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧ L.written.input x = true ∧
-    ((inputVals L hc x).isSome ∨ step T v s x = ⟨s, .refused .unmatched, [], []⟩) ∧
+    ((inputVals L hc x).isSome ∨ step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩) ∧
     (StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT
     (stateWidth v), BoundLine L T P v senv coded False inp) ∧
     ((∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨

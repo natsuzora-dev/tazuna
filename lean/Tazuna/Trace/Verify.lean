@@ -228,8 +228,8 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
   | .ok (input, answerTo) =>
     let r := step T v s input
     match r.outcome with
-    | .fault f => .error (.fault n f)
-    | .refused w => .error (.refused n w)
+    | .halted (.fault f) => .error (.fault n f)
+    | .halted (.refused w) => .error (.refused n w)
     | _ => .ok (r, expects v input answerTo r)
 
 -- An expected line with no tree has no keys; no trace line writes it.
@@ -249,9 +249,9 @@ as `e`'s. -/
 def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .answered to o, .answered t to' a => t = now ∧ to' = to ∧ match o, a with
     | .accepted, .accepted => True
-    | .answered ⟨ty, x⟩, .answered w | .rejected ⟨ty, x⟩, .rejected w => b.Writes T ty x w
-    | .invalid w, .invalidCaller => w = .callers
-    | .invalid w, .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
+    | .halted (.answered ⟨ty, x⟩), .answered w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes T ty x w
+    | .halted (.invalid w), .invalidCaller => w = .callers
+    | .halted (.invalid w), .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
     | _, _ => False
   | .applied ev, .applied t w => t = now ∧ b.Writes T v.event ev w
   | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wire? wn = some id ∧ b.Writes T ty i w
@@ -873,7 +873,7 @@ theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     rename_i t to' a
     obtain ⟨rfl, rfl, htag⟩ := hh
     refine ⟨rfl, rfl, ?_⟩
-    cases o <;> cases a <;> simp [outcomeTag, answerTag] at htag
+    rcases o with _ | (_ | _ | _ | _ | _) <;> cases a <;> simp [outcomeTag, answerTag] at htag
     · trivial
     · rename_i x w
       obtain ⟨ty, x⟩ := x
@@ -938,7 +938,7 @@ theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     cases l <;> simp only [LineW] at h
     rename_i t to' a
     obtain ⟨rfl, rfl, h⟩ := h
-    cases o <;> cases a <;> simp only at h
+    rcases o with _ | (_ | _ | _ | _ | _) <;> cases a <;> simp only at h
     · exact treeW_of (b := []) rfl rfl rfl trivial
     · rename_i x w
       obtain ⟨ty, x⟩ := x
@@ -1236,8 +1236,8 @@ variable (T : List TypeDecl) (v : ServiceV)
 /-- A result's out lines read back one way: every value they carry has a comparable type, and requests to one
 external's command or query carry values of one type. -/
 def OutReadable (r : Result v) : Prop :=
-  v.event.comparable = true ∧ (∀ w, r.outcome = .answered w → w.1.comparable = true) ∧
-    (∀ w, r.outcome = .rejected w → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
+  v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.answered w) → w.1.comparable = true) ∧
+    (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
     ∀ o ∈ r.out, ∀ o' ∈ r.out, o.external = o'.external → o.name = o'.name → o.input.1 = o'.input.1
 
 theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) :
@@ -1247,7 +1247,7 @@ theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (
   rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
   · cases a <;> simp at he
     subst he
-    cases hout : r.outcome <;> simp [Expect.ty, hout] at ht
+    rcases hout : r.outcome with _ | (_ | _ | _ | _ | _) <;> simp [Expect.ty, hout] at ht
     · subst ht; exact hr.2.1 _ hout
     · subst ht; exact hr.2.2.1 _ hout
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.1

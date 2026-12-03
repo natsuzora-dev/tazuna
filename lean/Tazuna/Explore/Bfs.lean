@@ -513,7 +513,7 @@ def shownNext (n : Node v) (r : Result v) : List IdV :=
 def moveOf (n : Node v) (r : Result v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
-    | .fault _ => none
+    | .halted (.fault _) => none
     | _ => if w.state r.state then some ⟨r.state, shownNext T n r, wn.2⟩ else none⟩
 
 def move (n : Node v) (x : Input v) : Move v := moveOf T w n (step T v n.state x)
@@ -703,7 +703,7 @@ def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnK
   let kind := inputKind T v n.state x
   { nodes := kept.1, seen := kept.2.1, classes := (classes T v x mv.result).foldl (addHit hit) st.classes,
     faults := match mv.result.outcome with
-      | .fault f => addHit hit st.faults f
+      | .halted (.fault f) => addHit hit st.faults f
       | _ => st.faults
     responses := mv.broken.foldl (addHit hit) st.responses,
     commutes := mc.2.1.foldl (addHit hit) st.commutes, full := kept.2.2,

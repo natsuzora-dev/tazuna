@@ -128,10 +128,10 @@ or a value with no wire form, which check keeps out of a spec (`enc_isSome`). -/
 def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
   | .answered to o => match o with
     | .accepted => some (.answered now to .accepted)
-    | .answered ⟨t, x⟩ => (enc T (some ∘ idName) t x).map fun w => .answered now to (.answered w)
-    | .rejected ⟨t, x⟩ => (enc T (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
-    | .invalid w => some (.answered now to w.answer)
-    | .refused _ | .fault _ => none
+    | .halted (.answered ⟨t, x⟩) => (enc T (some ∘ idName) t x).map fun w => .answered now to (.answered w)
+    | .halted (.rejected ⟨t, x⟩) => (enc T (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
+    | .halted (.invalid w) => some (.answered now to w.answer)
+    | .halted (.refused _) | .halted (.fault _) => none
   | .applied ev => (enc T (some ∘ idName) v.event ev).map (.applied now)
   | .sent id x n ⟨t, i⟩ => (enc T (some ∘ idName) t i).map (.sent now (wireName id) x n)
 
@@ -139,7 +139,7 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
 set_option linter.tazuna.silentDefault false in
 /-- The fresh ids and wire ids an expected line holds, in the order its line writes them. -/
 def Expect.held : Expect v → List Key
-  | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => freshKeys (idsOf T t x)
+  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf T t x)
   | .answered _ _ => []
   | .applied ev => freshKeys (idsOf T v.event ev)
   | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf T t i)
@@ -151,11 +151,11 @@ def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)
 
 def outcomeTag : Outcome → String
   | .accepted => "accepted"
-  | .answered _ => "answered"
-  | .rejected _ => "rejected"
-  | .invalid _ => "invalid"
-  | .refused _ => "refused"
-  | .fault _ => "fault"
+  | .halted (.answered _) => "answered"
+  | .halted (.rejected _) => "rejected"
+  | .halted (.invalid _) => "invalid"
+  | .halted (.refused _) => "refused"
+  | .halted (.fault _) => "fault"
 
 def answerTag : Answer → String
   | .accepted => "accepted"
@@ -170,7 +170,7 @@ def Expect.head (now : Int) : Expect v → List ErlangTerm
   | .sent _ x n _ => [.atom "request", .int now, .bin x, .bin n]
 
 def Expect.ty : Expect v → Option Ty
-  | .answered _ (.answered ⟨t, _⟩) | .answered _ (.rejected ⟨t, _⟩) => some t
+  | .answered _ (.halted (.answered ⟨t, _⟩)) | .answered _ (.halted (.rejected ⟨t, _⟩)) => some t
   | .answered _ _ => none
   | .applied _ => some v.event
   | .sent _ _ _ ⟨t, _⟩ => some t
@@ -178,9 +178,9 @@ def Expect.ty : Expect v → Option Ty
 /-- The trees after an expected line's head: its value, and a sent request's wire id. -/
 def Expect.body : Expect v → Option (List (Tree Key))
   | .answered _ .accepted => some []
-  | .answered _ (.answered ⟨t, x⟩) | .answered _ (.rejected ⟨t, x⟩) => (valTree T t x).map ([·])
-  | .answered _ (.invalid w) => some (Inadmissible.trees w)
-  | .answered _ (.refused _) | .answered _ (.fault _) => none
+  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree T t x).map ([·])
+  | .answered _ (.halted (.invalid w)) => some (Inadmissible.trees w)
+  | .answered _ (.halted (.refused _)) | .answered _ (.halted (.fault _)) => none
   | .applied ev => (valTree T v.event ev).map ([·])
   | .sent id _ _ ⟨t, i⟩ => (valTree T t i).map fun tr => [.leaf (.wire id), tr]
 

@@ -188,7 +188,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot 1)} {evs : List v.event.den0
 exactly the ids its result shows. -/
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
-    (hnf : ∀ f, r.outcome ≠ .fault f) (ha : a.events = []) (ho : a.out = []) :
+    (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
     IdsExact M L (fo.shownT L shs) (r.shownIds T) := by
   obtain ⟨-, hF⟩ := hF
   split at hF
@@ -206,7 +206,7 @@ fault, the positions of its out lines whose conditions hold are exactly the ids 
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput v (shapes v) n} {o : StepOut v inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
-    (hnf : ∀ f, (step T v s x).outcome ≠ .fault f) :
+    (hnf : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by
   have neg := fun (g : Term) (h : ¬ Holds M g) (ps : List (Term × Term)) => IdsExact.guard_neg (M := M) (L := L) h ps
   cases inp with
@@ -270,31 +270,34 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     obtain ⟨-, hrel⟩ := hrel
     generalize hout : (step T v s _).outcome = out at hrel
     cases out with
-    | invalid ns =>
-      have hg : ¬ Holds M (qo.admitted) := fun h => by
-        rw [holds_andT, holds_allT_rules] at h
-        simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2,
-          ite_true] at hrel
-        cases hrel
-      exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
-    | answered w =>
-      obtain ⟨t, y⟩ := w
-      obtain ⟨hinv, ht, hy⟩ := hrel
-      subst ht
-      have hg : Holds M (qo.admitted) := by
-        simp only [AdmitOut.invalid] at hinv
-        split at hinv
-        · rename_i hco
+    | accepted => simp [QueryOut.Rel] at hrel
+    | halted out =>
+      cases out with
+      | invalid ns =>
+        have hg : ¬ Holds M (qo.admitted) := fun h => by
+          rw [holds_andT, holds_allT_rules] at h
+          simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.denote M).toBool = true from h.1, h.2,
+            ite_true] at hrel
+          cases hrel
+        exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
+      | answered w =>
+        obtain ⟨t, y⟩ := w
+        obtain ⟨hinv, ht, hy⟩ := hrel
+        subst ht
+        have hg : Holds M (qo.admitted) := by
+          simp only [AdmitOut.invalid] at hinv
           split at hinv
-          · exact (holds_andT _ _).2 ⟨hco, (holds_allT_rules _).2 (by assumption)⟩
+          · rename_i hco
+            split at hinv
+            · exact (holds_andT _ _).2 ⟨hco, (holds_allT_rules _).2 (by assumption)⟩
+            · cases hinv
           · cases hinv
-        · cases hinv
-      refine ((ids_exact _ _ hy).guard hg).congr fun i => ?_
-      simp only [Result.shownIds]
-      rw [hout, hq1, hq2]
-      simp only [List.flatMap_nil, List.append_nil]
-      exact (idsOf_up T _ _ y i).symm
-    | _ => simp [QueryOut.Rel] at hrel
+        refine ((ids_exact _ _ hy).guard hg).congr fun i => ?_
+        simp only [Result.shownIds]
+        rw [hout, hq1, hq2]
+        simp only [List.flatMap_nil, List.append_nil]
+        exact (idsOf_up T _ _ y i).symm
+      | _ => simp [QueryOut.Rel] at hrel
   | answer k j to value =>
     simp only [SymInput.decode, decodeAnswer] at hdec
     split at hdec
