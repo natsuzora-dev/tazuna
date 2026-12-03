@@ -287,8 +287,8 @@ def answerFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (P
     (p.request.onAnswer.fits S).1 ∧ p.request.onAnswer.appFits S (h ▸ a.2, ()) ∧
       ensuresFits S p.request.ensures.get? p.request.value (h ▸ a.2) ∧
       (Step.broken (p.request.holds (h ▸ a.2)) = [] →
-        eventsFit S T { s with pending := s.pending.filter (·.id != to) } evs ∧
-          finishFits S w T shs (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } } evs))
+        eventsFit S T (s.filterPending (·.id != to)) evs ∧
+          finishFits S w T shs (Step.applyEvents T { state := s.filterPending (·.id != to) } evs))
 
 end
 
@@ -300,7 +300,7 @@ def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (s
     (s : State v) (to : Nat) (o : AnswerOut v) (r : Result v) : Prop :=
   match brokenIn M o.rules with
   | n :: ns => r = ⟨s, .refused (.answerBreaks (n :: ns)), [], []⟩
-  | [] => Finished M L T shs o.finish s { state := { s with pending := s.pending.filter (·.id != to) } } r
+  | [] => Finished M L T shs o.finish s { state := s.filterPending (·.id != to) } r
 
 /-- An answer at the slot `j` and the shape `sh`: where the codes' conditions hold and the slot holds the request the
 answer names, the condition holds exactly when what the step applies for that request fits (`answerFits`); wherever
@@ -322,7 +322,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
     (hJ : ∀ (env : (Ty.tuple sh.answerΓ).den0) a1,
-      Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+      Step.applyEvents T { state := s.filterPending (·.id != to) }
         ((sh.onAnswer.fn env).fn (value, ())) = .ok a1 → J a1)
     {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true}
     (henc : encodeAnswer L T P live shs k sh hsh senv j fin S toT valT =
@@ -334,7 +334,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       ∀ p, s.pending.find? (·.id == to) = some p →
         ∀ h : answerTy sh.output sh.rejection = answerTy p.request.output p.request.rejection,
         Step.broken (p.request.holds (h ▸ value)) = [] → ∀ a,
-        Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+        Step.applyEvents T { state := s.filterPending (·.id != to) }
           (p.request.onAnswer.fn (h ▸ value, ())) = .ok a → QueueCoded L a) := by
   intro r
   obtain ⟨apply, ca, inv, ci⟩ := fin
@@ -501,7 +501,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     have hrel := table_mk (x := tbl') h1 hS' hl' hw' (hperm.filter _) hh'
     refine ⟨tbl', hrel, ?_⟩
     exact (List.Perm.of_eq (filter_pendingList (sh0 :: rest) to tbl.1)).trans (hlist.filter _)
-  let s' : State v := { s with pending := s.pending.filter (·.id != to) }
+  let s' : State v := s.filterPending (·.id != to)
   have hinv' : Step.PendingInv P s' := hsinv.filterPending _
   refine ⟨?_, fun hc => ?_⟩
   · have hdom : (∀ p, s.pending.find? (·.id == to) = some p → answerFits L.count L.written T (sh0 :: rest) s p to ⟨_, value⟩) ↔
@@ -517,10 +517,10 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     have e45 : Holds M c1 → Holds M c2 → Holds M c3 →
         (Holds M (.ite (allT (rules.map (·.2))) (andT c4 cf) tt) ↔
         (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = [] →
-          eventsFit L.count T { s with pending := s.pending.filter (·.id != to) }
+          eventsFit L.count T (s.filterPending (·.id != to))
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
             finishFits L.count L.written T (sh0 :: rest) (Step.applyEvents T
-              { state := { s with pending := s.pending.filter (·.id != to) } }
+              { state := s.filterPending (·.id != to) }
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
       obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
@@ -562,7 +562,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       rw [hholds]; exact hens.2 hc3
     have hstep : step T v s (.answer to ⟨_, value⟩) = match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
         | r :: rs => ⟨s, .refused (.answerBreaks (r :: rs)), [], []⟩
-        | [] => Step.finish T s (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+        | [] => Step.finish T s (Step.applyEvents T { state := s.filterPending (·.id != to) }
             ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
@@ -570,7 +570,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       have hb : Step.begin T s (.answer to ⟨_, value⟩) =
           match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
           | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
-          | [] => .cascade (Step.applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+          | [] => .cascade (Step.applyEvents T { state := s.filterPending (·.id != to) }
               ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
         simp only [Step.begin, hfind]
         rw [e]

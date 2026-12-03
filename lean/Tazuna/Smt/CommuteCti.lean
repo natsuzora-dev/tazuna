@@ -896,7 +896,8 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       (show AccRel M L c.T (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
         unfold EventsOut.join; simpa [bind, Except.bind, hCr] using hj)⟩
   have hCan : ∀ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr → Step.canonOther c.T a0 x1 x2 =
-      .ok ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)) :=
+      .ok ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)
+        fun _ => wireSwap_lt) :=
     fun Cr hCr => by
       unfold Step.canonOther
       rw [hc']
@@ -967,12 +968,15 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     exact hsD hc5 hc6' hfd1 hfd2 (sameT_holds chk hAacc hDacc heqE heqN heqO hsameD (k := D.state.fresh) heq.symm hnd hqA hqD)
   rw [hc', hA, hCan Cr hCr]
   have hsC' : orderTerm _root_.id a0.state.nextId
-      ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)) ≠
+      ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)
+        fun _ => wireSwap_lt) ≠
       orderTerm _root_.id a0.state.nextId A := fun heq => by
-    rw [orderTerm_mapWire (eraseNew_wireSwap _ _ _)] at heq
+    rw [orderTerm_mapWire (σ := wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId) (eraseNew_wireSwap _ _ _)
+      (Cr.withFresh (a0.state.fresh + 2)) (fun _ => wireSwap_lt)] at heq
     exact hsC hb2 (sameT_holds chk hAacc hCacc heqE heqN heqO hsameC heq.symm hnd hqA hqCr)
   have hsw : orderTerm (swapFn a0.state.fresh) a0.state.nextId
-      ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)) ≠
+      ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)
+        fun _ => wireSwap_lt) ≠
       orderTerm _root_.id a0.state.nextId A := fun heq => by
     obtain ⟨hl, hag⟩ := Step.actual_canon c.T hev hsa hb1 hb2'
     rcases hl with ⟨-, hf⟩ | ⟨d, -, -, hd, -⟩

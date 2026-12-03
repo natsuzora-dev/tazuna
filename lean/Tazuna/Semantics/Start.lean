@@ -17,9 +17,44 @@ def Pending.line {e : Ty} (p : Pending e) : OutLine := ⟨p.id, p.external, p.re
 def Writes (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : (Requester × EffectV e) × Nat) (p : Pending e) : Prop :=
   ∃ r o, x.1.2 = .request r ∧ r.ownerIn ds = some o ∧ p = ⟨x.2, x.1.1, o, r⟩
 
-/-- The step in progress `a` with the requests `ps` written and sent and the next id `n`. -/
-def Acc.wrote (a : Acc v) (ps : List (Pending v.event)) (n : Nat) : Acc v :=
-  { a with state := { a.state with pending := a.state.pending ++ ps, nextId := n }, out := a.out ++ ps.map Pending.line }
+/-- Ids below `m ≤ n` and new ids below `n` are all below `n`. -/
+theorem lt_of_append {α : Type} {f : α → Nat} {l l' : List α} {m n : Nat} (h : ∀ x ∈ l, f x < m) (hn : m ≤ n)
+    (h' : ∀ x ∈ l', f x < n) : ∀ x ∈ l ++ l', f x < n := fun x hx =>
+  (List.mem_append.1 hx).elim (fun hx => Nat.lt_of_lt_of_le (h x hx) hn) (h' x)
+
+/-- The out lines of requests below `n` are below `n`. -/
+theorem lines_lt {e : Ty} {ps : List (Pending e)} {n : Nat} (h : ∀ p ∈ ps, p.id < n) :
+    ∀ o ∈ ps.map Pending.line, o.id < n := by
+  simpa [Pending.line] using h
+
+/-- The step in progress `a` with the requests `ps`, whose wire ids are below `n`, written and sent and the next id `n`. -/
+def Acc.wrote (a : Acc v) (ps : List (Pending v.event)) (n : Nat) (hn : a.state.nextId ≤ n) (hps : ∀ p ∈ ps, p.id < n) :
+    Acc v :=
+  { a with
+    state := { a.state with pending := a.state.pending ++ ps, nextId := n, pending_lt := lt_of_append a.state.pending_lt hn hps },
+    out := a.out ++ ps.map Pending.line,
+    out_lt := lt_of_append a.out_lt hn (lines_lt hps) }
+
+/-- The requests written for effects numbered from `k` have wire ids below `k` plus their count. -/
+theorem writes_lt {ds : List (String × ExternalDeclaredV)} {e : Ty} :
+    {xs : List (Requester × EffectV e)} → {k : Nat} → {ps : List (Pending e)} →
+    Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps → ∀ p ∈ ps, p.id < k + xs.length
+  | [], _, [], _ => by simp
+  | x :: xs, k, q :: ps, ⟨⟨_, _, _, _, hq⟩, hs⟩ => by
+    intro p hp
+    rcases List.mem_cons.1 hp with rfl | hp
+    · rw [hq]; simp
+    · have := writes_lt hs p hp; simp only [List.length_cons]; omega
+  | [], _, _ :: _, h => h.elim
+  | _ :: _, _, [], h => h.elim
+
+/-- The requests written for effects numbered from `k` have wire ids below `k` plus their own count. -/
+theorem writes_lt_length {ds : List (String × ExternalDeclaredV)} {e : Ty} {xs : List (Requester × EffectV e)}
+    {k : Nat} {ps : List (Pending e)} (h : Tazuna.Ir.Forall2 (Writes ds) (xs.zipIdx k) ps) :
+    ∀ p ∈ ps, p.id < k + ps.length := by
+  have := Tazuna.Ir.forall2_length h
+  simp only [List.length_zipIdx] at this
+  rw [← this]; exact writes_lt h
 
 /-- The step in progress `a` with the own commands and queries `os` queued after the waiting ones. -/
 def Acc.queued (a : Acc v) (os : List (OwnEffectV v.event)) : Acc v := { a with own := a.own ++ os }
@@ -47,25 +82,25 @@ theorem length_queuedOf {e : Ty} (effs : List (Requester × EffectV e)) :
 /-- Starting effects writes the requests, which externals list, into the pending table at the next ids and sends
 them, and queues the own commands and queries, each in order. -/
 theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)) → (ps : List (Pending v.event)) →
-    Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps →
-    start a effs = .ok ((a.wrote ps (a.state.nextId + (reqsOf effs).length)).queued (queuedOf effs))
+    (hs : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf effs).zipIdx a.state.nextId) ps) →
+    start a effs = .ok ((a.wrote ps (a.state.nextId + (reqsOf effs).length) (Nat.le_add_right _ _)
+      (writes_lt hs)).queued (queuedOf effs))
   | [], [], _ => by
-    obtain ⟨⟨_, _, _, _, _, _⟩, _, _, _⟩ := a
+    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp [start, pure, Except.pure, Acc.wrote, Acc.queued]
   | (snd, .request r) :: effs, p :: ps, ⟨⟨r', o, he, ho, hp⟩, hs⟩ => by
     simp only at he hp
     cases he
     subst hp
     have h1 : start a ((snd, .request r) :: effs) =
-        start (a.wrote [⟨a.state.nextId, snd, o, r⟩] (a.state.nextId + 1)) effs := by
+        start (a.wrote [⟨a.state.nextId, snd, o, r⟩] (a.state.nextId + 1) (Nat.le_succ _) (by simp)) effs := by
       simp only [start, List.foldlM_cons, ho, bind, Except.bind]; rfl
     rw [h1, start_requests _ effs ps hs]
     have hl : (reqsOf ((snd, EffectV.request r) :: effs)).length = (reqsOf effs).length + 1 := by
       simp [reqsOf, EffectV.isRequest]
     have hq : queuedOf ((snd, EffectV.request r) :: effs) = queuedOf effs := by simp [queuedOf, EffectV.own?]
-    rw [hl, hq]
-    obtain ⟨⟨_, _, _, _, _, _⟩, _, _, _⟩ := a
-    simp only [Acc.wrote, Acc.queued, List.append_assoc, List.cons_append, List.nil_append, List.map_cons,
+    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
+    simp only [hl, hq, Acc.wrote, Acc.queued, List.append_assoc, List.cons_append, List.nil_append, List.map_cons,
       Pending.line, Except.ok.injEq]
     congr 2
     omega
@@ -74,9 +109,9 @@ theorem start_requests (a : Acc v) : (effs : List (Requester × EffectV v.event)
     have hr : reqsOf ((snd, EffectV.own o) :: effs) = reqsOf effs := rfl
     have hq : queuedOf ((snd, EffectV.own o) :: effs) = o :: queuedOf effs := rfl
     rw [hr] at hs
-    rw [h1, start_requests (a.queued _) effs ps hs, hr, hq]
-    obtain ⟨⟨_, _, _, _, _, _⟩, _, _, _⟩ := a
-    simp [Acc.wrote, Acc.queued]
+    rw [h1, start_requests (a.queued _) effs ps hs]
+    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
+    simp [Acc.wrote, Acc.queued, hr, hq]
   | [], _ :: _, h => h.elim
   | (_, .request _) :: _, [], h => h.elim
 

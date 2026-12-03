@@ -448,7 +448,9 @@ theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int
   have hn' : s'.nextId = s.nextId := by rw [hs']
   rw [Step.start_requests _ effs ps (by rw [hn']; exact hps)]
   have hl := forall2_zipIdx_length _ _ hps
-  rw [hs']
+  obtain ⟨_, _, _, _, _, _, _⟩ := s'
+  simp only [State.mk.injEq, true_and] at hs'
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hs'
   simp [Step.Acc.wrote, Step.Acc.queued, hl]
 
 end

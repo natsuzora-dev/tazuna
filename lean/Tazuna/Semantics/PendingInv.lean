@@ -556,7 +556,7 @@ theorem run_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hP : Site
 
 /-- Dropping pending requests keeps the step invariant. -/
 theorem Step.PendingInv.filterPending {P : List AnySite} {v : ServiceV} {s : State v} (h : Step.PendingInv P s) (q : Step.Pending v.event → Bool) :
-    Step.PendingInv P { s with pending := s.pending.filter q } :=
+    Step.PendingInv P (s.filterPending q) :=
   ⟨fun p hp => h.below p ((List.mem_filter.1 hp).1), h.nodup.sublist ((List.filter_sublist).map _),
     fun p hp => h.reach p ((List.mem_filter.1 hp).1),
     fun p hp => h.shaped p ((List.mem_filter.1 hp).1)⟩

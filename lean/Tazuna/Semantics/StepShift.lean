@@ -626,8 +626,8 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
           dsimp only
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
           refine applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
-              (AccRen.ofState (s := { s with pending := s.pending.filter (·.id != to) })
-                (s' := { s' with pending := s'.pending.filter (·.id != to') }) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩)
+              (AccRen.ofState (s := s.filterPending (·.id != to))
+                (s' := s'.filterPending (·.id != to')) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩)
           exact forall2_filter (fun _ _ h => by simp only [bne, PartialBijection.rel_beq h.1 hto]) hpend
 
 /-- Related states on related inputs begin at related places (`BegunRen`). -/

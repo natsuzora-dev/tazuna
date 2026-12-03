@@ -239,7 +239,7 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : R
         cases hl
       exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
     · rename_i hl
-      obtain ⟨⟨recs, ms, fr, evs, ps⟩, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
+      obtain ⟨⟨recs, ms, fr, evs, ps⟩, -, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
       have hok' : Holds M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr

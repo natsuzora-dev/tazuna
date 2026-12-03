@@ -137,10 +137,13 @@ structure EndVals (v : ServiceV) where
   events : List v.event.den0
   written : List (Step.Pending v.event)
 
-/-- The result of a step in progress `a` whose end leaves `e`, accepted. -/
-def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v) : Result v :=
+/-- The result of a step in progress `a` whose end leaves `e`, accepted, where the requests written have wire ids below
+the next one. -/
+def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
+    (h : ∀ p ∈ e.written, p.id < a.state.nextId + e.written.length) : Result v :=
   ⟨{ a.state with records := e.records, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
-                  nextId := a.state.nextId + e.written.length },
+                  nextId := a.state.nextId + e.written.length,
+                  pending_lt := Step.lt_of_append a.state.pending_lt (Nat.le_add_right _ _) h },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
 /-- What a step's end terms say of its result `r` where the step does not fault, from the step in progress `a` before
@@ -149,7 +152,8 @@ slots hold, the requests written for the requests `effs` the step starts, at wir
 sent, as the news slots hold, and the pending table and next id terms denoting what follows (pending as a multiset). -/
 structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut v)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
-  result : r = e.result a
+  written_lt : ∀ p ∈ e.written, p.id < a.state.nextId + e.written.length
+  result : r = e.result a written_lt
   records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
@@ -222,8 +226,12 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   refine ⟨?_, fun hc => ?_⟩
   · revert hra
     generalize hA : ({ state := { a.state with records := recs1, machines := ms1, fresh := fr1,
-                                               pending := a.state.pending ++ ps1, nextId := a.state.nextId + ps1.length },
+                                               pending := a.state.pending ++ ps1, nextId := a.state.nextId + ps1.length,
+                                               pending_lt := Step.lt_of_append a.state.pending_lt
+                                                 (Nat.le_add_right _ _) (Step.writes_lt_length hps1) },
                        events := a.events ++ evs1, out := a.out ++ ps1.map Step.Pending.line,
+                       out_lt := Step.lt_of_append a.out_lt (Nat.le_add_right _ _)
+                         (Step.lines_lt (Step.writes_lt_length hps1)),
                        own := a.own ++ os1 } : Step.Acc v) = a1
     intro hra
     obtain ⟨hinv1, hq1⟩ := hr _ hra
@@ -343,18 +351,22 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       have hbs := (instChecks_encode recs2 a.state.now f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).2 hck'
       have hinvs : Step.invariants ({ a.state with records := recs2, machines := ms2, fresh := fr2,
                                                    pending := a.state.pending ++ ps1 ++ ps2,
-                                                   nextId := a.state.nextId + ps1.length + ps2.length } : State v) =
+                                                   nextId := a.state.nextId + ps1.length + ps2.length,
+                                                   pending_lt := by
+                                                     simpa [Nat.add_assoc] using Step.lt_of_append a.state.pending_lt
+                                                       (Nat.le_add_right _ _) (Step.writes_lt_length hps0) } :
+                                                   State v) =
           (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks := by
         simp only [Step.invariants]
         rw [hb, hbs]
         rfl
       simp only [List.append_assoc, Nat.add_assoc] at hinvs ⊢
-      rw [hl1, hl2] at hinvs ⊢
+      simp only [hl1, hl2] at hinvs ⊢
       rw [hinvs]
       cases (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks with
       | cons n ns => rfl
       | nil =>
-        refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
+        refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, Step.writes_lt_length hps0, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
           eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.records_data recs2 f1 v.machines hcf).1 hcf',
           (boundsT_iff f1 f2).1 hcb⟩
         · simp [EndVals.result, hl1, hl2]

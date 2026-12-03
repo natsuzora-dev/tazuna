@@ -12,29 +12,20 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- The state with the request an answer names first among the pending requests, the others in their order. Any
-other input leaves the state as it is. -/
-def _root_.Tazuna.Ir.State.front (s : State v) : Input v → State v
+/-- The pending requests with the one an answer names first, the others in their order. Any other input leaves them
+as they are. -/
+def _root_.Tazuna.Ir.State.frontPending (s : State v) : Input v → List (Pending v.event)
   | .answer to _ => match s.pending.find? (·.id == to) with
-    | some p => { s with pending := p :: s.pending.filter (·.id != to) }
-    | none => s
-  | _ => s
+    | some p => p :: s.pending.filter (·.id != to)
+    | none => s.pending
+  | _ => s.pending
 
-variable {T}
-
-theorem front_fields (s : State v) (x : Input v) : (s.front x).records = s.records ∧ (s.front x).machines = s.machines ∧
-    (s.front x).now = s.now ∧ (s.front x).fresh = s.fresh ∧ (s.front x).nextId = s.nextId := by
-  unfold State.front
-  split
-  · split <;> simp
-  · simp
-
-/-- The moved state's requests are the original's. -/
-theorem front_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ (s.front x).pending) : q ∈ s.pending := by
-  unfold State.front at h
+/-- The moved requests are the original's. -/
+theorem frontPending_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ s.frontPending x) :
+    q ∈ s.pending := by
+  unfold State.frontPending at h
   split at h
-  · rename_i hf
-    split at h
+  · split at h
     · rename_i p hp
       rcases List.mem_cons.1 h with rfl | h
       · exact List.mem_of_find?_eq_some hp
@@ -42,16 +33,29 @@ theorem front_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ (
     · exact h
   · exact h
 
+/-- The state with the request an answer names first among the pending requests (`State.frontPending`). -/
+def _root_.Tazuna.Ir.State.front (s : State v) (x : Input v) : State v :=
+  { s with pending := s.frontPending x, pending_lt := fun q hq => s.pending_lt q (frontPending_mem hq) }
+
+variable {T}
+
+theorem front_fields (s : State v) (x : Input v) : (s.front x).records = s.records ∧ (s.front x).machines = s.machines ∧
+    (s.front x).now = s.now ∧ (s.front x).fresh = s.fresh ∧ (s.front x).nextId = s.nextId :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem front_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ (s.front x).pending) : q ∈ s.pending :=
+  frontPending_mem h
+
 theorem front_find {s : State v} {to : Nat} {a} {p : Pending v.event} (hf : s.pending.find? (·.id == to) = some p) :
     (s.front (.answer to a)).pending.find? (·.id == to) = some p ∧
       (s.front (.answer to a)).pending.filter (·.id != to) = s.pending.filter (·.id != to) := by
   have hpid : p.id = to := by simpa using List.find?_some hf
-  simp only [State.front, hf, List.find?_cons, hpid, beq_self_eq_true, List.filter_cons, bne_self_eq_false,
+  simp only [State.front, State.frontPending, hf, List.find?_cons, hpid, beq_self_eq_true, List.filter_cons, bne_self_eq_false,
     Bool.false_eq_true, ↓reduceIte, List.filter_filter, Bool.and_self, true_and]
 
 theorem front_none {s : State v} {to : Nat} {a} (hf : s.pending.find? (·.id == to) = none) :
     s.front (.answer to a) = s := by
-  simp [State.front, hf]
+  simp [State.front, State.frontPending, hf]
 
 theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front x := by
   cases x with
@@ -60,7 +64,7 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
     | none => rw [front_none hf, front_none hf]
     | some p =>
       have hpid : p.id = to := by simpa using List.find?_some hf
-      simp [State.front, hf, hpid, List.filter_filter]
+      simp [State.front, State.frontPending, hf, hpid, List.filter_filter]
   | _ => rfl
 
 /-- A refused step leaves the state as it was and says nothing. -/
@@ -89,19 +93,19 @@ theorem step_front (s : State v) (x : Input v) :
     | none => rw [front_none hf]; simp
     | some p =>
       obtain ⟨hf', hfl⟩ := front_find (a := ⟨t, value⟩) hf
-      have hs : { s.front (.answer to ⟨t, value⟩) with pending := s.pending.filter (·.id != to) } =
-          { s with pending := s.pending.filter (·.id != to) } := by
-        cases s; simp only [State.front, hf]
-      simp only [step, Step.begin, hf, hf', hfl, hs]
+      have hs : (s.front (.answer to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
+        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.answer to ⟨t, value⟩)
+        simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
+      simp only [step, Step.begin, hf, hf', hs]
       split
       · simp [base]
       · split
         · simp [base]
         · simp only [Begun.finish_cascade]; unfold finish ended
           split
-          · simp [base]
-          · split <;> simp [base]
-  | _ => simp [State.front]
+          · simp [base, *]
+          · split <;> simp [base, *]
+  | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 
 /-- The step from the moved state ends with the records and the time of the step from the state. -/
 theorem step_front_state (s : State v) (x : Input v) :
@@ -120,17 +124,18 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
     | none => rw [front_none hf]
     | some p =>
       obtain ⟨hf', hfl⟩ := front_find (a := ⟨t, value⟩) hf
-      have hs : { s.front (.answer to ⟨t, value⟩) with pending := s.pending.filter (·.id != to) } =
-          { s with pending := s.pending.filter (·.id != to) } := by
-        cases s; simp only [State.front, hf]
-      simp only [begins, begin, hf, hf', hfl, hs]
-  | _ => simp only [State.front]
+      have hs : (s.front (.answer to ⟨t, value⟩)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
+        obtain ⟨hr, hm, hn, hfr, hni⟩ := front_fields s (.answer to ⟨t, value⟩)
+        simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
+      simp only [begins, begin, hf, hf', hs]
+  | _ => rfl
 
 theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
   obtain ⟨-, -, -, -, h5⟩ := front_fields s x
   refine ⟨fun q hq => h5 ▸ h.below q (front_mem hq), ?_, fun q hq => h.reach q (front_mem hq),
     fun q hq => h.shaped q (front_mem hq)⟩
-  unfold State.front
+  show (s.frontPending x |>.map (·.id)).Nodup
+  unfold State.frontPending
   split
   · split
     · rename_i to _ _ p hf

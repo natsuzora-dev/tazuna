@@ -68,14 +68,23 @@ variable {v : ServiceV} (T : List TypeDecl)
 def Acc.withFresh (a : Acc v) (k : Nat) : Acc v := { a with state := { a.state with fresh := k } }
 
 /-- The step in progress with its wire ids renamed by `σ`. -/
-def Acc.mapWire (σ : Nat → Nat) (a : Acc v) : Acc v :=
-  { a with state := { a.state with pending := a.state.pending.map fun p => { p with id := σ p.id } },
-           out := a.out.map fun o => { o with id := σ o.id } }
+def Acc.mapWire (a : Acc v) (σ : Nat → Nat) (hσ : ∀ i < a.state.nextId, σ i < a.state.nextId) : Acc v :=
+  { a with
+    state := { a.state with pending := a.state.pending.map fun p => { p with id := σ p.id },
+                            pending_lt := by
+                              simp only [List.mem_map]
+                              rintro _ ⟨p, hp, rfl⟩
+                              exact hσ _ (a.state.pending_lt p hp) },
+    out := a.out.map fun o => { o with id := σ o.id },
+    out_lt := by
+      simp only [List.mem_map]
+      rintro _ ⟨o, ho, rfl⟩
+      exact hσ _ (a.out_lt o ho) }
 
 /-- Renaming the wire ids of one side by an injective `σ` that keeps them below the next one keeps the two related. -/
 theorem Acc.Rel.mapWire {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat → Nat}
     (hσ : ∀ {i j}, σ i = σ j → i = j) (hlt : ∀ i < a'.state.nextId, σ i < a'.state.nextId) :
-    Acc.Rel ⟨R.ctr, R.wire.post σ hσ⟩ a (a'.mapWire σ) := by
+    Acc.Rel ⟨R.ctr, R.wire.post σ hσ⟩ a (a'.mapWire σ hlt) := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
   have hp := hpend.map (f := id) (r' := Pending.Rel ⟨R.ctr, R.wire.post σ hσ⟩)
     (g := fun p => { p with id := σ p.id }) fun _ _ hpq => ⟨⟨_, hpq.1, rfl⟩, hpq.2⟩
@@ -95,7 +104,8 @@ the wire ids `e1` sends come first, then `e2`'s. -/
 def canonOther (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except Fault (Acc v) := do
   let c ← runOwn T (a0.withFresh (a0.state.fresh + 1)) e2
   let d ← runOwn T (c.withFresh a0.state.fresh) e1
-  pure ((d.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c.state.nextId d.state.nextId))
+  pure ((d.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c.state.nextId d.state.nextId)
+    fun _ => wireSwap_lt)
 
 /-- Two own effects commute from `a0`: where `e1` runs, `e2` after it ends as the canonical other order does, up to
 renaming the names the two made, or both fault; and if `e2` faults first, it still faults after `e1`. -/

@@ -113,7 +113,8 @@ theorem eraseNew_wireSwap (n m k i : Nat) : eraseNew n (wireSwap n m k i) = eras
 
 /-- Renaming wire ids so that the ids below `n0` stay and the others stay at or past it changes no order term. -/
 theorem orderTerm_mapWire {n0 : Nat} {σ : Nat → Nat} (hσ : ∀ i, eraseNew n0 (σ i) = eraseNew n0 i)
-    {ρ : Nat → Nat} (a : Step.Acc v) : orderTerm ρ n0 (a.mapWire σ) = orderTerm ρ n0 a := by
+    {ρ : Nat → Nat} (a : Step.Acc v) (hlt : ∀ i < a.state.nextId, σ i < a.state.nextId) :
+    orderTerm ρ n0 (a.mapWire σ hlt) = orderTerm ρ n0 a := by
   simp only [orderTerm, accTerm, Step.Acc.mapWire, List.map_map, Function.comp_def, hσ]
 
 /-- Whether `A` and `C`, the two orders of two own effects run from a step with the counter `f` and the next wire id `n0`, end

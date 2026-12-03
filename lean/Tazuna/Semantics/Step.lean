@@ -65,6 +65,8 @@ structure State (v : ServiceV) where
   fresh : Nat
   /-- The next wire id. -/
   nextId : Nat
+  /-- Every pending request's wire id is below the next one, so the ids a step sends next are new. -/
+  pending_lt : ∀ p ∈ pending, p.id < nextId
 
 /-- A timer among the machines `ms`: an instance of one of them, by its key. -/
 structure TimerAt {r e : Ty} (ms : List (MachineV r e)) where
@@ -188,7 +190,12 @@ namespace Step
 variable {v : ServiceV}
 
 def State.init (v : ServiceV) : State v :=
-  { records := v.init, machines := PerMachine.ofFn (fun _ => []) v.machines, pending := [], now := 0, fresh := 0, nextId := 0 }
+  { records := v.init, machines := PerMachine.ofFn (fun _ => []) v.machines, pending := [], now := 0, fresh := 0, nextId := 0,
+    pending_lt := by simp }
+
+/-- The state with only the pending requests that satisfy `q`. -/
+def _root_.Tazuna.Ir.State.filterPending (s : State v) (q : Pending v.event → Bool) : State v :=
+  { s with pending := s.pending.filter q, pending_lt := fun p hp => s.pending_lt p (List.mem_filter.1 hp).1 }
 
 /-- A timer as `due` gives it: its deadline and the state it enters. -/
 def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.den0)
@@ -266,6 +273,8 @@ structure Acc (v : ServiceV) where
   state : State v
   events : List v.event.den0 := []
   out : Bag OutLine := []
+  /-- Every out line's wire id is below the state's next one. -/
+  out_lt : ∀ o ∈ out, o.id < state.nextId := by simp
   own : List (OwnEffectV v.event) := []
 
 /-- Whether a declaration lists the command (when `rejection` is some) or query (when it is none) of the name and
@@ -296,22 +305,32 @@ def _root_.Tazuna.Ir.EffectV.isRequest {e : Ty} : EffectV e → Bool
   | .request _ => true
   | .own _ => false
 
+/-- Appending one id equal to the bound keeps every id below the next bound. -/
+theorem lt_succ_of_append {α : Type} {f : α → Nat} {l : List α} {n : Nat} (h : ∀ x ∈ l, f x < n) {y : α} (hy : f y = n) :
+    ∀ x ∈ l ++ [y], f x < n + 1 := by
+  intro x hx
+  rcases List.mem_append.1 hx with hx | hx
+  · exact Nat.lt_succ_of_lt (h x hx)
+  · rw [List.mem_singleton.1 hx, hy]; exact Nat.lt_succ_self n
+
 /-- Starts effects in order: a request to an external goes out with a fresh wire id; an own command or query waits. -/
 def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Fault (Acc v) :=
   effs.foldlM (fun a (snd, eff) => match eff with
     | .request r => match r.ownerIn v.declared with
       | none => .error (.invalidEffect r.name .undeclared)
       | some x =>
-        let s := a.state
-        .ok { a with state := { s with pending := s.pending ++ [⟨s.nextId, snd, x, r⟩], nextId := s.nextId + 1 },
-                     out := a.out ++ [⟨s.nextId, x, r.name, ⟨r.input, r.value⟩⟩] }
+        .ok { a with state := { a.state with pending := a.state.pending ++ [⟨a.state.nextId, snd, x, r⟩],
+                                             nextId := a.state.nextId + 1,
+                                             pending_lt := lt_succ_of_append a.state.pending_lt rfl },
+                     out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩],
+                     out_lt := lt_succ_of_append a.out_lt rfl }
     | .own o => .ok { a with own := a.own ++ [o] }) a
 
 /-- Applies the events in order, each followed by every machine's and reaction's reaction. -/
 def applyEvents (a : Acc v) (events : List v.event.den0) : Except Fault (Acc v) :=
   events.foldlM (fun a ev =>
-    let (s, effs) := react T a.state ev
-    start { a with state := s, events := a.events ++ [ev] } effs) a
+    let r := react T a.state ev
+    start { a with state := r.1, events := a.events ++ [ev] } r.2) a
 
 /-- The origin of a request line from the outside caller `c`. -/
 def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
@@ -442,7 +461,7 @@ theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel
     | [], _ => .ok a
     | _ :: _, 0 => .error .cascadeLimit
     | eff :: rest, f + 1 => runOwn T { a with own := rest } eff >>= settle T f := by
-  obtain ⟨st, evs, out, own⟩ := a
+  obtain ⟨st, evs, out, hout, own⟩ := a
   unfold settle
   rw [Diamond.first]
   cases own with
@@ -453,7 +472,7 @@ theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel
     | succ f =>
       simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, Fin.getElem_fin, List.getElem_cons_zero,
         List.eraseIdx_cons_zero, bind, Except.bind]
-      cases runOwn T { state := st, events := evs, out := out, own := rest } eff <;> rfl
+      cases runOwn T { state := st, events := evs, out := out, out_lt := hout, own := rest } eff <;> rfl
 
 /-- What every internal step keeps, the own cascade keeps. -/
 theorem settle_keeps (P : Acc v → Prop)
@@ -594,7 +613,7 @@ def begin (s : State v) : Input v → Begun v
       | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
         | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
         | [] =>
-          let s' := { s with pending := s.pending.filter (·.id != to) }
+          let s' := s.filterPending (·.id != to)
           .cascade (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
   | .event i value => .cascade (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())])
   | .clock time t =>
@@ -708,7 +727,7 @@ def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
   | .query .., _ => False
   | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
       s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
-      applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+      applyEvents T { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
   | .event i value, a => applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = a
   | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧

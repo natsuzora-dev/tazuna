@@ -186,7 +186,9 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
   obtain ⟨h, hb⟩ := h
   refine ⟨?_, by simpa [Written.state, (Step.front_fields s x).1, (Step.front_fields s x).2.1] using hb⟩
   obtain ⟨pv, hpv, hsome⟩ := h
-  unfold State.front
+  simp only [show ∀ pv', embedState L (s.front x) pv' = embedState L s pv' from fun _ => rfl]
+  show ∃ pv' : PendingVal shs, pv'.list = s.frontPending x ∧ _
+  unfold State.frontPending
   split
   · rename_i to _
     split
@@ -549,7 +551,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
             by_cases hfr : s.front (.answer to ⟨t, value⟩) = s
             · have hps : s.pending = p :: s.pending.filter (·.id != to) := by
                 have := congrArg State.pending hfr
-                simp only [State.front, hf] at this
+                simp only [State.front, State.frontPending, hf] at this
                 exact this.symm
               rw [← hpv] at hps
               cases hl : pv.1 with
@@ -611,10 +613,10 @@ theorem stepFits_front {s : State v} {x : Input v} : StepFits L T P v (s.front x
     | none => rw [Step.front_none hf]
     | some p =>
       obtain ⟨hf', hfl⟩ := Step.front_find (a := a) hf
-      have hs : { s.front (.answer to a) with pending := s.pending.filter (·.id != to) } =
-          { s with pending := s.pending.filter (·.id != to) } := by
-        cases s; simp only [State.front, hf]
-      simp only [stepFits, hf, hf', Option.some.injEq, forall_eq', answerFits, hfl, hs]
+      have hs : (s.front (.answer to a)).filterPending (·.id != to) = s.filterPending (·.id != to) := by
+        obtain ⟨hr, hm, hn, hfr, hni⟩ := Step.front_fields s (.answer to a)
+        simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
+      simp only [stepFits, hf, hf', Option.some.injEq, forall_eq', answerFits, hs]
   | _ => rfl
 
 /-- A step that leaves the moved state as it was, faults never and starts no cascade does so from the state. -/

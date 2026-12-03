@@ -96,10 +96,10 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
-    (happ : applyEvents T { state := { s with pending := s.pending.filter (·.id != to) } }
+    (happ : applyEvents T { state := s.filterPending (·.id != to) }
       (p.request.onAnswer.fn (h ▸ value, ())) = .ok a) : BelowCounter a := by
   subst h
-  let s' : State v := { s with pending := s.pending.filter (·.id != to) }
+  let s' : State v := s.filterPending (·.id != to)
   have hs' : StateSupp s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
   have ha0 : Below Acc.Self s.fresh ({ state := s' } : Acc v) := fun P hP =>
     (hs' P hP).acc fun q hq => hb q (List.mem_filter.1 hq).1

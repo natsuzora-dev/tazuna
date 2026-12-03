@@ -378,7 +378,8 @@ theorem withFresh_ren {a a' : Acc v} (ha : AccRen R a a') {k k' : Nat} (hk : ∀
   ⟨⟨ha.1.1, ha.1.2.1, ha.1.2.2.1, ha.1.2.2.2.1, hk, ha.1.2.2.2.2.2⟩, ha.2⟩
 
 theorem mapWire_ren {a a' : Acc v} (ha : AccRen R a a') {ω ω' : Nat → Nat}
-    (hω : ∀ {i i'}, R.wire.rel i i' → R.wire.rel (ω i) (ω' i')) : AccRen R (a.mapWire ω) (a'.mapWire ω') := by
+    (hω : ∀ {i i'}, R.wire.rel i i' → R.wire.rel (ω i) (ω' i')) (hlt : ∀ i < a.state.nextId, ω i < a.state.nextId)
+    (hlt' : ∀ i < a'.state.nextId, ω' i < a'.state.nextId) : AccRen R (a.mapWire ω hlt) (a'.mapWire ω' hlt') := by
   obtain ⟨⟨hrec, hmach, hpend, hnow, hfr, hn⟩, hev, hout, hown⟩ := ha
   refine ⟨⟨hrec, hmach, ?_, hnow, hfr, hn⟩, hev, ?_, hown⟩
   · exact forall2_map2 (fun _ _ h => ⟨hω h.1, h.2⟩) hpend
@@ -423,7 +424,7 @@ theorem canonOther_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : 
   refine (runOwn_ren ho hmo (withFresh_ren ha (from_succ hf)) h2).bind fun c c' hc => ?_
   refine (runOwn_ren ho hmo (withFresh_ren hc hf) h1).bind fun d d' hd => ?_
   exact mapWire_ren (withFresh_ren hd (from_succ (from_succ hf)))
-    (wireSwap_rel ha.1.2.2.2.2.2 hc.1.2.2.2.2.2 hd.1.2.2.2.2.2)
+    (wireSwap_rel ha.1.2.2.2.2.2 hc.1.2.2.2.2.2 hd.1.2.2.2.2.2) (fun _ => wireSwap_lt) (fun _ => wireSwap_lt)
 
 /-- `commuteOrders` reads steps in progress and own effects that a renaming keeping the counters' order relates
 alike. -/

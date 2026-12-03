@@ -420,7 +420,8 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           rw [hd] at h4
           simp only [pure, Except.pure, Except.ok.injEq] at h4
           subst h4
-          rw [orderTerm_mapWire (eraseNew_wireSwap _ _ _)] at e
+          rw [orderTerm_mapWire (σ := wireSwap a0.state.nextId c.state.nextId d.state.nextId) (eraseNew_wireSwap _ _ _)
+            (d.withFresh (a0.state.fresh + 2)) (fun _ => wireSwap_lt)] at e
           have hd' := (((h0.withFresh _).run chk hv hr2 h2).withFresh a0.state.fresh).run chk hv hr1 hd
           have hd'' := hd'.withFresh (a0.state.fresh + 2)
           obtain ⟨W, hW, hself⟩ := hd''.self
