@@ -91,7 +91,7 @@ gleam run -m tazuna -- search shop_spec inputs --jobs 4
 
 For a number or a string, `explore` tries the values on both sides of each limit a rule writes, and the values `model()` lists for what no rule names.
 For `place order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each quantity is 1 to 10`, and `model()` adds only the string `"MUG"`, for the SKU and the email.
-Orders stops at its cap of 20,000 states during depth 5, since every payment deadline adds the times `explore` tries.
+Orders stops at its cap of 20,000 states during depth 6, since every payment deadline adds the times `explore` tries.
 
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
 For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
