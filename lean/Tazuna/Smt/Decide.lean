@@ -29,15 +29,15 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
     (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
-  let d := (senv.commandResults x hx).d
-  let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
-  let ok := Term.is d 0 res
-  let evs := Term.sel d 0 0 res
-  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOfRaw senv.events.d senv.events.dt senv.events.n [L.sort v.event] evs))
+  let D := senv.commandResults x hx
+  let r := TTerm.share (D.view res)
+  let ok := Term.is D.d 0 r.raw
+  let evs : TTerm (L.sort (.list v.event)) := .sel D.d 0 0 r
+  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
   let (ens, c4) ← cc.ensures (ctx, Code.ofSorted v.records o.records senv.tys.records, ())
   let ensures ← ruleTerms L senv.rules ens
-  pure (⟨ok, .sel d 1 0 res, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
+  pure (⟨ok, .sel D.d 1 0 r.raw, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
 
@@ -294,7 +294,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   cases pure_ok.1 henc
   generalize senv.commandResults x hx = D at *
   obtain ⟨d, dn, hfd⟩ := D
-  generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest at *
+  generalize hrE : TTerm.share (Found.view ⟨d, dn, hfd⟩ res) = r at *
+  generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest
   generalize hrfcE : Code.ofSorted (L := L) v.records o1.records senv.tys.records = rfc at h14
   have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
   have h13 : Code.ofTerm? (L := L) v.records o1.records.raw = some rfc := by rw [← hrfcE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
@@ -302,24 +303,24 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
   have key : Holds M c2 →
-      (Holds M (andT c3 (.ite (Term.is d 0 (Term.share rest)) c4 tt)) ↔
+      (Holds M (andT c3 (.ite (Term.is d 0 r.raw) c4 tt)) ↔
         decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧
-      (Holds M (andT c3 (.ite (Term.is d 0 (Term.share rest)) c4 tt)) → match x.decide.fn (cv, ()) with
-        | .inl (events, ()) => (Term.is d 0 (Term.share rest)).denote M = .bool true ∧
+      (Holds M (andT c3 (.ite (Term.is d 0 r.raw) c4 tt)) → match x.decide.fn (cv, ()) with
+        | .inl (events, ()) => (Term.is d 0 r.raw).denote M = .bool true ∧
           brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll T a.state events).1.records, ())) ∧
           AccRel M L T shs a o1 fresh q0 (Step.applyEvents T a events) ∧
           (∀ a', Step.applyEvents T a events = .ok a' → a'.state.records = (Step.reactAll T a.state events).1.records) ∧
           RelV L v.records (Ty.up _ v.records_data (Step.reactAll T a.state events).1.records) (o1.records.raw.denote M) ∧
           MachinesRel M L T v.machines o1.tables (Step.reactAll T a.state events).1.machines
-        | .inr (.inl (j, ())) => (Term.is d 0 (Term.share rest)).denote M = .bool false ∧
-          RelV L x.rejection (Ty.up _ x.data.rejection j) ((Term.sel d 1 0 (Term.share rest)).denote M) ∧
+        | .inr (.inl (j, ())) => (Term.is d 0 r.raw).denote M = .bool false ∧
+          RelV L x.rejection (Ty.up _ x.data.rejection j) ((Term.sel d 1 0 r.raw).denote M) ∧
           AccRel M L T shs a o1 fresh q0 (.ok a)
         | .inr (.inr e) => e.elim) := by
     intro hc2
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_term h9 _).1 hres
-    have hsh : (Term.share rest).denote M = rest.denote M := Term.denote_share M rest
+    have hsh : r.raw.denote M = rest.denote M := by rw [← hrE, ← hrestE]; exact Term.denote_share M _
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]
     cases hdv : x.decide.fn (cv, ()) with
@@ -332,11 +333,11 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           Ty.up_tuple _ _ _ x.data.rejection rfl] at hres'
         obtain ⟨d', n', hf', vals, hw, rv, rest', rfl, hrv, rfl⟩ := hres'
         obtain rfl := find_det hfd hf'
-        have hok' : (Term.is d 0 (Term.share rest)).denote M = .bool false := by simp [Term.denote, hsh, hw]
+        have hok' : (Term.is d 0 r.raw).denote M = .bool false := by simp [Term.denote, hsh, hw]
         obtain ⟨sv1, hS1, hh1⟩ := gate_false_events (L := L) (v := v) hok' _
         have e3 := (events_encode chk hshs hshp happ hca senv _ sv1 hS1 []
           (by simpa using hh1) a.state hnow hrec hms h12).1
-        have hite : Holds M (.ite (Term.is d 0 (Term.share rest)) c4 tt) := by
+        have hite : Holds M (.ite (Term.is d 0 r.raw) c4 tt) := by
           rw [holds_ite, hok']; exact holds_tt
         refine ⟨by rw [holds_andT, e3]; exact iff_of_true ⟨trivial, hite⟩ trivial, fun hc => ?_⟩
         obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS1 (evs := [])
@@ -357,18 +358,15 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         Ty.up_tuple _ _ _ x.data.events rfl] at hres'
       obtain ⟨d', n', hf', vals, hw, ev, rest', rfl, hev, rfl⟩ := hres'
       obtain rfl := find_det hfd hf'
-      have hok' : (Term.is d 0 (Term.share rest)).denote M = .bool true := by simp [Term.denote, hsh, hw]
-      have hevs : Smt.Rel M L (.list v.event) (Ty.up _ x.data.events events) ⟨Term.sel d 0 0 (Term.share rest)⟩ := by
-        show RelV _ _ _ _
+      have hok' : (Term.is d 0 r.raw).denote M = .bool true := by simp [Term.denote, hsh, hw]
+      have hevs : Smt.Rel M L (.list v.event) (Ty.up _ x.data.events events) (TTerm.sel d 0 0 r) := by
+        show RelV _ _ _ ((Term.sel d 0 0 r.raw).denote M)
         rw [sel_ctor 0 (hsh.trans hw)]; exact hev
-      obtain ⟨sv, hS0, -, -, hh⟩ := list_view hevs senv.events.h
-      have hS : SlotsDen M (slotsOfRaw senv.events.d senv.events.dt senv.events.n [L.sort v.event]
-          (Term.sel d 0 0 (Term.share rest))) sv := by
-        rw [← collD_dtOf senv.events.h]; exact hS0
+      obtain ⟨sv, hS, -, -, hh⟩ := list_view hevs senv.events.h
       erw [Ty.up_list _ _ v.event_data] at hh
       have hS' := gate_true hok' hS
       have e3 := (events_encode chk hshs hshp happ hca senv _ sv hS' events hh a.state hnow hrec hms h12).1
-      have hite : Holds M (.ite (Term.is d 0 (Term.share rest)) c4 tt) ↔ Holds M c4 := by
+      have hite : Holds M (.ite (Term.is d 0 r.raw) c4 tt) ↔ Holds M c4 := by
         rw [holds_ite, hok']; rfl
       have hloop := fun hc3 : Holds M c3 =>
         loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq h12 hc3

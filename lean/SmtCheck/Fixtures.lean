@@ -295,10 +295,10 @@ def eventsScript (slots : Nat) : Except String Script := do
   let L := eventsLayout slots
   let S := SymState.vars (L := L) (shs := writeShapes) 0
   let (apply, ca) ← enc (writeSvc.apply.code L)
-  let (dl, nl, dlt) ← enc (collD L (.list .int) [.int])
+  let (_, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
-  let events : Term := .var (stateWidth writeSvc)
-  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOfRaw dl dlt nl [L.sort writeSvc.event] events)
+  let events : TTerm (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
+  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
   let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
