@@ -34,7 +34,7 @@ variable (L : Layout) (T : List TypeDecl)
 (its slots are not read): its terms and its condition (each internal step's, where it runs). -/
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt now : Term) :
-    (fuel k : Nat) → (S : List OwnSlot) → (t : StepTerms L v) → Except EncodeGap (Encoded (SettleOut L v))
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) → Except EncodeGap (Encoded (SettleOut L v))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S (.int k)).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
       tt⟩
@@ -71,7 +71,7 @@ theorem settle_fault_skip {act : Term} {o : OwnStepOut L v} {steps : List (Term 
 /-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt now : Term} :
-    (fuel k : Nat) → (S : List OwnSlot) → (t : StepTerms L v) → t.fault.denote M = .bool true →
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) → t.fault.denote M = .bool true →
     {o : SettleOut L v} → {c : Term} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
   | 0, _, _, _, htf, _, _, henc => by
@@ -101,7 +101,7 @@ def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v
 /-- After a fault no internal step runs, so the cascade's condition asks for nothing. -/
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt now : Term} :
-    (fuel k : Nat) → (S : List OwnSlot) → (t : StepTerms L v) → t.fault.denote M = .bool true →
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) → t.fault.denote M = .bool true →
     {o : SettleOut L v} → {c : Term} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
   | 0, _, _, _, _, _, _, henc => by
@@ -129,7 +129,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (senv : ServiceEnv L v shs) {dflt now : Term} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
-    (fuel k : Nat) → (S : List OwnSlot) → (t : StepTerms L v) → (a : Step.Acc v) → Step.PendingInv P a.state →
+    (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) → (a : Step.Acc v) → Step.PendingInv P a.state →
     Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
     RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.denote M) →
     MachinesRel M L T v.machines t.done.tables a.state.machines →

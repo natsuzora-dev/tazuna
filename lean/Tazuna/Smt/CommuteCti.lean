@@ -267,17 +267,17 @@ def effTerm {e : Ty} : EffectV e → ErlangTerm
 /-- Own slots of two runs whose own effects of the unique sites `P` read as one multiset of terms hold each code as
 often, by `==`, where no own kind is listed twice. -/
 theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.ownsOf e).Nodup)
-    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)}
     {osA osC : List (OwnEffectV e)} {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P)
     (hp : (osA.map (ownTerm _root_.id (funTerm _root_.id))).Perm (osC.map (ownTerm _root_.id (funTerm _root_.id)))) :
-    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))) := by
+    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den (ownsDen_toOld hSA)
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den (ownsDen_toOld hSC)
   obtain ⟨csA, hzA, hcA⟩ := own_entries hhA h2A
   obtain ⟨csC, hzC, hcC⟩ := own_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') hcA, codesOf_eq (slotsDen_share hSC') hcC]

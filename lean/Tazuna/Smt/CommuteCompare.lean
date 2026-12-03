@@ -1020,20 +1020,24 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
   exact ⟨psA, psC, hwA, hwC, ((hz.map (f := pend) (g := pend) fun _ _ h => pendingOf_alike shs _ _ h).perm_left
     hpsA).perm_right hpsC⟩
 
+theorem ownsDen_toOld {e : Ty} {S : List (OwnSlot L e)} {sv : List (Bool × List Val)}
+    (h : SlotsDen M (S.map OwnSlot.slot) sv) : Old.SlotsDen M (S.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)) sv := by
+  have := Old.slotsDen_toOld h; simp only [List.map_map] at this; exact this
+
 /-- Own slots whose occupied items occur alike, by `==`, read without their places in the queue, hold own commands
 and queries of the unique sites `P` that relate as multisets with every id renamed to itself. -/
 theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
-    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot} {osA osC : List (EffectV e)}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)} {osA osC : List (EffectV e)}
     {qA qC : Nat} (hA : OwnAt M L A (osA.zipIdx qA)) (hC : OwnAt M L C (osC.zipIdx qC))
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))))
     (hrA : ∀ x ∈ osA, x.isRequest = false ∧ x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (EffectV.Rel ValRen.refl) osA osC := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den (ownsDen_toOld hSA)
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den (ownsDen_toOld hSC)
   obtain ⟨csA, hzA, hcA⟩ := own_entries hhA h2A
   obtain ⟨csC, hzC, hcC⟩ := own_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') hcA, codesOf_eq (slotsDen_share hSC') hcC] at h
@@ -1055,11 +1059,11 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
   exact ((hm.map (f := Prod.fst) (g := Prod.fst) fun _ _ h => h).perm_left (hfst hpA)).perm_right (hfst hpC)
 
 theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
-    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List OwnSlot} {osA osC : List (OwnEffectV e)}
+    (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)} {osA osC : List (OwnEffectV e)}
     {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))) ++ codesOf M (shareSlots (seconds (C.map (·.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (·.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (·.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))))
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (OwnEffectV.Rel ValRen.refl) osA osC :=
   Multi.of_map (r' := EffectV.Rel ValRen.refl) (f := EffectV.own) (g := EffectV.own)
@@ -1070,15 +1074,15 @@ theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (fun x hx => by obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hx; exact hrC o ho))
 
 /-- The own effects two runs queue, read without their places in the queue, are codes of own effects. -/
-theorem owns_codes {e : Ty} {A C : List OwnSlot} {osA osC : List (OwnEffectV e)} {qA qC : Nat}
+theorem owns_codes {e : Ty} {A C : List (OwnSlot L e)} {osA osC : List (OwnEffectV e)} {qA qC : Nat}
     (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC) :
-    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot))) ++ shareSlots (seconds (C.map (·.slot)))),
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))) ++ shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
       ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
-  have one {A : List OwnSlot} {os : List (OwnEffectV e)} {q : Nat} (h : OwnRel M L A os q) :
-      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (·.slot)))),
+  have one {A : List (OwnSlot L e)} {os : List (OwnEffectV e)} {q : Nat} (h : OwnRel M L A os q) :
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
         ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
     obtain ⟨sv, zs, hS, -, hh, hp⟩ := h
-    obtain ⟨sv', hS', h2⟩ := seconds_den hS
+    obtain ⟨sv', hS', h2⟩ := seconds_den (ownsDen_toOld hS)
     obtain ⟨cs, hz, hc⟩ := own_entries hh h2
     rw [codesOf_eq (slotsDen_share hS') hc]
     intro z hzm

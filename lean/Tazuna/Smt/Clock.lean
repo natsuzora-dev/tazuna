@@ -266,10 +266,10 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- What a round's start slots start: the pending slots of the requests, machine by machine, with how many, and the
 own slots of the own commands and queries they queue, with how many. -/
-structure RoundStarts where
+structure RoundStarts (L : Layout) (e : Ty) where
   news : List PendingSlot
   newsCount : Term
-  owns : List OwnSlot
+  owns : List (OwnSlot L e)
   ownsCount : Term
 
 /-- A round's start slots' requests and own commands and queries (`RoundStarts`), each machine's from the id `nid` and
@@ -277,7 +277,7 @@ the queue place `q` after the machines before it. A round fires at most one inst
 start slots' lists starts at the machine's first id and place. -/
 def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term) →
-    Except EncodeGap RoundStarts
+    Except EncodeGap (RoundStarts L e)
   | [], .nil, .nil, _, _ => pure ⟨[], .int 0, [], .int 0⟩
   | m :: ms, .cons me mes, .cons st sts, nid, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
@@ -302,7 +302,7 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     (effss : PerMachine (fun _ => List (Requester × EffectV v.event)) ms) → StartsRel M L T true ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {nid q : Term} → {n0 q0 : Nat} → nid.denote M = .int n0 → q.denote M = .int q0 →
-    {news : List PendingSlot} → {cnt : Term} → {owns : List OwnSlot} → {ocnt : Term} →
+    {news : List PendingSlot} → {cnt : Term} → {owns : List (OwnSlot L v.event)} → {ocnt : Term} →
     roundStarts L shs ds senv ms mes sts nid q = .ok ⟨news, cnt, owns, ocnt⟩ →
     cnt.denote M = .int (Step.reqsOf effss.toList.flatten).length ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
@@ -436,7 +436,7 @@ at the next ids and the own commands and queries queued, from the state at the l
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun _ => Term) v.machines} {nextId queued : Term} {news : List PendingSlot}
-    {owns : List OwnSlot} {records fresh : Term}
+    {owns : List (OwnSlot L v.event)} {records fresh : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))
     (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L T v.machines tables s'.machines)
     (hn : nextId.denote M = .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int))
@@ -594,7 +594,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     (h0 : timersAll L v.machines senv.machines S.machines S.records = .ok (tmss, ct))
     {os : PerMachine (FireOut L) v.machines} {cf : Term}
     (h1 : encodeFires L v.machines senv.machines tmss tm S.records ⟨st⟩ = .ok (os, cf))
-    {news : List PendingSlot} {n : Term} {owns : List OwnSlot} {no : Term}
+    {news : List PendingSlot} {n : Term} {owns : List (OwnSlot L v.event)} {no : Term}
     (h2 : roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId (.int 0) =
       .ok ⟨news, n, owns, no⟩)
     (hct : Holds M ct) (hcf : Holds M cf) :

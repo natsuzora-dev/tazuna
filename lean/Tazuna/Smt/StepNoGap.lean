@@ -346,7 +346,7 @@ structure ReactionOk (L : Layout) (P : List AnySite) (ds : List (String × Exter
 theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (d nl dt dU : Nat) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
     (hcx : CodeOk L P ds H _ cx) (hevc : CodeOk L P ds H e evc) :
-    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (n q : Term) →
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (n : Term) → (q : TTerm .int) →
     Sound (fun _ => True) (reactionSlots L shs ds' senv d nl dt dU cx evc xs n q)
   | [], _, _, _ => trivial
   | x :: xs, h, n, q => by
@@ -360,7 +360,8 @@ theorem reactionSlots_sound {shs : List (PendingShape e)} {ds' : List (String ×
 
 theorem encodeReactions_sound (hL : SortedLayout L) {shs : List (PendingShape e)} {ds' : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (hev : Avail L e) (hu : Got L (.tuple [])) {heT : e.termCoded = true} :
-    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now ev n q : Term) →
+    (xs : List (ReactionV r e)) → (∀ x ∈ xs, ReactionOk L P ds H shs ds' x) → (records now ev n : Term) →
+    (q : TTerm .int) →
     Sound (fun _ => True) (encodeReactions L shs ds' senv heT xs records now ev n q)
   | [], _, _, _, _, _, _ => trivial
   | x :: xs, h, records, now, ev, n, q => by
@@ -606,7 +607,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    (dflt now : Term) : (fuel k : Nat) → (S : List OwnSlot) → (t : StepTerms L v) →
+    (dflt now : Term) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v) →
     Sound (fun _ => True) (encodeSettle L T P live v shs senv apply dflt now fuel k S t)
   | 0, _, _, _ => trivial
   | f + 1, k, S, t => by

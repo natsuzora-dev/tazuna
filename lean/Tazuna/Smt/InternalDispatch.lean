@@ -478,7 +478,7 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) (a b : StepTerms L v) : Prop 
   queued : a.done.queued.denote M = b.done.queued.denote M
   news : ∀ (shs : List (PendingShape e)) ds effs n0, NewsRel M L shs ds b.done.news effs n0 →
     NewsRel M L shs ds a.done.news effs n0
-  owns : ∀ (os : List (OwnEffectV e)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
+  owns : ∀ (os : List (OwnEffectV v.event)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
 
 theorem AccRel.congr {a b : StepTerms L v} (hab : Agrees M L v.event a b)
@@ -532,7 +532,7 @@ theorem fold_none {e : Ty} (base : StepTerms L v)
       t.done.queued.denote M = base.done.queued.denote M ∧
       Term.denotes M t.done.tables.toList = Term.denotes M base.done.tables.toList ∧
       (∀ (shs : List (PendingShape e)) ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
-      (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV e)) q0) ∧
+      (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
         EventsRel M L t.done.events ([] : List v.event.den0)
   | [], _ => by
     simp only [List.foldr_nil, hb]
@@ -548,7 +548,7 @@ theorem fold_none {e : Ty} (base : StepTerms L v)
     refine ⟨i1, i2, i3, i4, i5, ?_, fun shs ds n0 => ?_, fun q0 => ?_, ?_⟩
     · rw [pick_tables_false hc]; exact i6
     · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (i7 shs ds n0)
-    · exact ownRel_append (ownRel_gate_false (L := L) (e := e) hc q0) (i8 q0)
+    · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (i8 q0)
     · exact eventsRel_append (eventsRel_gate_false hc _) i9
 
 /-- Merged step terms agree with those of the one kind whose test holds. -/
@@ -595,7 +595,7 @@ theorem fold_hit {e : Ty} (base : StepTerms L v)
       (hpick _ _).trans h1.nextId, (hpick _ _).trans h1.queued, fun shs ds effs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
     · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news shs ds effs n0 h)
-    · exact ownRel_append (ownRel_gate_false (L := L) (e := e) hc q0) (h1.owns os q0 h)
+    · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (h1.owns os q0 h)
     · exact eventsRel_append (eventsRel_gate_false hc _) (h1.events evs h)
     · show Term.denotes M (PerMachine.zipWith (fun x y => Term.share (.ite c' x y)) a.done.tables
         (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables).toList = _

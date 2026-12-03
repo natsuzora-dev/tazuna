@@ -83,9 +83,9 @@ abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
 /-- A machine's start slots' pending slots and own slots: each start slot's list of requests from the id `nb` gives
 it, and its list of own effects from the place `qb` gives it. -/
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
-    (js : List (Option Nat)) (nb qb : StartSlot L m → Term) (st : List (StartSlot L m)) : List PendingSlot × List OwnSlot :=
+    (js : List (Option Nat)) (nb qb : StartSlot L m → Term) (st : List (StartSlot L m)) : List PendingSlot × List (OwnSlot L e) :=
   (st.flatMap fun s => (requestSlots senv.dE senv.dP me.keyTuple.d senv.pdflt js [Term.share s.key.raw] (startSplit L me s).1 (nb s)).1,
-    st.flatMap fun s => (ownSlots (startSplit L me s).2 (qb s)).1)
+    st.flatMap fun s => (ownSlots (startSplit L me s).2 ⟨qb s⟩).1)
 
 /-- How many requests a machine's start slots start. -/
 def reqCount {m : MachineV r e} (me : MachineEnv L m)
@@ -103,7 +103,7 @@ id after them all, the own slots of the own commands and queries they start, num
 `q`, and the place after them. -/
 def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term) →
-    Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term)
+    Except EncodeGap (List PendingSlot × Term × List (OwnSlot L e) × Term)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
@@ -263,13 +263,13 @@ theorem requestSlots_free {shs : List (PendingShape e)} {ds : List (String × Ex
   | _, [], _ :: _, h, _, _ | _, _ :: _, [], h, _, _ => h.elim
 
 /-- An effect list's slots that are all free queue no own effect. -/
-theorem ownSlots_free {s : SmtSort} : (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
-    (∀ p ∈ sv, p.1 = false) → (q : Term) → OwnAt (e := e) M L (ownSlots S q).1 []
+theorem ownSlots_free : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+    (∀ p ∈ sv, p.1 = false) → (q : TTerm .int) → OwnAt (e := e) M L (ownSlots S q).1 []
   | [], [], _, _, _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], by simp⟩
   | (f, t, ()) :: S, (b, vs) :: sv, ⟨hf, _, hS⟩, hfree, q => by
     obtain rfl : b = false := hfree _ List.mem_cons_self
     obtain ⟨sv', zs, hS', hw, hh, hp⟩ :=
-      ownSlots_free S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp)) (Term.share (.add q (.ite f.raw (.int 1) (.int 0))))
+      ownSlots_free S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp)) (TTerm.share (.add q (.ite f (.int 1) (.int 0))))
     refine ⟨(false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh, hp⟩
     simp only [List.mem_cons, forall_eq_or_imp]
     exact ⟨rfl, hw⟩
@@ -317,13 +317,13 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
     (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
     (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
-    {n q : Term} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
+    {n : Term} {q : TTerm .int} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.raw.denote M = .int q0) :
     let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
     let R := requestSlots dE dP dk dflt js keyT SP.1 n
     let O := ownSlots SP.2 q
     let effs' := effs.map (snd, ·)
     R.2.denote M = .int ((n0 + (Step.reqsOf effs').length : Nat) : Int) ∧ NewsRel M L shs ds R.1 (Step.reqsOf effs') n0 ∧
-      O.2.denote M = .int ((q0 + (Step.queuedOf effs').length : Nat) : Int) ∧ OwnRel M L O.1 (Step.queuedOf effs') q0 := by
+      O.2.raw.denote M = .int ((q0 + (Step.queuedOf effs').length : Nat) : Int) ∧ OwnRel M L O.1 (Step.queuedOf effs') q0 := by
   intro SP R O effs'
   have hreq : Step.reqsOf effs' = (effs.filter (·.isRequest)).map (snd, ·) := by
     simp only [Step.reqsOf, effs', List.filter_map]; rfl
@@ -543,7 +543,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L T false ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
-    {news : List PendingSlot} → {n' : Term} → {owns : List OwnSlot} → {q' : Term} →
+    {news : List PendingSlot} → {n' : Term} → {owns : List (OwnSlot L e)} → {q' : Term} →
     encodeStarts L T shs ds senv ms mes sts n q = .ok (news, n', owns, q') →
     n'.denote M = .int ((n0 + (Step.reqsOf effss.toList.flatten).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧

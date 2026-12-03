@@ -116,7 +116,7 @@ def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' :
   [⟨shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
     ⟨shareSlots (seconds (o.news.map (·.slot))), shareSlots (seconds (o'.news.map (·.slot))), eqN,
       sameData L (pendingEntry (shapes v))⟩,
-    ⟨shareSlots (seconds (o.owns.map (·.slot))), shareSlots (seconds (o'.owns.map (·.slot))), eqO, sameOwn L v.event⟩]
+    ⟨shareSlots (seconds (o.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), shareSlots (seconds (o'.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), eqO, sameOwn L v.event⟩]
 
 /-- The multiset comparisons, the `i`-th at the index variable `w + i`. -/
 def witsT (w : Nat) (bags : List CmpBag) : List Term :=
