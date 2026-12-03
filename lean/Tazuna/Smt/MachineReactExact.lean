@@ -102,7 +102,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
         (pickT dflt hits)) init).denote M = init.denote M := by
       simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
-    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
+    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
     have e1 : Holds M (.ite (anyT (hits.map fun (g, h, _) => .and g h)) c1 tt) := by
       simp [holds_ite, hfd, Val.toBool, holds_tt]
     have e2 : Holds M (.ite (.or (.not (anyT (hits.map fun (g, h, _) => .and g h))) (.is dn 1 ot)) c3 tt) ↔
@@ -119,7 +119,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
       exact ((Ty.beq_plain _ hpl _ _).1 this).symm
     subst hki
     have hold := hpick _ (by rw [hlook]; rfl)
-    have hocx := ctx_rel m hkr hold hrec hnow h3 (Code.ofTerm?_eq (h := rfl))
+    have hocx := ctx_rel m hkr hold hrec hnow h3
     have e1 : Holds M (.ite (anyT (hits.map fun (g, h, _) => .and g h)) c1 tt) ↔ Holds M c1 := by
       simp [holds_ite, hfd, Val.toBool]
     simp only
@@ -138,7 +138,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
           have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
               (pickT dflt hits)) init).denote M = vs := by
             simp [Term.denote, hfd, hvs, Val.toBool]
-          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
+          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
           have e2 : Holds M (.ite (.or (.not (anyT (hits.map fun (g, h, _) => .and g h))) (.is dn 1 ot)) c3 tt) ↔
               Holds M c3 := by
             simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
@@ -162,7 +162,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
           have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
               (pickT dflt hits)) init).denote M = vs := by
             simp [Term.denote, hfd, hvs, Val.toBool]
-          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
+          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
           have e2 : Holds M (.ite (.or (.not (anyT (hits.map fun (g, h, _) => .and g h))) (.is dn 1 ot)) c3 tt) ↔
               Holds M c3 := by
             simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
@@ -294,10 +294,10 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     have := hi _ _ hrels bag c0 h6 hc0
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
     exact this
-  have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bagT :=
-    (rel_term (hbt ▸ Code.term?_eq) _).1 hbag
+  have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) ⟨bagT⟩ :=
+    (rel_term (hbt ▸ Code.term?_eq (h := rfl)) _).1 hbag
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   rw [← instSlotsOf_slot] at hS
   have hlen : (slotsOf me.instances.d me.instances.dt me.instances.n 1 bagT).length ≤ firsts.length := by

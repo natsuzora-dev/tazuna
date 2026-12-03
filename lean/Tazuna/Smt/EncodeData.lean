@@ -101,21 +101,21 @@ theorem fieldT_denote (d j : Nat) (x : Term) (i : Nat) (vals : List Val) (hx : x
       exact fieldT_denote d j x i vals hx (k + 1) n (by omega) (by omega)
 
 /-- A constructor's code denotes the value it builds. -/
-theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term) (t : Term)
-    (h : adtCtor L i args vs v.val fs = .ok t) (y : Ty.dens (vs.get v)) (hy : RelVs L (vs.get v) y (Term.denotes M fs)) :
-    RelV L (.adt i args vs) (Alts.inj v y) (t.denote M) := by
+theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term)
+    (t : Code L (.adt i args vs)) (h : adtCtor L i args vs v.val fs = .ok t) (y : Ty.dens (vs.get v))
+    (hy : RelVs L (vs.get v) y (Term.denotes M fs)) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) := by
   simp only [adtCtor] at h
   split at h
   · rename_i d n hf
     cases h
     refine ⟨d, n, hf, ?_⟩
-    simp only [Term.denote]
+    simp only [TTerm.ofFound, TTerm.cast, TTerm.ctor, Term.denote]
     simpa [RelAlts] using relAlts_inj (L := L) d 0 v y _ hy
   · cases h
 
-theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term) (t : Term)
-    (h : ctorOf L (.adt i args vs) v.val fs = .ok t) (y : Ty.dens (vs.get v)) (hy : RelVs L (vs.get v) y (Term.denotes M fs)) :
-    RelV L (.adt i args vs) (Alts.inj v y) (t.denote M) :=
+theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term)
+    (t : Code L (.adt i args vs)) (h : ctorOf L (.adt i args vs) v.val fs = .ok t) (y : Ty.dens (vs.get v))
+    (hy : RelVs L (vs.get v) y (Term.denotes M fs)) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) :=
   adtCtor_rel v fs t h y hy
 
 /-- A constructor test and its fields' terms denote whether the value is that variant, and its fields. -/
@@ -201,7 +201,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
         have hl := relVs_length _ _ hv
         rw [← hl] at hof
         refine encodePats_agrees ps x fs (rels_ofTerms hof x ?_) m δs h
-        rw [denotes_sels M d 0 s vals e]; exact hv
+        rw [denotes_sels M d 0 (TTerm.raw s) vals e]; exact hv
       · cases hfs
   | @Pat.ctor i args vs _ v ps, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
@@ -209,7 +209,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     · cases h
     · rename_i mv hmv
       obtain ⟨m0, fts⟩ := mv
-      obtain ⟨hm0, hfields⟩ := adtView_rel v s x hx m0 fts hmv
+      obtain ⟨hm0, hfields⟩ := adtView_rel v (TTerm.raw s) x hx m0 fts hmv
       split at h
       · cases h
       · rename_i fs hfs
@@ -419,7 +419,7 @@ theorem collD_ok {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = 
     L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) :=
   Layout.coll?_eq.1 (collD_coll h)
 
-theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t) xs b) {d n dt : Nat}
+theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t) xs ⟨b⟩) {d n dt : Nat}
     (hc : collD L (.bag t) [t] = .ok (d, n, dt)) :
     ∃ sv ys, SlotsDen M (slotsOf d dt n 1 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧ ys.Perm xs ∧
       Holds2 (EBag L t) ys sv := by
@@ -431,10 +431,10 @@ theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t
 theorem bag_mk {t : Ty} {xs : (Ty.bag t).den} {d n dt : Nat} (hc : collD L (.bag t) [t] = .ok (d, n, dt))
     {S : List (Slot 1)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 1) {ys : List t.den} (hp : ys.Perm xs) (hh : Holds2 (EBag L t) ys sv) :
-    Rel M L (.bag t) xs (slotsTerm d dt S) := by
+    Rel M L (.bag t) xs ⟨(slotsTerm d dt S)⟩ := by
   exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
 
-theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L (.table k w) x b) {d n dt : Nat}
+theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L (.table k w) x ⟨b⟩) {d n dt : Nat}
     (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) :
     ∃ sv ys, SlotsDen M (slotsOf d dt n 2 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 2) ∧ ys.Perm x.1 ∧
       Holds2 (ETab L k w) ys sv := by
@@ -446,7 +446,7 @@ theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L 
 theorem table_mk {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat} (hc : collD L (.table k w) [k, w] = .ok (d, n, dt))
     {S : List (Slot 2)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 2) {ys : List (k.den × w.den)} (hp : ys.Perm x.1) (hh : Holds2 (ETab L k w) ys sv) :
-    Rel M L (.table k w) x (slotsTerm d dt S) := by
+    Rel M L (.table k w) x ⟨(slotsTerm d dt S)⟩ := by
   exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
 
 theorem foldl_add (acc : Int) (l : List Int) : l.foldl (· + ·) acc = acc + l.sum := by
@@ -576,9 +576,9 @@ theorem resize_rel {α : Type} {E : α → List Val → Prop} (d dt n : Nat) {w 
 
 /-- A collection built from slots holding its items. -/
 theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : List Ty} {S : List (Slot item.length)}
-    {sv : List (Bool × List Val)} {ys : List α} {r cond : Term} (h : collOf L c item S = .ok (r, cond))
+    {sv : List (Bool × List Val)} {ys : List α} {r : TTerm (L.sort c)} {cond : Term} (h : collOf L c item S = .ok (r, cond))
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) (hy : Holds2 E ys sv) (hc : Holds M cond) :
-    ∃ d n dt, ∃ S' : List (Slot item.length), ∃ sv' ys', collD L c item = .ok (d, n, dt) ∧ r = slotsTerm d dt S' ∧ SlotsDen M S' sv' ∧
+    ∃ d n dt, ∃ S' : List (Slot item.length), ∃ sv' ys', collD L c item = .ok (d, n, dt) ∧ r = ⟨slotsTerm d dt S'⟩ ∧ SlotsDen M S' sv' ∧
       sv'.length = n ∧ (∀ p ∈ sv', p.2.length = item.length) ∧ ys'.Perm ys ∧ Holds2 E ys' sv' := by
   simp only [collOf] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -730,7 +730,7 @@ theorem putFrom_rel {k w : Ty} {eq : Term → Term → Term} (hk : EqOk M L k eq
       exact hT hI rfl hw hp hh (by simpa [Holds2, occupied] using hpr)
   | [], _ :: _, h, _, _, _, _, _, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _, _, _, _, _, _ => h.elim
 
-theorem list_view {t : Ty} {xs : (Ty.list t).den} {b : Term} (hb : Rel M L (.list t) xs b) {d n dt : Nat}
+theorem list_view {t : Ty} {xs : (Ty.list t).den} {b : Term} (hb : Rel M L (.list t) xs ⟨b⟩) {d n dt : Nat}
     (hc : collD L (.list t) [t] = .ok (d, n, dt)) :
     ∃ sv, SlotsDen M (slotsOf d dt n 1 b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧ Holds2 (EBag L t) xs sv := by
   obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hb
@@ -758,8 +758,8 @@ theorem items_ebag {t : Ty} : {xs : List t.den} → {ts : List Term} →
 
 /-- A list literal's slots hold its items in order. -/
 theorem listOf_rel {t : Ty} : {xs : List t.den} → {ts : List Term} →
-    Forall2 (fun x tm => RelV L t x (Term.denote M tm)) xs ts → {r c : Term} → listOf L t ts = .ok (r, c) →
-    Holds M c → RelV L (.list t) xs (r.denote M) := by
+    Forall2 (fun x tm => RelV L t x (Term.denote M tm)) xs ts → {r : TTerm (L.sort (.list t))} → {c : Term} → listOf L t ts = .ok (r, c) →
+    Holds M c → RelV L (.list t) xs (r.raw.denote M) := by
   intro xs ts hx r c h hc
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dflt, h2, h⟩ := bind_ok.1 h
@@ -864,7 +864,7 @@ theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool
     | false => simp only [hp] at hy ⊢; exact pick_aligned R V hR dflt h y hy
 
 /-- A lookup in a table's slots: whether the key is there, and its value when it is. -/
-theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t)
+theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x ⟨t⟩)
     {eq : Term → Term → Term} (heq : EqOk M L k eq) (hc : k.comparable = true) {d n dt : Nat}
     (h1 : collD L (.table k w) [k, w] = .ok (d, n, dt)) (key : k.den)
     (kt' : Term) (hkt' : RelV L k key (kt'.denote M)) (dv : Term) :
@@ -1290,7 +1290,7 @@ theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x s
   cases pure_ok.1 h
   exact eqFn_ok t h1 x y tx ty ((rel_term (need_ok.1 h2) x).1 hx) ((rel_term (need_ok.1 h3) y).1 hy)
 
-theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x t) (key : k.den)
+theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L (.table k w) x ⟨t⟩) (key : k.den)
     (kt : Term) (hkt : RelV L k key (kt.denote M)) {hit found : Term}
     (h : lookupCode L k w t kt = .ok (hit, found)) :
     hit.denote M = .bool (lookupBy (Ty.deq k) key x.1).isSome ∧

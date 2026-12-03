@@ -197,7 +197,7 @@ theorem lateAll_rel (recs : v.records.den0) {time : Term} {t : Int} (htime : tim
     have hnow : (Term.sub time (.int (b + 1))).denote M = .int (t - (b + 1)) := by
       simp [Term.denote, htime, Val.toInt]
     subst hsm
-    have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
+    have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
     obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
     rw [← instSlotsOf_slot] at hS
     have hzs : tms.map (·.1.slot) = (instSlotsOf me.table.d me.table.dt me.table.n x).map InstSlot.slot := by

@@ -16,11 +16,11 @@ variable (L : Layout) {r e : Ty}
 
 /-- The context a reaction reads: the records and the time. -/
 def reactionContextT (records now : Term) : Except EncodeGap Term :=
-  ctorOf L (Ty.reactionContext r) 0 [records, now]
+  TTerm.raw <$> ctorOf L (Ty.reactionContext r) 0 [records, now]
 
 /-- The context `apply` reads: the records and the time. -/
 def applyContextT (records now : Term) : Except EncodeGap Term :=
-  ctorOf L (Ty.applyContext r) 0 [records, now]
+  TTerm.raw <$> ctorOf L (Ty.applyContext r) 0 [records, now]
 
 /-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
 the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
@@ -75,9 +75,10 @@ theorem up_rctx {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (
 /-- The term of a context of the records and the time denotes it. -/
 theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (hrd : r.isData = true) {recs : r.den0}
     {tnow : Int} {records now ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [[r, .point .ms]] 0 [records, now] = .ok ctxT) :
+    (hnow : now.denote M = .int tnow) (h2 : TTerm.raw <$> adtCtor L i [r] [[r, .point .ms]] 0 [records, now] = .ok ctxT) :
     RelV L (Ty.adt i [r] [[r, .point .ms]]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ h2
+  obtain ⟨c, hc, rfl⟩ := map_ok.1 h2
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ hc
     (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_rctx h hrd recs tnow] at hctx
   exact hctx

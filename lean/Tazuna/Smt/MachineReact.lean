@@ -165,18 +165,17 @@ theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.stat
     exact ⟨v, hv, hvr⟩
   | .inr (.inr x) => nomatch x
 
-theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
+theorem ctx_rel (m : MachineV r e) {key st records now : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
     {tnow : Int} (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (h : instContextT L m key st records now = .ok ctxT) {cx : Code L (Ty.machineContext r m.key m.state)}
-    (hcx : Code.ofTerm? _ ctxT = some cx) :
+    {cx : Code L (Ty.machineContext r m.key m.state)} (h : instContextT L m key st records now = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
-  exact (rel_ofTerm hcx _).2 hctx
+  exact hctx
 
 /-- The timer context of an instance, read at the level codes relate to. -/
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
@@ -192,18 +191,17 @@ theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : 
   refine (Ty.up_tuple _ _ _ m.key_data (by simp [Ty.isData, Ty.isDatas, m.state_data]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ m.state_data rfl _)
 
-theorem tctx_rel (m : MachineV r e) {key st records ctxT : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
+theorem tctx_rel (m : MachineV r e) {key st records : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
     (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (h : timerContextT L m key st records = .ok ctxT) {cx : Code L (Ty.timerContext r m.key m.state)}
-    (hcx : Code.ofTerm? _ ctxT = some cx) :
+    {cx : Code L (Ty.timerContext r m.key m.state)} (h : timerContextT L m key st records = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, k, sv, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state]]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, rfl⟩
   rw [← up_tctx m] at hctx
-  exact (rel_ofTerm hcx _).2 hctx
+  exact hctx
 
 theorem tctx_rels (m : MachineV r e) {x : (Ty.timerContext r m.key m.state).den0} {cx : Code L _}
     (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) (h : (Ty.tuple [Ty.timerContext r m.key m.state]).isData = true) :
@@ -287,8 +285,8 @@ theorem effect_codeRel (m : MachineV r e) {xc : Code L _} {c : Term} (h : m.effe
   exact m.effect.code_apply h hc (x, ()) (cx, ()) hrels ho hc'
 
 /-- The empty list of effects and its term. -/
-theorem nil_rel {nilT c : Term} (h : listOf L (.dsl .effect [e]) [] = .ok (nilT, c)) :
-    RelV L (.list (.dsl .effect [e])) [] (nilT.denote M) := by
+theorem nil_rel {nilT : TTerm (L.sort (.list (.dsl .effect [e])))} {c : Term}
+    (h : listOf L (.dsl .effect [e]) [] = .ok (nilT, c)) : RelV L (.list (.dsl .effect [e])) [] (nilT.raw.denote M) := by
   have hc : Holds M c := by
     obtain ⟨_, -, h'⟩ := bind_ok.1 h
     obtain ⟨_, -, h'⟩ := bind_ok.1 h'
@@ -362,7 +360,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
         (pickT dflt hits)) init).denote M = init.denote M := by
       simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
-    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
+    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
     have hc3 : Holds M c3 := by
       have := (holds_ite _ _ _).1 hc23'; simpa [Term.denote, hfd, Val.toBool] using this
     have hxo := (rel_term (Code.term?_eq (h := rfl)) _).1 (hfx _ _ hcx _ _ h12 hc3)
@@ -381,7 +379,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     have hc1 : Holds M c1 := by
       have := (holds_ite _ _ _).1 hc1'; simpa [hfd, Val.toBool] using this
     have hold := hpick _ (by rw [hlook]; rfl)
-    have hocx := ctx_rel m hkr hold hrec hnow h3 (Code.ofTerm?_eq (h := rfl))
+    have hocx := ctx_rel m hkr hold hrec hnow h3
     have hoo := on_app m hon hocx hev h5 hc1
     have hot := (rel_term (hot ▸ Code.term?_eq) _).1 hoo
     unfold Step.reactKey startedOf
@@ -404,7 +402,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
         have hst : (Term.ite (anyT (hits.map fun (g, h, _) => .and g h)) (.ite (.is dn 1 ot) (.sel dn 1 0 ot)
             (pickT dflt hits)) init).denote M = vs := by
           simp [Term.denote, hfd, hvs, Val.toBool]
-        have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7 (Code.ofTerm?_eq (h := rfl))
+        have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
         have hc3 : Holds M c3 := by
           have := (holds_ite _ _ _).1 hc23'
           simpa [Term.denote, hfd, hvs, Val.toBool] using this
@@ -669,10 +667,10 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     have := hi _ _ hrels bag c0 h6 hc0
     erw [Ty.up_fn _ _ _ hargs hbagT] at this
     exact this
-  have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bagT :=
-    (rel_term (hbt ▸ Code.term?_eq) _).1 hbag
+  have hbag' : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) ⟨bagT⟩ :=
+    (rel_term (hbt ▸ Code.term?_eq (h := rfl)) _).1 hbag
   obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' me.instances.h
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   rw [← instSlotsOf_slot] at hS
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc

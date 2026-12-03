@@ -166,10 +166,10 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
       (lt ta tb).denote M = .bool (wins a b))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
-    {a : Ty} {xs : (Ty.bag a).den} {b : Term} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
-    {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r c : Term} (h : pickCode L lt a b sf = .ok (r, c))
+    {a : Ty} {xs : (Ty.bag a).den} {b : Term} (hb : Rel M L (.bag a) xs ⟨b⟩) {f : (Ty.fn [a] .int).den}
+    {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : TTerm (L.sort (Ty.result a Ty.pickError))} {c : Term} (h : pickCode L lt a b sf = .ok (r, c))
     (hc : Holds M c) :
-    RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.denote M) := by
+    RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.raw.denote M) := by
   simp only [pickCode] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨R, h2, h⟩ := bind_ok.1 h
@@ -180,7 +180,7 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
   obtain ⟨emI, h7, h⟩ := bind_ok.1 h
   obtain ⟨emT, h8, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  dsimp only at h4 ⊢
+  dsimp only [TTerm.ite] at h4 ⊢
   let key : a.den → Int := fun x => f (x, ())
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
   have hk : AlignedV M (EBag L a) (fun y v => v = .int (key y)) _ _ sv ys :=
@@ -426,7 +426,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have he := ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [t] err h3 (rej, ())
       ⟨_, _, rfl, (rel_term (need_ok.1 h2) _).1 hrej, rfl⟩
     show RelV L (.adt 2 [_, _] [[_], [_]]) (if Ty.toBool b then next () else Ty.error rej)
-      (Term.denote M (Term.ite (TTerm.raw sb) v err))
+      (Term.denote M (Term.ite (TTerm.raw sb) (TTerm.raw v) (TTerm.raw err)))
     simp only [Holds, Term.denote, hb', Val.toBool] at hc ⊢
     by_cases hbt : Ty.toBool b = true
     · simp only [hbt, ite_true] at hc ⊢
@@ -445,12 +445,12 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => Ty.ok v
-      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit tok terr).denote M)
+      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit (TTerm.raw tok) (TTerm.raw terr)).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [tnil] terr h5 (.inl (), ())
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [(TTerm.raw tnil)] terr h5 (.inl (), ())
         ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [[]]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
@@ -470,7 +470,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => next (v, ())
-      | none => Ty.error rej) ((Term.ite hit v err).denote M)
+      | none => Ty.error rej) ((Term.ite hit (TTerm.raw v) (TTerm.raw err)).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
@@ -487,7 +487,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    show Rel M L .int (xs.length : Int) ((⟨sizeT (slotsOf d dt n 1 b)⟩ : TTerm .int))
+    show Rel M L .int (xs.length : Int) ((⟨sizeT (slotsOf d dt n 1 (TTerm.raw b))⟩ : TTerm .int))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case bagFilter =>
     simp only [primCode] at h; cases h
@@ -627,7 +627,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
-    show Rel M L .int (x.1.length : Int) ((⟨sizeT (slotsOf d dt n 2 b)⟩ : TTerm .int))
+    show Rel M L .int (x.1.length : Int) ((⟨sizeT (slotsOf d dt n 2 (TTerm.raw b))⟩ : TTerm .int))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case tableFilter =>
     simp only [primCode] at h; cases h
@@ -780,23 +780,23 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case fresh =>
     simp only [primCode] at h; cases h
     intro ⟨step, index, ()⟩ ⟨ss, si, ()⟩ ⟨hs, hi, _⟩ r c hr _
-    obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
+    obtain ⟨⟨d, n, hf⟩, -, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     change RelV L (.dsl .fresh []) step (ss.denote M) at hs
     change RelV L .str index (si.raw.denote M) at hi
     simp only [RelV, RelWith, RelDsl.val] at hs hi
-    refine ⟨d, n, need_ok.1 h1, ?_⟩
+    refine ⟨d, n, hf, ?_⟩
     show Val.ctor d 0 (Term.denotes M [ss, TTerm.raw si]) = idVal d (.fresh step index)
     simp only [Term.denotes, hs, hi, idVal]
     rfl
   case outsideId =>
     simp only [primCode] at h; cases h
     intro ⟨name, ()⟩ ⟨sn, ()⟩ ⟨hn, _⟩ r c hr _
-    obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
+    obtain ⟨⟨d, n, hf⟩, -, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     change RelV L .str name (sn.raw.denote M) at hn
     simp only [RelV, RelWith] at hn
-    refine ⟨d, n, need_ok.1 h1, ?_⟩
+    refine ⟨d, n, hf, ?_⟩
     show Val.ctor d 1 (Term.denotes M [TTerm.raw sn]) = idVal d (.named name)
     simp only [Term.denotes, hn, idVal]
   case externalCommand =>

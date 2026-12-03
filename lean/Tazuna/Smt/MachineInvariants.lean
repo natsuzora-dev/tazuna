@@ -64,10 +64,8 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
       brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (recs, k0, e0, tnow, ()), ())) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
-  obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
+  obtain ⟨cx, h1, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
-  generalize hcx : Code.ofTerm (L := L) (Ty.machineContext r m.key m.state) ctx = cx at h3
-  have h2 : Code.ofTerm? (L := L) _ ctx = some cx := hcx ▸ Code.ofTerm?_eq
   obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   refine ⟨rfl, htk, ?_⟩
@@ -77,8 +75,7 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
-  have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) cx :=
-    (rel_ofTerm h2 _).2 hctx
+  have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) cx := hctx
   have hargs : (Ty.tuple [Ty.machineContext r m.key m.state]).isData = true := by
     simp [Ty.isData, Ty.isDatas, m.ctx_data]
   have hrels : Smt.Rels M L [Ty.machineContext r m.key m.state]
@@ -147,7 +144,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨order, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   rw [← instSlotsOf_slot] at hS
   have hQ := occupied_checks m hinv recs tnow hrec hnow _ sv cs ys hS (mapM_ok _ _ _ h3)

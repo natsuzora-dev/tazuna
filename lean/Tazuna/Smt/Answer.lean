@@ -92,7 +92,7 @@ def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.te
     let ic := Code.ofTerm sh.input (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
     let (rs, c') ← oe (ic, vc, ())
-    pure (← ruleTerms L R rs, andT c c')
+    pure (← ruleTerms L R (TTerm.raw rs), andT c c')
 
 /-- Whether no slot holds the request `to` names as an entry of a shape whose answers have the type `t`. -/
 def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending to : Term) : Term :=

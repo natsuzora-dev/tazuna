@@ -104,8 +104,8 @@ theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item
   simp [Layout.count, hf]
 
 /-- A collection built from slots: its condition holds exactly when the occupied ones fit its type's count. -/
-theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot item.length)} {sv : List (Bool × List Val)} {r cond : Term}
-    (h : collOf L c item S = .ok (r, cond)) (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) :
+theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot item.length)} {sv : List (Bool × List Val)} {r : TTerm (L.sort c)}
+    {cond : Term} (h : collOf L c item S = .ok (r, cond)) (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) :
     Holds M cond ↔ (occupied sv).length ≤ L.count c := by
   simp only [collOf] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -511,7 +511,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have hg := slotGuards_exact hff (fun y => (y, ())) (FT.dflt _, ()) eBag_rels hS hh h2
-    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf d dt n 1 b) (R.map (·.2)))),
+    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf d dt n 1 (TTerm.raw b)) (R.map (·.2)))),
         (Holds M c' ↔ xs.length ≤ L.count (.bag ((Ty.param 1).inst args))) := by
       intro hgd
       have ha := slotTerms_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hgd
@@ -546,7 +546,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have hg := slotGuards_exact hff (fun e => (e.1, e.2, ())) (FT.dflt _, FT.dflt _, ()) eTab_rels hS hh h2
-    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf d dt n 2 b) (R.map (·.2)))),
+    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf d dt n 2 (TTerm.raw b)) (R.map (·.2)))),
         (Holds M c' ↔ x.1.length ≤ L.count (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args))) := by
       intro hgd
       have ha := slotTerms_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hgd
@@ -733,7 +733,7 @@ variable {M : Model} {L : Layout}
 theorem ite?_notFn {t : Ty} {c : Term} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
   cases t <;> first | rfl | simp [Code.ite?, Code.term?] at h
 
-theorem listOf_exact {t : Ty} {ts : List Term} {r c : Term} (h : listOf L t ts = .ok (r, c)) :
+theorem listOf_exact {t : Ty} {ts : List Term} {r : TTerm (L.sort (.list t))} {c : Term} (h : listOf L t ts = .ok (r, c)) :
     Holds M c ↔ ts.length ≤ L.count (.list t) := by
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dflt, -, h⟩ := bind_ok.1 h

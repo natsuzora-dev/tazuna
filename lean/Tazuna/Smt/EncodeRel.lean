@@ -155,17 +155,17 @@ mutual
 wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code L t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
-  | .list t, x, s => RelV L (.list t) x (Term.denote M s)
+  | .list t, x, s => RelV L (.list t) x (Term.denote M (TTerm.raw s))
   | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s.raw)
   | .str, x, s => RelV L .str x (Term.denote M s.raw)
   | .bool, x, s => RelV L .bool x (Term.denote M s.raw)
-  | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M s)
-  | .adt i a vs, x, s => RelV L (.adt i a vs) x (Term.denote M s)
-  | .param k, x, s => RelV L (.param k) x (Term.denote M s)
-  | .bag t, x, s => RelV L (.bag t) x (Term.denote M s)
-  | .table k v, x, s => RelV L (.table k v) x (Term.denote M s)
+  | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M (TTerm.raw s))
+  | .adt i a vs, x, s => RelV L (.adt i a vs) x (Term.denote M (TTerm.raw s))
+  | .param k, x, s => RelV L (.param k) x (Term.denote M (TTerm.raw s))
+  | .bag t, x, s => RelV L (.bag t) x (Term.denote M (TTerm.raw s))
+  | .table k v, x, s => RelV L (.table k v) x (Term.denote M (TTerm.raw s))
   | .point u, x, s => RelV L (.point u) x (Term.denote M s.raw)
-  | .id, x, s => RelV L .id x (Term.denote M s)
+  | .id, x, s => RelV L .id x (Term.denote M (TTerm.raw s))
   | .dsl k a, x, s => DslRel M L k a x s
 def Rels : (ts : List Ty) → Ty.dens ts → Codes L ts → Prop
   | [], _, _ => True
@@ -281,8 +281,7 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm?
 theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
   | .list _, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
-  | .table .., _, s, h | .id, _, s, h => by
-    simp only [Code.share, Rel] at h ⊢; rw [Term.denote_share M s]; exact h
+  | .table .., _, s, h | .id, _, s, h
   | .bool, _, s, h | .int, _, s, h | .point _, _, s, h | .span, _, s, h | .str, _, s, h => by
     simp only [Code.share, Rel, TTerm.share] at h ⊢; rw [Term.denote_share M s.raw]; exact h
   | .dsl k _, _, s, h => by

@@ -322,18 +322,6 @@ def Term.constFast (t : Term) : Option Val := (t.constC {}).1
   funext t
   exact (Term.constC_ok t {} SharedMap.ok_empty).1.symm
 
-/-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
-structure Found (L : Layout) (t : Ty) where
-  d : Nat
-  n : Nat
-  h : L.find? t = some (d, n)
-
-/-- The type's lookup in the layout, a gap when the layout lacks it. -/
-def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
-  match h : L.find? t with
-  | some (d, n) => .ok ⟨d, n, h⟩
-  | none => .error (lacks t)
-
 /-- A collection type the layout lists with its items: its datatype index, slot count and slots' datatype, with the
 lookup that found them. -/
 structure FoundColl (L : Layout) (t : Ty) (items : List Ty) where
@@ -468,7 +456,7 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.term
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofTerm c k hc)
   let ic := Code.ofTerm i input hi
   let (rs, c1) ← accepts (ic, ())
-  let rules ← ruleTerms L R rs
+  let rules ← ruleTerms L R (TTerm.raw rs)
   pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
@@ -616,7 +604,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
 theorem rules_broken {R : RulesD L} {rs : Term} {rules : List (String × Term)} (hr : ruleTerms L R rs = .ok rules)
-    (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
+    (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) ⟨rs⟩) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
   obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h
@@ -668,8 +656,11 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
 
 /-- A constructor of a custom type is the one at its found datatype. -/
 theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found L (.adt i args vs)) (k : Nat)
-    (fs : List Term) : Smt.ctorOf L (.adt i args vs) k fs = .ok (.ctor O.d k fs) := by
-  simp [Smt.ctorOf, adtCtor, O.h]
+    (fs : List Term) : Smt.ctorOf L (.adt i args vs) k fs = .ok (O.term (.ctor O.d k fs)) := by
+  simp only [Smt.ctorOf, adtCtor]
+  split
+  · rename_i d n h; rw [O.h] at h; cases h; rfl
+  · rename_i h; rw [O.h] at h; cases h
 
 /-- The origin term of a request line denotes `Outside` of the caller its term denotes. -/
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))

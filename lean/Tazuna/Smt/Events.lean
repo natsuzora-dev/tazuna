@@ -91,7 +91,7 @@ theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) 
   have hevs := site.code_rel hσ h1 hc1 _ (ac, ()) hargs _ _ h2 hc2
   erw [Ty.up_fn _ _ _ hta hle] at hevs
   have hevt := (rel_term (Code.term?_eq (h := rfl)) _).1 hevs
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) (Code.term (.list e) evs) from hevt) EL.h
+  obtain ⟨sv, hS, -, -, hh⟩ := list_view (show Rel M L (.list e) (Ty.up _ hle _) evs from hevt) EL.h
   erw [Ty.up_list _ _ he] at hh
   exact ⟨sv, hS, hh⟩
 

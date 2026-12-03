@@ -359,7 +359,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   let L := Layout.addTys (fun _ => 3) {} [.id]
   match encode L (G := []) () (freshOf index) (Term.var 1, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
-    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
+    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) (TTerm.raw code), .eq (.var 1) (.int step), cond],
                shows := [0] })
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"

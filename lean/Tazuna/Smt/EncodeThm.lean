@@ -75,7 +75,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
       refine (rel_ofTerm (need_ok.1 h2) _).2 ?_
       obtain ⟨vals, ev, hv⟩ := relAlts_view d 0 vs _ _ hr
       have hlt := (Alts.view (e.eval D g ρ)).1.isLt
-      rw [fieldT_denote d k x _ vals (by simpa using ev) 0 (vs.length - 1) (by omega) (by omega)]
+      rw [fieldT_denote d k (TTerm.raw x) _ vals (by simpa using ev) 0 (vs.length - 1) (by omega) (by omega)]
       exact relVs_field _ _ hv k _
     · cases h
   | @ExprAt.index _ _ _ ts e k, σ, ρ, hσ, s, c, h, hc => by
@@ -109,10 +109,10 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
       rcases y with y | e'
       · obtain ⟨vals, ev, hv⟩ := hr
         have hl := relVs_length _ _ hv
-        have hp := hpa (fun j => .sel d 0 j x) 0 ys c2 h2 hc2 y (by
-          have := denotes_sels M d 0 x vals ev
+        have hp := hpa (fun j => .sel d 0 j (TTerm.raw x)) 0 ys c2 h2 hc2 y (by
+          have := denotes_sels M d 0 (TTerm.raw x) vals ev
           rw [hl] at this; simpa using this ▸ hv)
-        simp only [Term.denote]
+        simp only [TTerm.ofFound, TTerm.cast, TTerm.ctor, Term.denote]
         exact relAlts_inj d 0 (vs := [fs]) ⟨0, by simp⟩ _ _ hp
       · exact nomatch e'
     · cases h
@@ -155,9 +155,8 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
-    obtain ⟨d, h3, h⟩ := bind_ok.1 h
+    obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    obtain ⟨n, hf⟩ := tupleD_ok h3
     exact ⟨d, n, _, hf, rfl, rels_terms (need_ok.1 h2) _ (encodes_agrees es σ ρ hσ ss _ h1 hc)⟩
   | .bin op l r, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
