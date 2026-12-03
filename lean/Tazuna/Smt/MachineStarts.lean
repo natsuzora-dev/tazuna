@@ -13,9 +13,9 @@ open Tazuna.Ir
 
 /-- A start slot's effect slots: the slots of its effect list, each flag and-ed with the start slot's, so a start slot
 that holds no first occurrence of a key starts nothing. -/
-def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : StartSlot L m) :
+def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (dt n : Nat) (s : StartSlot L m) :
     List (Slot [L.sort (.dsl .effect [e])]) :=
-  (slotsOfRaw d dt n [L.sort (.dsl .effect [e])] s.effects.raw).map fun (f, xs) => (TTerm.share (.and s.flag f), xs)
+  (slotsOf (L.dtOf (.list (.dsl .effect [e]))) dt n [L.sort (.dsl .effect [e])] s.effects).map fun (f, xs) => (TTerm.share (.and s.flag f), xs)
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
@@ -90,7 +90,7 @@ theorem gated_on {ss : List SmtSort} {g : TTerm .bool} (hg : g.raw.denote M = .b
 theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt))
     {m : MachineV r e} (w : StartSlot L m) {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)}
     (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) :
-    ∃ sv, SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
+    ∃ sv, SlotsDen M (startItems dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
   cases b with
   | false =>
     refine ⟨_, gated_off hf _, ?_⟩
@@ -100,7 +100,8 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
   | true =>
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
-    have hS := slotsOfRaw_den d dt [L.sort (.dsl .effect [e])] w.effects.raw sv hv hw
+    obtain rfl := collD_dtOf hc
+    have hS := slotsOf_den _ dt [L.sort (.dsl .effect [e])] w.effects sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 

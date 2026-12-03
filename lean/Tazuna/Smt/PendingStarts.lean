@@ -93,7 +93,7 @@ def requestSlots (shs : List (PendingShape e)) {s : SmtSort} (dE dP dk : Nat) (d
 abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
     (s : StartSlot L m) : List (Slot [L.sort (.dsl .effect [e])]) × List (Slot [L.sort (.dsl .effect [e])]) :=
   splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty
-    (startItems me.effects.d me.effects.dt me.effects.n s)
+    (startItems me.effects.dt me.effects.n s)
 
 /-- A machine's start slots' pending slots and own slots: each start slot's list of requests from the id `nb` gives
 it, and its list of own effects from the place `qb` gives it. -/
