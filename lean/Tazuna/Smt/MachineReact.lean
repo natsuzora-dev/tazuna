@@ -735,7 +735,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   refine ⟨me.table.d, me.table.n, me.table.dt,
     svN ++ List.replicate (me.table.n - me.instances.n) (false, Term.denotes M [me.keyDefault.term.raw, me.stateDefault.term.raw]),
     Layout.coll?_of hf1 hft1, ?_,
-    slotsTerm_den me.table.d me.table.dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_,
+    collD_dtOf me.table.h ▸ slotsTerm_den _ me.table.dt (by rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_,
     E.map (entryUp m (instancesOf T m tbl) recs tnow ev), ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate, hlN, hlS]; omega
   · intro p hp

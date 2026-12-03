@@ -199,7 +199,7 @@ def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machine
   let firsts ← firstSlots L m.key me.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next So ⟨init⟩ me.stateDefault.term nilT records now evc)
   let pad := List.replicate (me.table.n - me.instances.n) (⟨.bool false, me.keyDefault.term, me.stateDefault.term⟩ : InstSlot ..)
-  pure (⟨slotsTerm me.table.d me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot),
+  pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt ((slots.map (·.1.1) ++ pad).map InstSlot.slot)).raw,
       slots.map fun ((sl, x), _) => ⟨sl.flag, sl.key, x⟩⟩,
     andT c0 (allT (slots.map (·.2))))
 

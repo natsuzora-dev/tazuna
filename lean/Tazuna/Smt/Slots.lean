@@ -68,8 +68,8 @@ def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Term) : List (Slot ss) :=
     (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
 /-- The collection holding these slots, shared: the next operation on it selects each slot. -/
-def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : Term :=
-  Term.share (.ctor d 0 (S.map fun (f, xs) => .ctor dt 0 (f.raw :: xs.raws)))
+def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : TTerm (.dt d) :=
+  TTerm.share (.ctor d 0 (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)))
 
 def sumT : List Term → Term
   | [] => .int 0
@@ -115,7 +115,7 @@ def moveAll {ss : List SmtSort} (d dt : Nat) : List (Slot ss) → List (Slot ss)
   | T, [] => (T, .bool true)
   | T, (f, xs) :: S =>
     let (T', p) := insertSlots xs f T
-    let (T'', c) := moveAll d dt (slotsOf d dt T'.length ss (slotsTerm d dt T')) S
+    let (T'', c) := moveAll d dt (slotsOf d dt T'.length ss (slotsTerm d dt T').raw) S
     (T'', .and (.not p) c)
 
 /-- The slots `S` carried into `n` slots of the collection datatype `d`: padded with free slots holding `dflt` when
@@ -203,8 +203,8 @@ theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × 
     simp only [List.map_cons, Term.denotes, Term.denote, hf, hx, denotes_slots dt h]
 
 theorem slotsTerm_den (d dt : Nat) {S : List (Slot ss)} {sv : List (Bool × List Val)} (h : SlotsDen M S sv) :
-    (slotsTerm d dt S).denote M = slotsVal d dt sv := by
-  simp only [slotsTerm, Term.denote_share, slotsVal, Term.denote, denotes_slots dt h]
+    (slotsTerm d dt S).raw.denote M = slotsVal d dt sv := by
+  simp only [slotsTerm, TTerm.share, TTerm.ctor, Term.denote_share, slotsVal, Term.denote, denotes_slots dt h]
 
 /-- The number of occupied slots. -/
 def sizeT (S : List (Slot ss)) : TTerm .int := TTerm.sumT (S.map fun (f, _) => .ite f (.int 1) (.int 0))

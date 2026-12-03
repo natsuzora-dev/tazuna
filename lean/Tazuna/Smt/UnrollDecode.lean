@@ -417,7 +417,7 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.s
         cases h
         refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.raws)) ++
           List.replicate (n - xs.length) (false, Term.denotes M dflt.raws), rfl, by simp; omega, ?_, ?_, ?_⟩
-        · simp only [slotsTerm, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
+        · simp only [slotsTerm, TTerm.share, TTerm.ctor, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
             List.map_map, List.map_replicate]
           congr 2
           · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map]

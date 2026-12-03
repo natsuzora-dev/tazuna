@@ -414,6 +414,9 @@ theorem collD_ok {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = 
     L.find? c = some (d, n) ∧ ∃ m, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) :=
   Layout.coll?_eq.1 (collD_coll h)
 
+theorem collD_dtOf {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item = .ok (d, n, dt)) : L.dtOf c = d :=
+  Layout.dtOf_eq (collD_ok h).1
+
 theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t) xs ⟨b⟩) {d n dt : Nat}
     (hc : collD L (.bag t) [t] = .ok (d, n, dt)) :
     ∃ sv ys, SlotsDen M (slotsOf d dt n [L.sort t] b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 1) ∧ ys.Perm xs ∧
@@ -426,8 +429,8 @@ theorem bag_view {t : Ty} {xs : (Ty.bag t).den} {b : Term} (hb : Rel M L (.bag t
 theorem bag_mk {t : Ty} {xs : (Ty.bag t).den} {d n dt : Nat} (hc : collD L (.bag t) [t] = .ok (d, n, dt))
     {S : List (Slot [L.sort t])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 1) {ys : List t.den} (hp : ys.Perm xs) (hh : Holds2 (EBag L t) ys sv) :
-    Rel M L (.bag t) xs ⟨(slotsTerm d dt S)⟩ := by
-  exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
+    Rel M L (.bag t) xs (slotsTerm (L.dtOf (.bag t)) dt S) := by
+  exact ⟨d, n, dt, sv, collD_coll hc, hl, collD_dtOf hc ▸ slotsTerm_den _ dt hS, hw, ys, hp, hh⟩
 
 theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L (.table k w) x ⟨b⟩) {d n dt : Nat}
     (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) :
@@ -441,8 +444,8 @@ theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L 
 theorem table_mk {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat} (hc : collD L (.table k w) [k, w] = .ok (d, n, dt))
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 2) {ys : List (k.den × w.den)} (hp : ys.Perm x.1) (hh : Holds2 (ETab L k w) ys sv) :
-    Rel M L (.table k w) x ⟨(slotsTerm d dt S)⟩ := by
-  exact ⟨d, n, dt, sv, collD_coll hc, hl, slotsTerm_den d dt hS, hw, ys, hp, hh⟩
+    Rel M L (.table k w) x (slotsTerm (L.dtOf (.table k w)) dt S) := by
+  exact ⟨d, n, dt, sv, collD_coll hc, hl, collD_dtOf hc ▸ slotsTerm_den _ dt hS, hw, ys, hp, hh⟩
 
 theorem foldl_add (acc : Int) (l : List Int) : l.foldl (· + ·) acc = acc + l.sum := by
   induction l generalizing acc with
@@ -572,9 +575,9 @@ theorem resize_rel {α : Type} {E : α → List Val → Prop} (d dt n : Nat) {ss
 
 /-- A collection built from slots holding its items. -/
 theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort))}
-    {sv : List (Bool × List Val)} {ys : List α} {r : TTerm (L.sort c)} {cond : Term} (h : collOf L c item S = .ok (r, cond))
+    {sv : List (Bool × List Val)} {ys : List α} {r : TTerm (L.sort c)} {cond : Term} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L c item S hs = .ok (r, cond))
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) (hy : Holds2 E ys sv) (hc : Holds M cond) :
-    ∃ d n dt, ∃ S' : List (Slot (item.map L.sort)), ∃ sv' ys', collD L c item = .ok (d, n, dt) ∧ r = ⟨slotsTerm d dt S'⟩ ∧ SlotsDen M S' sv' ∧
+    ∃ d n dt, ∃ S' : List (Slot (item.map L.sort)), ∃ sv' ys', collD L c item = .ok (d, n, dt) ∧ r = (slotsTerm (L.dtOf c) dt S').cast hs.symm ∧ SlotsDen M S' sv' ∧
       sv'.length = n ∧ (∀ p ∈ sv', p.2.length = item.length) ∧ ys'.Perm ys ∧ Holds2 E ys' sv' := by
   simp only [collOf] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -694,7 +697,7 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt 
         {pairs' : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
         ∃ sv' ys', SlotsDen M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
-            (.sel dp 0 1 x0)).1 S))) P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
+            (.sel dp 0 1 x0)).1 S)).raw) P).1 sv' ∧ sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = 2) ∧
           ys'.Perm (pairs'.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) t1).1 ∧ Holds2 (ETab L k w) ys' sv' := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
       have hlen := slotsDen_length hS1
@@ -773,7 +776,7 @@ theorem listOf_rel {t : Ty} : {xs : List t.den} → {ts : List (TTerm (L.sort t)
     have hS : SlotsDen M (ts.map ((TTerm.bool true, ·, ()) : TTerm (L.sort t) → Slot [L.sort t]) ++
         List.replicate (n - ts.length) ((TTerm.bool false, dflt, ()) : Slot [L.sort t])) sv :=
       slotsDen_append (items_den ts) (empty_den (M := M) (ss := [L.sort t]) (dflt, ()) (n - ts.length))
-    refine ⟨d, n, dt, sv, collD_coll h1, by simp [sv]; omega, slotsTerm_den d dt hS, ?_, ?_⟩
+    refine ⟨d, n, dt, sv, collD_coll h1, by simp [sv]; omega, collD_dtOf h1 ▸ slotsTerm_den _ dt hS, ?_, ?_⟩
     · intro p hp
       simp only [sv, List.mem_append, List.mem_map, List.mem_replicate] at hp
       rcases hp with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl

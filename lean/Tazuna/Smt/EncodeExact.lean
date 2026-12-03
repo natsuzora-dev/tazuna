@@ -105,8 +105,8 @@ theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item
 
 /-- A collection built from slots: its condition holds exactly when the occupied ones fit its type's count. -/
 theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort))} {sv : List (Bool × List Val)} {r : TTerm (L.sort c)}
-    {cond : Term} (h : collOf L c item S = .ok (r, cond)) (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) :
-    Holds M cond ↔ (occupied sv).length ≤ L.count c := by
+    {cond : Term} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L c item S hs = .ok (r, cond)) (hS : SlotsDen M S sv)
+    (hw : ∀ p ∈ sv, p.2.length = item.length) : Holds M cond ↔ (occupied sv).length ≤ L.count c := by
   simp only [collOf] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨dflt, -, h⟩ := bind_ok.1 h
@@ -178,7 +178,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         {pairs' : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
         (Holds M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S
-            (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S))) P).2 ↔
+            (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S)).raw) P).2 ↔
           insertsFit sv.length pairs' t1) := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
       have hlen := slotsDen_length hS1

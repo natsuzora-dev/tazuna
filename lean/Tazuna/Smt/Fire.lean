@@ -186,8 +186,8 @@ def encodeFire (m : MachineV r e) (me : MachineEnv L m)
     (records : Term) (now : TTerm .int) : Except EncodeGap (FireOut L m × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let outs ← St.mapM (fireAt L m me.key fx me.timerOption me.timer.d kc? records now nilT)
-  pure (⟨slotsTerm me.table.d me.table.dt
-        ((List.zipWith (fun s q => { s.1 with entry := q }) St (outs.map (·.entry))).map InstSlot.slot),
+  pure (⟨(slotsTerm (L.dtOf m.table) me.table.dt
+        ((List.zipWith (fun s q => { s.1 with entry := q }) St (outs.map (·.entry))).map InstSlot.slot)).raw,
       anySlotT (St.map (·.1.slot)) (outs.map (·.fires)),
       List.zipWith (fun s q => ⟨s.1.flag, s.1.key, q⟩) St (outs.map (·.effects))⟩,
     guardsT (St.map (·.1.slot)) (outs.map (·.cond)))

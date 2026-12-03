@@ -124,7 +124,7 @@ def encodePending (shs : List (PendingShape e)) (pending : Term) (news : List (P
     Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   let (S, c) := moveAll d dt (slotsOf d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] pending) (news.map PendingSlot.slot)
-  pure (slotsTerm d dt S, c.raw)
+  pure ((slotsTerm (L.dtOf (pendingTable shs)) dt S).raw, c.raw)
 
 end
 

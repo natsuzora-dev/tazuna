@@ -195,7 +195,7 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort))) : 
   let (d, n, dt) ← L.coll? c item
   let dflt ← (defaultItems L item).toOption
   if xs.length ≤ n then
-    some (slotsTerm d dt (xs.map (TTerm.bool true, ·) ++ List.replicate (n - xs.length) (TTerm.bool false, dflt)))
+    some (slotsTerm d dt (xs.map (TTerm.bool true, ·) ++ List.replicate (n - xs.length) (TTerm.bool false, dflt))).raw
   else none
 
 /-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/

@@ -443,7 +443,7 @@ theorem got_adt {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : Got L (.adt i
 
 theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (Slot (item.map L.sort))) (ha : Avail L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : Got L c → ∀ t ∈ item, Got L t) : Sound (fun _ => True) (collOf L c item S) := by
+    {hs : L.sort c = .dt (L.dtOf c)} (hi : Got L c → ∀ t ∈ item, Got L t) : Sound (fun _ => True) (collOf L c item S hs) := by
   unfold collOf
   refine sound_bind (collD_sound hL ha hf) fun r hr => ?_
   obtain ⟨x, hx⟩ := defaultItems_ok hL (hi hr.2)

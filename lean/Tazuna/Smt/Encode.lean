@@ -761,14 +761,14 @@ def defaultWith : Ty → Option Term
     pure (.ctor d 0 [.int 0, .str (str! "")])
   | .bag t => do
     let (d, n, dt) ← L.coll? (.bag t) [t]
-    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ())))
+    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ()))).raw
   | .table k v => do
     let (d, n, dt) ← L.coll? (.table k v) [k, v]
     pure (slotsTerm (ss := [L.sort k, L.sort v]) d dt (List.replicate n
-      (.bool false, ⟨← defaultWith k⟩, ⟨← defaultWith v⟩, ())))
+      (.bool false, ⟨← defaultWith k⟩, ⟨← defaultWith v⟩, ()))).raw
   | .list t => do
     let (d, n, dt) ← L.coll? (.list t) [t]
-    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ())))
+    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ()))).raw
   | .dsl k a => dsl k a
   | .fn .. | .param _ => none
 def defaultsWith : List Ty → Option (List Term)
@@ -836,12 +836,13 @@ def emptySlots (item : List Ty) (n : Nat) : Except EncodeGap (List (Slot (item.m
 
 /-- The collection of type `c` with items `item` holding the slots `S`, carried into its own slot count, with the
 condition that they fit. -/
-def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort))) :
+def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
+    (hs : L.sort c = .dt (L.dtOf c) := by rfl) :
     Except EncodeGap (TTerm (L.sort c) × Term) := do
   let (d, n, dt) ← collD L c item
   let dflt ← defaultItems L item
   let rs := resizeSlots d dt dflt n S
-  pure (⟨slotsTerm d dt rs.1⟩, rs.2.raw)
+  pure ((slotsTerm (L.dtOf c) dt rs.1).cast hs.symm, rs.2.raw)
 
 /-- The codes of items of the types `ts`. -/
 def Codes.ofItems? : (ts : List Ty) → SlotItems (ts.map L.sort) → Option (Codes L ts)
@@ -917,18 +918,18 @@ def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
   | S, (f, xs) :: P =>
     let (S', c) := putSlots eq S (.sel dp 0 0 xs.1) (.sel dp 0 1 xs.1)
     let T := iteSlots f S' S
-    let (S'', c') := putFrom eq d dt dp (slotsOf d dt T.length [sk, sv] (slotsTerm d dt T)) P
+    let (S'', c') := putFrom eq d dt dp (slotsOf d dt T.length [sk, sv] (slotsTerm d dt T).raw) P
     (S'', andT (.ite f.raw c tt) c')
 
 /-- A list literal: its items in the first slots of the list's datatype, the others free, with the condition that
 they fit. -/
 def listOf (t : Ty) (items : List (TTerm (L.sort t))) : Except EncodeGap (TTerm (L.sort (.list t)) × Term) := do
-  let (d, n, dt) ← collD L (.list t) [t]
+  let (_, n, dt) ← collD L (.list t) [t]
   let dflt ← need (lacks t) (defaultS L t)
   if items.length ≤ n then
-    pure (⟨slotsTerm (ss := [L.sort t]) d dt (items.map ((TTerm.bool true, ·, ())) ++
-      List.replicate (n - items.length) (TTerm.bool false, dflt, ()))⟩, tt)
-  else pure (⟨slotsTerm (ss := [L.sort t]) d dt []⟩, .bool false)
+    pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt (items.map ((TTerm.bool true, ·, ())) ++
+      List.replicate (n - items.length) (TTerm.bool false, dflt, ())), tt)
+  else pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt [], .bool false)
 
 /-- Whether each slot's key is `key` by the key equality `eq`. -/
 def hitQs {s : SmtSort} {ss : List SmtSort} (eq : EqT s) (key : TTerm s) (S : List (Slot (s :: ss))) :
@@ -1118,7 +1119,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n [L.sort ((Ty.param 0).inst args)] (TTerm.raw b)
     let R ← slotTerms f S
-    pure (⟨slotsTerm d dt (filterSlots S (R.map (·.1)))⟩, guardsT S (R.map (·.2)))
+    pure (slotsTerm (L.dtOf (.bag ((Ty.param 0).inst args))) dt (filterSlots S (R.map (·.1))), guardsT S (R.map (·.2)))
   | .bagCount, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n [L.sort ((Ty.param 0).inst args)] (TTerm.raw b)
@@ -1150,7 +1151,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let xt ← Code.sortedE _ x
     let (S', p) := insertSlots (xt, ()) (.bool true) (slotsOf d dt n [L.sort ((Ty.param 0).inst args)] (TTerm.raw b))
-    pure (⟨slotsTerm d dt S'⟩, .not p.raw)
+    pure (slotsTerm (L.dtOf (.bag ((Ty.param 0).inst args))) dt S', .not p.raw)
   | .bagContains, args, _ => .ok fun (b, x, ()) => do
     let a := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.bag a) [a]
@@ -1164,7 +1165,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table k v) [k, v]
-    pure (⟨slotsTerm d dt (← emptySlots L [k, v] n)⟩, tt)
+    pure (slotsTerm (L.dtOf (.table k v)) dt (← emptySlots L [k, v] n), tt)
   | .tableSize, args, _ => .ok fun (t, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
@@ -1174,7 +1175,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf d dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] (TTerm.raw t)
     let R ← slotTerms f S
-    pure (⟨slotsTerm d dt (filterSlots S (R.map (·.1)))⟩, guardsT S (R.map (·.2)))
+    pure (slotsTerm (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt (filterSlots S (R.map (·.1))), guardsT S (R.map (·.2)))
   | .tableMap, args, _ => .ok fun (t, f, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
@@ -1217,7 +1218,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let eq ← eqFn L k
     let kt ← Code.sortedE _ key
     let S := slotsOf d dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] (TTerm.raw t)
-    pure (⟨slotsTerm d dt (filterSlots S (keepQs eq kt S))⟩, tt)
+    pure (slotsTerm (L.dtOf (.table k ((Ty.param 1).inst args))) dt (filterSlots S (keepQs eq kt S)), tt)
   | .tableInsert, args, _ => .ok fun (t, key, val, ()) => do
     let k := (Ty.param 0).inst args
     let v := (Ty.param 1).inst args
@@ -1226,7 +1227,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let kt ← Code.sortedE _ key
     let vt ← Code.sortedE _ val
     let (S', c) := putSlots eq (slotsOf d dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] (TTerm.raw t)) kt vt
-    pure (⟨slotsTerm d dt S'⟩, c)
+    pure (slotsTerm (L.dtOf (.table k v)) dt S', c)
   | .bagFromList, args, _ => .ok fun (items, ()) => do
     let a := (Ty.param 0).inst args
     let (dl, nl, dt) ← collD L (.list a) [a]
@@ -1239,7 +1240,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let eq ← eqFn L k
     let dp ← tupleD L [k, v]
     let (S, c) := putFrom eq d dt dp (← emptySlots L [k, v] n) (slotsOf dl dtl nl [.dt dp] (TTerm.raw pairs))
-    pure (⟨slotsTerm d dt S⟩, c)
+    pure (slotsTerm (L.dtOf (.table k v)) dt S, c)
   | .tableGet, args, _ => .ok fun (t, key, ()) => do
     let v := (Ty.param 1).inst args
     let kt ← Code.sortedE _ key
