@@ -60,13 +60,13 @@ the captured values `σ`, the terms of the running state, the caller and the inp
 constants: the caller and the `accepts` rules admit the input, `resolve` answers, and `on_answer`'s events run
 through the events loop. -/
 def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : QueryV v.records v.caller) (hi : x.input.termCoded = true) (qc : QueryCode x) {Γ : List Ty}
+    (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes Γ) (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
     (records now n q caller input : Term) (xs : PerMachine (fun _ => Term) v.machines) : Except EncodeGap (OwnQueryOut v × Term) := do
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules hi rfl qc.accepts callers caller input
-  let cx ← encodeQueryContext L records now caller input
-  let (out, c2) ← qc.resolve (cx, ())
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.queries x hx).1 rfl qc.accepts callers caller
+    input
+  let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queries x hx) records now caller input, ())
   let (evs, c3, c4) ← encodeOnAnswer L senv.events site σ out
   let (o, c5) ← encodeEvents L T v shs senv apply now evs records xs n q
   pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))
@@ -380,8 +380,8 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.denote M))
     {o : OwnQueryOut v} {cond : Term}
-    {hi : x.input.termCoded = true}
-    (henc : encodeOwnQuery L T v shs senv x hi qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
+    {hx : x ∈ v.queries}
+    (henc : encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q sc si xs = .ok (o, cond)) :
     let ctx := Step.queryContext a.state a.state.records caller input
     let r := Step.runQuery T a x caller input (site.fn env)
     (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
@@ -401,14 +401,13 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
   cases pure_ok.1 hqc0
   obtain ⟨hca1, hca2⟩ := (holds_andT _ _).1 hcq
   obtain ⟨⟨adm, c1⟩, h1, henc⟩ := bind_ok.1 henc
-  obtain ⟨cx, h1', henc⟩ := bind_ok.1 henc
   obtain ⟨⟨out, c2⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨evS, c3, c4⟩, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c5⟩, h13, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hqc'.accepts _ hks caller input hsc hsi h1
   have hcx := queryContext_rel v.records_data x.data.input x.data.origin x.data.context a.state caller input hrec hnow hsc hsi
-    h1'
+    (senv.queries x hx)
   refine ⟨?_, fun hc => ?_⟩
   · unfold onAnswerFits
     rw [holds_ite_tt (by rw [hok])]
@@ -421,7 +420,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     have hrest : Holds M c2 → (Holds M (andT c3 (andT c4 c5)) ↔ ((site.fn env).fits L.count).1 ∧
         (site.fn env).appFits L.count ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit L.count T a.state ((site.fn env).fn ⟨x.resolve.fn (ctx, ()), ()⟩)) := fun hc2 => by
-      have hres := hqc'.resolve _ (cx, ()) hargs' out c2 h8 hc2
+      have hres := hqc'.resolve _ (_, ()) hargs' out c2 h8 hc2
       erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.output] at hres
       have OA := onAnswer_slots senv.events site hσ hΓf v.event_data x.data.output hout hres h9
       have e5 : Holds M c3 → Holds M c4 →
@@ -478,7 +477,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
       have := hc'.2; simp only [Holds, Term.denote, hallT, Val.toBool, ite_true] at this
       have h : Holds M (andT c2 (andT c3 (andT c4 c5))) := this
       rw [holds_andT, holds_andT, holds_andT] at h; exact h
-    have hres := hqc.resolve _ (cx, ()) (rels1 x.data.context x.data.contextArgs hcx) out c2 h8 hc2
+    have hres := hqc.resolve _ (_, ()) (rels1 x.data.context x.data.contextArgs hcx) out c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.output] at hres
     obtain ⟨sv, hS, hh⟩ := (onAnswer_slots senv.events site hσ hΓf v.event_data x.data.output hout hres h9).2.2 hc3 hc4
     let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.queryContext a.state a.state.records caller input, ()⟩, ()⟩

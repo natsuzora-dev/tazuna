@@ -61,7 +61,8 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
-    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.tys.queries q (List.get_mem _ i)) qe S caller input
+    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.queries q (List.get_mem _ i))
+      (senv.tys.queries q (List.get_mem _ i)) qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
     let ⟨o, c⟩ ← encodeAnswer L T P live (shapes v) k (shapes v)[k] (senv.tys.shapes _ (List.getElem_mem _)) senv j fin S

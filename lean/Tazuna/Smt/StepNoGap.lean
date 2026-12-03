@@ -87,11 +87,11 @@ theorem encodeContext_sound {r i c : Ty} (hctx : Avail L (Ty.commandContext r c 
   unfold encodeContext
   exact sound_bind (ctorOf_sound hctx _ _) fun _ _ => ofTerm_ok (P := P) (ds := ds) (H := H) hctx
 
-/-- A query's context, where its type is available, has its code available. -/
-theorem encodeQueryContext_sound {r i c : Ty} (hctx : Avail L (Ty.queryContext r c i)) (records now caller input : Term) :
-    Sound (fun o => CodeOk L P ds H (Ty.queryContext r c i) o) (encodeQueryContext L records now caller input) := by
-  unfold encodeQueryContext
-  exact sound_bind (ctorOf_sound hctx _ _) fun _ _ => ofTerm_ok (P := P) (ds := ds) (H := H) hctx
+/-- A query's context type the layout lists is available where its fields' types are. -/
+theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
+    (C : Found L (Ty.queryContext r c i)) : Avail L (Ty.queryContext r c i) := fun hs => by
+  simp only [Ty.queryContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
 /-- The service's invariants on a records term, from a code with no gap behind it, have none. -/
 theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code (Ty.fn [r] Ty.rules)}
@@ -102,15 +102,15 @@ theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code (
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV r c)
-    (qe : QueryEnv q)
+    (C : Found L (Ty.queryContext r c q.input)) (qe : QueryEnv q)
     (hacc : CodeOk L P ds H _ qe.code.accepts) (hres : CodeOk L P ds H _ qe.code.resolve) (hc : Avail L (Ty.origin c))
-    (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hctx : Avail L (Ty.queryContext r c q.input))
+    (hi : Avail L q.input) (ho : Avail L q.output) (hr : Got L Ty.rules) (hrec : Avail L r)
     (S : SymState v) (caller input : Term) {hq : q.input.termCoded = true ∧ q.output.termCoded = true} :
-    Sound (fun _ => True) (encodeQuery L R O q hq qe S caller input) := by
+    Sound (fun _ => True) (encodeQuery L R O q C hq qe S caller input) := by
   unfold encodeQuery
   refine sound_bind (encodeAdmit_sound hL hacc hc hi hr _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeQueryContext_sound (P := P) (ds := ds) (H := H) hctx _ _ _ _) fun a ha => ?_
-  refine sound_bind (apply_sound hres ⟨ha, trivial⟩ ho) fun _ _ => ?_
+  refine sound_bind (apply_sound hres ⟨ofTerm_ok (P := P) (ds := ds) (H := H) (avail_queryContext hrec hc hi C), trivial⟩ ho)
+    fun _ _ => ?_
   exact trivial
 
 end
@@ -379,7 +379,6 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × External
   resolve : Sound (fun p => CodeOk L P ds H _ p.1) (q.resolve.code L)
   input : Avail L q.input
   output : Avail L q.output
-  context : Avail L (Ty.queryContext v.records v.caller q.input)
 
 /-- What an own kind's internal step needs: its command's or query's, the captured values' tuple, and its site. -/
 def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
@@ -513,14 +512,15 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (callers : List Term) (records now n q caller input : Term)
-    (xs : PerMachine (fun _ => Term) v.machines) {hi : x.input.termCoded = true} :
+    (xs : PerMachine (fun _ => Term) v.machines) (hm : x ∈ v.queries) :
     Sound (fun _ => True)
-      (encodeOwnQuery L T v shs senv x hi qc site σ apply callers records now n q caller input xs) := by
+      (encodeOwnQuery L T v shs senv x hm qc site σ apply callers records now n q caller input xs) := by
   have hL := h.sorted
   unfold encodeOwnQuery
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeQueryContext_sound (P := P) (ds := ds) (H := H) hx.context _ _ _ _) fun a ha => ?_
-  refine sound_bind (apply_sound hres ⟨ha, trivial⟩ hx.output) fun _ hout => ?_
+  refine sound_bind (apply_sound hres ⟨ofTerm_ok (P := P) (ds := ds) (H := H)
+    (avail_queryContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.queries x hm)), trivial⟩ hx.output)
+    fun _ hout => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ hout) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 
@@ -547,12 +547,13 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ _)
       fun _ _ => trivial
-  | query x _ Γ site =>
+  | query x hm Γ site =>
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _) fun _ _ => trivial
+    exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ hm)
+      fun _ _ => trivial
 
 theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) {key : OwnKey}
     (hk : key ∈ L.ownsOf v.event) : Sound (fun _ => True) (ownCodesT L P v key) := by
@@ -831,8 +832,8 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
   | query i caller input =>
     have hq := h.queries _ (List.get_mem v.queries i)
     refine sound_bind (queryEnv_sound hq) fun _ ⟨h1, h2⟩ => ?_
-    exact sound_bind (encodeQuery_sound h.sorted _ _ _ h1 h2 (avail_of_got h.origin) hq.input hq.output h.rules hq.context
-      _ _ _) fun _ _ => trivial
+    exact sound_bind (encodeQuery_sound h.sorted _ _ _ _ h1 h2 (avail_of_got h.origin) hq.input hq.output h.rules
+      (avail_of_got h.records) _ _ _) fun _ _ => trivial
   | answer k j to value =>
     exact sound_bind (encodeAnswer_sound h T k (hans _ (List.getElem_mem k.2)) senv j happ hinv _ _ _) fun ⟨_, _⟩ _ =>
       sound_bind (sitesT_sound h) fun _ _ => trivial
@@ -1095,6 +1096,42 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
     | command | query | source => simp at hr
   · simp at h
 
+mutual
+/-- A type with a wire form has an SMT sort: neither holds a function, a type variable or a structure type. -/
+theorem sorted_of_encodes {T : List TypeDecl} : (t : Ty) → t.encodes T = true → t.sorted = true
+  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
+  | .list t, he | .bag t, he => by
+    simp only [Ty.encodes] at he
+    simpa only [Ty.sorted] using sorted_of_encodes t he
+  | .tuple ts, he => by
+    simp only [Ty.encodes] at he
+    simpa only [Ty.sorted] using sorteds_of_encodess ts he
+  | .adt 0 _ _, he => by simp [Ty.encodes] at he
+  | .adt 1 _ [[]], _ => rfl
+  | .adt 1 _ [], he | .adt 1 _ ((_ :: _) :: _), he | .adt 1 _ ([] :: _ :: _), he => by simp [Ty.encodes] at he
+  | .adt (i + 2) _ vs, he => by
+    simp only [Ty.encodes] at he
+    simpa only [Ty.sorted] using sortedss_of_encodesAlts _ _ vs he
+  | .table k v, he => by
+    simp only [Ty.encodes, Bool.and_eq_true] at he
+    simp only [Ty.sorted, Bool.and_eq_true]
+    exact ⟨sorted_of_encodes k he.1, sorted_of_encodes v he.2⟩
+  | .fn .., he | .param _, he | .dsl .., he => by simp [Ty.encodes] at he
+theorem sorteds_of_encodess {T : List TypeDecl} : (ts : List Ty) → Ty.encodess T ts = true → Ty.sorteds ts = true
+  | [], _ => rfl
+  | t :: ts, he => by
+    simp only [Ty.encodess, Bool.and_eq_true] at he
+    simp only [Ty.sorteds, Bool.and_eq_true]
+    exact ⟨sorted_of_encodes t he.1, sorteds_of_encodess ts he.2⟩
+theorem sortedss_of_encodesAlts {T : List TypeDecl} : (decl : List Variant) → (k : Nat) → (vs : List (List Ty)) →
+    Ty.encodesAlts T decl k vs = true → Ty.sortedss vs = true
+  | _, _, [], _ => rfl
+  | decl, k, fs :: vs, he => by
+    simp only [Ty.encodesAlts, Bool.and_eq_true] at he
+    simp only [Ty.sortedss, Bool.and_eq_true]
+    exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts decl (k + 1) vs he.2⟩
+end
+
 /-- Check's stateType and wireType rules give the types a step codes by terms. -/
 theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {T : List TypeDecl} {v : ServiceV} (hk : Checked P T v) : TermTys v := by
   have hs := stateTysOk_iff.1 hk.stateTysOk
@@ -1145,7 +1182,22 @@ theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries)
   have hq' := root_query hq
   exact ⟨Fun.code_ofService c hv _ hr.accepts hq'.1, Fun.code_ofService c hv _ hr.resolve hq'.2,
     sorted_avail_queryContext (avail_use v (hu _ (by simp))) (sorted_of_embeddable _ her) (sorted_of_embeddable _ hec),
-    avail_use v (hu _ (by simp)), avail_use v (hu _ (by simp))⟩
+    avail_use v (hu _ (by simp))⟩
+
+/-- A query's context type is in its service's layout: its input crosses the wire, so it has a sort. -/
+theorem queryContext_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
+    Got (Layout.ofService v bnd) (Ty.queryContext v.records v.caller q.input) := by
+  have chk := c.checked v hv
+  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
+  have hw : q.input ∈ v.wireTys := ServiceV.wire_of_line (what := q.name ++ " input") (by
+    simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)
+  have he := chk.wire
+  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at he
+  refine got_of_avail (avail_use v ?_) ?_
+  · simp only [useTys, List.mem_append, List.mem_flatMap]
+    exact .inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))
+  · simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ her,
+      sorted_of_embeddable _ hec, sorted_of_encodes _ (he _ hw).1.1]
 
 theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by
   have h := sites_spec c hv _ hf
@@ -1364,8 +1416,11 @@ theorem serviceEnv_ofService :
   obtain ⟨⟨d, n⟩, hd⟩ : ∃ x, (Layout.ofService v bnd).find? (Ty.origin v.caller) = some x :=
     Option.isSome_iff_exists.1 (has_find hg.origin.1)
   obtain ⟨⟨de, ne, dte⟩, he⟩ := collD_of_has_list hg.events.1
-  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩⟩, by
-    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he]; rfl⟩
+  obtain ⟨qs, hqs⟩ := Found.all_of (L := Layout.ofService v bnd)
+    (t := fun q : QueryV v.records v.caller => Ty.queryContext v.records v.caller q.input) (xs := v.queries)
+    fun q hq => has_find (queryContext_ofService hv hq).1
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, qs⟩, by
+    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hqs]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
 every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/

@@ -144,7 +144,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let (o, c) ← encodeOwnQuery L T v shs senv x (senv.tys.queries x hx).1 qc site σ apply ks records now n q ot (sel 0) xs
+    let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (sel 0) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 

@@ -222,6 +222,28 @@ def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) 
   | some x => .ok ⟨x, h⟩
   | none => .error (lacks t)
 
+/-- The lookup of a type the layout lists. -/
+def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
+  match e : L.find? t, h with
+  | some (d, n), _ => ⟨d, n, e⟩
+  | none, h => absurd h (by simp)
+
+/-- The lookup of each item's type, a gap at the first item whose type the layout lacks. -/
+def Found.all (L : Layout) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGap (∀ x ∈ xs, Found L (t x)) :=
+  match h : xs.find? fun x => (L.find? (t x)).isNone with
+  | some x => .error (lacks (t x))
+  | none => .ok fun x hx => Found.ofSome (Option.isSome_iff_ne_none.2 (by simpa using List.find?_eq_none.1 h x hx))
+
+theorem Found.all_of {L : Layout} {α : Type} {t : α → Ty} {xs : List α}
+    (h : ∀ x ∈ xs, (L.find? (t x)).isSome = true) : ∃ f, Found.all L t xs = .ok f := by
+  unfold Found.all
+  split
+  · rename_i x hx
+    have hs := h x (List.mem_of_find?_eq_some hx)
+    have := List.find?_some hx
+    simp_all
+  · exact ⟨_, rfl⟩
+
 theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
   unfold Found.of
   split
@@ -325,9 +347,9 @@ def encodeContext {r i c : Ty} (records now fresh caller input : Term) : Except 
   pure (Code.ofTerm (Ty.commandContext r c i) (Term.share ctx))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
-def encodeQueryContext {r i c : Ty} (records now caller input : Term) : Except EncodeGap (Code (Ty.queryContext r c i)) := do
-  let ctx ← ctorOf L (Ty.queryContext r c i) 0 [records, caller, input, now]
-  pure (Code.ofTerm (Ty.queryContext r c i) (Term.share ctx))
+def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records now caller input : Term) :
+    Code (Ty.queryContext r c i) :=
+  Code.ofTerm (Ty.queryContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now]))
 
 end
 
@@ -507,12 +529,10 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
   congr 1
   exact Ty.up_tuple _ _ _ hc rfl _
 
-/-- A constructor of the origin type is the one at its found datatype. -/
-theorem Found.ctorOf {c : Ty} (O : Found L (Ty.origin c)) (k : Nat) (fs : List Term) :
-    Smt.ctorOf L (Ty.origin c) k fs = .ok (.ctor O.d k fs) := by
-  have h := O.h
-  simp only [Ty.origin] at h
-  simp [Ty.origin, Smt.ctorOf, adtCtor, h]
+/-- A constructor of a custom type is the one at its found datatype. -/
+theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found L (.adt i args vs)) (k : Nat)
+    (fs : List Term) : Smt.ctorOf L (.adt i args vs) k fs = .ok (.ctor O.d k fs) := by
+  simp [Smt.ctorOf, adtCtor, O.h]
 
 /-- The origin term of a request line denotes `Outside` of the caller its term denotes. -/
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
@@ -589,15 +609,13 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) 
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records now sc si : Term}
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.denote M = .int s.now)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.queryContext v.records v.caller i)} (henc : encodeQueryContext L records now sc si = .ok cx) :
-    Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) cx := by
-  obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
+    (C : Found L (Ty.queryContext v.records v.caller i)) :
+    Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
-    ⟨0, by simp⟩ _ _ h6
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records, sc, si, now])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT
-  cases pure_ok.1 h7
   exact (rel_ofTerm Code.ofTerm?_eq _).2 (by rw [Term.denote_share]; exact hctxT)
 
 end
