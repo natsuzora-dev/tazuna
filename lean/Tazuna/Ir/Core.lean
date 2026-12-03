@@ -9,12 +9,15 @@ namespace Tazuna.Ir
 that changes no meaning (a blank line, an import, the order of declarations) names every site the same, as rustc
 names a closure by its definition path and `{closure#n}`: the global instance that writes it (its name, with its type
 arguments where it has type variables, since each instance is a global of its own) and which of that instance's kept
-functions it is, counted from 1 in source order. Ordinal 0 is no site of the program's. `digest` is the site's
-content (`Content.Info.digest`, with types and variants by index), which loading sets: what orders sites apart from
-where they are written. -/
-structure SiteId where
+functions it is, counted from 1 in source order. Ordinal 0 is no site of the program's. -/
+structure SiteName where
   global : String
   ordinal : Nat
+deriving DecidableEq, Repr
+
+/-- A site with its content's digest (`Content.Info.digest`, with types and variants by index), which loading sets:
+what orders sites apart from where they are written. -/
+structure SiteId extends SiteName where
   digest : String
 deriving DecidableEq, Repr
 
@@ -152,112 +155,120 @@ def exhaustive? (t : Ty) (sh : List Shape) : Option (PLift (Exhaustive t sh)) :=
 
 mutual
 /-- A term of type `t` over the globals `G` (earlier definitions only, so references are acyclic by construction) and
-the locals `Γ`. Calls are positional: elaboration has placed every labelled argument. -/
-inductive Expr (G : List Ty) : List Ty → Ty → Type
-  | int {Γ} (n : Int) : Expr G Γ .int
-  | str {Γ} (s : Str) : Expr G Γ .str
-  | bool {Γ} (b : Bool) : Expr G Γ .bool
-  | var {Γ t} (v : Var Γ t) : Expr G Γ t
-  | global {Γ t} (v : Var G t) : Expr G Γ t
-  | ctor {Γ i args vs} (v : Fin vs.length) (es : Exprs G Γ (vs.get v)) : Expr G Γ (.adt i args vs)
+the locals `Γ`, each kept function's site labelled by an `L`. Calls are positional: elaboration has placed every
+labelled argument. -/
+inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
+  | int {Γ} (n : Int) : ExprAt L G Γ .int
+  | str {Γ} (s : Str) : ExprAt L G Γ .str
+  | bool {Γ} (b : Bool) : ExprAt L G Γ .bool
+  | var {Γ t} (v : Var Γ t) : ExprAt L G Γ t
+  | global {Γ t} (v : Var G t) : ExprAt L G Γ t
+  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt L G Γ (vs.get v)) : ExprAt L G Γ (.adt i args vs)
   /-- Gleam's record accessor: the field sits at index `k` with type `ft` in every variant. -/
   | field {Γ i args vs ft} (label : String) (k : Nat) (hk : ∀ fs ∈ vs, fs[k]? = some ft)
-      (e : Expr G Γ (.adt i args vs)) : Expr G Γ ft
-  | index {Γ ts} (e : Expr G Γ (.tuple ts)) (k : Fin ts.length) : Expr G Γ (ts.get k)
+      (e : ExprAt L G Γ (.adt i args vs)) : ExprAt L G Γ ft
+  | index {Γ ts} (e : ExprAt L G Γ (.tuple ts)) (k : Fin ts.length) : ExprAt L G Γ (ts.get k)
   /-- Record update, only on a type with one variant, so it never meets another variant at run time. -/
-  | update {Γ i args fs} (e : Expr G Γ (.adt i args [fs])) (p : Patch G Γ fs) : Expr G Γ (.adt i args [fs])
-  | call {Γ ps r} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Expr G Γ r
-  | lam {Γ ps r} (body : Expr G (ps ++ Γ) r) : Expr G Γ (.fn ps r)
-  | let_ {Γ t r} (e : Expr G Γ t) (body : Expr G (t :: Γ) r) : Expr G Γ r
-  | case {Γ t r sh} (e : Expr G Γ t) (cs : Clauses G Γ t r sh true) (hc : Exhaustive t sh) : Expr G Γ r
-  | list {Γ t} (items : Items G Γ t) : Expr G Γ (.list t)
-  | tuple {Γ ts} (es : Exprs G Γ ts) : Expr G Γ (.tuple ts)
-  | bin {Γ a b c} (op : BinOp a b c) (l : Expr G Γ a) (r : Expr G Γ b) : Expr G Γ c
-  | not {Γ} (e : Expr G Γ .bool) : Expr G Γ .bool
-  | neg {Γ} (e : Expr G Γ .int) : Expr G Γ .int
+  | update {Γ i args fs} (e : ExprAt L G Γ (.adt i args [fs])) (p : PatchAt L G Γ fs) : ExprAt L G Γ (.adt i args [fs])
+  | call {Γ ps r} (f : ExprAt L G Γ (.fn ps r)) (args : ExprsAt L G Γ ps) : ExprAt L G Γ r
+  | lam {Γ ps r} (body : ExprAt L G (ps ++ Γ) r) : ExprAt L G Γ (.fn ps r)
+  | let_ {Γ t r} (e : ExprAt L G Γ t) (body : ExprAt L G (t :: Γ) r) : ExprAt L G Γ r
+  | case {Γ t r sh} (e : ExprAt L G Γ t) (cs : ClausesAt L G Γ t r sh true) (hc : Exhaustive t sh) : ExprAt L G Γ r
+  | list {Γ t} (items : ItemsAt L G Γ t) : ExprAt L G Γ (.list t)
+  | tuple {Γ ts} (es : ExprsAt L G Γ ts) : ExprAt L G Γ (.tuple ts)
+  | bin {Γ a b c} (op : BinOp a b c) (l : ExprAt L G Γ a) (r : ExprAt L G Γ b) : ExprAt L G Γ c
+  | not {Γ} (e : ExprAt L G Γ .bool) : ExprAt L G Γ .bool
+  | neg {Γ} (e : ExprAt L G Γ .int) : ExprAt L G Γ .int
   /-- A built-in at the type arguments `args`, which meet its demands. -/
-  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) : Expr G Γ (p.ty.inst args)
+  | prim {Γ} (p : Prim) (args : List Ty) (h : p.ok args = true) : ExprAt L G Γ (p.ty.inst args)
   /-- A function a structure value keeps: its source `body` over the values `env` it captures, all data, so the
   function's code is `body`'s encoding. Elaboration closes each function a structure built-in keeps over the
   variables it uses, and names it by `site`, where it is written. -/
-  | close {Γ Γ' t} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+  | close {Γ Γ' t} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true)
-      (body : Expr G Γ' t) : Expr G Γ (.dsl .closure [t])
+      (body : ExprAt L G Γ' t) : ExprAt L G Γ (.dsl .closure [t])
   /-- A function a structure value keeps that takes data and returns effects (a machine's `effect`, a reaction's
   `react`): its source `body` over the values `env` it captures, named by `site` as `close` names one. Its result is no
   data, so the function is none either and its sites are told from `close`'s by their type. -/
-  | closeEffect {Γ Γ' ps r} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+  | closeEffect {Γ Γ' ps r} (site : L) (env : ExprsAt L G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
       (hF : (Ty.tuple Γ').holdsFn = false)
-      (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : Expr G Γ' (.fn ps r)) :
-      Expr G Γ (.dsl .effectClosure [.fn ps r])
-inductive Exprs (G : List Ty) : List Ty → List Ty → Type
-  | nil {Γ} : Exprs G Γ []
-  | cons {Γ t ts} (e : Expr G Γ t) (es : Exprs G Γ ts) : Exprs G Γ (t :: ts)
-inductive Items (G : List Ty) : List Ty → Ty → Type
-  | nil {Γ t} : Items G Γ t
-  | cons {Γ t} (e : Expr G Γ t) (es : Items G Γ t) : Items G Γ t
+      (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false) (body : ExprAt L G Γ' (.fn ps r)) :
+      ExprAt L G Γ (.dsl .effectClosure [.fn ps r])
+inductive ExprsAt (L : Type) (G : List Ty) : List Ty → List Ty → Type
+  | nil {Γ} : ExprsAt L G Γ []
+  | cons {Γ t ts} (e : ExprAt L G Γ t) (es : ExprsAt L G Γ ts) : ExprsAt L G Γ (t :: ts)
+inductive ItemsAt (L : Type) (G : List Ty) : List Ty → Ty → Type
+  | nil {Γ t} : ItemsAt L G Γ t
+  | cons {Γ t} (e : ExprAt L G Γ t) (es : ItemsAt L G Γ t) : ItemsAt L G Γ t
 /-- For each field in order, keep it or replace it. -/
-inductive Patch (G : List Ty) : List Ty → List Ty → Type
-  | nil {Γ} : Patch G Γ []
-  | keep {Γ t ts} (rest : Patch G Γ ts) : Patch G Γ (t :: ts)
-  | set {Γ t ts} (e : Expr G Γ t) (rest : Patch G Γ ts) : Patch G Γ (t :: ts)
+inductive PatchAt (L : Type) (G : List Ty) : List Ty → List Ty → Type
+  | nil {Γ} : PatchAt L G Γ []
+  | keep {Γ t ts} (rest : PatchAt L G Γ ts) : PatchAt L G Γ (t :: ts)
+  | set {Γ t ts} (e : ExprAt L G Γ t) (rest : PatchAt L G Γ ts) : PatchAt L G Γ (t :: ts)
 /-- Clauses in order; the first whose pattern matches and whose guard holds is taken. The index `sh` lists the shapes
 of the unguarded patterns, which the exhaustiveness check reads; the last index says whether there is a clause at
 all, which a case needs, as Gleam does. -/
-inductive Clauses (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
-  | nil {Γ t r} : Clauses G Γ t r [] false
-  | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) :
-      Clauses G Γ t r (p.shape :: sh) true
-  | guarded {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (guard : Expr G (Δ ++ Γ) .bool) (body : Expr G (Δ ++ Γ) r)
-      (rest : Clauses G Γ t r sh ne) : Clauses G Γ t r sh true
+inductive ClausesAt (L : Type) (G : List Ty) : List Ty → Ty → Ty → List Shape → Bool → Type
+  | nil {Γ t r} : ClausesAt L G Γ t r [] false
+  | cons {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (body : ExprAt L G (Δ ++ Γ) r) (rest : ClausesAt L G Γ t r sh ne) :
+      ClausesAt L G Γ t r (p.shape :: sh) true
+  | guarded {Γ t r sh ne} {Δ : List Ty} (p : Pat t Δ) (guard : ExprAt L G (Δ ++ Γ) .bool) (body : ExprAt L G (Δ ++ Γ) r)
+      (rest : ClausesAt L G Γ t r sh ne) : ClausesAt L G Γ t r sh true
 end
 
+/-- A loaded term: each site named by its `SiteId`. -/
+abbrev Expr := ExprAt SiteId
+abbrev Exprs := ExprsAt SiteId
+abbrev Items := ItemsAt SiteId
+abbrev Patch := PatchAt SiteId
+abbrev Clauses := ClausesAt SiteId
+
 section
-variable {m : Type → Type} [Monad m] (f : SiteId → m SiteId) {G : List Ty}
+variable {m : Type → Type} [Monad m] {L L' : Type} (f : L → m L') {G : List Ty}
 
 mutual
 /-- The expression with each kept function's site replaced by what `f` gives, visiting a site before the values and
 the body it holds, and the parts of a node in order. -/
-def Expr.mapSitesM {Γ : List Ty} {t : Ty} : Expr G Γ t → m (Expr G Γ t)
+def ExprAt.mapSitesM {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → m (ExprAt L' G Γ t)
   | .int n => pure (.int n)
   | .str s => pure (.str s)
   | .bool b => pure (.bool b)
   | .var v => pure (.var v)
   | .global v => pure (.global v)
-  | .ctor v es => return .ctor v (← Exprs.mapSitesM es)
-  | .field l k hk e => return .field l k hk (← Expr.mapSitesM e)
-  | .index e k => return .index (← Expr.mapSitesM e) k
-  | .update e p => return .update (← Expr.mapSitesM e) (← Patch.mapSitesM p)
-  | .call g args => return .call (← Expr.mapSitesM g) (← Exprs.mapSitesM args)
-  | .lam b => return .lam (← Expr.mapSitesM b)
-  | .let_ e b => return .let_ (← Expr.mapSitesM e) (← Expr.mapSitesM b)
-  | .case e cs hc => return .case (← Expr.mapSitesM e) (← Clauses.mapSitesM cs) hc
-  | .list items => return .list (← Items.mapSitesM items)
-  | .tuple es => return .tuple (← Exprs.mapSitesM es)
-  | .bin op l r => return .bin op (← Expr.mapSitesM l) (← Expr.mapSitesM r)
-  | .not e => return .not (← Expr.mapSitesM e)
-  | .neg e => return .neg (← Expr.mapSitesM e)
+  | .ctor v es => return .ctor v (← ExprsAt.mapSitesM es)
+  | .field l k hk e => return .field l k hk (← ExprAt.mapSitesM e)
+  | .index e k => return .index (← ExprAt.mapSitesM e) k
+  | .update e p => return .update (← ExprAt.mapSitesM e) (← PatchAt.mapSitesM p)
+  | .call g args => return .call (← ExprAt.mapSitesM g) (← ExprsAt.mapSitesM args)
+  | .lam b => return .lam (← ExprAt.mapSitesM b)
+  | .let_ e b => return .let_ (← ExprAt.mapSitesM e) (← ExprAt.mapSitesM b)
+  | .case e cs hc => return .case (← ExprAt.mapSitesM e) (← ClausesAt.mapSitesM cs) hc
+  | .list items => return .list (← ItemsAt.mapSitesM items)
+  | .tuple es => return .tuple (← ExprsAt.mapSitesM es)
+  | .bin op l r => return .bin op (← ExprAt.mapSitesM l) (← ExprAt.mapSitesM r)
+  | .not e => return .not (← ExprAt.mapSitesM e)
+  | .neg e => return .neg (← ExprAt.mapSitesM e)
   | .prim p args h => pure (.prim p args h)
   | .close s env hΓ hF ht b => do
     let s ← f s
-    return .close s (← Exprs.mapSitesM env) hΓ hF ht (← Expr.mapSitesM b)
+    return .close s (← ExprsAt.mapSitesM env) hΓ hF ht (← ExprAt.mapSitesM b)
   | .closeEffect s env hΓ hF hps hr b => do
     let s ← f s
-    return .closeEffect s (← Exprs.mapSitesM env) hΓ hF hps hr (← Expr.mapSitesM b)
-def Exprs.mapSitesM {Γ ts : List Ty} : Exprs G Γ ts → m (Exprs G Γ ts)
+    return .closeEffect s (← ExprsAt.mapSitesM env) hΓ hF hps hr (← ExprAt.mapSitesM b)
+def ExprsAt.mapSitesM {Γ ts : List Ty} : ExprsAt L G Γ ts → m (ExprsAt L' G Γ ts)
   | .nil => pure .nil
-  | .cons e es => return .cons (← Expr.mapSitesM e) (← Exprs.mapSitesM es)
-def Items.mapSitesM {Γ : List Ty} {t : Ty} : Items G Γ t → m (Items G Γ t)
+  | .cons e es => return .cons (← ExprAt.mapSitesM e) (← ExprsAt.mapSitesM es)
+def ItemsAt.mapSitesM {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → m (ItemsAt L' G Γ t)
   | .nil => pure .nil
-  | .cons e es => return .cons (← Expr.mapSitesM e) (← Items.mapSitesM es)
-def Patch.mapSitesM {Γ ts : List Ty} : Patch G Γ ts → m (Patch G Γ ts)
+  | .cons e es => return .cons (← ExprAt.mapSitesM e) (← ItemsAt.mapSitesM es)
+def PatchAt.mapSitesM {Γ ts : List Ty} : PatchAt L G Γ ts → m (PatchAt L' G Γ ts)
   | .nil => pure .nil
-  | .keep rest => return .keep (← Patch.mapSitesM rest)
-  | .set e rest => return .set (← Expr.mapSitesM e) (← Patch.mapSitesM rest)
-def Clauses.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → m (Clauses G Γ t r sh ne)
+  | .keep rest => return .keep (← PatchAt.mapSitesM rest)
+  | .set e rest => return .set (← ExprAt.mapSitesM e) (← PatchAt.mapSitesM rest)
+def ClausesAt.mapSitesM {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → m (ClausesAt L' G Γ t r sh ne)
   | .nil => pure .nil
-  | .cons p body rest => return .cons p (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)
-  | .guarded p g body rest => return .guarded p (← Expr.mapSitesM g) (← Expr.mapSitesM body) (← Clauses.mapSitesM rest)
+  | .cons p body rest => return .cons p (← ExprAt.mapSitesM body) (← ClausesAt.mapSitesM rest)
+  | .guarded p g body rest => return .guarded p (← ExprAt.mapSitesM g) (← ExprAt.mapSitesM body) (← ClausesAt.mapSitesM rest)
 end
 
 end

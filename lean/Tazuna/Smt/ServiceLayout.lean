@@ -20,7 +20,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The types a site captures and computes with. -/
-def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ Expr.tys s.source.body
+def _root_.Tazuna.Ir.AnySite.tys (s : AnySite) : List Ty := s.1 ++ ExprAt.tys s.source.body
 
 /-- A shape's `ensures` site by its id. -/
 def _root_.Tazuna.Ir.Ensures.key {i o : Ty} : {j : Option Ty} →

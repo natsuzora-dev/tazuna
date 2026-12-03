@@ -4,7 +4,7 @@ import Tazuna.Semantics.TyPredicates
 /-! Every built-in, and so every expression, preserves the renaming relation: given related arguments it gives related
 results. For the bag and table built-ins this is the claim `Tazuna.Semantics.Builtin` makes in prose, that no
 operation reveals the order a bag or table happens to be stored in, now a theorem (`Prim.den_rel`); for `fresh` it says
-a renamed counter makes the renamed id. `Expr.eval_rel` is the fundamental lemma of the logical relation: an
+a renamed counter makes the renamed id. `ExprAt.eval_rel` is the fundamental lemma of the logical relation: an
 expression evaluated in related environments gives related values, so every function a spec writes respects every
 renaming. -/
 
@@ -619,86 +619,86 @@ variable {G : List Ty} (D : Defs G)
 
 mutual
 /-- Expressions evaluated in related environments give related values. -/
-theorem Expr.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' →
+theorem ExprAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' →
     Ty.relV R t (e.eval D D.eval ρ) (e.eval D D.eval ρ')
   | .int _, _, _, _ => rfl
   | .str _, _, _, _ => rfl
   | .bool _, _, _, _ => rfl
   | .var v, _, _, h => Var.get_rel v h
   | .global v, _, _, _ => Var.get_rel v hD
-  | .ctor v es, _, _, h => Alts.inj_rel v (Exprs.eval_rel hD es h)
-  | .field _ k hk e, _, _, h => Alts.field_rel k hk (Expr.eval_rel hD e h)
-  | .index e k, _, _, h => Dens.get_rel (Expr.eval_rel hD e h) k
+  | .ctor v es, _, _, h => Alts.inj_rel v (ExprsAt.eval_rel hD es h)
+  | .field _ k hk e, _, _, h => Alts.field_rel k hk (ExprAt.eval_rel hD e h)
+  | .index e k, _, _, h => Dens.get_rel (ExprAt.eval_rel hD e h) k
   | .update e p, _, _, h =>
-    Alts.inj_rel (vs := [_]) ⟨0, by simp⟩ (Patch.eval_rel hD p h (Alts.only_rel (Expr.eval_rel hD e h)))
-  | .call f args, _, _, h => Expr.eval_rel hD f h _ _ (Exprs.eval_rel hD args h)
-  | .lam body, _, _, h => fun _ _ hxs => Expr.eval_rel hD body (Dens.append_rel hxs h)
-  | .let_ e body, _, _, h => Expr.eval_rel hD body ⟨Expr.eval_rel hD e h, h⟩
-  | .case e cs hc, _, _, h => Clauses.eval_rel hD cs h (Expr.eval_rel hD e h) _ _
-  | .list items, _, _, h => Items.eval_rel hD items h
-  | .tuple es, _, _, h => Exprs.eval_rel hD es h
-  | .bin op l r, _, _, h => BinOp.eval_rel op (Expr.eval_rel hD l h) (Expr.eval_rel hD r h)
-  | .not e, _, _, h => Ty.relV_ofBool_eq (by rw [Ty.relV_bool (Expr.eval_rel hD e h)])
+    Alts.inj_rel (vs := [_]) ⟨0, by simp⟩ (PatchAt.eval_rel hD p h (Alts.only_rel (ExprAt.eval_rel hD e h)))
+  | .call f args, _, _, h => ExprAt.eval_rel hD f h _ _ (ExprsAt.eval_rel hD args h)
+  | .lam body, _, _, h => fun _ _ hxs => ExprAt.eval_rel hD body (Dens.append_rel hxs h)
+  | .let_ e body, _, _, h => ExprAt.eval_rel hD body ⟨ExprAt.eval_rel hD e h, h⟩
+  | .case e cs hc, _, _, h => ClausesAt.eval_rel hD cs h (ExprAt.eval_rel hD e h) _ _
+  | .list items, _, _, h => ItemsAt.eval_rel hD items h
+  | .tuple es, _, _, h => ExprsAt.eval_rel hD es h
+  | .bin op l r, _, _, h => BinOp.eval_rel op (ExprAt.eval_rel hD l h) (ExprAt.eval_rel hD r h)
+  | .not e, _, _, h => Ty.relV_ofBool_eq (by rw [Ty.relV_bool (ExprAt.eval_rel hD e h)])
   | .neg e, _, _, h => by
-    have he : Expr.eval D D.eval e _ = Expr.eval D D.eval e _ := Expr.eval_rel hD e h
+    have he : ExprAt.eval D D.eval e _ = ExprAt.eval D D.eval e _ := ExprAt.eval_rel hD e h
     show @Neg.neg Int _ _ = @Neg.neg Int _ _
     rw [he]
   | .prim p args hp, _, _, _ => Prim.den_rel p args hp
-  | .close _ env hΓ hF ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (Exprs.eval_rel hD env h)⟩
+  | .close _ env hΓ hF ht body, _, _, h => ⟨_, rfl, Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)⟩
   | .closeEffect _ env hΓ hF _ _ _, _, _, h => fun he => by
     obtain ⟨-, -, he⟩ := Closure.mk.inj (EffectFun.mk.inj he)
-    have hr := Ty.rel0_down hΓ (Exprs.eval_rel hD env h)
+    have hr := Ty.rel0_down hΓ (ExprsAt.eval_rel hD env h)
     rw [← eq_of_heq he] at hr
     exact hr
-theorem Exprs.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → {ρ ρ' : Ty.dens Γ} →
-    Ty.relsV R Γ ρ ρ' → Ty.relsV R ts (Exprs.eval D D.eval es ρ) (Exprs.eval D D.eval es ρ')
+theorem ExprsAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → {ρ ρ' : Ty.dens Γ} →
+    Ty.relsV R Γ ρ ρ' → Ty.relsV R ts (ExprsAt.eval D D.eval es ρ) (ExprsAt.eval D D.eval es ρ')
   | .nil, _, _, _ => trivial
-  | .cons e es, _, _, h => ⟨Expr.eval_rel hD e h, Exprs.eval_rel hD es h⟩
-theorem Items.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → {ρ ρ' : Ty.dens Γ} →
-    Ty.relsV R Γ ρ ρ' → Forall2 (Ty.relV R t) (Items.eval D D.eval items ρ) (Items.eval D D.eval items ρ')
+  | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ExprsAt.eval_rel hD es h⟩
+theorem ItemsAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → {ρ ρ' : Ty.dens Γ} →
+    Ty.relsV R Γ ρ ρ' → Forall2 (Ty.relV R t) (ItemsAt.eval D D.eval items ρ) (ItemsAt.eval D D.eval items ρ')
   | .nil, _, _, _ => trivial
-  | .cons e es, _, _, h => ⟨Expr.eval_rel hD e h, Items.eval_rel hD es h⟩
-theorem Patch.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → {ρ ρ' : Ty.dens Γ} →
+  | .cons e es, _, _, h => ⟨ExprAt.eval_rel hD e h, ItemsAt.eval_rel hD es h⟩
+theorem PatchAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → {ρ ρ' : Ty.dens Γ} →
     Ty.relsV R Γ ρ ρ' → {x x' : Ty.dens ts} → Ty.relsV R ts x x' →
-    Ty.relsV R ts (Patch.eval D D.eval p ρ x) (Patch.eval D D.eval p ρ' x')
+    Ty.relsV R ts (PatchAt.eval D D.eval p ρ x) (PatchAt.eval D D.eval p ρ' x')
   | .nil, _, _, _, _, _, _ => trivial
-  | .keep rest, _, _, h, _, _, ⟨h1, hx⟩ => ⟨h1, Patch.eval_rel hD rest h hx⟩
-  | .set e rest, _, _, h, _, _, ⟨_, hx⟩ => ⟨Expr.eval_rel hD e h, Patch.eval_rel hD rest h hx⟩
-theorem Clauses.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
+  | .keep rest, _, _, h, _, _, ⟨h1, hx⟩ => ⟨h1, PatchAt.eval_rel hD rest h hx⟩
+  | .set e rest, _, _, h, _, _, ⟨_, hx⟩ => ⟨ExprAt.eval_rel hD e h, PatchAt.eval_rel hD rest h hx⟩
+theorem ClausesAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' → {x y : t.den} → Ty.relV R t x y →
     (hx : ∃ s ∈ sh, Shape.Matches t s x) → (hy : ∃ s ∈ sh, Shape.Matches t s y) →
-    Ty.relV R r (Clauses.eval D D.eval cs ρ x hx) (Clauses.eval D D.eval cs ρ' y hy)
+    Ty.relV R r (ClausesAt.eval D D.eval cs ρ x hx) (ClausesAt.eval D D.eval cs ρ' y hy)
   | .nil, _, _, _, _, _, _, hx, _ => False.elim (by simp at hx)
   | .cons p body rest, _, _, h, x, y, hxy, hx, hy => by
     have hm := Pat.match_rel p hxy
-    unfold Clauses.eval
+    unfold ClausesAt.eval
     split
     · next δ h1 =>
       split
       · next δ' h2 =>
         rw [h1, h2] at hm
         cases hm with
-        | some hd => exact Expr.eval_rel hD body (Dens.append_rel hd h)
+        | some hd => exact ExprAt.eval_rel hD body (Dens.append_rel hd h)
       · next h2 => rw [h1, h2] at hm; cases hm
     · next h1 =>
       split
       · next δ' h2 => rw [h1, h2] at hm; cases hm
-      · next h2 => exact Clauses.eval_rel hD rest h hxy _ _
+      · next h2 => exact ClausesAt.eval_rel hD rest h hxy _ _
   | .guarded p guard body rest, _, _, h, x, y, hxy, hx, hy => by
     have hm := Pat.match_rel p hxy
-    unfold Clauses.eval
+    unfold ClausesAt.eval
     revert hm
     generalize p.match x = mx
     generalize p.match y = my
     intro hm
     cases hm with
-    | none => exact Clauses.eval_rel hD rest h hxy _ _
+    | none => exact ClausesAt.eval_rel hD rest h hxy _ _
     | some hd =>
       dsimp only
-      rw [Ty.relV_bool (Expr.eval_rel hD guard (Dens.append_rel hd h))]
+      rw [Ty.relV_bool (ExprAt.eval_rel hD guard (Dens.append_rel hd h))]
       split
-      · exact Expr.eval_rel hD body (Dens.append_rel hd h)
-      · exact Clauses.eval_rel hD rest h hxy _ _
+      · exact ExprAt.eval_rel hD body (Dens.append_rel hd h)
+      · exact ClausesAt.eval_rel hD rest h hxy _ _
 end
 
 end
@@ -706,13 +706,13 @@ end
 /-- Every global relates to itself: each is an expression over the ones before it. -/
 theorem Defs.eval_rel : {G : List Ty} → (D : Defs G) → Ty.relsV R G D.eval D.eval
   | [], .nil => trivial
-  | _ :: _, .snoc defs _ body => ⟨Expr.eval_rel defs (Defs.eval_rel defs) body trivial, Defs.eval_rel defs⟩
+  | _ :: _, .snoc defs _ body => ⟨ExprAt.eval_rel defs (Defs.eval_rel defs) body trivial, Defs.eval_rel defs⟩
 
 /-- A kept function that returns effects maps related arguments to related effects when the values it captured relate
 to themselves. -/
 theorem EffectFun.apply_rel {ps : List Ty} {r : Ty} (f : EffectFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
-  Expr.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
+  ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
     ((Ty.relsV_up ps f.hps xs ys).2 hxy)
 
 end Tazuna.Ir
@@ -724,7 +724,7 @@ variable {R : ValRen}
 /-- Kept functions written at one site with related captured values have related meanings. -/
 theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
-  exact Ty.rel0_down f.ht (Expr.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
+  exact Ty.rel0_down f.ht (ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
 
 /-- A kept function related to itself has its captured values related to themselves. -/
 theorem Fun.Rel.self_env {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by

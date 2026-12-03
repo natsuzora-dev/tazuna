@@ -1091,20 +1091,20 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
   | .bool b, _ => .ok (.bool b, tt)
   | .var v, σ => .ok (v.code σ, tt)
   | .global v, _ => v.enc gs
-  | @Expr.ctor _ _ i args vs v es, σ => do
+  | @ExprAt.ctor _ _ _ i args vs v es, σ => do
     let (ss, c) ← encodes es σ
     let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.terms? _ ss)
     pure (← adtCtor L i args vs v.val fs, c)
-  | @Expr.field _ _ i args vs ft _ k _ e, σ => do
+  | @ExprAt.field _ _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
     match L.find? (.adt i args vs) with
     | some (d, _) => pure (← Code.ofTermE ft (fieldT d k x 0 (vs.length - 1)), c)
     | none => .error (lacks (.adt i args vs))
-  | @Expr.index _ _ ts e k, σ => do
+  | @ExprAt.index _ _ _ ts e k, σ => do
     let (x, c) ← encode e σ
     let d ← tupleD L ts
     pure (← Code.ofTermE (ts.get k) (.sel d 0 k.val x), c)
-  | @Expr.update _ _ i args fs e p, σ => do
+  | @ExprAt.update _ _ _ i args fs e p, σ => do
     let (x, c) ← encode e σ
     match L.find? (.adt i args [fs]) with
     | some (d, _) =>
@@ -1125,12 +1125,12 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     let (s, c1) ← encode e σ
     let (r, c2) ← encodeCase cs rfl σ (Code.share _ s)
     pure (r, andT c1 c2)
-  | @Expr.list _ _ t items, σ => do
+  | @ExprAt.list _ _ _ t items, σ => do
     let (ss, c1) ← encodeItems items σ
     let ts ← ss.mapM fun s => Code.termE t s
     let (r, c2) ← listOf L t ts
     pure (r, andT c1 c2)
-  | @Expr.tuple _ _ ts es, σ => do
+  | @ExprAt.tuple _ _ _ ts es, σ => do
     let (ss, c) ← encodes es σ
     let fs ← need (.unencodable (.function (.tuple ts))) (Codes.terms? _ ss)
     pure (.ctor (← tupleD L ts) 0 fs, c)
@@ -1145,7 +1145,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     let (x, c) ← encode e σ
     pure (.sub (.int 0) x, c)
   | .prim p args h, _ => do pure (← primCode L p args h, tt)
-  | @Expr.close _ _ Γ' _ site env _ _ _ _, σ => do
+  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => do
     let (ss, c) ← encodes env σ
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.terms? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
@@ -1168,7 +1168,7 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes Γ → (
   | .keep rest, σ, keep, j => do
     let (ys, c) ← encodePatch rest σ keep (j + 1)
     pure (keep j :: ys, c)
-  | @Patch.set _ _ t _ e rest, σ, keep, j => do
+  | @PatchAt.set _ _ _ t _ e rest, σ, keep, j => do
     let (s, c1) ← encode e σ
     let y ← Code.termE t s
     let (ys, c2) ← encodePatch rest σ keep (j + 1)
@@ -1320,41 +1320,41 @@ variable {G : List Ty}
 
 mutual
 /-- The type of every node of an expression, which a layout for it must cover. -/
-def Expr.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
-  | .ctor _ es => t :: Exprs.tys es
-  | .field _ _ _ e => t :: Expr.tys e
-  | .index e _ => t :: Expr.tys e
-  | .update e p => t :: Expr.tys e ++ Patch.tys p
-  | .call f args => t :: Expr.tys f ++ Exprs.tys args
-  | .lam body => t :: Expr.tys body
-  | .let_ e body => t :: Expr.tys e ++ Expr.tys body
-  | @Expr.case _ _ u _ _ e cs _ => t :: u :: Expr.tys e ++ Clauses.tys cs
-  | .list items => t :: Items.tys items
-  | .tuple es => t :: Exprs.tys es
-  | .bin _ l r => t :: Expr.tys l ++ Expr.tys r
-  | .not e | .neg e => t :: Expr.tys e
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: Exprs.tys env ++ Expr.tys body
+def ExprAt.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
+  | .ctor _ es => t :: ExprsAt.tys es
+  | .field _ _ _ e => t :: ExprAt.tys e
+  | .index e _ => t :: ExprAt.tys e
+  | .update e p => t :: ExprAt.tys e ++ PatchAt.tys p
+  | .call f args => t :: ExprAt.tys f ++ ExprsAt.tys args
+  | .lam body => t :: ExprAt.tys body
+  | .let_ e body => t :: ExprAt.tys e ++ ExprAt.tys body
+  | @ExprAt.case _ _ _ u _ _ e cs _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
+  | .list items => t :: ItemsAt.tys items
+  | .tuple es => t :: ExprsAt.tys es
+  | .bin _ l r => t :: ExprAt.tys l ++ ExprAt.tys r
+  | .not e | .neg e => t :: ExprAt.tys e
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: ExprsAt.tys env ++ ExprAt.tys body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
-def Exprs.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
+def ExprsAt.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
   | .nil => []
-  | .cons e es => Expr.tys e ++ Exprs.tys es
-def Items.tys {Γ : List Ty} {t : Ty} : Items G Γ t → List Ty
+  | .cons e es => ExprAt.tys e ++ ExprsAt.tys es
+def ItemsAt.tys {Γ : List Ty} {t : Ty} : Items G Γ t → List Ty
   | .nil => []
-  | .cons e es => Expr.tys e ++ Items.tys es
-def Patch.tys {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List Ty
+  | .cons e es => ExprAt.tys e ++ ItemsAt.tys es
+def PatchAt.tys {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List Ty
   | .nil => []
-  | .keep rest => Patch.tys rest
-  | .set e rest => Expr.tys e ++ Patch.tys rest
-def Clauses.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Ty
+  | .keep rest => PatchAt.tys rest
+  | .set e rest => ExprAt.tys e ++ PatchAt.tys rest
+def ClausesAt.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Ty
   | .nil => []
-  | .cons _ body rest => Expr.tys body ++ Clauses.tys rest
-  | .guarded _ g body rest => Expr.tys g ++ Expr.tys body ++ Clauses.tys rest
+  | .cons _ body rest => ExprAt.tys body ++ ClausesAt.tys rest
+  | .guarded _ g body rest => ExprAt.tys g ++ ExprAt.tys body ++ ClausesAt.tys rest
 end
 
 end
 
 /-- The types an expression computes with: every node's, the kept functions it writes included. -/
-def tysC : Collect Ty := fun _ e => Expr.tys e
+def tysC : Collect Ty := fun _ e => ExprAt.tys e
 
 section
 variable {G : List Ty}
@@ -1362,39 +1362,39 @@ variable {G : List Ty}
 mutual
 /-- The type and length of every list literal of an expression but a scenario's, which no step runs. A list type's
 longest literal is its slot count; a list from an input can be longer, so a verdict's bounds name it. -/
-def Expr.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
-  | .list items => (t, Items.len items) :: Items.lits items
-  | .ctor _ es | .tuple es => Exprs.lits es
-  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => Expr.lits e
-  | .update e p => Expr.lits e ++ Patch.lits p
-  | .call f args => if f.scenarioPrim then [] else Expr.lits f ++ Exprs.lits args
-  | .let_ e body | .bin _ e body => Expr.lits e ++ Expr.lits body
-  | .case e cs _ => Expr.lits e ++ Clauses.lits cs
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.lits env ++ Expr.lits body
+def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
+  | .list items => (t, ItemsAt.len items) :: ItemsAt.lits items
+  | .ctor _ es | .tuple es => ExprsAt.lits es
+  | .field _ _ _ e | .index e _ | .lam e | .not e | .neg e => ExprAt.lits e
+  | .update e p => ExprAt.lits e ++ PatchAt.lits p
+  | .call f args => if f.scenarioPrim then [] else ExprAt.lits f ++ ExprsAt.lits args
+  | .let_ e body | .bin _ e body => ExprAt.lits e ++ ExprAt.lits body
+  | .case e cs _ => ExprAt.lits e ++ ClausesAt.lits cs
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.lits env ++ ExprAt.lits body
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
-def Exprs.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
+def ExprsAt.lits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List (Ty × Nat)
   | .nil => []
-  | .cons e es => Expr.lits e ++ Exprs.lits es
-def Items.lits {Γ : List Ty} {t : Ty} : Items G Γ t → List (Ty × Nat)
+  | .cons e es => ExprAt.lits e ++ ExprsAt.lits es
+def ItemsAt.lits {Γ : List Ty} {t : Ty} : Items G Γ t → List (Ty × Nat)
   | .nil => []
-  | .cons e es => Expr.lits e ++ Items.lits es
-def Items.len {Γ : List Ty} {t : Ty} : Items G Γ t → Nat
+  | .cons e es => ExprAt.lits e ++ ItemsAt.lits es
+def ItemsAt.len {Γ : List Ty} {t : Ty} : Items G Γ t → Nat
   | .nil => 0
-  | .cons _ es => Items.len es + 1
-def Patch.lits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List (Ty × Nat)
+  | .cons _ es => ItemsAt.len es + 1
+def PatchAt.lits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List (Ty × Nat)
   | .nil => []
-  | .keep rest => Patch.lits rest
-  | .set e rest => Expr.lits e ++ Patch.lits rest
-def Clauses.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List (Ty × Nat)
+  | .keep rest => PatchAt.lits rest
+  | .set e rest => ExprAt.lits e ++ PatchAt.lits rest
+def ClausesAt.lits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List (Ty × Nat)
   | .nil => []
-  | .cons _ body rest => Expr.lits body ++ Clauses.lits rest
-  | .guarded _ g body rest => Expr.lits g ++ Expr.lits body ++ Clauses.lits rest
+  | .cons _ body rest => ExprAt.lits body ++ ClausesAt.lits rest
+  | .guarded _ g body rest => ExprAt.lits g ++ ExprAt.lits body ++ ClausesAt.lits rest
 end
 
 end
 
 /-- The type and length of every list literal an expression writes. -/
-def litsC : Collect (Ty × Nat) := fun _ e => Expr.lits e
+def litsC : Collect (Ty × Nat) := fun _ e => ExprAt.lits e
 
 /-- The list type whose literals write a collection's items: a list's own, a bag's of its items and a table's of its
 pairs, as `bag.from_list` and `table.from_list` take them. -/

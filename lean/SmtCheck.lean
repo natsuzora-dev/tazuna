@@ -55,8 +55,8 @@ def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil)))) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
     (b : E (.bag .int)) (body : Expr [] [.int] Ty.bool) : E r :=
-  .call (hty ▸ (Expr.prim p [.int] h : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
-    (.cons b (.cons (Expr.lam (ps := [.int]) body) .nil))
+  .call (hty ▸ (ExprAt.prim p [.int] h : E (p.ty.inst [.int])) : E (.fn [.bag .int, .fn [.int] Ty.bool] r))
+    (.cons b (.cons (ExprAt.lam (ps := [.int]) body) .nil))
 def bagSum (b : E (.bag .int)) (body : Expr [] [.int] .int) : E .int :=
   .call (.prim .bagSum [.int] rfl) (.cons b (.cons (.lam body) .nil))
 def bagMap (b : E (.bag .int)) (r : Ty) (h : Prim.bagMap.ok [.int, r] = true) (body : Expr [] [.int] r) : E (.bag r) :=
@@ -343,7 +343,7 @@ def bagsAndTables (n : Nat) : Ty → Nat
 /-- The script asking for a variable equal to the expression under its condition. Every collection gets at least its
 longest literal's slots. -/
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
-  let L := Layout.addTys (listSlots slots (Tazuna.Smt.Expr.lits e)) {} (Tazuna.Smt.Expr.tys e)
+  let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Smt.ExprAt.tys e)
   match encode L (G := []) () e (), L.srt? t, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     let some term := Code.term? t code | throw "no term"
@@ -385,11 +385,11 @@ def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str]
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.str n) (.cons aliceOwnE
-      (.cons (.close ⟨s!"m.f{line}", 1, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
-        (.cons (.close ⟨s!"m.f{line}", 2, ""⟩ .nil rfl rfl rfl
+      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
+        (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, ""⟩ .nil rfl rfl rfl
           (.lam (.ctor (vs := [[.list .int], [.str]]) ⟨0, by decide⟩ (.cons (.list .nil) .nil)) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.close ⟨s!"m.f{line}", 3, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [cctxT, recordsT] Ty.rules)))
+          (.cons (.close ⟨⟨s!"m.f{line}", 3⟩, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [cctxT, recordsT] Ty.rules)))
             .nil))))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
@@ -400,7 +400,7 @@ def sendFromE (h : Var bothG (.fn [] cmdHandleTy)) (line : Nat) :
     Expr bothG [Ty.reactionContext recordsT, .int] (.dsl .effect [.int]) :=
   .call (.prim .sendCommand [recordsT, .int, .str, .int, .str] rfl)
     (.cons (.call (.global h) .nil) (.cons (.int 1)
-      (.cons (.close ⟨s!"m.f{line}", 1, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) :
+      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, ""⟩ .nil rfl rfl rfl (.lam (.list .nil) :
         Expr bothG [] (.fn [Ty.result Ty.nil .str] (.list .int)))) .nil)))
 
 def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl .effect [.int]))) :=
@@ -408,12 +408,12 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl 
 
 def bothSvc : ServiceV :=
   { cascSvc 1 with declares := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
-                   reactions := [⟨"both", ⟨⟨[], ⟨⟨"m.f33", 1, ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
+                   reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
 
 def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns
-  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨"m.f34", 1, ""⟩, []⟩
-  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨"m.f35", 1, ""⟩, []⟩
+  let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨⟨"m.f34", 1⟩, ""⟩, []⟩
+  let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨⟨"m.f35", 1⟩, ""⟩, []⟩
   if owns.length == 2 && owns.any (·.same dbl) && owns.any (·.same inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
@@ -594,7 +594,7 @@ def exprCheck (solver : Solver) : IO Bool := do
         match ← solver.run script with
         | .sat vs =>
           let same := match (vs.lookup 0).bind (decodeV L t) with
-            | some y => Ty.deq t y (Expr.eval (G := []) .nil () e ())
+            | some y => Ty.deq t y (ExprAt.eval (G := []) .nil () e ())
             | none => false
           if !same then
             IO.println s!"smt-check: {name}: the solver's value differs from eval's"; ok := false

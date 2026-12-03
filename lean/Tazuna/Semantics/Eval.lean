@@ -26,7 +26,7 @@ def BinOp.eval {a b c : Ty} : BinOp a b c → a.den → b.den → c.den
   | @BinOp.eq t _, x, y => Ty.ofBool (t.deq x y)
   | @BinOp.ne t _, x, y => Ty.ofBool (!t.deq x y)
 
-theorem Clauses.skip {t : Ty} {Δ : List Ty} {sh : List Shape} {p : Pat t Δ} {x : t.den} (hm : p.match x = none)
+theorem ClausesAt.skip {t : Ty} {Δ : List Ty} {sh : List Shape} {p : Pat t Δ} {x : t.den} (hm : p.match x = none)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) : ∃ s ∈ sh, Shape.Matches t s x := by
   obtain ⟨s, hs, m⟩ := h
   cases hs with
@@ -37,58 +37,58 @@ section
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
 
 mutual
-def Expr.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
+def ExprAt.eval {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → t.den
   | .int n, _ => n
   | .str s, _ => s
   | .bool b, _ => Ty.ofBool b
   | .var v, ρ => v.get ρ
   | .global v, _ => v.get g
-  | .ctor v es, ρ => Alts.inj v (Exprs.eval es ρ)
+  | .ctor v es, ρ => Alts.inj v (ExprsAt.eval es ρ)
   | .field _ k hk e, ρ =>
-    let ⟨v, fs⟩ := Alts.view (Expr.eval e ρ)
+    let ⟨v, fs⟩ := Alts.view (ExprAt.eval e ρ)
     Dens.field fs k (hk _ (List.get_mem _ v))
-  | .index e k, ρ => Dens.get (Expr.eval e ρ) k
-  | .update e p, ρ => Alts.inj ⟨0, by simp⟩ (Patch.eval p ρ (Alts.only (Expr.eval e ρ)))
-  | .call f args, ρ => Expr.eval f ρ (Exprs.eval args ρ)
-  | .lam body, ρ => fun xs => Expr.eval body (Dens.append xs ρ)
-  | .let_ e body, ρ => Expr.eval body (Expr.eval e ρ, ρ)
+  | .index e k, ρ => Dens.get (ExprAt.eval e ρ) k
+  | .update e p, ρ => Alts.inj ⟨0, by simp⟩ (PatchAt.eval p ρ (Alts.only (ExprAt.eval e ρ)))
+  | .call f args, ρ => ExprAt.eval f ρ (ExprsAt.eval args ρ)
+  | .lam body, ρ => fun xs => ExprAt.eval body (Dens.append xs ρ)
+  | .let_ e body, ρ => ExprAt.eval body (ExprAt.eval e ρ, ρ)
   | .case e cs hc, ρ =>
-    let x := Expr.eval e ρ
-    Clauses.eval cs ρ x (hc.sound x)
-  | .list items, ρ => Items.eval items ρ
-  | .tuple es, ρ => Exprs.eval es ρ
-  | .bin op l r, ρ => op.eval (Expr.eval l ρ) (Expr.eval r ρ)
-  | .not e, ρ => Ty.ofBool (!Ty.toBool (Expr.eval e ρ))
-  | .neg e, ρ => @Neg.neg Int _ (Expr.eval e ρ)
+    let x := ExprAt.eval e ρ
+    ClausesAt.eval cs ρ x (hc.sound x)
+  | .list items, ρ => ItemsAt.eval items ρ
+  | .tuple es, ρ => ExprsAt.eval es ρ
+  | .bin op l r, ρ => op.eval (ExprAt.eval l ρ) (ExprAt.eval r ρ)
+  | .not e, ρ => Ty.ofBool (!Ty.toBool (ExprAt.eval e ρ))
+  | .neg e, ρ => @Neg.neg Int _ (ExprAt.eval e ρ)
   | .prim p args h, _ => p.den args h
-  | .close site env hΓ hF ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, ht⟩
+  | .close site env hΓ hF ht body, ρ => show Fun _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, ht⟩
   | .closeEffect site env hΓ hF hps hr body, ρ =>
-    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (Exprs.eval env ρ)⟩, hps, hr⟩
-def Exprs.eval {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Ty.dens ts
+    show EffectFun _ _ from ⟨⟨_, ⟨site, G, D, hΓ, hF, body⟩, Ty.down _ hΓ (ExprsAt.eval env ρ)⟩, hps, hr⟩
+def ExprsAt.eval {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → Ty.dens ts
   | .nil, _ => ()
-  | .cons e es, ρ => (Expr.eval e ρ, Exprs.eval es ρ)
-def Items.eval {Γ : List Ty} {t : Ty} : Items G Γ t → Ty.dens Γ → List t.den
+  | .cons e es, ρ => (ExprAt.eval e ρ, ExprsAt.eval es ρ)
+def ItemsAt.eval {Γ : List Ty} {t : Ty} : Items G Γ t → Ty.dens Γ → List t.den
   | .nil, _ => []
-  | .cons e es, ρ => Expr.eval e ρ :: Items.eval es ρ
-def Patch.eval {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → Ty.dens ts → Ty.dens ts
+  | .cons e es, ρ => ExprAt.eval e ρ :: ItemsAt.eval es ρ
+def PatchAt.eval {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → Ty.dens ts → Ty.dens ts
   | .nil, _, () => ()
-  | .keep rest, ρ, (x, xs) => (x, Patch.eval rest ρ xs)
-  | .set e rest, ρ, (_, xs) => (Expr.eval e ρ, Patch.eval rest ρ xs)
+  | .keep rest, ρ, (x, xs) => (x, PatchAt.eval rest ρ xs)
+  | .set e rest, ρ, (_, xs) => (ExprAt.eval e ρ, PatchAt.eval rest ρ xs)
 /-- The first clause whose pattern matches and whose guard holds. `h` says an unguarded clause matches, so the clauses
 never run out. -/
-def Clauses.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → (x : t.den) →
+def ClausesAt.eval {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → (x : t.den) →
     (∃ s ∈ sh, Shape.Matches t s x) → r.den
   | .nil, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, x, h =>
     match hm : p.match x with
-    | some δ => Expr.eval body (Dens.append δ ρ)
-    | none => Clauses.eval rest ρ x (Clauses.skip hm h)
+    | some δ => ExprAt.eval body (Dens.append δ ρ)
+    | none => ClausesAt.eval rest ρ x (ClausesAt.skip hm h)
   | .guarded p guard body rest, ρ, x, h =>
     match p.match x with
     | some δ =>
-      if Ty.toBool (Expr.eval guard (Dens.append δ ρ)) then Expr.eval body (Dens.append δ ρ)
-      else Clauses.eval rest ρ x h
-    | none => Clauses.eval rest ρ x h
+      if Ty.toBool (ExprAt.eval guard (Dens.append δ ρ)) then ExprAt.eval body (Dens.append δ ρ)
+      else ClausesAt.eval rest ρ x h
+    | none => ClausesAt.eval rest ρ x h
 end
 
 end

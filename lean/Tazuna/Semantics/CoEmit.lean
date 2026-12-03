@@ -6,7 +6,7 @@ written in place holds each of its items once. So two own effects the run starts
 answered at a pair of sites one path writes (`OwnSites.pairs`), and an own effect is answered at a site the path writes, with
 an input whose constructors and integer literals the `send_command` or `send_query` writes (`OwnSites.items`, `SPat`). Where
 the code is any other expression, the run can start any number of effects of any site the expression writes, with any
-input (`OwnSites.any`, read off `Expr.reach_live`). `Expr.co_ok` proves the reading for the variables of a run, which hold
+input (`OwnSites.any`, read off `ExprAt.reach_live`). `ExprAt.co_ok` proves the reading for the variables of a run, which hold
 data. -/
 
 namespace Tazuna.Ir
@@ -98,18 +98,18 @@ variable {G : List Ty}
 
 mutual
 /-- What the value an expression builds can be (`SPat`). -/
-def Expr.spat {Γ : List Ty} {t : Ty} : Expr G Γ t → SPat
+def ExprAt.spat {Γ : List Ty} {t : Ty} : Expr G Γ t → SPat
   | .int n => .int n
   | .bool b => .ctor (if b then 0 else 1) []
-  | .ctor v es => .ctor v.val (Exprs.spats es)
+  | .ctor v es => .ctor v.val (ExprsAt.spats es)
   | _ => .any
-def Exprs.spats {Γ ts : List Ty} : Exprs G Γ ts → List SPat
+def ExprsAt.spats {Γ ts : List Ty} : Exprs G Γ ts → List SPat
   | .nil => []
-  | .cons e es => Expr.spat e :: Exprs.spats es
+  | .cons e es => ExprAt.spat e :: ExprsAt.spats es
 end
 
 /-- What the `k`th expression builds can be. -/
-def Exprs.spatAt {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → SPat
+def ExprsAt.spatAt {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → SPat
   | _, .nil, _ => .any
   | _, .cons e _, 0 => e.spat
   | _, .cons _ es, k + 1 => es.spatAt k
@@ -117,17 +117,17 @@ def Exprs.spatAt {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → S
 variable (D : Defs G) (g : Ty.dens G)
 
 mutual
-theorem Expr.spat_fits {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens Γ) → e.spat.Fits t (e.eval D g ρ)
+theorem ExprAt.spat_fits {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (ρ : Ty.dens Γ) → e.spat.Fits t (e.eval D g ρ)
   | .int _, _ => rfl
-  | .ctor v es, ρ => ⟨v, _, rfl, rfl, Exprs.spats_fits es ρ⟩
+  | .ctor v es, ρ => ⟨v, _, rfl, rfl, ExprsAt.spats_fits es ρ⟩
   | .str _, _ | .var _, _ | .global _, _ | .field .., _ | .index .., _ | .update .., _ | .call .., _ | .lam _, _
   | .let_ .., _ | .case .., _ | .list _, _ | .tuple _, _ | .bin .., _ | .not _, _ | .neg _, _ | .prim .., _
   | .close .., _ | .closeEffect .., _ => SPat.fits_any
   | .bool _, _ => trivial
-theorem Exprs.spats_fits {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) →
-    SPat.Fitss (Exprs.spats es) ts (Exprs.eval D g es ρ)
+theorem ExprsAt.spats_fits {Γ ts : List Ty} : (es : Exprs G Γ ts) → (ρ : Ty.dens Γ) →
+    SPat.Fitss (ExprsAt.spats es) ts (ExprsAt.eval D g es ρ)
   | .nil, _ => by simp [SPat.Fitss]
-  | .cons e es, ρ => ⟨Expr.spat_fits e ρ, Exprs.spats_fits es ρ⟩
+  | .cons e es, ρ => ⟨ExprAt.spat_fits e ρ, ExprsAt.spats_fits es ρ⟩
 end
 
 end
@@ -280,7 +280,7 @@ variable {G : List Ty} (i : Nat) (ok : Nat → Bool) (D : Defs G)
 /-- What an effect an expression returns can be: answered at the site of a `send_command` or `send_query` whose
 `on_answer` is written in place, with an input its second argument builds; else answered at any site the expression
 writes. -/
-def Expr.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
+def ExprAt.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
   match e with
   | .call f args => if sendPrim f then
       match args.closeSiteAt? 2 with
@@ -290,30 +290,30 @@ def Expr.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
   | e => OwnSites.one ((e.liveSites i ok D).map (·.source.site))
 
 /-- What the fields an expression builds hold, each one effect. -/
-def Exprs.oneCos {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → OwnSites
+def ExprsAt.oneCos {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → OwnSites
   | _, .nil => OwnSites.empty
-  | _, .cons x xs => (x.oneCo i ok D).append (Exprs.oneCos xs)
+  | _, .cons x xs => (x.oneCo i ok D).append (ExprsAt.oneCos xs)
 
 mutual
 /-- What the list of effects, or the optional effect, an expression returns can hold of own effects: a list or
 constructor written in place holds each item or field once, a `case` or `let` over data that builds only allowed
-constructors (`Expr.okIn`) holds what one live clause or its body holds, and anything else any effects of the sites it
+constructors (`ExprAt.okIn`) holds what one live clause or its body holds, and anything else any effects of the sites it
 writes. -/
-def Expr.co {Γ : List Ty} {t : Ty} : Expr G Γ t → OwnSites
-  | .list items => Items.co items
-  | .ctor _ es => Exprs.oneCos i ok D es
-  | @Expr.case _ _ u _ _ x cs hc =>
-    if x.okIn i ok D && u.isData then Clauses.co cs else OwnSites.any ((Expr.case x cs hc).liveSites i ok D)
-  | @Expr.let_ _ _ u _ x body =>
-    if x.okIn i ok D && u.isData then Expr.co body else OwnSites.any ((Expr.let_ x body).liveSites i ok D)
+def ExprAt.co {Γ : List Ty} {t : Ty} : Expr G Γ t → OwnSites
+  | .list items => ItemsAt.co items
+  | .ctor _ es => ExprsAt.oneCos i ok D es
+  | @ExprAt.case _ _ _ u _ _ x cs hc =>
+    if x.okIn i ok D && u.isData then ClausesAt.co cs else OwnSites.any (ExprAt.liveSites i ok D (.case x cs hc))
+  | @ExprAt.let_ _ _ _ u _ x body =>
+    if x.okIn i ok D && u.isData then ExprAt.co body else OwnSites.any (ExprAt.liveSites i ok D (.let_ x body))
   | e => OwnSites.any (e.liveSites i ok D)
-def Items.co {Γ : List Ty} {t : Ty} : Items G Γ t → OwnSites
+def ItemsAt.co {Γ : List Ty} {t : Ty} : Items G Γ t → OwnSites
   | .nil => OwnSites.empty
-  | .cons x xs => (x.oneCo i ok D).append (Items.co xs)
-def Clauses.co {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → OwnSites
+  | .cons x xs => (x.oneCo i ok D).append (ItemsAt.co xs)
+def ClausesAt.co {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → OwnSites
   | .nil => OwnSites.empty
-  | .cons p body rest => (if p.live i ok then Expr.co body else OwnSites.empty).union (Clauses.co rest)
-  | .guarded p _ body rest => (if p.live i ok then Expr.co body else OwnSites.empty).union (Clauses.co rest)
+  | .cons p body rest => (if p.live i ok then ExprAt.co body else OwnSites.empty).union (ClausesAt.co rest)
+  | .guarded p _ body rest => (if p.live i ok then ExprAt.co body else OwnSites.empty).union (ClausesAt.co rest)
 end
 
 end
@@ -326,14 +326,14 @@ input its second argument builds. -/
 theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn ps (.dsl .effect [ev])))
     (args : Exprs G Γ ps) (hs : sendPrim f = true) {s : SiteId} (hc : args.closeSiteAt? 2 = some s)
     (ρ : Ty.dens Γ) :
-    ∀ o, (Expr.eval D D.eval (.call f args) ρ).own? = some o → o.site = s ∧ o.Fits (args.spatAt 1) := by
+    ∀ o, (ExprAt.eval D D.eval (.call f args) ρ).own? = some o → o.site = s ∧ o.Fits (args.spatAt 1) := by
   unfold sendPrim at hs
   split at hs
   · rename_i p ts hp
     rcases Prim.sends_eq hs with rfl | rfl
     all_goals
       rcases args with _ | ⟨n, _ | ⟨x, _ | ⟨oa, _ | ⟨_, _⟩⟩⟩⟩
-      simp only [Exprs.closeSiteAt?, Expr.closeSite?] at hc
+      simp only [ExprsAt.closeSiteAt?, ExprAt.closeSite?] at hc
       split at hc
       · rename_i heq1 heq2
         cases hc
@@ -343,11 +343,11 @@ theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn
         subst heq1
         cases eq_of_heq hp
         cases eq_of_heq heq2
-        simp only [Expr.eval, Exprs.eval, Prim.den, EffectV.own?] at ho
+        simp only [ExprAt.eval, ExprsAt.eval, Prim.den, EffectV.own?] at ho
         cases ho
         refine ⟨rfl, fun h => ?_⟩
-        simp only [Exprs.spatAt, Prim.dn, Ty.up_down]
-        exact Expr.spat_fits D D.eval x ρ
+        simp only [ExprsAt.spatAt, Prim.dn, Ty.up_down]
+        exact ExprAt.spat_fits D D.eval x ρ
       · cases hc
   · cases hs
 
@@ -359,21 +359,21 @@ include hi hok
 set_option linter.unusedSectionVars false
 
 /-- Where its variables hold data built with allowed constructors, an expression's value reaches only the kept
-functions it writes (`Expr.liveSites`). -/
-theorem Expr.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
+functions it writes (`ExprAt.liveSites`). -/
+theorem ExprAt.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     Reach (e.liveSites i ok D) t (e.eval D D.eval ρ) :=
-  Expr.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D v h) hi hok e (fun _ h => h) ρ (hρ _) hoρ
+  ExprAt.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D v h) hi hok e (fun _ h => h) ρ (hρ _) hoρ
 
-theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
+theorem ExprAt.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     CoOkL (e.oneCo i ok D) u [e.eval D D.eval ρ] := by
-  have hr := Expr.reach_liveSites (D := D) hi hok e ρ hρ hoρ
+  have hr := ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ
   intro ev hu
   subst hu
   have hdf : CoOk (OwnSites.one ((e.liveSites i ok D).map (·.source.site))) [e.eval D D.eval ρ] :=
     CoOk.one (own_site_of_reach hr)
-  unfold Expr.oneCo
+  unfold ExprAt.oneCo
   split
   · rename_i f args
     split
@@ -385,84 +385,84 @@ theorem Expr.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
     · exact hdf
   · exact hdf
 
-theorem Expr.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
+theorem ExprAt.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     CoOkT (OwnSites.any (e.liveSites i ok D)) t (e.eval D D.eval ρ) :=
-  CoOkT.any (Expr.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
+  CoOkT.any (ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
 
 mutual
 /-- Where its variables hold data built with allowed constructors, the list of effects an expression returns holds
-what `Expr.co` reads off it. -/
-theorem Expr.co_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
+what `ExprAt.co` reads off it. -/
+theorem ExprAt.co_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
     CoOkT (e.co i ok D) t (e.eval D D.eval ρ)
   | .list items, ρ, hρ, hoρ => ⟨fun u hu => by
       cases hu
-      exact Items.co_ok items ρ hρ hoρ, fun u hu => by cases hu⟩
-  | @Expr.ctor _ _ j args vs v es, ρ, hρ, hoρ => by
+      exact ItemsAt.co_ok items ρ hρ hoρ, fun u hu => by cases hu⟩
+  | @ExprAt.ctor _ _ _ j args vs v es, ρ, hρ, hoρ => by
     refine ⟨fun u hu => (by cases hu), fun u hu => ?_⟩
     cases hu
-    simp only [Expr.co]
+    simp only [ExprAt.co]
     match v, es with
     | ⟨0, _⟩, .cons x .nil =>
-      exact CoOkL.append (Expr.oneCo_ok hi hok x ρ hρ hoρ) CoOkL.empty
+      exact CoOkL.append (ExprAt.oneCo_ok hi hok x ρ hρ hoρ) CoOkL.empty
     | ⟨1, _⟩, .nil => exact CoOkL.empty
-  | @Expr.case _ _ u _ _ x cs hc, ρ, hρ, hoρ => by
-    simp only [Expr.co]
+  | @ExprAt.case _ _ _ u _ _ x cs hc, ρ, hρ, hoρ => by
+    simp only [ExprAt.co]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
-      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
-      exact Clauses.co_ok cs ρ hρ hoρ _ hk.2 hox _
-    · exact Expr.coAny_ok hi hok _ ρ hρ hoρ
-  | @Expr.let_ _ _ u _ x body, ρ, hρ, hoρ => by
-    simp only [Expr.co]
+      have hox := ExprAt.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
+      exact ClausesAt.co_ok cs ρ hρ hoρ _ hk.2 hox _
+    · exact ExprAt.coAny_ok hi hok _ ρ hρ hoρ
+  | @ExprAt.let_ _ _ _ u _ x body, ρ, hρ, hoρ => by
+    simp only [ExprAt.co]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
-      have hox := Expr.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
-      exact Expr.co_ok body _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
-    · exact Expr.coAny_ok hi hok _ ρ hρ hoρ
+      have hox := ExprAt.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
+      exact ExprAt.co_ok body _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
+    · exact ExprAt.coAny_ok hi hok _ ρ hρ hoρ
   | .int _, ρ, hρ, hoρ | .str _, ρ, hρ, hoρ | .var _, ρ, hρ, hoρ | .global _, ρ, hρ, hoρ
   | .field .., ρ, hρ, hoρ | .index .., ρ, hρ, hoρ | .update .., ρ, hρ, hoρ
   | .call .., ρ, hρ, hoρ | .lam _, ρ, hρ, hoρ | .tuple _, ρ, hρ, hoρ | .bin .., ρ, hρ, hoρ
   | .not _, ρ, hρ, hoρ | .neg _, ρ, hρ, hoρ | .prim .., ρ, hρ, hoρ | .close .., ρ, hρ, hoρ
-  | .closeEffect .., ρ, hρ, hoρ | .bool _, ρ, hρ, hoρ => Expr.coAny_ok hi hok _ ρ hρ hoρ
-theorem Items.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
+  | .closeEffect .., ρ, hρ, hoρ | .bool _, ρ, hρ, hoρ => ExprAt.coAny_ok hi hok _ ρ hρ hoρ
+theorem ItemsAt.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
-    CoOkL (Items.co i ok D items) u (Items.eval D D.eval items ρ)
+    CoOkL (ItemsAt.co i ok D items) u (ItemsAt.eval D D.eval items ρ)
   | .nil, _, _, _ => fun _ h => by subst h; exact CoOk.empty
   | .cons x xs, ρ, hρ, hoρ => by
-    exact CoOkL.append (Expr.oneCo_ok hi hok x ρ hρ hoρ) (Items.co_ok xs ρ hρ hoρ)
-theorem Clauses.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    exact CoOkL.append (ExprAt.oneCo_ok hi hok x ρ hρ hoρ) (ItemsAt.co_ok xs ρ hρ hoρ)
+theorem ClausesAt.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ → (x : t.den) → t.isData = true → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → CoOkT (Clauses.co i ok D cs) r (Clauses.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → CoOkT (ClausesAt.co i ok D cs) r (ClausesAt.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, hρ, hoρ, x, hd, hox, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [Clauses.co, hl, ite_true]
-      exact CoOkT.union_l (Expr.co_ok body _
+      simp only [ClausesAt.co, hl, ite_true]
+      exact CoOkT.union_l (ExprAt.co_ok body _
         (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
-    · simp only [Clauses.co]
-      exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox _)
+    · simp only [ClausesAt.co]
+      exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox _)
   | .guarded p guard body rest, ρ, hρ, hoρ, x, hd, hox, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       split
-      · simp only [Clauses.co, hl, ite_true]
-        exact CoOkT.union_l (Expr.co_ok body _
+      · simp only [ClausesAt.co, hl, ite_true]
+        exact CoOkT.union_l (ExprAt.co_ok body _
           (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
-      · simp only [Clauses.co]
-        exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox h)
-    · simp only [Clauses.co]
-      exact CoOkT.union_r (Clauses.co_ok rest ρ hρ hoρ x hd hox h)
+      · simp only [ClausesAt.co]
+        exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox h)
+    · simp only [ClausesAt.co]
+      exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox h)
 end
 
 end
@@ -511,7 +511,7 @@ end
 
 end
 
-/-- What a function that returns effects starts for allowed arguments (`Expr.co` of a function written in place). -/
+/-- What a function that returns effects starts for allowed arguments (`ExprAt.co` of a function written in place). -/
 def EffectFun.co (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : OwnSites :=
   match f.source.body with
   | .lam body => body.co i ok f.source.defs
@@ -528,12 +528,12 @@ theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi :
   unfold EffectFun.co EffectFun.apply Closure.eval
   generalize f.source.body = body
   split
-  · exact Expr.co_ok hi hok _ _
+  · exact ExprAt.co_ok hi hok _ _
       (fun P' => Dens.reach_append P' _ _ (hps P') (hρ P')) (Dens.ok_append _ _ hxs henv)
   · refine CoOkT.any ?_
     have h : ∀ s ∈ body.uses sitesC f.source.defs, s ∈ body.uses sitesC f.source.defs := fun _ h => h
-    simp only [Expr.uses, Expr.usesWith, sitesC] at h
-    exact Expr.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs v h)
+    simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at h
+    exact ExprAt.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs v h)
       body (sub_l h) (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ (hρ _) _
       (hps _)
 

@@ -3,7 +3,7 @@ import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.BehaviorTarget
 
 /-! Which constructors of the event type a step can apply, read off the code it runs (the cone of influence of the
-step's events). A value of the event type is built only by a constructor written in the code (`Expr.ctor`, or a record
+step's events). A value of the event type is built only by a constructor written in the code (`ExprAt.ctor`, or a record
 update) or comes from a value the code is given; so where no value a step starts from can hold an event (no type of the
 state or of an input names the event type), every event the step applies is built by a constructor written in a
 function it runs (`step_emits`). The functions are the input's own (a command's `decide`, a subscription's `wrap`, the
@@ -11,7 +11,7 @@ function it runs (`step_emits`). The functions are the input's own (a command's 
 service may run as `Own`. A request's `on_answer` written inside them runs only when its answer comes, so its
 constructors are not the cascade's. `Ok` is the logical relation behind it: every event a value holds, or a function
 returns at arguments that hold only allowed events, is built with an allowed constructor; evaluation keeps it
-(`Expr.ok`) as it keeps `Reach`. -/
+(`ExprAt.ok`) as it keeps `Reach`. -/
 
 namespace Tazuna.Ir
 
@@ -215,32 +215,32 @@ mutual
 /-- The constructors of the declaration `i` an expression can build when it runs, by `tbl` for each global: those
 written in it (a record update builds the type's one constructor), nested functions included, except in the
 arguments of a request. -/
-def Expr.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
+def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
   | .global v => tbl.getD v.idx []
-  | @Expr.ctor _ _ j _ _ v es => (if j = i then [v.val] else []) ++ Exprs.evs es
-  | .tuple es => Exprs.evs es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => Expr.evs e
-  | @Expr.update _ _ j _ _ e p => (if j = i then [0] else []) ++ Expr.evs e ++ Patch.evs p
-  | .call f args => if requestPrim f then [] else Expr.evs f ++ Exprs.evs args
-  | .let_ e body | .bin _ e body => Expr.evs e ++ Expr.evs body
-  | .case e cs _ => Expr.evs e ++ Clauses.evs cs
-  | .list items => Items.evs items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => Exprs.evs env ++ Expr.evs body
-def Exprs.evs {Γ ts : List Ty} : Exprs G Γ ts → List Nat
+  | @ExprAt.ctor _ _ _ j _ _ v es => (if j = i then [v.val] else []) ++ ExprsAt.evs es
+  | .tuple es => ExprsAt.evs es
+  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.evs e
+  | @ExprAt.update _ _ _ j _ _ e p => (if j = i then [0] else []) ++ ExprAt.evs e ++ PatchAt.evs p
+  | .call f args => if requestPrim f then [] else ExprAt.evs f ++ ExprsAt.evs args
+  | .let_ e body | .bin _ e body => ExprAt.evs e ++ ExprAt.evs body
+  | .case e cs _ => ExprAt.evs e ++ ClausesAt.evs cs
+  | .list items => ItemsAt.evs items
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.evs env ++ ExprAt.evs body
+def ExprsAt.evs {Γ ts : List Ty} : Exprs G Γ ts → List Nat
   | .nil => []
-  | .cons e es => Expr.evs e ++ Exprs.evs es
-def Items.evs {Γ : List Ty} {t : Ty} : Items G Γ t → List Nat
+  | .cons e es => ExprAt.evs e ++ ExprsAt.evs es
+def ItemsAt.evs {Γ : List Ty} {t : Ty} : Items G Γ t → List Nat
   | .nil => []
-  | .cons e es => Expr.evs e ++ Items.evs es
-def Patch.evs {Γ ts : List Ty} : Patch G Γ ts → List Nat
+  | .cons e es => ExprAt.evs e ++ ItemsAt.evs es
+def PatchAt.evs {Γ ts : List Ty} : Patch G Γ ts → List Nat
   | .nil => []
-  | .keep rest => Patch.evs rest
-  | .set e rest => Expr.evs e ++ Patch.evs rest
-def Clauses.evs {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
+  | .keep rest => PatchAt.evs rest
+  | .set e rest => ExprAt.evs e ++ PatchAt.evs rest
+def ClausesAt.evs {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
   | .nil => []
-  | .cons _ body rest => Expr.evs body ++ Clauses.evs rest
-  | .guarded _ g body rest => Expr.evs g ++ Expr.evs body ++ Clauses.evs rest
+  | .cons _ body rest => ExprAt.evs body ++ ClausesAt.evs rest
+  | .guarded _ g body rest => ExprAt.evs g ++ ExprAt.evs body ++ ClausesAt.evs rest
 end
 
 end
@@ -401,88 +401,88 @@ set_option linter.unusedSectionVars false
 mutual
 /-- Evaluation keeps `Ok` when every constructor of the declaration the expression can build is allowed and the
 variables are `Ok`. -/
-theorem Expr.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs i (D.evs i), okV k) → (ρ : Ty.dens Γ) →
+theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs i (D.evs i), okV k) → (ρ : Ty.dens Γ) →
     Oks i okV Γ ρ → Ok i okV t (e.eval D D.eval ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
   | .var v, _, ρ, hρ => Var.ok v ρ hρ
   | .global v, hs, _, _ => hg v hs
-  | @Expr.ctor _ _ j _ _ v es, hs, ρ, hρ => by
-    refine ⟨fun e => ?_, Alts.okAlts_inj v _ (Exprs.ok es (sub_r hs) ρ hρ)⟩
-    simp only [Expr.eval, Alts.index_inj]
+  | @ExprAt.ctor _ _ _ j _ _ v es, hs, ρ, hρ => by
+    refine ⟨fun e => ?_, Alts.okAlts_inj v _ (ExprsAt.ok es (sub_r hs) ρ hρ)⟩
+    simp only [ExprAt.eval, Alts.index_inj]
     exact hs v.val (List.mem_append_left _ (by simp [e]))
   | .field _ k hk e, hs, ρ, hρ => by
-    have he := Alts.ok_view _ (Expr.ok e hs ρ hρ).2
-    simp only [Expr.eval]
+    have he := Alts.ok_view _ (ExprAt.ok e hs ρ hρ).2
+    simp only [ExprAt.eval]
     exact Dens.ok_field _ k _ he
-  | .index e k, hs, ρ, hρ => Dens.ok_get _ k (Expr.ok e hs ρ hρ)
-  | @Expr.update _ _ j _ _ e p, hs, ρ, hρ => by
-    have hx := Expr.ok e (sub_r (sub_l hs)) ρ hρ
-    simp only [Expr.eval]
-    refine ⟨fun h => ?_, Alts.okAlts_inj ⟨0, by simp⟩ _ (Patch.ok p (sub_r hs) ρ hρ _ ?_)⟩
+  | .index e k, hs, ρ, hρ => Dens.ok_get _ k (ExprAt.ok e hs ρ hρ)
+  | @ExprAt.update _ _ _ j _ _ e p, hs, ρ, hρ => by
+    have hx := ExprAt.ok e (sub_r (sub_l hs)) ρ hρ
+    simp only [ExprAt.eval]
+    refine ⟨fun h => ?_, Alts.okAlts_inj ⟨0, by simp⟩ _ (PatchAt.ok p (sub_r hs) ρ hρ _ ?_)⟩
     · rw [Alts.index_inj]
       exact hs 0 (List.mem_append_left _ (List.mem_append_left _ (by simp [h])))
     · revert hx
-      generalize Expr.eval D D.eval e ρ = x
+      generalize ExprAt.eval D D.eval e ρ = x
       match x with
       | .inl y => exact fun h => h.2
   | .call f args, hs, ρ, hρ => by
-    simp only [Expr.evs] at hs
+    simp only [ExprAt.evs] at hs
     split at hs
     · exact requestPrim_ok D D.eval f (by assumption) ρ _
-    · exact (Expr.ok f (sub_l hs) ρ hρ) _ (Exprs.ok args (sub_r hs) ρ hρ)
-  | .lam body, hs, ρ, hρ => fun xs hxs => Expr.ok body hs _ (Dens.ok_append xs ρ hxs hρ)
-  | .let_ e body, hs, ρ, hρ => Expr.ok body (sub_r hs) _ ⟨Expr.ok e (sub_l hs) ρ hρ, hρ⟩
-  | .case e cs hc, hs, ρ, hρ => Clauses.ok cs (sub_r hs) ρ hρ _ (Expr.ok e (sub_l hs) ρ hρ) _
-  | .list items, hs, ρ, hρ => Items.ok items hs ρ hρ
-  | .tuple es, hs, ρ, hρ => Exprs.ok es hs ρ hρ
+    · exact (ExprAt.ok f (sub_l hs) ρ hρ) _ (ExprsAt.ok args (sub_r hs) ρ hρ)
+  | .lam body, hs, ρ, hρ => fun xs hxs => ExprAt.ok body hs _ (Dens.ok_append xs ρ hxs hρ)
+  | .let_ e body, hs, ρ, hρ => ExprAt.ok body (sub_r hs) _ ⟨ExprAt.ok e (sub_l hs) ρ hρ, hρ⟩
+  | .case e cs hc, hs, ρ, hρ => ClausesAt.ok cs (sub_r hs) ρ hρ _ (ExprAt.ok e (sub_l hs) ρ hρ) _
+  | .list items, hs, ρ, hρ => ItemsAt.ok items hs ρ hρ
+  | .tuple es, hs, ρ, hρ => ExprsAt.ok es hs ρ hρ
   | .bin op _ _, _, _, _ => ok_free _ op.free _
   | .not _, _, _, _ => ok_free _ rfl _
   | .neg _, _, _, _ => trivial
   | .prim p args h, _, _, _ => Prim.den_ok hi p args h
   | .close site env hΓ hF ht body, hs, ρ, hρ => by
-    show Ok i okV _ (Expr.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (Exprs.eval D D.eval env ρ))))
+    show Ok i okV _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))))
     erw [Ty.up_down]
-    exact Expr.ok body (sub_r hs) _ (Exprs.ok env (sub_l hs) ρ hρ)
+    exact ExprAt.ok body (sub_r hs) _ (ExprsAt.ok env (sub_l hs) ρ hρ)
   | .closeEffect _ env hΓ hF _ _ body, hs, ρ, hρ => by
     intro xs hxs
-    show Ok i okV _ (Expr.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (Exprs.eval D D.eval env ρ))) xs)
+    show Ok i okV _ (ExprAt.eval D D.eval body (Ty.up _ hΓ (Ty.down _ hΓ (ExprsAt.eval D D.eval env ρ))) xs)
     erw [Ty.up_down]
-    exact Expr.ok body (sub_r hs) _ (Exprs.ok env (sub_l hs) ρ hρ) xs hxs
-theorem Exprs.ok {Γ ts : List Ty} : (es : Exprs G Γ ts) → (∀ k ∈ Exprs.evs i (D.evs i) es, okV k) →
-    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → Oks i okV ts (Exprs.eval D D.eval es ρ)
+    exact ExprAt.ok body (sub_r hs) _ (ExprsAt.ok env (sub_l hs) ρ hρ) xs hxs
+theorem ExprsAt.ok {Γ ts : List Ty} : (es : Exprs G Γ ts) → (∀ k ∈ ExprsAt.evs i (D.evs i) es, okV k) →
+    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → Oks i okV ts (ExprsAt.eval D D.eval es ρ)
   | .nil, _, _, _ => trivial
-  | .cons e es, hs, ρ, hρ => ⟨Expr.ok e (sub_l hs) ρ hρ, Exprs.ok es (sub_r hs) ρ hρ⟩
-theorem Items.ok {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ k ∈ Items.evs i (D.evs i) items, okV k) →
-    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → ∀ x ∈ Items.eval D D.eval items ρ, Ok i okV t x
+  | .cons e es, hs, ρ, hρ => ⟨ExprAt.ok e (sub_l hs) ρ hρ, ExprsAt.ok es (sub_r hs) ρ hρ⟩
+theorem ItemsAt.ok {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (∀ k ∈ ItemsAt.evs i (D.evs i) items, okV k) →
+    (ρ : Ty.dens Γ) → Oks i okV Γ ρ → ∀ x ∈ ItemsAt.eval D D.eval items ρ, Ok i okV t x
   | .nil, _, _, _, _, hx => by cases hx
   | .cons e es, hs, ρ, hρ, x, hx => by
     cases hx with
-    | head => exact Expr.ok e (sub_l hs) ρ hρ
-    | tail _ hx => exact Items.ok es (sub_r hs) ρ hρ x hx
-theorem Patch.ok {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ k ∈ Patch.evs i (D.evs i) p, okV k) →
+    | head => exact ExprAt.ok e (sub_l hs) ρ hρ
+    | tail _ hx => exact ItemsAt.ok es (sub_r hs) ρ hρ x hx
+theorem PatchAt.ok {Γ ts : List Ty} : (p : Patch G Γ ts) → (∀ k ∈ PatchAt.evs i (D.evs i) p, okV k) →
     (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (xs : Ty.dens ts) → Oks i okV ts xs →
-    Oks i okV ts (Patch.eval D D.eval p ρ xs)
+    Oks i okV ts (PatchAt.eval D D.eval p ρ xs)
   | .nil, _, _, _, (), _ => trivial
-  | .keep rest, hs, ρ, hρ, (_, xs), hx => ⟨hx.1, Patch.ok rest hs ρ hρ xs hx.2⟩
-  | .set e rest, hs, ρ, hρ, (_, xs), hx => ⟨Expr.ok e (sub_l hs) ρ hρ, Patch.ok rest (sub_r hs) ρ hρ xs hx.2⟩
-theorem Clauses.ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    (∀ k ∈ Clauses.evs i (D.evs i) cs, okV k) → (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (x : t.den) → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Ok i okV r (Clauses.eval D D.eval cs ρ x h)
+  | .keep rest, hs, ρ, hρ, (_, xs), hx => ⟨hx.1, PatchAt.ok rest hs ρ hρ xs hx.2⟩
+  | .set e rest, hs, ρ, hρ, (_, xs), hx => ⟨ExprAt.ok e (sub_l hs) ρ hρ, PatchAt.ok rest (sub_r hs) ρ hρ xs hx.2⟩
+theorem ClausesAt.ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
+    (∀ k ∈ ClausesAt.evs i (D.evs i) cs, okV k) → (ρ : Ty.dens Γ) → Oks i okV Γ ρ → (x : t.den) → Ok i okV t x →
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Ok i okV r (ClausesAt.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, ρ, hρ, x, hx, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
-      exact Expr.ok body (sub_l hs) _ (Dens.ok_append δ ρ (Pat.ok_match p x hm hx) hρ)
-    · exact Clauses.ok rest (sub_r hs) ρ hρ x hx _
+      exact ExprAt.ok body (sub_l hs) _ (Dens.ok_append δ ρ (Pat.ok_match p x hm hx) hρ)
+    · exact ClausesAt.ok rest (sub_r hs) ρ hρ x hx _
   | .guarded p guard body rest, hs, ρ, hρ, x, hx, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       split
-      · exact Expr.ok body (sub_r (sub_l hs)) _ (Dens.ok_append δ ρ (Pat.ok_match p x hm hx) hρ)
-      · exact Clauses.ok rest (sub_r hs) ρ hρ x hx h
-    · exact Clauses.ok rest (sub_r hs) ρ hρ x hx h
+      · exact ExprAt.ok body (sub_r (sub_l hs)) _ (Dens.ok_append δ ρ (Pat.ok_match p x hm hx) hρ)
+      · exact ClausesAt.ok rest (sub_r hs) ρ hρ x hx h
+    · exact ClausesAt.ok rest (sub_r hs) ρ hρ x hx h
 end
 
 end
@@ -490,14 +490,14 @@ end
 /-- Every global is `Ok` when every constructor of the declaration its body can build is allowed. -/
 theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
     (v : Var G t) → (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval)
-  | _ :: _, .snoc defs _ body, _, .here, hu => Expr.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
+  | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
 
 /-- A kept function is `Ok` when every constructor of the declaration it can build is allowed and the values it
 captured are `Ok`. -/
 theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty} (f : Closure t)
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env)) : Ok i okV t f.eval :=
-  Expr.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
+  ExprAt.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
 
 namespace ServiceV
 variable (v : ServiceV)
@@ -968,10 +968,10 @@ end Step
 the cascade's encoding asks only for the own kinds whose answer site some function the step runs can write. One
 reading serves reactions and machines: where every variable of a function holds only values of the declaration `i`
 built with constructors `ok` allows, a `let` or `case` whose subject builds only allowed ones keeps that, and such a
-`case` takes only the clauses an allowed value can match (`Expr.reach_live`). A reaction is read for the event's
+`case` takes only the clauses an allowed value can match (`ExprAt.reach_live`). A reaction is read for the event's
 declaration and the constructors the kind can apply; a machine's `effect` for its state's declaration and the states a
 step without a clock line can enter: its `initial`, or one its `on` builds, whatever the instance's state was
-(`Expr.pure`). -/
+(`ExprAt.pure`). -/
 
 section
 variable (i : Nat) (ok : Nat → Bool)
@@ -991,62 +991,62 @@ end
 variable {G : List Ty} (D : Defs G)
 
 /-- Whether every constructor of the declaration `i` the expression can build is allowed. -/
-def Expr.okIn {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Bool := (e.evs i (D.evs i)).all ok
+def ExprAt.okIn {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Bool := (e.evs i (D.evs i)).all ok
 
 mutual
 /-- The kept functions an expression writes when its variables hold only allowed values, with those of every global it
-reads (`Expr.uses`): a `let` or a `case` whose subject builds only allowed constructors keeps them allowed, and such a
+reads (`ExprAt.uses`): a `let` or a `case` whose subject builds only allowed constructors keeps them allowed, and such a
 `case` takes only the clauses an allowed value can match. -/
-def Expr.liveSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .let_ e body => if e.okIn i ok D then e.uses sitesC D ++ Expr.liveSites body else (Expr.let_ e body).uses sitesC D
-  | .case e cs hc => if e.okIn i ok D then e.uses sitesC D ++ Clauses.liveSites cs else (Expr.case e cs hc).uses sitesC D
+def ExprAt.liveSites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
+  | .let_ e body => if e.okIn i ok D then e.uses sitesC D ++ ExprAt.liveSites body else ExprAt.uses sitesC D (.let_ e body)
+  | .case e cs hc => if e.okIn i ok D then e.uses sitesC D ++ ClausesAt.liveSites cs else ExprAt.uses sitesC D (.case e cs hc)
   | e => e.uses sitesC D
-def Clauses.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
+def ClausesAt.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
   | .nil => []
-  | .cons p body rest => (if p.live i ok then Expr.liveSites body else []) ++ Clauses.liveSites rest
-  | .guarded p g body rest => (if p.live i ok then g.uses sitesC D ++ Expr.liveSites body else []) ++
-    Clauses.liveSites rest
+  | .cons p body rest => (if p.live i ok then ExprAt.liveSites body else []) ++ ClausesAt.liveSites rest
+  | .guarded p g body rest => (if p.live i ok then g.uses sitesC D ++ ExprAt.liveSites body else []) ++
+    ClausesAt.liveSites rest
 end
 
 /-- The kept functions a function's value writes when its arguments hold only allowed values. -/
-def Expr.liveUses {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .lam body => Expr.liveSites i ok D body
+def ExprAt.liveUses {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
+  | .lam body => ExprAt.liveSites i ok D body
   | e => e.uses sitesC D
 
 mutual
 /-- Whether every value of the declaration `i` the expression's value holds is built with an allowed constructor,
 whatever its variables hold: what a constructor, a `let`, a `case`, a list or a function returns, a global that builds
 only allowed ones, or any value of a type that cannot hold one. -/
-def Expr.pure {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | @Expr.ctor _ _ j _ _ v es => (j != i || ok v.val) && Exprs.pure es
-  | .tuple es => Exprs.pure es
-  | .list items => Items.pure items
-  | .let_ _ body => Expr.pure body
-  | .lam body => Expr.pure body
-  | .case _ cs _ => Clauses.pure cs
+def ExprAt.pure {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
+  | @ExprAt.ctor _ _ _ j _ _ v es => (j != i || ok v.val) && ExprsAt.pure es
+  | .tuple es => ExprsAt.pure es
+  | .list items => ItemsAt.pure items
+  | .let_ _ body => ExprAt.pure body
+  | .lam body => ExprAt.pure body
+  | .case _ cs _ => ClausesAt.pure cs
   | .global v => !t.mentions i || (D.evsAt i v.idx).all ok
   | _ => !t.mentions i
-def Exprs.pure {Γ ts : List Ty} : Exprs G Γ ts → Bool
+def ExprsAt.pure {Γ ts : List Ty} : Exprs G Γ ts → Bool
   | .nil => true
-  | .cons e es => Expr.pure e && Exprs.pure es
-def Items.pure {Γ : List Ty} {t : Ty} : Items G Γ t → Bool
+  | .cons e es => ExprAt.pure e && ExprsAt.pure es
+def ItemsAt.pure {Γ : List Ty} {t : Ty} : Items G Γ t → Bool
   | .nil => true
-  | .cons e es => Expr.pure e && Items.pure es
-def Clauses.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Bool
+  | .cons e es => ExprAt.pure e && ItemsAt.pure es
+def ClausesAt.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Bool
   | .nil => true
-  | .cons _ body rest => Expr.pure body && Clauses.pure rest
-  | .guarded _ _ body rest => Expr.pure body && Clauses.pure rest
+  | .cons _ body rest => ExprAt.pure body && ClausesAt.pure rest
+  | .guarded _ _ body rest => ExprAt.pure body && ClausesAt.pure rest
 end
 
 /-- Whether a function's results hold only allowed values of the declaration `i`, whatever its arguments
-(`Expr.pure` of a function written in place). -/
-def Expr.pureFn {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
-  | .lam body => Expr.pure i ok D body
+(`ExprAt.pure` of a function written in place). -/
+def ExprAt.pureFn {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
+  | .lam body => ExprAt.pure i ok D body
   | _ => false
 
 end
 
-/-- The kept functions a function that returns effects writes for allowed arguments (`Expr.liveUses`). -/
+/-- The kept functions a function that returns effects writes for allowed arguments (`ExprAt.liveUses`). -/
 def EffectFun.liveUses (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : List AnySite :=
   f.source.body.liveUses i ok f.source.defs
 
@@ -1105,74 +1105,74 @@ include hi hok
 set_option linter.unusedSectionVars false
 
 mutual
-/-- What an expression that `Expr.pure` accepts returns is allowed, whatever its variables hold. -/
-theorem Expr.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → Expr.pure i ok D e = true → (ρ : Ty.dens Γ) →
+/-- What an expression that `ExprAt.pure` accepts returns is allowed, whatever its variables hold. -/
+theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ExprAt.pure i ok D e = true → (ρ : Ty.dens Γ) →
     Ok i okV t (e.eval D D.eval ρ)
-  | @Expr.ctor _ _ j _ _ v es, h, ρ => by
-    simp only [Expr.pure, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
-    refine ⟨fun e => ?_, Alts.okAlts_inj v _ (Exprs.ok_pure es h.2 ρ)⟩
-    simp only [Expr.eval, Alts.index_inj]
+  | @ExprAt.ctor _ _ _ j _ _ v es, h, ρ => by
+    simp only [ExprAt.pure, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at h
+    refine ⟨fun e => ?_, Alts.okAlts_inj v _ (ExprsAt.ok_pure es h.2 ρ)⟩
+    simp only [ExprAt.eval, Alts.index_inj]
     exact hok _ (h.1.resolve_left (fun hn => hn e))
-  | .tuple es, h, ρ => Exprs.ok_pure es h ρ
-  | .list items, h, ρ => Items.ok_pure items h ρ
-  | .let_ _ body, h, _ => Expr.ok_pure body h _
-  | .lam body, h, _ => fun _ _ => Expr.ok_pure body h _
-  | .case _ cs _, h, ρ => Clauses.ok_pure cs h ρ _ _
+  | .tuple es, h, ρ => ExprsAt.ok_pure es h ρ
+  | .list items, h, ρ => ItemsAt.ok_pure items h ρ
+  | .let_ _ body, h, _ => ExprAt.ok_pure body h _
+  | .lam body, h, _ => fun _ _ => ExprAt.ok_pure body h _
+  | .case _ cs _, h, ρ => ClausesAt.ok_pure cs h ρ _ _
   | .global v, h, _ => by
-    simp only [Expr.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
+    simp only [ExprAt.pure, Bool.or_eq_true, Bool.not_eq_true'] at h
     rcases h with h | h
     · exact ok_free _ h _
     · exact Defs.ok hi D v (fun k hk => hok k (List.all_eq_true.1 h k hk))
   | .int _, _, _ | .str _, _, _ | .neg _, _, _ | .bool _, _, _ => trivial
   | .var _, h, _ | .field .., h, _ | .index .., h, _ | .update .., h, _ | .call .., h, _ | .bin .., h, _
   | .not _, h, _ | .prim .., h, _ | .close .., h, _ | .closeEffect .., h, _ =>
-    ok_free _ (by simpa [Expr.pure] using h) _
-theorem Exprs.ok_pure {Γ ts : List Ty} : (es : Exprs G Γ ts) → Exprs.pure i ok D es = true → (ρ : Ty.dens Γ) →
-    Oks i okV ts (Exprs.eval D D.eval es ρ)
+    ok_free _ (by simpa [ExprAt.pure] using h) _
+theorem ExprsAt.ok_pure {Γ ts : List Ty} : (es : Exprs G Γ ts) → ExprsAt.pure i ok D es = true → (ρ : Ty.dens Γ) →
+    Oks i okV ts (ExprsAt.eval D D.eval es ρ)
   | .nil, _, _ => trivial
   | .cons e es, h, ρ => by
-    simp only [Exprs.pure, Bool.and_eq_true] at h
-    exact ⟨Expr.ok_pure e h.1 ρ, Exprs.ok_pure es h.2 ρ⟩
-theorem Items.ok_pure {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → Items.pure i ok D items = true →
-    (ρ : Ty.dens Γ) → ∀ x ∈ Items.eval D D.eval items ρ, Ok i okV t x
+    simp only [ExprsAt.pure, Bool.and_eq_true] at h
+    exact ⟨ExprAt.ok_pure e h.1 ρ, ExprsAt.ok_pure es h.2 ρ⟩
+theorem ItemsAt.ok_pure {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → ItemsAt.pure i ok D items = true →
+    (ρ : Ty.dens Γ) → ∀ x ∈ ItemsAt.eval D D.eval items ρ, Ok i okV t x
   | .nil, _, _, _, hx => by cases hx
   | .cons e es, h, ρ, x, hx => by
-    simp only [Items.pure, Bool.and_eq_true] at h
+    simp only [ItemsAt.pure, Bool.and_eq_true] at h
     cases hx with
-    | head => exact Expr.ok_pure e h.1 ρ
-    | tail _ hx => exact Items.ok_pure es h.2 ρ x hx
-theorem Clauses.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    Clauses.pure i ok D cs = true → (ρ : Ty.dens Γ) → (x : t.den) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
-    Ok i okV r (Clauses.eval D D.eval cs ρ x h)
+    | head => exact ExprAt.ok_pure e h.1 ρ
+    | tail _ hx => exact ItemsAt.ok_pure es h.2 ρ x hx
+theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
+    ClausesAt.pure i ok D cs = true → (ρ : Ty.dens Γ) → (x : t.den) → (h : ∃ s ∈ sh, Shape.Matches t s x) →
+    Ok i okV r (ClausesAt.eval D D.eval cs ρ x h)
   | .nil, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hp, ρ, x, h => by
-    simp only [Clauses.pure, Bool.and_eq_true] at hp
-    simp only [Clauses.eval]
+    simp only [ClausesAt.pure, Bool.and_eq_true] at hp
+    simp only [ClausesAt.eval]
     split
-    · exact Expr.ok_pure body hp.1 _
-    · exact Clauses.ok_pure rest hp.2 ρ x _
+    · exact ExprAt.ok_pure body hp.1 _
+    · exact ClausesAt.ok_pure rest hp.2 ρ x _
   | .guarded p g body rest, hp, ρ, x, h => by
-    simp only [Clauses.pure, Bool.and_eq_true] at hp
-    simp only [Clauses.eval]
+    simp only [ClausesAt.pure, Bool.and_eq_true] at hp
+    simp only [ClausesAt.eval]
     split
     · split
-      · exact Expr.ok_pure body hp.1 _
-      · exact Clauses.ok_pure rest hp.2 ρ x h
-    · exact Clauses.ok_pure rest hp.2 ρ x h
+      · exact ExprAt.ok_pure body hp.1 _
+      · exact ClausesAt.ok_pure rest hp.2 ρ x h
+    · exact ClausesAt.ok_pure rest hp.2 ρ x h
 end
 
-/-- What a function `Expr.pureFn` accepts returns is allowed, whatever its arguments. -/
-theorem Expr.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr G Γ (.fn ps r)) (h : Expr.pureFn i ok D e = true)
+/-- What a function `ExprAt.pureFn` accepts returns is allowed, whatever its arguments. -/
+theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr G Γ (.fn ps r)) (h : ExprAt.pureFn i ok D e = true)
     (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (e.eval D D.eval ρ xs) := by
   revert h
-  unfold Expr.pureFn
+  unfold ExprAt.pureFn
   split
   · rename_i h1 h2
     simp only [Ty.fn.injEq] at h1
     obtain ⟨rfl, rfl⟩ := h1
     cases eq_of_heq h2
     intro h
-    exact Expr.ok_pure hi hok _ h _
+    exact ExprAt.ok_pure hi hok _ h _
   · intro h; cases h
 
 end
@@ -1186,78 +1186,78 @@ include hg hi hok
 
 set_option linter.unusedSectionVars false
 
-theorem Expr.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i ok D = true) (ρ : Ty.dens Γ)
+theorem ExprAt.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i ok D = true) (ρ : Ty.dens Γ)
     (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.eval ρ) :=
-  Expr.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
+  ExprAt.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
 
 /-- An expression reaches only the kept functions it writes and those of the globals it reads. -/
-theorem Expr.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
+theorem ExprAt.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
     (ρ : Ty.dens Γ) (hρ : Reaches P Γ ρ) : Reach P t (e.eval D D.eval ρ) := by
-  simp only [Expr.uses, Expr.usesWith, sitesC] at hs
-  exact Expr.reach P D D.eval hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
+  simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at hs
+  exact ExprAt.reach P D D.eval hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
 
 mutual
 /-- Where its variables hold only allowed values, an expression reaches only the sites it writes for them
-(`Expr.liveSites`). -/
-theorem Expr.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ Expr.liveSites i ok D e, s ∈ P) →
+(`ExprAt.liveSites`). -/
+theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ ExprAt.liveSites i ok D e, s ∈ P) →
     (ρ : Ty.dens Γ) → Reaches P Γ ρ → Oks i okV Γ ρ →
     Reach P t (e.eval D D.eval ρ)
   | .let_ e body, hs, ρ, hρ, hoρ => by
-    simp only [Expr.liveSites] at hs
+    simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      have hx := Expr.reach_uses hg hi hok e (sub_l hs) ρ hρ
-      simp only [Expr.eval]
-      exact Expr.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨Expr.okIn_ok hg hi hok e hk ρ hoρ, hoρ⟩
+      have hx := ExprAt.reach_uses hg hi hok e (sub_l hs) ρ hρ
+      simp only [ExprAt.eval]
+      exact ExprAt.reach_live body (sub_r hs) _ ⟨hx, hρ⟩ ⟨ExprAt.okIn_ok hg hi hok e hk ρ hoρ, hoρ⟩
     · simp only [hk] at hs
-      exact Expr.reach_uses hg hi hok _ hs ρ hρ
+      exact ExprAt.reach_uses hg hi hok _ hs ρ hρ
   | .case e cs hc, hs, ρ, hρ, hoρ => by
-    simp only [Expr.liveSites] at hs
+    simp only [ExprAt.liveSites] at hs
     by_cases hk : e.okIn i ok D = true
     · simp only [hk, ite_true] at hs
-      have hx := Expr.reach_uses hg hi hok e (sub_l hs) ρ hρ
-      simp only [Expr.eval]
-      exact Clauses.reach_live cs (sub_r hs) ρ hρ hoρ _ hx (Expr.okIn_ok hg hi hok e hk ρ hoρ) _
+      have hx := ExprAt.reach_uses hg hi hok e (sub_l hs) ρ hρ
+      simp only [ExprAt.eval]
+      exact ClausesAt.reach_live cs (sub_r hs) ρ hρ hoρ _ hx (ExprAt.okIn_ok hg hi hok e hk ρ hoρ) _
     · simp only [hk] at hs
-      exact Expr.reach_uses hg hi hok _ hs ρ hρ
+      exact ExprAt.reach_uses hg hi hok _ hs ρ hρ
   | .int _, hs, ρ, hρ, _ | .str _, hs, ρ, hρ, _ | .var _, hs, ρ, hρ, _
   | .global _, hs, ρ, hρ, _ | .ctor .., hs, ρ, hρ, _ | .field .., hs, ρ, hρ, _
   | .index .., hs, ρ, hρ, _ | .update .., hs, ρ, hρ, _ | .call .., hs, ρ, hρ, _
   | .lam _, hs, ρ, hρ, _ | .list _, hs, ρ, hρ, _ | .tuple _, hs, ρ, hρ, _
   | .bin .., hs, ρ, hρ, _ | .not _, hs, ρ, hρ, _ | .neg _, hs, ρ, hρ, _
   | .prim .., hs, ρ, hρ, _ | .close .., hs, ρ, hρ, _ | .closeEffect .., hs, ρ, hρ, _ | .bool _, hs, ρ, hρ, _ =>
-    Expr.reach_uses hg hi hok _ hs ρ hρ
+    ExprAt.reach_uses hg hi hok _ hs ρ hρ
 /-- The clause an allowed value takes reaches only the sites the live clauses write. -/
-theorem Clauses.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → (∀ s ∈ Clauses.liveSites i ok D cs, s ∈ P) →
+theorem ClausesAt.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → (∀ s ∈ ClausesAt.liveSites i ok D cs, s ∈ P) →
     (ρ : Ty.dens Γ) →
     Reaches P Γ ρ → Oks i okV Γ ρ → (x : t.den) → Reach P t x → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (Clauses.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → Reach P r (ClausesAt.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, hs, ρ, hρ, hoρ, x, hx, hox, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [Clauses.liveSites, hl, ite_true] at hs
-      exact Expr.reach_live body (sub_l hs) _
+      simp only [ClausesAt.liveSites, hl, ite_true] at hs
+      exact ExprAt.reach_live body (sub_l hs) _
         (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
-    · simp only [Clauses.liveSites] at hs
-      exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox _
+    · simp only [ClausesAt.liveSites] at hs
+      exact ClausesAt.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox _
   | .guarded p guard body rest, hs, ρ, hρ, hoρ, x, hx, hox, h => by
-    simp only [Clauses.eval]
+    simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [Clauses.liveSites, hl, ite_true] at hs
+      simp only [ClausesAt.liveSites, hl, ite_true] at hs
       split
-      · exact Expr.reach_live body (sub_r (sub_l hs)) _
+      · exact ExprAt.reach_live body (sub_r (sub_l hs)) _
           (Dens.reach_append P δ ρ (Pat.reach_match P p x hm hx) hρ)
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ)
-      · exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
-    · simp only [Clauses.liveSites] at hs
-      exact Clauses.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
+      · exact ClausesAt.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
+    · simp only [ClausesAt.liveSites] at hs
+      exact ClausesAt.reach_live rest (sub_r hs) ρ hρ hoρ x hx hox h
 end
 
 end
@@ -1280,10 +1280,10 @@ theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} 
   have hps : Reaches P' ps (Ty.up _ f.hps xs) := reach_data P' (.tuple ps) f.hps _
   have hdflt : (∀ s ∈ body.uses sitesC f.source.defs, s ∈ P') → Tazuna.Ir.Reach P' r
       (body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env) (Ty.up _ f.hps xs)) := fun h => by
-    simp only [Expr.uses, Expr.usesWith, sitesC] at h
-    exact Expr.reach P' f.source.defs f.source.defs.eval hg body (sub_l h)
+    simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at h
+    exact ExprAt.reach P' f.source.defs f.source.defs.eval hg body (sub_l h)
       (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ hρ _ hps
-  unfold Expr.liveUses at hP'
+  unfold ExprAt.liveUses at hP'
   revert hP' hdflt
   split
   · rename_i h1 h2
@@ -1291,8 +1291,8 @@ theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} 
     obtain ⟨rfl, rfl⟩ := h1
     cases eq_of_heq h2
     intro hP' _
-    simp only [Expr.eval]
-    exact Expr.reach_live hg hi hok _ hP' _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
+    simp only [ExprAt.eval]
+    exact ExprAt.reach_live hg hi hok _ hP' _ (Dens.reach_append P' (Ty.up _ f.hps xs) _ hps hρ)
       (Dens.ok_append _ _ hxs (oks_free _ hΓ _))
   · intro hP' hdflt
     exact hdflt hP'
@@ -1304,7 +1304,7 @@ def stateIndex : (t : Ty) → t.den0 → Option (Nat × Nat)
   | _, _ => none
 
 /-- For a machine whose state is such a type `j` (`stateIndex`): `j` and the states a step without a clock line can
-enter, its `initial` and those its `on` builds, where `on` returns only states it builds (`Expr.pureFn`) and no other
+enter, its `initial` and those its `on` builds, where `on` returns only states it builds (`ExprAt.pureFn`) and no other
 value its `effect` reads can hold a state. -/
 def MachineV.enters {r e : Ty} (m : MachineV r e) : Option (Nat × List Nat) :=
   (stateIndex m.state m.initial).bind fun (j, k) =>
@@ -1361,7 +1361,7 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   have hr : (Ty.next m.state).isData = true := by
     have := m.on.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.2
-  have hok := Expr.ok_pureFn (okV := (· ∈ ns)) hUser (fun k hk => List.mem_of_elem_eq_true hk) m.on.source.body hp
+  have hok := ExprAt.ok_pureFn (okV := (· ∈ ns)) hUser (fun k hk => List.mem_of_elem_eq_true hk) m.on.source.body hp
     (Ty.up _ m.on.source.hΓ m.on.env) (Ty.up _ hps xs)
   have hy : m.on.eval (Ty.up _ hps xs) = Ty.up _ hr (.inr (.inl (s, ()))) := by
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]

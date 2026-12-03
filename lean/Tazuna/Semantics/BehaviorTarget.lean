@@ -179,7 +179,7 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
   else []
 
 /-- The constructors of its rejection a command's answers can name: those its `decide`'s source names
-(`Expr.rejects`), or every one where the source does not say (`rejected_mem`). -/
+(`ExprAt.rejects`), or every one where the source does not say (`rejected_mem`). -/
 def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
   match x.rejection, x.decide.source.body.thenRejects x.decide.source.defs.rejectTable with
   | .adt i _ _, some ks => dedupBy (· == ·) (ks.map (variantName T i))
@@ -213,7 +213,7 @@ variable {G : List Ty}
 
 variable (D : Defs G) (g : Ty.dens G)
 
-theorem Expr.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → (h : t = .tuple [.str, .bool]) →
+theorem ExprAt.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → (h : t = .tuple [.str, .bool]) →
     (s : String) → e.ruleName? = some s → (ρ : Ty.dens Γ) →
       (show Str from (h ▸ e.eval D g ρ : (Ty.tuple [.str, .bool]).den).1).1 = s := by
   intro t e h s hs ρ
@@ -224,7 +224,7 @@ theorem Expr.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → 
     | cons e1 rest =>
       cases e1 with
       | str s' =>
-        simp only [Expr.ruleName?, Exprs.headStr?, Expr.strLit?, Option.some.injEq] at hs
+        simp only [ExprAt.ruleName?, ExprsAt.headStr?, ExprAt.strLit?, Option.some.injEq] at hs
         subst hs
         injection h with h1
         injection h1 with _ h2
@@ -233,36 +233,36 @@ theorem Expr.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → 
       | _ => cases hs
   | _ => cases hs
 
-theorem Items.ruleNames_mem {Γ : List Ty} (ρ : Ty.dens Γ) (items : Items G Γ (.tuple [.str, .bool])) :
-    ∀ a ∈ Items.eval D g items ρ, some (show Str from a.1).1 ∈ items.ruleNames ∨ none ∈ items.ruleNames := by
-  generalize hl : Items.eval D g items ρ = xs
+theorem ItemsAt.ruleNames_mem {Γ : List Ty} (ρ : Ty.dens Γ) (items : Items G Γ (.tuple [.str, .bool])) :
+    ∀ a ∈ ItemsAt.eval D g items ρ, some (show Str from a.1).1 ∈ items.ruleNames ∨ none ∈ items.ruleNames := by
+  generalize hl : ItemsAt.eval D g items ρ = xs
   induction xs generalizing items with
   | nil => simp
   | cons x xs ih =>
     cases items with
-    | nil => simp [Items.eval] at hl
+    | nil => simp [ItemsAt.eval] at hl
     | cons e es =>
-      simp only [Items.eval, List.cons.injEq] at hl
+      simp only [ItemsAt.eval, List.cons.injEq] at hl
       obtain ⟨rfl, hl⟩ := hl
       intro a ha
       rcases List.mem_cons.1 ha with rfl | ha
       · cases hr : e.ruleName? with
-        | none => simp [Items.ruleNames, hr]
+        | none => simp [ItemsAt.ruleNames, hr]
         | some s =>
-          have := Expr.ruleName?_eval D g e rfl s hr ρ
-          simp only [Items.ruleNames, hr, ← this]
+          have := ExprAt.ruleName?_eval D g e rfl s hr ρ
+          simp only [ItemsAt.ruleNames, hr, ← this]
           exact Or.inl List.mem_cons_self
       · rcases ih es hl a ha with h | h
         · exact Or.inl (List.mem_cons_of_mem _ h)
         · exact Or.inr (List.mem_cons_of_mem _ h)
 
-theorem Expr.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) → (h : t = Ty.rules) →
+theorem ExprAt.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) → (h : t = Ty.rules) →
     ∀ n ∈ broken (h ▸ e.eval D g ρ : Ty.rules.den), some n ∈ e.ruleNames ∨ none ∈ e.ruleNames := by
   intro t e h n hn
   cases e with
   | let_ x body =>
-    have := Expr.ruleNames_listed (show Ty.dens (_ :: Γ) from (x.eval D g ρ, ρ)) body h n hn
-    simpa [Expr.ruleNames] using this
+    have := ExprAt.ruleNames_listed (show Ty.dens (_ :: Γ) from (x.eval D g ρ, ρ)) body h n hn
+    simpa [ExprAt.ruleNames] using this
   | list items =>
     injection h with h1
     subst h1
@@ -273,8 +273,8 @@ theorem Expr.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e
       · cases hf
       · cases hf; rfl
     subst hm
-    exact Items.ruleNames_mem D g ρ items _ ha
-  | _ => exact Or.inr (by simp [Expr.ruleNames])
+    exact ItemsAt.ruleNames_mem D g ρ items _ ha
+  | _ => exact Or.inr (by simp [ExprAt.ruleNames])
 
 /-- The table says what rules each global gives as a function, the globals' values being `g`: every rule a call of
 it breaks is named by its entry, or its entry holds a computed name. -/
@@ -282,8 +282,8 @@ def RuleNamesOk (tbl : List (List (Option String))) : Prop :=
   ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, tbl[v.idx]? = some ns →
     ∀ ys, ∀ n ∈ broken ((ht ▸ v.get g : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den), some n ∈ ns ∨ none ∈ ns
 
-/-- Every rule a function breaks is named by what `Expr.lamRuleNames` reads off it, or that holds a computed name. -/
-theorem Expr.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
+/-- Every rule a function breaks is named by what `ExprAt.lamRuleNames` reads off it, or that holds a computed name. -/
+theorem ExprAt.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
     {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
     (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
       some n ∈ e.lamRuleNames tbl ∨ none ∈ e.lamRuleNames tbl := by
@@ -292,14 +292,14 @@ theorem Expr.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : Ru
   | lam body =>
     injection h with h1 h2
     subst h1; subst h2
-    exact Expr.ruleNames_listed D g _ body rfl n hn
+    exact ExprAt.ruleNames_listed D g _ body rfl n hn
   | global v =>
     cases hv : tbl[v.idx]? with
-    | none => exact Or.inr (by simp [Expr.lamRuleNames, hv])
+    | none => exact Or.inr (by simp [ExprAt.lamRuleNames, hv])
     | some ns =>
-      simp only [Expr.lamRuleNames, hv]
+      simp only [ExprAt.lamRuleNames, hv]
       exact htbl v h hv ys n hn
-  | _ => exact Or.inr (by simp [Expr.lamRuleNames])
+  | _ => exact Or.inr (by simp [ExprAt.lamRuleNames])
 
 end
 
@@ -308,7 +308,7 @@ theorem Defs.ruleTable_ok : {G : List Ty} → (D : Defs G) → RuleNamesOk D.eva
   | [], .nil, _, _, v, _, _, _, _, _, _ => nomatch v
   | _ :: _, .snoc defs _ body, _, _, .here, ht, _, hns, ys, n, hn => by
     cases hns
-    exact Expr.lamRuleNames_listedN defs defs.eval (Defs.ruleTable_ok defs) (Γ := []) () body ht ys n hn
+    exact ExprAt.lamRuleNames_listedN defs defs.eval (Defs.ruleTable_ok defs) (Γ := []) () body ht ys n hn
   | _ :: _, .snoc defs _ _, _, _, .there v, ht, _, hns, ys, n, hn => Defs.ruleTable_ok defs v ht hns ys n hn
 
 /-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
@@ -354,7 +354,7 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
   rw [this, Ty.down_up]
   rfl
 
-/-- A kept `decide` that returns the rejection `j` returns a constructor its source names (`Expr.rejects_sound`). -/
+/-- A kept `decide` that returns the rejection `j` returns a constructor its source names (`ExprAt.rejects_sound`). -/
 theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List Ty)}
     (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat}
     (hk : f.source.body.thenRejects f.source.defs.rejectTable = some ks)
@@ -377,7 +377,7 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
     erw [Ty.up_inl 2 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
     exact this
   rw [hup] at hy
-  have hn := Expr.thenRejects_sound f.source.defs f.source.defs.eval (Defs.rejectTable_ok f.source.defs) f.source.body hk rfl (Ty.up _ f.source.hΓ f.env)
+  have hn := ExprAt.thenRejects_sound f.source.defs f.source.defs.eval (Defs.rejectTable_ok f.source.defs) f.source.body hk rfl (Ty.up _ f.source.hΓ f.env)
     (Ty.up (.tuple [ctx]) hps (cx, ())) (Alts.view (Ty.up _ hR j)).1.val
   rw [← view_up i as vs hR j]
   apply hn
@@ -414,7 +414,7 @@ theorem Fun.ruleNames_listed {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.
   intro n hn
   have e := Fun.fn_app f hps rfl xs
   erw [e] at hn
-  exact Fun.mem_ruleNames hl (Expr.lamRuleNames_listedN f.source.defs f.source.defs.eval
+  exact Fun.mem_ruleNames hl (ExprAt.lamRuleNames_listedN f.source.defs f.source.defs.eval
     (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
 
 /-- The rule names of each command and query, read off the checked IR's `accepts` (`Fun.ruleNames`), so they exist

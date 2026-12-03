@@ -99,8 +99,8 @@ kept functions by their site and captured values. -/
 abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : ErlangTerm := accTerm σ (eraseNew n0) (funTerm σ) a
 
 theorem siteTerm_inj {s s' : SiteId} (h : siteTerm s = siteTerm s') : s = s' := by
-  obtain ⟨g, o, d⟩ := s
-  obtain ⟨g', o', d'⟩ := s'
+  obtain ⟨⟨g, o⟩, d⟩ := s
+  obtain ⟨⟨g', o'⟩, d'⟩ := s'
   simp only [siteTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq,
     Int.ofNat_inj, and_true] at h
   obtain ⟨rfl, rfl, rfl⟩ := h

@@ -101,57 +101,57 @@ variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gf : GFits G)
 
 mutual
 /-- Whether evaluating an expression fits, and what its value carries, where its variables carry `φ`. -/
-def Expr.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → FTs Γ → Prop × FT t
+def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → FTs Γ → Prop × FT t
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, FT.dflt _)
   | .var v, _, φ => (True, v.ft φ)
   | .global v, _, _ => v.gfit gf
-  | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((Exprs.fits es ρ φ).1, FT.dflt _)
-  | .field _ _ _ e, ρ, φ | .index e _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((Expr.fits e ρ φ).1, FT.dflt _)
-  | .update e p, ρ, φ => ((Expr.fits e ρ φ).1 ∧ Patch.fits p ρ φ, FT.dflt _)
+  | .ctor _ es, ρ, φ | .tuple es, ρ, φ | .close _ es _ _ _ _, ρ, φ => ((ExprsAt.fits es ρ φ).1, FT.dflt _)
+  | .field _ _ _ e, ρ, φ | .index e _, ρ, φ | .not e, ρ, φ | .neg e, ρ, φ => ((ExprAt.fits e ρ φ).1, FT.dflt _)
+  | .update e p, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ PatchAt.fits p ρ φ, FT.dflt _)
   | .call f args, ρ, φ =>
-    let r := (Expr.fits f ρ φ).2 (Exprs.eval D g args ρ) (Exprs.fits args ρ φ).2
-    ((Expr.fits f ρ φ).1 ∧ (Exprs.fits args ρ φ).1 ∧ r.1, r.2)
-  | .lam body, ρ, φ => (True, fun xs φs => Expr.fits body (Dens.append xs ρ) (FTs.append φs φ))
+    let r := (ExprAt.fits f ρ φ).2 (ExprsAt.eval D g args ρ) (ExprsAt.fits args ρ φ).2
+    ((ExprAt.fits f ρ φ).1 ∧ (ExprsAt.fits args ρ φ).1 ∧ r.1, r.2)
+  | .lam body, ρ, φ => (True, fun xs φs => ExprAt.fits body (Dens.append xs ρ) (FTs.append φs φ))
   | .let_ e body, ρ, φ =>
-    let b := Expr.fits body (Expr.eval D g e ρ, ρ) ((Expr.fits e ρ φ).2, φ)
-    ((Expr.fits e ρ φ).1 ∧ b.1, b.2)
+    let b := ExprAt.fits body (ExprAt.eval D g e ρ, ρ) ((ExprAt.fits e ρ φ).2, φ)
+    ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
   | .case e cs hc, ρ, φ =>
-    let x := Expr.eval D g e ρ
-    let b := Clauses.fits cs ρ φ x (Expr.fits e ρ φ).2 (hc.sound x)
-    ((Expr.fits e ρ φ).1 ∧ b.1, b.2)
-  | @Expr.list _ _ u items, ρ, φ => (Items.fits items ρ φ ∧ (Items.eval D g items ρ).length ≤ S (.list u), ())
-  | .bin _ l r, ρ, φ => ((Expr.fits l ρ φ).1 ∧ (Expr.fits r ρ φ).1, FT.dflt _)
+    let x := ExprAt.eval D g e ρ
+    let b := ClausesAt.fits cs ρ φ x (ExprAt.fits e ρ φ).2 (hc.sound x)
+    ((ExprAt.fits e ρ φ).1 ∧ b.1, b.2)
+  | @ExprAt.list _ _ _ u items, ρ, φ => (ItemsAt.fits items ρ φ ∧ (ItemsAt.eval D g items ρ).length ≤ S (.list u), ())
+  | .bin _ l r, ρ, φ => ((ExprAt.fits l ρ φ).1 ∧ (ExprAt.fits r ρ φ).1, FT.dflt _)
   | .prim p args h, _, _ => (True, p.fits S args h)
   | .closeEffect .., _, _ => (True, FT.dflt _)
-def Exprs.fits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → FTs Γ → Prop × FTs ts
+def ExprsAt.fits {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Ty.dens Γ → FTs Γ → Prop × FTs ts
   | .nil, _, _ => (True, ())
-  | .cons e es, ρ, φ => ((Expr.fits e ρ φ).1 ∧ (Exprs.fits es ρ φ).1, ((Expr.fits e ρ φ).2, (Exprs.fits es ρ φ).2))
-def Items.fits {Γ : List Ty} {t : Ty} : Items G Γ t → Ty.dens Γ → FTs Γ → Prop
+  | .cons e es, ρ, φ => ((ExprAt.fits e ρ φ).1 ∧ (ExprsAt.fits es ρ φ).1, ((ExprAt.fits e ρ φ).2, (ExprsAt.fits es ρ φ).2))
+def ItemsAt.fits {Γ : List Ty} {t : Ty} : Items G Γ t → Ty.dens Γ → FTs Γ → Prop
   | .nil, _, _ => True
-  | .cons e es, ρ, φ => (Expr.fits e ρ φ).1 ∧ Items.fits es ρ φ
-def Patch.fits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → FTs Γ → Prop
+  | .cons e es, ρ, φ => (ExprAt.fits e ρ φ).1 ∧ ItemsAt.fits es ρ φ
+def PatchAt.fits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ → FTs Γ → Prop
   | .nil, _, _ => True
-  | .keep rest, ρ, φ => Patch.fits rest ρ φ
-  | .set e rest, ρ, φ => (Expr.fits e ρ φ).1 ∧ Patch.fits rest ρ φ
+  | .keep rest, ρ, φ => PatchAt.fits rest ρ φ
+  | .set e rest, ρ, φ => (ExprAt.fits e ρ φ).1 ∧ PatchAt.fits rest ρ φ
 /-- The clause `eval` takes: its guard's fit where its pattern matches, then its body's, or the rest's. -/
-def Clauses.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → FTs Γ → (x : t.den) →
+def ClausesAt.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → FTs Γ → (x : t.den) →
     FT t → (∃ s ∈ sh, Shape.Matches t s x) → Prop × FT r
   | .nil, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, φ, x, fx, h =>
     match hm : p.match x with
-    | some δ => Expr.fits body (Dens.append δ ρ) (FTs.append (p.fts fx) φ)
-    | none => Clauses.fits rest ρ φ x fx (Clauses.skip hm h)
+    | some δ => ExprAt.fits body (Dens.append δ ρ) (FTs.append (p.fts fx) φ)
+    | none => ClausesAt.fits rest ρ φ x fx (ClausesAt.skip hm h)
   | .guarded p guard body rest, ρ, φ, x, fx, h =>
     match p.match x with
     | some δ =>
-      let pg := (Expr.fits guard (Dens.append δ ρ) (FTs.append (p.fts fx) φ)).1
-      if Ty.toBool (Expr.eval D g guard (Dens.append δ ρ)) then
-        let b := Expr.fits body (Dens.append δ ρ) (FTs.append (p.fts fx) φ)
+      let pg := (ExprAt.fits guard (Dens.append δ ρ) (FTs.append (p.fts fx) φ)).1
+      if Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ)) then
+        let b := ExprAt.fits body (Dens.append δ ρ) (FTs.append (p.fts fx) φ)
         (pg ∧ b.1, b.2)
       else
-        let b := Clauses.fits rest ρ φ x fx h
+        let b := ClausesAt.fits rest ρ φ x fx h
         (pg ∧ b.1, b.2)
-    | none => Clauses.fits rest ρ φ x fx h
+    | none => ClausesAt.fits rest ρ φ x fx h
 end
 
 end
@@ -159,11 +159,11 @@ end
 /-- Whether each global's evaluation fits, each from the ones before it. -/
 def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → GFits G
   | [], .nil => ()
-  | _ :: _, .snoc defs _ body => let gf := defs.fits S; (Expr.fits S defs defs.eval gf body () (), gf)
+  | _ :: _, .snoc defs _ body => let gf := defs.fits S; (ExprAt.fits S defs defs.eval gf body () (), gf)
 
 /-- Whether a closure record's source evaluation fits, and what its value carries; it captured data. -/
 def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × FT t :=
-  Expr.fits S f.source.defs f.source.defs.eval (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
+  ExprAt.fits S f.source.defs f.source.defs.eval (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
     (FTs.dflt _)
 
 end Tazuna.Smt

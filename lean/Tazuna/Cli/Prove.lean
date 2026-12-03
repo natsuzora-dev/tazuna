@@ -303,22 +303,22 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
 set_option linter.tazuna.silentDefault false in
 /-- An own kind's digest: SHA-256 of its request and the content of its send (`Content.sites`), so kinds of one
 content have one digest wherever their sends are written. -/
-def ownDigest (info : List (SiteId × Content.Info)) (key : OwnKey) : String :=
+def ownDigest (info : List (SiteName × Content.Info)) (key : OwnKey) : String :=
   let word := match key with
     | .command .. => "command"
     | .query .. => "query"
-  let content := ((info.lookup key.answer.site).map (·.digest)).getD ""
+  let content := ((info.lookup key.answer.site.toSiteName).map (·.digest)).getD ""
   Sha256.hex s!"{word} {key.name.length}:{key.name} {content}".toUTF8
 
 -- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
 /-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where kinds of other content
 share the label, the abbreviated digest that tells it from them. -/
-def ownName (info : List (SiteId × Content.Info)) (owns : List OwnKey) (key : OwnKey) : OwnName :=
+def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key : OwnKey) : OwnName :=
   let kind : RequestKind := match key with
     | .command .. => .command
     | .query .. => .query
-  let label (k : OwnKey) : String := ((info.lookup k.answer.site).map (·.label)).getD "(_)"
+  let label (k : OwnKey) : String := ((info.lookup k.answer.site.toSiteName).map (·.label)).getD "(_)"
   let mine := ownDigest info key
   let others := ((owns.filter fun k => k.name == key.name && label k == label key).map (ownDigest info)).filter (· != mine)
   { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
@@ -327,11 +327,11 @@ def ownName (info : List (SiteId × Content.Info)) (owns : List OwnKey) (key : O
 set_option linter.tazuna.silentDefault false in
 /-- An answer shape's name: its request and requester, the literal parts of the request's payload as an own kind's label
 (`ownName`), and where shapes of other content share those, the abbreviated digest of its send's content. -/
-def answerName (info : List (SiteId × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+def answerName (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     String :=
   let base (sh : PendingShape e) : String :=
-    s!"answer {sh.external}.{sh.name} to {requesterText sh.requester} {((info.lookup sh.onAnswer.site).map (·.label)).getD "(_)"}"
-  let dig (sh : PendingShape e) : String := ((info.lookup sh.onAnswer.site).map (·.digest)).getD ""
+    s!"answer {sh.external}.{sh.name} to {requesterText sh.requester} {((info.lookup sh.onAnswer.site.toSiteName).map (·.label)).getD "(_)"}"
+  let dig (sh : PendingShape e) : String := ((info.lookup sh.onAnswer.site.toSiteName).map (·.digest)).getD ""
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
 

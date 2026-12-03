@@ -9,7 +9,7 @@ namespace Tazuna.Ir
 /-- Where a program writes a kept function, and its source there: `body` over the program's definitions `defs`, with
 the types `Γ` of the values it captures, all data. -/
 structure Source (Γ : List Ty) (t : Ty) where
-  /-- Where the function is written, as `Expr.close` names it. -/
+  /-- Where the function is written, as `ExprAt.close` names it. -/
   site : SiteId
   G : List Ty
   defs : Defs G
@@ -18,7 +18,7 @@ structure Source (Γ : List Ty) (t : Ty) where
   hF : (Ty.tuple Γ).holdsFn = false
   body : Expr G Γ t
 
-/-- A site (`Expr.close`): a source whose function is data. -/
+/-- A site (`ExprAt.close`): a source whose function is data. -/
 structure DataSite (Γ : List Ty) (t : Ty) extends Source Γ t where
   ht : t.isData = true
 
@@ -45,7 +45,7 @@ abbrev Fun.toDataSite {t : Ty} (f : Fun t) : DataSite f.Γ t := ⟨f.source, f.h
 /-- The kept function written at the site `s` with the captured values `env`. -/
 def DataSite.fn {Γ : List Ty} {t : Ty} (s : DataSite Γ t) (env : (Ty.tuple Γ).den0) : Fun t := ⟨⟨Γ, s.toSource, env⟩, s.ht⟩
 
-/-- A site of either kind (`Expr.close`, `Expr.closeEffect`): where a kept function is written, with its type and
+/-- A site of either kind (`ExprAt.close`, `ExprAt.closeEffect`): where a kept function is written, with its type and
 source. The kinds differ only in typing evidence, which the type itself decides (`dataSites`). -/
 structure AnySite where
   Γ : List Ty
@@ -59,7 +59,7 @@ def Closure.asSite {t : Ty} (f : Closure t) : AnySite := ⟨f.Γ, t, f.source⟩
 abbrev DataSite.any {Γ : List Ty} {t : Ty} (s : DataSite Γ t) : AnySite := ⟨Γ, t, s.toSource⟩
 
 /-- The sites whose function is data, each as a `DataSite`: the kept functions an answer can reach and a pending entry
-can hold. A kept function returning effects is no data (`Expr.closeEffect`), so its sites are not among them. -/
+can hold. A kept function returning effects is no data (`ExprAt.closeEffect`), so its sites are not among them. -/
 def dataSites (sites : List AnySite) : List ((Γ : List Ty) × (t : Ty) × DataSite Γ t) :=
   sites.filterMap fun ⟨Γ, t, s⟩ => if ht : t.isData then some ⟨Γ, t, ⟨s, ht⟩⟩ else none
 

@@ -283,7 +283,7 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
   · cases h
 
 /-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
-def Expr.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
+def ExprAt.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
   | .prim p _ _ => p.scenarioPart
   | _ => false
 

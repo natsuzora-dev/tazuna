@@ -42,7 +42,7 @@ inductive ContentTerm where
   | var (i : Nat)
   | node (head : Head) (kids : List ContentTerm)
   | bind (n : Nat) (body : ContentTerm)
-  | close (site : SiteId) (caps : String) (env : List ContentTerm) (body : ContentTerm)
+  | close (site : SiteName) (caps : String) (env : List ContentTerm) (body : ContentTerm)
   | gref (k : Nat)
 deriving Inhabited
 
@@ -100,25 +100,25 @@ def awaitsAnswer : Prim → Bool
   | _ => false
 
 section
-variable (T : List TypeDecl) {G : List Ty}
+variable (T : List TypeDecl) {G : List Ty} {L : Type} (key : L → SiteName)
 
 -- A variant the table does not declare shows by its index, as only a loaded program's types reach here.
 set_option linter.tazuna.silentDefault false in
 mutual
-def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → ContentTerm
+def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm
   | .int n => .node (.int n) []
   | .str s => .node (.str s.1) []
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref (G.length - 1 - v.idx)
-  | @Expr.ctor _ _ i _ vs v es =>
+  | @ExprAt.ctor _ _ _ i _ vs v es =>
     let name := ((T[i]?.bind (·.variants[v.val]?)).map (·.name)).getD (toString v.val)
     .node (.ctor name) (ofExprs es)
   | .field label k _ e => .node (.field label k) [ofExpr e]
   | .index e k => .node (.index k.val) [ofExpr e]
   | .update e p => .node .update (ofExpr e :: ofPatch p)
   | .call f args => .node .call (ofExpr f :: ofExprs args)
-  | @Expr.lam _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
+  | @ExprAt.lam _ _ _ ps _ body => .node .lam [.bind ps.length (ofExpr body)]
   | .let_ e body => .node .let_ [ofExpr e, .bind 1 (ofExpr body)]
   | .case e cs _ => .node .case_ (ofExpr e :: ofClauses cs)
   | .list items => .node .list (ofItems items)
@@ -127,25 +127,25 @@ def ofExpr {Γ : List Ty} {t : Ty} : Expr G Γ t → ContentTerm
   | .not e => .node .not [ofExpr e]
   | .neg e => .node .neg [ofExpr e]
   | .prim p args _ => .node (.prim p args) []
-  | @Expr.close _ _ Γ' _ site env _ _ _ body =>
-    .close site s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ _ body =>
-    .close site s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-def ofExprs {Γ ts : List Ty} : Exprs G Γ ts → List ContentTerm
+  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body =>
+    .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
+  | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body =>
+    .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
+def ofExprs {Γ ts : List Ty} : ExprsAt L G Γ ts → List ContentTerm
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es
-def ofItems {Γ : List Ty} {t : Ty} : Items G Γ t → List ContentTerm
+def ofItems {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → List ContentTerm
   | .nil => []
   | .cons e es => ofExpr e :: ofItems es
-def ofPatch {Γ ts : List Ty} : Patch G Γ ts → List ContentTerm
+def ofPatch {Γ ts : List Ty} : PatchAt L G Γ ts → List ContentTerm
   | .nil => []
   | .keep rest => .node .keep [] :: ofPatch rest
   | .set e rest => .node .set [ofExpr e] :: ofPatch rest
-def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List ContentTerm
+def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → List ContentTerm
   | .nil => []
-  | @Clauses.cons _ _ _ _ _ _ Δ p body rest =>
+  | @ClausesAt.cons _ _ _ _ _ _ _ Δ p body rest =>
     .node (.clause (Canonical.pat p "")) [.bind Δ.length (ofExpr body)] :: ofClauses rest
-  | @Clauses.guarded _ _ _ _ _ _ Δ p g body rest =>
+  | @ClausesAt.guarded _ _ _ _ _ _ _ Δ p g body rest =>
     .node (.guarded (Canonical.pat p "")) [.bind Δ.length (ofExpr g), .bind Δ.length (ofExpr body)] ::
       ofClauses rest
 end
@@ -155,7 +155,7 @@ end
 /-- Every definition's term, the oldest first. -/
 def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array ContentTerm
   | [], .nil => #[]
-  | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T body)
+  | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T SiteId.toSiteName body)
 
 /-- The term with `d` added to each local at or past `c`. -/
 partial def shift (d c : Nat) : ContentTerm → ContentTerm
@@ -244,7 +244,7 @@ structure Info where
 
 /-- The kept functions and sends of a term: each site with its content, and each send's or external request's payload
 and captured values beside its `on_answer` site. -/
-partial def collect : ContentTerm → List (SiteId × String × ContentTerm × Option (ContentTerm × List ContentTerm))
+partial def collect : ContentTerm → List (SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm))
   | .node .call (.node (.prim p _) [] :: kids) =>
     let here := if awaitsAnswer p then
       match kids with
@@ -260,7 +260,7 @@ partial def collect : ContentTerm → List (SiteId × String × ContentTerm × O
 
 /-- A site `collect` found, with its content (`Info`), `full` holding each definition's term with what it reads in
 place (`inlined`). -/
-def info (full : Array ContentTerm) : SiteId × String × ContentTerm × Option (ContentTerm × List ContentTerm) → SiteId × Info
+def info (full : Array ContentTerm) : SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm) → SiteName × Info
   | (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
     match send with
@@ -276,7 +276,7 @@ def info (full : Array ContentTerm) : SiteId × String × ContentTerm × Option 
 
 /-- Each site of the definitions with its content (`Info`). Two sites have one digest exactly when, past a SHA-256
 collision, their content is the same. -/
-def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteId × Info) :=
+def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteName × Info) :=
   let raw := ofDefs T d
   (raw.toList.flatMap collect).map (info (inlined raw))
 

@@ -79,8 +79,6 @@ def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : Strin
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.cause⟩
 
--- `Content.collect` lists every site of a body, so the empty digest is never read.
-set_option linter.tazuna.silentDefault false in
 /-- Elaborates `g` at the type arguments `args`, after every instance its body refers to. Terminates because the
 references are acyclic (checked before). -/
 partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (name : String) (args : List Ty) :
@@ -98,8 +96,7 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
   let owner := if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (showTy T))})"
   let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
   let ⟨t, body⟩ ← (inGlobal c g.name do
-    let cx : ElabContext T st.G :=
-      { site := fun p => ⟨owner, key p, ""⟩, σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
+    let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
     let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
     match g.body with
     | .fn params ret b =>
@@ -108,27 +105,29 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
       let pl : Scope := (params.map (·.2.1)).zip tys
       let ⟨bt, be⟩ ← elabExpr cx pl b
       let be ← coerce cx b.pos rt bt be
-      let be ← castList (F := fun Γ => Expr st.G Γ rt) g.pos be (b := tys ++ [])
-      pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × Expr st.G [] t)
+      let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
+      pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
     | .const s v =>
       let want ← ty s
       let ⟨vt, ve⟩ ← elabExpr cx [] v
-      pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × Expr st.G [] t))
+      pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
   -- A site's ordinal is its rank among the instance's sites by where the source writes them. Elaboration names each
   -- site by its position first; the kept functions the body holds are then numbered in the order it holds them, so a
   -- source elaborated more than once (each alternative of a clause elaborates the clause's body) gives sites of their
   -- own, which rank among themselves in that order.
-  let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun s => do
-    modify (·.push s.ordinal); pure s) |>.run #[])).2
+  let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
+    modify (·.push (key p)); pure p) |>.run #[])).2
   let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
-  let body := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
+  let body : ExprAt SiteName st.G [] t := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
     let i ← modifyGet fun i => (i, i + 1)
-    pure ⟨owner, ranked.idxOf i + 1, ""⟩) |>.run' 0)
+    pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
   -- Each site's digest, as `Content.sites` gives it for the whole program: a site's content reads only its global and
   -- the definitions before it.
-  let raw := Content.ofExpr [] body
-  let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s.ordinal, i.digest)
-  let body := Id.run (body.mapSitesM (m := Id) fun s => pure { s with digest := (digests.lookup s.ordinal).getD "" })
+  let raw := Content.ofExpr [] id body
+  let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s, i.digest)
+  let body ← body.mapSitesM fun s => match digests.lookup s with
+    | some d => pure { s with digest := d }
+    | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
   let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((name, args), st.G.length, t) :: st.done,

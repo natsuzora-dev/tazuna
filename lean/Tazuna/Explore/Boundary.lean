@@ -134,18 +134,18 @@ variable {G : List Ty}
 
 /-- What an expression names, given what each variable names (`env`, innermost first): a variable, or a field or
 tuple item of one. -/
-def Expr.src {Γ : List Ty} {t : Ty} (env : List (Option Src)) : Expr G Γ t → Option Src
+def ExprAt.src {Γ : List Ty} {t : Ty} (env : List (Option Src)) : Expr G Γ t → Option Src
   | .var v => env[v.idx]?.join
   | .field (i := i) _ k _ e => fieldSrc (e.src env) i k
   | .index e _ => e.src env
   | _ => none
 
 /-- What each expression names. -/
-def Exprs.srcs {Γ : List Ty} (env : List (Option Src)) : {ts : List Ty} → Exprs G Γ ts → List (Option Src)
+def ExprsAt.srcs {Γ : List Ty} (env : List (Option Src)) : {ts : List Ty} → Exprs G Γ ts → List (Option Src)
   | _, .nil => []
-  | _, .cons e es => e.src env :: Exprs.srcs env es
+  | _, .cons e es => e.src env :: ExprsAt.srcs env es
 
-/-- The limit a comparison sets what one side names (`Expr.src`), where the other side is a literal. -/
+/-- The limit a comparison sets what one side names (`ExprAt.src`), where the other side is a literal. -/
 def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : List Arg) (env : List (Option Src)) (op : BinOp a b c)
     (l : Expr G Γ a) (r : Expr G Γ b) : List (Src × Limit) :=
   match op.cmp?, l.litArg? tbl, r.litArg? tbl, l.src env, r.src env with
@@ -160,47 +160,47 @@ mutual
 `sums` holding each global's limits on its parameters and on places. A variable a `let` or a pattern binds names what
 it binds, a call of a global binds the global's parameters to what the arguments name (`bindParams`), and a function
 written in place and the values a kept function captures name nothing. -/
-def Expr.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
+def ExprAt.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
     (env : List (Option Src)) : Expr G Γ t → List (Src × Limit)
-  | .bin op l r => comparedLimits tbl env op l r ++ Expr.limits tbl sums env l ++ Expr.limits tbl sums env r
-  | .ctor _ es | .tuple es => Exprs.limits tbl sums env es
-  | .field _ _ _ e | .index e _ | .not e | .neg e => Expr.limits tbl sums env e
-  | .lam (ps := ps) e => Expr.limits tbl sums (noSrcs ps ++ env) e
-  | .update e p => Expr.limits tbl sums env e ++ Patch.limits tbl sums env p
-  | .call (.global v) args => bindParams (Exprs.srcs env args) (sums.getD v.idx []) ++ Exprs.limits tbl sums env args
-  | .call f args => Expr.limits tbl sums env f ++ Exprs.limits tbl sums env args
-  | .let_ e body => Expr.limits tbl sums env e ++ Expr.limits tbl sums (e.src env :: env) body
-  | .case e cs _ => Expr.limits tbl sums env e ++ Clauses.limits tbl sums env (e.src env) cs
-  | .list items => Items.limits tbl sums env items
+  | .bin op l r => comparedLimits tbl env op l r ++ ExprAt.limits tbl sums env l ++ ExprAt.limits tbl sums env r
+  | .ctor _ es | .tuple es => ExprsAt.limits tbl sums env es
+  | .field _ _ _ e | .index e _ | .not e | .neg e => ExprAt.limits tbl sums env e
+  | .lam (ps := ps) e => ExprAt.limits tbl sums (noSrcs ps ++ env) e
+  | .update e p => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env p
+  | .call (.global v) args => bindParams (ExprsAt.srcs env args) (sums.getD v.idx []) ++ ExprsAt.limits tbl sums env args
+  | .call f args => ExprAt.limits tbl sums env f ++ ExprsAt.limits tbl sums env args
+  | .let_ e body => ExprAt.limits tbl sums env e ++ ExprAt.limits tbl sums (e.src env :: env) body
+  | .case e cs _ => ExprAt.limits tbl sums env e ++ ClausesAt.limits tbl sums env (e.src env) cs
+  | .list items => ItemsAt.limits tbl sums env items
   | .close (Γ' := Γ') _ cenv _ _ _ body | .closeEffect (Γ' := Γ') _ cenv _ _ _ _ body =>
-    Exprs.limits tbl sums env cenv ++ Expr.limits tbl sums (noSrcs Γ') body
+    ExprsAt.limits tbl sums env cenv ++ ExprAt.limits tbl sums (noSrcs Γ') body
   | .global v => placesOnly (sums.getD v.idx [])
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => []
-def Exprs.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {ts : List Ty}
+def ExprsAt.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {ts : List Ty}
     (env : List (Option Src)) : Exprs G Γ ts → List (Src × Limit)
   | .nil => []
-  | .cons e es => Expr.limits tbl sums env e ++ Exprs.limits tbl sums env es
-def Items.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
+  | .cons e es => ExprAt.limits tbl sums env e ++ ExprsAt.limits tbl sums env es
+def ItemsAt.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
     (env : List (Option Src)) : Items G Γ t → List (Src × Limit)
   | .nil => []
-  | .cons e es => Expr.limits tbl sums env e ++ Items.limits tbl sums env es
-def Patch.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {ts : List Ty}
+  | .cons e es => ExprAt.limits tbl sums env e ++ ItemsAt.limits tbl sums env es
+def PatchAt.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {ts : List Ty}
     (env : List (Option Src)) : Patch G Γ ts → List (Src × Limit)
   | .nil => []
-  | .keep rest => Patch.limits tbl sums env rest
-  | .set e rest => Expr.limits tbl sums env e ++ Patch.limits tbl sums env rest
-def Clauses.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t r : Ty} {sh : List Shape}
+  | .keep rest => PatchAt.limits tbl sums env rest
+  | .set e rest => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env rest
+def ClausesAt.limits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t r : Ty} {sh : List Shape}
     {ne : Bool} (env : List (Option Src)) (here : Option Src) : Clauses G Γ t r sh ne → List (Src × Limit)
   | .nil => []
   | .cons p body rest =>
-    p.limits here ++ Expr.limits tbl sums (p.srcs here ++ env) body ++ Clauses.limits tbl sums env here rest
+    p.limits here ++ ExprAt.limits tbl sums (p.srcs here ++ env) body ++ ClausesAt.limits tbl sums env here rest
   | .guarded p g body rest =>
-    p.limits here ++ Expr.limits tbl sums (p.srcs here ++ env) g ++ Expr.limits tbl sums (p.srcs here ++ env) body ++
-      Clauses.limits tbl sums env here rest
+    p.limits here ++ ExprAt.limits tbl sums (p.srcs here ++ env) g ++ ExprAt.limits tbl sums (p.srcs here ++ env) body ++
+      ClausesAt.limits tbl sums env here rest
 end
 
 /-- The limits a function sets, each parameter naming what `param` gives for its position. -/
-def Expr.funLimits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
+def ExprAt.funLimits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : List Ty} {t : Ty}
     (param : List Ty → List (Option Src)) : Expr G Γ t → List (Src × Limit)
   | .lam (ps := ps) e => e.limits tbl sums (param ps ++ noSrcs Γ)
   | e => e.limits tbl sums (noSrcs Γ)
@@ -208,7 +208,7 @@ def Expr.funLimits (tbl : List Arg) (sums : List (List (Src × Limit))) {Γ : Li
 end
 
 /-- Per global, innermost first as `Defs.uses` lists them: what it gives (`Defs.consts`' table, built alongside), and
-its limits on its parameters and on places (`Expr.funLimits`). One pass, each global read once. -/
+its limits on its parameters and on places (`ExprAt.funLimits`). One pass, each global read once. -/
 def Defs.limitTables : {G : List Ty} → Defs G → List Arg × List (List (Src × Limit))
   | [], .nil => ([], [])
   | _ :: _, .snoc defs _ body =>

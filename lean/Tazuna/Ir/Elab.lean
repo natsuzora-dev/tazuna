@@ -301,37 +301,37 @@ def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Ex
 
 mutual
 /-- The positions in `Γ` of the variables an expression uses, under `d` binders of its own. -/
-partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : Expr G Γ t → List Nat
+partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
   | .ctor _ es | .tuple es => usesEs d es
   | .field _ _ _ e | .index e _ | .not e | .neg e => usesE d e
   | .update e p => usesE d e ++ usesP d p
   | .call f args => usesE d f ++ usesEs d args
-  | @Expr.lam _ _ ps _ body => usesE (d + ps.length) body
+  | @ExprAt.lam _ _ _ ps _ body => usesE (d + ps.length) body
   | .let_ e body => usesE d e ++ usesE (d + 1) body
   | .case e cs _ => usesE d e ++ usesC d cs
   | .list items => usesI d items
   | .bin _ l r => usesE d l ++ usesE d r
   | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
-partial def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : Exprs G Γ ts → List Nat
+partial def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt At G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
-partial def usesI {G Γ : List Ty} {t : Ty} (d : Nat) : Items G Γ t → List Nat
+partial def usesI {G Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt At G Γ t → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesI d es
-partial def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : Patch G Γ ts → List Nat
+partial def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt At G Γ ts → List Nat
   | .nil => []
   | .keep rest => usesP d rest
   | .set e rest => usesE d e ++ usesP d rest
-partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : Clauses G Γ t r sh ne → List Nat
+partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt At G Γ t r sh ne → List Nat
   | .nil => []
-  | @Clauses.cons _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
-  | @Clauses.guarded _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
+  | @ClausesAt.cons _ _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
+  | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
 /-- The variables at the positions `bs` gives, as expressions in `Γ`. -/
-def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) → E (Exprs G Γ (bs.map (·.1.2)))
+def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) → E (ExprsAt At G Γ (bs.map (·.1.2)))
   | [] => pure .nil
   | ((_, t), i) :: bs => do
     let some v := Var.at? Γ i t | fail pos "internal: a captured variable is not in scope"
@@ -340,9 +340,6 @@ def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) →
 /-- What elaborating one body needs: the type table, the type variables in scope, every global's signature, and the
 instances already elaborated (all a body refers to). -/
 structure ElabContext (T : List TypeDecl) (G : List Ty) where
-  /-- The name of the kept function written at a position of the global elaborated, which loading turns into its
-  `SiteId` once the global's body is elaborated. -/
-  site : At → SiteId
   σ : List (String × Ty)
   sigs : List (String × Sig)
   glob : String → List Ty → Option ((t : Ty) × Var G t)
@@ -370,7 +367,7 @@ def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String
     | some t => toTyAt cx pos t
     | none => fail pos s!"missing type argument {v}"
 
-def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : Expr G Γ got) : E (Expr G Γ want) :=
+def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : ExprAt At G Γ got) : E (ExprAt At G Γ want) :=
   let _ := cx
   match Ty.same got want with
   | some ⟨h⟩ => pure (h ▸ e)
@@ -389,30 +386,30 @@ partial def gleamTy : Ty → Ty
   | t => t
 
 /-- Checks a node's type annotation against the type computed from its children. -/
-def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × Expr G Γ t) : E ((t : Ty) × Expr G Γ t) := do
+def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × ExprAt At G Γ t) : E ((t : Ty) × ExprAt At G Γ t) := do
   if let .hole _ := ann then return r
   let want ← toTyAt cx pos ann
   match Ty.same (gleamTy r.1) want with
   | some _ => pure r
   | none => fail pos s!"annotated {showTy T want}, computed {showTy T r.1}"
 
-def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : Expr G Γ a) (b : Ty) (r : Expr G Γ b) :
-    E ((c : Ty) × Expr G Γ c) := do
-  let ints (o : BinOp .int .int .int) : E ((c : Ty) × Expr G Γ c) := do
-    return ⟨.int, Expr.bin o (← coerce cx pos .int a l) (← coerce cx pos .int b r)⟩
-  let cmp (o : BinOp .int .int .bool) : E ((c : Ty) × Expr G Γ c) := do
-    return ⟨.bool, Expr.bin o (← coerce cx pos .int a l) (← coerce cx pos .int b r)⟩
-  let logic (o : BinOp .bool .bool .bool) : E ((c : Ty) × Expr G Γ c) := do
-    return ⟨.bool, Expr.bin o (← coerce cx pos .bool a l) (← coerce cx pos .bool b r)⟩
+def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ a) (b : Ty) (r : ExprAt At G Γ b) :
+    E ((c : Ty) × ExprAt At G Γ c) := do
+  let ints (o : BinOp .int .int .int) : E ((c : Ty) × ExprAt At G Γ c) := do
+    return ⟨.int, ExprAt.bin o (← coerce cx pos .int a l) (← coerce cx pos .int b r)⟩
+  let cmp (o : BinOp .int .int .bool) : E ((c : Ty) × ExprAt At G Γ c) := do
+    return ⟨.bool, ExprAt.bin o (← coerce cx pos .int a l) (← coerce cx pos .int b r)⟩
+  let logic (o : BinOp .bool .bool .bool) : E ((c : Ty) × ExprAt At G Γ c) := do
+    return ⟨.bool, ExprAt.bin o (← coerce cx pos .bool a l) (← coerce cx pos .bool b r)⟩
   match op with
   | "+" => ints .add | "-" => ints .sub | "*" => ints .mul | "/" => ints .div | "%" => ints .mod
   | "<" => cmp .lt | "<=" => cmp .le | ">" => cmp .gt | ">=" => cmp .ge
   | "&&" => logic .and | "||" => logic .or
-  | "<>" => return ⟨.str, Expr.bin .concat (← coerce cx pos .str a l) (← coerce cx pos .str b r)⟩
+  | "<>" => return ⟨.str, ExprAt.bin .concat (← coerce cx pos .str a l) (← coerce cx pos .str b r)⟩
   | "==" | "!=" =>
     if h : a.comparable = true then
       let r ← coerce cx pos a b r
-      return ⟨.bool, Expr.bin (if op == "==" then .eq h else .ne h) l r⟩
+      return ⟨.bool, ExprAt.bin (if op == "==" then .eq h else .ne h) l r⟩
     else refuse .incomparable pos s!"`{op}` on {showTy T a}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
   | _ => fail pos s!"unknown operator {op}"
@@ -454,9 +451,9 @@ def placedArgs (args : List Surface.Arg) : List (Placed Slot) :=
 -- Message text prints an unknown type argument as `?`; a function without declared labels takes none per parameter.
 set_option linter.tazuna.silentDefault false in
 mutual
-partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx sc) t)
+partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | .mk pos ann node => do
-    let r : (t : Ty) × Expr G (ctx sc) t ← match node with
+    let r : (t : Ty) × ExprAt At G (ctx sc) t ← match node with
     | .int text =>
       let some n := Literal.parseInt text | fail pos s!"not a Gleam Int literal: {text}"
       pure ⟨.int, .int n⟩
@@ -548,7 +545,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
       let ⟨bt, be⟩ ← elabExpr (pl ++ sc) body
       if let some a := ret then
         unless annotationFits T cx.σ a bt do fail pos s!"return annotated with a type that is not {showTy T bt}"
-      let be ← castList (F := fun Γ => Expr G Γ bt) pos be (b := tys ++ ctx sc)
+      let be ← castList (F := fun Γ => ExprAt At G Γ bt) pos be (b := tys ++ ctx sc)
       pure ⟨.fn tys bt, .lam be⟩
     | .block stmts => elabBlock sc pos stmts
     | .case subjects clauses =>
@@ -593,7 +590,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × Expr G (ctx 
 
 /-- `Variant(args)`. -/
 partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : String) (args : List Surface.Arg) :
-    E ((t : Ty) × Expr G (ctx sc) t) := do
+    E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨i, d, _⟩ ← lookupDecl T pos type
   let want ← toTyAt cx pos ann
   if want matches .bool then
@@ -611,7 +608,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
 
 /-- `f(args)` with extra unlabelled arguments before (a pipe) or after (a `use` callback) the written ones. -/
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)
-    (first last : List Slot) : E ((t : Ty) × Expr G (ctx sc) t) := do
+    (first last : List Slot) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
   let .fn ps r := ft | fail pos s!"call of {showTy T ft}"
   let fe ← coerce cx pos (.fn ps r) ft fe
@@ -625,7 +622,7 @@ partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Sur
   pure ⟨r, .call fe (← elabSlots sc pos ps slots)⟩
 
 partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
-    E ((t : Ty) × Expr G (ctx sc) t) := do
+    E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
   let .fn [p] r := ft | fail pos s!"pipe into {showTy T ft}, which does not take one argument"
   let fe ← coerce cx pos (.fn [p] r) ft fe
@@ -635,9 +632,9 @@ partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
 scope, elaborated again in a scope of only those, so it needs no renaming. `close` builds the node from the site, the
 captured variables and the source. -/
 partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
-    (close : {Γ' : List Ty} → SiteId → Exprs G (ctx sc) Γ' → (Ty.tuple Γ').isData = true →
-      (Ty.tuple Γ').holdsFn = false → Expr G Γ' u → E (Expr G (ctx sc) r)) : E (Expr G (ctx sc) r) := do
-  let source (sc : Scope) : E (Expr G (ctx sc) u) := match src with
+    (close : {Γ' : List Ty} → At → ExprsAt At G (ctx sc) Γ' → (Ty.tuple Γ').isData = true →
+      (Ty.tuple Γ').holdsFn = false → ExprAt At G Γ' u → E (ExprAt At G (ctx sc) r)) : E (ExprAt At G (ctx sc) r) := do
+  let source (sc : Scope) : E (ExprAt At G (ctx sc) u) := match src with
     | .expr e => do
       let ⟨u0, x⟩ ← elabExpr sc e
       coerce cx e.pos u u0 x
@@ -649,7 +646,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
   let sc' : Scope := bs.map (·.1)
   let body ← source sc'
   let env ← varsAt pos bs
-  let env ← castList (F := fun Γ' => Exprs G (ctx sc) Γ') pos env (b := ctx sc')
+  let env ← castList (F := fun Γ' => ExprsAt At G (ctx sc) Γ') pos env (b := ctx sc')
   if hF : (Ty.tuple (ctx sc')).holdsFn = true then
     if let .expr (.mk _ _ (.var x)) := src then
       refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
@@ -657,7 +654,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
     let n := ((sc'.find? (Ty.holdsFn ·.2)).map (·.1)).getD ""
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
       data: define the function at the top level and call it by name"
-  else if hΓ : (Ty.tuple (ctx sc')).isData = true then close (cx.site pos) env hΓ (by simpa using hF) body
+  else if hΓ : (Ty.tuple (ctx sc')).isData = true then close pos env hΓ (by simpa using hF) body
   else
     let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
@@ -665,7 +662,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
 
 /-- `use pats <- f(..)` and the rest of the block, as the callback it passes: `fn(pats) { rest }`. -/
 partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
-    (ps : List Ty) (r : Ty) : E (Expr G (ctx sc) (.fn ps r)) := do
+    (ps : List Ty) (r : Ty) : E (ExprAt At G (ctx sc) (.fn ps r)) := do
   unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
   for ((_, ann), t) in pats.zip ps do
     if let some a := ann then
@@ -678,12 +675,12 @@ partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option 
   let pl : Scope := (named.map (·.1)).zip ps
   let ⟨bt, be⟩ ← elabBlock (pl ++ sc) pos (lets ++ rest)
   let be ← coerce cx pos r bt be
-  let be ← castList (F := fun Γ => Expr G Γ r) pos be (b := ps ++ ctx sc)
+  let be ← castList (F := fun Γ => ExprAt At G Γ r) pos be (b := ps ++ ctx sc)
   pure (.lam be)
 
 /-- What fills a parameter of type `t`: a kept parameter closes over its source, which a pipe or a `use` callback
 fills as an argument does. -/
-partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (Expr G (ctx sc) t) := do
+partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (ExprAt At G (ctx sc) t) := do
   let pos := match src with
     | .expr e => e.pos
     | .callback pos .. => pos
@@ -710,14 +707,14 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (Expr G (ctx sc) t) 
     coerce cx pos t (.fn ps r) (← elabUse sc pos pats rest ps r)
 
 partial def elabSlots (sc : Scope) (pos : At) :
-    (ts : List Ty) → List (Option Slot) → E (Exprs G (ctx sc) ts)
+    (ts : List Ty) → List (Option Slot) → E (ExprsAt At G (ctx sc) ts)
   | [], [] => pure .nil
   | t :: ts, some s :: ss => do pure (.cons (← elabSlot sc t s) (← elabSlots sc pos ts ss))
   | _ :: _, none :: _ => fail pos "an argument is missing"
   | _, _ => fail pos "internal: argument count"
 
 partial def elabPatch (sc : Scope) (pos : At) :
-    List (Option String) → (ts : List Ty) → List (String × Slot) → E (Patch G (ctx sc) ts)
+    List (Option String) → (ts : List Ty) → List (String × Slot) → E (PatchAt At G (ctx sc) ts)
   | l :: ls, t :: ts, given => do
     let rest ← elabPatch sc pos ls ts given
     match l.bind fun l => given.lookup l with
@@ -726,14 +723,14 @@ partial def elabPatch (sc : Scope) (pos : At) :
   | [], [], _ => pure .nil
   | _, _, _ => fail pos "internal: field count"
 
-partial def elabExprs (sc : Scope) : List Surface.Expr → E ((ts : List Ty) × Exprs G (ctx sc) ts)
+partial def elabExprs (sc : Scope) : List Surface.Expr → E ((ts : List Ty) × ExprsAt At G (ctx sc) ts)
   | [] => pure ⟨[], .nil⟩
   | e :: es => do
     let ⟨t, x⟩ ← elabExpr sc e
     let ⟨ts, xs⟩ ← elabExprs sc es
     pure ⟨t :: ts, .cons x xs⟩
 
-partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (Items G (ctx sc) t)
+partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (ItemsAt At G (ctx sc) t)
   | [] => pure .nil
   | e :: es => do
     let ⟨u, x⟩ ← elabExpr sc e
@@ -741,13 +738,13 @@ partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (Items G (
 
 /-- A `let`'s value, refused where the `let` annotates it with another type. -/
 partial def elabLetValue (sc : Scope) (pos : At) (ann : Option SurfaceTy) (value : Surface.Expr) :
-    E ((t : Ty) × Expr G (ctx sc) t) := do
+    E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨t, x⟩ ← elabExpr sc value
   if let some a := ann then
     unless annotationFits T cx.σ a t do fail pos s!"let annotated with a type that is not {showTy T t}"
   pure ⟨t, x⟩
 
-partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty) × Expr G (ctx sc) t)
+partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | [] => fail pos "empty block"
   | [.expr e] => elabExpr sc e
   | [.let_ p pat ann value] => do
@@ -771,7 +768,7 @@ partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty
       let ⟨Δ, pat'⟩ ← elabPatTop T cx.σ p t pat
       let ⟨hc⟩ ← irrefutable p pat'
       let ⟨r, body⟩ ← elabBlock (Δ ++ sc) pos rest
-      let body ← castList (F := fun Γ => Expr G Γ r) p body (b := ctx Δ ++ ctx sc)
+      let body ← castList (F := fun Γ => ExprAt At G Γ r) p body (b := ctx Δ ++ ctx sc)
       pure ⟨r, .case x (.cons pat' body .nil) hc⟩
   | .use p pats call :: rest => do
     let cb := Slot.callback p pats rest
@@ -781,22 +778,22 @@ partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty
 
 partial def elabClauses (sc : Scope) (pos : At) (st r : Ty)
     (pat : List Surface.Pat → E ((Δ : Scope) × Pat st (ctx Δ))) :
-    List Surface.Clause → E ((sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne)
+    List Surface.Clause → E ((sh : List Shape) × (ne : Bool) × ClausesAt At G (ctx sc) st r sh ne)
   | [] => pure ⟨[], _, .nil⟩
   | .mk alts guard body :: rest => do
     let rest ← elabClauses sc pos st r pat rest
-    let elabAlt (alt : List Surface.Pat) (rest : (sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne) :
-        E ((sh : List Shape) × (ne : Bool) × Clauses G (ctx sc) st r sh ne) := do
+    let elabAlt (alt : List Surface.Pat) (rest : (sh : List Shape) × (ne : Bool) × ClausesAt At G (ctx sc) st r sh ne) :
+        E ((sh : List Shape) × (ne : Bool) × ClausesAt At G (ctx sc) st r sh ne) := do
       let ⟨Δ, p⟩ ← pat alt
       let ⟨bt, be⟩ ← elabExpr (Δ ++ sc) body
       let be ← coerce cx body.pos r bt be
-      let be ← castList (F := fun Γ => Expr G Γ r) pos be (b := ctx Δ ++ ctx sc)
+      let be ← castList (F := fun Γ => ExprAt At G Γ r) pos be (b := ctx Δ ++ ctx sc)
       match guard with
       | none => pure ⟨_, _, .cons p be rest.2.2⟩
       | some g =>
         let ⟨gt, ge⟩ ← elabExpr (Δ ++ sc) g
         let ge ← coerce cx g.pos .bool gt ge
-        let ge ← castList (F := fun Γ => Expr G Γ .bool) pos ge (b := ctx Δ ++ ctx sc)
+        let ge ← castList (F := fun Γ => ExprAt At G Γ .bool) pos ge (b := ctx Δ ++ ctx sc)
         pure ⟨_, _, .guarded p ge be rest.2.2⟩
     let bound ← alts.mapM fun alt => do
       let ⟨Δ, _⟩ ← pat alt

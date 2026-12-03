@@ -102,23 +102,23 @@ def expr {Γ : List Ty} {t : Ty} : Expr G Γ t → String → String
   | .var v, out => atom (toString v.idx) (atom "var" out)
   | .global v, out => atom (toString v.idx) (atom "global" out)
   | .ctor v es, out => exprs es (atom (toString v.val) (atom "ctor" out))
-  | @Expr.field _ _ i args vs _ label k _ e, out =>
+  | @ExprAt.field _ _ _ i args vs _ label k _ e, out =>
     expr e (ty (.adt i args vs) (atom (toString k) (str label (atom "field" out))))
-  | @Expr.index _ _ ts e k, out => expr e (atom (toString k.val) (ty (.tuple ts) (atom "index" out)))
+  | @ExprAt.index _ _ _ ts e k, out => expr e (atom (toString k.val) (ty (.tuple ts) (atom "index" out)))
   | .update e p, out => patch p (expr e (atom "update" out))
-  | @Expr.call _ _ ps _ f args, out => exprs args (expr f (tys ps (atom "call" out)))
+  | @ExprAt.call _ _ _ ps _ f args, out => exprs args (expr f (tys ps (atom "call" out)))
   | .lam body, out => expr body (atom "lam" out)
-  | @Expr.let_ _ _ t' _ e body, out => expr body (expr e (ty t' (atom "let" out)))
-  | @Expr.case _ _ t' _ _ e cs _, out => clauses cs (expr e (ty t' (atom "case" out)))
+  | @ExprAt.let_ _ _ _ t' _ e body, out => expr body (expr e (ty t' (atom "let" out)))
+  | @ExprAt.case _ _ _ t' _ _ e cs _, out => clauses cs (expr e (ty t' (atom "case" out)))
   | .list items, out => itemsText items (atom "list" out)
   | .tuple es, out => exprs es (atom "tuple" out)
   | .bin op l r, out => expr r (expr l (binOp op (atom "bin" out)))
   | .not e, out => expr e (atom "not" out)
   | .neg e, out => expr e (atom "neg" out)
   | .prim p args _, out => tys args (atom (reprStr p) (atom "prim" out))
-  | @Expr.close _ _ Γ' _ site env _ _ _ body, out =>
+  | @ExprAt.close _ _ _ Γ' _ site env _ _ _ body, out =>
     expr body (exprs env (tys Γ' (siteId site (atom "close" out))))
-  | @Expr.closeEffect _ _ Γ' _ _ site env _ _ _ _ body, out =>
+  | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body, out =>
     expr body (exprs env (tys Γ' (siteId site (atom "closeEffect" out))))
 def exprs {Γ ts : List Ty} : Exprs G Γ ts → String → String
   | .nil, out => atom "." out

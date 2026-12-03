@@ -1,7 +1,7 @@
 import Tazuna.Smt.Kept
 import Tazuna.Smt.Fits
 
-/-! A code's condition is exact: it is false only where the evaluation really outgrows a slot count (`Expr.fits` with
+/-! A code's condition is exact: it is false only where the evaluation really outgrows a slot count (`ExprAt.fits` with
 the layout's counts), and true otherwise. `encode_agrees` takes the condition as a hypothesis, so a condition
 stronger than this would make `encode_agrees` hold vacuously for evaluations within the bounds and a script unsat for a real
 step. `encode_exact` rules that out. -/
@@ -747,40 +747,40 @@ variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs G) (gf : GFits G)
 
 theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     (ss : List (Code t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) →
-    ss.length = (Items.eval D g items ρ).length
+    ss.length = (ItemsAt.eval D g items ρ).length
   | .nil, _, _, ss, c, h => by cases h; rfl
   | .cons e es, σ, ρ, ss, c, h => by
     simp only [encodeItems] at h
     obtain ⟨⟨x, c1⟩, -, h⟩ := bind_ok.1 h
     obtain ⟨⟨xs, c2⟩, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    simp [Items.eval, encodeItems_length es σ ρ xs c2 h2]
+    simp [ItemsAt.eval, encodeItems_length es σ ρ xs c2 h2]
 
 theorem clauses_eval_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
     (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     {δ : Ty.dens Δ} (hm : p.match x = some δ) :
-    Clauses.eval D g (.cons p body rest) ρ x h = Expr.eval D g body (Dens.append δ ρ) := by
-  simp only [Clauses.eval]; split <;> simp_all
+    ClausesAt.eval D g (.cons p body rest) ρ x h = ExprAt.eval D g body (Dens.append δ ρ) := by
+  simp only [ClausesAt.eval]; split <;> simp_all
 
 theorem clauses_eval_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r)
     (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (x : t.den) (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x)
     (hm : p.match x = none) :
-    Clauses.eval D g (.cons p body rest) ρ x h = Clauses.eval D g rest ρ x (Clauses.skip hm h) := by
-  simp only [Clauses.eval]; split <;> simp_all
+    ClausesAt.eval D g (.cons p body rest) ρ x h = ClausesAt.eval D g rest ρ x (ClausesAt.skip hm h) := by
+  simp only [ClausesAt.eval]; split <;> simp_all
 
 theorem clauses_fits_some {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
     (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) {δ : Ty.dens Δ} (hm : p.match x = some δ) :
-    Clauses.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
-      Expr.fits L.count D g gf body (Dens.append δ ρ) (FTs.append (p.fts fx) φ) := by
-  simp only [Clauses.fits]; split <;> simp_all
+    ClausesAt.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
+      ExprAt.fits L.count D g gf body (Dens.append δ ρ) (FTs.append (p.fts fx) φ) := by
+  simp only [ClausesAt.fits]; split <;> simp_all
 
 theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} {Δ : List Ty} (p : Pat t Δ)
     (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) (ρ : Ty.dens Γ) (φ : FTs Γ) (x : t.den) (fx : FT t)
     (h : ∃ s ∈ p.shape :: sh, Shape.Matches t s x) (hm : p.match x = none) :
-    Clauses.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
-      Clauses.fits L.count D g gf rest ρ φ x fx (Clauses.skip hm h) := by
-  simp only [Clauses.fits]; split <;> simp_all
+    ClausesAt.fits L.count D g gf (.cons p body rest) ρ φ x fx h =
+      ClausesAt.fits L.count D g gf rest ρ φ x fx (ClausesAt.skip hm h) := by
+  simp only [ClausesAt.fits]; split <;> simp_all
 
 end
 
@@ -801,22 +801,22 @@ mutual
 and where it holds the code agrees with what the value carries. -/
 theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) →
     Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code t) → (c : Term) → encode L gs e σ = .ok (s, c) →
-    (Holds M c ↔ (Expr.fits L.count D g gf e ρ φ).1) ∧
-      (Holds M c → FRel M L t (e.eval D g ρ) (Expr.fits L.count D g gf e ρ φ).2 s)
+    (Holds M c ↔ (ExprAt.fits L.count D g gf e ρ φ).1) ∧
+      (Holds M c → FRel M L t (e.eval D g ρ) (ExprAt.fits L.count D g gf e ρ φ).2 s)
   | .int n, _, _, _, _, _, s, c, h => by cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
   | .str _, _, _, _, _, _, s, c, h | .bool _, _, _, _, _, _, s, c, h => by
     simp only [encode] at h; cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
   | .var v, σ, ρ, φ, _, hφ, s, c, h => by
     cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => var_frel v ρ φ σ hφ⟩
   | .global v, _, _, _, _, _, s, c, h => hgf _ v s c h
-  | @Expr.ctor _ _ i args vs v es, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.ctor _ _ _ i args vs v es, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, -, h⟩ := bind_ok.1 h
     obtain ⟨t', -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨(encodes_exact es σ ρ φ hσ hφ ss c1 h1).1, fun _ => trivial⟩
-  | @Expr.field _ _ i args vs ft _ k hk e, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.field _ _ _ i args vs ft _ k hk e, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ φ hσ hφ x c1 h1
@@ -826,14 +826,14 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
       cases pure_ok.1 h
       exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h2)) _ _ _⟩
     · cases h
-  | @Expr.index _ _ ts e k, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.index _ _ _ ts e k, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨r, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨(encode_exact e σ ρ φ hσ hφ x c1 h1).1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h3)) _ _ _⟩
-  | @Expr.update _ _ i args fs e p, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.update _ _ _ i args fs e p, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
     have he := encode_exact e σ ρ φ hσ hφ x c1 h1
@@ -880,7 +880,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     cases pure_ok.1 h
     have he := encode_exact e σ ρ φ hσ hφ x c1 h1
     have hb : ∀ (hc1 : Holds M c1), _ := fun hc1 => encode_exact body _ (e.eval D g ρ, ρ)
-      ((Expr.fits L.count D g gf e ρ φ).2, φ) ⟨rel_share (encode_agrees D g gs hg e σ ρ hσ x c1 h1 hc1), hσ⟩
+      ((ExprAt.fits L.count D g gf e ρ φ).2, φ) ⟨rel_share (encode_agrees D g gs hg e σ ρ hσ x c1 h1 hc1), hσ⟩
       ⟨frel_share (he.2 hc1), hφ⟩ r c2 h2
     refine ⟨?_, fun hc => (hb ((holds_andT _ _).1 hc).1).2 ((holds_andT _ _).1 hc).2⟩
     rw [holds_andT]
@@ -901,7 +901,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     constructor
     · rintro ⟨hc1, hc2⟩; exact ⟨he.1.1 hc1, (hb hc1).1.1 hc2⟩
     · rintro ⟨p1, p2⟩; have hc1 := he.1.2 p1; exact ⟨hc1, (hb hc1).1.2 p2⟩
-  | @Expr.list _ _ t items, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.list _ _ _ t items, σ, ρ, φ, hσ, hφ, s, c, h => by
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨r, c2⟩, h3, h⟩ := bind_ok.1 h
@@ -910,7 +910,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     rw [holds_andT, encodeItems_exact items σ ρ φ hσ hφ ss c1 h1, listOf_exact h3,
       ← forall2_length (mapM_ok _ ss ts h2), encodeItems_length D g gs items σ ρ ss c1 h1]
     rfl
-  | @Expr.tuple _ _ ts es, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.tuple _ _ _ ts es, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨fs, -, h⟩ := bind_ok.1 h
@@ -941,7 +941,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨r, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => primCode_exact p args hp _ h1⟩
-  | @Expr.close _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, φ, hσ, hφ, s, c, h => by
+  | @ExprAt.close _ _ _ Γ' _ _ env hΓ hF _ _, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, -, h⟩ := bind_ok.1 h
@@ -950,8 +950,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
   | .closeEffect .., _, _, _, _, _, _, _, h => by simp only [encode] at h; cases h
 theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : Codes ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) →
-    (Holds M c ↔ (Exprs.fits L.count D g gf es ρ φ).1) ∧
-      (Holds M c → FRels M L ts (Exprs.eval D g es ρ) (Exprs.fits L.count D g gf es ρ φ).2 ss)
+    (Holds M c ↔ (ExprsAt.fits L.count D g gf es ρ φ).1) ∧
+      (Holds M c → FRels M L ts (ExprsAt.eval D g es ρ) (ExprsAt.fits L.count D g gf es ρ φ).2 ss)
   | .nil, _, _, _, _, _, _, _, h => by cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
   | .cons e es, σ, ρ, φ, hσ, hφ, ss, c, h => by
     simp only [encodes] at h
@@ -965,7 +965,7 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (
     rfl
 theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : List (Code t)) → (c : Term) →
-    encodeItems L gs items σ = .ok (ss, c) → (Holds M c ↔ Items.fits L.count D g gf items ρ φ)
+    encodeItems L gs items σ = .ok (ss, c) → (Holds M c ↔ ItemsAt.fits L.count D g gf items ρ φ)
   | .nil, _, _, _, _, _, ss, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
   | .cons e es, σ, ρ, φ, hσ, hφ, ss, c, h => by
     simp only [encodeItems] at h
@@ -976,7 +976,7 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (
     rfl
 theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
     (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) →
-    (c : Term) → encodePatch L gs p σ keep j = .ok (ys, c) → (Holds M c ↔ Patch.fits L.count D g gf p ρ φ)
+    (c : Term) → encodePatch L gs p σ keep j = .ok (ys, c) → (Holds M c ↔ PatchAt.fits L.count D g gf p ρ φ)
   | .nil, _, _, _, _, _, _, _, ys, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
   | .keep rest, σ, ρ, φ, hσ, hφ, keep, j, ys, c, h => by
     simp only [encodePatch] at h
@@ -995,8 +995,8 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
     (σ : Codes Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code t) →
     (x : t.den) → (fx : FT t) → Rel M L t x s → FRel M L t x fx s → (hx : ∃ s ∈ sh, Shape.Matches t s x) →
     (v : Code r) → (c : Term) → encodeClauses L gs cs σ s = .ok (some (v, c)) →
-    (Holds M c ↔ (Clauses.fits L.count D g gf cs ρ φ x fx hx).1) ∧
-      (Holds M c → FRel M L r (Clauses.eval D g cs ρ x hx) (Clauses.fits L.count D g gf cs ρ φ x fx hx).2 v)
+    (Holds M c ↔ (ClausesAt.fits L.count D g gf cs ρ φ x fx hx).1) ∧
+      (Holds M c → FRel M L r (ClausesAt.eval D g cs ρ x hx) (ClausesAt.fits L.count D g gf cs ρ φ x fx hx).2 v)
   | .nil, _, _, _, _, _, _, _, _, _, _, _, _, _, h => by cases h
   | .cons p body rest, σ, ρ, φ, hσ, hφ, s, x, fx, hs, hfs, hx, v, c, h => by
     simp only [encodeClauses] at h
@@ -1023,7 +1023,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
       rw [clauses_eval_none D g p body rest ρ x hx hpm, clauses_fits_none D g gf p body rest ρ φ x fx hx hpm]
       rw [hpm] at hm
       cases o with
-      | none => exact absurd (Clauses.skip hpm hx) (by rw [encodeClauses_none rest σ s h3]; simp)
+      | none => exact absurd (ClausesAt.skip hpm hx) (by rw [encodeClauses_none rest σ s h3]; simp)
       | some vc =>
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
@@ -1038,7 +1038,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
     obtain ⟨⟨vb, cb⟩, h3, h⟩ := bind_ok.1 h
     obtain ⟨o, h4, h⟩ := bind_ok.1 h
     obtain ⟨hm, hδ⟩ := encodePat_agrees p x s hs m δs h1
-    simp only [Clauses.eval, Clauses.fits]
+    simp only [ClausesAt.eval, ClausesAt.fits]
     cases hpm : p.match x with
     | some δ =>
       simp only
@@ -1047,12 +1047,12 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
       have hgd := encode_exact guard (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vg cg h2
       have hb := encode_exact body (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vb cb h3
       rw [hpm] at hm
-      have hvg : ∀ (hcg : Holds M cg), vg.denote M = .bool (Ty.toBool (Expr.eval D g guard (Dens.append δ ρ))) :=
+      have hvg : ∀ (hcg : Holds M cg), vg.denote M = .bool (Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ))) :=
         fun hcg => (rel_bool _ _).1 (encode_agrees D g gs hg guard _ _ hr vg cg h2 hcg)
       cases o with
       | none =>
         cases pure_ok.1 h
-        by_cases hgt : Ty.toBool (Expr.eval D g guard (Dens.append δ ρ)) = true
+        by_cases hgt : Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ)) = true
         · simp only [hgt, ite_true]
           refine ⟨?_, fun hc => hb.2 ((holds_andT _ _).1 hc).2⟩
           rw [holds_andT, hgd.1, hb.1]
@@ -1066,7 +1066,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         refine ⟨?_, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
         rw [hite, holds_andT]
         have hrest := (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs hx vr cr h4).1
-        by_cases hgt : Ty.toBool (Expr.eval D g guard (Dens.append δ ρ)) = true
+        by_cases hgt : Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ)) = true
         · simp only [hgt, ite_true]
           constructor
           · rintro ⟨hcg, hci⟩
