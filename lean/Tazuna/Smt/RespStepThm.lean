@@ -158,7 +158,7 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     obtain ⟨⟨tmss, ct⟩, h0, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     have ET := timersAll_encode (T := T) s.records hR.records v.machines mes S.machines s.machines hR.machines h0
-    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes tmss tm))) ↔
+    show Holds M (andT ct (timelyT S.now tm (lateAll L v.machines mes tmss ⟨tm⟩))) ↔
       timersFit L.count s.records s.machines ∧ Step.timely s time = true
     rw [holds_andT, ET.1]
     exact and_congr_right fun htf => timelyT_holds hR htm h0 (ET.1.2 htf)

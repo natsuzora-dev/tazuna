@@ -144,18 +144,6 @@ abbrev Aligned {α : Type} (M : Model) (E : α → List Val → Prop) (P : α �
 section
 variable {α : Type} {E : α → List Val → Prop} {P : α → Bool}
 
-theorem anySlotT_den : {S : List (Slot w)} → {qs : List Term} → {sv : List (Bool × List Val)} → {ys : List α} →
-    Aligned M E P S qs sv ys → (anySlotT S qs).denote M = .bool (ys.any P)
-  | [], [], [], [], _ => rfl
-  | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
-    have := anySlotT_den h
-    simp only [anySlotT, anyT, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
-    rw [this]; simp
-  | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
-    have := anySlotT_den h
-    simp only [anySlotT, anyT, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
-    rw [this]; simp
-
 end
 
 /-- The guards of per-slot conditions: each must hold where its slot is occupied. -/
@@ -185,27 +173,6 @@ theorem insertSlots_den (x : SlotItems w) (xv : List Val) (hx : Term.denotes M x
         simp [Term.denote, hp, hf, Val.toBool]
       rw [zip_ite _ _ hhere x.1 ys.1 (by rw [x.2, ys.2]), hx, hy]
 
-theorem aligned_of {α : Type} {E : α → List Val → Prop} {V : α → Val → Prop} (G : Slot w → Term × Term → Prop)
-    (hG : ∀ sl r y, G sl r → sl.1.denote M = .bool true → E y (Term.denotes M sl.2) → (r.2.denote M).toBool = true →
-      V y (r.1.denote M)) :
-    {S : List (Slot w)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (Term × Term)} →
-    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsT S (R.map (·.2))).denote M).toBool = true →
-    AlignedV M E V S (R.map (·.1)) sv ys
-  | [], [], [], [], _, _, _, _ => trivial
-  | [], [], _ :: _, [], _, h, _, _ => nomatch h
-  | (f, xs) :: S, (false, vs) :: sv, ys, r :: R, ⟨hf, hx, h⟩, he, ⟨_, hR⟩, hg => by
-    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
-      Bool.and_eq_true] at hg
-    exact ⟨hf, hx, aligned_of G hG h (by simpa [Holds2, occupied] using he) hR hg.2⟩
-  | (f, xs) :: S, (true, vs) :: sv, y :: ys, r :: R, ⟨hf, hx, h⟩, he, ⟨hr, hR⟩, hg => by
-    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
-      Bool.and_eq_true, Bool.not_true, Bool.false_or] at hg
-    simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
-    exact ⟨hf, hx, he.1, hG _ r y hr hf (by rw [hx]; exact he.1) hg.1,
-      aligned_of G hG h he.2 hR hg.2⟩
-  | (_, _) :: _, (true, _) :: _, [], _, _, he, _, _ => by
-    simp [Holds2, occupied, Forall2] at he
-
 theorem slotsDen_append : {S : List (Slot w)} → {sv : List (Bool × List Val)} → {T : List (Slot w)} →
     {tv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M T tv → SlotsDen M (S ++ T) (sv ++ tv)
   | [], [], _, _, _, h => h
@@ -233,15 +200,6 @@ theorem slotsOf_toOld {M : Model} {d dt n w : Nat} {ss : List SmtSort} {s : Term
     simp only [Function.comp_apply, Slot.toOld, TTerm.sel, Prod.mk.injEq, true_and]
     exact Subtype.ext (by simp [SlotItems.raws_sels])
   exact e ▸ slotsDen_toOld h
-
-theorem guardsT_toOld {ss : List SmtSort} {γ : Type} (v : γ → Tazuna.Smt.Slot ss) :
-    (S : List γ) → (cs : List Term) → guardsT (S.map fun c => Slot.toOld (v c)) cs = Tazuna.Smt.guardsT (S.map v) cs
-  | [], _ => rfl
-  | _ :: _, [] => rfl
-  | c :: S, q :: cs => by
-    have ih := guardsT_toOld v S cs
-    simp only [guardsT, Tazuna.Smt.guardsT, List.map_cons, List.zipWith_cons_cons, allT] at ih ⊢
-    rw [ih]; rfl
 
 theorem table_mk {L : Layout} {M : Model} {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat}
     (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) {S : List (Slot 2)} {sv : List (Bool × List Val)}

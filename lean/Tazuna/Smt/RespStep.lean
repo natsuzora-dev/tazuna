@@ -66,7 +66,7 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState v) :
     SymInput v (shapes v) n → Except EncodeGap Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.records
-    pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss time)))
+    pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss ⟨time⟩)))
   | _ => pure tt
 
 end

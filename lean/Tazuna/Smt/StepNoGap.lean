@@ -731,7 +731,8 @@ theorem encodeTimers_sound {m : MachineV r e} (h : MachineGot L m) (me : Machine
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {fx : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
-    (St : List (InstSlot L m × Term)) (kc? : Option (Code L m.key)) (records now : Term) :
+    (St : List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))) (kc? : Option (Code L m.key)) (records : Term)
+    (now : TTerm .int) :
     Sound (fun _ => True) (encodeFire L m me fx St kc? records now) := by
   unfold encodeFire
   refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
@@ -763,8 +764,8 @@ theorem timersAll_sound :
 theorem encodeFires_sound (hL : SortedLayout L) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
     (mes : PerMachine (MachineEnv L) ms) →
-    (tmss : PerMachine (fun m => List (InstSlot L m × Term)) ms) → (tm : Option (Fin ms.length × Term)) →
-    (records now : Term) → Sound (fun _ => True) (encodeFires L ms mes tmss tm records now)
+    (tmss : PerMachine (fun m => List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))) ms) → (tm : Option (Fin ms.length × Term)) →
+    (records : Term) → (now : TTerm .int) → Sound (fun _ => True) (encodeFires L ms mes tmss tm records now)
   | [], _, .nil, .nil, _, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons tms tmss, tm, records, now => by
     have hm := h m (by simp)
