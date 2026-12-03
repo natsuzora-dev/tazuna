@@ -220,6 +220,7 @@ def Code (L : Layout) : Ty → Type
   | .dsl k a => DslCode k a
   | .bool => TTerm .bool
   | .int | .point _ | .span => TTerm .int
+  | .str => TTerm .str
   | _ => Term
 def Codes (L : Layout) : List Ty → Type
   | [] => Unit
@@ -261,18 +262,20 @@ def andT : Term → Term → Term
 def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
-  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
+  | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     some s
   | .bool, s => some (TTerm.raw s)
   | .int, s | .point _, s | .span, s => some (TTerm.raw s)
+  | .str, s => some (TTerm.raw s)
 
 def Code.ofTerm? : (t : Ty) → Term → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, s => k.coding.ofTerm? s
-  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
+  | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     some s
   | .bool, s => some ⟨s⟩
   | .int, s | .point _, s | .span, s => some ⟨s⟩
+  | .str, s => some ⟨s⟩
 
 /-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
 terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
@@ -327,10 +330,11 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
-  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
+  | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     Term.share s
   | .bool, s => TTerm.share s
   | .int, s | .point _, s | .span, s => TTerm.share s
+  | .str, s => TTerm.share s
 
 def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
@@ -550,7 +554,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
   | .wild, _ => .ok (tt, ())
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s.raw (.int n), ())
-  | .str lit, s => .ok (.eq s (.str lit), ())
+  | .str lit, s => .ok (.eq s.raw (.str lit), ())
   | .bool b, s => .ok (if b then s.raw else .not s.raw, ())
   | @Pat.tuple ts _ ps, s => do
     let d ← tupleD L ts
@@ -846,7 +850,7 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | .ge, x, y => .ok (TTerm.le y x)
   | .and, x, y => .ok (TTerm.and x y)
   | .or, x, y => .ok (TTerm.or x y)
-  | .concat, x, y => .ok (.cat x y)
+  | .concat, x, y => .ok (TTerm.cat x y)
   | @BinOp.eq t _, x, y => do .ok ⟨← eqCode L t x y⟩
   | @BinOp.ne t _, x, y => do .ok ⟨.not (← eqCode L t x y)⟩
 
@@ -887,7 +891,7 @@ def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except EncodeGap T
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, args, h with
-  | .length, _, _ => .ok fun (s, ()) => .ok (⟨.len s⟩, tt)
+  | .length, _, _ => .ok fun (s, ()) => .ok (TTerm.len s, tt)
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
@@ -1054,10 +1058,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [rt]), .ite hit c tt)
   | .fresh, _, _ => .ok fun (step, label, ()) => do
     let (d, _) ← L.findE .id
-    pure (.ctor d 0 [step, label], tt)
+    pure (.ctor d 0 [step, TTerm.raw label], tt)
   | .outsideId, _, _ => .ok fun (name, ()) => do
     let (d, _) ← L.findE .id
-    pure (.ctor d 1 [name], tt)
+    pure (.ctor d 1 [TTerm.raw name], tt)
   | .externalCommand, _, _ => .ok fun (name, ()) => match name with
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)

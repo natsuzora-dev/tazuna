@@ -319,7 +319,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
     cases hr
     change Rel M L .str x sx at hx
-    show Rel M L .int _ (⟨Term.len sx⟩ : TTerm .int)
+    show Rel M L .int _ (TTerm.len sx)
     simp only [Rel, RelV, RelWith] at hx ⊢
     simp [Term.denote, hx, Val.toStr]; rfl
   case dateAddDays =>
@@ -783,10 +783,10 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     change RelV L (.dsl .fresh []) step (ss.denote M) at hs
-    change RelV L .str index (si.denote M) at hi
+    change RelV L .str index (si.raw.denote M) at hi
     simp only [RelV, RelWith, RelDsl.val] at hs hi
     refine ⟨d, n, need_ok.1 h1, ?_⟩
-    show Val.ctor d 0 (Term.denotes M [ss, si]) = idVal d (.fresh step index)
+    show Val.ctor d 0 (Term.denotes M [ss, TTerm.raw si]) = idVal d (.fresh step index)
     simp only [Term.denotes, hs, hi, idVal]
     rfl
   case outsideId =>
@@ -794,15 +794,15 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨name, ()⟩ ⟨sn, ()⟩ ⟨hn, _⟩ r c hr _
     obtain ⟨⟨d, n⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    change RelV L .str name (sn.denote M) at hn
+    change RelV L .str name (sn.raw.denote M) at hn
     simp only [RelV, RelWith] at hn
     refine ⟨d, n, need_ok.1 h1, ?_⟩
-    show Val.ctor d 1 (Term.denotes M [sn]) = idVal d (.named name)
+    show Val.ctor d 1 (Term.denotes M [TTerm.raw sn]) = idVal d (.named name)
     simp only [Term.denotes, hn, idVal]
   case externalCommand =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
+    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -845,7 +845,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case externalQuery =>
     simp only [primCode] at h; cases h
     intro ⟨x, f, ()⟩ ⟨sx, cf, ()⟩ ⟨hx, hf, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
+    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -855,7 +855,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case command =>
     simp only [primCode] at h; cases h
     intro ⟨x, _, _, _, _, ()⟩ ⟨sx, _, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
+    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -865,7 +865,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case query =>
     simp only [primCode] at h; cases h
     intro ⟨x, _, _, _, ()⟩ ⟨sx, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M sx) at hx
+    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
     dsimp only at hr
     split at hr
     · cases hr

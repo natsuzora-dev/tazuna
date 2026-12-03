@@ -1329,7 +1329,7 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code L a) (sy : C
   | or =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
     simp only [TTerm.or, Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
-  | concat => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp only [Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
+  | concat => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp only [TTerm.cat, Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
   | eq hc =>
     simp only [encodeBin] at h
     obtain ⟨e, h1, h⟩ := bind_ok.1 h
