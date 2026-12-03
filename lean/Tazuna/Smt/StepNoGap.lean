@@ -77,12 +77,12 @@ end
 /-- A request's admission, from an `accepts` code with no gap behind it, has none. -/
 theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = true} {hct : c.termCoded = true}
     {accepts : Code L (Ty.fn [i] Ty.rules)} (hacc : CodeOk L P ds H _ accepts) (hc : Avail L c) (hi : Avail L i)
-    (hr : Got L Ty.rules) (callers : List Term) (caller input : Term) :
+    (hr : Got L Ty.rules) (callers : List Term) (caller : TTerm (L.sort c)) (input : TTerm (L.sort i)) :
     Sound (fun _ => True) (encodeAdmit (c := c) L R hit hct accepts callers caller input) := by
   unfold encodeAdmit
   refine sound_bind (sound_mapM callers fun k _ =>
-    eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) hc)) fun _ _ => ?_
-  refine sound_bind (apply_sound hacc ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hi, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
+    eqCode_sound hL _ _ (ofSorted_ok (P := P) (ds := ds) (H := H) hc)) fun _ _ => ?_
+  refine sound_bind (apply_sound hacc ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hi, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 /-- A command's context type the layout lists is available where its fields' types are. -/
@@ -506,7 +506,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
     (hens : CodeOk L P ds H _ cc.ensures) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {σ : Codes L Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
-    (happ : CodeOk L P ds H _ apply) (callers : List Term) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (caller input : Term)
+    (happ : CodeOk L P ds H _ apply) (callers : List Term) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input))
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (hm : x ∈ v.commands) :
     Sound (fun _ => True)
       (encodeOwnCommand L T v shs senv x hm cc N R site σ apply callers records now fresh n q caller input xs) := by
@@ -525,7 +525,7 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
     {qc : QueryCode L x} (hacc : CodeOk L P ds H _ qc.accepts) (hres : CodeOk L P ds H _ qc.resolve) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     {σ : Codes L Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
-    (happ : CodeOk L P ds H _ apply) (callers : List Term) (records : TTerm (L.sort v.records)) (now : Term) (n q : TTerm .int) (caller input : Term)
+    (happ : CodeOk L P ds H _ apply) (callers : List Term) (records : TTerm (L.sort v.records)) (now : Term) (n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input))
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (hm : x ∈ v.queries) :
     Sound (fun _ => True)
       (encodeOwnQuery L T v shs senv x hm qc site σ apply callers records now n q caller input xs) := by

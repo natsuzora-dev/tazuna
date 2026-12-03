@@ -144,7 +144,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (sel 1) 0
     let (o, c) ← encodeOwnCommand L T v shs senv x hx cc (senv.own hk (by simp [htys]))
-      (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (sel 0) xs
+      (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (.sel senv.dE (nR + j) 0 eff) xs
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,
@@ -155,7 +155,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (sel 1) 0
-    let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (sel 0) xs
+    let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
@@ -356,7 +356,8 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff.raw).denote M) := by
+        ((TTerm.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).raw.denote M) := by
+      show RelV _ _ _ ((Term.sel senv.dE _ 0 eff.raw).denote M)
       rw [hsel]; exact relD_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x Step.own value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
@@ -435,7 +436,8 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
-        ((Term.sel senv.dE ((L.effectsOf v.event).length + j) 0 eff.raw).denote M) := by
+        ((TTerm.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).raw.denote M) := by
+      show RelV _ _ _ ((Term.sel senv.dE _ 0 eff.raw).denote M)
       rw [hsel]; exact relD_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
