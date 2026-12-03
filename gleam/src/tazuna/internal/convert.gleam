@@ -16,10 +16,7 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import tazuna/internal/dsl_source
-import tazuna/internal/ir.{
-  type Annotation, type Expr, type Pat, type Stmt, type Ty, At, Con, Expr, Fun,
-  Meta, Pat, Tuple, Var,
-}
+import tazuna/internal/ir.{type Annotation, At, Expr, Pat}
 import tazuna/internal/json
 import tazuna/internal/kind.{
   type Kind, type Restricted, AnnotationNeeded, Assert, BitArray,
@@ -56,7 +53,7 @@ pub fn finding_line(f: Finding) -> String {
   )
 }
 
-pub fn ir_text(p: ir.Program) -> String {
+pub fn ir_text(p: ir.Program(ir.Ty)) -> String {
   json.encode(ir.to_json(p))
 }
 
@@ -72,7 +69,7 @@ type ModuleInfo {
 }
 
 type TypeInfo {
-  TypeInfo(params: List(String), variants: List(ir.Variant))
+  TypeInfo(params: List(String), variants: List(ir.Variant(Ty)))
 }
 
 /// `ty` has its aliases expanded, for typing; `written` keeps them, for the IR
@@ -244,7 +241,7 @@ fn ill_typed(m: ModuleInfo, span: g.Span, message: String) -> Finding {
 pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
-) -> Result(ir.Program, List(Finding)) {
+) -> Result(ir.Program(ir.Ty), List(Finding)) {
   use mods <- result.try(
     spec_modules(read, [root_module], [])
     |> result.try(with_libraries)
@@ -396,7 +393,7 @@ pub fn convert(
   use <- bail(recursion(refs))
   let user = fn(name) { !list.contains(env.dsl, names.split(name).0) }
   let user_types = list.filter(typedefs, fn(t) { user(t.name) })
-  let program =
+  let inferred =
     ir.Program(
       root: root_module <> ".spec",
       sources: list.map(mods, fn(m) { #(m.name, m.path) }),
@@ -404,17 +401,17 @@ pub fn convert(
       aliases: list.filter(aliases, fn(a) { user(a.name) }),
       functions: list.reverse(functions),
       constants: list.reverse(constants),
-      solved: st.solved,
     )
+  let program = ir.map_types(inferred, resolve(st.solved, _))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
-  use <- bail(root_findings(program, alias_defs))
+  use <- bail(root_findings(inferred, alias_defs))
   Ok(program)
 }
 
 /// The root module must define `spec() -> tazuna.Spec`, the function the
 /// engine evaluates.
 fn root_findings(
-  p: ir.Program,
+  p: ir.Program(Ty),
   aliases: Dict(String, #(List(String), Ty)),
 ) -> List(Finding) {
   let #(module, _) = names.split(p.root)
@@ -478,7 +475,7 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
   }
 }
 
-fn round_trip(p: ir.Program, m: ModuleInfo) -> Result(Finding, Nil) {
+fn round_trip(p: ir.Program(ir.Ty), m: ModuleInfo) -> Result(Finding, Nil) {
   let mine = fn(name) { names.split(name).0 == m.name }
   case
     print.round_trip(
@@ -789,7 +786,7 @@ fn type_def(
   type_names: Set(String),
   m: ModuleInfo,
   t: g.CustomType,
-) -> Result(ir.TypeDef, Finding) {
+) -> Result(ir.TypeDef(Ty), Finding) {
   use variants <- result.map(
     list.try_map(t.variants, fn(v) {
       list.try_map(v.fields, fn(f) {
@@ -919,7 +916,7 @@ fn constant_ty(
     InferState(dict.new(), 0, []),
     c.value,
   ))
-  let t = ir.solve(st.solved, x.ty)
+  let t = solve(st.solved, x.ty)
   case open(t) {
     False -> Ok(t)
     True ->
@@ -943,8 +940,57 @@ fn open(t: Ty) -> Bool {
   }
 }
 
+/// A type during inference: `ir.Ty`'s forms, or an inference variable that
+/// `InferState.solved` may solve.
+type Ty {
+  Con(name: String, args: List(Ty))
+  Fun(params: List(Ty), ret: Ty)
+  Tuple(items: List(Ty))
+  Var(name: String)
+  Meta(id: Int)
+}
+
+type Expr =
+  ir.Expr(Ty)
+
+type Pat =
+  ir.Pat(Ty)
+
+type Stmt =
+  ir.Stmt(Ty)
+
 type InferState {
   InferState(solved: Dict(Int, Ty), next: Int, refs: List(#(String, g.Span)))
+}
+
+fn solve(solved: Dict(Int, Ty), t: Ty) -> Ty {
+  case t {
+    Meta(id) ->
+      case dict.get(solved, id) {
+        Ok(u) -> solve(solved, u)
+        Error(_) -> t
+      }
+    Con(n, args) -> Con(n, list.map(args, solve(solved, _)))
+    Fun(ps, r) -> Fun(list.map(ps, solve(solved, _)), solve(solved, r))
+    Tuple(items) -> Tuple(list.map(items, solve(solved, _)))
+    Var(_) -> t
+  }
+}
+
+/// The IR type of `t` once inference is done. An inference variable nothing
+/// solved is `Nil`: nothing constrains it, so no value of it is inspected.
+fn resolve(solved: Dict(Int, Ty), t: Ty) -> ir.Ty {
+  case t {
+    Meta(id) ->
+      case dict.get(solved, id) {
+        Ok(u) -> resolve(solved, u)
+        Error(_) -> ir.Con("Nil", [])
+      }
+    Con(n, args) -> ir.Con(n, list.map(args, resolve(solved, _)))
+    Fun(ps, r) -> ir.Fun(list.map(ps, resolve(solved, _)), resolve(solved, r))
+    Tuple(items) -> ir.Tuple(list.map(items, resolve(solved, _)))
+    Var(n) -> ir.Var(n)
+  }
 }
 
 type Inferred(a) =
@@ -1068,7 +1114,7 @@ fn function(
   m: ModuleInfo,
   st: InferState,
   f: g.Function,
-) -> Inferred(ir.Function) {
+) -> Inferred(ir.Function(Ty)) {
   let name = m.name <> "." <> f.name
   let assert Ok(GFn(_, tvs, Fun(ps, r), Fun(written_ps, written_r))) =
     dict.get(env.globals, name)
@@ -1088,7 +1134,7 @@ fn constant(
   m: ModuleInfo,
   st: InferState,
   c: g.Constant,
-) -> Inferred(ir.Constant) {
+) -> Inferred(ir.Constant(Ty)) {
   let name = m.name <> "." <> c.name
   let assert Ok(GConst(t, written)) = dict.get(env.globals, name)
   let cx = Context(env, m, dict.new(), [])
@@ -1133,7 +1179,7 @@ fn check(
   #(x, st)
 }
 
-fn node(cx: Context, span: g.Span, ty: Ty, n: ir.Node) -> Expr {
+fn node(cx: Context, span: g.Span, ty: Ty, n: ir.Node(Ty)) -> Expr {
   Expr(at(cx, span), ty, n)
 }
 

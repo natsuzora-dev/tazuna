@@ -26,7 +26,9 @@ fn reading(
 }
 
 /// Converts the module `m`, written as `text`, alone.
-fn convert_text(text: String) -> Result(ir.Program, List(convert.Finding)) {
+fn convert_text(
+  text: String,
+) -> Result(ir.Program(ir.Ty), List(convert.Finding)) {
   convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
 }
 
@@ -67,7 +69,7 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
       }
     })
   let mine = fn(name) { names.split(name).0 == "corpus/main" }
-  let check = fn(functions: List(ir.Function)) {
+  let check = fn(functions: List(ir.Function(ir.Ty))) {
     print.round_trip(
       names.imports("corpus/main", ast.imports),
       ast,
