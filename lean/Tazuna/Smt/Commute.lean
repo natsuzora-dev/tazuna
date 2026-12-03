@@ -254,7 +254,7 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
     ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2, np] ++ found ++
-      asking [boundsT L S.records.raw S.machines], asserts⟩
+      asking [boundsT L S.records S.machines], asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
 
@@ -1139,7 +1139,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
       (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines], Holds M a := by
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines], Holds M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
       List.not_mem_nil, or_false, asking, List.mem_filter]
     rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)

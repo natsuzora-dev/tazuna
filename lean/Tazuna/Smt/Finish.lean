@@ -119,7 +119,7 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records.raw now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
-  let cb := boundsT L so.terms.done.records.raw so.terms.done.tables
+  let cb := boundsT L so.terms.done.records so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
 
@@ -260,7 +260,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       exact ⟨fun h => h _ rfl, fun h a1 e => by cases e; exact h⟩
     rw [hfits, holds_andT]
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
-        (boundsT L so.terms.done.records.raw so.terms.done.tables)))))) ↔
+        (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
         ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
@@ -337,7 +337,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       simp only [Except.map]
       have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
       obtain ⟨hcp, hci, hck', hcf', hcb⟩ : Holds M cp ∧ Holds M ci ∧ Holds M ck ∧ Holds M cf ∧
-          Holds M (boundsT L so.terms.done.records.raw so.terms.done.tables) := by
+          Holds M (boundsT L so.terms.done.records so.terms.done.tables) := by
         have := (holds_ite _ _ _).1 hrest
         rw [hFf] at this
         simp only [toBool_bool, Bool.false_eq_true, ite_false] at this

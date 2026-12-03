@@ -46,66 +46,66 @@ variable (L : Layout)
 
 mutual
 /-- Every list, bag and table inside the value `x` of type `t`, `x` included, within `n` (`Ty.atMost`). -/
-def capT (n : Option Nat) : Ty → Term → Term
+def capT (n : Option Nat) : (t : Ty) → TTerm (L.sort t) → Term
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (d, k, dt) => slotsCapT n k (slotsOf d dt k [L.sort t] x) fun xs => capT n t xs.1.raw
+    | some (d, k, dt) => slotsCapT n k (slotsOf d dt k [L.sort t] x.raw) fun xs => capT n t xs.1
     | none => tt
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (d, k, dt) => slotsCapT n k (slotsOf d dt k [L.sort t] x) fun xs => capT n t xs.1.raw
+    | some (d, k, dt) => slotsCapT n k (slotsOf d dt k [L.sort t] x.raw) fun xs => capT n t xs.1
     | none => tt
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (d, m, dt) => slotsCapT n m (slotsOf d dt m [L.sort k, L.sort w] x) fun xs => andT (capT n k xs.1.raw) (capT n w xs.2.1.raw)
+    | some (d, m, dt) => slotsCapT n m (slotsOf d dt m [L.sort k, L.sort w] x.raw) fun xs => andT (capT n k xs.1) (capT n w xs.2.1)
     | none => tt
   | .tuple ts, x => match L.find? (.tuple ts) with
-    | some (d, _) => capFields n d 0 ts x 0
+    | some _ => capFields n (L.dtOf (.tuple ts)) 0 ts x 0
     | none => tt
   | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some (d, _) => capAlts n d 0 vs x
+    | some _ => capAlts n (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
   | _, _ => tt
 /-- The fields from field `j` of constructor `k` of datatype `d` within `n`. -/
-def capFields (n : Option Nat) (d k : Nat) : List Ty → Term → Nat → Term
+def capFields (n : Option Nat) (d k : Nat) : List Ty → TTerm (.dt d) → Nat → Term
   | [], _, _ => tt
   | t :: ts, x, j => andT (capT n t (.sel d k j x)) (capFields n d k ts x (j + 1))
 /-- Whichever constructor, from `k`, built `x` within `n`. -/
-def capAlts (n : Option Nat) (d : Nat) : Nat → List (List Ty) → Term → Term
+def capAlts (n : Option Nat) (d : Nat) : Nat → List (List Ty) → TTerm (.dt d) → Term
   | _, [], _ => tt
-  | k, fs :: vs, x => iteT (.is d k x) (capFields n d k fs x 0) (capAlts n d (k + 1) vs x)
+  | k, fs :: vs, x => iteT (TTerm.is d k x).raw (capFields n d k fs x 0) (capAlts n d (k + 1) vs x)
 end
 
 /-- A named collection within `m`, and the collections inside its items within `n` (`Ty.named`). -/
-def namedT (n : Option Nat) (m : Nat) : Ty → Term → Term
+def namedT (n : Option Nat) (m : Nat) : (t : Ty) → TTerm (L.sort t) → Term
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (d, k, dt) => slotsCapT (some m) k (slotsOf d dt k [L.sort t] x) fun xs => capT L n t xs.1.raw
+    | some (d, k, dt) => slotsCapT (some m) k (slotsOf d dt k [L.sort t] x.raw) fun xs => capT L n t xs.1
     | none => tt
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (d, k, dt) => slotsCapT (some m) k (slotsOf d dt k [L.sort t] x) fun xs => capT L n t xs.1.raw
+    | some (d, k, dt) => slotsCapT (some m) k (slotsOf d dt k [L.sort t] x.raw) fun xs => capT L n t xs.1
     | none => tt
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (d, m', dt) => slotsCapT (some m) m' (slotsOf d dt m' [L.sort k, L.sort w] x) fun xs => andT (capT L n k xs.1.raw) (capT L n w xs.2.1.raw)
+    | some (d, m', dt) => slotsCapT (some m) m' (slotsOf d dt m' [L.sort k, L.sort w] x.raw) fun xs => andT (capT L n k xs.1) (capT L n w xs.2.1)
     | none => tt
   | t, x => capT L n t x
 
 /-- Field `j` of the records within the written bounds (`Written.field`). -/
-def fieldBoundT (w : Written) (j : Nat) (t : Ty) (x : Term) : Term :=
+def fieldBoundT (w : Written) (j : Nat) (t : Ty) (x : TTerm (L.sort t)) : Term :=
   match w.fields.lookup j with
   | some m => namedT L w.atMost m t x
   | none => capT L w.atMost t x
 
 /-- The fields from field `j` of constructor `k` of datatype `d` within the written bounds. -/
-def fieldsRT (w : Written) (d k : Nat) : List Ty → Term → Nat → Term
+def fieldsRT (w : Written) (d k : Nat) : List Ty → TTerm (.dt d) → Nat → Term
   | [], _, _ => tt
   | t :: ts, x, j => andT (fieldBoundT L w j t (.sel d k j x)) (fieldsRT w d k ts x (j + 1))
 
 /-- Whichever constructor of the records, from `k`, built `x` within the written bounds. -/
-def altsRT (w : Written) (d : Nat) : Nat → List (List Ty) → Term → Term
+def altsRT (w : Written) (d : Nat) : Nat → List (List Ty) → TTerm (.dt d) → Term
   | _, [], _ => tt
-  | k, fs :: vs, x => iteT (.is d k x) (fieldsRT L w d k fs x 0) (altsRT w d (k + 1) vs x)
+  | k, fs :: vs, x => iteT (TTerm.is d k x).raw (fieldsRT L w d k fs x 0) (altsRT w d (k + 1) vs x)
 
 /-- The records `x` of type `t` within the written bounds (`Written.records`). -/
-def recordsT (w : Written) : Ty → Term → Term
+def recordsT (w : Written) : (t : Ty) → TTerm (L.sort t) → Term
   | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some (d, _) => altsRT L w d 0 vs x
+    | some _ => altsRT L w (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
   | t, x => capT L w.atMost t x
 
@@ -114,24 +114,24 @@ def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMach
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
       | some (d, k, dt) => slotsCapT (w.machine m.name) k (slotsOf d dt k [L.sort m.key, L.sort m.state] x.raw) fun ys =>
-          andT (capT L w.atMost m.key ys.1.raw) (capT L w.atMost m.state ys.2.1.raw)
+          andT (capT L w.atMost m.key ys.1) (capT L w.atMost m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
 /-- A state's records and instance tables within the written bounds (`Written.state`). -/
-def boundsT {v : ServiceV} (records : Term) (tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Term :=
+def boundsT {v : ServiceV} (records : TTerm (L.sort v.records)) (tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Term :=
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
 /-- An input's values within the written bounds (`Written.input`). -/
 def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term
-  | .command i caller input => andT (capT L L.written.atMost v.caller caller.raw)
-      (capT L L.written.atMost (v.commands.get i).input input.raw)
-  | .query i caller input => andT (capT L L.written.atMost v.caller caller.raw)
-      (capT L L.written.atMost (v.queries.get i).input input.raw)
-  | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value.raw
-  | .unmatched t _ value => capT L L.written.atMost t value.raw
-  | .event i value => capT L L.written.atMost (v.subscribes.get i).event value.raw
+  | .command i caller input => andT (capT L L.written.atMost v.caller caller)
+      (capT L L.written.atMost (v.commands.get i).input input)
+  | .query i caller input => andT (capT L L.written.atMost v.caller caller)
+      (capT L L.written.atMost (v.queries.get i).input input)
+  | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value
+  | .unmatched t _ value => capT L L.written.atMost t value
+  | .event i value => capT L L.written.atMost (v.subscribes.get i).event value
   | .clock _ none => tt
-  | .clock _ (some ⟨j, k⟩) => capT L L.written.atMost (v.machines.get j).key k.raw
+  | .clock _ (some ⟨j, k⟩) => capT L L.written.atMost (v.machines.get j).key k
 
 end
 
@@ -223,131 +223,137 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
 
 mutual
 /-- `capT` holds exactly when the value its term codes is within the bound (`Ty.atMost`). -/
-theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem capT_iff (n : Option Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
     (Holds M (capT L n t x) ↔ Ty.atMost n t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort t] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort t] x.raw sv hv hw
     rw [hl] at hS
     simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
-      capT_iff n t ys.1.raw y (by rw [one_term hz]; exact hyz)) hS hh n k hl]
+      capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl]
     exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
   | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort t] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort t] x.raw sv hv hw
     rw [hl] at hS
     simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
-      capT_iff n t ys.1.raw y (by rw [one_term hz]; exact hyz)) hS hh n k hl, all_perm hp, hp.length_eq]
+      capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh n k hl, all_perm hp, hp.length_eq]
   | .table k w, x, tb, ⟨d, m, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort k, L.sort w] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort k, L.sort w] x.raw sv hv hw
     rw [hl] at hS
     simp only [capT, hc, Ty.atMost, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun e => (Ty.atMost n k e.1 && Ty.atMost n w e.2) = true)
       (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
-        rw [holds_andT, capT_iff n k xs.1.raw e.1 (h0 ▸ hk), capT_iff n w xs.2.1.raw e.2 (h1 ▸ hv), Bool.and_eq_true])
+        rw [holds_andT, capT_iff n k xs.1 e.1 (h0 ▸ hk), capT_iff n w xs.2.1 e.2 (h1 ▸ hv), Bool.and_eq_true])
       hS hh n m hl, all_perm hp, hp.length_eq]
   | .tuple ts, x, y, ⟨d, k, vals, hf, hv, hr⟩ => by
     simp only [capT, hf, Ty.atMost]
-    exact capFields_iff n d 0 ts x vals hv 0 y (by simpa using hr)
+    have e := Layout.dtOf_eq hf
+    subst e
+    exact capFields_iff n _ 0 ts x vals hv 0 y (by simpa using hr)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
     simp only [capT, hf, Ty.atMost]
-    exact capAlts_iff n d 0 vs x y hr
+    have e := Layout.dtOf_eq hf
+    subst e
+    exact capAlts_iff n _ 0 vs x y hr
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _
   | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.atMost, holds_tt]
-theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : Term) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vals : List Val) →
+    x.raw.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
     (Holds M (capFields L n d k ts x j) ↔ Ty.atMosts n ts y = true)
   | [], _, _, _, _, _, _ => by simp [capFields, Ty.atMosts, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
     have hj : vals[j]? = some w := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (Term.sel d k j x).denote M = w := by simp [sel_ctor j hx, hj]
+    have hsel : (TTerm.sel (s := L.sort t) d k j x).raw.denote M = w := by simp [sel_ctor j hx, hj]
     simp only [capFields, Ty.atMosts, holds_andT, Bool.and_eq_true]
     rw [capT_iff n t _ y (hsel ▸ hw), capFields_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
-theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
+theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : TTerm (.dt d)) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.raw.denote M) →
     (Holds M (capAlts L n d k vs x) ↔ Ty.atMostAlts n vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
-    have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
+    have hc : (TTerm.is d k x).raw.denote M = .bool true := by simp [Term.denote, hv]
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
     exact capFields_iff n d k fs x vals hv 0 y (by simpa using hr)
   | k, fs :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
-    have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
+    have hc : (TTerm.is d k x).raw.denote M = .bool false := by simp [Term.denote, hv]; omega
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
     exact capAlts_iff n d (k + 1) vs x y hr
 end
 
-theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
     (Holds M (namedT L n m t x) ↔ Ty.named n m t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort t] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort t] x.raw sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
-      capT_iff n t ys.1.raw y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl]
+      capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl]
     exact and_congr_right fun _ => all_perm (List.Perm.refl (show List t.den0 from xs))
   | .bag t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort t] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort t] x.raw sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun y => Ty.atMost n t y = true) (fun ys y ⟨z, hz, hyz⟩ =>
-      capT_iff n t ys.1.raw y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl, all_perm hp, hp.length_eq]
+      capT_iff n t ys.1 y (by rw [one_term hz]; exact hyz)) hS hh (some m) k hl, all_perm hp, hp.length_eq]
     rfl
   | .table k w, x, tb, ⟨d, m', dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ => by
-    have hS := slotsOf_den d dt [L.sort k, L.sort w] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort k, L.sort w] x.raw sv hv hw
     rw [hl] at hS
     simp only [namedT, hc, Ty.named, Bool.and_eq_true]
     rw [holds_slotsCapT (P := fun e => (Ty.atMost n k e.1 && Ty.atMost n w e.2) = true)
       (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
-        rw [holds_andT, capT_iff n k xs.1.raw e.1 (h0 ▸ hk), capT_iff n w xs.2.1.raw e.2 (h1 ▸ hv), Bool.and_eq_true])
+        rw [holds_andT, capT_iff n k xs.1 e.1 (h0 ▸ hk), capT_iff n w xs.2.1 e.2 (h1 ▸ hv), Bool.and_eq_true])
       hS hh (some m) m' hl, all_perm hp, hp.length_eq]
     rfl
   | .tuple _, x, y, h | .adt .., x, y, h | .int, x, y, h | .str, x, y, h | .point _, x, y, h | .span, x, y, h
   | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h | .param _, x, y, h => capT_iff n _ x y h
 
-theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term) (y : t.den0) (h : RelD L t y (x.denote M)) :
+theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : TTerm (L.sort t)) (y : t.den0) (h : RelD L t y (x.raw.denote M)) :
     Holds M (fieldBoundT L w j t x) ↔ w.field j t y = true := by
   unfold fieldBoundT Written.field
   cases w.fields.lookup j with
   | some m => exact namedT_iff w.atMost m t x y h
   | none => exact capT_iff w.atMost t x y h
 
-theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vals : List Val) →
+    x.raw.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
     (Holds M (fieldsRT L w d k ts x j) ↔ w.fieldsFrom j ts y = true)
   | [], _, _, _, _, _, _ => by simp [fieldsRT, Written.fieldsFrom, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨v, vs, hd, hv, hvs⟩ => by
     have hj : vals[j]? = some v := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = vs := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (Term.sel d k j x).denote M = v := by simp [sel_ctor j hx, hj]
+    have hsel : (TTerm.sel (s := L.sort t) d k j x).raw.denote M = v := by simp [sel_ctor j hx, hj]
     simp only [fieldsRT, Written.fieldsFrom, holds_andT, Bool.and_eq_true]
     rw [fieldBoundT_iff w j t _ y (hsel ▸ hv), fieldsRT_iff w d k ts x vals hx (j + 1) ys (hj1 ▸ hvs)]
 
-theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
+theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : TTerm (.dt d)) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.raw.denote M) →
     (Holds M (altsRT L w d k vs x) ↔ w.alts vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
-    have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
+    have hc : (TTerm.is d k x).raw.denote M = .bool true := by simp [Term.denote, hv]
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact fieldsRT_iff w d k fs x vals hv 0 y (by simpa using hr)
   | k, fs :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
-    have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
+    have hc : (TTerm.is d k x).raw.denote M = .bool false := by simp [Term.denote, hv]; omega
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact altsRT_iff w d (k + 1) vs x y hr
 
-theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem recordsT_iff (w : Written) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
     (Holds M (recordsT L w t x) ↔ w.records t y = true)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
     simp only [recordsT, hf, Written.records]
-    exact altsRT_iff w d 0 vs x y hr
+    have e := Layout.dtOf_eq hf
+    subst e
+    exact altsRT_iff w _ 0 vs x y hr
   | .tuple _, x, y, h | .list _, x, y, h | .bag _, x, y, h | .table .., x, y, h | .int, x, y, h | .str, x, y, h
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
   | .param _, x, y, h => capT_iff w.atMost _ x y h
@@ -371,11 +377,11 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     MachinesRel M L T ms xs sms →
     (Holds M (instancesT L w ms xs) ↔ w.instances ms sms = true)
   | [], .nil, .nil, _ => by simp [instancesT, Written.instances, holds_tt]
-  | m :: ms, .cons ⟨x⟩ xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
+  | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
     subst hi
-    have hD : RelD L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_data tbl _ hrel
+    have hD : RelD L (.table m.key m.state) tbl (x.raw.denote M) := relV_up _ m.table_data tbl _ hrel
     obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := hD
-    have hS := slotsOf_den d dt [L.sort m.key, L.sort m.state] x sv hv hw
+    have hS := slotsOf_den d dt [L.sort m.key, L.sort m.state] x.raw sv hv hw
     rw [hl] at hS
     obtain ⟨hlen, hall⟩ := instancesOf_all (T := T) m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
     simp only [instancesT]
@@ -383,22 +389,22 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     rw [holds_slotsCapT (P := fun e => (Ty.atMost w.atMost m.key e.1 && Ty.atMost w.atMost m.state e.2) = true)
       (fun ys e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz
-        rw [holds_andT, capT_iff _ m.key ys.1.raw e.1 (h0 ▸ hk), capT_iff _ m.state ys.2.1.raw e.2 (h1 ▸ hv),
+        rw [holds_andT, capT_iff _ m.key ys.1 e.1 (h0 ▸ hk), capT_iff _ m.state ys.2.1 e.2 (h1 ▸ hv),
           Bool.and_eq_true])
       hS hh _ k hl, instancesT_iff w ms xs sms hrest, hlen, hp.length_eq, hall]
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
 /-- `boundsT` holds exactly when the records and instances its terms code are within the written bounds. -/
-theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term} {tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
-    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
+theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : TTerm (L.sort v.records)} {tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
+    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.raw.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
     Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_data r _ hr),
     instancesT_iff _ _ _ _ hm]
 
 /-- `boundsT` of a state's terms holds exactly when the state they code is within the written bounds. -/
 theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) :
-    Holds M (boundsT L S.records.raw S.machines) ↔ L.written.state s = true :=
+    Holds M (boundsT L S.records S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.records hS.machines
 
 /-- `inputT` holds exactly when the input a model's values decode to is within the written bounds. -/

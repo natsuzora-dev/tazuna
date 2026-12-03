@@ -412,7 +412,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
-    asking [boundsT L S.records.raw S.machines, inputT L inp], []⟩⟩
+    asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
 variable {L} in
 /-- A question about the input kind: the shared script with the question's own assertions. -/
@@ -448,7 +448,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
     a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
       (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =
       .ok (rules, ci) ∧
