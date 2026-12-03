@@ -125,11 +125,11 @@ def SymInput.validT (fresh : Term) : SymInput L v (shapes v) n → Except Encode
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
 def SymInput.knownT (shown : List (Term × Term)) : SymInput L v (shapes v) n → Term
-  | .command i caller input => andT (Smt.knownT L shown v.caller caller.raw) (Smt.knownT L shown (v.commands.get i).input input.raw)
-  | .query i caller input => andT (Smt.knownT L shown v.caller caller.raw) (Smt.knownT L shown (v.queries.get i).input input.raw)
-  | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value.raw
-  | .event i value => Smt.knownT L shown (v.subscribes.get i).event value.raw
-  | .clock _ (some ⟨j, k⟩) => Smt.knownT L shown (v.machines.get j).key k.raw
+  | .command i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
+  | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
+  | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
+  | .event i value => Smt.knownT L shown (v.subscribes.get i).event value
+  | .clock _ (some ⟨j, k⟩) => Smt.knownT L shown (v.machines.get j).key k
   | .clock _ none | .unmatched .. => tt
 
 end

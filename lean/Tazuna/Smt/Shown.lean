@@ -22,39 +22,39 @@ variable (L : Layout)
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- Each id position of the value `x` of type `t`, with the condition under which the value holds an id there. -/
-def idsT : Ty → Term → List (Term × Term)
-  | .id, x => [(tt, x)]
+def idsT : (t : Ty) → TTerm (L.sort t) → List (Term × Term)
+  | .id, x => [(tt, x.raw)]
   | .adt i a vs, x => match L.find? (.adt i a vs) with
-    | some (d, _) => idsAlts d 0 vs x
+    | some _ => idsAlts (L.dtOf (.adt i a vs)) 0 vs x
     | none => []
   | .tuple ts, x => match L.find? (.tuple ts) with
-    | some (d, _) => idsFields d 0 ts x 0
+    | some _ => idsFields (L.dtOf (.tuple ts)) 0 ts x 0
     | none => []
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1.raw)
+    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x.raw).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
     | none => []
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1.raw)
+    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x.raw).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
     | none => []
   | .table k w, x => match L.coll? (.table k w) [k, w] with
     | some (d, m, dt) =>
-      (slotsOf d dt m [L.sort k, L.sort w] x).flatMap fun sl =>
-        guardIds sl.1.raw (idsT k sl.2.1.raw ++ idsT w sl.2.2.1.raw)
+      (slotsOf d dt m [L.sort k, L.sort w] x.raw).flatMap fun sl =>
+        guardIds sl.1.raw (idsT k sl.2.1 ++ idsT w sl.2.2.1)
     | none => []
   | _, _ => []
 /-- The fields' id positions, from field `j` of constructor `k` of datatype `d`. -/
-def idsFields (d k : Nat) : List Ty → Term → Nat → List (Term × Term)
+def idsFields (d k : Nat) : List Ty → TTerm (.dt d) → Nat → List (Term × Term)
   | [], _, _ => []
   | t :: ts, x, j => idsT t (.sel d k j x) ++ idsFields d k ts x (j + 1)
 /-- The id positions of each constructor from `k`, each under the condition that it built `x`. -/
-def idsAlts (d : Nat) : Nat → List (List Ty) → Term → List (Term × Term)
+def idsAlts (d : Nat) : Nat → List (List Ty) → TTerm (.dt d) → List (Term × Term)
   | _, [], _ => []
-  | k, fs :: vs, x => guardIds (.is d k x) (idsFields d k fs x 0) ++ idsAlts d (k + 1) vs x
+  | k, fs :: vs, x => guardIds (TTerm.is d k x).raw (idsFields d k fs x 0) ++ idsAlts d (k + 1) vs x
 end
 
 /-- Every id the value `x` of type `t` holds that the service made is the value of a position of `shown` whose
 condition holds. -/
-def knownT (shown : List (Term × Term)) (t : Ty) (x : Term) : Term :=
+def knownT (shown : List (Term × Term)) (t : Ty) (x : TTerm (L.sort t)) : Term :=
   match L.find? .id with
   | some (d, _) => allT ((idsT L t x).map fun p =>
       .or (.not p.1) (.or (.not (.is d 0 p.2)) (anyT (shown.map fun q => andT q.1 (.eq q.2 p.2)))))
@@ -158,11 +158,11 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Te
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- No position of the constructors from `k` on holds once `x` is built by an earlier one. -/
-theorem idsAlts_none {d' j : Nat} {x : Term} {vals : List Val} (hx : x.denote M = .ctor d' j vals) :
+theorem idsAlts_none {d' j : Nat} {x : TTerm (.dt d')} {vals : List Val} (hx : x.raw.denote M = .ctor d' j vals) :
     (k : Nat) → j < k → (vs : List (List Ty)) → IdsExact M L (idsAlts L d' k vs x) []
   | _, _, [] => .nil
   | k, hk, fs :: vs => by
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := .is d' k x)
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := (TTerm.is d' k x).raw)
       (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
       (idsAlts_none hx (k + 1) (by omega) vs)
     simpa [idsAlts] using h
@@ -178,7 +178,7 @@ theorem mem_flatMap_map {α β γ : Type} {g : α → List γ} {h : β → List 
 
 mutual
 /-- The positions of a value's term whose conditions hold are exactly the ids the value holds. -/
-theorem ids_exact : (t : Ty) → (x : Term) → {v : t.den} → RelV L t v (x.denote M) →
+theorem ids_exact : (t : Ty) → (x : TTerm (L.sort t)) → {v : t.den} → RelV L t v (x.raw.denote M) →
     IdsExact M L (idsT L t x) (idsV t v)
   | .id, x, v, hx => by
     refine ⟨fun p hp _ => ?_, fun i hi => ?_⟩
@@ -190,52 +190,56 @@ theorem ids_exact : (t : Ty) → (x : Term) → {v : t.den} → RelV L t v (x.de
   | .dsl k _, _, _, _ => by simpa [idsT, idsV] using IdsExact.nil
   | .adt _ _ vs, x, v, ⟨d', _, hf, hx⟩ => by
     simp only [idsT, hf, idsV]
-    exact idsAlts_exact d' 0 vs x hx
+    have e := Layout.dtOf_eq hf
+    subst e
+    exact idsAlts_exact _ 0 vs x hx
   | .tuple ts, x, v, ⟨d', _, vals, hf, hx, hvs⟩ => by
     simp only [idsT, hf, idsV]
-    exact idsFields_exact d' 0 ts x vals hx 0 (by simpa using hvs)
+    have e := Layout.dtOf_eq hf
+    subst e
+    exact idsFields_exact _ 0 ts x vals hx 0 (by simpa using hvs)
   | .bag t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
     simp only [idsT, hco, idsV]
     subst hm
-    refine (slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1.raw) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
+    refine (slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        exact ids_exact t x0.raw (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
+        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x.raw sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
   | .list t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, hh⟩ => by
     simp only [idsT, hco, idsV]
     subst hm
-    exact slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1.raw) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
+    exact slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        exact ids_exact t x0.raw (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x sv hx hw) v hh
+        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x.raw sv hx hw) v hh
   | .table k w, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
     simp only [idsT, hco, idsV]
     subst hm
-    refine (slots_ids (g := fun xs : SlotItems [L.sort k, L.sort w] => idsT L k xs.1.raw ++ idsT L w xs.2.1.raw)
+    refine (slots_ids (g := fun xs : SlotItems [L.sort k, L.sort w] => idsT L k xs.1 ++ idsT L w xs.2.1)
       (f := fun e => idsV k e.1 ++ idsV w e.2) (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨x0, x1, rfl, hx0, hx1⟩ := pair_terms hz
-        exact (ids_exact k x0.raw (hx0 ▸ hk)).append (ids_exact w x1.raw (hx1 ▸ hv))) _ sv
-      (slotsOf_den d' dt [L.sort k, L.sort w] x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
+        exact (ids_exact k x0 (hx0 ▸ hk)).append (ids_exact w x1 (hx1 ▸ hv))) _ sv
+      (slotsOf_den d' dt [L.sort k, L.sort w] x.raw sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
   | .fn .., _, _, hx | .param _, _, _, hx => hx.elim
-theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : Term) →
-    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
+theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : TTerm (.dt d')) →
+    (vs : List Val) → x.raw.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
     IdsExact M L (idsFields L d' k ts x j) (idsVs ts v)
   | [], _, _, _, _, _, _ => by simpa [idsFields, idsVs] using IdsExact.nil
   | t :: ts, x, vs, hx, j, (v, vr), ⟨w, ws, hdr, hw, hws⟩ => by
     have hj : vs[j]? = some w := by
       have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hdr] at this; simpa using this.symm
     have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hdr]; rfl
-    have hsel : (Term.sel d' k j x).denote M = w := by simp [sel_ctor j hx, hj]
+    have hsel : (TTerm.sel (s := L.sort t) d' k j x).raw.denote M = w := by simp [sel_ctor j hx, hj]
     simp only [idsFields, idsVs]
     exact (ids_exact t _ (hsel ▸ hw)).append (idsFields_exact d' k ts x vs hx (j + 1) (hj1 ▸ hws))
 theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (List Ty)) →
-    (x : Term) → {v : Ty.alts vs} → RelAlts L d' k vs v (x.denote M) → IdsExact M L (idsAlts L d' k vs x) (idsAltsV vs v)
+    (x : TTerm (.dt d')) → {v : Ty.alts vs} → RelAlts L d' k vs v (x.raw.denote M) → IdsExact M L (idsAlts L d' k vs x) (idsAltsV vs v)
   | k, fs :: vs, x, .inl v, ⟨vals, hx, hvs⟩ => by
-    have h := (IdsExact.guard (g := .is d' k x) (by simp [Holds, Term.denote, hx, Val.toBool])
+    have h := (IdsExact.guard (g := (TTerm.is d' k x).raw) (by simp [Holds, Term.denote, hx, Val.toBool])
       (idsFields_exact d' k fs x vals hx 0 (by simpa using hvs))).append
       (idsAlts_none (L := L) hx (k + 1) (by omega) vs)
     simpa [idsAlts, idsAltsV] using h
   | k, fs :: vs, x, .inr v, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k + 1) vs v _ hv
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := .is d' k x)
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := (TTerm.is d' k x).raw)
       (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
       (idsAlts_exact d' (k + 1) vs x hv)
     simpa [idsAlts, idsAltsV] using h
@@ -303,8 +307,8 @@ variable {M : Model} {L : Layout}
 
 /-- The input check is exact: where `shown` is exact for `seen`, `knownT` holds exactly when every id the value holds
 is from outside or among `seen`. -/
-theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty} {x : Term}
-    {v : t.den} (hv : RelV L t v (x.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
+theorem knownT_iff {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty}
+    {x : TTerm (L.sort t)} {v : t.den} (hv : RelV L t v (x.raw.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
   have hx := ids_exact t x hv
   unfold knownT
   split

@@ -49,8 +49,8 @@ theorem names_valid (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.d
 
 /-- A decoded value whose `knownT` holds carries only ids from outside or among `seen`. -/
 theorem known_ids {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
-    {t : Ty} (hd : t.isData = true) {x : Term} (hk : Holds M (knownT L shown t x)) {y : t.den}
-    (hy : decodeV L t (x.denote M) = some y) : ∀ i ∈ Ir.idsOf T t (Ty.down t hd y), i.Known seen := fun i hi =>
+    {t : Ty} (hd : t.isData = true) {x : TTerm (L.sort t)} (hk : Holds M (knownT L shown t x)) {y : t.den}
+    (hy : decodeV L t (x.raw.denote M) = some y) : ∀ i ∈ Ir.idsOf T t (Ty.down t hd y), i.Known seen := fun i hi =>
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down T hd y i).1 hi)
 
 /-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
