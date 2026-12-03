@@ -582,7 +582,7 @@ theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code L t) (hx : CodeO
 theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x : Code L a) (y : Code L b)
     (hx : CodeOk L P ds H a x) (hc : Avail L c) : Sound (fun r => CodeOk L P ds H c r) (encodeBin L op x y) := by
   cases op with
-  | eq => exact sound_mono (eqCode_sound hL x y hx) fun _ _ => hc
+  | eq => exact sound_bind (eqCode_sound hL x y hx) fun _ _ => hc
   | ne => exact sound_bind (eqCode_sound hL x y hx) fun _ _ => hc
   | add | sub | mul | div | mod | lt | le | gt | ge | and | or | concat => exact hc
 

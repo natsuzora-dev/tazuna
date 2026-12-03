@@ -602,4 +602,39 @@ definitions, not as trees. The theorems are about `Term.denote`, which this make
   funext M t
   exact (Term.evalC_ok M t {} SharedMap.ok_empty).1.symm
 
+/-- A term with the sort it has in its type. -/
+structure TTerm (s : SmtSort) where
+  raw : Term
+deriving Inhabited
+
+namespace TTerm
+
+-- Each builder's `raw` is the term it names, by `simp`, so proofs about `Term.denote` read through it.
+@[simp] def var {s : SmtSort} (n : Nat) : TTerm s := ⟨.var n⟩
+@[simp] def int (n : Int) : TTerm .int := ⟨.int n⟩
+@[simp] def str (x : Str) : TTerm .str := ⟨.str x⟩
+@[simp] def bool (b : Bool) : TTerm .bool := ⟨.bool b⟩
+@[simp] def not (a : TTerm .bool) : TTerm .bool := ⟨.not a.raw⟩
+@[simp] def and (a b : TTerm .bool) : TTerm .bool := ⟨.and a.raw b.raw⟩
+@[simp] def or (a b : TTerm .bool) : TTerm .bool := ⟨.or a.raw b.raw⟩
+@[simp] def ite {s : SmtSort} (c : TTerm .bool) (a b : TTerm s) : TTerm s := ⟨.ite c.raw a.raw b.raw⟩
+@[simp] def eq {s : SmtSort} (a b : TTerm s) : TTerm .bool := ⟨.eq a.raw b.raw⟩
+@[simp] def lt (a b : TTerm .int) : TTerm .bool := ⟨.lt a.raw b.raw⟩
+@[simp] def le (a b : TTerm .int) : TTerm .bool := ⟨.le a.raw b.raw⟩
+@[simp] def add (a b : TTerm .int) : TTerm .int := ⟨.add a.raw b.raw⟩
+@[simp] def sub (a b : TTerm .int) : TTerm .int := ⟨.sub a.raw b.raw⟩
+@[simp] def mul (a b : TTerm .int) : TTerm .int := ⟨.mul a.raw b.raw⟩
+@[simp] def div (a b : TTerm .int) : TTerm .int := ⟨.div a.raw b.raw⟩
+@[simp] def mod (a b : TTerm .int) : TTerm .int := ⟨.mod a.raw b.raw⟩
+@[simp] def len (a : TTerm .str) : TTerm .int := ⟨.len a.raw⟩
+@[simp] def cat (a b : TTerm .str) : TTerm .str := ⟨.cat a.raw b.raw⟩
+@[simp] def slt (a b : TTerm .str) : TTerm .bool := ⟨.slt a.raw b.raw⟩
+@[simp] def is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool := ⟨.is d k a.raw⟩
+@[simp] def sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s := ⟨.sel d k j a.raw⟩
+
+/-- `Term.share` of the term: sharing keeps its sort. -/
+@[simp] def share {s : SmtSort} (t : TTerm s) : TTerm s := ⟨t.raw.share⟩
+
+end TTerm
+
 end Tazuna.Smt

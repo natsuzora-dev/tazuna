@@ -430,7 +430,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     have hb' := (rel_bool _ _).1 hb
     have hv := (hfn () () () trivial trivial v c1 h1).1
-    have hite : Holds M (.ite sb c1 tt) ↔ if Ty.toBool b = true then Holds M c1 else True := by
+    have hite : Holds M (.ite (TTerm.raw sb) c1 tt) ↔ if Ty.toBool b = true then Holds M c1 else True := by
       by_cases hbt : Ty.toBool b = true
       · simp only [Holds, Term.denote, hb', hbt, Val.toBool, ite_true]
       · simp [Holds, Term.denote, hb', hbt, Val.toBool, tt]
@@ -1047,7 +1047,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
       have hgd := encode_exact guard (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vg cg h2
       have hb := encode_exact body (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vb cb h3
       rw [hpm] at hm
-      have hvg : ∀ (hcg : Holds M cg), vg.denote M = .bool (Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ))) :=
+      have hvg : ∀ (hcg : Holds M cg), vg.raw.denote M = .bool (Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ))) :=
         fun hcg => (rel_bool _ _).1 (encode_agrees D g gs hg guard _ _ hr vg cg h2 hcg)
       cases o with
       | none =>
@@ -1061,7 +1061,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m (andT cg (.ite vg cb cr)) cr) ↔ Holds M (andT cg (.ite vg cb cr)) := by
+        have hite : Holds M (.ite m (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M (andT cg (.ite vg.raw cb cr)) := by
           simp [holds_ite, hm, Val.toBool]
         refine ⟨?_, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
         rw [hite, holds_andT]
@@ -1096,7 +1096,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m (andT cg (.ite vg cb cr)) cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs hx vr cr h4).1,
           fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
 end

@@ -158,7 +158,7 @@ def Rel : (t : Ty) → t.den → Code L t → Prop
   | .list t, x, s => RelV L (.list t) x (Term.denote M s)
   | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s)
   | .str, x, s => RelV L .str x (Term.denote M s)
-  | .bool, x, s => RelV L .bool x (Term.denote M s)
+  | .bool, x, s => RelV L .bool x (Term.denote M s.raw)
   | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M s)
   | .adt i a vs, x, s => RelV L (.adt i a vs) x (Term.denote M s)
   | .param k, x, s => RelV L (.param k) x (Term.denote M s)
@@ -281,8 +281,10 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm?
 theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
   | .list _, _, s, h | .int, _, s, h | .str, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
-  | .table .., _, s, h | .point _, _, s, h | .id, _, s, h | .span, _, s, h | .bool, _, s, h => by
+  | .table .., _, s, h | .point _, _, s, h | .id, _, s, h | .span, _, s, h => by
     simp only [Code.share, Rel] at h ⊢; rw [Term.denote_share M s]; exact h
+  | .bool, _, s, h => by
+    simp only [Code.share, Rel, TTerm.share] at h ⊢; rw [Term.denote_share M s.raw]; exact h
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h

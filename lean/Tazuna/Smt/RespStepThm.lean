@@ -34,9 +34,11 @@ theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool
   have hrc : Smt.Rel M L e (Ty.up e he x) (Code.ofTerm e ev heT) := (rel_ofTerm h1 _).2 hx
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
   have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn h1
+  obtain ⟨⟨t', c'⟩, h, hp⟩ := bind_ok.1 h
+  cases pure_ok.1 hp
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels1 he hargs1 hrc) h, fun hc => ?_⟩
   have hfn := f.code_fn hf hc1
-  have hb := hfn _ _ (rels1 he hargs1 hrc) t c h hc
+  have hb := hfn _ _ (rels1 he hargs1 hrc) t' c h hc
   erw [Ty.up_fn _ Ty.bool _ hargs1 rfl] at hb
   have hb' := (rel_bool _ _).1 hb
   simp only [Holds, hb', Val.toBool]
@@ -53,9 +55,11 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
   have hre : Smt.Rel M L e (Ty.up e he y) (Code.ofTerm e ev heT) := (rel_ofTerm Code.ofTerm?_eq _).2 hy
   have hargs : (Ty.tuple [e, e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
   have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofTerm_notFn h1
+  obtain ⟨⟨t', c'⟩, h, hp⟩ := bind_ok.1 h
+  cases pure_ok.1 hp
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels2 he he hargs hrt hre) h, fun hc => ?_⟩
   have hfn := f.code_fn hf hc1
-  have hb := hfn _ _ (rels2 he he hargs hrt hre) t c h hc
+  have hb := hfn _ _ (rels2 he he hargs hrt hre) t' c h hc
   erw [Ty.up_fn _ Ty.bool _ hargs rfl] at hb
   have hb' := (rel_bool _ _).1 hb
   simp only [Holds, hb', Val.toBool]
@@ -196,11 +200,11 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem predT_sound {e : Ty} {f : Code L (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term)
     {heT : e.termCoded = true} : Sound (fun _ => True) (predT heT f ev) :=
-  sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, trivial⟩ avail_bool) fun _ _ => trivial
+  sound_bind (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, trivial⟩ avail_bool) fun _ _ => trivial
 
 theorem pred2T_sound {e : Ty} {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
     {heT : e.termCoded = true} (tr ev : Term) : Sound (fun _ => True) (pred2T heT f tr ev) :=
-  sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, ofTerm_ok (P := P) (ds := ds) (H := H) he,
+  sound_bind (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, ofTerm_ok (P := P) (ds := ds) (H := H) he,
     trivial⟩ avail_bool) fun _ _ => trivial
 
 variable {pred : Term → Except EncodeGap (Term × Term)} (hp : ∀ ev, Sound (fun _ => True) (pred ev))

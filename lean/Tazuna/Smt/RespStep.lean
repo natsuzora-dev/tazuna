@@ -36,8 +36,9 @@ variable {v : ServiceV} {n : Nat}
 variable {L : Layout} in
 /-- A response function's code applied to the event term `ev`: whether it holds, and its condition. -/
 def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term) :
-    Except EncodeGap (Term × Term) :=
-  f (Code.ofTerm e ev he, ())
+    Except EncodeGap (Term × Term) := do
+  let (b, c) ← f (Code.ofTerm e ev he, ())
+  pure (b.raw, c)
 
 /-- Over event slots: whether some occupied slot's event satisfies `pred`, and the condition that `pred`'s terms are
 exact at every occupied slot. -/
@@ -74,8 +75,9 @@ variable {L : Layout} in
 /-- A response's `then` code applied to the trigger term `tr` and the event term `ev`: whether it holds, and its
 condition. -/
 def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term) :
-    Except EncodeGap (Term × Term) :=
-  f (Code.ofTerm e tr he, Code.ofTerm e ev he, ())
+    Except EncodeGap (Term × Term) := do
+  let (b, c) ← f (Code.ofTerm e tr he, Code.ofTerm e ev he, ())
+  pure (b.raw, c)
 
 end
 

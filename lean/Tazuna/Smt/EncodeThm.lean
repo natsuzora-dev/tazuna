@@ -173,7 +173,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     cases pure_ok.1 h
     have := (rel_bool _ _).1 (encode_agrees e σ ρ hσ x _ h1 hc)
     refine (rel_bool _ _).2 ?_
-    simp only [ExprAt.eval, Term.denote, this, Val.toBool, toBool_ofBool]
+    simp only [ExprAt.eval, TTerm.not, Term.denote, this, Val.toBool, toBool_ofBool]
   | .neg e, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -312,7 +312,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hc' : Holds M (andT cg (.ite vg cb cr)) := by simpa [holds_ite, hm, Val.toBool] using hc
+        have hc' : Holds M (andT cg (.ite vg.raw cb cr)) := by simpa [holds_ite, hm, Val.toBool] using hc
         obtain ⟨hcg, hci⟩ := (holds_andT _ _).1 hc'
         have hvg := (rel_bool _ _).1 (hgd hcg)
         refine rel_ite? (need_ok.1 h5) _ ?_

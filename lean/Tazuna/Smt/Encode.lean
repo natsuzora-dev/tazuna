@@ -212,14 +212,14 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
 
 abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
 
-variable {L : Layout} in
 mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
 def Code (L : Layout) : Ty → Type
   | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term)
   | .dsl k a => DslCode k a
-  | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Term
+  | .bool => TTerm .bool
+  | _ => Term
 def Codes (L : Layout) : List Ty → Type
   | [] => Unit
   | t :: ts => Code L t × Codes L ts
@@ -260,14 +260,16 @@ def andT : Term → Term → Term
 def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
     some s
+  | .bool, s => some (TTerm.raw s)
 
 def Code.ofTerm? : (t : Ty) → Term → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, s => k.coding.ofTerm? s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
     some s
+  | .bool, s => some ⟨s⟩
 
 /-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
 terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
@@ -322,8 +324,9 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
+  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
     Term.share s
+  | .bool, s => TTerm.share s
 
 def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
@@ -544,7 +547,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
   | .str lit, s => .ok (.eq s (.str lit), ())
-  | .bool b, s => .ok (if b then s else .not s, ())
+  | .bool b, s => .ok (if b then s.raw else .not s.raw, ())
   | @Pat.tuple ts _ ps, s => do
     let d ← tupleD L ts
     let fs ← need (.unencodable (.function (.tuple ts)))
@@ -833,15 +836,15 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | .mul, x, y => .ok (.mul x y)
   | .div, x, y => .ok (tdivT x y)
   | .mod, x, y => .ok (tmodT x y)
-  | .lt, x, y => .ok (.lt x y)
-  | .le, x, y => .ok (.le x y)
-  | .gt, x, y => .ok (.lt y x)
-  | .ge, x, y => .ok (.le y x)
-  | .and, x, y => .ok (.and x y)
-  | .or, x, y => .ok (.or x y)
+  | .lt, x, y => .ok ⟨.lt x y⟩
+  | .le, x, y => .ok ⟨.le x y⟩
+  | .gt, x, y => .ok ⟨.lt y x⟩
+  | .ge, x, y => .ok ⟨.le y x⟩
+  | .and, x, y => .ok (TTerm.and x y)
+  | .or, x, y => .ok (TTerm.or x y)
   | .concat, x, y => .ok (.cat x y)
-  | @BinOp.eq t _, x, y => eqCode L t x y
-  | @BinOp.ne t _, x, y => do .ok (.not (← eqCode L t x y))
+  | @BinOp.eq t _, x, y => do .ok ⟨← eqCode L t x y⟩
+  | @BinOp.ne t _, x, y => do .ok ⟨.not (← eqCode L t x y)⟩
 
 /-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
 the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`
@@ -891,15 +894,15 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .durationAdd, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
   | .instantAdd, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .instantDiff, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (.lt a b, tt)
-  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (.lt b a, tt)
+  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (⟨.lt a b⟩, tt)
+  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (⟨.lt b a⟩, tt)
   | .require, args, _ => .ok fun (holds, rej, next, ()) => do
     let (v, c) ← next ()
     let r ← Code.termE _ rej
     let a := (Ty.param 0).inst args
     let e := (Ty.param 1).inst args
     let err ← ctorOf L (Ty.result a e) 1 [r]
-    pure (.ite holds v err, .ite holds c tt)
+    pure (.ite holds.raw v err, .ite holds.raw c tt)
   | .bagSize, args, _ => .ok fun (b, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     pure (sizeT (slotsOf d dt n 1 b), tt)
@@ -929,12 +932,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
     let R ← slotTerms f S
-    pure (anySlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨anySlotT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .bagAll, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
     let R ← slotTerms f S
-    pure (allSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨allSlotT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .bagInsert, args, _ => .ok fun (b, x, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let xt ← Code.termE _ x
@@ -946,7 +949,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let eq ← eqFn L a
     let xt ← Code.termE _ x
     let S := slotsOf d dt n 1 b
-    pure (anySlotT S (S.map fun sl => eq xt sl.2[0]), tt)
+    pure (⟨anySlotT S (S.map fun sl => eq xt sl.2[0])⟩, tt)
   | .bagMinBy, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k k') ((Ty.param 0).inst args) b f
   | .bagMaxBy, args, _ => .ok fun (b, f, ()) => pickCode L (fun k k' => .lt k' k) ((Ty.param 0).inst args) b f
   | .tableNew, args, _ => .ok fun () => do
@@ -993,13 +996,13 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf d dt n 2 t
     let R ← slotTerms f S
-    pure (anySlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨anySlotT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .tableAll, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf d dt n 2 t
     let R ← slotTerms f S
-    pure (allSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨allSlotT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .tableRemove, args, _ => .ok fun (t, key, ()) => do
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
@@ -1207,8 +1210,8 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     match ← encodeClauses rest σ s with
     | none => pure (some (vb, andT cg cb))
     | some (vr, cr) =>
-      pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
-        .ite m (andT cg (.ite vg cb cr)) cr))
+      pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg.raw) vb vr),
+        .ite m (andT cg (.ite vg.raw cb cr)) cr))
 /-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
 def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes L Γ →
     Code L t → Enc (Code L r)
@@ -1226,8 +1229,8 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     match ← encodeClauses rest σ s with
     | none => pure (vb, andT cg cb)
     | some (vr, cr) =>
-      pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
-        .ite m (andT cg (.ite vg cb cr)) cr)
+      pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg.raw) vb vr),
+        .ite m (andT cg (.ite vg.raw cb cr)) cr)
 end
 
 /-- A case's clauses code as the list of them does, where there is one at least. -/

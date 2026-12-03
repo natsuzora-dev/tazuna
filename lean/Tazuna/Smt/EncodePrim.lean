@@ -426,7 +426,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have he := ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [t] err h3 (rej, ())
       ⟨_, _, rfl, (rel_term (need_ok.1 h2) _).1 hrej, rfl⟩
     show RelV L (.adt 2 [_, _] [[_], [_]]) (if Ty.toBool b then next () else Ty.error rej)
-      (Term.denote M (Term.ite sb v err))
+      (Term.denote M (Term.ite (TTerm.raw sb) v err))
     simp only [Holds, Term.denote, hb', Val.toBool] at hc ⊢
     by_cases hbt : Ty.toBool b = true
     · simp only [hbt, ite_true] at hc ⊢

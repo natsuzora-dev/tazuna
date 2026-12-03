@@ -355,7 +355,7 @@ theorem relAlts_beq (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.eqabl
     simp [Val.beq, this, Ty.semAltsWith, Carrier.sum]
 end
 
-theorem rel_bool (x : Ty.bool.den) (s : Code L Ty.bool) : Rel M L Ty.bool x s ↔ Term.denote M s = .bool (Ty.toBool x) :=
+theorem rel_bool (x : Ty.bool.den) (s : Code L Ty.bool) : Rel M L Ty.bool x s ↔ Term.denote M s.raw = .bool (Ty.toBool x) :=
   Iff.rfl
 
 theorem toBool_ofBool (b : Bool) : Ty.toBool (Ty.ofBool b) = b := by cases b <;> rfl
@@ -1325,16 +1325,18 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code L a) (sy : C
     simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
   | and =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
+    simp only [TTerm.and, Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
   | or =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
+    simp only [TTerm.or, Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]
   | concat => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp only [Term.denote, hx, hy, Val.toStr, BinOp.eval]; rfl
   | eq hc =>
     simp only [encodeBin] at h
+    obtain ⟨e, h1, h⟩ := bind_ok.1 h
+    cases h
     refine (rel_bool _ _).2 ?_
     simp only [BinOp.eval, toBool_ofBool]
-    exact eqCode_rel hx hy h
+    exact eqCode_rel hx hy h1
   | ne hc =>
     simp only [encodeBin] at h
     obtain ⟨e, h1, h⟩ := bind_ok.1 h
