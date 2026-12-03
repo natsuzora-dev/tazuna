@@ -55,12 +55,13 @@ instance's invariants. -/
 theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {f tk te : Term} {zk zv : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M [tk, te] = [zk, zv])
+    {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
+    (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk) (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
     {c : InstCheck} {cj : Term} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj))
     (hcj : Holds M cj) :
-    c.occupied = f ∧ c.key.denote M = zk ∧
+    c.occupied = f.raw ∧ c.key.denote M = zk ∧
       brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (recs, k0, e0, tnow, ()), ())) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
@@ -88,8 +89,8 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
   exact rules_broken h4 _ hrs
 
 theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
-    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
+    {records now : Term} {sl : InstSlot L m} {c : InstCheck} {cj : Term}
+    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag.raw := by
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -100,8 +101,8 @@ theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
 theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
-    (S : List InstSlot) → (sv : List (Bool × List Val)) → (cs : List (InstCheck × Term)) →
-    (ys : List (m.key.den × m.state.den)) → Old.SlotsDen M (S.map InstSlot.slot) sv →
+    (S : List (InstSlot L m)) → (sv : List (Bool × List Val)) →
+    (cs : List (InstCheck × Term)) → (ys : List (m.key.den × m.state.den)) → SlotsDen M (S.map InstSlot.slot) sv →
     Forall2 (fun sl y => instCheckAt L R m inv records now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
     Forall2 (ETab L m.key m.state) ys (occupied sv) →
     Forall2 (fun c y => RelV L m.key y.1 (c.key.denote M) ∧ brokenIn M c.rules =
@@ -146,7 +147,6 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   rw [← instSlotsOf_slot] at hS
   have hQ := occupied_checks m hinv recs tnow hrec hnow _ sv cs ys hS (mapM_ok _ _ _ h3)
     (fun y hy => (holds_allT _).1 hc y.2 (List.mem_map.2 ⟨y, hy, rfl⟩)) hh

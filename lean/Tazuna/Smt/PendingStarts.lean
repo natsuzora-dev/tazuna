@@ -76,24 +76,24 @@ def requestSlots (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT :
 
 /-- A start slot's effect slots split into the requests' and the own effects' (`splitItems`). -/
 abbrev startSplit {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
-    (s : StartSlot) : List (Old.Slot 1) × List (Old.Slot 1) :=
+    (s : StartSlot L m) : List (Old.Slot 1) × List (Old.Slot 1) :=
   splitItems senv.dE (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty (startItems me.effects.d me.effects.dt me.effects.n s)
 
 /-- A machine's start slots' pending slots and own slots: each start slot's list of requests from the id `nb` gives
 it, and its list of own effects from the place `qb` gives it. -/
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
-    (js : List (Option Nat)) (nb qb : StartSlot → Term) (st : List StartSlot) : List PendingSlot × List OwnSlot :=
-  (st.flatMap fun s => (requestSlots senv.dE senv.dP me.keyTuple.d senv.pdflt js [Term.share s.key] (startSplit L senv me s).1 (nb s)).1,
+    (js : List (Option Nat)) (nb qb : StartSlot L m → Term) (st : List (StartSlot L m)) : List PendingSlot × List OwnSlot :=
+  (st.flatMap fun s => (requestSlots senv.dE senv.dP me.keyTuple.d senv.pdflt js [Term.share s.key.raw] (startSplit L senv me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L senv me s).2 (qb s)).1)
 
 /-- How many requests a machine's start slots start. -/
 def reqCount {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
-    (st : List StartSlot) : Term :=
+    (st : List (StartSlot L m)) : Term :=
   sumT (st.map fun s => Term.share (Old.sizeT (startSplit L senv me s).1))
 
 /-- How many own commands and queries a machine's start slots start: none counted where the layout has no own kinds. -/
 def ownCount {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
-    (st : List StartSlot) : Term :=
+    (st : List (StartSlot L m)) : Term :=
   if (L.ownsOf e).isEmpty then .int 0 else sumT (st.map fun s => Term.share (Old.sizeT (startSplit L senv me s).2))
 
 /-- The pending slots of the requests the machines' start slots start, each machine's wire ids after the ones of the
@@ -101,7 +101,7 @@ machines before it and each start slot's after those of its machine's start slot
 id after them all, the own slots of the own commands and queries they start, numbered alike from the queue place
 `q`, and the place after them. -/
 def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => List StartSlot) ms → (n q : Term) →
+    (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (n q : Term) →
     Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term)
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
@@ -341,12 +341,12 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
 /-- A start slot's counts of requests and own effects: none where it is not flagged, else those of the item it holds. -/
 theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
     {α : Type}
-    (κ : α → m.key.den0) (F : α → List (EffectV e)) (w : StartSlot) :
+    (κ : α → m.key.den0) (F : α → List (EffectV e)) (w : StartSlot L m) :
     CountOk M L m κ F (fun a => (Step.reqsOf (sentList m κ F a)).length) w (Term.share (Old.sizeT (startSplit L senv me w).1)) ∧
       CountOk M L m κ F (fun a => (Step.queuedOf (sentList m κ F a)).length) w
         (Term.share (Old.sizeT (startSplit L senv me w).2)) := by
-  have hsz : ∀ {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (EffectV e)},
-      (b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.denote M)) →
+  have hsz : ∀ {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)},
+      (b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) →
       (Term.share (Old.sizeT (startSplit L senv me w).1)).denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
       (Term.share (Old.sizeT (startSplit L senv me w).2)).denote M = .int ((if b then xs else []).filter (!·.isRequest)).length :=
     fun hf _ hx => by
@@ -374,16 +374,16 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
 /-- A machine's start slots hold its effects `effs`: items with distinct keys `κ`, each starting the effects `F`, held
 by the flagged slots in some order (`E`), whose effects in key order are `effs`. Where `once` holds, at most one item
 starts any effect, as in a clock line's firing. -/
-def StartSlots (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) (m : MachineV r e) (starts : List StartSlot)
+def StartSlots (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) (m : MachineV r e) (starts : List (StartSlot L m))
     (effs : List (Requester × EffectV e)) : Prop :=
   ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (EffectV e)) (E items : List α)
-    (svX : List (Bool × List Val)), Old.SlotsDen M (starts.map StartSlot.slot) svX ∧
+    (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
     Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp T m.key (κ a) (κ b) = .lt) ∧
     (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ effs = items.flatMap (sentList m κ F)
 
 /-- Each machine's start slots hold its effects. -/
 def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) :
-    (ms : List (MachineV r e)) → PerMachine (fun _ => List StartSlot) ms →
+    (ms : List (MachineV r e)) → PerMachine (fun m => List (StartSlot L m)) ms →
     PerMachine (fun _ => List (Requester × EffectV e)) ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons st sts, .cons effs effss => StartSlots M L T once m st effs ∧ StartsRel M L T once ms sts effss
@@ -394,7 +394,7 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (fun _ => ReactOut) ms) →
+    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
     ∃ effss, StartsRel M L T false ms (outs.map (·.starts)) effss ∧
@@ -429,11 +429,11 @@ include hP hshs hjs
 /-- `step_encode` for a machine's start slots, each start slot's lists from the id and place `nb` and `qb` give it: the pending
 slots hold, where flagged, the requests each item starts in list order from the id `na` gives it, and the own slots
 its own commands and queries from the place `qa` gives it. -/
-theorem slots_parts (nb qb : StartSlot → Term) (na qa : α → Nat) :
-    (ws : List StartSlot) → (svX : List (Bool × List Val)) → (E : List α) → Old.SlotsDen M (ws.map StartSlot.slot) svX →
+theorem slots_parts (nb qb : StartSlot L m → Term) (na qa : α → Nat) :
+    (ws : List (StartSlot L m)) → (svX : List (Bool × List Val)) → (E : List α) → SlotsDen M (ws.map StartSlot.slot) svX →
     Holds2 (EList (L := L) m κ F) E svX →
     (∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x) →
-    (∀ w ∈ ws, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key, w.effects]) →
+    (∀ w ∈ ws, ∀ a, w.flag.raw.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key.raw, w.effects.raw]) →
       (nb w).denote M = .int (na a) ∧ (qb w).denote M = .int (qa a)) →
     NewsAt M L shs ds (startParts L senv me js nb qb ws).1
         (E.flatMap fun a => (Step.reqsOf (sentList m κ F a)).zipIdx (na a)) ∧
@@ -458,17 +458,18 @@ theorem slots_parts (nb qb : StartSlot → Term) (na qa : α → Nat) :
       | a :: E, ⟨ha, hE⟩ =>
         have ih := slots_parts nb qb na qa ws svX E hX hE (fun a' ha' => hreach a' (List.mem_cons_of_mem _ ha'))
           (fun w' hw' => hb w' (List.mem_cons_of_mem _ hw'))
-        have hw : EList (L := L) m κ F a (Term.denotes M [w.key, w.effects]) := by rw [hvs]; exact ha
+        have hw : EList (L := L) m κ F a (Term.denotes M [w.key.raw, w.effects.raw]) := by
+          rw [show Term.denotes M [w.key.raw, w.effects.raw] = vs from hvs]; exact ha
         obtain ⟨hn, hq⟩ := hb w List.mem_cons_self a hf hw
         obtain ⟨zk, z, hz, hk, hl⟩ := hw
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
         obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
         simp only at hh
         obtain ⟨-, hnews, -, hown⟩ := list_parts hP (.machine m.name m.key) (.machine m.name ⟨m.key, κ a⟩) hshs hjs
-          senv.hE senv.hPE senv.pdflt [Term.share w.key] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
+          senv.hE senv.hPE senv.pdflt [Term.share w.key.raw] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
           (fun x hx => (hreach a List.mem_cons_self x hx).2)
           (fun _ => ⟨(κ a, ()), rfl, by
-            rw [show Term.denotes M [Term.share w.key] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
+            rw [show Term.denotes M [Term.share w.key.raw] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
             exact machineKey_rel m (κ a) hk me.keyTuple.h⟩) hn hq
         exact ⟨newsAt_append hnews ih.1, ownAt_append hown ih.2⟩
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim
@@ -485,8 +486,8 @@ theorem sumT_zero : (ts : List Term) → (∀ t ∈ ts, t.denote M = .int 0) →
 /-- A machine's count terms count the requests and the own effects of the items its start slots hold. -/
 theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
     {α : Type}
-    (κ : α → m.key.den0) (F : α → List (EffectV e)) {st : List StartSlot} {svX : List (Bool × List Val)} {E : List α}
-    (hX : Old.SlotsDen M (st.map StartSlot.slot) svX) (hh : Holds2 (EList (L := L) m κ F) E svX) :
+    (κ : α → m.key.den0) (F : α → List (EffectV e)) {st : List (StartSlot L m)} {svX : List (Bool × List Val)} {E : List α}
+    (hX : SlotsDen M (st.map StartSlot.slot) svX) (hh : Holds2 (EList (L := L) m κ F) E svX) :
     (reqCount L senv me st).denote M = .int (E.map fun a => (Step.reqsOf (sentList m κ F a)).length).sum ∧
       (ownCount L senv me st).denote M = .int (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum := by
   have hR := count_sum m κ F _ _ st svX E hX hh fun w _ => (start_counts senv m me κ F w).1
@@ -536,7 +537,7 @@ places from `q0`. -/
 theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) :
-    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun _ => List StartSlot) ms) →
+    (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
     (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L T false ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
@@ -561,8 +562,8 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     obtain ⟨α, κ, F, E, items, svX, hX, hh, hEp, hks, -, rfl⟩ := hst
     let H : α → List (Requester × EffectV e) := fun a => Step.reqsOf (sentList m κ F a)
     let Q : α → List (EffectV e) := fun a => (Step.queuedOf (sentList m κ F a)).map EffectV.own
-    let cR : StartSlot → Term := fun w => Term.share (Old.sizeT (startSplit L senv me w).1)
-    let cO : StartSlot → Term := fun w => Term.share (Old.sizeT (startSplit L senv me w).2)
+    let cR : StartSlot L m → Term := fun w => Term.share (Old.sizeT (startSplit L senv me w).1)
+    let cO : StartSlot L m → Term := fun w => Term.share (Old.sizeT (startSplit L senv me w).2)
     have hcR : ∀ w ∈ st, CountOk M L m κ F (fun a => (H a).length) w (cR w) :=
       fun w _ => (start_counts senv m me κ F w).1
     have hcO : ∀ w ∈ st, CountOk M L m κ F (fun a => (Q a).length) w (cO w) :=
@@ -576,13 +577,13 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
     let rk : (α → Nat) → α → Nat := fun W a =>
       (E.map fun b => if Ty.cmp T m.key (κ b) (κ a) = .lt then W b else 0).sum
-    have hbase : ∀ w ∈ st, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key, w.effects]) →
+    have hbase : ∀ w ∈ st, ∀ a, w.flag.raw.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key.raw, w.effects.raw]) →
         (rankBase ord n (st.map fun s => (s, cR s)) w).denote M = .int (n0 + rk (fun a => (H a).length) a : Nat) ∧
         (rankBase ord q (st.map fun s => (s, cO s)) w).denote M = .int (q0 + rk (fun a => (Q a).length) a : Nat) := by
       intro w _ a _ ha
       obtain ⟨zk, z, hz, hk, -⟩ := ha
       simp only [Term.denotes, List.cons.injEq, and_true] at hz
-      have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.denote M) := hz.1 ▸ hk
+      have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.raw.denote M) := hz.1 ▸ hk
       have s1 := rank_sum (T := T) m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
       have s2 := rank_sum (T := T) m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
       simp only [rankBase, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]

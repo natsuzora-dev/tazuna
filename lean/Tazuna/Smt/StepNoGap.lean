@@ -19,6 +19,10 @@ theorem ofTerm_ok {t : Ty} {x : Term} {h : t.termCoded = true} (ha : Avail L t) 
     CodeOk L P ds H t (Code.ofTerm t x h) :=
   codeOk_ofTerm Code.ofTerm?_eq ha
 
+theorem ofSorted_ok {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (ha : Avail L t) :
+    CodeOk L P ds H t (Code.ofSorted t x h) := by
+  rw [Code.ofSorted_eq]; exact ofTerm_ok ha
+
 
 theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f) {xs : Codes L ps}
     (hxs : CodesOk L P ds H ps xs) (hr : Avail L r) : Sound (fun p => CodeOk L P ds H r p.1) (f xs) :=
@@ -225,25 +229,27 @@ theorem reactCode_sound {m : MachineV r e} (hc : MachineCodes L P ds H m) :
     sound_bind hc.effect fun _ h4 => ⟨h1, h2, h4⟩
 
 theorem firstSlots_sound (hL : SortedLayout L) {t : Ty} (ht : Avail L t) (htc : t.termCoded = true) :
-    (prev S : List (Old.Slot 1)) → Sound (fun _ => True) (firstSlots L t htc prev S)
+    (prev S : List (Slot [L.sort t])) → Sound (fun _ => True) (firstSlots L t htc prev S)
   | _, [] => trivial
-  | prev, (f, xs) :: rest => by
+  | prev, (f, x, ()) :: rest => by
     simp only [firstSlots]
-    refine sound_bind (sound_mapM prev fun ⟨f', xs'⟩ _ => ?_) fun _ _ =>
+    refine sound_bind (sound_mapM prev fun ⟨f', x', _⟩ _ => ?_) fun _ _ =>
       sound_bind (firstSlots_sound hL ht htc _ rest) fun _ _ => trivial
-    exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := []) (ds := []) (H := []) ht)) fun _ _ => trivial
+    exact sound_bind (eqCode_sound hL _ _ (ofSorted_ok (P := []) (ds := []) (H := []) ht))
+      fun _ _ => trivial
 
 theorem reactAt_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) {rc : ReactCode L m}
     (hon : CodeOk L P ds H _ rc.on) (hfx : CodeOk L P ds H _ rc.effect)
-    (dn : Nat) (So : List InstSlot) (init : Term) (dflt nilT records now : Term) (evc : Code L e)
-    (hevc : CodeOk L P ds H e evc) (x : Old.Slot 1 × Term) {hk : m.key.termCoded = true} :
-    Sound (fun _ => True) (reactAt L m hk rc dn So init dflt nilT records now evc x) := by
-  obtain ⟨⟨f, xs⟩, first⟩ := x
+    (N : Found L (Ty.next m.state)) (So : List (InstSlot L m)) (init dflt : TTerm (L.sort m.state))
+    (nilT : TTerm (L.sort (.list (.dsl .effect [e])))) (records now : Term) (evc : Code L e)
+    (hevc : CodeOk L P ds H e evc) (x : Slot [L.sort m.key] × TTerm .bool) {hk : m.key.termCoded = true} :
+    Sound (fun _ => True) (reactAt L m hk rc N So init dflt nilT records now evc x) := by
+  obtain ⟨⟨f, key, ⟨⟩⟩, first⟩ := x
   simp only [reactAt]
   refine sound_bind (sound_mapM So fun ⟨g, key, entry⟩ _ => ?_) fun _ _ => ?_
   · simp only [hitAt]
-    exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ =>
-      trivial
+    exact sound_bind (eqCode_sound hL _ _
+      (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ => trivial
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
   refine sound_bind (apply_sound hon ⟨h.context, hevc, trivial⟩ (avail_of_got h.next)) fun _ _ => ?_
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
@@ -313,7 +319,7 @@ theorem encodeStarts_sound (hL : SortedLayout L) (T : List TypeDecl) {shs : List
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) →
     (∀ m ∈ ms, MachineGot L m ∧ OwnersOk L e ds) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts : PerMachine (fun _ => List StartSlot) ms) → (n q : Term) →
+    (sts : PerMachine (fun m => List (StartSlot L m)) ms) → (n q : Term) →
     Sound (fun _ => True) (encodeStarts L T shs ds senv ms mes sts n q)
   | [], _, .nil, .nil, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons st sts, n, q => by
@@ -725,7 +731,7 @@ theorem encodeTimers_sound {m : MachineV r e} (h : MachineGot L m) (me : Machine
 
 theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (me : MachineEnv L m)
     {fx : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e])))} (hfx : CodeOk L P ds H _ fx)
-    (St : List (InstSlot × Term)) (kc? : Option (Code L m.key)) (records now : Term) :
+    (St : List (InstSlot L m × Term)) (kc? : Option (Code L m.key)) (records now : Term) :
     Sound (fun _ => True) (encodeFire L m me fx St kc? records now) := by
   unfold encodeFire
   refine sound_bind (listOf_sound hL [] (avail_of_got h.effect)) fun _ _ => ?_
@@ -736,8 +742,8 @@ theorem encodeFire_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGo
     cases kc? with
     | none => trivial
     | some kc =>
-      exact sound_bind (eqCode_sound hL _ _ (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ =>
-        trivial
+      exact sound_bind (eqCode_sound hL _ _
+        (ofSorted_ok (P := P) (ds := ds) (H := H) (avail_of_got h.key))) fun _ _ => trivial
   refine sound_bind (instContextT_sound h _ _ _ _) fun _ _ => ?_
   refine sound_bind (apply_sound hfx ⟨h.context, trivial⟩ (avail_of_got h.effect)) fun _ _ => ?_
   exact trivial
@@ -757,7 +763,7 @@ theorem timersAll_sound :
 theorem encodeFires_sound (hL : SortedLayout L) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
     (mes : PerMachine (MachineEnv L) ms) →
-    (tmss : PerMachine (fun _ => List (InstSlot × Term)) ms) → (tm : Option (Fin ms.length × Term)) →
+    (tmss : PerMachine (fun m => List (InstSlot L m × Term)) ms) → (tm : Option (Fin ms.length × Term)) →
     (records now : Term) → Sound (fun _ => True) (encodeFires L ms mes tmss tm records now)
   | [], _, .nil, .nil, _, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons tms tmss, tm, records, now => by
@@ -769,7 +775,7 @@ theorem encodeFires_sound (hL : SortedLayout L) :
 
 theorem roundStarts_sound {shs : List (PendingShape e)} (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, OwnersOk L e ds) → (mes : PerMachine (MachineEnv L) ms) →
-    (sts : PerMachine (fun _ => List StartSlot) ms) → (nid q : Term) →
+    (sts : PerMachine (fun m => List (StartSlot L m)) ms) → (nid q : Term) →
     Sound (fun _ => True) (roundStarts L shs ds senv ms mes sts nid q)
   | [], _, .nil, .nil, _, _ => trivial
   | m :: ms, h, .cons me mes, .cons st sts, nid, q => by

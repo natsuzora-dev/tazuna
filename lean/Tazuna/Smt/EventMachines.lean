@@ -18,7 +18,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- One machine's reaction to an event, with its condition. -/
 def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    (tbl records now ev : Term) : Except EncodeGap (ReactOut × Term) := do
+    (tbl records now ev : Term) : Except EncodeGap (ReactOut L m × Term) := do
   let (rc, c0) ← ReactCode.of L m
   let (o, c1) ← encodeReact L hr he m me rc tbl records now ev
   pure (o, andT c0 c1)
@@ -26,7 +26,7 @@ def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machi
 /-- Every machine's reaction to an event, from its instance table, in the service's order. -/
 def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun _ => Term) ms →
-    (records now ev : Term) → Except EncodeGap (PerMachine (fun _ => ReactOut) ms × Term)
+    (records now ev : Term) → Except EncodeGap (PerMachine (ReactOut L) ms × Term)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now, ev => do
     let (a, c) ← encodeMachine L hr he m me x records now ev
@@ -78,9 +78,9 @@ theorem machine_starts (m : MachineV r e) (hor : m.key.orderable = true)
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {mo : ReactOut} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
+    {me : MachineEnv L m} {mo : ReactOut L m} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) (hc : Holds M c) :
-    ∃ svX E, Old.SlotsDen M (mo.starts.map StartSlot.slot) svX ∧
+    ∃ svX E, SlotsDen M (mo.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
       E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
@@ -108,8 +108,8 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
-    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
+    {records now : Term} {sl : InstSlot L m} {c : InstCheck} {cj : Term}
+    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag.raw X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
@@ -119,7 +119,8 @@ instance. -/
 theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : Term}
     (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {f tk te : Term} {zk zv : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M [tk, te] = [zk, zv])
+    {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
+    (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk)
     (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
@@ -136,7 +137,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) ctx := hctx
-  have hite : Holds M (.ite f c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
+  have hite : Holds M (.ite f.raw c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
   rw [hite]
   exact m.invariants.app_exact hci hcic (by simp [Ty.machineContext, Ty.isFn]) _ _ (ctx_rels m hcx _) h3
 
@@ -155,12 +156,12 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
   cases pure_ok.1 henc
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  have hS := Old.slotsOf_toOld (w := 2) rfl hS
   rw [← instSlotsOf_slot] at hS
   let inst : m.key.den × m.state.den → Step.Instance m :=
     fun y => instOf m (Ty.down _ m.key_data y.1) (Ty.down _ m.state_data y.2)
   have hF : Forall2 (fun sl c => ∃ s, s.slot = sl ∧ ∃ ch, instCheckAt L R m inv records now s = .ok (ch, c))
-      ((instSlotsOf me.table.d me.table.dt me.table.n x).map InstSlot.slot) (cs.map (·.2)) :=
+      ((instSlotsOf L m me.table.d me.table.dt me.table.n x).map InstSlot.slot)
+        (cs.map (·.2)) :=
     forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h3))
   rw [allT_slots_exact (P := fun y => m.invariants.appFits L.count (.inl (recs, (inst y).key, (inst y).state, tnow, ()), ()))
     _ ?_ hS hh hF]
@@ -202,7 +203,7 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {mo : ReactOut} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
+    {me : MachineEnv L m} {mo : ReactOut L m} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) :
     (Holds M c ↔ machineFits L.count ⟨m, instancesIn T m tbl⟩ recs tnow ev) ∧
     (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.denote M) ∧
@@ -241,7 +242,7 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
-    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (fun _ => ReactOut) ms) →
+    (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
     {c : Term} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) →
     (Holds M c ↔ ∀ sm ∈ sms.toSigma, machineFits L.count sm recs tnow ev) ∧

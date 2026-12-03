@@ -50,7 +50,8 @@ def toList : {ms : List (MachineV r e)} → PerMachine (fun _ => β) ms → List
   | _, .nil => []
   | _, .cons x xs => x :: xs.toList
 
-def map (f : β → γ) : {ms : List (MachineV r e)} → PerMachine (fun _ => β) ms → PerMachine (fun _ => γ) ms
+def map {β γ : MachineV r e → Type} (f : {m : MachineV r e} → β m → γ m) :
+    {ms : List (MachineV r e)} → PerMachine β ms → PerMachine γ ms
   | _, .nil => .nil
   | _, .cons x xs => .cons (f x) (xs.map f)
 

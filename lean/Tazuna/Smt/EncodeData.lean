@@ -1295,8 +1295,8 @@ theorem eqFnss_ok : (vs : List (List Ty)) → {fss : List (List (Term → Term �
 end
 
 /-- `==` on codes is Gleam's `==`. -/
-theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x sx) (hy : Rel M L t y sy) {r : Term}
-    (h : eqCode L t sx sy = .ok r) : r.denote M = .bool (Ty.deq t x y) := by
+theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x sx) (hy : Rel M L t y sy) {r : TTerm .bool}
+    (h : eqCode L t sx sy = .ok r) : r.raw.denote M = .bool (Ty.deq t x y) := by
   simp only [eqCode] at h
   obtain ⟨f, h1, h⟩ := bind_ok.1 h
   obtain ⟨tx, h2, h⟩ := bind_ok.1 h
@@ -1356,7 +1356,7 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code L a) (sy : C
     obtain ⟨e, h1, h⟩ := bind_ok.1 h
     cases h
     refine (rel_bool _ _).2 ?_
-    simp only [Term.denote, BinOp.eval, toBool_ofBool, eqCode_rel hx hy h1, Val.toBool]
+    simp only [TTerm.not, Term.denote, BinOp.eval, toBool_ofBool, eqCode_rel hx hy h1, Val.toBool]
 
 
 end

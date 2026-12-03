@@ -403,6 +403,20 @@ theorem Code.ofSorted?_eq : (t : Ty) → (x : TTerm (L.sort t)) → Code.ofSorte
   | .list _, _ | .tuple _, _ | .adt .., _ | .param _, _ | .bag _, _ | .table .., _ | .id, _ | .bool, _ | .int, _
   | .point _, _ | .span, _ | .str, _ => rfl
 
+theorem Code.ofSorted?_isSome (t : Ty) (h : t.termCoded = true) (x : TTerm (L.sort t)) : (Code.ofSorted? t x).isSome := by
+  rw [Code.ofSorted?_eq]; exact Code.ofTerm?_isSome t h x.raw
+
+/-- The code of a term of the type's sort at a type whose values terms code; `rfl` shows it for a type its
+constructor shows it of. -/
+def Code.ofSorted (t : Ty) (x : TTerm (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
+  (Code.ofSorted? t x).get (Code.ofSorted?_isSome t h x)
+
+theorem Code.ofSorted_eq {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
+    Code.ofSorted (L := L) t x h = Code.ofTerm t x.raw h := by
+  have e := Code.ofSorted?_eq (L := L) t x
+  simp only [Code.ofSorted, Code.ofTerm]
+  exact Option.get_congr e
+
 /-- The codes of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, each read by a selector of its
 field type's sort, the sort the layout declares the field with; none where a field's values are no terms. -/
 def Codes.sels? (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → Option (Codes L ts)
@@ -982,9 +996,9 @@ def eqFnss : List (List Ty) → Except EncodeGap (List (List (Term → Term → 
 end
 
 /-- Gleam's `==` on two codes. -/
-def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap Term := do
+def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap (TTerm .bool) := do
   let f ← eqFn L t
-  pure (f (← Code.termE t x) (← Code.termE t y))
+  pure ⟨f (← Code.termE t x) (← Code.termE t y)⟩
 
 /-- The table's slots and the lookup of the key's code in them. -/
 def lookupCode (k v : Ty) (t key : Term) : Except EncodeGap (TTerm .bool × Term) := do
@@ -1006,8 +1020,8 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | .and, x, y => .ok (TTerm.and x y)
   | .or, x, y => .ok (TTerm.or x y)
   | .concat, x, y => .ok (TTerm.cat x y)
-  | @BinOp.eq t _, x, y => do .ok ⟨← eqCode L t x y⟩
-  | @BinOp.ne t _, x, y => do .ok ⟨.not (← eqCode L t x y)⟩
+  | @BinOp.eq t _, x, y => do .ok (← eqCode L t x y)
+  | @BinOp.ne t _, x, y => do .ok (.not (← eqCode L t x y))
 
 /-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
 the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`

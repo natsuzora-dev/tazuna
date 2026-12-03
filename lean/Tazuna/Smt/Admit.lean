@@ -338,12 +338,12 @@ def FoundColl.of (L : Layout) (t : Ty) (items : List Ty) : Except EncodeGap (Fou
 
 /-- The value a type's free slots hold in the layout, with the lookup that found it. -/
 structure FoundDefault (L : Layout) (t : Ty) where
-  term : Term
-  h : defaultT L t = some term
+  term : TTerm (L.sort t)
+  h : defaultS L t = some term
 
 /-- The type's default in the layout, a gap when the layout lacks it. -/
 def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) :=
-  match h : defaultT L t with
+  match h : defaultS L t with
   | some x => .ok ⟨x, h⟩
   | none => .error (lacks t)
 
@@ -379,13 +379,14 @@ theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (
   · simp_all
 
 theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term} (h : defaultT L t = some x) :
-    FoundDefault.of L t = .ok ⟨x, h⟩ := by
+    FoundDefault.of L t = .ok ⟨⟨x⟩, by simp [defaultS, h]⟩ := by
   unfold FoundDefault.of
   split
   · rename_i h'
-    cases h.symm.trans h'
+    simp only [defaultS, h, Option.map_some, Option.some.injEq] at h'
+    subst h'
     rfl
-  · simp_all
+  · simp_all [defaultS]
 
 section
 variable (L : Layout)
@@ -449,7 +450,7 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.term
   let ic := Code.ofTerm i input hi
   let (rs, c1) ← accepts (ic, ())
   let rules ← ruleTerms L R (TTerm.raw rs)
-  pure (⟨anyT eqs, rules⟩, c1)
+  pure (⟨(TTerm.anyT eqs).raw, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term) : Term := .ctor O.d 0 [caller]
@@ -537,9 +538,9 @@ theorem toBool_allT_rules (rules : List (String × Term)) :
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
 theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
     (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List Term) →
-    callerTerms L hc callers = some ks → (eqs : List Term) →
+    callerTerms L hc callers = some ks → (eqs : List (TTerm .bool)) →
     ks.mapM (fun k => eqCode L c cc (Code.ofTerm c k ht)) = .ok eqs →
-    (anyT eqs).denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
+    (TTerm.anyT eqs).raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
   | [], ks, hk, eqs, he => by
     simp only [callerTerms, List.mapM_nil, Option.pure_def, Option.some.injEq] at hk; subst hk
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at he; subst he; rfl
@@ -557,7 +558,7 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     have heq := eqCode_rel hcc hxk he1
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc ht hcc xs ks' hks es he2
-    simp only [anyT, Term.denote, heq, ih, Val.toBool, List.any_cons]
+    simp only [TTerm.anyT, TTerm.or, Term.denote, heq, ih, Val.toBool, List.any_cons]
 
 theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) {s : SmtSort} :
     (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →

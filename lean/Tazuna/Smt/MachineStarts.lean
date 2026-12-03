@@ -13,13 +13,14 @@ open Tazuna.Ir
 
 /-- A start slot's effect slots: the slots of its effect list, each flag and-ed with the start slot's, so a start slot
 that holds no first occurrence of a key starts nothing. -/
-def startItems (d dt n : Nat) (s : StartSlot) : List (Old.Slot 1) :=
-  (Old.slotsOf d dt n 1 s.effects).map fun (f, xs) => (Term.share (.and s.flag f), xs)
+def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : StartSlot L m) : List (Old.Slot 1) :=
+  (Old.slotsOf d dt n 1 s.effects.raw).map fun (f, xs) => (Term.share (.and s.flag.raw f), xs)
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
-def rankBase (ord : Term → Term → Term × Term) (n : Term) (all : List (StartSlot × Term)) (s : StartSlot) : Term :=
-  Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key s.key).1 c (.int 0))))
+def rankBase {L : Layout} {r e : Ty} {m : MachineV r e} (ord : Term → Term → Term × Term) (n : Term)
+    (all : List (StartSlot L m × Term)) (s : StartSlot L m) : Term :=
+  Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key.raw s.key.raw).1 c (.int 0))))
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
@@ -85,8 +86,8 @@ theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Old.Slot
 /-- A start slot's effect slots: where the start slot is flagged and its list term denotes the effects `xs`, they hold
 `xs`; elsewhere none. -/
 theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt))
-    (w : StartSlot) {b : Bool} (hf : w.flag.denote M = .bool b) {xs : List (EffectV e)}
-    (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.denote M)) :
+    {m : MachineV r e} (w : StartSlot L m) {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)}
+    (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) :
     ∃ sv, Old.SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
   cases b with
   | false =>
@@ -97,7 +98,7 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
   | true =>
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
-    have hS := Old.slotsOf_den d dt 1 w.effects sv hv hw
+    have hS := Old.slotsOf_den d dt 1 w.effects.raw sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 
@@ -117,16 +118,16 @@ theorem machineStep_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts
 
 /-- What a start slot's count term says: 0 where the start slot is not flagged, `W a` where it holds `a`. -/
 def CountOk (M : Model) (L : Layout) (m : MachineV r e) {α : Type} (κ : α → m.key.den0)
-    (F : α → List (EffectV e)) (W : α → Nat) (w : StartSlot) (c : Term) : Prop :=
-  (w.flag.denote M = .bool false → c.denote M = .int 0) ∧
-    ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key, w.effects]) →
+    (F : α → List (EffectV e)) (W : α → Nat) (w : StartSlot L m) (c : Term) : Prop :=
+  (w.flag.raw.denote M = .bool false → c.denote M = .int 0) ∧
+    ∀ a, w.flag.raw.denote M = .bool true → EList (L := L) m κ F a (Term.denotes M [w.key.raw, w.effects.raw]) →
       c.denote M = .int (W a)
 
 /-- The start slots' count terms sum `W` over the items. -/
 theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
-    (W : α → Nat) (cnt : StartSlot → Term) :
-    (ws : List StartSlot) → (sv : List (Bool × List Val)) → (E : List α) →
-    Old.SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
+    (W : α → Nat) (cnt : StartSlot L m → Term) :
+    (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
+    SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) → (sumT (ws.map cnt)).denote M = .int ((E.map W).sum)
   | [], [], E, _, hE, _ => by
     cases E with
@@ -143,7 +144,8 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := count_sum m κ F W cnt ws sv E hS hE hc'
-        simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).2 a hf (by rw [hvs]; exact ha), ih,
+        simp only [List.map_cons, sumT, Term.denote, (hc w List.mem_cons_self).2 a hf
+          (by rw [show Term.denotes M [w.key.raw, w.effects.raw] = vs from hvs]; exact ha), ih,
           Val.toInt, List.sum_cons]
         simp
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
@@ -151,12 +153,12 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
 /-- The sum a start slot's base term adds: over the start slots, each one's count term where its key is below `k0`,
 so `W` summed over the items with a key below `k0`. -/
 theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
-    (W : α → Nat) (cnt : StartSlot → Term) {ord : Term → Term → Term × Term} (hord : ordOf? L T m.key = some ord)
+    (W : α → Nat) (cnt : StartSlot L m → Term) {ord : Term → Term → Term × Term} (hord : ordOf? L T m.key = some ord)
     {key0 : Term} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_data k0) (key0.denote M)) :
-    (ws : List StartSlot) → (sv : List (Bool × List Val)) → (E : List α) →
-    Old.SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
+    (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
+    SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →
-    (sumT (ws.map fun w => .ite (ord w.key key0).1 (cnt w) (.int 0))).denote M =
+    (sumT (ws.map fun w => .ite (ord w.key.raw key0).1 (cnt w) (.int 0))).denote M =
       .int ((E.map fun b => if Ty.cmp T m.key (κ b) k0 = .lt then W b else 0).sum)
   | [], [], E, _, hE, _ => by
     cases E with
@@ -173,11 +175,12 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := rank_sum m κ F W cnt hord hk0 ws sv E hS hE hc'
-        have hw : EList (L := L) m κ F a (Term.denotes M [w.key, w.effects]) := by rw [hvs]; exact ha
+        have hw : EList (L := L) m κ F a (Term.denotes M [w.key.raw, w.effects.raw]) := by
+          rw [show Term.denotes M [w.key.raw, w.effects.raw] = vs from hvs]; exact ha
         have hca := (hc w List.mem_cons_self).2 a hf hw
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
-        have hlt := ordOf_rel (M := M) L T m.key w.key key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
+        have hlt := ordOf_rel (M := M) L T m.key w.key.raw key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
         simp only [List.map_cons, sumT, Term.denote, hlt.1, hca, ih, Val.toBool, Val.toInt, List.sum_cons]
         by_cases hc : Ty.cmp T m.key (κ a) k0 = .lt
         · simp [hc]

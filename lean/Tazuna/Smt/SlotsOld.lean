@@ -216,51 +216,6 @@ theorem aligned_of {α : Type} {E : α → List Val → Prop} {V : α → Val �
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _, _ => by
     simp [Holds2, occupied, Forall2] at he
 
-/-- `mapSlots_den` for records seen as slots: `N` makes from each record and its term a record of another kind with the
-same flag. -/
-theorem zipView_den {α β γ δ : Type} {w' : Nat} {E : α → List Val → Prop} {V : α → Val → Prop}
-    {E' : β → List Val → Prop} (g : α → β) (view : γ → Slot w) (view' : δ → Slot w') (N : γ → Term → δ)
-    (hf : ∀ c q, (view' (N c q)).1 = (view c).1)
-    (hN : ∀ y c q, E y (Term.denotes M (view c).2.1) → V y (q.denote M) →
-      E' (g y) (Term.denotes M (view' (N c q)).2.1)) :
-    {S : List γ} → {qs : List Term} → {sv : List (Bool × List Val)} → {ys : List α} →
-    AlignedV M E V (S.map view) qs sv ys → ∃ sv', SlotsDen M ((List.zipWith N S qs).map view') sv' ∧
-      sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = w') ∧ Holds2 E' (ys.map g) sv'
-  | [], [], [], [], _ => ⟨[], trivial, rfl, by simp, by simp [Holds2, occupied, Forall2]⟩
-  | c :: S, q :: qs, (b, vs) :: sv, ys, h0 => by
-    have hl : (Term.denotes M (view' (N c q)).2.1).length = w' := by
-      rw [denotes_eq_map, List.length_map, (view' (N c q)).2.2]
-    have hd : ∀ {sv' : List (Bool × List Val)}, (view c).1.denote M = .bool b →
-        SlotsDen M ((List.zipWith N S qs).map view') sv' →
-        SlotsDen M ((List.zipWith N (c :: S) (q :: qs)).map view') ((b, Term.denotes M (view' (N c q)).2.1) :: sv') := by
-      intro sv' hfc h
-      have hfn : (view' (N c q)).1.denote M = .bool b := by rw [hf]; exact hfc
-      show SlotsDen M (view' (N c q) :: (List.zipWith N S qs).map view') _
-      revert hfn; generalize view' (N c q) = sl; intro hfn; exact ⟨hfn, rfl, h⟩
-    cases b with
-    | false =>
-      obtain ⟨hfc, -, h⟩ : (view c).1.denote M = .bool false ∧ Term.denotes M (view c).2.1 = vs ∧
-          AlignedV M E V (S.map view) qs sv ys := by
-        simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
-      obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
-      refine ⟨_ :: sv', hd hfc h1, by simp [h2], ?_, by simpa [Holds2, occupied] using h4⟩
-      simp only [List.mem_cons, forall_eq_or_imp]
-      exact ⟨hl, h3⟩
-    | true =>
-      match ys, h0 with
-      | y :: ys, h0 =>
-        obtain ⟨hfc, hx, he, hq, h⟩ : (view c).1.denote M = .bool true ∧ Term.denotes M (view c).2.1 = vs ∧ E y vs ∧
-            V y (q.denote M) ∧ AlignedV M E V (S.map view) qs sv ys := by
-          simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
-        obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
-        refine ⟨_ :: sv', hd hfc h1, by simp [h2], ?_, ?_⟩
-        · simp only [List.mem_cons, forall_eq_or_imp]
-          exact ⟨hl, h3⟩
-        · simp only [Holds2, occupied, ite_true, List.filterMap_cons, List.map_cons, Forall2] at h4 ⊢
-          exact ⟨hN y c q (hx ▸ he) hq, h4⟩
-      | [], h0 =>
-        simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0.elim
-
 theorem slotsDen_append : {S : List (Slot w)} → {sv : List (Bool × List Val)} → {T : List (Slot w)} →
     {tv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M T tv → SlotsDen M (S ++ T) (sv ++ tv)
   | [], [], _, _, _, h => h
@@ -288,6 +243,15 @@ theorem slotsOf_toOld {M : Model} {d dt n w : Nat} {ss : List SmtSort} {s : Term
     simp only [Function.comp_apply, Slot.toOld, TTerm.sel, Prod.mk.injEq, true_and]
     exact Subtype.ext (by simp [SlotItems.raws_sels])
   exact e ▸ slotsDen_toOld h
+
+theorem guardsT_toOld {ss : List SmtSort} {γ : Type} (v : γ → Tazuna.Smt.Slot ss) :
+    (S : List γ) → (cs : List Term) → guardsT (S.map fun c => Slot.toOld (v c)) cs = Tazuna.Smt.guardsT (S.map v) cs
+  | [], _ => rfl
+  | _ :: _, [] => rfl
+  | c :: S, q :: cs => by
+    have ih := guardsT_toOld v S cs
+    simp only [guardsT, Tazuna.Smt.guardsT, List.map_cons, List.zipWith_cons_cons, allT] at ih ⊢
+    rw [ih]; rfl
 
 theorem table_mk {L : Layout} {M : Model} {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat}
     (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) {S : List (Slot 2)} {sv : List (Bool × List Val)}

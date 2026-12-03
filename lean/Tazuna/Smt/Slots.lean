@@ -373,6 +373,11 @@ def pickT (dflt : Term) : List (Term × Term × Term) → Term
   | [] => dflt
   | (f, h, r) :: rest => .ite (.and f h) r (pickT dflt rest)
 
+/-- `pickT` on typed terms: the result has the sort of the default and of every candidate. -/
+@[simp] def TTerm.pickT {s : SmtSort} (dflt : TTerm s) : List (TTerm .bool × TTerm .bool × TTerm s) → TTerm s
+  | [] => dflt
+  | (f, h, r) :: rest => .ite (.and f h) r (TTerm.pickT dflt rest)
+
 theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
     (G : Slot ss → TTerm s × Term → Prop)
     (hG : ∀ sl r y, G sl r → sl.1.raw.denote M = .bool true → E y (Term.denotes M sl.2.raws) → (r.2.denote M).toBool = true →
@@ -489,6 +494,51 @@ theorem mapSlots_den {α β : Type} {s : SmtSort} {E : α → List Val → Prop}
       exact ⟨by rw [denotes_eq_map, List.length_map, SlotItems.length_raws], h3⟩
     · simp only [Holds2, occupied, ite_true, List.filterMap_cons, List.map_cons, Forall2] at h4 ⊢
       exact ⟨hN y xs q (hx ▸ he) hq, h4⟩
+
+/-- `mapSlots_den` for records seen as slots: `N` makes from each record and its term a record of another kind with the
+same flag. -/
+theorem zipView_den {α β γ δ : Type} {s : SmtSort} {ss' : List SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
+    {E' : β → List Val → Prop} (g : α → β) (view : γ → Slot ss) (view' : δ → Slot ss') (N : γ → TTerm s → δ)
+    (hf : ∀ c q, (view' (N c q)).1 = (view c).1)
+    (hN : ∀ y c q, E y (Term.denotes M (view c).2.raws) → V y (q.raw.denote M) →
+      E' (g y) (Term.denotes M (view' (N c q)).2.raws)) :
+    {S : List γ} → {qs : List (TTerm s)} → {sv : List (Bool × List Val)} → {ys : List α} →
+    AlignedV M E V (S.map view) qs sv ys → ∃ sv', SlotsDen M ((List.zipWith N S qs).map view') sv' ∧
+      sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = ss'.length) ∧ Holds2 E' (ys.map g) sv'
+  | [], [], [], [], _ => ⟨[], trivial, rfl, by simp, by simp [Holds2, occupied, Forall2]⟩
+  | c :: S, q :: qs, (b, vs) :: sv, ys, h0 => by
+    have hl : (Term.denotes M (view' (N c q)).2.raws).length = ss'.length := by
+      rw [denotes_eq_map, List.length_map, SlotItems.length_raws]
+    have hd : ∀ {sv' : List (Bool × List Val)}, (view c).1.raw.denote M = .bool b →
+        SlotsDen M ((List.zipWith N S qs).map view') sv' →
+        SlotsDen M ((List.zipWith N (c :: S) (q :: qs)).map view') ((b, Term.denotes M (view' (N c q)).2.raws) :: sv') := by
+      intro sv' hfc h
+      have hfn : (view' (N c q)).1.raw.denote M = .bool b := by rw [hf]; exact hfc
+      show SlotsDen M (view' (N c q) :: (List.zipWith N S qs).map view') _
+      revert hfn; generalize view' (N c q) = sl; intro hfn; exact ⟨hfn, rfl, h⟩
+    cases b with
+    | false =>
+      obtain ⟨hfc, -, h⟩ : (view c).1.raw.denote M = .bool false ∧ Term.denotes M (view c).2.raws = vs ∧
+          AlignedV M E V (S.map view) qs sv ys := by
+        simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
+      obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
+      refine ⟨_ :: sv', hd hfc h1, by simp [h2], ?_, by simpa [Holds2, occupied] using h4⟩
+      simp only [List.mem_cons, forall_eq_or_imp]
+      exact ⟨hl, h3⟩
+    | true =>
+      match ys, h0 with
+      | y :: ys, h0 =>
+        obtain ⟨hfc, hx, he, hq, h⟩ : (view c).1.raw.denote M = .bool true ∧ Term.denotes M (view c).2.raws = vs ∧ E y vs ∧
+            V y (q.raw.denote M) ∧ AlignedV M E V (S.map view) qs sv ys := by
+          simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
+        obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
+        refine ⟨_ :: sv', hd hfc h1, by simp [h2], ?_, ?_⟩
+        · simp only [List.mem_cons, forall_eq_or_imp]
+          exact ⟨hl, h3⟩
+        · simp only [Holds2, occupied, ite_true, List.filterMap_cons, List.map_cons, Forall2] at h4 ⊢
+          exact ⟨hN y c q (hx ▸ he) hq, h4⟩
+      | [], h0 =>
+        simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0.elim
 
 theorem slotsDen_append : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {T : List (Slot ss)} →
     {tv : List (Bool × List Val)} → SlotsDen M S sv → SlotsDen M T tv → SlotsDen M (S ++ T) (sv ++ tv)
