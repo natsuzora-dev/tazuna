@@ -692,6 +692,23 @@ theorem Code.sorted?_raw {t : Ty} {c : Code L t} {x : TTerm (L.sort t)} (h : Cod
   | _ => simp only [Code.sorted?] at h; exact congrArg (fun y => some (TTerm.raw y)) (Option.some.inj h)
 
 variable {L} in
+theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.sorted? t c).isSome
+  | .fn .., h, _ => by simp [Ty.termCoded] at h
+  | .dsl k _, h, _ => by cases k <;> first | rfl | simp_all [Ty.termCoded, Dsl.coding]
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .id, _, _ | .bool, _, _ | .point _, _, _ | .span, _, _ => rfl
+
+variable {L} in
+/-- The term of a code, of the type's sort, at a type whose values terms code. -/
+def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : TTerm (L.sort t) :=
+  (Code.sorted? t c).get (Code.sorted?_isSome t h c)
+
+variable {L} in
+theorem Code.sorted_raw {t : Ty} {c : Code L t} {h : t.termCoded = true} :
+    (Code.sorted t c h).raw = Code.term t c h :=
+  Option.some.inj ((Code.sorted?_raw (c := c) (Option.some_get (Code.sorted?_isSome t h c)).symm).symm.trans Code.term?_eq)
+
+variable {L} in
 /-- The code of a term at the type `t`, a gap when `t`'s values are functions or handles. -/
 abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code L t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
 

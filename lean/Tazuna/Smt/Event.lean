@@ -32,9 +32,10 @@ variable (L : Layout)
 variable {L} in
 /-- The event a subscription wraps the received value into, with its condition. -/
 def encodeWrap {v : ServiceV} {i : Fin v.subscribes.length} (tys : TermTys v)
-    (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)) (value : Term) : Except EncodeGap (Term × Term) := do
+    (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)) (value : Term) :
+    Except EncodeGap (TTerm (L.sort v.event) × Term) := do
   let (ev, c) ← w (Code.ofTerm _ value (tys.subscribes _ (List.get_mem _ i)), ())
-  pure (Code.term v.event ev tys.event, c)
+  pure (Code.sorted v.event ev tys.event, c)
 
 end
 
@@ -45,12 +46,13 @@ variable {L : Layout} {T : List TypeDecl} {M : Model}
 denotes the event the wrap gives. -/
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw))
-    (hcw : Holds M cw) {sv : Term} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et c : Term}
+    (hcw : Holds M cw) {sv : Term} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et : TTerm (L.sort v.event)} {c : Term}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ())) ∧
-    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.denote M)) := by
+    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.raw.denote M)) := by
   obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  rw [Code.sorted_raw]
   generalize hvcE : Code.ofTerm (L := L) _ sv (tys.subscribes _ (List.get_mem _ i)) = vc at h2
   have h1 : Code.ofTerm? (L := L) _ sv = some vc := hvcE ▸ Code.ofTerm?_eq
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofTerm h1 _).2 hsv
@@ -71,7 +73,7 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (fin : ServiceCode L v) {i : Fin v.subscribes.length} (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event))
     (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())] S.records S.machines S.nextId (.int 0)
+  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
@@ -114,13 +116,13 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
   cases pure_ok.1 henc
   have ew := wrap_encode i value hw hcw0 hsv hwr
   have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
-      (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
+      (occupied [(true, [et.raw.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
-    (events_encode chk hshs hshp g1 hc1 senv [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())] [(true, [et.denote M])]
+    (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.raw.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     loop_acc (T := T) chk hshs hshp g1 hc1 senv
-      { state := s } hR.now (S := [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
+      { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.raw.denote M])]) ⟨rfl, rfl, trivial⟩
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s
