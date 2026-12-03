@@ -29,10 +29,9 @@ def replays (xs : List (Input svc)) : Bool :=
 #guard svc.eventNames == ["moved"]
 #guard ({ svc with subscribes := svc.subscribes ++ svc.subscribes.map ({ · with source := some "other" }) } : ServiceV).eventNames ==
   ["peer.moved", "other.moved"]
--- A trace stops where the spec faults, after the faulting step's in line: explore and search write such a trace only for a run
--- that breaks one of prove's targets.
+-- The writer stops where the spec faults.
 #guard match traceOf prelude svc [cmd 1 60] with
-  | .error (.fault 1 _ [_]) => true
+  | .error (.fault 1 _) => true
   | _ => false
 
 end Tazuna.Trace.Examples

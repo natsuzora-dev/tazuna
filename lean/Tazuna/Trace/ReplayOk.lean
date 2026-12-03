@@ -842,12 +842,12 @@ end Finish
 section InLine
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inLines : List Line}
-    {answerTo : Option String} {k : Nat} {w' : Run v} (hw : run.finish' T v input inLines answerTo k = .ok w')
+theorem finish'_reads {run : Run v} (hg : run.names.Good) {input : Input v} {inLine : Line}
+    {answerTo : Option String} {k : Nat} {w' : Run v} (hw : run.finish' T v input inLine answerTo k = .ok w')
     {x' : Input v} (hx : input.wraps = x'.wraps) {r' : Result v} (hrs : ResultSame (step T v run.state input) r')
     (hans : answerTo = none → (∀ w, (step T v run.state input).outcome ≠ .halted (.answered w)) ∧
       ∀ w, (step T v run.state input).outcome ≠ .halted (.rejected w)) :
-    ∃ outs, w'.lines = run.lines ++ inLines ++ outs ∧ w'.state = (step T v run.state input).state ∧
+    ∃ outs, w'.lines = run.lines ++ [inLine] ++ outs ∧ w'.state = (step T v run.state input).state ∧
       w'.requests = run.requests ∧
       OutNames run.names w'.names ((expects v x' answerTo r').flatMap (Expect.keys T v r'.state.now)) ∧
       (∀ β, w'.names.Fits β → Forall2 (TreeW T v β r'.state.now) (expects v x' answerTo r') outs) ∧
@@ -1030,9 +1030,9 @@ to order: verify's step on it is the writer's step up to order. -/
 theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
-    {k : Nat} {w' : Run v} (hw : w.input T v k x = .ok w') :
-    ∃ inLine x' answerTo, ∃ run1 : Run v, run1.state = w.state ∧ run1.lines = w.lines ∧
-      run1.names = w.names.bind (x.ids T) ∧ run1.finish' T v x [inLine] answerTo k = .ok w' ∧ inLine.isIn = true ∧
+    {k : Nat} {run1 : Run v} {inLine : Line} {answerTo : Option String}
+    (hw : w.inLine T v k x = .ok (run1, inLine, answerTo)) :
+    ∃ x', run1.state = w.state ∧ run1.lines = w.lines ∧ run1.names = w.names.bind (x.ids T) ∧ inLine.isIn = true ∧
       readIn T v s w.names.bindOf inLine = .ok (x', answerTo) ∧ Input.Same x x' ∧
       (answerTo = none → (∀ w', (step T v w.state x).outcome ≠ .halted (.answered w')) ∧
         ∀ w', (step T v w.state x).outcome ≠ .halted (.rejected w')) ∧
@@ -1047,7 +1047,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
     hid _ s (hn ▸ hs.ids _ (lookup_mem h))
   cases x with
   | command i caller input =>
-    unfold Run.input Run.input.request at hw
+    unfold Run.inLine Run.inLine.request at hw
     rcases h1 : w.names.enc T v.caller caller with ⟨ns1, c⟩
     rcases h2 : ns1.enc T (v.commands.get i).input input with ⟨ns2, iw⟩
     simp only [h1, h2] at hw
@@ -1067,15 +1067,15 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       (wire_ordered chk (command_wire i)).2 (named hn2 (.refl _)) hi
     have hfin : finIdx v.commands (·.name == (v.commands.get i).name) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj hreq.1 (by simpa using hj)
-    refine ⟨.request w.state.now (toString (w.requests + 1)) (v.commands.get i).name c iw, .command i caller' input',
-      some (toString (w.requests + 1)), { w with names := ns2, requests := w.requests + 1 }, rfl, rfl, hn2.symm, hw,
-      rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl, rfl⟩ := hw
+    refine ⟨.command i caller' input', rfl, rfl, hn2.symm, rfl, ?_, .command i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi
       simp [readIn, hnow, hdc, hfin, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | query i caller input =>
-    unfold Run.input Run.input.request at hw
+    unfold Run.inLine Run.inLine.request at hw
     rcases h1 : w.names.enc T v.caller caller with ⟨ns1, c⟩
     rcases h2 : ns1.enc T (v.queries.get i).input input with ⟨ns2, iw⟩
     simp only [h1, h2] at hw
@@ -1099,16 +1099,16 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       have := hreq.2.2 _ (List.mem_map_of_mem (List.get_mem v.commands j)) _
         (List.mem_map_of_mem (List.get_mem v.queries i))
       simpa using this
-    refine ⟨.request w.state.now (toString (w.requests + 1)) (v.queries.get i).name c iw, .query i caller' input',
-      some (toString (w.requests + 1)), { w with names := ns2, requests := w.requests + 1 }, rfl, rfl, hn2.symm, hw,
-      rfl, ?_, .query i hsc hsi, nofun, fun a' b' => ?_⟩
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl, rfl⟩ := hw
+    refine ⟨.query i caller' input', rfl, rfl, hn2.symm, rfl, ?_, .query i hsc hsi, nofun, fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hdi hnc
       simp [readIn, hnow, hdc, hfin, hnc, hdi]; rfl
     · simp only [Input.ids, List.mem_append]
       rw [ids_iff hc hsc a' b', ids_iff hi hsi a' b']
   | answer to wv =>
     obtain ⟨ty, value⟩ := wv
-    unfold Run.input at hw
+    unfold Run.inLine at hw
     rcases hp : w.state.pending.find? (·.id == to) with _ | p
     · simp only [hp] at hw; cases hw
     simp only [hp] at hw
@@ -1150,13 +1150,15 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       obtain ⟨pid', psnd', pext', ⟨n', i', o', rj', val', hold', onA'⟩⟩ := p'
       simp only at hout hrej
       subst hout hrej
-      refine ⟨.answer w.state.now wn a, .answer to ⟨_, x'⟩, none, { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl,
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+      obtain ⟨rfl, rfl, rfl⟩ := hw
+      refine ⟨.answer to ⟨_, x'⟩, rfl, rfl, hn1.symm, rfl,
         ?_, .answer rfl (.mk hsx), fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun a' b' => hids a' b'⟩
       have hwire : w.names.bindOf.wire? wn = some to := hpid ▸ hg.wire? hwn
       simp [readIn, hnow, hwire, hq, hdec _ rfl]
   | event i value =>
-    unfold Run.input at hw
+    unfold Run.inLine at hw
     rcases h1 : w.names.enc T (v.subscribes.get i).event value with ⟨ns1, ew⟩
     simp only [h1] at hw
     obtain ⟨e1, rfl⟩ := enc_eq h1
@@ -1168,8 +1170,9 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       (wire_ordered chk (subscribe_wire i)).2 (named hn1 (.refl _)) he
     have hfin : finIdx v.subscribes (fun sub => v.eventName sub == v.eventName (v.subscribes.get i)) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj (f := v.eventName) chk.subscriptions (by simpa using hj)
-    refine ⟨.event w.state.now (v.eventName (v.subscribes.get i)) ew, .event i value', none,
-      { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .event i hse,
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+    obtain ⟨rfl, rfl, rfl⟩ := hw
+    refine ⟨.event i value', rfl, rfl, hn1.symm, rfl, ?_, .event i hse,
       fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
     · simp only [List.get_eq_getElem] at hfin hde
       simp [readIn, hnow, hfin, hde]
@@ -1177,11 +1180,12 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
       exact ids_iff he hse a' b'
   | clock t tm =>
     rcases tm with _ | ⟨j, key⟩
-    · simp only [Run.input] at hw
-      exact ⟨.clock t none, .clock t none, none, w, rfl, rfl, by simp [Input.ids, Names.bind], hw, rfl, rfl,
+    · simp only [Run.inLine, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+      obtain ⟨rfl, rfl, rfl⟩ := hw
+      exact ⟨.clock t none, rfl, rfl, by simp [Input.ids, Names.bind], rfl, rfl,
         .clock (t := t) (PartialBijection.point_of_eq rfl) .none, fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h),
         fun _ _ => Iff.rfl⟩
-    · unfold Run.input at hw
+    · unfold Run.inLine at hw
       rcases h1 : w.names.enc T (v.machines.get j).key key with ⟨ns1, kw⟩
       simp only [h1] at hw
       obtain ⟨e1, rfl⟩ := enc_eq h1
@@ -1193,8 +1197,9 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
         (wire_ordered chk (key_wire j)).2 (named hn1 (.refl _)) he
       have hfin : finIdx v.machines (·.name == (v.machines.get j).name) = some j :=
         finIdx_eq (by simp) fun i hi => nodup_get_inj chk.machineNames (by simpa using hi)
-      refine ⟨.clock t (some ((v.machines.get j).name, kw)), .clock t (some ⟨j, key'⟩), none,
-        { w with names := ns1 }, rfl, rfl, hn1.symm, hw, rfl, ?_, .clock (PartialBijection.point_of_eq rfl) (.some j hse),
+      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hw
+      obtain ⟨rfl, rfl, rfl⟩ := hw
+      refine ⟨.clock t (some ⟨j, key'⟩), rfl, rfl, hn1.symm, rfl, ?_, .clock (PartialBijection.point_of_eq rfl) (.some j hse),
         fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩
       · simp only [List.get_eq_getElem] at hfin hde
         simp [readIn, hfin, hde]
@@ -1229,13 +1234,17 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
       Sim P w' r'.state (seen ++ (step T v w.state x).writtenIds T x) := by
   have hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
     hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
-  obtain ⟨inLine, x', answerTo, run1, hst, hli, hna, hfin, hin, hread, hsame, hans, -⟩ :=
-    inLine_reads chk hsim.good hsim.same hsim.inv hsim.pend x hk hw
+  unfold Run.input at hw
+  rcases hil : w.inLine T v k x with e | ⟨run1, inLine, answerTo⟩
+  · rw [hil] at hw; cases hw
+  rw [hil] at hw
+  obtain ⟨x', hst, hli, hna, hin, hread, hsame, hans, -⟩ :=
+    inLine_reads chk hsim.good hsim.same hsim.inv hsim.pend x hk hil
   have hrs := step_same ho hsim.same hsame
   obtain ⟨g1, s1, ww1⟩ := Names.bind_good (x.ids T) hsim.good
   rw [← hna] at g1 s1 ww1
   obtain ⟨outs, hlines, hstate, -, on, lw, hout, hshown, hwires⟩ :=
-    finish'_reads g1 hfin (Input.Renaming.wraps hsame) (hst ▸ hrs) (hst ▸ hans)
+    finish'_reads g1 hw (Input.Renaming.wraps hsame) (hst ▸ hrs) (hst ▸ hans)
   have hnf' : (step T v s x').outcome.taken = true := by
     have h := hrs.2.1
     revert h hnf
@@ -1500,9 +1509,16 @@ theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (In
   simp only [bind, Except.bind] at h
   split at h
   · cases h
-  rename_i r hf
+  rename_i run hrun
   simp only [pure, Except.pure, Except.ok.injEq] at h
   subst h
+  unfold runOf at hrun
+  simp only [bind, Except.bind] at hrun
+  split at hrun
+  · cases hrun
+  rename_i r hf
+  simp only [pure, Except.pure, Except.ok.injEq] at hrun
+  subst hrun
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
     ⟨⟨Names.ok_empty, .nil, .nil, rfl⟩, init_same chk.recordsComparable, init_inv, by simp [State.init], nofun, init_inv⟩
   obtain ⟨L, hL, -, hreads⟩ := run_reads chk ho xs _ 0 _ [] hsim hkn hnf r hf

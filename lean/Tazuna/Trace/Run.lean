@@ -126,9 +126,8 @@ inductive BadStep where
 
 /-- Why a scenario stopped before its end. -/
 inductive Stop where
-  /-- The spec faulted at step `step`; `lines` are the trace's lines up to that step's in lines, which no out line
-  follows. -/
-  | fault (step : Nat) (f : Fault) (lines : List Line)
+  /-- The spec faulted at step `step`. -/
+  | fault (step : Nat) (f : Fault)
   /-- Step `step` cannot run (`BadStep`). -/
   | badStep (step : Nat) (why : BadStep)
   /-- Step `step` reached a state the engine's facts rule out (a value with no wire form in a checked spec, an answer
@@ -222,24 +221,25 @@ structure Run where
   requests : Nat := 0
   lines : List Line := []
 
-/-- Runs the input and appends its in lines and out lines. -/
-def Run.finish' (run : Run v) (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat) :
+/-- Runs the input and appends its in line and out lines. -/
+def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String) (k : Nat) :
     Except Stop (Run v) := do
   let r := step T v run.state input
   match r.outcome with
-  | .halted (.fault f) => throw (.fault k f (run.lines ++ inLines))
+  | .halted (.fault f) => throw (.fault k f)
   | .halted (.refused w) => throw (.badStep k (.refused w))
   | _ => pure ()
   let (ns, outs) := outLines T v run.names input answerTo r
   let some outs := outs | throw (.internal k "an output has no wire form")
-  pure { run with state := r.state, names := ns, lines := run.lines ++ inLines ++ outs }
+  pure { run with state := r.state, names := ns, lines := run.lines ++ [inLine] ++ outs }
 
-/-- One input, written as its in line, run, and its out lines: what scenarios and the traces explore and search write share, so the two
-cannot write an input differently. A request's id is the count of requests so far; an answer names the request by the
-name the trace gave its wire id. -/
-def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
-  | .command i caller input => request (v.commands.get i).name (.command i caller input) caller ⟨_, input⟩
-  | .query i caller input => request (v.queries.get i).name (.query i caller input) caller ⟨_, input⟩
+/-- An input's in line, with the run's names and request count after it and the name of the request whose answer
+the step's out lines write: what scenarios and the traces explore and search write share, so the two cannot write an
+input differently. A request's id is the count of requests so far; an answer names the request by the name the trace
+gave its wire id. -/
+def Run.inLine (run : Run v) (k : Nat) : Input v → Except Stop (Run v × Line × Option String)
+  | .command i caller input => request (v.commands.get i).name caller ⟨_, input⟩
+  | .query i caller input => request (v.queries.get i).name caller ⟨_, input⟩
   | .answer to ⟨ty, value⟩ => do
     let some p := run.state.pending.find? (·.id == to) | throw (.internal k s!"no pending request has wire id {to}")
     let some ⟨h⟩ := Ty.same ty (answerTy p.request.output p.request.rejection)
@@ -247,26 +247,30 @@ def Run.input (run : Run v) (k : Nat) : Input v → Except Stop (Run v)
     let (ns, w) := run.names.wire p.id
     let (ns, a) := ns.answerWire T p.request.output p.request.rejection (h ▸ value)
     let some a := a | throw (.internal k "the answer has no wire form")
-    { run with names := ns }.finish' T v (.answer to ⟨ty, value⟩) [.answer run.state.now w a] none k
+    pure ({ run with names := ns }, .answer run.state.now w a, none)
   | .event i value => do
     let sub := v.subscribes.get i
     let (ns, w) := run.names.enc T sub.event value
     let some w := w | throw (.internal k "the event has no wire form")
-    { run with names := ns }.finish' T v (.event i value) [.event run.state.now (v.eventName sub) w] none k
-  | .clock t none => run.finish' T v (.clock t none) [.clock t none] none k
+    pure ({ run with names := ns }, .event run.state.now (v.eventName sub) w, none)
+  | .clock t none => pure (run, .clock t none, none)
   | .clock t (some tm) => do
     let m := v.machines.get tm.machine
     let (ns, w) := run.names.enc T m.key tm.key
     let some w := w | throw (.internal k "the timer's key has no wire form")
-    { run with names := ns }.finish' T v (.clock t (some tm)) [.clock t (some (m.name, w))] none k
+    pure ({ run with names := ns }, .clock t (some (m.name, w)), none)
 where
-  request (name : String) (input : Input v) (caller : v.caller.den0) (value : WireVal) : Except Stop (Run v) := do
+  request (name : String) (caller : v.caller.den0) (value : WireVal) : Except Stop (Run v × Line × Option String) := do
     let id := toString (run.requests + 1)
     let (ns, c) := run.names.enc T v.caller caller
     let (ns, i) := ns.enc T value.1 value.2
     let (some c, some i) := (c, i) | throw (.internal k "the request has no wire form")
-    { run with names := ns, requests := run.requests + 1 }.finish' T v input
-      [.request run.state.now id name c i] (some id) k
+    pure ({ run with names := ns, requests := run.requests + 1 }, .request run.state.now id name c i, some id)
+
+/-- One input, written as its in line, run, and its out lines. -/
+def Run.input (run : Run v) (k : Nat) (x : Input v) : Except Stop (Run v) := do
+  let (run1, l, answerTo) ← run.inLine T v k x
+  run1.finish' T v x l answerTo k
 
 /-- The input a scenario step names at the state `s`, or why it names none. -/
 def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
@@ -373,11 +377,15 @@ theorem TraceFile.read_wires (tr : TraceFile) :
   | nil => rfl
   | cons l ls ih => simp [List.mapM_cons, Line.ofWire_toWire, ih]; rfl
 
+/-- The writer's run of the inputs from the initial state, or why a step stopped. -/
+def runOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except Stop (Run v) := do
+  let (run, _) ← xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1))
+    (({ state := State.init v } : Run v), 0)
+  pure run
+
 /-- The trace of a run of the inputs from the initial state: what explore and search write, in the format of snapshots, or why
 a step stopped. -/
 def traceOf (T : List TypeDecl) (v : ServiceV) (xs : List (Input v)) : Except Stop TraceFile := do
-  let (run, _) ← xs.foldlM (fun (run, k) x => do pure (← run.input T v (k + 1) x, k + 1))
-    (({ state := State.init v } : Run v), 0)
-  pure ⟨v.name, run.lines⟩
+  pure ⟨v.name, (← runOf T v xs).lines⟩
 
 end Tazuna.Trace

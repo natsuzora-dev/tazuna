@@ -464,8 +464,9 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
       match (step T v (run T v (State.init v) xs.dropLast).1 x).outcome with
       | .halted (.fault f) =>
         if g.covers f then
-          match traceOf T v xs with
-          | .error (.fault _ _ lines) =>
+          match (do let run ← runOf T v xs.dropLast; let (_, l, _) ← run.inLine T v xs.length x; pure (run.lines ++ [l]) :
+              Except Stop (List Line)) with
+          | .ok lines =>
             let tr : TraceFile := ⟨v.name, lines⟩
             match replayAt T v tr.numbered with
             | .fault n f' =>
@@ -498,7 +499,7 @@ theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
         split at h
         · rename_i hcov
           split at h
-          · rename_i k f1 lines _
+          · rename_i lines _
             split at h
             · rename_i n f' hr
               split at h

@@ -315,9 +315,9 @@ theorem answerWire_ok {ns : Names} (h : ns.Ok) (o : Ty) (rj : Option Ty) (ho : o
 
 /-- A run's step that takes place writes its out lines. -/
 theorem finish'_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
-    (input : Input v) (inLines : List Line) (answerTo : Option String) (k : Nat)
+    (input : Input v) (inLine : Line) (answerTo : Option String) (k : Nat)
     (hnf : (step T v run.state input).outcome.taken = true) :
-    ∃ run', run.finish' T v input inLines answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
+    ∃ run', run.finish' T v input inLine answerTo k = .ok run' ∧ run'.state = (step T v run.state input).state ∧
       run'.names.Ok := by
   have hout : ∀ o ∈ (step T v run.state input).out, o.input.1 ∈ v.wireTys := fun o ho => by
     obtain ⟨p, hp, rfl⟩ := step_outsWait T run.state input o ho
@@ -362,18 +362,17 @@ theorem key_wire (j : Fin v.machines.length) : (v.machines.get j).key ∈ v.wire
   simp only [ServiceV.wireTys]
   exact List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)
 
-/-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
-theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
+/-- The in line of an input a run's step does not refuse is written, and keeps the state. -/
+theorem inLine_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
     (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
-    ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
+    ∃ run1 l a, run.inLine T v k x = .ok (run1, l, a) ∧ run1.state = run.state ∧ run1.names.Ok := by
   have request : ∀ (name : String) (caller : v.caller.den0) (value : WireVal), value.1 ∈ v.wireTys →
-      ∀ inp : Input v, (step T v run.state inp).outcome.taken = true →
-      ∃ run', Run.input.request T v run k name inp caller value = .ok run' ∧
-        run'.state = (step T v run.state inp).state ∧ run'.names.Ok := by
-    intro name caller value hv inp hnf'
+      ∃ run1 l a, Run.inLine.request T v run k name caller value = .ok (run1, l, a) ∧
+        run1.state = run.state ∧ run1.names.Ok := by
+    intro name caller value hv
     obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk caller_wire) caller
     obtain ⟨h4, h6⟩ := Names.enc_ok h1 (wire_encodes chk hv) value.2
-    unfold Run.input.request
+    unfold Run.inLine.request
     revert h1 h3 h4 h6
     generalize run.names.enc T v.caller caller = q1
     obtain ⟨ns1, c⟩ := q1
@@ -384,18 +383,13 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P 
     obtain ⟨ns2, i⟩ := q2
     intro h4 h6
     obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.1 h6
-    dsimp only
-    simp only at h1 h4
-    exact finish'_ok chk (run := { run with names := ns2, requests := run.requests + 1 })
-      hinv h4 inp _ (some (toString (run.requests + 1))) k hnf'
+    exact ⟨_, _, _, rfl, rfl, h4⟩
   cases x with
-  | command i caller input =>
-    exact request _ caller ⟨_, input⟩ (command_wire i) _ hnf
-  | query i caller input =>
-    exact request _ caller ⟨_, input⟩ (query_wire i) _ hnf
+  | command i caller input => exact request _ caller ⟨_, input⟩ (command_wire i)
+  | query i caller input => exact request _ caller ⟨_, input⟩ (query_wire i)
   | answer to w =>
     obtain ⟨ty, value⟩ := w
-    unfold Run.input
+    unfold Run.inLine
     dsimp only
     cases hp : run.state.pending.find? (·.id == to) with
     | none =>
@@ -426,10 +420,9 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P 
         obtain ⟨ns2, a⟩ := q2
         intro h1 h3
         obtain ⟨a, rfl⟩ := Option.isSome_iff_exists.1 h3
-        simp only at h1
-        exact finish'_ok chk (run := { run with names := ns2 }) hinv h1 _ _ none k hnf
+        exact ⟨_, _, _, rfl, rfl, h1⟩
   | event i value =>
-    unfold Run.input
+    unfold Run.inLine
     dsimp only
     obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (subscribe_wire i)) value
     revert h1 h3
@@ -437,14 +430,11 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P 
     obtain ⟨ns1, w⟩ := q
     intro h1 h3
     obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
-    dsimp only
-    simp only at h1
-    exact finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
+    exact ⟨_, _, _, rfl, rfl, h1⟩
   | clock t tm =>
     rcases tm with _ | ⟨j, key⟩
-    · unfold Run.input
-      exact finish'_ok chk hinv hok _ _ none k hnf
-    · unfold Run.input
+    · exact ⟨_, _, _, rfl, rfl, hok⟩
+    · unfold Run.inLine
       dsimp only
       obtain ⟨h1, h3⟩ := Names.enc_ok hok (wire_encodes chk (key_wire j)) key
       revert h1 h3
@@ -452,9 +442,16 @@ theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P 
       obtain ⟨ns1, w⟩ := q
       intro h1 h3
       obtain ⟨w, rfl⟩ := Option.isSome_iff_exists.1 h3
-      dsimp only
-      simp only at h1
-      exact finish'_ok chk (run := { run with names := ns1 }) hinv h1 _ _ none k hnf
+      exact ⟨_, _, _, rfl, rfl, h1⟩
+
+/-- One input of a run that faults nowhere and is refused nowhere is written: its in line, its step and its out lines. -/
+theorem runInput_ok (chk : Ir.Checked P T v) {run : Run v} (hinv : PendingInv P run.state) (hok : run.names.Ok)
+    (k : Nat) (x : Input v) (hnf : (step T v run.state x).outcome.taken = true) :
+    ∃ run', run.input T v k x = .ok run' ∧ run'.state = (step T v run.state x).state ∧ run'.names.Ok := by
+  obtain ⟨run1, l, a, h1, hs, ho⟩ := inLine_ok chk hinv hok k x hnf
+  unfold Run.input
+  rw [h1]
+  exact hs ▸ finish'_ok chk (hs ▸ hinv) ho x l a k (hs ▸ hnf)
 
 end
 
@@ -480,7 +477,7 @@ have a wire form. -/
 theorem traceOf_ok (chk : Ir.Checked P T v) {xs : List (Input v)} (hnf : TakenRun T (State.init v) xs) :
     ∃ tr, traceOf T v xs = .ok tr := by
   obtain ⟨r, hr⟩ := foldInputs_ok chk xs { state := State.init v } 0 init_inv Names.ok_empty hnf
-  unfold traceOf
+  unfold traceOf runOf
   rw [hr]
   exact ⟨_, rfl⟩
 
