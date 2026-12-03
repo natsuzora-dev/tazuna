@@ -62,8 +62,8 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
     origin input
   let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now.raw S.fresh.raw origin input
-  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now.raw S.records S.machines S.nextId.raw (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw (.add S.fresh.raw (.int 1))
+  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now.raw S.records S.machines S.nextId (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw (.add S.fresh (.int 1))
     S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
 
@@ -159,10 +159,10 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
-    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh.raw (.int 1)) (by simp [Term.denote, hR.fresh, s1, Val.toInt])
+    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [TTerm.add, TTerm.int, Term.denote, hR.fresh, s1, Val.toInt])
     h2
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
-      (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh.raw (.int 1)) 0
+      (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
       (Step.applyEvents T { state := s1 } events)) =>
     finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
       (applyEvents_ok chk.sites chk.reach _ rfl hinv1 events) J hJl hJr (fun a1 h => hJ events a1 hdv h) h3 hcfx

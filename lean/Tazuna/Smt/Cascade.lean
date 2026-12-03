@@ -133,8 +133,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
     RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.raw.denote M) →
     MachinesRel M L T v.machines t.done.tables a.state.machines →
-    t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
-    t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
+    t.fresh.raw.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.raw.denote M = .int (Int.ofNat a.state.nextId) →
+    t.done.queued.raw.denote M = .int ((a.own.length : Nat) : Int) →
     {o : SettleOut L v shs} → {c : Term} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
     (Holds M c ↔ settleFits L.count T fuel k a) ∧
@@ -235,9 +235,9 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
           (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
-          (by simp only [pickTerms]; rw [hpick]; exact hfr)
-          (by simp only [pickTerms]; rw [hpick]; exact hn)
-          (by simp only [pickTerms]; rw [hpick]; exact hq)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hfr)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hn)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hq)
           h2 hcx2).1
         have hf2 : settleFits L.count T f (k + 1) a := by
           cases f with
@@ -312,9 +312,9 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
           (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
-          (by simp only [pickTerms]; rw [hpick]; exact hfr)
-          (by simp only [pickTerms]; rw [hpick]; exact hn)
-          (by simp only [pickTerms]; rw [hpick]; exact hq)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hfr)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hn)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hq)
           h2 hcx2).2 hc2
         rw [settleFrom_none f (k + 1) a hnone1] at IH
         obtain ⟨IHF, IH⟩ := IH

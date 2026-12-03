@@ -539,7 +539,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Two runs from `a0` that end as one term once the wire ids they sent are erased, whatever their counters, are found
 the same by `sameT` at every index, where no own kind is listed twice. -/
-theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term}
+theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : TTerm .int}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)

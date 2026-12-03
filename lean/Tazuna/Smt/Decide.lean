@@ -27,7 +27,7 @@ the records it leaves, at the context code `ctx`, with the condition: `decide`'s
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
-    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) : Except EncodeGap (DecideOut L v shs × Term) := do
+    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun _ => Term) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let d := (senv.commandResults x hx).d
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
@@ -97,15 +97,15 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : TTerm (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
-    {n q : Term} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
+    {n q : TTerm .int} {q0 : Nat} (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
     let effs := (Step.reactAll T a.state evs).2
     RelV L v.records (Ty.up _ v.records_data (Step.reactAll T a.state evs).1.records) (o.records.raw.denote M) ∧
       MachinesRel M L T v.machines o.tables (Step.reactAll T a.state evs).1.machines ∧
-      o.nextId.denote M = .int ((a.state.nextId + (Step.reqsOf effs).length : Nat) : Int) ∧
+      o.nextId.raw.denote M = .int ((a.state.nextId + (Step.reqsOf effs).length : Nat) : Int) ∧
       NewsRel M L shs v.declared o.news (Step.reqsOf effs) a.state.nextId ∧
-      o.queued.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
+      o.queued.raw.denote M = .int ((q0 + (Step.queuedOf effs).length : Nat) : Int) ∧
       OwnRel M L o.owns (Step.queuedOf effs) q0 ∧
       ∀ ps, (hps : Forall2 (Step.Writes v.declared) ((Step.reqsOf effs).zipIdx a.state.nextId) ps) →
         Step.applyEvents T a evs = .ok (((a.reacted T evs).wrote ps (a.state.nextId + (Step.reqsOf effs).length)
@@ -122,7 +122,7 @@ the fresh counter `fresh` denotes, the events `evs` applied, as the event slots 
 wire ids from `a`'s next id (for whichever pending requests `ps` the step writes for them, as the news slots hold),
 and the own commands and queries `os` queued at places from `q0`, as the own slots hold. -/
 def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (a : Step.Acc v)
-    (o : EventsOut L v shs) (fresh : Term) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
+    (o : EventsOut L v shs) (fresh : TTerm .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (recs : v.records.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
     (effs : List (Requester × EffectV v.event)) (os : List (OwnEffectV v.event)),
     (∀ ps, (hps : Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps) →
@@ -136,16 +136,16 @@ def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShap
                 out_lt := Step.lt_of_append a.out_lt (Nat.le_add_right _ _) (Step.lines_lt (Step.writes_lt_length hps)),
                 own := a.own ++ os }) ∧
     RelV L v.records (Ty.up _ v.records_data recs) (o.records.raw.denote M) ∧ MachinesRel M L T v.machines o.tables ms ∧
-    fresh.denote M = .int (fr : Int) ∧
-    o.nextId.denote M = .int ((a.state.nextId + effs.length : Nat) : Int) ∧
+    fresh.raw.denote M = .int (fr : Int) ∧
+    o.nextId.raw.denote M = .int ((a.state.nextId + effs.length : Nat) : Int) ∧
     NewsRel M L shs v.declared o.news effs a.state.nextId ∧
-    o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 ∧ EventsRel M L o.events evs
+    o.queued.raw.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 ∧ EventsRel M L o.events evs
 
 /-- Every own effect waiting in `a` is coded by some value of the effect datatype. -/
 def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z
 
 /-- A run from a step in progress with no waiting effect leaves, where it ends, only own effects the own slots code. -/
-theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {fresh : Term}
+theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {fresh : TTerm .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o fresh q0 r) (hown : a.own = []) :
     ∀ a1, r = .ok a1 → QueueCoded L a1 := by
   intro a1 hr
@@ -164,8 +164,8 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : TTerm (L.sort v.records)} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
-    {n q fresh : Term} {q0 : Nat} (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
-    (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
+    {n q fresh : TTerm .int} {q0 : Nat} (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
+    (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     {o : EventsOut L v shs} {c : Term} (henc : encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c))
     (hc : Holds M c) :
     AccRel M L T shs a o fresh q0 (Step.applyEvents T a evs) := by
@@ -192,24 +192,24 @@ theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
 
 /-- A run that sets only the fresh counter of `a` leaves, as `AccRel` says, what it leaves from `a`: the relation sets
 the fresh counter itself. -/
-theorem AccRel.of_fresh {shs : List (PendingShape v.event)} {a : Step.Acc v} {k : Nat} {o : EventsOut L v shs} {f : Term}
+theorem AccRel.of_fresh {shs : List (PendingShape v.event)} {a : Step.Acc v} {k : Nat} {o : EventsOut L v shs} {f : TTerm .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)}
     (h : AccRel M L T shs { a with state := { a.state with fresh := k } } o f q0 r) : AccRel M L T shs a o f q0 r := h
 
 /-- What a run that ends at `a'` leaves, as the terms say: the facts the next part of a step continues from. -/
-theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o : EventsOut L v shs} {f : Term} {q0 : Nat}
+theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o : EventsOut L v shs} {f : TTerm .int} {q0 : Nat}
     (h : AccRel M L T shs a o f q0 (.ok a')) :
     RelV L v.records (Ty.up _ v.records_data a'.state.records) (o.records.raw.denote M) ∧
-      MachinesRel M L T v.machines o.tables a'.state.machines ∧ f.denote M = .int (Int.ofNat a'.state.fresh) ∧
-      o.nextId.denote M = .int (Int.ofNat a'.state.nextId) ∧ a'.state.now = a.state.now ∧
-      ∃ os, a'.own = a.own ++ os ∧ o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 := by
+      MachinesRel M L T v.machines o.tables a'.state.machines ∧ f.raw.denote M = .int (Int.ofNat a'.state.fresh) ∧
+      o.nextId.raw.denote M = .int (Int.ofNat a'.state.nextId) ∧ a'.state.now = a.state.now ∧
+      ∃ os, a'.own = a.own ++ os ∧ o.queued.raw.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 := by
   obtain ⟨recs, ms, fr, evs, effs, os, hr, r1, r2, r3, r4, r5, r6, r7, -⟩ := h
   obtain ⟨ps, hps⟩ := newsRel_writes r5
   obtain rfl := Except.ok.inj (hr ps hps)
   exact ⟨r1, r2, r3, by rw [r4]; simp only [forall2_zipIdx_length _ _ hps]; rfl, rfl, os, rfl, r6, r7⟩
 
 /-- A run that `AccRel` describes ends without a fault. -/
-theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {f : Term} {q0 : Nat}
+theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {f : TTerm .int} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o f q0 r) : ∃ a', r = .ok a' := by
   obtain ⟨_, _, _, _, _, _, hr, -, -, -, -, r5, -, -, -⟩ := h
   obtain ⟨ps, hps⟩ := newsRel_writes r5
@@ -217,13 +217,13 @@ theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : Even
 
 /-- Two runs in turn: what the first leaves, then the second from the state the first's terms denote, is what the
 two leave together, the news, own and event slots of both. -/
-theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v shs} {f1 f2 : Term}
+theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v shs} {f1 f2 : TTerm .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} {g : Step.Acc v → Except Fault (Step.Acc v)}
     (h1 : AccRel M L T shs a o1 f1 q0 r)
     (h2 : ∀ a1 (os : List (OwnEffectV v.event)), r = .ok a1 → a1.own = a.own ++ os →
       RelV L v.records (Ty.up _ v.records_data a1.state.records) (o1.records.raw.denote M) →
-      MachinesRel M L T v.machines o1.tables a1.state.machines → f1.denote M = .int (Int.ofNat a1.state.fresh) →
-      o1.nextId.denote M = .int (Int.ofNat a1.state.nextId) → o1.queued.denote M = .int ((q0 + os.length : Nat) : Int) →
+      MachinesRel M L T v.machines o1.tables a1.state.machines → f1.raw.denote M = .int (Int.ofNat a1.state.fresh) →
+      o1.nextId.raw.denote M = .int (Int.ofNat a1.state.nextId) → o1.queued.raw.denote M = .int ((q0 + os.length : Nat) : Int) →
       OwnRel M L o1.owns os q0 → AccRel M L T shs a1 o2 f2 (q0 + os.length) (g a1)) :
     AccRel M L T shs a
       { o2 with news := o1.news ++ o2.news, owns := o1.owns ++ o2.owns, events := o1.events ++ o2.events } f2 q0
@@ -263,10 +263,10 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) (cv : (Ty.commandContext v.records v.caller x.input).den0)
     {ctx : Code L (Ty.commandContext v.records v.caller x.input)} (hctx : Smt.Rel M L _ (Ty.up _ x.data.context cv) ctx)
-    {now n q fresh : Term} {records : TTerm (L.sort v.records)} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {now : Term} {n q fresh : TTerm .int} {records : TTerm (L.sort v.records)} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
     (hnow : now.denote M = .int a.state.now) (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))
-    (hq : q.denote M = .int q0) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
+    (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId))
+    (hq : q.raw.denote M = .int q0) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     {hx : x ∈ v.commands} {o : DecideOut L v shs} {c : Term}
     (henc : encodeDecide L T v shs senv x hx cc apply ctx now records xs n q = .ok (o, c)) :
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧

@@ -95,6 +95,10 @@ def allT : List Term → Term
   | [] => .bool true
   | a :: r => .and a (TTerm.allT r)
 
+theorem TTerm.sumT_raw : (ts : List (TTerm .int)) → (TTerm.sumT ts).raw = _root_.Tazuna.Smt.sumT (ts.map TTerm.raw)
+  | [] => rfl
+  | a :: r => by simp only [TTerm.sumT, TTerm.add, List.map_cons, _root_.Tazuna.Smt.sumT, TTerm.sumT_raw r]
+
 theorem TTerm.anyT_raw : (ts : List (TTerm .bool)) → (TTerm.anyT ts).raw = _root_.Tazuna.Smt.anyT (ts.map TTerm.raw)
   | [] => rfl
   | a :: r => by simp only [TTerm.anyT, TTerm.or, List.map_cons, _root_.Tazuna.Smt.anyT, TTerm.anyT_raw r]

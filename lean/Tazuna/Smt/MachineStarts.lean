@@ -19,9 +19,9 @@ def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : St
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
-def rankBase {L : Layout} {r e : Ty} {m : MachineV r e} (ord : Term → Term → Term × Term) (n : Term)
-    (all : List (StartSlot L m × Term)) (s : StartSlot L m) : Term :=
-  Term.share (.add n (sumT (all.map fun (s', c) => .ite (ord s'.key.raw s.key.raw).1 c (.int 0))))
+def rankBase {L : Layout} {r e : Ty} {m : MachineV r e} (ord : Term → Term → Term × Term) (n : TTerm .int)
+    (all : List (StartSlot L m × TTerm .int)) (s : StartSlot L m) : TTerm .int :=
+  TTerm.share (.add n (TTerm.sumT (all.map fun (s', c) => .ite ⟨(ord s'.key.raw s.key.raw).1⟩ c (.int 0))))
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}

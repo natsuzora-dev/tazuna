@@ -98,7 +98,7 @@ the news, own and event slots of every loop it ran, and the fresh counter. -/
 structure StepTerms (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   fault : Term
   done : EventsOut L v shs
-  fresh : Term
+  fresh : TTerm .int
 
 /-- One own kind's internal step: its outcome terms and what it leaves. -/
 structure OwnKindStep (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
@@ -111,9 +111,9 @@ def pickTerms {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c
   let ct : TTerm .bool := ⟨c⟩
   ⟨p a.fault b.fault,
     ⟨TTerm.share (.ite ct a.done.records b.done.records), PerMachine.zipWith p a.done.tables b.done.tables,
-      p a.done.nextId b.done.nextId, gatePending c a.done.news ++ b.done.news, gateOwns c a.done.owns ++ b.done.owns,
-      p a.done.queued b.done.queued, gateSlots c a.done.events ++ b.done.events⟩,
-    p a.fresh b.fresh⟩
+      TTerm.share (.ite ct a.done.nextId b.done.nextId), gatePending c a.done.news ++ b.done.news, gateOwns c a.done.owns ++ b.done.owns,
+      TTerm.share (.ite ct a.done.queued b.done.queued), gateSlots c a.done.events ++ b.done.events⟩,
+    TTerm.share (.ite ct a.fresh b.fresh)⟩
 
 /-- The terms of an own effect's internal step: each own kind's variant test with its outcome terms, and the merged
 terms. -/
@@ -131,7 +131,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
 terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
@@ -168,7 +168,7 @@ variant tests; its condition asks each kind's only where its test holds. Every o
 same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut L v shs)) := do
   let nR := (L.effectsOf v.event).length
   let eff := Term.share eff
@@ -289,10 +289,10 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
+    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
+    (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     {j : Nat} {key : OwnKey} (x : OwnEffectV v.event) (hreach : x.Reach P) {vals : List Val}
     (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x vals)
@@ -473,10 +473,10 @@ theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys 
 events. -/
 structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.event)} (a b : StepTerms L v shs) : Prop where
   fault : a.fault.denote M = b.fault.denote M
-  fresh : a.fresh.denote M = b.fresh.denote M
+  fresh : a.fresh.raw.denote M = b.fresh.raw.denote M
   records : a.done.records.raw.denote M = b.done.records.raw.denote M
-  nextId : a.done.nextId.denote M = b.done.nextId.denote M
-  queued : a.done.queued.denote M = b.done.queued.denote M
+  nextId : a.done.nextId.raw.denote M = b.done.nextId.raw.denote M
+  queued : a.done.queued.raw.denote M = b.done.queued.raw.denote M
   news : ∀ ds effs n0, NewsRel M L shs ds b.done.news effs n0 →
     NewsRel M L shs ds a.done.news effs n0
   owns : ∀ (os : List (OwnEffectV v.event)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
@@ -528,9 +528,9 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
     (hb : base.done.news = [] ∧ base.done.owns = [] ∧ base.done.events = []) :
     (ks : List (Term × StepTerms L v shs)) → (∀ k ∈ ks, k.1.denote M = .bool false) →
     let t := ks.foldr (fun k t => pickTerms k.1 k.2 t) base
-    t.fault.denote M = base.fault.denote M ∧ t.fresh.denote M = base.fresh.denote M ∧
-      t.done.records.raw.denote M = base.done.records.raw.denote M ∧ t.done.nextId.denote M = base.done.nextId.denote M ∧
-      t.done.queued.denote M = base.done.queued.denote M ∧
+    t.fault.denote M = base.fault.denote M ∧ t.fresh.raw.denote M = base.fresh.raw.denote M ∧
+      t.done.records.raw.denote M = base.done.records.raw.denote M ∧ t.done.nextId.raw.denote M = base.done.nextId.raw.denote M ∧
+      t.done.queued.raw.denote M = base.done.queued.raw.denote M ∧
       Term.denotes M t.done.tables.toList = Term.denotes M base.done.tables.toList ∧
       (∀ ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
       (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
@@ -663,10 +663,10 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    (hn : n.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.denote M = .int q0)
+    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
+    (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (x : OwnEffectV v.event) (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (eff.denote M)) (hreach : x.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.site ∈ l)

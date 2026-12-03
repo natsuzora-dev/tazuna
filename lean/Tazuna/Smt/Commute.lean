@@ -151,8 +151,8 @@ def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.re
     t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
 
 /-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
-def commuteStart (S : SymState L v) (fresh : Term) : StepTerms L v (shapes v) :=
-  ⟨tt, ⟨S.records, S.machines, S.nextId.raw, [], [], .int 0, []⟩, fresh⟩
+def commuteStart (S : SymState L v) (fresh : TTerm .int) : StepTerms L v (shapes v) :=
+  ⟨tt, ⟨S.records, S.machines, S.nextId, [], [], .int 0, []⟩, fresh⟩
 
 /-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
 order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
@@ -160,11 +160,11 @@ actual other order (`e2` then `e1`, each at the counter it gets). -/
 def commuteSteps (S : SymState L v) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
   let (apply, ca) ← v.apply.code L
   let step := commuteStep L T P v senv apply S.now.raw
-  let a1 ← step (commuteStart L v S S.fresh.raw) e1 k1
+  let a1 ← step (commuteStart L v S S.fresh) e1 k1
   let a2 ← step a1.out.terms e2 k2
-  let b1 ← step (commuteStart L v S (.add S.fresh.raw (.int 1))) e2 k2
-  let b2 ← step { b1.out.terms with fresh := S.fresh.raw } e1 k1
-  let d1 ← step (commuteStart L v S S.fresh.raw) e2 k2
+  let b1 ← step (commuteStart L v S (.add S.fresh (.int 1))) e2 k2
+  let b2 ← step { b1.out.terms with fresh := S.fresh } e1 k1
+  let d1 ← step (commuteStart L v S S.fresh) e2 k2
   let d2 ← step d1.out.terms e1 k1
   pure ⟨a1, a2, b1, b2, d1, d2, allT [ca, ← ownCodesT L P v (L.ownsOf v.event)[k1], ← ownCodesT L P v (L.ownsOf v.event)[k2]]⟩
 
@@ -367,11 +367,11 @@ conditions. -/
 theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v} {e1 e2 : Term} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
     (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
     ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh.raw) e1 k1 = .ok r.a1 ∧
+      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
       commuteStep L T P v senv apply S.now.raw r.a1.out.terms e2 k2 = .ok r.a2 ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S (.add S.fresh.raw (.int 1))) e2 k2 = .ok r.b1 ∧
-      commuteStep L T P v senv apply S.now.raw { r.b1.out.terms with fresh := S.fresh.raw } e1 k1 = .ok r.b2 ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh.raw) e2 k2 = .ok r.d1 ∧
+      commuteStep L T P v senv apply S.now.raw (commuteStart L v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
+      commuteStep L T P v senv apply S.now.raw { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
+      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
       commuteStep L T P v senv apply S.now.raw r.d1.out.terms e1 k1 = .ok r.d2 ∧
       ownCodesT L P v (L.ownsOf v.event)[k1] = .ok x1 ∧ ownCodesT L P v (L.ownsOf v.event)[k2] = .ok x2 ∧
       r.codes = allT [ca, x1, x2] := by
@@ -586,7 +586,7 @@ theorem WitsOk.right {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (
 (`WitsOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
 `a0`'s next one kept. -/
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
-    (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term}
+    (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : TTerm .int}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
@@ -712,9 +712,9 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → S.now.raw.denote M = .int b.state.now := fun h => by
     rw [h]; exact hR.now
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x1 hreach1 he1 hk1 h1 hy1
-  have hfr1 : (Term.add S.fresh.raw (.int 1)).denote M =
+  have hfr1 : (TTerm.add S.fresh (.int 1)).raw.denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2
     hk2 h3 hy2
@@ -875,9 +875,9 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x1 hreach1 he1 hk1 h1 hy1
-  have hfr1 : (Term.add S.fresh.raw (.int 1)).denote M =
+  have hfr1 : (TTerm.add S.fresh (.int 1)).raw.denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
   have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
