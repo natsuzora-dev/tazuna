@@ -12,9 +12,9 @@ open Tazuna.Ir
 invariants'. -/
 structure ServiceCode (L : Layout) (v : ServiceV) where
   apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)
-  applyFits : Term
+  applyFits : TTerm .bool
   invariants : Code L (Ty.fn [v.records] Ty.rules)
-  invariantsFits : Term
+  invariantsFits : TTerm .bool
 
 /-- The service's codes, from the sources it keeps. -/
 def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L v) := do
@@ -23,7 +23,7 @@ def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L
   pure ⟨apply, ca, inv, ci⟩
 
 /-- Both codes' conditions. -/
-abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : Term := andTRaw fin.applyFits fin.invariantsFits
+abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : TTerm .bool := andT fin.applyFits fin.invariantsFits
 
 section
 variable {L : Layout} {v : ServiceV}
@@ -37,9 +37,9 @@ theorem ServiceCode.of_ok {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok 
 
 /-- The service's codes' own condition is exact: it holds exactly when `apply` and `invariants` fit. -/
 theorem serviceCode_exact {M : Model} {fin : ServiceCode L v} (h : ServiceCode.of L v = .ok fin) :
-    HoldsRaw M fin.fits ↔ (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
+    Holds M fin.fits ↔ (v.apply.fits L.count).1 ∧ (v.invariants.fits L.count).1 := by
   obtain ⟨h1, h2⟩ := ServiceCode.of_ok h
-  rw [holds_andTRaw, (v.apply.code_exact (M := M) h1).1, (v.invariants.code_exact (M := M) h2).1]
+  rw [holds_andT, (v.apply.code_exact (M := M) h1).1, (v.invariants.code_exact (M := M) h2).1]
 
 end
 

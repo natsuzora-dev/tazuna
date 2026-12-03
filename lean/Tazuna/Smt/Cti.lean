@@ -52,22 +52,22 @@ theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymS
 and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
 terms say. -/
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
-    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : Term}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : TTerm .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, HoldsRaw M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
-    Step.PendingInv P s ∧ Step.invariants s = [] ∧ HoldsRaw M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+    Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, _, -, -, hcx⟩ := ok.context
-  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
+  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal].map TTerm.raw) =>
     hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
-  have hcaseH := hA a.t.out.case (by simp [hcx])
-  have hside := hA a.side (by simp)
-  have hcond := hA a.t.cond (by simp)
+  have hcaseH : Holds M a.t.out.case := hA a.t.out.case.raw (by simp [hcx])
+  have hside : Holds M a.side := hA a.side.raw (by simp)
+  have hcond : Holds M a.t.cond := hA a.t.cond.raw (by simp)
   obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
   have hinv := decode_inv chk.reach hS
-  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
+  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held.raw (by simp)), hA goal.raw (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
 /-- A counterexample is honest: wherever a model satisfies a target question of an input kind and its values decode

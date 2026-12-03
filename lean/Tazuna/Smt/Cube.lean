@@ -59,13 +59,13 @@ def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
-theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term × Term)) (i b : Nat) :
+theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
-theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (Term × Term))
+theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (TTerm .bool × TTerm (L.sort .id)))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
@@ -73,7 +73,7 @@ theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (
 
 /-- An unrolled run's constants depend only on its number of steps. -/
 theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v (shapes v)) →
-    (shown shown' : List (Term × Term)) → (i b : Nat) →
+    (shown shown' : List (TTerm .bool × TTerm (L.sort .id))) → (i b : Nat) →
     (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
   | [], _ :: _, h, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _ => by simp at h
@@ -90,7 +90,7 @@ def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollP
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
-theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term × Term)) →
+theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (TTerm .bool × TTerm (L.sort .id))) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L T P v senv S shown i b fs1).append
         (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last
@@ -227,8 +227,8 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
-      (cubeGoal Bj B (searchGoal L T g B.steps)).falsy = true)) ∨
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B ((searchGoal L T g B.steps).raw))) ∨
+      (cubeGoal Bj B ((searchGoal L T g B.steps).raw)).falsy = true)) ∨
   ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
@@ -291,7 +291,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], HoldsRaw M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B ((searchGoal L T g B.steps).raw)], HoldsRaw M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -300,7 +300,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, HoldsRaw M a :=
+    have hA : ∀ a ∈ (B.withGoal ((searchGoal L T g B.steps).raw)).script.asserts, HoldsRaw M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha

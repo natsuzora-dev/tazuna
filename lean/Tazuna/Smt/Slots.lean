@@ -313,7 +313,7 @@ theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} →
 end
 
 /-- The guards of per-slot conditions: each must hold where its slot is occupied. -/
-def guardsTRaw (S : List (Slot ss)) (cs : List Term) : Term := allTRaw (List.zipWith (fun (f, _) c => .or (.not f.raw) c) S cs)
+def guardsT (S : List (Slot ss)) (cs : List (TTerm .bool)) : TTerm .bool := allT (List.zipWith (fun (f, _) c => .or (.not f) c) S cs)
 
 /-- What inserting `xv` into the slots `sv` gives, with whether it still waits for a slot. -/
 def insertVals (xv : List Val) : Bool → List (Bool × List Val) → List (Bool × List Val) × Bool
@@ -385,20 +385,20 @@ theorem insertVals_length (xv : List Val) (w : Nat) (hx : xv.length = w) : (pb :
   | (f, h, r) :: rest => .ite (.and f h) r (TTerm.pickT dflt rest)
 
 theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
-    (G : Slot ss → TTerm s × Term → Prop)
-    (hG : ∀ sl r y, G sl r → sl.1.raw.denote M = .bool true → E y (Term.denotes M sl.2.raws) → (r.2.denote M).toBool = true →
+    (G : Slot ss → TTerm s × TTerm .bool → Prop)
+    (hG : ∀ sl r y, G sl r → sl.1.raw.denote M = .bool true → E y (Term.denotes M sl.2.raws) → (r.2.raw.denote M).toBool = true →
       V y (r.1.raw.denote M)) :
-    {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (TTerm s × Term)} →
-    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsTRaw S (R.map (·.2))).denote M).toBool = true →
+    {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (TTerm s × TTerm .bool)} →
+    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsT S (R.map (·.2))).raw.denote M).toBool = true →
     AlignedV M E V S (R.map (·.1)) sv ys
   | [], [], [], [], _, _, _, _ => trivial
   | [], [], _ :: _, [], _, h, _, _ => nomatch h
   | (f, xs) :: S, (false, vs) :: sv, ys, r :: R, ⟨hf, hx, h⟩, he, ⟨_, hR⟩, hg => by
-    simp only [guardsTRaw, allTRaw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
+    simp only [guardsT, allT, TTerm.and, TTerm.or, TTerm.not, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
       Bool.and_eq_true] at hg
     exact ⟨hf, hx, aligned_of G hG h (by simpa [Holds2, occupied] using he) hR hg.2⟩
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r :: R, ⟨hf, hx, h⟩, he, ⟨hr, hR⟩, hg => by
-    simp only [guardsTRaw, allTRaw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
+    simp only [guardsT, allT, TTerm.and, TTerm.or, TTerm.not, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool,
       Bool.and_eq_true, Bool.not_true, Bool.false_or] at hg
     simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
     exact ⟨hf, hx, he.1, hG _ r y hr hf (by rw [hx]; exact he.1) hg.1,
@@ -413,6 +413,11 @@ theorem anyTRaw_denote : (ts : List Term) → (anyTRaw ts).denote M = .bool (ts.
 theorem allTRaw_denote : (ts : List Term) → (allTRaw ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
   | [] => rfl
   | t :: ts => by simp [allTRaw, Term.denote, allTRaw_denote ts, Val.toBool]
+
+theorem anyT_denote : (ts : List (TTerm .bool)) →
+    (anyT ts).raw.denote M = .bool (ts.any fun t => (t.raw.denote M).toBool)
+  | [] => rfl
+  | t :: ts => by simp [anyT, Term.denote, anyT_denote ts, Val.toBool]
 
 theorem allT_denote : (ts : List (TTerm .bool)) →
     (allT ts).raw.denote M = .bool (ts.all fun t => (t.raw.denote M).toBool)

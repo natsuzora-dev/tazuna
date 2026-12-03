@@ -157,7 +157,7 @@ mutual
 /-- A value and its code: a term denoting the value, or a function that maps related arguments to a related result
 wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code L t → Prop
-  | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → HoldsRaw M c → Rel r (f xs) s
+  | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M (TTerm.raw s))
   | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s.raw)
   | .str, x, s => RelV L .str x (Term.denote M s.raw)
@@ -359,6 +359,18 @@ theorem holds_ttRaw : HoldsRaw M ttRaw := rfl
 theorem holds_iteRaw (c a b : Term) : HoldsRaw M (.ite c a b) ↔ if (c.denote M).toBool then HoldsRaw M a else HoldsRaw M b := by
   simp only [HoldsRaw, Term.denote]; split <;> simp
 
+theorem holds_and (a b : TTerm .bool) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
+  simp [Holds, Term.denote, Val.toBool]
+
+theorem holds_andT (a b : TTerm .bool) : Holds M (andT a b) ↔ Holds M a ∧ Holds M b := by
+  unfold andT
+  split <;> simp_all [Holds, Term.denote, Val.toBool]
+
+theorem holds_tt : Holds M tt := rfl
+
+theorem holds_ite (c a b : TTerm .bool) : Holds M (.ite c a b) ↔ if (c.raw.denote M).toBool then Holds M a else Holds M b := by
+  simp only [Holds, TTerm.ite, Term.denote]; split <;> simp
+
 theorem denote_andT (a b : Term) (x y : Bool) (ha : a.denote M = .bool x) (hb : b.denote M = .bool y) :
     (andTRaw a b).denote M = .bool (x && y) := by
   unfold andTRaw
@@ -388,17 +400,17 @@ end
 section
 variable {M : Model}
 
-theorem holds_ite_ttRaw {c a : Term} {b : Bool} (h : (c.denote M).toBool = b) : HoldsRaw M (.ite c a ttRaw) ↔ (b = true → HoldsRaw M a) := by
-  rw [holds_iteRaw, h]; cases b <;> simp [holds_ttRaw]
+theorem holds_ite_tt {c a : TTerm .bool} {b : Bool} (h : (c.raw.denote M).toBool = b) : Holds M (.ite c a tt) ↔ (b = true → Holds M a) := by
+  rw [holds_ite, h]; cases b <;> simp [holds_tt]
 
-theorem holds_ite_hitRaw {c a : Term} : HoldsRaw M (.ite c a ttRaw) ↔ (HoldsRaw M c → HoldsRaw M a) := by
-  rw [holds_iteRaw]; unfold HoldsRaw; cases (c.denote M).toBool <;> simp; rfl
+theorem holds_ite_hit {c a : TTerm .bool} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
+  rw [holds_ite]; unfold Holds; cases (c.raw.denote M).toBool <;> simp; rfl
 
-/-- A guarded condition `ite c a ttRaw` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
+/-- A guarded condition `ite c a tt` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
 under `c`. -/
-theorem holds_ite_splitRaw {c a : Term} {Q R : Prop} (h : HoldsRaw M c → (HoldsRaw M a ↔ Q) ∧ (HoldsRaw M a → R)) :
-    (HoldsRaw M (.ite c a ttRaw) ↔ (HoldsRaw M c → Q)) ∧ (HoldsRaw M (.ite c a ttRaw) → HoldsRaw M c → R) := by
-  rw [holds_ite_hitRaw]
+theorem holds_ite_split {c a : TTerm .bool} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
+    (Holds M (.ite c a tt) ↔ (Holds M c → Q)) ∧ (Holds M (.ite c a tt) → Holds M c → R) := by
+  rw [holds_ite_hit]
   exact ⟨imp_congr_right fun hc => (h hc).1, fun ha hc => (h hc).2 (ha hc)⟩
 
 end

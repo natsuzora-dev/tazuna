@@ -406,51 +406,51 @@ def RulesD.of : Except EncodeGap (RulesD L) := do
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def slotRules (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : List (Term × Term) :=
+def slotRules (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : List (Term × TTerm .bool) :=
   (slotsOf (L.dtOf Ty.rules) R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
-    (.sel R.item.d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel R.item.d 0 1 sl.2.1.raw))
+    (.sel R.item.d 0 0 sl.2.1.raw, .or (.not sl.1) (TTerm.sel (s := .bool) R.item.d 0 1 sl.2.1))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
 so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
 and a name term without one is a gap, as a handle's name is (`dynamicName`). -/
-def litRules : List (Term × Term) → Except EncodeGap (List (String × Term))
+def litRules : List (Term × TTerm .bool) → Except EncodeGap (List (String × TTerm .bool))
   | [] => .ok []
   | (n, b) :: rs => do
     let rest ← litRules rs
-    if b.const?.map Val.toBool = some true then pure rest
+    if b.raw.const?.map Val.toBool = some true then pure rest
     else match n.const? with
       | some (.str s) => pure ((s, b) :: rest)
       | _ => throw (.unencodable .dynamicName)
 
 /-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
-def ruleTerms (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : Except EncodeGap (List (String × Term)) :=
+def ruleTerms (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : Except EncodeGap (List (String × TTerm .bool)) :=
   litRules (slotRules L R rs)
 
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
 `accepts` rules. -/
 structure AdmitOut where
-  callerOk : Term
-  rules : List (String × Term)
+  callerOk : TTerm .bool
+  rules : List (String × TTerm .bool)
 
 /-- Whether the request is admitted: its origin is listed and every `accepts` rule holds. -/
-abbrev AdmitOut.admitted (a : AdmitOut) : Term := andTRaw a.callerOk (allTRaw (a.rules.map (·.2)))
+abbrev AdmitOut.admitted (a : AdmitOut) : TTerm .bool := andT a.callerOk (allT (a.rules.map (·.2)))
 
 /-- A step's condition behind its admission: the admission's own condition `c` where the origin is listed, and `rest`
 only where the rules hold too. -/
-abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
-  .ite a.callerOk (andTRaw c (.ite (allTRaw (a.rules.map (·.2))) rest ttRaw)) ttRaw
+abbrev AdmitOut.gate (a : AdmitOut) (c rest : TTerm .bool) : TTerm .bool :=
+  .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.termCoded = true)
     (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List Term) (caller : TTerm (L.sort c)) (input : TTerm (L.sort i)) :
-    Except EncodeGap (AdmitOut × Term) := do
+    Except EncodeGap (AdmitOut × TTerm .bool) := do
   let cc := Code.ofSorted c caller hc
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofTerm c k hc)
   let ic := Code.ofSorted i input hi
   let (rs, c1) ← accepts (ic, ())
   let rules ← ruleTerms L R rs
-  pure (⟨(anyT eqs).raw, rules⟩, c1)
+  pure (⟨anyT eqs, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : TTerm (L.sort c)) : TTerm (L.sort (Ty.origin c)) :=
@@ -473,23 +473,23 @@ def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (recor
 end
 
 /-- The names of the rules that do not hold in the model, as their name terms give them. -/
-def termsBroken (M : Model) (rules : List (Term × Term)) : List String :=
-  rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some (n.denote M).toStr
+def termsBroken (M : Model) (rules : List (Term × TTerm .bool)) : List String :=
+  rules.filterMap fun (n, b) => if (b.raw.denote M).toBool then none else some (n.denote M).toStr
 
 /-- The names of the rules that do not hold in the model. -/
-def brokenIn (M : Model) (rules : List (String × Term)) : List String :=
-  rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
+def brokenIn (M : Model) (rules : List (String × TTerm .bool)) : List String :=
+  rules.filterMap fun (n, b) => if (b.raw.denote M).toBool then none else some n
 
 /-- What the admission terms say in the model: Invalid with the reasons, or none where the request is admitted. -/
 def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
-  if (o.callerOk.denote M).toBool then
+  if (o.callerOk.raw.denote M).toBool then
     match brokenIn M o.rules with
     | [] => none
     | n :: ns => some (.rules (n :: ns))
   else some .callers
 
 /-- Leaving out the rules that always hold and reading the names' literals keeps the broken names. -/
-theorem litRules_broken (M : Model) : (raw : List (Term × Term)) → {rules : List (String × Term)} →
+theorem litRules_broken (M : Model) : (raw : List (Term × TTerm .bool)) → {rules : List (String × TTerm .bool)} →
     litRules raw = .ok rules → brokenIn M rules = termsBroken M raw
   | [], _, h => by cases h; rfl
   | (n, b) :: rs, rules, h => by
@@ -511,8 +511,8 @@ theorem litRules_broken (M : Model) : (raw : List (Term × Term)) → {rules : L
 section
 variable {M : Model} {L : Layout}
 
-theorem brokenIn_nil (rules : List (String × Term)) :
-    brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := by
+theorem brokenIn_nil (rules : List (String × TTerm .bool)) :
+    brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.raw.denote M).toBool) = true := by
   induction rules with
   | nil => simp [brokenIn]
   | cons p rules ih =>
@@ -521,20 +521,20 @@ theorem brokenIn_nil (rules : List (String × Term)) :
     split <;> simp_all
 
 /-- The rules' conjunction holds exactly when none is broken. -/
-theorem allTRaw_rules (rules : List (String × Term)) :
-    (allTRaw (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
-  rw [allTRaw_denote]
+theorem allT_rules (rules : List (String × TTerm .bool)) :
+    (allT (rules.map (·.2))).raw.denote M = .bool (brokenIn M rules).isEmpty := by
+  rw [allT_denote]
   congr 1
   cases h : brokenIn M rules with
   | nil => exact (brokenIn_nil rules).1 h
   | cons n ns =>
-    have : ¬ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := fun h' => by
+    have : ¬ (rules.map (·.2)).all (fun t => (t.raw.denote M).toBool) = true := fun h' => by
       rw [(brokenIn_nil rules).2 h'] at h; cases h
     simpa using this
 
-theorem toBool_allT_rules (rules : List (String × Term)) :
-    ((allTRaw (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
-  rw [allTRaw_rules]; cases brokenIn M rules <;> rfl
+theorem toBool_allT_rules (rules : List (String × TTerm .bool)) :
+    ((allT (rules.map (·.2))).raw.denote M).toBool = decide (brokenIn M rules = []) := by
+  rw [allT_rules]; cases brokenIn M rules <;> rfl
 
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
 theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
@@ -561,10 +561,10 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     have ih := callers_any hc ht hcc xs ks' hks es he2
     simp only [anyT, TTerm.or, Term.denote, heq, ih, Val.toBool, List.any_cons]
 
-theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) {s : SmtSort} :
-    (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) :
+    (S : List (Slot [.dt d])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (xs : Ty.rules.den0) → Holds2 (EBag L (.tuple [.str, Ty.bool])) (xs.map (Ty.up (.tuple [.str, Ty.bool]) rfl)) sv →
-    termsBroken M (S.map fun sl => (.sel d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel d 0 1 sl.2.1.raw))) =
+    termsBroken M (S.map fun sl => (.sel d 0 0 sl.2.1.raw, .or (.not sl.1) (TTerm.sel (s := .bool) d 0 1 sl.2.1))) =
       Step.broken xs
   | [], [], _, xs, hx => by
     cases xs with
@@ -591,13 +591,13 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
-        simp only [Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
+        simp only [TTerm.or, TTerm.not, TTerm.sel, Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero,
           List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
         cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
-theorem rules_broken {R : RulesD L} {rs : TTerm (L.sort Ty.rules)} {rules : List (String × Term)} (hr : ruleTerms L R rs = .ok rules)
+theorem rules_broken {R : RulesD L} {rs : TTerm (L.sort Ty.rules)} {rules : List (String × TTerm .bool)} (hr : ruleTerms L R rs = .ok rules)
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
@@ -691,10 +691,10 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
     {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
-    {a : AdmitOut} {c1 : Term} {R : RulesD L}
+    {a : AdmitOut} {c1 : TTerm .bool} {R : RulesD L}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L R hit rfl ac ks sc si = .ok (a, c1)) :
-    a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
-      (HoldsRaw M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
+    a.callerOk.raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
+      (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨rules, h5, henc⟩ := bind_ok.1 henc
@@ -765,10 +765,10 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 /-- `accepts`' condition in a request's admission is exact. -/
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
-    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : HoldsRaw M ca)
+    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : TTerm .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List Term} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
-    {a : AdmitOut} {c1 : Term} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
-    HoldsRaw M c1 ↔ accepts.appFits L.count (input, ()) := by
+    {a : AdmitOut} {c1 : TTerm .bool} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
+    Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc

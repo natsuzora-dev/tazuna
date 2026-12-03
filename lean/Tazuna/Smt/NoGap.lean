@@ -1232,7 +1232,7 @@ theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ Expr
   cases e <;> simp [ExprAt.tys]
 
 theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs G Γ ts} {σ : Codes L Γ}
-    {x : Codes L (t :: ts) × Term} (h : encodes L gs (.cons e es) σ = .ok x) :
+    {x : Codes L (t :: ts) × TTerm .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
   simp only [encodes, bind, Except.bind] at h
   cases ha : encode L gs e σ with

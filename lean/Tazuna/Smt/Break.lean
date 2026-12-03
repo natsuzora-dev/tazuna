@@ -18,8 +18,8 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
 breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
-def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
-  anyTRaw (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
+def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : TTerm .bool :=
+  anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
@@ -28,20 +28,20 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .halted (.fault f))
     (hg : g.covers f = true) :
-    HoldsRaw M (breakT g inp out) := by
+    Holds M (breakT g inp out) := by
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
-  exact (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
-def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
-  anyTRaw ((out.targets inp.command?).map (out.breaks inp.command?))
+def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : TTerm .bool :=
+  anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
 theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
-    (h : HoldsRaw M (breakT g inp out)) : HoldsRaw M (breakAnyT inp out) := by
-  obtain ⟨t, ht, hh⟩ := (holds_anyTRaw _).1 h
+    (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
+  obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht
-  exact (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.1 hg').1, hh⟩
+  exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.1 hg').1, hh⟩
 
 end
 
@@ -85,7 +85,7 @@ def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : F
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
-        (breakT g inp a.t.out).const?.map Val.toBool = some false)
+        (breakT g inp a.t.out).raw.const?.map Val.toBool = some false)
 
 /-- What search shows of a depth for a run that breaks `g`. -/
 abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
@@ -103,7 +103,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
-    (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term × Term)) (p : Option (PickKind v)) :
+    (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -278,19 +278,19 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       obtain ⟨hside, hheld, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinvs hsupp hkeys
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg
-      have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ HoldsRaw M goal := fun goal hu =>
+      have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ Holds M goal := fun goal hu =>
         stepAsk_goal chk senv ha hS hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
           (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
             ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       rcases hun hpk with hu | hu | hf0
       · exact hnone _ hu hbrk
       · exact hnone _ hu (breakAnyT_holds hbrk)
-      · cases hk : (breakT g inp a.t.out).const? with
+      · cases hk : (breakT g inp a.t.out).raw.const? with
         | none => rw [hk] at hf0; cases hf0
         | some w =>
           rw [hk] at hf0
           simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [HoldsRaw, Term.const?_denote M _ hk, hf0] at hbrk
+          simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
           cases hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>

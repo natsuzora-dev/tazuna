@@ -29,7 +29,7 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk
   hf xs hxs hr
 
 /-- Reading the rules' literal names has a gap only by the limit `dynamicName`. -/
-theorem litRules_sound : (raw : List (Term × Term)) → Sound (fun _ => True) (litRules raw)
+theorem litRules_sound : (raw : List (Term × TTerm .bool)) → Sound (fun _ => True) (litRules raw)
   | [] => trivial
   | (n, b) :: rs => by
     unfold litRules
@@ -516,7 +516,7 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
   refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofSorted_ok (P := P) (ds := ds) (H := H)
     (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
     _ _ _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofTerm_ok (P := P) (ds := ds) (H := H)
+  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofSorted_ok (P := P) (ds := ds) (H := H)
     (avail_result (avail_nil N) hx.rejection R))) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 

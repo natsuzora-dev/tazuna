@@ -347,7 +347,7 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   match encode L (G := []) () e (), L.srt? t, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     let some term := Code.term? t code | throw "no term"
-    pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond], shows := [0] })
+    pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond.raw], shows := [0] })
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
@@ -359,7 +359,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   let L := Layout.addTys (fun _ => 3) {} [.id]
   match encode L (G := []) () (freshOf index) (⟨Term.var 1⟩, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
-    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) (TTerm.raw code), .eq (.var 1) (.int step), cond],
+    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) (TTerm.raw code), .eq (.var 1) (.int step), cond.raw],
                shows := [0] })
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"

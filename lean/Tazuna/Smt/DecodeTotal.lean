@@ -69,10 +69,10 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
 
 /-- A state whose constants from `v<b>` on hold values of their sorts and satisfy the state's well-formedness and the
 bound on its pending wire ids decodes. -/
-theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c cb : Term}
+theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c : Term} {cb : TTerm .bool}
     (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : HoldsRaw M c)
-    (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId.raw = .ok cb)
-    (hbH : HoldsRaw M cb)
+    (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId = .ok cb)
+    (hbH : Holds M cb)
     (hs : ∀ n (h : n < (stateTys v shs).length), Sorted L (stateTys v shs)[n] (M.vars (b + n))) :
     ∃ s, (SymState.vars (L := L) (v := v) (shs := shs) b).decode M L T = some s := by
   have h0 := hs 0 (by simp [stateTys])
@@ -170,14 +170,14 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded 
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   obtain ⟨iwf, shape, hiwf, -, hbase⟩ := (stepAsk_ok ha).context
-  have hcx : q.ask.context = [(stateContext coded).wf, iwf, (stateContext coded).below, (stateContext coded).names, a.t.out.case, shape] ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp] := by
+  have hcx : q.ask.context = [(stateContext coded).wf, iwf, (stateContext coded).below.raw, (stateContext coded).names, a.t.out.case.raw, shape.raw] ++
+      (asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]).map TTerm.raw := by
     rcases List.mem_cons.1 hqm with rfl | hqm
     · exact hbase
     · obtain ⟨g, -, rfl⟩ := List.mem_map.1 hqm; exact hbase
   rw [hcx] at hctx
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx (stateContext coded).wf (by simp))
-    (stateContext_ok coded).2.1 (hctx (stateContext coded).below (by simp)) hst
+    (stateContext_ok coded).2.1 (hctx (stateContext coded).below.raw (by simp)) hst
   have hterms := stepInputs_terms hmem
   have hw := SymInput.decode_total hc hin hiwf (hctx iwf (by simp))
     (hterms ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
@@ -287,10 +287,10 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
   have htys : q.tys = commuteQTys v o.w := by rcases hqm with rfl | rfl <;> rfl
-  have hcx : q.context = [(stateContext coded).wf, (stateContext coded).below, (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hcx : q.context = [(stateContext coded).wf, (stateContext coded).below.raw, (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
-      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines] := by
+      (asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines]).map TTerm.raw := by
     rcases hqm with rfl | rfl <;> rfl
   rw [hcx] at hctx
   rw [htys] at hM
@@ -306,7 +306,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
         (List.mem_append_left _ (List.mem_append_right _ (by simp [h1, h2]))))).elim
   have hst := sorted_append_left hM (stateTys_data v)
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx (stateContext coded).wf (by simp))
-    (stateContext_ok coded).2.1 (hctx (stateContext coded).below (by simp)) hst
+    (stateContext_ok coded).2.1 (hctx (stateContext coded).below.raw (by simp)) hst
   have heff : ∀ j (hj : j < 2), EffSorted L v.event (M.vars (commuteVar v + j)) := by
     intro j hj
     have := hM (commuteVar v + j) (by simp [commuteTys, commuteVar, stateWidth]; omega)

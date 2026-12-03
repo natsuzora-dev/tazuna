@@ -167,8 +167,8 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
     {a : Ty} {xs : (Ty.bag a).den} {b : TTerm (L.sort (.bag a))} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
-    {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : TTerm (L.sort (Ty.result a Ty.pickError))} {c : Term} (h : pickCode L lt a b sf = .ok (r, c))
-    (hc : HoldsRaw M c) :
+    {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : TTerm (L.sort (Ty.result a Ty.pickError))} {c : TTerm .bool} (h : pickCode L lt a b sf = .ok (r, c))
+    (hc : Holds M c) :
     RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.raw.denote M) := by
   simp only [pickCode] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
@@ -429,7 +429,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
       ⟨_, _, rfl, (rel_term (need_ok.1 h2) _).1 hrej, rfl⟩
     show RelV L (.adt 2 [_, _] [[_], [_]]) (if Ty.toBool b then next () else Ty.error rej)
       (Term.denote M (Term.ite (TTerm.raw sb) (TTerm.raw v) (TTerm.raw err)))
-    simp only [HoldsRaw, Term.denote, hb', Val.toBool] at hc ⊢
+    simp only [Holds, TTerm.ite, tt, Term.denote, hb', Val.toBool] at hc ⊢
     by_cases hbt : Ty.toBool b = true
     · simp only [hbt, ite_true] at hc ⊢
       exact hv hc
@@ -481,7 +481,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
         ⟨_, _, rfl, (rel_term (need_ok.1 h5) _).1 hrej, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
-      simp only [HoldsRaw, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
+      simp only [Holds, TTerm.ite, tt, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
       exact hnext (val, ()) (fc, ()) ⟨(rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 (hval val hl), trivial⟩ v c1 h4 hc
   case bagSize =>
     simp only [primCode] at h; cases h
@@ -540,7 +540,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨R, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨⟨r', c'⟩, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨hg, hc'⟩ := (holds_andTRaw _ _).1 hc
+    obtain ⟨hg, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha := slotTerms_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hg
     obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := EBag L _) (ss := [L.sort ((Ty.param 0).inst args)]) (ss' := [L.sort ((Ty.param 1).inst args)]) (fun y => f (y, ()))
@@ -555,7 +555,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨R, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨⟨r', c'⟩, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    obtain ⟨hg, hc'⟩ := (holds_andTRaw _ _).1 hc
+    obtain ⟨hg, hc'⟩ := (holds_andT _ _).1 hc
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have ha := slotTerms_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hg
     obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := ETab L _ _) (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 2).inst args)]) (fun e => (e.1, f (e.1, e.2, ())))

@@ -48,17 +48,17 @@ theorem names_valid (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.d
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
 
 /-- A decoded value whose `knownT` holds carries only ids from outside or among `seen`. -/
-theorem known_ids {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
-    {t : Ty} (hd : t.isData = true) {x : TTerm (L.sort t)} (hk : HoldsRaw M (knownT L shown t x)) {y : t.den}
+theorem known_ids {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
+    {t : Ty} (hd : t.isData = true) {x : TTerm (L.sort t)} (hk : Holds M (knownT L shown t x)) {y : t.den}
     (hy : decodeV L t (x.raw.denote M) = some y) : ∀ i ∈ Ir.idsOf T t (Ty.down t hd y), i.Known seen := fun i hi =>
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down T hd y i).1 hi)
 
 /-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
 outside or shown. An answer to no request is no such input, since it is refused. -/
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
-    {inp : SymInput L v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (Term × Term)} {seen : List IdV}
+    {inp : SymInput L v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : HoldsRaw M valid)
-    (hK : HoldsRaw M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.srt? t).isSome = true)
+    (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.srt? t).isSome = true)
     (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown T seen s := by
   cases inp with
   | command i ci ii =>
@@ -71,7 +71,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     cases pure_ok.1 hvt
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
     obtain ⟨hH1, hH2⟩ := (holds_andTRaw _ _).1 hH
-    obtain ⟨hK1, hK2⟩ := (holds_andTRaw _ _).1 hK
+    obtain ⟨hK1, hK2⟩ := (holds_andT _ _).1 hK
     refine ⟨fun P hP => ⟨names_valid hL hn hsrt.1 hc (need_ok.1 hcc) hH1 hcd P hP,
       names_valid hL hn hsrt.2 _ (need_ok.1 hcx) hH2 hxd P hP⟩, fun i hi => ?_⟩
     rcases List.mem_append.1 hi with hi | hi
@@ -81,7 +81,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     simp only [SymInput.decode] at hdec
     obtain ⟨c, hcd, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, hxd, rfl⟩ := Option.map_eq_some_iff.1 hdec
-    obtain ⟨hK1, hK2⟩ := (holds_andTRaw _ _).1 hK
+    obtain ⟨hK1, hK2⟩ := (holds_andT _ _).1 hK
     refine ⟨trivial, fun i hi => ?_⟩
     rcases List.mem_append.1 hi with hi | hi
     · exact known_ids hs T hc hK1 hcd i hi
@@ -116,22 +116,22 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
       obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
       exact ⟨trivial, known_ids hs T (v.machines.get j).key_data hK hyd⟩
 
-theorem holds_shareRaw {t : Term} : HoldsRaw M t.share ↔ HoldsRaw M t := by simp [HoldsRaw]
+theorem holds_share {t : TTerm .bool} : Holds M t.share ↔ Holds M t := by simp [Holds]
 
 /-- Where `before` fails, no kind's out-line positions hold. -/
-theorem shows_none {α : Type} (pick : α → Term) (sh : α → List (Term × Term)) :
-    (xs : List α) → (before : Term) → ¬ HoldsRaw M before →
+theorem shows_none {α : Type} (pick : α → TTerm .bool) (sh : α → List (TTerm .bool × TTerm (L.sort .id))) :
+    (xs : List α) → (before : TTerm .bool) → ¬ Holds M before →
     IdsExact M L ((xs.zip (firstPicks (xs.map pick) before)).flatMap fun p => guardIds p.2 (sh p.1)) []
   | [], _, _ => .nil
   | x :: xs, before, hb => by
     simp only [List.map_cons, firstPicks, List.zip_cons_cons, List.flatMap_cons]
-    exact (IdsExact.guard_neg (fun h => hb ((holds_andTRaw _ _).1 h).1) _).append
-      (shows_none pick sh xs _ fun h => hb ((holds_andTRaw _ _).1 (holds_shareRaw.1 h)).1)
+    exact (IdsExact.guard_neg (fun h => hb ((holds_andT _ _).1 h).1) _).append
+      (shows_none pick sh xs _ fun h => hb ((holds_andT _ _).1 (holds_share.1 h)).1)
 
 /-- The positions an unrolled step shows are the ones of the first kind it picks. -/
-theorem shows_exact {α : Type} (pick : α → Term) (sh : α → List (Term × Term)) {l : List IdV} :
-    (xs : List α) → (before : Term) → HoldsRaw M before → {y : α} →
-    xs.find? (fun a => ((pick a).denote M).toBool) = some y → IdsExact M L (sh y) l →
+theorem shows_exact {α : Type} (pick : α → TTerm .bool) (sh : α → List (TTerm .bool × TTerm (L.sort .id))) {l : List IdV} :
+    (xs : List α) → (before : TTerm .bool) → Holds M before → {y : α} →
+    xs.find? (fun a => ((pick a).raw.denote M).toBool) = some y → IdsExact M L (sh y) l →
     IdsExact M L ((xs.zip (firstPicks (xs.map pick) before)).flatMap fun p => guardIds p.2 (sh p.1)) l
   | [], _, _, _, h, _ => by cases h
   | x :: xs, before, hb, y, hy, hl => by
@@ -140,15 +140,15 @@ theorem shows_exact {α : Type} (pick : α → Term) (sh : α → List (Term × 
     split at hy
     · rename_i hx
       cases hy
-      have := (hl.guard ((holds_andTRaw _ _).2 ⟨hb, hx⟩)).append
-        (shows_none (L := L) pick sh xs (Term.share (andTRaw before (.not (pick x)))) fun h =>
-          (holds_notRaw _).1 ((holds_andTRaw _ _).1 (holds_shareRaw.1 h)).2 hx)
+      have := (hl.guard ((holds_andT _ _).2 ⟨hb, hx⟩)).append
+        (shows_none (L := L) pick sh xs (TTerm.share (andT before (.not (pick x)))) fun h =>
+          (holds_not _).1 ((holds_andT _ _).1 (holds_share.1 h)).2 hx)
       simpa using this
     · rename_i hx
-      have hx' : ¬ HoldsRaw M (pick x) := by simpa [HoldsRaw] using hx
-      have := (IdsExact.guard_neg (M := M) (L := L) (g := andTRaw before (pick x)) (fun h => hx' ((holds_andTRaw _ _).1 h).2)
+      have hx' : ¬ Holds M (pick x) := by simpa [Holds] using hx
+      have := (IdsExact.guard_neg (M := M) (L := L) (g := andT before (pick x)) (fun h => hx' ((holds_andT _ _).1 h).2)
         (sh x)).append
-        (shows_exact pick sh xs _ (holds_shareRaw.2 ((holds_andTRaw _ _).2 ⟨hb, (holds_notRaw _).2 hx'⟩)) hy hl)
+        (shows_exact pick sh xs _ (holds_share.2 ((holds_andT _ _).2 ⟨hb, (holds_not _).2 hx'⟩)) hy hl)
       simpa using this
 
 end
@@ -156,23 +156,23 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem denote_ite_pos {c : Term} (h : HoldsRaw M c) (a b : Term) : (Term.ite c a b).denote M = a.denote M := by
-  simp only [Term.denote, show (c.denote M).toBool = true from h, ite_true]
+theorem denote_ite_pos {c : TTerm .bool} (h : Holds M c) (a b : Term) : (Term.ite c.raw a b).denote M = a.denote M := by
+  simp only [Term.denote, show (c.raw.denote M).toBool = true from h, ite_true]
 
-theorem denote_ite_neg {c : Term} (h : ¬ HoldsRaw M c) (a b : Term) : (Term.ite c a b).denote M = b.denote M := by
-  simp only [Term.denote, show (c.denote M).toBool = false by simpa [HoldsRaw] using h]; rfl
+theorem denote_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) (a b : Term) : (Term.ite c.raw a b).denote M = b.denote M := by
+  simp only [Term.denote, show (c.raw.denote M).toBool = false by simpa [Holds] using h]; rfl
 
-theorem machinesRel_ite_pos {c : Term} (h : HoldsRaw M c) : (ms : List (MachineV v.records v.event)) →
+theorem machinesRel_ite_pos {c : TTerm .bool} (h : Holds M c) : (ms : List (MachineV v.records v.event)) →
     (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms a sms →
-    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite ⟨c⟩ x y) a b) sms
+    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite c x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
     exact ⟨by simpa only [TTerm.ite, denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
 
-theorem machinesRel_ite_neg {c : Term} (h : ¬ HoldsRaw M c) : (ms : List (MachineV v.records v.event)) →
+theorem machinesRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) : (ms : List (MachineV v.records v.event)) →
     (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms b sms →
-    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite ⟨c⟩ x y) a b) sms
+    MachinesRel M L T ms (PerMachine.zipWith (fun x y => TTerm.ite c x y) a b) sms
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
@@ -181,7 +181,7 @@ theorem machinesRel_ite_neg {c : Term} (h : ¬ HoldsRaw M c) : (ms : List (Machi
 variable {shs : List (PendingShape v.event)}
 
 /-- Where `c` holds, the state whose components are `a`'s where `c` holds denotes what `a` denotes. -/
-theorem stateRel_ite_pos {c : Term} (h : HoldsRaw M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
+theorem stateRel_ite_pos {c : TTerm .bool} (h : Holds M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
     (hR : StateRel M L T shs a s) : StateRel M L T shs (SymState.ite c a b) s where
   records := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.records
   now := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.now
@@ -190,7 +190,7 @@ theorem stateRel_ite_pos {c : Term} (h : HoldsRaw M c) {a : SymState L v shs} (b
   pending := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.pending
   machines := machinesRel_ite_pos h _ _ _ _ hR.machines
 
-theorem stateRel_ite_neg {c : Term} (h : ¬ HoldsRaw M c) (a : SymState L v shs) {b : SymState L v shs} {s : State v}
+theorem stateRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) (a : SymState L v shs) {b : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs b s) : StateRel M L T shs (SymState.ite c a b) s where
   records := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.records
   now := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.now
@@ -214,33 +214,33 @@ not fault), and then the state its terms end with denotes the result's state. -/
 theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v}
     (hf : Finished M L T shs fo s0 a r) {now : TTerm .int}
     (hnow : now.raw.denote M = .int a.state.now) :
-    (HoldsRaw M fo.ok ↔ r.outcome.taken = true) ∧ (HoldsRaw M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
+    (Holds M fo.ok ↔ r.outcome.taken = true) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
   obtain ⟨hF, hm⟩ := hf
-  have hok : HoldsRaw M fo.ok ↔ ¬ HoldsRaw M fo.settle.faultT ∧ brokenIn M fo.invariants = [] ∧
+  have hok : Holds M fo.ok ↔ ¬ Holds M fo.settle.faultT ∧ brokenIn M fo.invariants = [] ∧
       checksBroken M v.machines fo.checks = [] := by
-    simp only [FinishOut.ok, holds_andTRaw, holds_notRaw, holds_allT_rulesRaw]
+    simp only [FinishOut.ok, holds_andT, holds_not, holds_allT_rules]
     exact and_congr_right fun _ => and_congr_right fun _ => ⟨nil_of_instHold _ _, instHold_of_nil _ _⟩
   cases hfo : fo.settle.fault? M with
   | some f =>
     rw [hfo] at hm hF
     subst hm
-    have hn : ¬ HoldsRaw M fo.ok := fun h => (hok.1 h).1 (by simp [HoldsRaw, hF, Val.toBool])
+    have hn : ¬ Holds M fo.ok := fun h => (hok.1 h).1 (by simp [Holds, hF, Val.toBool])
     exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
   | none =>
     rw [hfo] at hm hF
-    have hF' : ¬ HoldsRaw M fo.settle.faultT := by simp [HoldsRaw, hF, Val.toBool]
+    have hF' : ¬ Holds M fo.settle.faultT := by simp [Holds, hF, Val.toBool]
     simp only at hm
     split at hm
     · rename_i n rest hl
       subst hm
-      have hn : ¬ HoldsRaw M fo.ok := fun h => by
+      have hn : ¬ Holds M fo.ok := fun h => by
         obtain ⟨-, h1, h2⟩ := hok.1 h
         rw [h1, h2] at hl
         cases hl
       exact ⟨⟨fun h => absurd h hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h hn⟩
     · rename_i hl
       obtain ⟨⟨recs, ms, fr, evs, ps⟩, -, rfl, hrec, hms, hfr, hni, hpend, -⟩ := hm
-      have hok' : HoldsRaw M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
+      have hok' : Holds M fo.ok := hok.2 ⟨hF', by simpa only [List.append_eq_nil_iff, List.map_eq_nil_iff] using hl⟩
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
@@ -249,8 +249,8 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
-    (HoldsRaw M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
-    (HoldsRaw M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
+    (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
+    (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
   cases inp with
   | command i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
@@ -258,25 +258,25 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | command o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel, CommandOut.Rel] at hrel
-      simp only [StepOut.after, holds_andTRaw, holds_orRaw, holds_notRaw, holds_allT_rulesRaw]
+      simp only [StepOut.after, holds_andT, holds_or, holds_not, holds_allT_rules]
       have hbump := stateRel_bump hR
-      have notAdm : ¬ (HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok) →
+      have notAdm : ¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) →
           r.state = { s with fresh := s.fresh + 1 } → r.outcome.taken = true →
-          (((¬ (HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok) ∨
+          (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨
               brokenIn M o.decided.ensures = []) ∧
-            (¬ ((HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok) ∧
-              brokenIn M o.decided.ensures = []) ∨ HoldsRaw M o.finish.ok)) ↔ r.outcome.taken = true) ∧
-          (((¬ (HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok) ∨
+            (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
+              brokenIn M o.decided.ensures = []) ∨ Holds M o.finish.ok)) ↔ r.outcome.taken = true) ∧
+          (((¬ (Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∨
               brokenIn M o.decided.ensures = []) ∧
-            (¬ ((HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok) ∧
-              brokenIn M o.decided.ensures = []) ∨ HoldsRaw M o.finish.ok)) → StateRel M L T (shapes v) (SymState.ite (andTRaw (andTRaw o.callerOk (andTRaw (allTRaw (o.rules.map (·.2)))
-            o.decided.ok)) (allTRaw (o.decided.ensures.map (·.2)))) (o.finish.state S.now)
+            (¬ ((Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok) ∧
+              brokenIn M o.decided.ensures = []) ∨ Holds M o.finish.ok)) → StateRel M L T (shapes v) (SymState.ite (andT (andT o.callerOk (andT (allT (o.rules.map (·.2)))
+            o.decided.ok)) (allT (o.decided.ensures.map (·.2)))) (o.finish.state S.now)
               { S with fresh := .add S.fresh (.int 1) }) r.state) := fun hadm hst hno =>
         ⟨⟨fun _ => hno, fun _ => ⟨.inl hadm, .inl fun h => hadm h.1⟩⟩, fun _ => hst ▸ stateRel_ite_neg
-          (by simp only [holds_andTRaw, holds_allT_rulesRaw]; exact fun h => hadm h.1) _ hbump⟩
+          (by simp only [holds_andT, holds_allT_rules]; exact fun h => hadm h.1) _ hbump⟩
       split at hrel
       · rename_i hcall
-        have hcall' : HoldsRaw M o.callerOk := hcall
+        have hcall' : Holds M o.callerOk := hcall
         split at hrel
         · rename_i m ms hr
           subst hrel
@@ -284,8 +284,8 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         · rename_i hr
           split at hrel
           · rename_i hok
-            have hok' : HoldsRaw M o.decided.ok := hok
-            have hadm : HoldsRaw M o.callerOk ∧ brokenIn M o.rules = [] ∧ HoldsRaw M o.decided.ok := ⟨hcall', hr, hok'⟩
+            have hok' : Holds M o.decided.ok := hok
+            have hadm : Holds M o.callerOk ∧ brokenIn M o.rules = [] ∧ Holds M o.decided.ok := ⟨hcall', hr, hok'⟩
             split at hrel
             · rename_i m ms he
               subst hrel
@@ -293,9 +293,9 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
               exact ⟨⟨fun h => (hne (h.1.resolve_left fun h' => h' hadm)).elim, fun h => by simp [Outcome.taken] at h⟩,
                 fun h => (hne (h.1.resolve_left fun h' => h' hadm)).elim⟩
             · rename_i he
-              have hreach : HoldsRaw M (andTRaw (andTRaw o.callerOk (andTRaw (allTRaw (o.rules.map (·.2))) o.decided.ok))
-                  (allTRaw (o.decided.ensures.map (·.2)))) := by
-                simp only [holds_andTRaw, holds_allT_rulesRaw]; exact ⟨hadm, he⟩
+              have hreach : Holds M (andT (andT o.callerOk (andT (allT (o.rules.map (·.2))) o.decided.ok))
+                  (allT (o.decided.ensures.map (·.2)))) := by
+                simp only [holds_andT, holds_allT_rules]; exact ⟨hadm, he⟩
               have fin := finished_after hrel (now := S.now) hR.now
               exact ⟨⟨fun h => fin.1.1 (h.2.resolve_left fun h' => h' ⟨hadm, he⟩),
                 fun h => ⟨.inr he, .inr (fin.1.2 h)⟩⟩,
@@ -314,7 +314,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         obtain ⟨hl, hb, hs⟩ := Step.query_done T s i caller input
         rw [hs]
         obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv T hb <;> rfl
-      refine ⟨⟨fun _ => htaken, fun _ => holds_ttRaw⟩, fun _ => ?_⟩
+      refine ⟨⟨fun _ => htaken, fun _ => holds_tt⟩, fun _ => ?_⟩
       simp only [StepOut.after]
       rw [hrel.1]
       exact hR
@@ -325,7 +325,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | answer o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
-      simp only [StepOut.after, holds_andTRaw, holds_allT_rulesRaw]
+      simp only [StepOut.after, holds_andT, holds_allT_rules]
       split at hrel
       · rename_i m ms hr
         subst hrel
@@ -344,23 +344,23 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | clock o =>
       generalize step T v s _ = r at hrel ⊢
       simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      simp only [StepOut.after, ClockOut.taken, holds_andTRaw]
-      have refused : ∀ w, ¬ (HoldsRaw M o.forward ∧ HoldsRaw M o.timely ∧ HoldsRaw M o.found) →
+      simp only [StepOut.after, ClockOut.taken, holds_andT]
+      have refused : ∀ w, ¬ (Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) →
           r = ⟨s, .halted (.refused w), [], []⟩ →
-          ((((HoldsRaw M o.forward ∧ HoldsRaw M o.timely ∧ HoldsRaw M o.found) ∧ HoldsRaw M o.finish.ok) ↔ r.outcome.taken = true) ∧
-            (((HoldsRaw M o.forward ∧ HoldsRaw M o.timely ∧ HoldsRaw M o.found) ∧ HoldsRaw M o.finish.ok) →
+          ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
+            (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
               StateRel M L T (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
         subst hr
         exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       split at hrel
       · rename_i hfw
-        have hfw' : HoldsRaw M o.forward := hfw
+        have hfw' : Holds M o.forward := hfw
         split at hrel
         · rename_i hti
-          have hti' : HoldsRaw M o.timely := hti
+          have hti' : Holds M o.timely := hti
           split at hrel
           · rename_i hfd
-            have hfd' : HoldsRaw M o.found := hfd
+            have hfd' : Holds M o.found := hfd
             have fin := finished_after hrel (now := st) hst
             exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
           · rename_i hfd
@@ -379,13 +379,13 @@ is false. -/
 theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
-    (HoldsRaw M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
-    (HoldsRaw M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
+    (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
+    (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
   by_cases hu : ∃ ty a b, inp = .unmatched ty a b
   · obtain ⟨ty, a, b, rfl⟩ := hu
     cases out with | unmatched u => ?_
-    have hf : ¬ HoldsRaw M (StepOut.after (L := L) (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
-      simp [StepOut.after, HoldsRaw, Term.denote, Val.toBool]
+    have hf : ¬ Holds M (StepOut.after (L := L) (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
+      simp [StepOut.after, Holds, Term.denote, Val.toBool]
     refine ⟨⟨fun h => (hf h).elim, fun ht => ?_⟩, fun h => (hf h).elim⟩
     cases x with
     | answer => simp only [StepOut.Rel] at hrel; rw [hrel] at ht; cases ht
@@ -462,9 +462,9 @@ theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v shs
   machines := machinesRel_share _ _ _ hR.machines
 
 /-- A chain of states chosen by conditions denotes the state of the first condition that holds. -/
-theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α → Term) (a : α → SymState L v shs)
+theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α → TTerm .bool) (a : α → SymState L v shs)
     (S : SymState L v shs) {s : State v} : (l : List α) → {y : α} →
-    l.find? (fun x => ((g x).denote M).toBool) = some y → StateRel M L T shs (a y) s →
+    l.find? (fun x => ((g x).raw.denote M).toBool) = some y → StateRel M L T shs (a y) s →
     StateRel M L T shs (l.foldr (fun x r => SymState.ite (g x) (a x) r) S) s
   | [], _, h, _ => by cases h
   | x :: l, y, h, hR => by
@@ -475,7 +475,7 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
       cases h
       exact stateRel_ite_pos hx _ hR
     · rename_i hx
-      exact stateRel_ite_neg (by simpa [HoldsRaw] using hx) _ (foldr_ite_rel g a S l h hR)
+      exact stateRel_ite_neg (by simpa [Holds] using hx) _ (foldr_ite_rel g a S l h hR)
 
 variable (L T) in
 /-- What a model says of an unrolled step from `s` on `x`: it takes a kind whose input decodes to `x` and whose terms
@@ -502,7 +502,7 @@ variable {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes
 /-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
 shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
-theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term × Term)) (i b : Nat) (f : Option (PickKind v)) {s : State v}
+theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, HoldsRaw M a) {x : Input v}
@@ -519,8 +519,8 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
     refine ⟨inp, (List.mem_filter.1 hi).1, ?_⟩
     cases hu : unrollKind L T P v senv .taken S shown (.var b) inp with
-    | error _ => simp [hu] at hro
-    | ok x0 => simp [hu] at hro; rw [hro]
+    | error _ => simp [-TTerm.var, hu] at hro
+    | ok x0 => simp [-TTerm.var, hu] at hro; rw [hro]
   have hpick : ∀ y ∈ oks, y.picks = selectsT (.var b) y.kind := fun y hy => by
     obtain ⟨inp, -, hu⟩ := hok y hy
     obtain ⟨t, -, -, -, -, -, rfl⟩ := unrollKind_ok senv hu
@@ -532,14 +532,14 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
   rw [List.find?_map] at hy
   obtain ⟨y, hyf, hyeq⟩ := Option.map_eq_some_iff.1 hy
   have hym := List.mem_of_find?_eq_some hyf
-  have hyp : HoldsRaw M (selectsT (.var b) y.kind) := by
+  have hyp : Holds M (selectsT (.var b) y.kind) := by
     have h := List.find?_some hyf
     simp only [Function.comp_def] at h
     exact h
   obtain ⟨inp', hinp', hkind⟩ := hok y hym
   obtain ⟨t', valid, wf, henc, hvt, -, hyv⟩ := unrollKind_ok senv hkind
   have hassert := hA _ (List.mem_append_left _ (List.mem_map_of_mem hym))
-  have hfind : oks.find? (fun x => (x.picks.denote M).toBool) = some y := by
+  have hfind : oks.find? (fun x => (x.picks.raw.denote M).toBool) = some y := by
     rw [List.find?_eq_some_iff_append] at hyf ⊢
     obtain ⟨hy1, as, bs, heq, hnot⟩ := hyf
     refine ⟨by rw [hpick y hym]; exact hy1, as, bs, heq, fun a ha => ?_⟩
@@ -551,7 +551,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
   simp only at hdec
   simp only [holds_orRaw, holds_notRaw, holds_andTRaw] at hassert
   obtain ⟨-, -, hcodes, hsites, hcond, hokH, hvalid, hknown⟩ := hassert.resolve_left fun h => h hyp
-  have hcase := ((holds_andTRaw _ _).1 hyp).2
+  have hcase := ((holds_andT _ _).1 hyp).2
   have ex := step_encode chk senv hR hinv hdec henc
   have hrel := ((ex.2 hcodes hsites hcase).2.1) hcond
   have hafter := after_rel hR hdec hrel
@@ -566,7 +566,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
     input_shown hL T hR.fresh hvt hvalid hknown hs hsi hnu hdec, ?_⟩
   · exact foldr_ite_rel (fun x => x.picks) (fun x => x.after) S oks hfind (hafter.2 hokH)
-  · exact shows_exact (fun x => x.picks) (fun x => x.kind.2.out.shownT L x.kind.1) oks ttRaw holds_ttRaw hfind
+  · exact shows_exact (fun x => x.picks) (fun x => x.kind.2.out.shownT L x.kind.1) oks tt holds_tt hfind
       (shown_exact hdec hrel (Outcome.taken_fault hnf))
 end
 

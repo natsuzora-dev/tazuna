@@ -234,7 +234,7 @@ that any kind its last step takes shows the target (`mayShow`), or where the goa
 def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option Term :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
-    let q := cubeGoal Bj B (searchGoal L T g B.steps)
+    let q := cubeGoal Bj B (searchGoal L T g B.steps).raw
     if q.falsy then none else some q
 
 /-- A cube of the search for a run to the target (`CubesCover`): the run of its unfixed steps, then one step per pick
@@ -276,7 +276,7 @@ variable {L T P v senv coded}
 /-- Whether the step of a kind may break `g`: no unsat answer with `breakAnyT` (`any`) or with `breakT` (`brk`) rules it
 out, and `breakT` is not false by its terms. -/
 def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L T P v senv coded) (any brk : Bool) : Bool :=
-  !any && (breakT g e.inp e.ask.t.out).const?.map Val.toBool != some false && !brk
+  !any && (breakT g e.inp e.ask.t.out).raw.const?.map Val.toBool != some false && !brk
 
 /-- The kinds' step questions as search's break targets read them: every kind's (`kindAsks`), with each kind's answers
 with `breakAnyT` and with `breakT`, in kind order; none where `kindAsks` has none. -/

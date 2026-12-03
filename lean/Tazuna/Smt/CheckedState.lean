@@ -249,7 +249,7 @@ theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : P
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩)
 
 /-- A layout that codes the state holds the pending table, so the wire-id invariant's term is built. -/
-theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending : TTerm (L.sort (pendingTable (shapes v)))) (nextId : Term) :
+theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending : TTerm (L.sort (pendingTable (shapes v)))) (nextId : TTerm .int) :
     (pendingBelowT L (shapes v) pending nextId).toOption.isSome = true := by
   obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable (shapes v)) (by simp [stepTys]))
   simp only [pendingBelowT, pendingTable] at hx ⊢; rw [hx]; rfl

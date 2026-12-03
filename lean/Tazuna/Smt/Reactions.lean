@@ -30,8 +30,8 @@ as they are. -/
 def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
     List (ReactionV r e) → (n q : TTerm .int) →
-    Except EncodeGap (List (PendingSlot L shs) × TTerm .int × List (OwnSlot L e) × TTerm .int × Term)
-  | [], n, q => pure ([], n, [], q, ttRaw)
+    Except EncodeGap (List (PendingSlot L shs) × TTerm .int × List (OwnSlot L e) × TTerm .int × TTerm .bool)
+  | [], n, q => pure ([], n, [], q, tt)
   | x :: xs, n, q => do
     let (rc, c0) ← x.react.code L
     let (l, c1) ← rc (cx, evc, ())
@@ -41,15 +41,15 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let (S, n') := requestSlots L shs senv.dE senv.dP dU senv.pdflt js [] SP.1 n
     let (O, q') := ownSlots SP.2 q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv nl dt dU cx evc xs n' q'
-    pure (S ++ rest, n'', O ++ orest, q'', andTRaw c0 (andTRaw c1 c2))
+    pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 
 /-- Every reaction's effects on the event `ev` from the records and the time (`reactionSlots`); the context, the
 event, the effect list and the empty tuple are looked up once, and only when some reaction reads them. -/
 def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (he : e.termCoded = true) :
     List (ReactionV r e) → (records now : Term) → (ev : TTerm (L.sort e)) → (n q : TTerm .int) →
-    Except EncodeGap (List (PendingSlot L shs) × TTerm .int × List (OwnSlot L e) × TTerm .int × Term)
-  | [], _, _, _, n, q => pure ([], n, [], q, ttRaw)
+    Except EncodeGap (List (PendingSlot L shs) × TTerm .int × List (OwnSlot L e) × TTerm .int × TTerm .bool)
+  | [], _, _, _, n, q => pure ([], n, [], q, tt)
   | x :: xs, records, now, ev, n, q => do
     let cx := Code.ofSorted (Ty.reactionContext r) (← reactionContextT (r := r) L records now)
     let evc := Code.ofSorted e ev he
@@ -120,10 +120,10 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
     (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
     {n q : TTerm .int} → {news : List (PendingSlot L shs)} → {n' : TTerm .int} →
-    {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : Term} →
+    {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : TTerm .bool} →
     reactionSlots L shs ds senv nl dt dU cx evc xs n q = .ok (news, n', owns, q', c) →
-    (HoldsRaw M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
-    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → HoldsRaw M c →
+    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
+    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → Holds M c →
       n'.raw.denote M = .int ((n0 + (Step.reqsOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf (reactionEffects xs ev recs tnow)) n0 ∧
       q'.raw.denote M = .int ((q0 + (Step.queuedOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
@@ -131,7 +131,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
   | [], _, _, n, q, news, n', owns, q', c, henc => by
     simp only [reactionSlots, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
-    exact ⟨by simp [holds_ttRaw], fun hn hq _ => ⟨by simpa using hn,
+    exact ⟨by simp [holds_tt], fun hn hq _ => ⟨by simpa using hn,
       ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, by simpa using hq,
       ownRel_nil _⟩⟩
   | x :: xs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by
@@ -144,22 +144,22 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
       (fun y hy => hreach y (by simp [hy])) (fun y hy => hshaped y (by simp [hy])) h10
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · have e0 := (x.react.code_exact (M := M) h1).1
-      have e1 : ∀ hc0 : HoldsRaw M c0, (HoldsRaw M c1 ↔ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) := fun hc0 =>
+      have e1 : ∀ hc0 : Holds M c0, (Holds M c1 ↔ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) := fun hc0 =>
         x.react.app_exact h1 hc0 (fun t ht => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
           · exact ofTerm_notFn h3
           · exact ofTerm_notFn h4) _ _
           (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3 h4) h5
-      rw [holds_andTRaw, holds_andTRaw, e0, IH.1]
+      rw [holds_andT, holds_andT, e0, IH.1]
       simp only [List.mem_cons, forall_eq_or_imp]
       constructor
       · rintro ⟨p0, p1, p2⟩
         exact ⟨⟨p0, (e1 (e0.2 p0)).1 p1⟩, p2⟩
       · rintro ⟨⟨p0, p1⟩, p2⟩
         exact ⟨p0, (e1 (e0.2 p0)).2 p1, p2⟩
-    obtain ⟨hc0, hc12⟩ := (holds_andTRaw _ _).1 hc
-    obtain ⟨hc1, hc2⟩ := (holds_andTRaw _ _).1 hc12
+    obtain ⟨hc0, hc12⟩ := (holds_andT _ _).1 hc
+    obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc12
     have hl := x.react.code_apply h1 hc0 _ _ (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3
       h4) h5 hc1
     obtain ⟨sv, hS, -, -, hh⟩ := list_view hl h7
@@ -190,10 +190,10 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
     (∀ x ∈ xs, ∀ eff, eff.Reach (x.react.uses sitesC) → ShapedFrom shs ds (.reaction x.name) eff) →
     {n q : TTerm .int} → {news : List (PendingSlot L shs)} → {n' : TTerm .int} →
-    {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : Term} →
+    {owns : List (OwnSlot L e)} → {q' : TTerm .int} → {c : TTerm .bool} →
     encodeReactions L shs ds senv heT xs records now evT n q = .ok (news, n', owns, q', c) →
-    (HoldsRaw M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
-    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → HoldsRaw M c →
+    (Holds M c ↔ ∀ x ∈ xs, (x.react.fits L.count).1 ∧ x.react.appFits L.count (.inl (recs, tnow, ()), ev, ())) ∧
+    (∀ {n0 q0 : Nat}, n.raw.denote M = .int n0 → q.raw.denote M = .int q0 → Holds M c →
       n'.raw.denote M = .int ((n0 + (Step.reqsOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf (reactionEffects xs ev recs tnow)) n0 ∧
       q'.raw.denote M = .int ((q0 + (Step.queuedOf (reactionEffects xs ev recs tnow)).length : Nat) : Int) ∧
@@ -201,7 +201,7 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
   | [], _, _, n, q, news, n', owns, q', c, henc => by
     simp only [encodeReactions, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := henc
-    exact ⟨by simp [holds_ttRaw], fun hn hq _ => ⟨by simpa using hn,
+    exact ⟨by simp [holds_tt], fun hn hq _ => ⟨by simpa using hn,
       ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩, by simpa using hq,
       ownRel_nil _⟩⟩
   | x :: xs, hreach, hshaped, n, q, news, n', owns, q', c, henc => by

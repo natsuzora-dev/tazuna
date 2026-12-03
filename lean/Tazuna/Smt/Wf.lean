@@ -116,6 +116,9 @@ theorem holds_or_notRaw (f c : Term) (b : Bool) (hf : f.denote M = .bool b) :
     HoldsRaw M (.or (.not f) c) ↔ (b = true → HoldsRaw M c) := by
   cases b <;> simp [HoldsRaw, Term.denote, hf, Val.toBool]
 
+theorem holds_allT (cs : List (TTerm .bool)) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
+  simp [Holds, allT_denote, Val.toBool]
+
 theorem mapM_isSome {α β : Type} (f : α → Option β) : (xs : List α) → (xs.mapM f).isSome = xs.all fun x => (f x).isSome
   | [] => rfl
   | x :: xs => by

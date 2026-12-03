@@ -15,26 +15,26 @@ variable (L : Layout) {r e : Ty}
 /-- Whether some occupied slot of the bag slots `SB` holds an item equal to `kc`: none of the comparisons fails to
 hold, as `prev_eqs` reads them. -/
 def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (kc : Code L m.key) :
-    Except EncodeGap Term := do
+    Except EncodeGap (TTerm .bool) := do
   let eqs ← SB.mapM fun (f', x', ()) => do
     pure (TTerm.and f' (← eqCode L m.key (Code.ofSorted m.key x' hk) kc))
-  pure (.not (allT (eqs.map .not)).raw)
+  pure (.not (allT (eqs.map .not)))
 
 /-- An instance table slot is empty or its key is in the bag. -/
 def inBagAt (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstSlot L m) :
-    Except EncodeGap Term := do
-  pure (.or (.not sl.flag.raw) (← bagHasT L m hk SB (Code.ofSorted m.key sl.key hk)))
+    Except EncodeGap (TTerm .bool) := do
+  pure (.or (.not sl.flag) (← bagHasT L m hk SB (Code.ofSorted m.key sl.key hk)))
 
 /-- A bag slot is empty or its item is the key of an occupied instance table slot. -/
 def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstSlot L m)) (sl : Slot [L.sort m.key]) :
-    Except EncodeGap Term := do
+    Except EncodeGap (TTerm .bool) := do
   let hits ← So.mapM (hitAt L m hk (Code.ofSorted m.key sl.2.1 hk))
-  pure (.or (.not sl.1.raw) (anyT (hits.map fun (f, h, _) => .and f h)).raw)
+  pure (.or (.not sl.1) (anyT (hits.map fun (f, h, _) => .and f h)))
 
 /-- Whether the instance table `tbl` holds an instance for exactly the keys `instances` gives at `records`. Where the
 `instances` code's condition fails the term is true: it claims nothing there. -/
 def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = true) (tbl : TTerm (L.sort m.table)) (records : TTerm (L.sort r)) :
-    Except EncodeGap Term := do
+    Except EncodeGap (TTerm .bool) := do
   let (ic, c1) ← m.instances.code L
   let (bag, c0) ← ic (Code.ofSorted r records hr, ())
   let (_, nb, dtb) ← collD L (.bag m.key) [m.key]
@@ -43,15 +43,15 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
   let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) dt n tbl
   let inBag ← So.mapM (inBagAt L m hk SB)
   let inTable ← SB.mapM (inTableAt L m hk So)
-  pure (.ite (andTRaw c1 c0) (allTRaw (inBag ++ inTable)) ttRaw)
+  pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
 
 /-- The shape term of every machine's instance table. -/
 def shapesT (hr : r.termCoded = true) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => TTerm (L.sort m.table)) ms → TTerm (L.sort r) →
-      Except EncodeGap Term
-  | [], _, .nil, _ => pure ttRaw
+      Except EncodeGap (TTerm .bool)
+  | [], _, .nil, _ => pure tt
   | m :: ms, hk, .cons x xs, records => do
-    pure (andTRaw (← shapeT L hr m (hk m (by simp)) x records)
+    pure (andT (← shapeT L hr m (hk m (by simp)) x records)
       (← shapesT hr ms (fun m' h => hk m' (by simp [h])) xs records))
 
 end
@@ -79,11 +79,11 @@ theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.k
       simp only [List.map_cons, List.cons.injEq] at h ⊢
       exact ⟨hinj h.1, ih h.2⟩
 
-theorem holds_or_unflaggedRaw {f b : Term} (h : f.denote M = .bool false) : HoldsRaw M (.or (.not f) b) := by
-  simp [HoldsRaw, Term.denote, h, Val.toBool]
+theorem holds_or_unflagged {f b : TTerm .bool} (h : f.raw.denote M = .bool false) : Holds M (.or (.not f) b) := by
+  simp [Holds, TTerm.or, TTerm.not, Term.denote, h, Val.toBool]
 
-theorem holds_or_ofRaw {a b : Term} (h : (b.denote M).toBool = true) : HoldsRaw M (.or a b) := by
-  show ((a.denote M).toBool || (b.denote M).toBool) = true
+theorem holds_or_of {a b : TTerm .bool} (h : (b.raw.denote M).toBool = true) : Holds M (.or a b) := by
+  show ((a.raw.denote M).toBool || (b.raw.denote M).toBool) = true
   rw [h, Bool.or_true]
 
 /-- Every table slot's term holds where every entry's key is in the bag. -/
@@ -92,8 +92,8 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
     (hSB : SlotsDen M SB svB) (hyB : Holds2 (EBag L m.key) ysB svB) :
     (So : List (InstSlot L m)) → (sv : List (Bool × List Val)) → (ys : List (m.key.den × m.state.den)) →
     SlotsDen M (So.map InstSlot.slot) sv → Holds2 (ETab L m.key m.state) ys sv →
-    (∀ y ∈ ys, ysB.any (fun b => Ty.deq m.key b y.1) = true) → {ts : List Term} →
-    So.mapM (inBagAt L m hkT SB) = .ok ts → ∀ t ∈ ts, HoldsRaw M t
+    (∀ y ∈ ys, ysB.any (fun b => Ty.deq m.key b y.1) = true) → {ts : List (TTerm .bool)} →
+    So.mapM (inBagAt L m hkT SB) = .ok ts → ∀ t ∈ ts, Holds M t
   | [], [], ys, _, _, _, ts, h => by
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h; subst h; simp
   | ⟨g, tk, te⟩ :: So, (b, vs) :: sv, ys, ⟨hg, hxs, hS⟩, hy, hall, ts, h => by
@@ -111,7 +111,7 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
     | false =>
       intro t' ht'
       rcases List.mem_cons.1 ht' with rfl | ht'
-      · exact holds_or_unflaggedRaw hg
+      · exact holds_or_unflagged hg
       · exact inBag_holds m hSB hyB So sv ys hS (by simpa [Holds2, occupied] using hy) hall h2 t' ht'
     | true =>
       match ys, hy with
@@ -124,7 +124,8 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
             rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs.1 ▸ hyk)
           have hp := prev_eqs m hkT hkt SB svB ysB hSB hyB he
           have ha := hall y (List.mem_cons_self ..)
-          refine holds_or_ofRaw ?_
+          refine holds_or_of ?_
+          show ((Term.not (allT (eqs.map TTerm.not)).raw).denote M).toBool = true
           simp only [Term.denote, hp, Val.toBool, ha, Bool.not_not]
         · exact inBag_holds m hSB hyB So sv ys hS hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
@@ -135,8 +136,8 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
     {ys : List (m.key.den × m.state.den)} (hS : SlotsDen M (So.map InstSlot.slot) sv)
     (hh : Holds2 (ETab L m.key m.state) ys sv) :
     (SB : List (Slot [L.sort m.key])) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) → SlotsDen M SB svB →
-    Holds2 (EBag L m.key) ysB svB → (∀ b ∈ ysB, ys.any (fun y => Ty.deq m.key y.1 b) = true) → {ts : List Term} →
-    SB.mapM (inTableAt L m hkT So) = .ok ts → ∀ t ∈ ts, HoldsRaw M t
+    Holds2 (EBag L m.key) ysB svB → (∀ b ∈ ysB, ys.any (fun y => Ty.deq m.key y.1 b) = true) → {ts : List (TTerm .bool)} →
+    SB.mapM (inTableAt L m hkT So) = .ok ts → ∀ t ∈ ts, Holds M t
   | [], [], ysB, _, _, _, ts, h => by
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h; subst h; simp
   | (f, t0, ()) :: SB, (b, vs) :: svB, ysB, ⟨hf, hxs, hSB⟩, hy, hall, ts, h => by
@@ -151,7 +152,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
     | false =>
       intro t' ht'
       rcases List.mem_cons.1 ht' with rfl | ht'
-      · exact holds_or_unflaggedRaw hf
+      · exact holds_or_unflagged hf
       · exact inTable_holds m hS hh SB svB ysB hSB (by simpa [Holds2, occupied] using hy) hall h2 t' ht'
     | true =>
       match ysB, hy with
@@ -164,7 +165,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
             rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
           have hl := (lookup_slots m hkt default So sv hits ys hS (mapM_ok _ _ _ hhits) hh).1
           have ha := hall y (List.mem_cons_self ..)
-          exact holds_or_ofRaw ((congrArg Val.toBool hl).trans (by simpa [Val.toBool] using ha))
+          exact holds_or_of ((congrArg Val.toBool hl).trans (by simpa [Val.toBool] using ha))
         · exact inTable_holds m hS hh SB svB ysB hSB hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
@@ -172,9 +173,9 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
 theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : TTerm (L.sort r)}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (tbl : m.table.den0) {x : TTerm (L.sort m.table)}
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
-    (hk : (instancesOf T m tbl).map (·.key) = m.keysAt T recs) {c : Term} {hrT : r.termCoded = true}
+    (hk : (instancesOf T m tbl).map (·.key) = m.keysAt T recs) {c : TTerm .bool} {hrT : r.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x records = .ok c) :
-    HoldsRaw M c := by
+    Holds M c := by
   have hpl := Ty.plain_of_orderable _ hor
   have hkd := m.key_data
   obtain ⟨⟨ic, c1⟩, g1, henc⟩ := bind_ok.1 henc
@@ -185,8 +186,8 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   obtain ⟨inTable, h10, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
-  refine holds_ite_hitRaw.2 fun hc => ?_
-  obtain ⟨hc1, hc0⟩ := (holds_andTRaw _ _).1 hc
+  refine holds_ite_hit.2 fun hc => ?_
+  obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
@@ -214,7 +215,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
     rw [((instancesOf_perm (T := T) m tbl hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
       (List.mergeSort_perm _ _).mem_iff, hb.mem_iff]
     exact mem_dedupBy (Ty.beq_plain _ hpl) _ k
-  rw [holds_allTRaw]
+  rw [holds_allT]
   intro t ht
   rcases List.mem_append.1 ht with ht | ht
   · refine inBag_holds m hSB hyB _ sv ys hS hh (fun y hy => ?_) h9 t ht
@@ -237,17 +238,17 @@ theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : TTerm (L.
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
-    {c : Term} → {hrT : v.records.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
-    shapesT L hrT ms hkT xs records = .ok c → HoldsRaw M c
+    {c : TTerm .bool} → {hrT : v.records.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
+    shapesT L hrT ms hkT xs records = .ok c → Holds M c
   | [], .nil, .nil, _, _, _, c, _, _, h => by
-    simp only [shapesT, pure, Except.pure, Except.ok.injEq] at h; subst h; exact holds_ttRaw
+    simp only [shapesT, pure, Except.pure, Except.ok.injEq] at h; subst h; exact holds_tt
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, htbl, hsm⟩, hrest⟩, hk, hsh, c, _, _, h => by
     obtain ⟨c1, h1, h⟩ := bind_ok.1 h
     obtain ⟨c2, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     subst hsm
     have hm := hk m (List.mem_cons_self ..)
-    rw [holds_andTRaw]
+    rw [holds_andT]
     refine ⟨shape_holds m hm.1 recs hrec tbl htbl
       (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesIn T m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
       shapes_holds recs hrec ms xs sms hrest (fun m' h' => hk m' (List.mem_cons_of_mem _ h'))

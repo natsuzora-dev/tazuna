@@ -772,7 +772,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hH : ∀ a, a ∈ [(stateContext coded).below, (stateContext coded).names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hH : ∀ a, a ∈ [(stateContext coded).below.raw, (stateContext coded).names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1)), n1, n2, np, o.codes, o.cond, o.viol] → HoldsRaw M a :=
     fun a ha => hM a (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -816,7 +816,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨sameC, hsameC, henc⟩ := bind_ok.1 henc
   obtain ⟨sameD, hsameD, henc⟩ := bind_ok.1 henc
   obtain rfl := pure_ok.1 henc
-  have hcodes := hH (allTRaw [ca, y1, y2]) (by simp)
+  have hcodes := hH (allTRaw [ca.raw, y1.raw, y2.raw]) (by simp)
   have hcond := hH _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
     (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _
     (List.mem_cons_self ..)))))))))
@@ -849,9 +849,9 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨b, hb⟩ := hA1.ok
   have hA1b : AccRel M L c.T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
-  have hc2' : HoldsRaw M c2 := by
+  have hc2' : Holds M c2 := by
     rw [holds_iteRaw] at hc2
-    simpa [show (a1.fault.denote M).toBool = false by simpa [HoldsRaw] using hfa1] using hc2
+    simpa [Holds, HoldsRaw, show (a1.fault.raw.denote M).toBool = false by simpa [Holds, HoldsRaw] using hfa1] using hc2
   have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq
     hbm (eff := .var (commuteVar v + 1)) x2 hreach2 he2 hk2 h2 hy2
   have hqb := Step.runOwn_queue c.T chk.sites chk.reach a0 hinv hqk x1 hb
@@ -876,13 +876,13 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have eC2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (c'.withFresh a0.state.fresh) happ hca senv hcr
     (hnowOf (b := c'.withFresh a0.state.fresh) (by simpa [Step.Acc.withFresh] using hcnow)) hff hcn hcq hcm
     (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h4 hy1
-  have hc4' : HoldsRaw M c4 := by
+  have hc4' : Holds M c4 := by
     rw [holds_iteRaw] at hc4
-    simpa [show (b1.fault.denote M).toBool = false by simpa [HoldsRaw] using hnb1] using hc4
+    simpa [Holds, HoldsRaw, show (b1.fault.raw.denote M).toBool = false by simpa [Holds, HoldsRaw] using hnb1] using hc4
   simp only [holds_notRaw, holds_allTRaw, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, not_or, not_and] at hnagree
   obtain ⟨hnboth, hnrest⟩ := hnagree
-  have hcanon : ¬ HoldsRaw M b2.fault → ∃ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr ∧
+  have hcanon : ¬ Holds M b2.fault → ∃ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr ∧
       AccRel M L c.T (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) := fun hb2 => by
     have hC2 := acc_of_encode eC2.2 hc4' hb2
     obtain ⟨Cr, hCr⟩ := hC2.ok
@@ -904,8 +904,8 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       simp only [bind, Except.bind]
       rw [hCr]
       rfl
-  by_cases ha2 : HoldsRaw M a2.fault
-  · have hb2 : ¬ HoldsRaw M b2.fault := hnboth ha2
+  by_cases ha2 : Holds M a2.fault
+  · have hb2 : ¬ Holds M b2.fault := hnboth ha2
     -- The first order faults at its second step and the canonical other order does not.
     obtain ⟨g2, hg2⟩ := (fault_iff_of_encode eA2.2 hc2').1 ha2
     obtain ⟨Cr, hCr, -⟩ := hcanon hb2
@@ -913,7 +913,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     rfl
   have hA2 := acc_of_encode eA2.2 hc2' ha2
   obtain ⟨A, hA⟩ := hA2.ok
-  by_cases hb2 : HoldsRaw M b2.fault
+  by_cases hb2 : Holds M b2.fault
   · -- The canonical other order faults at its second step and the first order does not.
     obtain ⟨g4, hg4⟩ := (fault_iff_of_encode eC2.2 hc4').1 hb2
     have hCe : Step.canonOther c.T a0 x1 x2 = .error g4 := by
@@ -941,17 +941,17 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hnoD : ∀ d D, Step.runOwn c.T a0 x2 = .ok d → Step.runOwn c.T d x1 = .ok D →
       orderTerm _root_.id a0.state.nextId D ≠ orderTerm _root_.id a0.state.nextId A := by
     intro d D hd hD heq
-    have hfd1 : ¬ HoldsRaw M d1.fault := fun h => by
+    have hfd1 : ¬ Holds M d1.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eD1.2 hc5).1 h
       rw [hd] at hg; cases hg
     have hD1d : AccRel M L c.T (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ acc_of_encode eD1.2 hc5 hfd1
     obtain ⟨hdr, hdm, hdf, hdn, hdnow, osd, hdown, hdq, -⟩ := hD1d.ends
     have eD2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hnowOf hdnow) hdf hdn
       hdq hdm (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h6 hy1
-    have hc6' : HoldsRaw M c6 := by
+    have hc6' : Holds M c6 := by
       rw [holds_iteRaw] at hc6
-      simpa [show (d1.fault.denote M).toBool = false by simpa [HoldsRaw] using hfd1] using hc6
-    have hfd2 : ¬ HoldsRaw M d2.fault := fun h => by
+      simpa [Holds, HoldsRaw, show (d1.fault.raw.denote M).toBool = false by simpa [Holds, HoldsRaw] using hfd1] using hc6
+    have hfd2 : ¬ Holds M d2.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eD2.2 hc6').1 h
       rw [hD] at hg; cases hg
     have hj := AccRel.bind (g := fun d' => Step.runOwn c.T d' x1) (acc_of_encode eD1.2 hc5 hfd1)

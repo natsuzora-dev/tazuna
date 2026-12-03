@@ -146,38 +146,44 @@ theorem holds_notRaw (a : Term) : HoldsRaw M (.not a) ↔ ¬ HoldsRaw M a := by
 theorem holds_orRaw (a b : Term) : HoldsRaw M (.or a b) ↔ HoldsRaw M a ∨ HoldsRaw M b := by
   simp [HoldsRaw, Term.denote, Val.toBool]
 
-theorem holds_anyTRaw (ts : List Term) : HoldsRaw M (anyTRaw ts) ↔ ∃ t ∈ ts, HoldsRaw M t := by
-  simp [HoldsRaw, anyTRaw_denote, Val.toBool]
+theorem holds_not (a : TTerm .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
+  simp [Holds, Term.denote, Val.toBool]
 
-theorem holds_allT_rulesRaw (rules : List (String × Term)) : HoldsRaw M (allTRaw (rules.map (·.2))) ↔ brokenIn M rules = [] := by
-  rw [brokenIn_nil]; simp [HoldsRaw, allTRaw_denote, Val.toBool]
+theorem holds_or (a b : TTerm .bool) : Holds M (.or a b) ↔ Holds M a ∨ Holds M b := by
+  simp [Holds, Term.denote, Val.toBool]
+
+theorem holds_anyT (ts : List (TTerm .bool)) : Holds M (anyT ts) ↔ ∃ t ∈ ts, Holds M t := by
+  simp [Holds, anyT_denote, Val.toBool]
+
+theorem holds_allT_rules (rules : List (String × TTerm .bool)) : Holds M (allT (rules.map (·.2))) ↔ brokenIn M rules = [] := by
+  rw [brokenIn_nil]; simp [Holds, allT_denote, Val.toBool]
 
 /-- A name `brokenIn` reports is a rule of that name whose holds term is false. -/
-theorem mem_brokenIn {rules : List (String × Term)} {n : String} (h : n ∈ brokenIn M rules) :
-    ∃ rule ∈ rules, ¬ HoldsRaw M rule.2 ∧ rule.1 = n := by
+theorem mem_brokenIn {rules : List (String × TTerm .bool)} {n : String} (h : n ∈ brokenIn M rules) :
+    ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ rule.1 = n := by
   simp only [brokenIn, List.mem_filterMap] at h
   obtain ⟨⟨a, b⟩, hm, h⟩ := h
   split at h
   · cases h
   · rename_i hb
     cases h
-    exact ⟨(a, b), hm, by simpa [HoldsRaw] using hb, rfl⟩
+    exact ⟨(a, b), hm, by simpa [Holds] using hb, rfl⟩
 
-theorem mem_ruleNames {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules) :
+theorem mem_ruleNames {rules : List (String × TTerm .bool)} {rule : String × TTerm .bool} (hm : rule ∈ rules) :
     rule.1 ∈ ruleNames rules :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map_of_mem hm)
 
-theorem holds_brokenTRaw {rules : List (String × Term)} {rule : String × Term} (hm : rule ∈ rules)
-    (hb : ¬ HoldsRaw M rule.2) : HoldsRaw M (brokenT rule.1 rules) := by
+theorem holds_brokenT {rules : List (String × TTerm .bool)} {rule : String × TTerm .bool} (hm : rule ∈ rules)
+    (hb : ¬ Holds M rule.2) : Holds M (brokenT rule.1 rules) := by
   unfold brokenT
-  rw [holds_anyTRaw]
-  exact ⟨.not rule.2, List.mem_filterMap.2 ⟨rule, hm, by simp⟩, (holds_notRaw _).2 hb⟩
+  rw [holds_anyT]
+  exact ⟨.not rule.2, List.mem_filterMap.2 ⟨rule, hm, by simp⟩, (holds_not _).2 hb⟩
 
 /-- A broken rule named `r` makes the question of its name true. -/
-theorem brokenT_of_mem {rules : List (String × Term)} {r : String} (h : r ∈ brokenIn M rules) :
-    r ∈ ruleNames rules ∧ HoldsRaw M (brokenT r rules) := by
+theorem brokenT_of_mem {rules : List (String × TTerm .bool)} {r : String} (h : r ∈ brokenIn M rules) :
+    r ∈ ruleNames rules ∧ Holds M (brokenT r rules) := by
   obtain ⟨rule, hm, hb, rfl⟩ := mem_brokenIn h
-  exact ⟨mem_ruleNames hm, holds_brokenTRaw hm hb⟩
+  exact ⟨mem_ruleNames hm, holds_brokenT hm hb⟩
 
 end
 
@@ -185,13 +191,13 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 theorem mem_instBroken {cs : InstChecks} {n : String} (h : n ∈ instBroken M cs) :
-    ∃ c ∈ cs.slots, HoldsRaw M c.occupied ∧ n ∈ brokenIn M c.rules := by
+    ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by
   simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
   obtain ⟨c, ⟨hc, ho⟩, hn⟩ := h
   exact ⟨c, hc, ho, hn⟩
 
 theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
-    ∀ c ∈ cs.slots, HoldsRaw M c.occupied → brokenIn M c.rules = [] := by
+    ∀ c ∈ cs.slots, Holds M c.occupied → brokenIn M c.rules = [] := by
   intro c hc ho
   apply List.eq_nil_iff_forall_not_mem.2
   intro n hn
@@ -203,36 +209,36 @@ theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
 
 /-- Where no instance's rule is broken, every instance's rules hold. -/
 theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
-    checksBroken M ms checks = [] → HoldsRaw M (allTRaw (checks.toList.map instHoldT))
-  | [], .nil, _ => holds_ttRaw
+    checksBroken M ms checks = [] → Holds M (allT (checks.toList.map instHoldT))
+  | [], .nil, _ => holds_tt
   | m :: ms, .cons cs rest, h => by
     simp only [checksBroken, List.append_eq_nil_iff, List.map_eq_nil_iff] at h
     simp only [PerMachine.toList, List.map_cons]
-    rw [show allTRaw (instHoldT cs :: rest.toList.map instHoldT) = .and (instHoldT cs) (allTRaw (rest.toList.map instHoldT))
-      from rfl, holds_andRaw]
+    rw [show allT (instHoldT cs :: rest.toList.map instHoldT) = .and (instHoldT cs) (allT (rest.toList.map instHoldT))
+      from rfl, holds_and]
     refine ⟨?_, instHold_of_nil ms rest h.2⟩
     unfold instHoldT
-    rw [holds_allTRaw]
+    rw [holds_allT]
     intro x hx
     obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
-    rw [holds_orRaw, holds_notRaw, holds_allT_rulesRaw]
-    by_cases ho : HoldsRaw M c.occupied
+    rw [holds_or, holds_not, holds_allT_rules]
+    by_cases ho : Holds M c.occupied
     · exact .inr (instBroken_nil h.1 c hc ho)
     · exact .inl ho
 
 /-- Where every instance's rules hold, no instance's rule is broken. -/
 theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
-    HoldsRaw M (allTRaw (checks.toList.map instHoldT)) → checksBroken M ms checks = []
+    Holds M (allT (checks.toList.map instHoldT)) → checksBroken M ms checks = []
   | [], .nil, _ => rfl
   | m :: ms, .cons cs rest, h => by
     simp only [PerMachine.toList, List.map_cons] at h
-    rw [show allTRaw (instHoldT cs :: rest.toList.map instHoldT) = .and (instHoldT cs) (allTRaw (rest.toList.map instHoldT))
-      from rfl, holds_andRaw] at h
+    rw [show allT (instHoldT cs :: rest.toList.map instHoldT) = .and (instHoldT cs) (allT (rest.toList.map instHoldT))
+      from rfl, holds_and] at h
     simp only [checksBroken, List.append_eq_nil_iff, List.map_eq_nil_iff]
     refine ⟨List.eq_nil_iff_forall_not_mem.2 fun n hn => ?_, nil_of_instHold ms rest h.2⟩
     obtain ⟨c, hc, ho, hn⟩ := mem_instBroken hn
-    have hhold := (holds_allTRaw _).1 h.1 _ (List.mem_map_of_mem hc)
-    rw [holds_orRaw, holds_notRaw, holds_allT_rulesRaw] at hhold
+    have hhold := (holds_allT _).1 h.1 _ (List.mem_map_of_mem hc)
+    rw [holds_or, holds_not, holds_allT_rules] at hhold
     rcases hhold with hno | hnil
     · exact hno ho
     · rw [hnil] at hn; cases hn
@@ -241,7 +247,7 @@ theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (f
 theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
     {b : InvariantRule} → b ∈ checksBroken M ms checks →
     ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧
-      b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ HoldsRaw M (instBrokenT b.rule mc.2.slots)
+      b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule mc.2.slots)
   | [], .nil, _, h => by cases h
   | m :: ms, .cons cs rest, b, h => by
     simp only [checksBroken, List.mem_append, List.mem_map] at h
@@ -250,8 +256,8 @@ theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine
       obtain ⟨rule, hm, hb, rfl⟩ := mem_brokenIn hn
       refine ⟨⟨m, cs⟩, by simp [PerMachine.toSigma], rfl, mem_ruleNames (List.mem_flatMap.2 ⟨c, hc, hm⟩), ?_⟩
       unfold instBrokenT
-      rw [holds_anyTRaw]
-      exact ⟨_, List.mem_map_of_mem hc, (holds_andRaw _ _).2 ⟨ho, holds_brokenTRaw hm hb⟩⟩
+      rw [holds_anyT]
+      exact ⟨_, List.mem_map_of_mem hc, (holds_and _ _).2 ⟨ho, holds_brokenT hm hb⟩⟩
     · obtain ⟨mc, hmc, rest'⟩ := instBrokenT_of_mem ms rest h
       exact ⟨mc, by simp [hmc], rest'⟩
 
@@ -261,9 +267,9 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
 theorem instBrokenT_mono {g : String} {cs cs' : List InstCheck} (hsub : ∀ c ∈ cs, c ∈ cs')
-    (h : HoldsRaw M (instBrokenT g cs)) : HoldsRaw M (instBrokenT g cs') := by
+    (h : Holds M (instBrokenT g cs)) : Holds M (instBrokenT g cs') := by
   unfold instBrokenT at h ⊢
-  rw [holds_anyTRaw] at h ⊢
+  rw [holds_anyT] at h ⊢
   obtain ⟨x, hx, hh⟩ := h
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
   exact ⟨_, List.mem_map_of_mem (hsub c hc), hh⟩
@@ -287,7 +293,7 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
 
 /-- An internal step's fault breaks its kind's targets, as the kind's terms say. -/
 theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
-    BreaksAll f k.targets fun g => HoldsRaw M (k.breaks g)
+    BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
     simp only [OwnKindOut.fault?] at h
     split at h
@@ -296,7 +302,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       · rename_i n ns hl
         cases h
         refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-        simp only [OwnKindOut.breaks, ite_true, holds_orRaw, holds_notRaw, holds_allT_rulesRaw, hl]
+        simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
         exact .inr (by simp)
       · rename_i hl
         split at h
@@ -308,14 +314,14 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
           obtain ⟨hmem, hb⟩ := brokenT_of_mem (M := M) (r := r) (by rw [hens]; exact hr)
           refine ⟨.ensures name r, by simp [OwnKindOut.targets, hmem], rfl, ?_⟩
           simp only [OwnKindOut.breaks, ite_true]
-          exact (holds_andTRaw _ _).2 ⟨by simpa [HoldsRaw] using hcall, (holds_andTRaw _ _).2 ⟨(holds_allT_rulesRaw _).2 hl,
-            (holds_andTRaw _ _).2 ⟨by simpa [HoldsRaw] using hok, hb⟩⟩⟩
+          exact (holds_andT _ _).2 ⟨by simpa [Holds] using hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hl,
+            (holds_andT _ _).2 ⟨by simpa [Holds] using hok, hb⟩⟩⟩
         · cases h
     · rename_i hcall
       cases h
       refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-      simp only [OwnKindOut.breaks, ite_true, holds_orRaw, holds_notRaw]
-      exact .inl (by simpa [HoldsRaw] using hcall)
+      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
+      exact .inl (by simpa [Holds] using hcall)
   | .query name o, h => by
     simp only [OwnKindOut.fault?] at h
     split at h
@@ -323,26 +329,26 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       · rename_i n ns hl
         cases h
         refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-        simp only [OwnKindOut.breaks, ite_true, holds_orRaw, holds_notRaw, holds_allT_rulesRaw, hl]
+        simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not, holds_allT_rules, hl]
         exact .inr (by simp)
       · cases h
     · rename_i hcall
       cases h
       refine breaksAll_effect (by simp [OwnKindOut.targets]) ?_
-      simp only [OwnKindOut.breaks, ite_true, holds_orRaw, holds_notRaw]
-      exact .inl (by simpa [HoldsRaw] using hcall)
+      simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
+      exact .inl (by simpa [Holds] using hcall)
   | .missing name, h => by
     simp only [OwnKindOut.fault?, Option.some.injEq] at h
     subst h
-    exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_ttRaw])
+    exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
 
-theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : HoldsRaw M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
-  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, HoldsRaw, Term.denote, Val.toBool] at h
+theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
+  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
 /-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
 kind's, or a place past the bound is occupied. -/
 theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : SettleOut L v shs) (h : o.fault? M = some f) :
-    BreaksAll f o.targets fun g => HoldsRaw M (o.breaks g) := by
+    BreaksAll f o.targets fun g => Holds M (o.breaks g) := by
   unfold SettleOut.fault? at h
   split at h
   · rename_i st hst
@@ -354,9 +360,9 @@ theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : Settl
     have htest := List.find?_some hk
     refine (kind_breaks k.2 hkf).mono fun g hg hbr => ⟨List.mem_append_left _ (List.mem_flatMap.2 ⟨st, hmem,
       List.mem_flatMap.2 ⟨k, hkm, hg⟩⟩), ?_⟩
-    have hb : HoldsRaw M (anyTRaw (o.steps.map fun st => andTRaw st.1 (anyTRaw (st.2.kinds.map fun k => andTRaw k.1 (k.2.breaks g))))) :=
-      (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem hmem, (holds_andTRaw _ _).2 ⟨hpred.1,
-        (holds_anyTRaw _).2 ⟨_, List.mem_map_of_mem hkm, (holds_andTRaw _ _).2 ⟨htest, hbr⟩⟩⟩⟩
+    have hb : Holds M (anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))) :=
+      (holds_anyT _).2 ⟨_, List.mem_map_of_mem hmem, (holds_andT _ _).2 ⟨hpred.1,
+        (holds_anyT _).2 ⟨_, List.mem_map_of_mem hkm, (holds_andT _ _).2 ⟨htest, hbr⟩⟩⟩⟩
     obtain ⟨hnc, hni⟩ := kind_breaks_ne hbr
     cases g with
     | cascade => exact absurd rfl hnc
@@ -384,9 +390,9 @@ does not fault and the end breaks invariant targets. -/
 theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
-    (BreaksAll f fo.settle.targets fun g => HoldsRaw M (fo.settle.breaks g)) ∨
-    (¬ HoldsRaw M fo.settle.faultT ∧ BreaksAll f (invariantTargets fo.invariants fo.checks) fun g =>
-      ∃ mach rule, g = .invariant mach rule ∧ HoldsRaw M (fo.broken mach rule)) := by
+    (BreaksAll f fo.settle.targets fun g => Holds M (fo.settle.breaks g)) ∨
+    (¬ Holds M fo.settle.faultT ∧ BreaksAll f (invariantTargets fo.invariants fo.checks) fun g =>
+      ∃ mach rule, g = .invariant mach rule ∧ Holds M (fo.broken mach rule)) := by
   obtain ⟨hF, hm⟩ := hf
   cases hfo : fo.settle.fault? M with
   | some f' =>
@@ -397,7 +403,7 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v 
     exact .inl (settle_breaks _ hfo)
   | none =>
     rw [hfo] at hm hF
-    refine .inr ⟨by simp [HoldsRaw, hF, Val.toBool], ?_⟩
+    refine .inr ⟨by simp [Holds, hF, Val.toBool], ?_⟩
     simp only at hm
     split at hm
     · rename_i b bs hl
@@ -425,27 +431,27 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v 
       cases ho
 
 theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o : StepOut L v shs k} {cmd : Option String} {fo : FinishOut L v shs} (hfo : o.finish? = some fo)
-    (hreach : HoldsRaw M o.reached) {s0 : State v} {a : Step.Acc v} {res : Result v}
+    (hreach : Holds M o.reached) {s0 : State v} {a : Step.Acc v} {res : Result v}
     {f : Fault} (hf : Finished M L T shs fo s0 a res) (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f (o.targets cmd) fun g => HoldsRaw M (o.breaks cmd g) := by
+    BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   rcases finished_faults hf ho with h | ⟨hF, h⟩
   · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, hfo, hg], ?_⟩
-    have hs : HoldsRaw M (anyTRaw (o.topBreaks cmd g ++ [andTRaw o.reached (fo.settle.breaks g)])) :=
-      (holds_anyTRaw _).2 ⟨_, List.mem_append_right _ (List.mem_singleton_self _), (holds_andTRaw _ _).2 ⟨hreach, hb⟩⟩
+    have hs : Holds M (anyT (o.topBreaks cmd g ++ [andT o.reached (fo.settle.breaks g)])) :=
+      (holds_anyT _).2 ⟨_, List.mem_append_right _ (List.mem_singleton_self _), (holds_andT _ _).2 ⟨hreach, hb⟩⟩
     cases g with
     | invariant m r => exact absurd rfl (settle_targets_ne hg m r)
     | _ => simpa only [StepOut.breaks, hfo] using hs
   · refine h.mono fun g hg hb => ⟨by simp [StepOut.targets, StepOut.invTargets, hfo, hg], ?_⟩
     obtain ⟨mach, rule, rfl, hb⟩ := hb
     simp only [StepOut.breaks, hfo]
-    exact (holds_andTRaw _ _).2 ⟨hreach, (holds_andTRaw _ _).2 ⟨(holds_notRaw _).2 hF, hb⟩⟩
+    exact (holds_andT _ _).2 ⟨hreach, (holds_andT _ _).2 ⟨(holds_not _).2 hF, hb⟩⟩
 
 /-- Where a step's terms say what its result is and the result faults with `f`, every rule `f` names is met by one of
 the step's targets that its terms break. `cmd` is the command the input names. -/
 theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Result v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .halted (.fault f)) :
-    BreaksAll f (o.targets cmd) fun g => HoldsRaw M (o.breaks cmd g) := by
+    BreaksAll f (o.targets cmd) fun g => Holds M (o.breaks cmd g) := by
   cases o with
   | command co =>
     cases x with
@@ -469,14 +475,14 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
               refine ⟨.ensures (v.commands.get i).name r, by simp [StepOut.targets, StepOut.topTargets, hc, hmem],
                 rfl, ?_⟩
               simp only [StepOut.breaks, StepOut.topBreaks, hc, ite_true]
-              exact (holds_anyTRaw _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
-                (holds_andTRaw _ _).2 ⟨hcall, (holds_andTRaw _ _).2 ⟨(holds_allT_rulesRaw _).2 hrules,
-                  (holds_andTRaw _ _).2 ⟨hok, hb⟩⟩⟩⟩
+              exact (holds_anyT _).2 ⟨_, List.mem_append_left _ (List.mem_singleton_self _),
+                (holds_andT _ _).2 ⟨hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hrules,
+                  (holds_andT _ _).2 ⟨hok, hb⟩⟩⟩⟩
             · rename_i hens
               refine breaks_of_finished rfl ?_ hrel ho
               simp only [StepOut.reached]
-              exact (holds_andTRaw _ _).2 ⟨hcall, (holds_andTRaw _ _).2 ⟨(holds_allT_rulesRaw _).2 hrules,
-                (holds_andTRaw _ _).2 ⟨hok, (holds_allT_rulesRaw _).2 hens⟩⟩⟩
+              exact (holds_andT _ _).2 ⟨hcall, (holds_andT _ _).2 ⟨(holds_allT_rules _).2 hrules,
+                (holds_andT _ _).2 ⟨hok, (holds_allT_rules _).2 hens⟩⟩⟩
           · obtain ⟨-, j, hj, -⟩ := hrel
             rw [hj] at ho; cases ho
       · subst hrel; cases ho
@@ -495,7 +501,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
       split at hrel
       · subst hrel; cases ho
       · rename_i hrules
-        exact breaks_of_finished rfl ((holds_allT_rulesRaw _).2 hrules) hrel ho
+        exact breaks_of_finished rfl ((holds_allT_rules _).2 hrules) hrel ho
     | _ => cases hrel
   | unmatched u =>
     cases x with
@@ -503,7 +509,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
     | _ => cases hrel
   | event eo =>
     cases x with
-    | event i value => exact breaks_of_finished rfl holds_ttRaw hrel ho
+    | event i value => exact breaks_of_finished rfl holds_tt hrel ho
     | _ => cases hrel
   | clock co =>
     cases x with
@@ -517,7 +523,7 @@ theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKi
           · rename_i hfound
             refine breaks_of_finished rfl ?_ hrel ho
             simp only [StepOut.reached, ClockOut.taken]
-            exact (holds_andTRaw _ _).2 ⟨hfw, (holds_andTRaw _ _).2 ⟨hti, by simpa [HoldsRaw] using hfound⟩⟩
+            exact (holds_andT _ _).2 ⟨hfw, (holds_andT _ _).2 ⟨hti, by simpa [Holds] using hfound⟩⟩
           · subst hrel; cases ho
         · subst hrel; cases ho
       · subst hrel; cases ho
@@ -528,9 +534,9 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem bound_holds {side held cond : Term} (h : ¬ HoldsRaw M (.or (.not side) (andTRaw held (.not cond)))) :
-    HoldsRaw M side ∧ (HoldsRaw M held → HoldsRaw M cond) := by
-  rw [holds_orRaw, holds_notRaw, holds_andTRaw, holds_notRaw] at h
+theorem bound_holds {side held cond : TTerm .bool} (h : ¬ Holds M (.or (.not side) (andT held (.not cond)))) :
+    Holds M side ∧ (Holds M held → Holds M cond) := by
+  rw [holds_or, holds_not, holds_andT, holds_not] at h
   exact ⟨Classical.byContradiction fun h' => h (.inl h'),
     fun hh => Classical.byContradiction fun h' => h (.inr ⟨hh, h'⟩)⟩
 
@@ -581,7 +587,7 @@ theorem codesFit_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
 theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) (h : inputSitesFit L P x) :
-    HoldsRaw M t.sites := by
+    Holds M t.sites := by
   have hs := step_sites (M := M) senv S henc
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command hx; exact hs.2 h
@@ -599,17 +605,17 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → HoldsRaw M t.out.case)
-    (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List Term) :
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
+    (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (TTerm .bool)) :
     ∀ c ∈ (a.script X).context, HoldsRaw M c := by
   have ok := stepAsk_ok ha
   obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
   have hR := decode_state hS
   have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
-  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil,
+  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_map, List.mem_filter, List.mem_cons, List.not_mem_nil,
     or_false] at hc'
-  rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨rfl | rfl, -⟩
+  rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨_, ⟨rfl | rfl, -⟩, rfl⟩
   rotate_left 6
   · exact (boundsT_state hR).2 hsb
   · exact (inputT_iff hx).2 hxb
@@ -622,34 +628,34 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
       (fun sm h => (hkeys sm h).2.2) hshape
 
 /-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
-theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List Term}
+theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (TTerm .bool)}
     (hctx : ∀ c ∈ (a.script X).context, HoldsRaw M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ HoldsRaw M c) :
-    ∃ c ∈ X, ¬ HoldsRaw M c := by
+    ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
-  simp only [TypedScript.script, List.mem_append] at hc'
-  rcases hc' with hc' | hc'
+  simp only [TypedScript.script, StepAsk.script, List.mem_append, List.mem_map] at hc'
+  rcases hc' with hc' | ⟨c0, hc0, rfl⟩
   · exact (hna (hctx c hc')).elim
-  · exact ⟨c, hc', hna⟩
+  · exact ⟨c0, hc0, hna⟩
 
 /-- The side conditions of an input kind's questions hold the step's codes and sites. -/
 theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
-    {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) (h : HoldsRaw M a.side) :
-    HoldsRaw M a.t.codes ∧ HoldsRaw M a.t.sites := by
+    {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) (h : Holds M a.side) :
+    Holds M a.t.codes ∧ Holds M a.t.sites := by
   obtain ⟨_, _, _, _, -, -, -, hsd⟩ := (stepAsk_ok ha).invariants
   rw [hsd] at h
-  simp only [holds_andTRaw] at h
+  simp only [holds_andT] at h
   exact ⟨h.1, h.2.1⟩
 
 /-- Where the side conditions hold at a decoded state, the invariants' terms hold exactly when every invariant holds
 there. -/
 theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : ServiceEnv L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ok : StepAskOk L T P v senv coded inp a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hside : HoldsRaw M a.side) :
-    HoldsRaw M a.held ↔ Step.invariants s = [] := by
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hside : Holds M a.side) :
+    Holds M a.held ↔ Step.invariants s = [] := by
   obtain ⟨rules, ci, checks, ck, hrules, hchecks, hheld, hsd⟩ := ok.invariants
   rw [hsd] at hside
-  rw [hheld, holds_andTRaw]
-  simp only [holds_andTRaw] at hside
+  rw [hheld, holds_andT]
+  simp only [holds_andT] at hside
   obtain ⟨-, -, hci0, hci, hck⟩ := hside
   have hinvc := (ServiceCode.of_ok (encodeStep_service ok.step)).2
   have hR := decode_state hS
@@ -663,8 +669,8 @@ theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : Serv
       (Step.broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
         instancesBroken s.records s.now s.machines := rfl
   rw [hsplit, List.append_eq_nil_iff, List.map_eq_nil_iff, ← hb, ← hbs]
-  exact ⟨fun h => ⟨(holds_allT_rulesRaw _).1 h.1, nil_of_instHold _ _ h.2⟩,
-    fun h => ⟨(holds_allT_rulesRaw _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
+  exact ⟨fun h => ⟨(holds_allT_rules _).1 h.1, nil_of_instHold _ _ h.2⟩,
+    fun h => ⟨(holds_allT_rules _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
 
 /-- Where the symbolic state and input decode to a state of the right shape whose names are below its counter and
 whose invariants hold and to an input, in the case the questions ask about, and the kind's bound question has no
@@ -676,17 +682,17 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → HoldsRaw M t.out.case) (hsb : L.written.state s = true)
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x) :
-    HoldsRaw M a.side ∧ HoldsRaw M a.held ∧ HoldsRaw M a.t.cond ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+    Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
-  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andTRaw a.held (.not a.t.cond))]
+  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
   have hhit := hcase _ ok.step
   simp only [StepAsk.bound] at hb
   have hR := decode_state hS
   have henc := step_encode chk senv hR hinv hx ok.step
-  have hsc : HoldsRaw M a.side ∧ (HoldsRaw M a.held → HoldsRaw M a.t.cond) := by
+  have hsc : Holds M a.side ∧ (Holds M a.held → Holds M a.t.cond) := by
     rcases hb with hb | ⟨hcf, hsf, hif, haf, hkf, hstf⟩
     · obtain ⟨c, hc', hna⟩ := stepAsk_own hctx hb
       simp only [List.mem_singleton] at hc'
@@ -703,7 +709,7 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
         hchecks).1.2 hkf
       refine ⟨?_, fun _ => ((henc.2 hcodes hsites hhit).1).2 hstf⟩
       rw [hsd]
-      simp only [holds_andTRaw]; exact ⟨hcodes, hsites, hci0, hci, hck⟩
+      simp only [holds_andT]; exact ⟨hcodes, hsites, hci0, hci, hck⟩
   obtain ⟨hside, hcondOf⟩ := hsc
   have hparts := stepAsk_side ha hside
   have hheldH := (ok.held_iff chk hS hside).2 hheld
@@ -718,10 +724,10 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → HoldsRaw M t.out.case) (hsb : L.written.state s = true)
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hside : HoldsRaw M a.side) (hheld : HoldsRaw M a.held) (hcond : HoldsRaw M a.t.cond) {goal : Term}
-    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ HoldsRaw M c) : ¬ HoldsRaw M goal := by
+    (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : TTerm .bool}
+    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ HoldsRaw M c) : ¬ Holds M goal := by
   intro hg
   obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
@@ -758,7 +764,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → HoldsRaw M t.out.case) (hsb : L.written.state s = true)
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
@@ -782,11 +788,11 @@ theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
-    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → HoldsRaw M t.out.case) (hsb : L.written.state s = true)
+    (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hun : ∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) :
-    ∃ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t ∧ HoldsRaw M t.codes ∧ HoldsRaw M t.sites ∧
-      HoldsRaw M t.cond := by
+    ∃ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t ∧ Holds M t.codes ∧ Holds M t.sites ∧
+      Holds M t.cond := by
   obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inl hun)
   have hparts := stepAsk_side ha hside
   exact ⟨a.t, (stepAsk_ok ha).step, hparts.1, hparts.2, hcond⟩
