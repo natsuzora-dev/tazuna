@@ -113,14 +113,14 @@ variable (L : Layout) {v : ServiceV} {n : Nat}
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT (fresh : Term) : SymInput L v (shapes v) n → Except EncodeGap Term
   | .command i caller input => do
-    let c ← need (lacksData v.caller) (namesT L fresh v.caller caller.raw)
-    let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input.raw)
+    let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
+    let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
     pure (andT c x)
   | .query .. | .clock .. | .unmatched .. => pure tt
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
-    need (lacksData t) (namesT L fresh t value.raw)
-  | .event i value => need (lacksData (v.subscribes.get i).event) (namesT L fresh (v.subscribes.get i).event value.raw)
+    need (lacksData t) (namesT L fresh t value)
+  | .event i value => need (lacksData (v.subscribes.get i).event) (namesT L fresh (v.subscribes.get i).event value)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/

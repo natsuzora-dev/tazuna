@@ -677,7 +677,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? (mapM_forall2 hcs) (i := j) (a := (t, j))
       (by simp [List.getElem?_zipIdx]; simpa using hj)
     have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-    have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+    have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).raw.denote M = z := by
       simp [Term.denote, hz, hzj, Layout.ownCtor]
     exact (names_rel0 hN htc hwj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).1
       (hc cj (List.mem_of_getElem? hcj))

@@ -568,10 +568,10 @@ theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term) (ha : ∀ 
     fun hh he _ => namesT_isSome fresh t hh he x
   cases inp with
   | command i caller input =>
-    exact sound_bind (nm v.caller (by simp [SymInput.dataTys]) caller.raw) fun _ _ =>
-      sound_bind (nm (v.commands.get i).input (by simp [SymInput.dataTys]) input.raw) fun _ _ => trivial
+    exact sound_bind (nm v.caller (by simp [SymInput.dataTys]) caller) fun _ _ =>
+      sound_bind (nm (v.commands.get i).input (by simp [SymInput.dataTys]) input) fun _ _ => trivial
   | query | clock | unmatched => trivial
-  | answer k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys]) value.raw) fun _ _ => trivial
+  | answer k j to value | event i value => exact sound_mono (nm _ (by simp [SymInput.dataTys]) value) fun _ _ => trivial
 
 theorem wfIn_sound (inp : SymInput L v shs n) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun c => inp.wf L = some c) (need (lacksDatas inp.dataTys) (inp.wf L)) :=

@@ -53,7 +53,7 @@ def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : TTerm (.dt dE
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
 `on_answer`'s captured values, as a waiting effect's do (`Step.BelowCounter`). -/
-def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n z : Term) : Option Term :=
+def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : Term) (z : TTerm (.dt dE)) : Option Term :=
   ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
@@ -497,7 +497,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
   obtain ⟨z, hzj, y, hy, hyy⟩ := forall2_getElem? (ownFields_self hh hb) hj
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-  have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+  have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).raw.denote M = z := by
     simp [Term.denote, hz, hzj, Layout.ownCtor]
   exact (names_rel0 hN htc hcj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
 
