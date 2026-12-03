@@ -253,7 +253,7 @@ theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) 
   have hpid : p.id = to := by simpa using List.find?_some hf
   replace hp := hlist.mem_iff.2 hp
   obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
+  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_viewRaw (M := M) htbl senv.hT
   obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
   have hocc : (true, vs) ∈ sv := by
     simp only [occupied, List.mem_filterMap] at hvs

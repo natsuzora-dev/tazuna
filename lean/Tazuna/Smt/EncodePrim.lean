@@ -166,7 +166,7 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
       (lt ta tb).raw.denote M = .bool (wins a b))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
-    {a : Ty} {xs : (Ty.bag a).den} {b : Term} (hb : Rel M L (.bag a) xs ⟨b⟩) {f : (Ty.fn [a] .int).den}
+    {a : Ty} {xs : (Ty.bag a).den} {b : TTerm (L.sort (.bag a))} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
     {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : TTerm (L.sort (Ty.result a Ty.pickError))} {c : Term} (h : pickCode L lt a b sf = .ok (r, c))
     (hc : Holds M c) :
     RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.raw.denote M) := by
@@ -185,12 +185,12 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
   have hk : AlignedV M (EBag L a) (fun y v => v = .int (key y)) _ _ sv ys :=
     slotTerms_aligned (r := .int) hf (fun y => (y, ())) eBag_rels hS hh h2 hc
-  have hks : AlignedV M (EBag L a) (fun y v => v = .int (key y)) (slotsOfRaw d dt n [L.sort a] b)
+  have hks : AlignedV M (EBag L a) (fun y v => v = .int (key y)) (slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b)
       (R.map fun r => TTerm.share (s := .int) r.1) sv ys := by
     have := alignedV_mapq (V' := fun y v => v = .int (key y)) TTerm.share
       (fun y q hq => by rw [TTerm.share, Term.denote_share]; exact hq) hk
     rwa [List.map_map] at this
-  generalize slotsOfRaw d dt n [L.sort a] b = S at hS hks h4 ⊢
+  generalize slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b = S at hS hks h4 ⊢
   generalize R.map (fun r => TTerm.share (s := .int) r.1) = ks at hks h4 ⊢
   have hws : Aligned M (EBag L a) (winsAll wins key ys) S
       (ks.map fun k => TTerm.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))) sv ys := by
@@ -489,7 +489,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
-    show Rel M L .int (xs.length : Int) (sizeT (slotsOfRaw d dt n [L.sort _] (TTerm.raw b)))
+    show Rel M L .int (xs.length : Int) (sizeT (slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort _] b))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case bagFilter =>
     simp only [primCode] at h; cases h
@@ -643,7 +643,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨⟨d, n, dt⟩, h1, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
-    show Rel M L .int (x.1.length : Int) (sizeT (slotsOfRaw d dt n [L.sort _, L.sort _] (TTerm.raw b)))
+    show Rel M L .int (x.1.length : Int) (sizeT (slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort _, L.sort _] b))
     simp only [Rel, RelV, RelWith, sizeT_den hS, ← holds2_length hh, hperm.length_eq]
   case tableFilter =>
     simp only [primCode] at h; cases h

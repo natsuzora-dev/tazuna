@@ -815,7 +815,7 @@ theorem collD_table (hL : SortedLayout L) {k v : Ty} (h : Avail L (.table k v)) 
     Sound (fun r => L.find? (.table k v) = some (r.1, r.2.1) ∧ Got L (.table k v)) (collD L (.table k v) [k, v]) :=
   collD_sound hL h fun h => ⟨h.2.2.2, h.2.2.1⟩
 
-theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term) (key : TTerm (L.sort k)) (h : Avail L (.table k v)) :
+theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : TTerm (L.sort (.table k v))) (key : TTerm (L.sort k)) (h : Avail L (.table k v)) :
     Sound (fun _ => Got L (.table k v)) (lookupCode L k v t key) := by
   unfold lookupCode
   refine sound_bind (collD_table hL h) fun _ hr =>
@@ -823,7 +823,7 @@ theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term) (key : TTer
   obtain ⟨dv, hdv⟩ := defaultSE_ok hL (got_table hr.2).2.1
   simp only [hdv]; exact hr.2
 
-theorem pickCode_sound (hL : SortedLayout L) (lt : TTerm .int → TTerm .int → TTerm .bool) {a : Ty} (b : Term) {f : Code L (.fn [a] .int)}
+theorem pickCode_sound (hL : SortedLayout L) (lt : TTerm .int → TTerm .int → TTerm .bool) {a : Ty} (b : TTerm (L.sort (.bag a))) {f : Code L (.fn [a] .int)}
     (hb : Avail L (.bag a)) (hf : CodeOk L P ds H (.fn [a] .int) f) (hr : Avail L (Ty.result a Ty.pickError)) :
     Sound (fun _ => True) (pickCode L lt a b f) := by
   unfold pickCode
@@ -909,10 +909,10 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
         sound_bind sound_sortedE fun _ _ => avail_bool
   | .bagMinBy, args, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
-    exact sound_mono (pickCode_sound hL _ (TTerm.raw b) hb hf hr) fun _ _ => hr
+    exact sound_mono (pickCode_sound hL _ b hb hf hr) fun _ _ => hr
   | .bagMaxBy, args, _ =>
     intro ⟨b, f, ()⟩ ⟨hb, hf, _⟩ hr
-    exact sound_mono (pickCode_sound hL _ (TTerm.raw b) hb hf hr) fun _ _ => hr
+    exact sound_mono (pickCode_sound hL _ b hb hf hr) fun _ _ => hr
   | .tableNew, args, _ =>
     intro () _ hr
     refine sound_bind (collD_table hL hr) fun _ hc => ?_
@@ -982,7 +982,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     exact sound_bind_ok hS hr
   | .tableGet, args, _ =>
     intro ⟨t, key, ()⟩ ⟨ht, _, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL (TTerm.raw t) _ ht) fun _ hc => ?_
+    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
     have hr' : Avail L (Ty.result ((Ty.param 1).inst args) Ty.nil) := hr
     have hres : L.Has (Ty.result ((Ty.param 1).inst args) Ty.nil) :=
       hr' (by simp [Ty.result, Ty.nil, Ty.sorted, Ty.sorteds, Ty.sortedss, (got_table hc).2.1.2])
@@ -991,7 +991,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
       sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
   | .tableLookup, args, _ =>
     intro ⟨t, key, rej, next, ()⟩ ⟨ht, _, _, hn, _⟩ hr
-    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL (TTerm.raw t) _ ht) fun _ hc => ?_
+    refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
     refine sound_bind sound_need_unencodable fun fc hfc => ?_
     exact sound_bind (hn (fc, ()) ⟨codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hfc) (avail_of_got (got_table hc).2.1), trivial⟩ hr) fun _ _ =>
       sound_bind sound_termE fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => hr

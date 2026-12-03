@@ -37,17 +37,13 @@ def InstSlot.slot {L : Layout} {r e : Ty} {m : MachineV r e} (s : InstSlot L m) 
   (s.flag, s.key, s.entry, ())
 
 /-- The `n` slots of the instance table `s`, as `slotsOf` reads them. -/
-def instSlotsOfRaw (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : Term) : List (InstSlot L m) :=
-  (slotsOfRaw d dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩
-
-theorem instSlotsOfRaw_slot (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : Term) :
-    (instSlotsOfRaw L m d dt n s).map InstSlot.slot = slotsOfRaw d dt n [L.sort m.key, L.sort m.state] s := by
-  simp only [instSlotsOfRaw, List.map_map]
-  exact List.map_id'' (fun _ => rfl) _
-
-/-- The `n` slots of the instance table `s`, as `slotsOf` reads them. -/
 def instSlotsOf (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : TTerm (.dt d)) : List (InstSlot L m) :=
   (slotsOf d dt n [L.sort m.key, L.sort m.state] s).map fun (f, k, x, ()) => ⟨f, k, x⟩
+
+theorem instSlotsOf_slot (L : Layout) {r e : Ty} (m : MachineV r e) (d dt n : Nat) (s : TTerm (.dt d)) :
+    (instSlotsOf L m d dt n s).map InstSlot.slot = slotsOf d dt n [L.sort m.key, L.sort m.state] s := by
+  simp only [instSlotsOf, List.map_map]
+  exact List.map_id'' (fun _ => rfl) _
 
 /-- What a machine's encodings read from the layout, looked up once: its instance table, its `next` result, its
 instances bag (no more slots than the table), the values free slots hold of its state and key, its timer option and
@@ -101,14 +97,14 @@ def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code L (Ty.fn [Ty.machi
   | ⟨f, key, entry⟩ => do
     let cx ← instContextT L m key.raw entry.raw records now
     let (rs, c) ← inv (cx, ())
-    pure (⟨f.raw, key.raw, ← ruleTerms L R (TTerm.raw rs)⟩, Term.ite f.raw c tt)
+    pure (⟨f.raw, key.raw, ← ruleTerms L R rs⟩, Term.ite f.raw c tt)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
 A gap when the key type has no order terms. -/
 def encodeInstInvariants (R : RulesD L) (m : MachineV r e) (me : MachineEnv L m)
-    (inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl records now : Term) :
+    (inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl : TTerm (L.sort m.table)) (records now : Term) :
     Except EncodeGap (InstChecks × Term) := do
-  let checks ← (instSlotsOfRaw L m me.table.d me.table.dt me.table.n tbl).mapM
+  let checks ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
     (instCheckAt L R m inv records now)
   let order ← need (lacks m.key) (ordOf? L T m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
@@ -190,15 +186,14 @@ occupied where the slot holds the first occurrence of a key; the instance with t
 state it enters starts its effect), else one starts at `initial`. The bag has at most the
 table's slots, else the encoding has a gap. -/
 def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    (rc : ReactCode L m) (tbl : Term) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) :
+    (rc : ReactCode L m) (tbl : TTerm (L.sort m.table)) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) :
     Except EncodeGap (ReactOut L m × Term) := do
   let (nilT, _) ← listOf L (.dsl .effect [e]) []
   let rcd := Code.ofSorted r records hr
   let evc := Code.ofSorted e ev he
   let (bag, c0) ← rc.instances (rcd, ())
-  let bagT := Code.term (.bag m.key) bag
-  let SB := slotsOfRaw me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT
-  let So := instSlotsOfRaw L m me.table.d me.table.dt me.table.n tbl
+  let SB := slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag
+  let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl
   let init ← need (.unencodable (.slots m.state)) ((embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term)
   let firsts ← firstSlots L m.key me.key [] SB
   let slots ← (SB.zip firsts).mapM (reactAt L m me.key rc me.next So ⟨init⟩ me.stateDefault.term nilT records.raw now evc)

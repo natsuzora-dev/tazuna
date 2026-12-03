@@ -19,7 +19,7 @@ variable (L : Layout)
 def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
     (records : TTerm (L.sort r)) : Except EncodeGap (List (String × Term) × Term) := do
   let (invs, c) ← inv (Code.ofSorted r records hr, ())
-  let rules ← ruleTerms L R (TTerm.raw invs)
+  let rules ← ruleTerms L R invs
   pure (rules, c)
 
 /-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/

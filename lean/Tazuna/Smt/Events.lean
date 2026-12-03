@@ -62,7 +62,7 @@ def encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (s
     (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot [L.sort e]) × Term × Term) := do
   let (oa, c1) ← site.code L σ
   let (evs, c2) ← oa (ans, ())
-  pure (slotsOfRaw EL.d EL.dt EL.n [L.sort e] (Code.term (.list e) evs), c1, c2)
+  pure (slotsOf (L.dtOf (.list e)) EL.dt EL.n [L.sort e] evs, c1, c2)
 
 end
 

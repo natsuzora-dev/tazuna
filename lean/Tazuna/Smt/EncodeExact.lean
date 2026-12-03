@@ -49,7 +49,7 @@ theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} �
     have hw' : ∀ p ∈ sv, p.2.length = ss.length := fun q hq => hw q (by simp [hq])
     obtain ⟨h1, h2⟩ := insertSlots_den xs vs hx f b hf hT
     obtain ⟨hl1, hw1⟩ := insertVals_length vs ss.length hvs b tv htw
-    have hT1 := slotsOfRaw_den d dt ss _ _ (slotsTerm_den d dt h1) hw1
+    have hT1 := slotsOf_den d dt ss _ _ (slotsTerm_den d dt h1) hw1
     rw [← slotsDen_length h1] at hT1
     have ih := moveAll_exact d dt hS hw' hT1 hw1
     rw [holds_and, ih, hl1]
@@ -176,13 +176,13 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         SlotsDen M (iteSlots f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S) sv1 →
         sv1.length = sv.length → (∀ p ∈ sv1, p.2.length = 2) → ys1.Perm t1.1 → Holds2 (ETab L k w) ys1 sv1 →
         {pairs' : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs' lv →
-        (Holds M (putFrom eq d dt dp (slotsOfRaw d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
+        (Holds M (putFrom eq d dt dp (slotsOf d dt (iteSlots f (putSlots eq S (.sel dp 0 0 x0)
             (.sel dp 0 1 x0)).1 S).length [L.sort k, L.sort w] (slotsTerm d dt (iteSlots f (putSlots eq S
-            (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S)).raw) P).2 ↔
+            (.sel dp 0 0 x0) (.sel dp 0 1 x0)).1 S))) P).2 ↔
           insertsFit sv.length pairs' t1) := by
       intro sv1 ys1 t1 hS1 hl1 hw1 hp1 hh1 pairs' hpr'
       have hlen := slotsDen_length hS1
-      have hS1' := slotsOfRaw_den d dt [L.sort k, L.sort w] _ sv1 (slotsTerm_den d dt hS1) hw1
+      have hS1' := slotsOf_den d dt [L.sort k, L.sort w] _ sv1 (slotsTerm_den d dt hS1) hw1
       rw [← hlen] at hS1'
       rw [← hl1]
       exact putFrom_exact hk d dt dp hdp hP hpr' hS1' hw1 hp1 hh1
@@ -517,7 +517,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have hg := slotGuards_exact hff (fun y => (y, ())) (FT.dflt _, ()) eBag_rels hS hh h2
-    have hlen : ∀ (hgd : Holds M (guardsT (slotsOfRaw d dt n [L.sort ((Ty.param 0).inst args)] (TTerm.raw b)) (R.map (·.2)))),
+    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf (L.dtOf (.bag ((Ty.param 0).inst args))) dt n [L.sort ((Ty.param 0).inst args)] b) (R.map (·.2)))),
         (Holds M c' ↔ xs.length ≤ L.count (.bag ((Ty.param 1).inst args))) := by
       intro hgd
       have ha := slotTerms_aligned hf (fun y => (y, ())) eBag_rels hS hh h2 hgd
@@ -553,7 +553,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view hb h1
     have hg := slotGuards_exact hff (fun e => (e.1, e.2, ())) (FT.dflt _, FT.dflt _, ()) eTab_rels hS hh h2
-    have hlen : ∀ (hgd : Holds M (guardsT (slotsOfRaw d dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] (TTerm.raw b)) (R.map (·.2)))),
+    have hlen : ∀ (hgd : Holds M (guardsT (slotsOf (L.dtOf (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] b) (R.map (·.2)))),
         (Holds M c' ↔ x.1.length ≤ L.count (.table ((Ty.param 0).inst args) ((Ty.param 2).inst args))) := by
       intro hgd
       have ha := slotTerms_aligned hf (fun e => (e.1, e.2, ())) eTab_rels hS hh h2 hgd

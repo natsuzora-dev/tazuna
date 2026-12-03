@@ -126,7 +126,7 @@ def moveAll {ss : List SmtSort} (d dt : Nat) : List (Slot ss) → List (Slot ss)
   | T, [] => (T, .bool true)
   | T, (f, xs) :: S =>
     let (T', p) := insertSlots xs f T
-    let (T'', c) := moveAll d dt (slotsOfRaw d dt T'.length ss (slotsTerm d dt T').raw) S
+    let (T'', c) := moveAll d dt (slotsOf d dt T'.length ss (slotsTerm d dt T')) S
     (T'', .and (.not p) c)
 
 /-- The slots `S` carried into `n` slots of the collection datatype `d`: padded with free slots holding `dflt` when

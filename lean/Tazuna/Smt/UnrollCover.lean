@@ -84,7 +84,7 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
   obtain ⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩ := sl
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
+  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_viewRaw (M := M) htbl senv.hT
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS j h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb

@@ -36,7 +36,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOfRaw senv.events.d senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
   let (ens, c4) ← cc.ensures (ctx, Code.ofSorted v.records o.records senv.tys.records, ())
-  let ensures ← ruleTerms L senv.rules (TTerm.raw ens)
+  let ensures ← ruleTerms L senv.rules ens
   pure (⟨ok, .sel d 1 0 res, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
@@ -361,7 +361,10 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       have hevs : Smt.Rel M L (.list v.event) (Ty.up _ x.data.events events) ⟨Term.sel d 0 0 (Term.share rest)⟩ := by
         show RelV _ _ _ _
         rw [sel_ctor 0 (hsh.trans hw)]; exact hev
-      obtain ⟨sv, hS, -, -, hh⟩ := list_view hevs senv.events.h
+      obtain ⟨sv, hS0, -, -, hh⟩ := list_view hevs senv.events.h
+      have hS : SlotsDen M (slotsOfRaw senv.events.d senv.events.dt senv.events.n [L.sort v.event]
+          (Term.sel d 0 0 (Term.share rest))) sv := by
+        rw [← collD_dtOf senv.events.h]; exact hS0
       erw [Ty.up_list _ _ v.event_data] at hh
       have hS' := gate_true hok' hS
       have e3 := (events_encode chk hshs hshp happ hca senv _ sv hS' events hh a.state hnow hrec hms h12).1

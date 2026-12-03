@@ -92,7 +92,7 @@ def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.te
     let ic := Code.ofTerm sh.input (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
     let (rs, c') ← oe (ic, vc, ())
-    pure (← ruleTerms L R (TTerm.raw rs), andT c c')
+    pure (← ruleTerms L R rs, andT c c')
 
 /-- Whether no slot holds the request `to` names as an entry of a shape whose answers have the type `t`. -/
 def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term) (to : TTerm .int) : Term :=
@@ -144,7 +144,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
   have hpid : p.id = to := by simpa using List.find?_some hf
   replace hp := hlist.mem_iff.2 hp
   obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
+  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_viewRaw (M := M) htbl senv.hT
   obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
   have hocc : (true, vs) ∈ sv := by
     simp only [occupied, List.mem_filterMap] at hvs
@@ -353,7 +353,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨tbl, htbl, hlist⟩ := hR.pending
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
-  obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view (M := M) htbl h1
+  obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_viewRaw (M := M) htbl h1
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS jn h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb

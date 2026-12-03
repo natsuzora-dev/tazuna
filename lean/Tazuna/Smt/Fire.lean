@@ -135,9 +135,9 @@ def timerSlot (m : MachineV r e) (tc : Code L (Ty.fn [Ty.timerContext r m.key m.
 /-- Every slot of the instance table `tbl` with its timer at the records, and the condition that `due` fits at each
 instance. -/
 def encodeTimers (m : MachineV r e) (me : MachineEnv L m)
-    (tc : Code L (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))) (tbl records : Term) :
+    (tc : Code L (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))) (tbl : TTerm (L.sort m.table)) (records : Term) :
     Except EncodeGap (List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state)))) × Term) := do
-  let outs ← (instSlotsOfRaw L m me.table.d me.table.dt me.table.n tbl).mapM (timerSlot L m tc records)
+  let outs ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM (timerSlot L m tc records)
   pure (outs.map (·.1), allT (outs.map (·.2)))
 
 /-- Whether a slot fires: the line names this machine with the key `kc?`, the slot's key equals it, and its timer is
@@ -389,8 +389,8 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
     {c1 : Term} (hfxc : m.effect.code L = .ok (fx, c1)) (hc1 : Holds M c1) (recs : r.den0) (tnow : Int)
     {records : Term} {now : TTerm .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
-    (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    {me : MachineEnv L m} {St : List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))} (hslots : St.map (·.1) = instSlotsOfRaw L m me.table.d me.table.dt me.table.n x)
+    (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
+    {me : MachineEnv L m} {St : List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))} (hslots : St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x)
     (hT : ∀ p ∈ St, TimerOk M L m recs p.1 p.2)
     {kc? : Option (Code L m.key)} {k? : Option m.key.den0} (hkc : KcRel M L m kc? k?)
     {o : FireOut L m} {c : Term} (henc : encodeFire L m me fx St kc? records now = .ok (o, c)) :
@@ -409,10 +409,10 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
   obtain ⟨outs, h7, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   replace h5 := nil_rel (M := M) h5
-  let So := instSlotsOfRaw L m me.table.d me.table.dt me.table.n x
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
+  let So := instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS0, hl, -, hp, hh⟩ := table_view htbl' me.table.h
-  rw [← instSlotsOfRaw_slot] at hS0
+  erw [← instSlotsOf_slot] at hS0
   have hzs : St.map (·.1.slot) = So.map InstSlot.slot := by
     rw [← show St.map (·.1) = So from hslots, List.map_map]; rfl
   have hS : SlotsDen M (St.map (·.1.slot)) sv := by rw [hzs]; exact hS0
@@ -586,16 +586,16 @@ theorem timers_encode (m : MachineV r e)
     {tc : Code L (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))} {c0 : Term}
     (htc : m.timerCode L = .ok (tc, c0)) (hc0 : Holds M c0) (recs : r.den0) {records : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
+    (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {St : List (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state))))} {c : Term}
     (henc : encodeTimers L m me tc x records = .ok (St, c)) :
     (Holds M c ↔ ∀ i ∈ instancesOf T m tbl, m.timerAppFits L.count (.inl (recs, i.key, i.state, ()))) ∧
-    (Holds M c → St.map (·.1) = instSlotsOfRaw L m me.table.d me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) := by
+    (Holds M c → St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) := by
   obtain ⟨outs, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  rw [← instSlotsOfRaw_slot] at hS
+  erw [← instSlotsOf_slot] at hS
   have hperm : (ys.map (instOfD m)).Perm (instancesOf T m tbl) := instancesOf_perm m tbl hp
   have hctx : ∀ t ∈ [Ty.timerContext r m.key m.state], t.isFn = false := by simp [Ty.timerContext, Ty.isFn]
   have hrec' : RelV L r (Ty.up _ m.records_data recs) (records.denote M) := hrec
@@ -622,7 +622,7 @@ theorem timers_encode (m : MachineV r e)
     exact tctx_rel m (hku ▸ hxk ▸ hk) (hsu ▸ hxs ▸ hv) hrec' g1
   refine ⟨?_, fun hc => ?_⟩
   · have hF : Forall2 (fun sl c' => ∃ s, s.slot = sl ∧ ∃ q1, timerSlot L m tc records s = .ok (q1, c'))
-        ((instSlotsOfRaw L m me.table.d me.table.dt me.table.n x).map InstSlot.slot) (outs.map (·.2)) :=
+        ((instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x).map InstSlot.slot) (outs.map (·.2)) :=
       forall2_map _ (fun s c h => ⟨s, rfl, h⟩) (forall2_snd (mapM_ok _ _ _ h2))
     rw [allT_slots_exact (P := fun y => m.timerAppFits L.count
       (.inl (recs, (instOfD m y).key, (instOfD m y).state, ()))) _ ?_ hS hh hF]

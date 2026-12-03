@@ -406,8 +406,8 @@ def RulesD.of : Except EncodeGap (RulesD L) := do
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def slotRules (R : RulesD L) (rs : Term) : List (Term × Term) :=
-  (slotsOfRaw R.list.d R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
+def slotRules (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : List (Term × Term) :=
+  (slotsOf (L.dtOf Ty.rules) R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
     (.sel R.item.d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel R.item.d 0 1 sl.2.1.raw))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
@@ -423,7 +423,7 @@ def litRules : List (Term × Term) → Except EncodeGap (List (String × Term))
       | _ => throw (.unencodable .dynamicName)
 
 /-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
-def ruleTerms (R : RulesD L) (rs : Term) : Except EncodeGap (List (String × Term)) :=
+def ruleTerms (R : RulesD L) (rs : TTerm (L.sort Ty.rules)) : Except EncodeGap (List (String × Term)) :=
   litRules (slotRules L R rs)
 
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
@@ -449,7 +449,7 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.term
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofTerm c k hc)
   let ic := Code.ofTerm i input hi
   let (rs, c1) ← accepts (ic, ())
-  let rules ← ruleTerms L R (TTerm.raw rs)
+  let rules ← ruleTerms L R rs
   pure (⟨(TTerm.anyT eqs).raw, rules⟩, c1)
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
@@ -596,8 +596,8 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
-theorem rules_broken {R : RulesD L} {rs : Term} {rules : List (String × Term)} (hr : ruleTerms L R rs = .ok rules)
-    (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) ⟨rs⟩) :
+theorem rules_broken {R : RulesD L} {rs : TTerm (L.sort Ty.rules)} {rules : List (String × Term)} (hr : ruleTerms L R rs = .ok rules)
+    (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
   obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h (.dt R.item.d)

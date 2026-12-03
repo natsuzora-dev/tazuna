@@ -137,7 +137,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {x : Term} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
+    {x : TTerm (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : Term}
     (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
     instBroken M checks =
@@ -145,9 +145,9 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨order, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
+  have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  rw [← instSlotsOfRaw_slot] at hS
+  erw [← instSlotsOf_slot] at hS
   have hQ := occupied_checks m hinv recs tnow hrec hnow _ sv cs ys hS (mapM_ok _ _ _ h3)
     (fun y hy => (holds_allT _).1 hc y.2 (List.mem_map.2 ⟨y, hy, rfl⟩)) hh
   let inst : m.key.den × m.state.den → Step.Instance m :=
