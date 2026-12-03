@@ -195,7 +195,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
       simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
       simp only [Holds, Term.const?_denote M _ hw, hk] at hh
       cases hh
-  · exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
+  · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 
 /-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/
 theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :

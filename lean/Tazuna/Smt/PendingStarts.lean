@@ -731,8 +731,8 @@ variable (L : Layout) {e : Ty}
 /-- Every occupied slot's key is below `n`. -/
 def belowT (S : List PendingSlot) (n : Term) : Term := allT (S.map fun s => .or (.not s.flag) (.lt s.id n))
 
-/-- The state invariant a script asserts beside well-formedness: every pending wire id is below the next one
-(`Step.PendingInv`, which every step keeps). -/
+/-- What a script asserts beside well-formedness: every pending wire id is below the next one, as every state holds
+(`State.pending_lt`). -/
 def pendingBelowT (shs : List (PendingShape e)) (pending nextId : Term) : Except EncodeGap Term := do
   let (d, n, dt) ← collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs]
   pure (belowT (pendingSlotsOf d dt n pending) nextId)

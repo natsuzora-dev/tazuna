@@ -618,7 +618,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     rintro ⟨rfl, hrel, effss, hst', hfl⟩
     have hf : Step.fire { s with now := time } t = some ({ s with now := time, machines := sms' }, effs) := by
       rw [hfire, hsel]; rfl
-    have hinv0 : Step.PendingInv P ({ s with now := time } : State v) := hinv.congr rfl rfl
+    have hinv0 : Step.PendingInv P ({ s with now := time } : State v) := hinv.congr rfl
     obtain ⟨hinv', hreach, hfrom⟩ := Step.fire_inv chk.machines _ hinv0 t hf
     obtain ⟨hcnt, hnews, hcntO, hown⟩ := roundStarts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ effss
       hst' (fun x hx => hreach x (hfl ▸ hx)) (fun x hx => hshp x (hfrom x (hfl ▸ hx))) hR.nextId (q0 := 0) rfl h2
@@ -684,7 +684,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   have hfw : (Term.le S.now st).denote M = .bool (decide (s.now ≤ time)) := by
     simp only [Term.denote, hR.now, hst, Val.toInt]
   let s0 : State v := { s with now := time }
-  have hinv0 : Step.PendingInv P s0 := hinv.congr rfl rfl
+  have hinv0 : Step.PendingInv P s0 := hinv.congr rfl
   have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffsReach P effs →
       Step.EffsFrom v effs →
       AccRel M L T shs { state := s0 }

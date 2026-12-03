@@ -21,9 +21,8 @@ def State.Self (P : ValRen) (s : State v) : Prop :=
 /-- A state whose names are below its counter. -/
 abbrev StateSupp (s : State v) : Prop := Below State.Self s.fresh s
 
-theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s)
-    (hb : ∀ p ∈ s.pending, p.id < s.nextId) : Acc.Self P ({ state := s } : Acc v) :=
-  ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), PartialBijection.point_of_eq rfl, hb, hb⟩, Multi.nil, Multi.nil, nofun, nofun, Multi.nil⟩,
+theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s) : Acc.Self P ({ state := s } : Acc v) :=
+  ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), PartialBijection.point_of_eq rfl⟩, Multi.nil, Multi.nil, Multi.nil⟩,
     h.2.2, nofun⟩
 
 theorem Acc.Self.state {P : ValRen} {a : Acc v} (h : Acc.Self P a) : State.Self P a.state :=
@@ -52,11 +51,11 @@ theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : R
   cases h; assumption
 
 /-- An accepted command's step in progress, before its cascade, has its names below its counter. -/
-theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
+theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.input.den0}
     (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.input i i)
     {a : Acc v} (h : execCommand T { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
-  have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc hb
+  have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
   have hdec : ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.records c i, ()))
         (x.decide.fn (ctx s s.records c i, ())) := fun P hP => by
@@ -92,7 +91,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb 
     | .inr (.inl (j, ())), _ => cases h
 
 /-- An answer's step in progress, before its cascade, has its names below its counter. -/
-theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
+theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
@@ -102,7 +101,7 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
   let s' : State v := s.filterPending (·.id != to)
   have hs' : StateSupp s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
   have ha0 : Below Acc.Self s.fresh ({ state := s' } : Acc v) := fun P hP =>
-    (hs' P hP).acc fun q hq => hb q (List.mem_filter.1 hq).1
+    (hs' P hP).acc
   have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
     forall2_self ((RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
@@ -111,12 +110,12 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb :
   rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
 
 /-- An event's step in progress, before its cascade, has its names below its counter. -/
-theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId)
+theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
     (i : Fin v.subscribes.length) {value : (v.subscribes.get i).event.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value) {a : Acc v}
     (happ : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a) :
     BelowCounter a := by
-  have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc hb
+  have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
   have hevs : ∀ ev ∈ [(v.subscribes.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
@@ -240,7 +239,7 @@ end Fire
 
 /-- A clock line's step in progress, before its cascade, has its names below its counter. -/
 theorem clock_begin (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (time : Int) {t : Option (TimerRef v)} {s' : State v}
+    (hs : StateSupp s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
     {effs : List (Requester × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
     (h : start { state := s' } effs = .ok a) : BelowCounter a := by
   obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
@@ -250,7 +249,7 @@ theorem clock_begin (hv : v.Equivariant) {s : State v}
   intro P hP
   rw [hfr] at hP
   refine start_self (State.Self.acc ⟨by rw [hr]; exact (hs P hP).1, hm' P (hfr ▸ hP), fun p hp' => (hs P hP).2.2 p
-    (by rw [hp] at hp'; exact hp')⟩ fun p hp' => by rw [hn]; exact hb p (by rw [hp] at hp'; exact hp'))
+    (by rw [hp] at hp'; exact hp')⟩)
     (fun x hx => he x hx P hP) h
 
 theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x : Except Fault (Acc v))
@@ -295,30 +294,30 @@ theorem init_supp (hv : v.Equivariant) : StateSupp (State.init v) :=
 /-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one `run_lines` speaks
 about. -/
 theorem begins_supp (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) {x : Input v} (hx : x.Valid s) {a : Acc v}
+    (hs : StateSupp s) {x : Input v} (hx : x.Valid s) {a : Acc v}
     (h : begins T s x = some a) : BelowCounter a := by
   have hi := begins_inv T h
   cases x with
   | command i caller input =>
     obtain ⟨_, ⟨⟩, hi⟩ := hi
-    exact command_begin T hv hs hb (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
+    exact command_begin T hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
   | query => exact hi.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, hp, -, happ⟩ := hi
-    exact answer_begin T hv hs hb (List.mem_of_find?_eq_some hp) to hx e happ
-  | event i value => exact event_begin T hv hs hb i hx hi
+    exact answer_begin T hv hs (List.mem_of_find?_eq_some hp) to hx e happ
+  | event i value => exact event_begin T hv hs i hx hi
   | clock time t =>
     obtain ⟨s', effs, -, hf, h⟩ := hi
-    exact clock_begin hv hs hb time hf h
+    exact clock_begin hv hs time hf h
 
 
 /-- A step on a valid input keeps the state's names below its counter. -/
 theorem step_supp (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (hb : ∀ p ∈ s.pending, p.id < s.nextId) (x : Input v) (hx : x.Valid s) :
+    (hs : StateSupp s) (x : Input v) (hx : x.Valid s) :
     StateSupp (step T v s x).state :=
   step_keeps T StateSupp hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
-    finish_supp T hv h0 a fun _ ha => begins_supp T hv hs hb hx (begins_of_cascade T (ha ▸ hbg))
+    finish_supp T hv h0 a fun _ ha => begins_supp T hv hs hx (begins_of_cascade T (ha ▸ hbg))
 end Step
 
 end Tazuna.Ir

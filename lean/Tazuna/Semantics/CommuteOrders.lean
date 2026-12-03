@@ -214,7 +214,7 @@ theorem accTerm_rel {P W : PartialBijection} {σ σ' τ τ' : Nat → Nat} (hσ 
     (hτ : ∀ {i j}, W.rel i j → τ' i = τ j) {a b : Acc v} (h : Acc.Rel ⟨P, W⟩ a b)
     (hf : a.state.fresh = b.state.fresh) (hn : a.state.nextId = b.state.nextId) :
     accTerm σ' τ' (funTerm σ') a = accTerm σ τ (funTerm σ) b := by
-  obtain ⟨⟨hrec, hmach, hpend, hnow, -, -⟩, hev, hout, -, -, hown⟩ := h
+  obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := h
   have hp := Multi.sort_map (g := fun p : Pending v.event =>
       ErlangTerm.tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ (funTerm σ) p.request])
     (f := fun p : Pending v.event =>

@@ -304,7 +304,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (CommuteFits L.count T a0 x1 x2) p)
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
-    (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
+    (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
     (hsa : Step.BelowCounter a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
     (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z)
@@ -318,7 +318,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
   obtain ⟨_, -, h2⟩ := own_key hx2 ht2 rfl
   rcases hall p hp with hline | hnone
-  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hbase hM hsel hS hinv.below hsupp hW.2 hqk hsa hb1 hb2
+  · exact commute_sound chk hv hL senv hline (not_alone senv h1 h2 hco) hfam hbase hM hsel hS hsupp hW.2 hqk hsa hb1 hb2
       hx1 hx2 hreach1 hreach2 ht1 ht2 hp1 hp2
   · simp [Layout.commuteAsk, not_alone senv h1 h2 hco] at hnone
 

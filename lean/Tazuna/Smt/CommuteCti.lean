@@ -777,9 +777,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [TypedScript.script])
   have hR := decode_state hS
   obtain ⟨-, hbT, hnT⟩ := stateContext_ok coded
-  have hbelow : ∀ p ∈ s.pending, p.id < s.nextId :=
-    (pendingBelow_iff hR.pending hR.nextId hbT).1 (hH (stateContext coded).below (by simp))
-  have hinv := decode_inv chk.reach hS hbelow
+  have hinv := decode_inv chk.reach hS
   let a0 : Step.Acc v := { state := s }
   have hqk : Step.QueueOk c.P a0 := nofun
   -- The two effects, and the names the question asserts below the counter.
@@ -803,7 +801,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     exact Step.State.Self.acc ⟨Ty.self_of_below hQ _ chk.recordsComparable
       ((names_rel0 hR.fresh chk.recordsComparable hcr hR.records).1 hn.1),
       machines_below hR.fresh v.machines chk.machinesComparable _ _ hR.machines hcm hn.2 hQ,
-      (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np (by simp)) Q hQ⟩ hbelow
+      (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np (by simp)) Q hQ⟩
   -- The six internal steps, exact where their conditions hold.
   obtain ⟨r, hr, henc⟩ := bind_ok.1 ho
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
@@ -934,9 +932,9 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     rw [hb] at hj
     unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj
   have hqA := Step.runOwn_queue c.T chk.sites chk.reach b hinvb hqb x2 hA
-  have hqc := Step.runOwn_queue c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc'
+  have hqc := Step.runOwn_queue c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc'
   have hinvc : Step.PendingInv c.P (c'.withFresh a0.state.fresh).state :=
-    (Step.runOwn_inv c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc').congr rfl rfl
+    (Step.runOwn_inv c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc').congr rfl
   have hqCr := Step.runOwn_queue c.T chk.sites chk.reach (c'.withFresh a0.state.fresh) hinvc hqc x1 hCr
   have hnoD : ∀ d D, Step.runOwn c.T a0 x2 = .ok d → Step.runOwn c.T d x1 = .ok D →
       orderTerm _root_.id a0.state.nextId D ≠ orderTerm _root_.id a0.state.nextId A := by

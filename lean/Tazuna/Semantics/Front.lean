@@ -131,8 +131,7 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
   | _ => rfl
 
 theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
-  obtain ⟨-, -, -, -, h5⟩ := front_fields s x
-  refine ⟨fun q hq => h5 ▸ h.below q (front_mem hq), ?_, fun q hq => h.reach q (front_mem hq),
+  refine ⟨?_, fun q hq => h.reach q (front_mem hq),
     fun q hq => h.shaped q (front_mem hq)⟩
   show (s.frontPending x |>.map (·.id)).Nodup
   unfold State.frontPending

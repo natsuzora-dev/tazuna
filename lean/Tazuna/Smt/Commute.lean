@@ -610,7 +610,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
   obtain ⟨psA, psX, hwA, hwX, hP⟩ := news_multi hcN hNA hNX hnews
   cases Except.ok.inj (hWA psA hwA)
   cases Except.ok.inj (hWX psX hwX)
-  obtain ⟨⟨-, -, hp, -, hb, -⟩, hev0, hout, ho, -, hown0⟩ := h0
+  obtain ⟨⟨-, -, hp, -⟩, hev0, hout, hown0⟩ := h0
   have hlen : psA.length = psX.length := by
     obtain ⟨zs, hz, hzp⟩ := hP
     rw [forall2_length hz, hzp.length_eq]
@@ -624,21 +624,12 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
   obtain ⟨W, hfix, -, hPW⟩ := wire_match (n0 := a0.state.nextId) hP (by rw [hidA]; exact List.nodup_range')
     (by rw [hidX]; exact List.nodup_range') (fun p hp => (hrange hidA p hp).1) (fun p hp => (hrange hidX p hp).1)
   have hpend : Multi (Step.Pending.Rel ⟨ValRen.refl, W⟩) a0.state.pending a0.state.pending :=
-    hp.imp_mem fun p hp' q _ h => ⟨by have e : p.id = q.id := h.1; rw [← e]; exact hfix _ (hb p hp'), h.2⟩
+    hp.imp_mem fun p hp' q _ h => ⟨by have e : p.id = q.id := h.1; rw [← e]; exact hfix _ (a0.state.pending_lt p hp'), h.2⟩
   have houts : Multi (Step.OutLine.Rel ⟨ValRen.refl, W⟩) a0.out a0.out :=
-    hout.imp_mem fun o ho' o' _ h => ⟨by have e : o.id = o'.id := h.1; rw [← e]; exact hfix _ (ho o ho'), h.2⟩
-  have hbelow {ps : List (Step.Pending v.event)} (h : ps.map (·.id) = List.range' a0.state.nextId ps.length) :
-      ∀ p ∈ a0.state.pending ++ ps, p.id < a0.state.nextId + ps.length := fun p hp' =>
-    (List.mem_append.1 hp').elim (fun h' => Nat.lt_of_lt_of_le (hb p h') (Nat.le_add_right _ _))
-      fun h' => (hrange h p h').2
-  have hobelow {ps : List (Step.Pending v.event)} (h : ps.map (·.id) = List.range' a0.state.nextId ps.length) :
-      ∀ o ∈ a0.out ++ ps.map Step.Pending.line, o.id < a0.state.nextId + ps.length := fun o ho' =>
-    (List.mem_append.1 ho').elim (fun h' => Nat.lt_of_lt_of_le (ho o h') (Nat.le_add_right _ _))
-      fun h' => by obtain ⟨p, hp', rfl⟩ := List.mem_map.1 h'; exact (hrange h p hp').2
+    hout.imp_mem fun o ho' o' _ h => ⟨by have e : o.id = o'.id := h.1; rw [← e]; exact hfix _ (a0.out_lt o ho'), h.2⟩
   refine ⟨W, hfix, ⟨⟨rel0_of_eqFn v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
-    machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl,
-    hbelow hidA, hbelow hidX⟩, hev0.append (events_multi hcE hevA hevX hev),
-    houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h), hobelow hidA, hobelow hidX,
+    machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl⟩,
+    hev0.append (events_multi hcE hevA hevX hev), houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h),
     hown0.append (owns_multi chk.sites (ownEqT_fields heqO) hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))
       (fun x hx => hqX x (List.mem_append_right _ hx)))⟩, by simp [hlen], Nat.le_add_right _ _⟩
 
@@ -791,9 +782,9 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
         AccRel.of_fresh (k := a0.state.fresh + 1)
           (show AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
             unfold EventsOut.join; simpa [bind, Except.bind, hCr] using hj)
-      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
       have hinvc : Step.PendingInv P (c.withFresh a0.state.fresh).state :=
-        (Step.runOwn_inv T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) x2 hc).congr rfl rfl
+        (Step.runOwn_inv T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc).congr rfl
       have hqCr := Step.runOwn_queue T chk.sites chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
       obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc heqE heqN heqO hsameC hsC hw.left hqA hqCr
       have hlt : ∀ i < Cr.state.nextId, wireSwap a0.state.nextId c.state.nextId Cr.state.nextId i < Cr.state.nextId :=
@@ -938,7 +929,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hc⟩ := hC1.ok; rw [hc] at hg; cases hg
       rw [hc] at hC1
       obtain ⟨hcr, hcm, -, hcn, hcnow, _, -, hcq, -⟩ := hC1.ends
-      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
       have hff : S.fresh.denote M = .int (Int.ofNat (c.withFresh a0.state.fresh).state.fresh) := by
         simp only [Step.Acc.withFresh]; rw [hR.fresh]
       have hnow' : S.now.denote M = .int (c.withFresh a0.state.fresh).state.now := by
@@ -1114,7 +1105,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
     (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) (hsupp : Step.StateSupp s) (hsb : L.written.state s = true)
+    (hsupp : Step.StateSupp s) (hsb : L.written.state s = true)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
     (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
@@ -1139,7 +1130,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   have hR := decode_state hS
   have hf1 := ownFound_of_reach senv.hE hx1 ht1 hreach1
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
-  have hc := stateContext_holds chk coded hS hbelow hsupp
+  have hc := stateContext_holds chk coded hS hsupp
   have hpre : ∀ a ∈ [(stateContext coded).wf, (stateContext coded).below,
       (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
@@ -1242,7 +1233,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hM : ∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n))
     (hsel : ∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws))
     (hS : ∀ w ws, (SymState.vars (v := v) 0).decode (Mw w ws) L T (shapes v) = some a0.state)
-    (hbelow : ∀ p ∈ a0.state.pending, p.id < a0.state.nextId) (hsupp : Step.StateSupp a0.state)
+    (hsupp : Step.StateSupp a0.state)
     (hsb : L.written.state a0.state = true) (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
@@ -1272,7 +1263,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
   have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
     simpa only [Holds, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
-  have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hbelow hsupp hsb
+  have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
   have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
@@ -1316,7 +1307,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   obtain ⟨o', ho', hb, ht⟩ := hunfold pick
   obtain rfl : o = o' := Except.ok.inj (ho.symm.trans ho')
   have hR := decode_state (hS pick)
-  have hinv := decode_inv chk.reach (hS pick) hbelow
+  have hinv := decode_inv chk.reach (hS pick)
   have hcc : Holds (Mo pick) o.codes ∧ Holds (Mo pick) o.cond := hbq.elim hb fun ⟨hc, hf⟩ =>
     have hcodes := (commute_codes ho).2 hc
     ⟨hcodes, (commute_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho

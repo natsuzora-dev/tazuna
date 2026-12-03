@@ -597,7 +597,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
+    (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List Term) :
@@ -605,7 +605,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
   have ok := stepAsk_ok ha
   obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
   have hR := decode_state hS
-  have hc := stateContext_holds chk coded hS hinv.below hsupp
+  have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
   simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil,
     or_false] at hc'
@@ -681,7 +681,7 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) :
     Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
-  have hctx := stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
+  have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
   have hhit := hcase _ ok.step
   simp only [StepAsk.bound] at hb
   have hR := decode_state hS
@@ -716,14 +716,14 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
+    (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term}
     (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ Holds M c) : ¬ Holds M goal := by
   intro hg
-  obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase hsb hxb _) hun
+  obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with rfl | rfl | rfl | rfl
   · exact hna hside
@@ -769,7 +769,7 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
   cases pure_ok.1 hq
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
   obtain ⟨g, hg, hn, hbr⟩ := rel_faults (command?_of_decode hx) hrel hfault g0 (List.contains_iff_mem.1 hf)
-  exact stepAsk_goal chk senv ha hS hinv hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hun ⟨inp, some g, _, _⟩
+  exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hun ⟨inp, some g, _, _⟩
     (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
 
 /-- What an input kind's bound question says where it has no model: wherever the symbolic state decodes to a state of

@@ -191,7 +191,7 @@ theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
-    exact ih _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx) (step_invariants T s x hheld)
+    exact ih _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp x hx) (step_invariants T s x hheld)
       (step_keys T s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 

@@ -278,7 +278,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         (Tazuna.Ir.run_invariants T _ ys hinit) hxd hcase hW.2 hinX.2.1 (.inr hinX.2.2)
       have hbrk := breakT_holds (command?_of_decode hxd) hrel hf hg
       have hnone : ∀ goal, Unsat L (a.ask goal) → ¬ Holds M goal := fun goal hu =>
-        stepAsk_goal chk senv ha hS hinvs hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
+        stepAsk_goal chk senv ha hS hsupp hkeys hxd hcase hW.2 hinX.2.1 hside hheld hcond
           (hu.noModel_at ((stepAsk_ok ha).tys) ((stepAsk_ok ha).dts)
             ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
       rcases hun hpk with hu | hu | hf0

@@ -121,7 +121,7 @@ theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivaria
     refine ⟨?_, fun a ha => ?_⟩
     · rw [move_next_state hm]
       have hi := hn.inv chk.sites chk.reach
-      exact step_supp T hv ih.1 hi.below x (inputsOf_valid chk hi ih.1 ih.2 hx)
+      exact step_supp T hv ih.1 x (inputsOf_valid chk hi ih.1 ih.2 hx)
     · rw [move_next_shown hm] at ha
       unfold shownNext at ha
       rw [move_next_state hm]
@@ -937,7 +937,7 @@ theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv :
   refine cascade_agrees T hv (J := fun n b => PendingInv P b.state ∧ QueueOk P b ∧
       ∀ c, Diamond.Within (ownSys T v) n b c → Diamond.Within (ownSys T v) v.cascadeNat a c)
     (fun n b ⟨i, hi⟩ d ⟨hbi, hbq, hbw⟩ hd => ?_) (fun n b hsb ⟨hbi, hbq, hbw⟩ i k hi hk hik => ?_) v.cascadeNat a
-    (begins_supp T hv hs hinv.below (inputsOf_valid chk hinv hs hsh hx) ha)
+    (begins_supp T hv hs (inputsOf_valid chk hinv hs hsh hx) ha)
     ⟨begins_stepInv T chk.sites chk.reach hinv ha, begins_queue T chk.sites chk.reach hinv ha, fun _ h => h⟩ hr
   · have hd' := hd
     simp only [ownSys, Fin.getElem_fin] at hd'

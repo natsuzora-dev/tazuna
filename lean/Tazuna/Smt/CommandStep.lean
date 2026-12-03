@@ -156,7 +156,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   have hcx := commandContext_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin
     ((v.commands.get i).data).context s (Step.outside caller) input hR.records hR.now hR.fresh hso hsi h1'
   let s1 : State v := { s with fresh := s.fresh + 1 }
-  have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl rfl
+  have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
     hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [Term.denote, hR.fresh, s1, Val.toInt])
     h2

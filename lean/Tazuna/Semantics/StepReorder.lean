@@ -312,18 +312,15 @@ def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
 
 variable {v : ServiceV}
 
-/-- States related by `R`. Pending requests carry wire ids below the next one on each side, so a renaming extended to
-the ids a step sends next agrees with `R` on them. -/
+/-- States related by `R`. -/
 def StateRel (R : Renaming) (s s' : State v) : Prop :=
   Ty.rel0 R.ctr v.records s.records s'.records ∧ Machines.Rel R.ctr s.machines s'.machines ∧
-    Multi (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now ∧
-    (∀ p ∈ s.pending, p.id < s.nextId) ∧ (∀ p ∈ s'.pending, p.id < s'.nextId)
+    Multi (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now
 
 /-- Steps in progress related by `R`: their states, and the applied events, out lines and waiting own effects as
 multisets. -/
 def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
-    (∀ o ∈ a.out, o.id < a.state.nextId) ∧ (∀ o ∈ a'.out, o.id < a'.state.nextId) ∧
     Multi (OwnEffectV.Rel R.ctr) a.own a'.own
 
 /-- `W'` renames the wire ids below `N` and `N'` as `W` does. -/
@@ -491,33 +488,16 @@ theorem start_rel {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs
       obtain ⟨x, hx, r, o, _, _, rfl⟩ := forall2_mem_right hw p hp
       have := List.mem_zipIdx hx
       exact ⟨this.1, this.2.1⟩
-    obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := ha
+    obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := ha
     have keep : ∀ {p q : Pending v.event}, p ∈ a.state.pending → q ∈ a'.state.pending → Pending.Rel R p q →
-        Pending.Rel R' p q := fun hp hq ⟨hid, h2⟩ => ⟨.inl ⟨hb _ hp, hb' _ hq, hid⟩, h2⟩
+        Pending.Rel R' p q := fun hp hq ⟨hid, h2⟩ =>
+      ⟨.inl ⟨a.state.pending_lt _ hp, a'.state.pending_lt _ hq, hid⟩, h2⟩
     have keepO : ∀ {o o' : OutLine}, o ∈ a.out → o' ∈ a'.out → OutLine.Rel R o o' → OutLine.Rel R' o o' :=
-      fun hp hq ⟨hid, h2⟩ => ⟨.inl ⟨ho _ hp, ho' _ hq, hid⟩, h2⟩
-    refine .inr ⟨_, _, R', rfl, rfl, rfl, ⟨⟨hrec, hmach, ?_, hnow, ?_, ?_⟩, hev, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+      fun hp hq ⟨hid, h2⟩ => ⟨.inl ⟨a.out_lt _ hp, a'.out_lt _ hq, hid⟩, h2⟩
+    refine .inr ⟨_, _, R', rfl, rfl, rfl, ⟨⟨hrec, hmach, ?_, hnow⟩, hev, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
     · exact (hpend.imp_mem fun _ hp _ hq h => keep hp hq h).append hnew
-    · intro p hp
-      rcases List.mem_append.1 hp with hp | hp
-      · exact Nat.lt_of_lt_of_le (hb p hp) (Nat.le_add_right _ _)
-      · exact (hmem hps p hp).2
-    · intro p hp
-      rcases List.mem_append.1 hp with hp | hp
-      · exact Nat.lt_of_lt_of_le (hb' p hp) (Nat.le_add_right _ _)
-      · exact (hmem hps' p hp).2
     · exact (hout.imp_mem fun _ hp _ hq h => keepO hp hq h).append
         (hnew.map fun _ _ h => Pending.rel_line h)
-    · intro o hp
-      rcases List.mem_append.1 hp with hp | hp
-      · exact Nat.lt_of_lt_of_le (ho o hp) (Nat.le_add_right _ _)
-      · obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hp
-        exact (hmem hps p hp').2
-    · intro o hp
-      rcases List.mem_append.1 hp with hp | hp
-      · exact Nat.lt_of_lt_of_le (ho' o hp) (Nat.le_add_right _ _)
-      · obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hp
-        exact (hmem hps' p hp').2
     · exact hown.append (he.filterMap fun _ _ h => Started.rel_own h)
     · exact Nat.le_refl _
     · show a.state.fresh + a'.state.fresh = a'.state.fresh + a.state.fresh
@@ -778,14 +758,14 @@ theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {s s' 
     {ev ev' : v.event.den0} (hev : Ty.rel0 R.ctr v.event ev ev') :
     StateRel R (react T s ev).1 (react T s' ev').1 ∧
       Multi (Started.Rel R.ctr) (react T s ev).2 (react T s' ev').2 := by
-  obtain ⟨hrec, hmach, hpend, hnow, hb, hb'⟩ := hs
+  obtain ⟨hrec, hmach, hpend, hnow⟩ := hs
   have hrec' : Ty.rel0 R.ctr v.records (v.apply.fn (.inl (s.records, s.now, ()), ev, ()))
       (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) :=
     (hv.self R.ctr).apply.fn _ _ ⟨⟨hrec, hnow, trivial⟩, hev, trivial⟩
   have hm := reactMachines_rel T hrec' hnow hev hv.machines hmach
   unfold react
   dsimp only
-  refine ⟨⟨hrec', hm.1, hpend, hnow, hb, hb'⟩, hm.2.append (Multi.of_forall2 ?_)⟩
+  refine ⟨⟨hrec', hm.1, hpend, hnow⟩, hm.2.append (Multi.of_forall2 ?_)⟩
   have hx : ∀ x ∈ v.reactions, Forall2 (Started.Rel R.ctr)
       ((x.effectsAt ev (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) s.now).map (.reaction x.name, ·))
       ((x.effectsAt ev' (v.apply.fn (.inl (s'.records, s'.now, ()), ev', ())) s'.now).map (.reaction x.name, ·)) :=
@@ -808,10 +788,10 @@ theorem applyEvents_rel (T : List TypeDecl) (hv : v.Equivariant) : {evs evs' : L
     unfold applyEvents
     rw [List.foldlM_cons, List.foldlM_cons]
     have hr := react_rel T hv ha.1 hev
-    obtain ⟨_, hevs, hout, ho, ho', hown⟩ := ha
+    obtain ⟨_, hevs, hout, hown⟩ := ha
     refine Lifted.bind ((start_rel (a := { a with state := (react T a.state ev).1, events := a.events ++ [ev] })
       (a' := { a' with state := (react T a'.state ev').1, events := a'.events ++ [ev'] })
-      ⟨hr.1, hevs.append (Multi.cons hev Multi.nil), hout, ho, ho', hown⟩ hr.2).shift 0 rfl rfl rfl rfl) ?_
+      ⟨hr.1, hevs.append (Multi.cons hev Multi.nil), hout, hown⟩ hr.2).shift 0 rfl rfl rfl rfl) ?_
     intro R' b b' hc hb
     exact applyEvents_rel T hv R' (hc ▸ h) hb
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim
@@ -855,15 +835,15 @@ theorem runCommand_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {
   | none =>
     dsimp only
     have hcx : Ty.rel0 R.ctr (Ty.commandContext v.records v.caller x.input) (ctx a.state a.state.records c i)
-        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, hctr, trivial⟩
+        (ctx a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2, hctr, trivial⟩
     have hd := hdec (ctx a.state a.state.records c i, ()) (ctx a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩
     revert hd
     generalize x.decide.fn (ctx a.state a.state.records c i, ()) = d
     generalize x.decide.fn (ctx a'.state a'.state.records c' i', ()) = d'
     intro hd
-    obtain ⟨hst, hevs0, hout, ho, ho', hown⟩ := ha
+    obtain ⟨hst, hevs0, hout, hown⟩ := ha
     have ha1 : Acc.Rel R { a with state := { a.state with fresh := a.state.fresh + 1 } }
-        { a' with state := { a'.state with fresh := a'.state.fresh + 1 } } := ⟨hst, hevs0, hout, ho, ho', hown⟩
+        { a' with state := { a'.state with fresh := a'.state.fresh + 1 } } := ⟨hst, hevs0, hout, hown⟩
     match d, d', hd with
     | .inl (evs, ()), .inl (evs', ()), ⟨hevs, _⟩ =>
       dsimp only
@@ -894,13 +874,13 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a 
   | some _ => exact lifted_error
   | none =>
     have hcx : Ty.rel0 R.ctr (Ty.queryContext v.records v.caller x.input) (queryContext a.state a.state.records c i)
-        (queryContext a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2.1, trivial⟩
-    obtain ⟨hst, hevs0, hout, ho, ho', hown⟩ := ha
+        (queryContext a'.state a'.state.records c' i') := ⟨ha.1.1, hc, hi, ha.1.2.2.2, trivial⟩
+    obtain ⟨hst, hevs0, hout, hown⟩ := ha
     exact (applyEvents_rel T hv R (hf _ _ ⟨hres (queryContext a.state a.state.records c i, ())
       (queryContext a'.state a'.state.records c' i', ()) ⟨hcx, trivial⟩, trivial⟩)
       (a := { a with state := { a.state with fresh := a.state.fresh + 1 } })
       (a' := { a' with state := { a'.state with fresh := a'.state.fresh + 1 } })
-      ⟨hst, hevs0, hout, ho, ho', hown⟩).shift 1 rfl rfl rfl rfl
+      ⟨hst, hevs0, hout, hown⟩).shift 1 rfl rfl rfl rfl
 
 /-- Running related own effects gives results that `Q` relates, where `Q` relates every fault to itself and the
 results of running related inputs and kept functions through each listed command and query. -/
@@ -1004,10 +984,10 @@ theorem Machines.rel_inv {R : ValRen} : {ms : List (MachineV r e)} → {l l' : M
 variable {v : ServiceV}
 
 theorem Acc.rel_inv {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
-  obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
+  obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := h
   exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Requester.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
-    ValRen.point_inv.1 hnow, hb', hb⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
-    hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩, ho', ho,
+    ValRen.point_inv.1 hnow⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
+    hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩,
     hown.inv fun _ _ h => OwnEffectV.rel_inv h⟩
 
 end Step
@@ -1054,12 +1034,12 @@ theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) 
     Diamond.Simulates (ownSys T v) (Same (v := v) f0 n0) := by
   refine Diamond.Simulates.closure RenamedFrom.symm ?_
   intro a a' ⟨P, W, ha, hf, hn, hn0, hfix, hw⟩
-  have hown := ha.2.2.2.2.2
+  have hown := ha.2.2.2
   refine ⟨hown.length_eq, fun (i : Fin a.own.length) => ?_⟩
   obtain ⟨j, hj, hij, hm⟩ := hown.eraseIdx i i.2
   refine ⟨⟨j, hj⟩, ?_⟩
   have ha1 : Acc.Rel ⟨P, W⟩ { a with own := a.own.eraseIdx i } { a' with own := a'.own.eraseIdx j } :=
-    ⟨ha.1, ha.2.1, ha.2.2.1, ha.2.2.2.1, ha.2.2.2.2.1, hm⟩
+    ⟨ha.1, ha.2.1, ha.2.2.1, hm⟩
   have hctr : P.rel a.state.fresh a'.state.fresh := hf ▸ hfix _ (.inr (Nat.le_refl _))
   have hl := runOwn_rel T hv ha1 hctr hij
   simp only [ownSys, Fin.getElem_fin]

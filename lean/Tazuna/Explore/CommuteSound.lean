@@ -262,7 +262,7 @@ structure ReadOk (P : List AnySite) (base : List (Pending v.event)) (outs : List
 
 theorem ReadOk.withFresh {base : List (Pending v.event)} {outs : List OutLine} {n0 : Nat} {a : Acc v}
     (h : ReadOk P base outs n0 a) (k : Nat) : ReadOk P base outs n0 (a.withFresh k) :=
-  ⟨h.self, h.inv.congr rfl rfl, h.queue, h.sent, h.next⟩
+  ⟨h.self, h.inv.congr rfl, h.queue, h.sent, h.next⟩
 
 /-- An own step keeps what reading needs. -/
 theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
@@ -335,13 +335,13 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
     exact (houts.imp_mem fun a ha b _ h => ⟨.inl ⟨hob a ha, h.1⟩, h.2⟩).append
       (hpend'.map fun _ _ h => line_rel h)
   have hcm := chk.machinesComparable
-  obtain ⟨_, _, ⟨_, hmA, _, _, hbA, _⟩, _, _, hoA', _, _⟩ := hA.self
-  obtain ⟨_, _, ⟨_, hmX, _, _, hbX, _⟩, _, _, hoX', _, _⟩ := hX.self
+  obtain ⟨_, _, ⟨_, hmA, _, _⟩, _, _, _⟩ := hA.self
+  obtain ⟨_, _, ⟨_, hmX, _, _⟩, _, _, _⟩ := hX.self
   have hcE : v.event.comparable = true := comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.1.1
   refine ⟨PartialBijection.refl, W, ⟨⟨canonBy_read hR chk.recordsComparable hrec,
     machinesTerm_read hcm _ _ hmA hmX hmach, ⟨zs, forall2_imp (fun _ _ h => h.1) hF', hperm⟩,
-    by show _ = _ + 0; omega, hbA, hbX⟩,
-    sort_read (fun a _ b _ => canonBy_read hR hcE) hev, hout, hoA', hoX',
+    by show _ = _ + 0; omega⟩,
+    sort_read (fun a _ b _ => canonBy_read hR hcE) hev, hout,
     sort_read (fun a ha b hb => ownTerm_read hP hR (hA.queue a ha) (hX.queue b hb)) hown⟩,
     hfr, hnx, hA.next, fun _ _ => rfl, hW⟩
 
@@ -404,13 +404,11 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           · intro; assumption
           · simp [CommuteOrders.violated]
         simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq] at hcond
-        have hb0 : ∀ p ∈ a0.state.pending, p.id < a0.state.nextId := hi.below
-        have hob : ∀ o ∈ a0.out, o.id < a0.state.nextId := hS0.2.2.2.1
         have hA := (h0.run chk hv hr1 hb).run chk hv hr2 h3
         have hDok := (h0.run chk hv hr2 hc1).run chk hv hr1 hD
         have viaD : orderTerm id a0.state.nextId D = orderTerm id a0.state.nextId A →
             Same a0.state.fresh a0.state.nextId A C := fun e =>
-          .trans (.base (orderTerm_read chk hb0 hS0.2.2.1 hob hA hDok e.symm)) hDC
+          .trans (.base (orderTerm_read chk a0.state.pending_lt hS0.2.2.1 a0.out_lt hA hDok e.symm)) hDC
         rcases hcond with (e | e) | e
         · -- `C` is the canonical run's end with its wire ids renamed, which no order term sees.
           simp only [canonOther, h2, bind, Except.bind] at h4
@@ -427,7 +425,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           obtain ⟨W, hW, hself⟩ := hd''.self
           have hfixw : ∀ i < a0.state.nextId, wireSwap a0.state.nextId c.state.nextId d.state.nextId i = i := by
             intro i hi; unfold wireSwap; split <;> (try split) <;> omega
-          refine .trans (.base (orderTerm_read chk hb0 hS0.2.2.1 hob hA hd'' e.symm)) (.base ⟨PartialBijection.refl, _,
+          refine .trans (.base (orderTerm_read chk a0.state.pending_lt hS0.2.2.1 a0.out_lt hA hd'' e.symm)) (.base ⟨PartialBijection.refl, _,
             hself.mapWire wireSwap_inj fun _ => wireSwap_lt, rfl, rfl, hd''.next, fun _ _ => rfl,
             fun i hi => ⟨i, hW i hi, (hfixw i hi).symm⟩⟩)
         · exact viaD ((swap_meets T hv ha he1 he2 hc1 hD h4).trans e)

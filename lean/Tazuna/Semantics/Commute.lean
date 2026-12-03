@@ -85,19 +85,13 @@ def Acc.mapWire (a : Acc v) (σ : Nat → Nat) (hσ : ∀ i < a.state.nextId, σ
 theorem Acc.Rel.mapWire {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat → Nat}
     (hσ : ∀ {i j}, σ i = σ j → i = j) (hlt : ∀ i < a'.state.nextId, σ i < a'.state.nextId) :
     Acc.Rel ⟨R.ctr, R.wire.post σ hσ⟩ a (a'.mapWire σ hlt) := by
-  obtain ⟨⟨hrec, hmach, hpend, hnow, hb, hb'⟩, hev, hout, ho, ho', hown⟩ := h
+  obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := h
   have hp := hpend.map (f := id) (r' := Pending.Rel ⟨R.ctr, R.wire.post σ hσ⟩)
     (g := fun p => { p with id := σ p.id }) fun _ _ hpq => ⟨⟨_, hpq.1, rfl⟩, hpq.2⟩
   have hq := hout.map (f := id) (r' := OutLine.Rel ⟨R.ctr, R.wire.post σ hσ⟩)
     (g := fun o => { o with id := σ o.id }) fun _ _ hpq => ⟨⟨_, hpq.1, rfl⟩, hpq.2⟩
   rw [List.map_id] at hp hq
-  refine ⟨⟨hrec, hmach, hp, hnow, hb, ?_⟩, hev, hq, ho, ?_, hown⟩
-  · simp only [Acc.mapWire, List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩
-    exact hlt _ (hb' p hp)
-  · simp only [Acc.mapWire, List.mem_map]
-    rintro _ ⟨o, ho, rfl⟩
-    exact hlt _ (ho' o ho)
+  exact ⟨⟨hrec, hmach, hp, hnow⟩, hev, hq, hown⟩
 
 /-- `e2` then `e1` with each effect's names as they are when `e1` runs first: `e2` takes the counter after `e1`'s, and
 the wire ids `e1` sends come first, then `e2`'s. -/

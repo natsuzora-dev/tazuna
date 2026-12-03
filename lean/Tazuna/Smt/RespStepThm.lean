@@ -610,7 +610,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     decode_rel _ _ _ (by simpa [Term.denote] using htr)
   have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
-    have hctx := stepAsk_context chk senv ha hS hinv hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
+    have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
     simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons,
       List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
@@ -983,7 +983,7 @@ theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
   | x :: xs, s, hinv, hsupp, hheld, hkeys, ⟨hx, hxs⟩, ⟨⟨hW, hxb, hin, hfit, hrf⟩, hsc⟩ =>
     ⟨state_keeps chk senv (fun inp hm _ => hl inp hm) hinv hsupp hheld hkeys hW hxb hin
       (hfit.imp_right fun h inp hm _ => h inp hm) (hrf.imp_right fun h inp hm _ => h inp hm),
-      eachStep_keeps chk he senv hl xs _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx)
+      eachStep_keeps chk he senv hl xs _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp x hx)
         (step_invariants T s x hheld) (step_keys T s hkeys x) hxs hsc⟩
 
 /-- A response within the bounds: where every input kind's response target question is unsat, no run on valid inputs
@@ -1016,7 +1016,7 @@ theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
   | x :: xs, s, hinv, hsupp, hheld, hkeys, hW, ⟨hx, hxs⟩, hib =>
     have hxb := hib x List.mem_cons_self
     ⟨⟨hW, hxb, inputs_fit chk hin hW x hxb, .inr hb, .inr hrb⟩,
-      scope_of_bounds chk he senv hin hb hrb xs _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp hinv.below x hx)
+      scope_of_bounds chk he senv hin hb hrb xs _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp x hx)
         (step_invariants T s x hheld) (step_keys T s hkeys x) (within_step chk senv hin hb hinv hsupp hheld hkeys hW x hxb)
         hxs fun y hy => hib y (List.mem_cons_of_mem _ hy)⟩
 

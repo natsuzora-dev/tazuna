@@ -109,27 +109,22 @@ theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Re
     fun x hx => ⟨by simpa using (List.mem_filter.1 hx).2, fun hu => hd ⟨x, hx, hu⟩⟩
   rw [start_requests a effs ps hps] at h
   cases h
-  have hnew : ∀ p ∈ ps, Pending.Rel ⟨P, PartialBijection.refl⟩ p p ∧ p.id < a.state.nextId + (reqsOf effs).length := by
+  have hnew : ∀ p ∈ ps, Pending.Rel ⟨P, PartialBijection.refl⟩ p p := by
     intro p hp
     obtain ⟨x, hx, r, o, hr, -, rfl⟩ := forall2_mem_right hps p hp
     obtain ⟨hs, hrr⟩ := he x.1 (List.mem_filter.1 (List.fst_mem_of_mem_zipIdx hx)).1
     rw [hr] at hrr
     cases hrr with
-    | request hrr => exact ⟨⟨rfl, hs, rfl, hrr⟩, (List.mem_zipIdx hx).2.1⟩
-  obtain ⟨⟨⟨hrec, hmach, hpend, hnow, hb, -⟩, hev, hout, ho, -, hown⟩, hpi, hoi⟩ := ha
+    | request hrr => exact ⟨rfl, hs, rfl, hrr⟩
+  obtain ⟨⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩, hpi, hoi⟩ := ha
   have hqi : ∀ x ∈ queuedOf effs, OwnEffectV.Rel P x x := fun x hx => by
     obtain ⟨y, hy, hyx⟩ := List.mem_filterMap.1 hx
     exact OwnEffectV.rel_iff.2 (EffectV.own?_eq_some hyx ▸ (he y hy).2)
-  have hpb : ∀ p ∈ a.state.pending ++ ps, p.id < a.state.nextId + (reqsOf effs).length := fun p hp =>
-    (List.mem_append.1 hp).elim (fun h => Nat.lt_of_lt_of_le (hb p h) (Nat.le_add_right _ _)) fun h => (hnew p h).2
-  have hob : ∀ o ∈ a.out ++ ps.map Pending.line, o.id < a.state.nextId + (reqsOf effs).length := fun o hp =>
-    (List.mem_append.1 hp).elim (fun h => Nat.lt_of_lt_of_le (ho o h) (Nat.le_add_right _ _)) fun h => by
-      obtain ⟨p, hp', rfl⟩ := List.mem_map.1 h; exact (hnew p hp').2
-  refine ⟨⟨⟨hrec, hmach, hpend.append (Multi.of_forall2 (forall2_refl_of fun p hp => (hnew p hp).1)), hnow, hpb, hpb⟩,
+  refine ⟨⟨⟨hrec, hmach, hpend.append (Multi.of_forall2 (forall2_refl_of hnew)), hnow⟩,
     hev, hout.append (Multi.of_forall2 (forall2_refl_of fun o ho => by
-      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ho; exact Pending.rel_line (hnew p hp).1)), hob, hob,
+      obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ho; exact Pending.rel_line (hnew p hp))),
     hown.append (Multi.of_forall2 (forall2_refl_of hqi))⟩, fun p hp => ?_, fun x hx => ?_⟩
-  · exact (List.mem_append.1 hp).elim (hpi p) fun h => (hnew p h).1
+  · exact (List.mem_append.1 hp).elim (hpi p) (hnew p)
   · exact (List.mem_append.1 hx).elim (hoi x) (hqi x)
 
 section Machine
@@ -210,22 +205,22 @@ theorem applyEvents_self (hv : v.Equivariant) (n : Nat) :
       have h1 : Below Acc.Self n a1 := fun P hP => by
         obtain ⟨hA, hp, ho⟩ := ha P hP
         have hr := react_rel T hv (R := ⟨P, PartialBijection.refl⟩) hA.1 (hev1 P hP)
-        obtain ⟨_, hevs, hout, hob, hob', hown⟩ := hA
-        exact start_self (a := a2) ⟨⟨hr.1, hevs.append (Multi.cons (hev1 P hP) Multi.nil), hout, hob, hob', hown⟩,
+        obtain ⟨_, hevs, hout, hown⟩ := hA
+        exact start_self (a := a2) ⟨⟨hr.1, hevs.append (Multi.cons (hev1 P hP) Multi.nil), hout, hown⟩,
           fun p hp' => hp p (by simpa [a2, react] using hp'), ho⟩
           (react_self T hv (s := a.state) (fun P hP => ⟨(ha P hP).1.1.1, (ha P hP).1.1.2.1⟩) hev1 · · P hP) hs
       exact applyEvents_self hv n evs a1 h1 (fun e he => hev e (List.mem_cons_of_mem _ he)) b h
 
 theorem below_fresh {n k : Nat} {a : Acc v} (h : Below Acc.Self n a) :
     Below Acc.Self n { a with state := { a.state with fresh := k } } := fun P hP => by
-  obtain ⟨⟨hst, hevs, hout, ho, ho', hown⟩, hp, hoi⟩ := h P hP
-  exact ⟨⟨hst, hevs, hout, ho, ho', hown⟩, hp, hoi⟩
+  obtain ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩ := h P hP
+  exact ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩
 
 /-- The step in progress with some of its waiting own effects. -/
 theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnEffectV v.event)}
     (hxs : ∀ x ∈ xs, x ∈ a.own) : Acc.Self P { a with own := xs } := by
-  obtain ⟨⟨hst, hevs, hout, ho, ho', -⟩, hp, hoi⟩ := h
-  exact ⟨⟨hst, hevs, hout, ho, ho', Multi.of_forall2 (forall2_refl_of fun x hx => hoi x (hxs x hx))⟩, hp,
+  obtain ⟨⟨hst, hevs, hout, -⟩, hp, hoi⟩ := h
+  exact ⟨⟨hst, hevs, hout, Multi.of_forall2 (forall2_refl_of fun x hx => hoi x (hxs x hx))⟩, hp,
     fun x hx => hoi x (hxs x hx)⟩
 
 theorem runCommand_self (hv : v.Equivariant) {a : Acc v}

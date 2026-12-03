@@ -23,7 +23,7 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
     (h : Step.begins c.T s x = some a) : CascadeKeeps c.T c.P a := by
   have hr := (c.checked v hv).reach
   have hP := (c.checked v hv).sites
-  have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hinv.below hx h
+  have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hx h
   exact ⟨hsupp, Step.begins_stepInv c.T hP hr hinv h, Step.begins_queue c.T hP hr hinv h, Step.begins_keys c.T hk h⟩
 
 /-- The state a run on valid inputs reaches from the initial state keeps the run's invariants. -/

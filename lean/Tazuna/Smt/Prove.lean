@@ -334,7 +334,7 @@ theorem namesMachinesT_isSome (n : Term) : (ms : List (MachineV r e)) → (∀ m
 end
 
 /-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
-pending wire id below the next (`Step.PendingInv`) and names below the counter (`Step.run_supp`), so each model decodes and
+pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
 structure StateContext where
   wf : Term
@@ -370,16 +370,14 @@ theorem stateContext_ok (coded : StateCoded L v) :
     | .ok _, _ => rfl
   exact get _ _
 
-/-- The state's context holds wherever the symbolic state decodes to a state whose pending wire ids are below the next
-and whose names are below its counter. -/
+/-- The state's context holds wherever the symbolic state decodes to a state whose names are below its counter. -/
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
-    (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) (hbelow : ∀ p ∈ s.pending, p.id < s.nextId)
-    (hsupp : Step.StateSupp s) :
+    (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) (hsupp : Step.StateSupp s) :
     Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
-  exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 hbelow,
+  exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 s.pending_lt,
     stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
 
 end

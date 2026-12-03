@@ -120,7 +120,7 @@ theorem run_supp (hv : v.Equivariant) {P : List AnySite}
     ValidRun T s xs → StateSupp (run T v s xs).1
   | _, _, hs, [], _ => hs
   | s, hi, hs, x :: xs, ⟨hx, hxs⟩ =>
-    run_supp hv hP hr _ (step_inv T hP hr s hi x) (step_supp T hv hs hi.below x hx) xs hxs
+    run_supp hv hP hr _ (step_inv T hP hr s hi x) (step_supp T hv hs x hx) xs hxs
 
 end Step
 

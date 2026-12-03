@@ -35,12 +35,12 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
 
 variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
-/-- A decoded state whose wire ids are below the next one keeps the step invariant: its pending requests come from a
-table, so their ids differ, and from the service's shapes, so they reach only the program's sites. -/
-theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
-    (hbelow : ∀ p ∈ s.pending, p.id < s.nextId) : Step.PendingInv P s := by
+/-- A decoded state keeps the step invariant: its pending requests come from a table, so their ids differ, and from the
+service's shapes, so they reach only the program's sites. -/
+theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) :
+    Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
-  refine ⟨hbelow, ?_, fun p hp => ?_, fun p hp => ?_⟩
+  refine ⟨?_, fun p hp => ?_, fun p hp => ?_⟩
   · have e : (pendingList (shapes v) tbl).map (·.id) = tbl.1.map (·.1) := by
       rw [pendingList, List.map_map]
       exact List.map_congr_left fun y _ => pendingOf_id _ y.1 y.2
@@ -71,13 +71,12 @@ theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
   obtain ⟨_, _, -, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
     hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
-  have hbelowH := hA (stateContext coded).below (by simp [hcx])
   have hcaseH := hA a.t.out.case (by simp [hcx])
   have hside := hA a.side (by simp)
   have hcond := hA a.t.cond (by simp)
   obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
-  have hinv := decode_inv chk.reach hS ((pendingBelow_iff hR.pending hR.nextId (stateContext_ok coded).2.1).1 hbelowH)
+  have hinv := decode_inv chk.reach hS
   exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
