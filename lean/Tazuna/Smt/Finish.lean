@@ -116,10 +116,10 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
-  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
-  let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
-  let cb := boundsT L so.terms.done.records so.terms.done.tables
+  let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records.raw
+  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records.raw now
+  let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records.raw
+  let cb := boundsT L so.terms.done.records.raw so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩
 
@@ -158,7 +158,7 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
-  records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
+  records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.raw.denote M)
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
   nextId : fo.settle.terms.done.nextId.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
@@ -245,7 +245,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hS1 : OwnRel M L o.owns a1.own 0 := by rw [← hA]; simpa [hown] using e7
     have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
     have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
-    have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.denote M) := by rw [← hA]; exact e1
+    have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.raw.denote M) := by rw [← hA]; exact e1
     have e2' : MachinesRel M L T v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
     have e3' : fresh.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
@@ -260,7 +260,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       exact ⟨fun h => h _ rfl, fun h a1 e => by cases e; exact h⟩
     rw [hfits, holds_andT]
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
-        (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
+        (boundsT L so.terms.done.records.raw so.terms.done.tables)))))) ↔
         ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
@@ -337,7 +337,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       simp only [Except.map]
       have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
       obtain ⟨hcp, hci, hck', hcf', hcb⟩ : Holds M cp ∧ Holds M ci ∧ Holds M ck ∧ Holds M cf ∧
-          Holds M (boundsT L so.terms.done.records so.terms.done.tables) := by
+          Holds M (boundsT L so.terms.done.records.raw so.terms.done.tables) := by
         have := (holds_ite _ _ _).1 hrest
         rw [hFf] at this
         simp only [toBool_bool, Bool.false_eq_true, ite_false] at this

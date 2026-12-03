@@ -599,7 +599,7 @@ theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
   refine (holds_allT _).2 fun t ht => ?_
   simp only [List.cons_append, List.mem_cons, List.nil_append] at ht
   rcases ht with rfl | rfl | ht
-  · exact eqFn_holds (a := ⟨_⟩) (b := ⟨_⟩) v.records_data chk.recordsComparable hrA hrX hrecEq hrec
+  · exact eqFn_holds v.records_data chk.recordsComparable hrA hrX hrecEq hrec
   · exact tables_holds v.machines chk.machinesComparable hmA hmX htabEq htab
   · obtain ⟨⟨b, i⟩, hm, rfl⟩ := List.mem_map.1 ht
     exact hb i b (List.mem_zipIdx_iff_getElem?.1 hm)

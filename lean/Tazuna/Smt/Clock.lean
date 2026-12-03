@@ -422,7 +422,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (.int 0)
   let found := foundT v.machines os tm
   let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh.raw S.pending
-    ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+    ⟨S.records, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
   let forward := Term.le S.now.raw time
   pure ⟨⟨forward, timelyT S.now.raw time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt⟩
 
@@ -436,8 +436,8 @@ at the next ids and the own commands and queries queued, from the state at the l
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun _ => Term) v.machines} {nextId queued : Term} {news : List (PendingSlot L shs)}
-    {owns : List (OwnSlot L v.event)} {records fresh : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M))
+    {owns : List (OwnSlot L v.event)} {records : TTerm (L.sort v.records)} {fresh : Term}
+    (hrec : RelV L v.records (Ty.up _ v.records_data s.records) (records.raw.denote M))
     (hfresh : fresh.denote M = .int (Int.ofNat s.fresh)) (hms : MachinesRel M L T v.machines tables s'.machines)
     (hn : nextId.denote M = .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int))
     (hnews : NewsRel M L shs v.declared news (Step.reqsOf effs) s.nextId)
@@ -603,7 +603,7 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
       | none => fb = false
       | some (s', effs) => fb = true ∧
           AccRel M L T shs { state := { s with now := time } }
-            ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+            ⟨S.records, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
             S.fresh.raw 0 (Step.start { state := s' } effs) ∧
           Step.PendingInv P s' ∧ Step.EffsReach P effs ∧ Step.EffsFrom v effs := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
@@ -693,7 +693,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffsReach P effs →
       Step.EffsFrom v effs →
       AccRel M L T shs { state := s0 }
-        ⟨S.records.raw, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
+        ⟨S.records, os.map (·.table), .share (.add S.nextId.raw n), news, owns, .share no, []⟩
         S.fresh.raw 0 (Step.start { state := s' } effs) → _ := fun s' effs hfire hinv' hreach hfrom hdone =>
     finish_encode chk hshs hshp happ hca hci hcinv senv s { state := s0 } rfl hst hR.pending hdone
       (fun a1 h => ⟨Step.start_inv chk.sites chk.reach { state := s' } effs hinv' hreach hfrom h,

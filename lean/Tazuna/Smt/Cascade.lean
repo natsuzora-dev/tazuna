@@ -131,7 +131,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
     Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
-    RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.denote M) →
+    RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.raw.denote M) →
     MachinesRel M L T v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
@@ -233,7 +233,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           simpa using this
         have e2 := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
-          (by simp only [pickTerms]; rw [hpick]; exact hrec)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
           (by simp only [pickTerms]; rw [hpick]; exact hfr)
           (by simp only [pickTerms]; rw [hpick]; exact hn)
@@ -310,7 +310,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           simpa using this
         have IH := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
           hnow (by simp only [pickTerms]; rw [hpick]; exact htf)
-          (by simp only [pickTerms]; rw [hpick]; exact hrec)
+          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
           (by simp only [pickTerms]; rw [hpick]; exact hfr)
           (by simp only [pickTerms]; rw [hpick]; exact hn)

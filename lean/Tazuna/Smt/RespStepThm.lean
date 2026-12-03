@@ -366,7 +366,7 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M (acceptedT out) ∧
-      RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.denote M) ∧
+      RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.raw.denote M) ∧
       (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int (step T v s x).state.now ∧
       instFitsAt L.count v.machines (step T v s x).state.records := by
   obtain ⟨fo, hfo, hre, s0, a, hnow, hF, hm⟩ := rel_reached hR hx hrel hacc
@@ -506,16 +506,16 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hacc : (step T v s x).outcome = .accepted)
-    (hrec' : RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.denote M))
+    (hrec' : RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.raw.denote M))
     (hnow' : (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int (step T v s x).state.now)
     {tr : v.event.den0} {trT : Term} (htrRel : RelV L v.event (Ty.up _ v.event_data tr) (trT.denote M))
     {opens co has d c1 an can has' d' c2 : Term}
     {O : Found L (Ty.option (.point .ms))} {tys : TermTys v}
-    (e1 : kindHitsT (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
+    (e1 : kindHitsT (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records.raw
       (inp.nowAfter (SymState.vars (L := L) 0))) out = .ok (opens, co))
     (e2 : deadlineT L tys O fd (SymState.vars (L := L) (v := v) 0).records.raw trT = .ok (has, d, c1))
     (e3 : kindHitsT (pred2T tys.event fq trT) out = .ok (an, can))
-    (e4 : deadlineT L tys O fd fo.settle.terms.done.records trT = .ok (has', d', c2)) :
+    (e4 : deadlineT L tys O fd fo.settle.terms.done.records.raw trT = .ok (has', d', c2)) :
     (Holds M co ↔ ∀ ev ∈ (step T v s x).events, resp.after.appFits L.count (ev, ()) ∧
         (∀ ev' ∈ (step T v s x).events, resp.then_.appFits L.count (ev, ev', ())) ∧
         resp.deadline.appFits L.count ((step T v s x).state.records, ev, ())) ∧
@@ -532,7 +532,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
       (Holds M c2 → (Holds M has' ↔ (resp.deadlineAt (step T v s x).state.records tr).isSome) ∧
         ∀ dl, resp.deadlineAt (step T v s x).state.records tr = some dl → d'.denote M = .int dl) := by
   have hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f) := fun f h => by rw [hacc] at h; cases h
-  have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records
+  have hp : PredExact M L v (lateOpenAt L fa fq fd (resp.withinNat : Int) tys O out fo.settle.terms.done.records.raw
       (inp.nowAfter (SymState.vars (L := L) 0)))
       (fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
         !(match resp.deadlineAt (step T v s x).state.records ev with

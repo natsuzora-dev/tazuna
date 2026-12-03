@@ -133,7 +133,7 @@ def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : Li
   match out.finish? with
   | none => pure (ff, ff, tt)
   | some fo =>
-    let records' := fo.settle.terms.done.records
+    let records' := fo.settle.terms.done.records.raw
     let now' := inp.nowAfter S
     let acc := acceptedT out
     let (opens, co) ← kindHitsT (lateOpenAt L fa fq fd within tys O out records' now') out

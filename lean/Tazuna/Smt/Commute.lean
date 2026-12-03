@@ -130,7 +130,7 @@ def sameT (w : Nat) (eqE : EqT (L.sort v.event)) (eqN : EqT (L.sort (pendingEntr
     (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : Except EncodeGap Term := do
   let recEq ← eqFn L v.records
   let tabEq ← tablesEqT L v.machines o.tables o'.tables
-  pure (allT ([(recEq ⟨o.records⟩ ⟨o'.records⟩).raw, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
+  pure (allT ([(recEq o.records o'.records).raw, tabEq] ++ witsT w (o.bags L eqE eqN eqO o')))
 
 /-- A commute question's six internal steps, each run from the one before it: order A (`a1`, then `a2`), the
 canonical other order (`b1`, then `b2`) and the actual one (`d1`, then `d2`); with the codes' condition of `apply`
@@ -152,7 +152,7 @@ def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.re
 
 /-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
 def commuteStart (S : SymState L v) (fresh : Term) : StepTerms L v (shapes v) :=
-  ⟨tt, ⟨S.records.raw, S.machines, S.nextId.raw, [], [], .int 0, []⟩, fresh⟩
+  ⟨tt, ⟨S.records, S.machines, S.nextId.raw, [], [], .int 0, []⟩, fresh⟩
 
 /-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
 order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
@@ -631,7 +631,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     hp.imp_mem fun p hp' q _ h => ⟨by have e : p.id = q.id := h.1; rw [← e]; exact hfix _ (a0.state.pending_lt p hp'), h.2⟩
   have houts : Multi (Step.OutLine.Rel ⟨ValRen.refl, W⟩) a0.out a0.out :=
     hout.imp_mem fun o ho' o' _ h => ⟨by have e : o.id = o'.id := h.1; rw [← e]; exact hfix _ (a0.out_lt o ho'), h.2⟩
-  refine ⟨W, hfix, ⟨⟨rel0_of_eqFn (a := ⟨_⟩) (b := ⟨_⟩) v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
+  refine ⟨W, hfix, ⟨⟨rel0_of_eqFn v.records_data chk.recordsComparable hrA hrX hrecEq hrq,
     machines_of_eq v.machines chk.machinesComparable hmA hmX htabEq htq, hpend.append hPW, PartialBijection.point_of_eq rfl⟩,
     hev0.append (events_multi hcE hevA hevX hev), houts.append (hPW.map fun _ _ h => Step.Pending.rel_line h),
     hown0.append (owns_multi chk.sites (ownEqT_fields heqO) hOA hOX hown (fun x hx => hqA x (List.mem_append_right _ hx))

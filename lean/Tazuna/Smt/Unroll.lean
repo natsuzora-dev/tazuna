@@ -82,7 +82,7 @@ def SymState.share {L : Layout} {v : ServiceV} (S : SymState L v) : SymState L v
 /-- The state a step's end leaves where it does not fault: what the cascade leaves, the pending table it writes, and
 the time `now`. -/
 def FinishOut.state {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (now : TTerm .int) : SymState L v :=
-  ⟨⟨fo.settle.terms.done.records⟩, now, ⟨fo.settle.terms.fresh⟩, ⟨fo.settle.terms.done.nextId⟩, fo.pending,
+  ⟨fo.settle.terms.done.records, now, ⟨fo.settle.terms.fresh⟩, ⟨fo.settle.terms.done.nextId⟩, fo.pending,
     fo.settle.terms.done.tables⟩
 
 /-- Whether a step's end does not fault: no internal step faults and no place past the bound is taken, and every

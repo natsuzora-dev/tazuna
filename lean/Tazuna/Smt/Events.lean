@@ -18,7 +18,7 @@ open Tazuna.Ir
 they start, those requests' pending slots, the own slots of the own commands and queries they queue, the queue
 place after them, and the slots of the events applied, in order. -/
 structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
-  records : Term
+  records : TTerm (L.sort v.records)
   tables : PerMachine (fun _ => Term) v.machines
   nextId : Term
   news : List (PendingSlot L shs)
@@ -39,20 +39,20 @@ place (own commands and queries), then every reaction's effects follow; the cond
 applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term) :
-    List (Slot [L.sort v.event]) → (records : Term) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
+    List (Slot [L.sort v.event]) → (records : TTerm (L.sort v.records)) → (xs : PerMachine (fun _ => Term) v.machines) → (n q : Term) →
     Except EncodeGap (EventsOut L v shs × Term)
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, records, xs, n, q => do
     let ev := Term.share y.raw
-    let rc := Code.ofTerm (Ty.applyContext v.records) (← applyContextT (r := v.records) L records now)
+    let rc := Code.ofTerm (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
     let (r', ca) ← apply (rc, Code.ofTerm v.event ev senv.tys.event, ())
-    let rt := Term.share (Code.term v.records r' senv.tys.records)
-    let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
+    let rt := TTerm.share (Code.sorted v.records r' senv.tys.records)
+    let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt.raw now ev
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt now ev
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt.raw now ev
       nT ⟨qT⟩
     let pick (a b : Term) := Term.share (.ite f.raw a b)
-    let (o, c) ← encodeEvents v shs senv apply now S (pick rt records)
+    let (o, c) ← encodeEvents v shs senv apply now S (TTerm.share (.ite f rt records))
       (PerMachine.zipWith pick (outs.map (·.table)) xs) (pick nR n) (pick qR.raw q)
     pure (⟨o.records, o.tables, o.nextId, gatePending f.raw (news ++ rnews) ++ o.news, gateOwns f.raw (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f.raw (andT ca (andT cm cr)) tt) c)
@@ -196,7 +196,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 /-- The events loop's event slots are the slots it ran over. -/
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term} :
-    (S : List (Slot [L.sort v.event])) → {records : Term} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
+    (S : List (Slot [L.sort v.event])) → {records : TTerm (L.sort v.records)} → {xs : PerMachine (fun _ => Term) v.machines} → {n q : Term} →
     {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
@@ -235,12 +235,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (S : List (Slot [L.sort v.event])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
-    {records : Term} → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
+    {records : TTerm (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_data s.records) (records.raw.denote M) →
     {xs : PerMachine (fun _ => Term) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : Term} →
     {o : EventsOut L v shs} → {c : Term} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
     (Holds M c ↔ eventsFit L.count T s evs) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      RelV L v.records (Ty.up _ v.records_data (Step.reactAll T s evs).1.records) (o.records.denote M) ∧
+      RelV L v.records (Ty.up _ v.records_data (Step.reactAll T s evs).1.records) (o.records.raw.denote M) ∧
       MachinesRel M L T v.machines o.tables (Step.reactAll T s evs).1.machines ∧
       o.nextId.denote M = .int ((n0 + (Step.reqsOf (Step.reactAll T s evs).2).length : Nat) : Int) ∧
       NewsRel M L shs v.declared o.news (Step.reqsOf (Step.reactAll T s evs).2) n0 ∧
@@ -255,7 +255,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       refine ⟨by simp [holds_tt, eventsFit], fun hn hq _ => ?_⟩
       exact ⟨hrec, hms, by simpa [Step.reactAll] using hn, ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2],
         [], by simp [Step.reactAll], trivial⟩, by simpa [Step.reactAll] using hq, ownRel_nil _⟩
-  | (⟨f⟩, ⟨y⟩, ()) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, records, hrec, xs, hms, n, q, o, c, henc => by
+  | (⟨f⟩, ⟨y⟩, ()) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, evs, hev, s, hnow, ⟨records⟩, hrec, xs, hms, n, q, o, c, henc => by
     change f.denote M = .bool b at hf
     change Term.denotes M [y] = vs at hys
     have hor : ∀ m ∈ v.machines, m.key.orderable = true := fun m hm => (chk.keys m hm).1
@@ -273,10 +273,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     cases pure_ok.1 henc
     generalize hrcE : Code.ofTerm (L := L) (Ty.applyContext v.records) ctxT rfl = rc at h3
     generalize hecE : Code.ofTerm (L := L) v.event (Term.share y) senv.tys.event = ec at h3
-    generalize hrtE : Code.term v.records r' senv.tys.records = rt at *
+    generalize hrtE : Code.sorted v.records r' senv.tys.records = rtT at *
+    obtain ⟨rt⟩ := rtT
     have h1 : Code.ofTerm? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofTerm?_eq
     have h2 : Code.ofTerm? (L := L) v.event (Term.share y) = some ec := hecE ▸ Code.ofTerm?_eq
-    have h4 : Code.term? v.records r' = some rt := hrtE ▸ Code.term?_eq
+    have h4 : Code.term? v.records r' = some rt := by
+      rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · rw [holds_andT]
       cases b with
