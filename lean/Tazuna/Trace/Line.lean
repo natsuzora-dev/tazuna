@@ -263,4 +263,14 @@ end
 #guard Wire.parse ("-" ++ "".pushn '9' maxDigits) == .ok (.num (1 - 10 ^ maxDigits))
 #guard (Wire.parse ("".pushn '9' (maxDigits + 1))).toOption.isNone
 
+-- Every kind of line, printed as text and parsed, reads back as itself. Lean's printer orders an object's keys, so the
+-- payload's keys are in that order here.
+#guard
+  let v : Wire := .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]]), ("tag", .str "Some")]
+  [Line.clock 0 none, .clock 10 (some ("timer", v)), .request 1 "1" "pair" (.obj [("tag", .str "User")]) v,
+    .answer 2 "r" (.ok v), .answer 2 "r" (.error (.str "no")), .event 3 "peer.moved" v, .answered 4 "1" .accepted,
+    .answered 4 "1" (.answered v), .answered 4 "1" (.rejected v), .answered 4 "1" .invalidCaller,
+    .answered 4 "1" (.invalid ["a", "b"]), .applied 5 v, .sent 6 "r" "bank" "pay" v].all fun l =>
+    (Wire.parse l.toWire.text).toOption.bind (Line.ofWire · |>.toOption) == some l
+
 end Tazuna.Trace
