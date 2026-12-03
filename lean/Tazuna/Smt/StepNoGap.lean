@@ -109,10 +109,10 @@ theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origi
 
 /-- The service's invariants on a records term, from a code with no gap behind it, have none. -/
 theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code L (Ty.fn [r] Ty.rules)}
-    (hinv : CodeOk L P ds H _ inv) (hr : Avail L r) (hR : Got L Ty.rules) (records : Term) :
+    (hinv : CodeOk L P ds H _ inv) (hr : Avail L r) (hR : Got L Ty.rules) (records : TTerm (L.sort r)) :
     Sound (fun _ => True) (encodeInvariants L R hrT inv records) := by
   unfold encodeInvariants
-  refine sound_bind (apply_sound hinv ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hr, trivial⟩ (avail_of_got hR)) fun _ _ => ?_
+  refine sound_bind (apply_sound hinv ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hr, trivial⟩ (avail_of_got hR)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
 theorem encodeQuery_sound (hL : SortedLayout L) {r c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV r c)
@@ -617,13 +617,13 @@ theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L
 
 theorem instFitsT_sound {r e : Ty} {hrT : r.termCoded = true} :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (records : Term) → Sound (fun _ => True) (instFitsT L hrT ms records)
+    (records : TTerm (L.sort r)) → Sound (fun _ => True) (instFitsT L hrT ms records)
   | [], _, _ => trivial
   | m :: ms, h, records => by
     have hm := h m (List.mem_cons_self ..)
     simp only [instFitsT]
     refine sound_bind hm.2.instances fun ⟨ic, _⟩ hin => ?_
-    refine sound_bind (apply_sound hin ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hm.1.records, trivial⟩ (avail_of_got hm.1.bag)) fun _ _ => ?_
+    refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hm.1.records, trivial⟩ (avail_of_got hm.1.bag)) fun _ _ => ?_
     exact sound_bind (instFitsT_sound ms (fun m' hm' => h m' (List.mem_cons_of_mem _ hm')) records) fun _ _ => trivial
 
 theorem encodeFinish_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)

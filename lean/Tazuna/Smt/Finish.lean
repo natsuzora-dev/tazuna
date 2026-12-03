@@ -17,18 +17,18 @@ variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
 def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
-    (records : Term) : Except EncodeGap (List (String × Term) × Term) := do
-  let (invs, c) ← inv (Code.ofTerm r records hr, ())
+    (records : TTerm (L.sort r)) : Except EncodeGap (List (String × Term) × Term) := do
+  let (invs, c) ← inv (Code.ofSorted r records hr, ())
   let rules ← ruleTerms L R (TTerm.raw invs)
   pure (rules, c)
 
 /-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/
-def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : Term) →
+def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : TTerm (L.sort r)) →
     Except EncodeGap Term
   | [], _ => pure tt
   | m :: ms, records => do
     let (ic, c1) ← m.instances.code L
-    let (_, c0) ← ic (Code.ofTerm r records hr, ())
+    let (_, c0) ← ic (Code.ofSorted r records hr, ())
     pure (andT (andT c1 c0) (← instFitsT hr ms records))
 
 end
@@ -42,22 +42,22 @@ variable {L : Layout} {M : Model}
 
 /-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
-    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
+    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : TTerm (L.sort r)}
+    (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {rules : List (String × Term)} {c : Term}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', h3, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofTerm r records hrT) := (rel_ofTerm Code.ofTerm?_eq _).2 hrec
+  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
   have hiv := hinv _ _ (rels1 hr hargs hrc) invs c h2 hc
   erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hiv
   exact rules_broken h3 _ hiv
 
 /-- The instances' condition is exact: it holds exactly when every machine's `instances` fits at the records. -/
-theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : Term}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {hrT : r.termCoded = true} :
+theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : TTerm (L.sort r)}
+    (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {hrT : r.termCoded = true} :
     (ms : List (MachineV r e)) → {c : Term} → instFitsT L hrT ms records = .ok c →
       (Holds M c ↔ instFitsAt L.count ms recs)
   | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
@@ -66,8 +66,8 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have h2 : Code.ofTerm? (L := L) r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
-    have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofTerm r records hrT) := (rel_ofTerm h2 _).2 hrec
+    have h2 : Code.ofTerm? (L := L) r records.raw = some (Code.ofTerm r records.raw hrT) := Code.ofTerm?_eq
+    have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
     have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
     have e1 := (m.instances.code_exact (M := M) h1).1
     rw [holds_andT, holds_andT, instFitsT_exact hr recs hrec ms h4]
@@ -81,14 +81,14 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
-    {records : Term} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
+    {records : TTerm (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {rules : List (String × Term)} {c : Term}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h1 : Code.ofTerm? (L := L) r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
-  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofTerm r records hrT) := (rel_ofTerm h1 _).2 hrec
+  have h1 : Code.ofTerm? (L := L) r records.raw = some (Code.ofTerm r records.raw hrT) := Code.ofTerm?_eq
+  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
   exact f.app_exact hf hci (by simpa using ofTerm_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
 
 end
@@ -116,9 +116,9 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending.raw (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records.raw
+  let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records.raw now
-  let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records.raw
+  let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
   let cb := boundsT L so.terms.done.records.raw so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
     andT cs (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf cb)))))⟩

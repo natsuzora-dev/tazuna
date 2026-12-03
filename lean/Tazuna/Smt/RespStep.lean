@@ -175,7 +175,7 @@ def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr
-  let fits ← instFitsT L senv.tys.records v.machines S.records.raw
+  let fits ← instFitsT L senv.tys.records v.machines S.records
   let codes := andT ca (andT cq cd)
   pure ((a.ask (andT tm (.or (.not codes) (andT (acceptedT a.t.out) (.not c))))).addVar v.event srt twf,
     (a.ask (andT tm (andT codes (andT c (.or gOpen (andT fits gKeep)))))).addVar v.event srt twf)
