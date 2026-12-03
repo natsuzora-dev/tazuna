@@ -167,7 +167,7 @@ theorem pickCode_rel (lt : Term → Term → Term) (wins : Int → Int → Bool)
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
     {a : Ty} {xs : (Ty.bag a).den} {b : Term} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
-    {sf : Code (.fn [a] .int)} (hf : Rel M L _ f sf) {r c : Term} (h : pickCode L lt a b sf = .ok (r, c))
+    {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r c : Term} (h : pickCode L lt a b sf = .ok (r, c))
     (hc : Holds M c) :
     RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.denote M) := by
   simp only [pickCode] at h
@@ -311,7 +311,7 @@ theorem ownT_ok {key : OwnKey} {it : Term} {ans : List Term} {t : Term} (h : own
   refine ⟨d, n, k, da, need_ok.1 h1, ?_, tupleD_ok h3, rfl⟩
   rw [List.getElem?_eq_getElem hk, OwnKey.eq_of_same hsame]
 
-theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code (p.ty.inst args))
+theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
     (h : primCode L p args hp = .ok s) : Rel M L (p.ty.inst args) (p.den args hp) s := by
   cases p
   case length =>

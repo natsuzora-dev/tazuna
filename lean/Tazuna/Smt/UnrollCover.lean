@@ -204,7 +204,7 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) se
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .halted (.refused .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
-    {b : Nat} (hb : M.vars b = .int (x.kind.pick : Int)) {t : EncodedStep v (p.2 c).stepKind}
+    {b : Nat} (hb : M.vars b = .int (x.kind.pick : Int)) {t : EncodedStep L v (p.2 c).stepKind}
     (ht : encodeStep L T P v senv S (p.2 c) = .ok t)
     (hpk : Holds M (selectsT (.var b) ⟨p.2 c, t⟩)) : (p.2 c).isOf x = true := by
   obtain ⟨hsel, hcase⟩ := (holds_andT _ _).1 hpk
@@ -992,7 +992,7 @@ step from the initial state, each of the kind its step fixes (`PicksFit`), whose
 model whose variables hold values of their sorts, whose steps are that run, and which satisfies every assertion of the
 run. So the run with a goal has no model exactly when no such run satisfies the goal (`UnrollBase.holds_withGoal`):
 search's "unreached within `d` steps" rests on this. -/
-theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
+theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L T P v chk.callerData [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧

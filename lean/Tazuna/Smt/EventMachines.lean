@@ -107,7 +107,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
-theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -116,7 +116,7 @@ theorem instCheckAt_cond (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContex
 
 /-- One occupied slot's instance invariant check: its condition holds exactly when the invariants fit at that
 instance. -/
-theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : Term}
+theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : Term}
     (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {f tk te : Term} {zk zv : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M [tk, te] = [zk, zv])
@@ -144,7 +144,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext
 
 /-- The condition of the instances' invariant checks is exact: it holds exactly when the invariants fit at every
 instance the table holds. -/
-theorem instInvariants_exact (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {ci : Term} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int)
     {records now : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) {x : Term} (tbl : m.table.den0)

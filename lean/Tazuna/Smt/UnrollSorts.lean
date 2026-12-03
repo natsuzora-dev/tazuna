@@ -109,7 +109,7 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   omega
 
 theorem unrollKind_ok {goal : StepGoal v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
-    {inp : SymInput v (shapes v) senv.nT} {x : KindPart v senv.nT}
+    {inp : SymInput v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
@@ -149,7 +149,7 @@ theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isDat
 /-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
 declares the depth's run (`cubeAsk`). -/
 theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true)
-    {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+    {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     SortsInhabited L B.tys := by
   refine sorts_inhabited hL (unrollBase_dts L T P v senv hB) (unrollBase_vars L T P v senv hB) fun t ht => .inl ?_
   simp only [unrollBase] at hB

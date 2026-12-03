@@ -130,7 +130,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
 terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
-    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep v)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
@@ -167,7 +167,7 @@ variant tests; its condition asks each kind's only where its test holds. Every o
 same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
-    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
     Except EncodeGap (Encoded (OwnStepOut v)) := do
   let nR := (L.effectsOf v.event).length
   let eff := Term.share eff
@@ -285,7 +285,7 @@ with what the step terms denote (`AccRel`). -/
 theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
-    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
     {records now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}
@@ -659,7 +659,7 @@ internal step runs to its end with what the merged terms denote. -/
 theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
-    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs)
     {records now fresh n q eff : Term} {xs : PerMachine (fun _ => Term) v.machines} {q0 : Nat}

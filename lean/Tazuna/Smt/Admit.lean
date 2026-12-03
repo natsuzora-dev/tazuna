@@ -462,7 +462,7 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term) : Term :=
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.termCoded = true)
-    (accepts : Code (Ty.fn [i] Ty.rules)) (callers : List Term) (caller input : Term) :
+    (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List Term) (caller input : Term) :
     Except EncodeGap (AdmitOut × Term) := do
   let cc := Code.ofTerm c caller hc
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofTerm c k hc)
@@ -480,12 +480,12 @@ def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term := .ctor O.d 1 []
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
 def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records now fresh caller input : Term) :
-    Code (Ty.commandContext r c i) :=
+    Code L (Ty.commandContext r c i) :=
   Code.ofTerm (Ty.commandContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now, fresh]))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records now caller input : Term) :
-    Code (Ty.queryContext r c i) :=
+    Code L (Ty.queryContext r c i) :=
   Code.ofTerm (Ty.queryContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now]))
 
 end
@@ -555,7 +555,7 @@ theorem toBool_allT_rules (rules : List (String × Term)) :
   rw [allT_rules]; cases brokenIn M rules <;> rfl
 
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
-theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code c}
+theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
     (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List Term) →
     callerTerms L hc callers = some ks → (eqs : List Term) →
     ks.mapM (fun k => eqCode L c cc (Code.ofTerm c k ht)) = .ok eqs →
@@ -692,7 +692,7 @@ theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (
   have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
   rw [up_own h]; exact hr
 
-theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code a}
+theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code L a}
     (hx : Smt.Rel M L a (Ty.up a ha x) cx) : Smt.Rels M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [a]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ ha rfl]; exact ⟨hx, trivial⟩
@@ -701,7 +701,7 @@ theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true)
 condition holds. -/
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
-    (accepts : Fun (Ty.fn [i] Ty.rules)) (hA : (Ty.fn [i] Ty.rules).isData = true) {ac : Code (Ty.fn [i] Ty.rules)}
+    (accepts : Fun (Ty.fn [i] Ty.rules)) (hA : (Ty.fn [i] Ty.rules).isData = true) {ac : Code L (Ty.fn [i] Ty.rules)}
     (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List Term}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0) {sc si : Term}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
@@ -767,7 +767,7 @@ theorem up_app2 {a e r : Ty} (ha : a.isData = true) (he : e.isData = true) (hr :
   exact this
 
 theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.tuple [a, b]).isData = true)
-    {x : a.den0} {y : b.den0} {cx : Code a} {cy : Code b} (hx : Smt.Rel M L a (Ty.up a ha x) cx)
+    {x : a.den0} {y : b.den0} {cx : Code L a} {cy : Code L b} (hx : Smt.Rel M L a (Ty.up a ha x) cx)
     (hy : Smt.Rel M L b (Ty.up b hb y) cy) : Smt.Rels M L [a, b] (Ty.up (.tuple [a, b]) h (x, y, ())) (cx, cy, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [a, b]) h (x, y, ())).1 cx ∧
     Smt.Rels M L [b] (Ty.up (.tuple [a, b]) h (x, y, ())).2 (cy, ())
@@ -779,7 +779,7 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 /-- `accepts`' condition in a request's admission is exact. -/
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
-    {ac : Code (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
+    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List Term} (input : i.den0) {sc si : Term} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     {a : AdmitOut} {c1 : Term} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
@@ -787,7 +787,7 @@ theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h3 : Code.ofTerm? i si = some (Code.ofTerm i si hit) := Code.ofTerm?_eq
+  have h3 : Code.ofTerm? (L := L) i si = some (Code.ofTerm i si hit) := Code.ofTerm?_eq
   have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofTerm i si hit) := (rel_ofTerm h3 _).2 hsi
   exact accepts.app_exact hcode hca (by simp only [List.mem_singleton, forall_eq]; exact ofTerm_notFn h3)
     _ _ (rels1 hi accepts.args_data hic) h4

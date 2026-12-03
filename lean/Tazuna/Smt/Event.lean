@@ -29,9 +29,10 @@ end
 section
 variable (L : Layout)
 
+variable {L} in
 /-- The event a subscription wraps the received value into, with its condition. -/
 def encodeWrap {v : ServiceV} {i : Fin v.subscribes.length} (tys : TermTys v)
-    (w : Code (Ty.fn [(v.subscribes.get i).event] v.event)) (value : Term) : Except EncodeGap (Term × Term) := do
+    (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)) (value : Term) : Except EncodeGap (Term × Term) := do
   let (ev, c) ← w (Code.ofTerm _ value (tys.subscribes _ (List.get_mem _ i)), ())
   pure (Code.term v.event ev tys.event, c)
 
@@ -43,15 +44,15 @@ variable {L : Layout} {T : List TypeDecl} {M : Model}
 /-- The wrap: its condition holds exactly when the wrap fits at the value, and wherever it holds the event term
 denotes the event the wrap gives. -/
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
-    {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)} {cw : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw))
+    {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw))
     (hcw : Holds M cw) {sv : Term} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et c : Term}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ())) ∧
     (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.denote M)) := by
   obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  generalize hvcE : Code.ofTerm _ sv (tys.subscribes _ (List.get_mem _ i)) = vc at h2
-  have h1 : Code.ofTerm? _ sv = some vc := hvcE ▸ Code.ofTerm?_eq
+  generalize hvcE : Code.ofTerm (L := L) _ sv (tys.subscribes _ (List.get_mem _ i)) = vc at h2
+  have h1 : Code.ofTerm? (L := L) _ sv = some vc := hvcE ▸ Code.ofTerm?_eq
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofTerm h1 _).2 hsv
   refine ⟨(v.subscribes.get i).wrap.app_exact hw hcw (by simpa using ofTerm_notFn h1) _ _
     (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) h2, fun hc => ?_⟩
@@ -67,7 +68,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- An event step's end terms and its condition, from the service's codes, the subscription's
 wrap code and the terms of the state and the received value. -/
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (fin : ServiceCode v) {i : Fin v.subscribes.length} (w : Code (Ty.fn [(v.subscribes.get i).event] v.event))
+    (fin : ServiceCode L v) {i : Fin v.subscribes.length} (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event))
     (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut v)) := do
   let (et, cw) ← encodeWrap senv.tys w value
   let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
@@ -85,9 +86,9 @@ cascade it starts waits only on own effects the own slots code. -/
 theorem event_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscribes.length)
-    (value : (v.subscribes.get i).event.den0) {fin : ServiceCode v}
+    (value : (v.subscribes.get i).event.den0) {fin : ServiceCode L v}
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
-    {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))
+    {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : Term} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))
     (hcw0 : Holds M cw0) {S : SymState v} (hR : StateRel M L T shs S s) {sv : Term}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
     (senv : ServiceEnv L v shs)

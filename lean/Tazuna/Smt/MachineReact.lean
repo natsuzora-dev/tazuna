@@ -12,7 +12,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- Looking a key up in the old table's slots: some occupied slot's key equals it exactly when the table's entries
 hold it, and the picked entry is the first such entry's. -/
-theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code m.key} {k : m.key.den}
+theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) (dflt : Term) :
     (So : List InstSlot) → (sv : List (Bool × List Val)) → (hits : List (Term × Term × Term)) →
     (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstSlot.slot) sv →
@@ -169,7 +169,7 @@ theorem ctx_rel (m : MachineV r e) {key st records now ctxT : Term} {k : m.key.d
     {tnow : Int} (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    (h : instContextT L m key st records now = .ok ctxT) {cx : Code (Ty.machineContext r m.key m.state)}
+    (h : instContextT L m key st records now = .ok ctxT) {cx : Code L (Ty.machineContext r m.key m.state)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h
@@ -196,7 +196,7 @@ theorem tctx_rel (m : MachineV r e) {key st records ctxT : Term} {k : m.key.den0
     (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (h : timerContextT L m key st records = .ok ctxT) {cx : Code (Ty.timerContext r m.key m.state)}
+    (h : timerContextT L m key st records = .ok ctxT) {cx : Code L (Ty.timerContext r m.key m.state)}
     (hcx : Code.ofTerm? _ ctxT = some cx) :
     Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, k, sv, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state]]) ⟨0, by simp⟩ _ _ h
@@ -205,7 +205,7 @@ theorem tctx_rel (m : MachineV r e) {key st records ctxT : Term} {k : m.key.den0
   rw [← up_tctx m] at hctx
   exact (rel_ofTerm hcx _).2 hctx
 
-theorem tctx_rels (m : MachineV r e) {x : (Ty.timerContext r m.key m.state).den0} {cx : Code _}
+theorem tctx_rels (m : MachineV r e) {x : (Ty.timerContext r m.key m.state).den0} {cx : Code L _}
     (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) (h : (Ty.tuple [Ty.timerContext r m.key m.state]).isData = true) :
     Smt.Rels M L [Ty.timerContext r m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerContext r m.key m.state]) h (x, ())).1 cx ∧ True
@@ -213,9 +213,9 @@ theorem tctx_rels (m : MachineV r e) {x : (Ty.timerContext r m.key m.state).den0
 
 /-- A `due` code applied to an instance's timer context. -/
 theorem due_app (m : MachineV r e) (t : TimersV m.key m.state r)
-    {tc : Code (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))}
+    {tc : Code L (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))}
     (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerContext r m.key m.state).den0}
-    {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code _} {c : Term}
+    {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.tctx_data x) cx) {a : Code L _} {c : Term}
     (h : tc (cx, ()) = .ok (a, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.timer_data (t.due.fn (x, ()))) a := by
   have hargs : (Ty.tuple [Ty.timerContext r m.key m.state]).isData = true := by simp [Ty.isData, Ty.isDatas, m.tctx_data]
   have := htc _ _ (tctx_rels m hcx hargs) a c h hc
@@ -223,10 +223,10 @@ theorem due_app (m : MachineV r e) (t : TimersV m.key m.state r)
   exact this
 
 /-- The on code applied to an instance's context and the event. -/
-theorem on_app (m : MachineV r e) {oc : Code (Ty.fn [Ty.machineContext r m.key m.state, e] (Ty.next m.state))}
+theorem on_app (m : MachineV r e) {oc : Code L (Ty.fn [Ty.machineContext r m.key m.state, e] (Ty.next m.state))}
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineContext r m.key m.state).den0} {ev : e.den0}
-    {cx : Code _} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) {evc : Code e}
-    (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc) {o : Code _} {c : Term}
+    {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) {evc : Code L e}
+    (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc) {o : Code L _} {c : Term}
     (h : oc (cx, evc, ()) = .ok (o, c)) (hc : Holds M c) : Smt.Rel M L _ (Ty.up _ m.next_data (m.on.fn (x, ev, ()))) o := by
   have hargs : (Ty.tuple [Ty.machineContext r m.key m.state, e]).isData = true := by
     simp [Ty.isData, Ty.isDatas, m.ctx_data, m.event_data]
@@ -272,12 +272,12 @@ theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : 
       | .inr y => nomatch y
 
 /-- The effect code relates to the machine's effect at every context. -/
-def EffectCodeRel (m : MachineV r e) (xc : Code (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e]))))
+def EffectCodeRel (m : MachineV r e) (xc : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e]))))
     : Prop :=
-  ∀ (x : (Ty.machineContext r m.key m.state).den0) (cx : Code _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
+  ∀ (x : (Ty.machineContext r m.key m.state).den0) (cx : Code L _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
     ∀ o c, xc (cx, ()) = .ok (o, c) → Holds M c → Smt.Rel M L _ (m.effect.apply (x, ())) o
 
-theorem effect_codeRel (m : MachineV r e) {xc : Code _} {c : Term} (h : m.effect.code L = .ok (xc, c)) (hc : Holds M c) :
+theorem effect_codeRel (m : MachineV r e) {xc : Code L _} {c : Term} (h : m.effect.code L = .ok (xc, c)) (hc : Holds M c) :
     EffectCodeRel (M := M) (L := L) m xc := by
   intro x cx hcx o c' ho hc'
   have hargs : (Ty.tuple [Ty.machineContext r m.key m.state]).isData = true := m.effect.hps
@@ -306,11 +306,11 @@ theorem initial_rel (m : MachineV r e) {init : Term}
 
 /-- One occupied slot of the instances bag, holding the key `k`: its new table slot holds `k` and the entry of the
 instance the step gives that key. -/
-theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m)
+theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
+    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
@@ -415,8 +415,8 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m
         · simpa [Term.denote, hfd, hvs, Val.toBool] using hxo
       | .inr y => nomatch y
 
-theorem reactAt_shape (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
-    {dflt noneT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
+theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {dn : Nat} {So : List InstSlot} {init : Term}
+    {dflt noneT records now : Term} {evc : Code L e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc dn So init dflt noneT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ kt et, sl = ⟨first, kt, et⟩ ∧ xs[0] = kt := by
@@ -432,7 +432,7 @@ theorem dedupBy_append_one {α : Type} {eq : α → α → Bool} (hsymm : ∀ a 
   split <;> rename_i h <;> simp [h]
 
 /-- The terms that no earlier occupied slot holds the key: each earlier occupied item compared with it. -/
-theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code m.key} {k : m.key.den}
+theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) :
     (prevS : List (Slot 1)) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) → SlotsDen M prevS svP →
     Holds2 (EBag L m.key) ysP svP → {eqs : List Term} →
@@ -501,11 +501,11 @@ abbrev EStart (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0
 
 /-- The new table's slots for the bag's slots after `prevS`: occupied, in order, by the keys whose first occurrence
 they hold, each with the entry the step gives it; the start slots alike, each with the effects it starts. -/
-theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.termCoded = true} (rc : ReactCode m)
+theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.termCoded = true} (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
+    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
@@ -623,7 +623,7 @@ theorem slotsDen_replicate {w : Nat} (b : Bool) (ts : SlotItems w) (hb : Term.de
 
 /-- `step_encode` for a machine's reaction to an event: wherever the condition holds, the new table term denotes a table whose
 instances, in key order, are the machine's instances after the step. -/
-theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode m}
+theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode L m}
     {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))

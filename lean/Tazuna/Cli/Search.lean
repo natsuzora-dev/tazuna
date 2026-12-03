@@ -23,7 +23,7 @@ its cubes with `j` unfixed steps are asked with (`cubePrefix`: the run of `j` st
 this depth's literals for the abstract variant), written once when a cube first needs it. -/
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   depth : Nat
-  base : UnrollBase s.v s.senv.nT
+  base : UnrollBase s.L s.v s.senv.nT
   eq : unrollBase s.L c.T c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
   gaps : List (SymInput s.v (shapes s.v) s.senv.nT × Unencodable)
@@ -112,7 +112,7 @@ no model, the driver writes a certificate of each depth's tree (`certOf`), and t
 the checker accepts it (`certOk`); else the driver is wrong, an engine bug, as is a cube its depth's run rules out.
 `what` names the search in an engine bug's message. -/
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
-    (cube : CubeFn s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
+    (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
   let undecided (step : Option String) (r : Unencodable) : Except String (SearchResult α) :=
@@ -136,7 +136,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     -- A cube's question: the steps a model of it decodes from and its goal after the run of its unfixed steps; none
     -- where it needs no question.
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
-        (Option (List (PickKind s.v) × List (UnrollStep s.v s.senv.nT) × Term))) := do
+        (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term))) := do
       if ps.getLast?.any dead then return .ok none
       let rj ← match ← depth (d - ps.length) with
         | .error e => return .error e
@@ -151,7 +151,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
     -- `cubeAsk`'s text); the exact script only once every step is fixed.
-    let ask (cube : List (PickKind s.v) × List (UnrollStep s.v s.senv.nT) × Term) :
+    let ask (cube : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term) :
         IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
       let (ps, steps, q) := cube
       let j := d - ps.length

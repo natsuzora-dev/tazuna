@@ -350,7 +350,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
 theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT valT : Term}
-    {t : EncodedStep v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
+    {t : EncodedStep L v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
     t.out.case = Term.and (pendingSlotAt senv.dT senv.dtT j S.pending).flag
       (.and (.eq (pendingSlotAt senv.dT senv.dtT j S.pending).id toT)
@@ -365,7 +365,7 @@ theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {to
   rfl
 
 /-- A command's, query's, event's or clock line's script has one case. -/
-theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind}
+theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
     (h : encodeStep L T P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .answer k j to w)
     (hu : ∀ ty to w, inp ≠ .unmatched ty to w) : t.out.case = tt := by
   cases inp with
@@ -678,7 +678,7 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
 
 /-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
 theorem ReachedAt.ask {inp : SymInput v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
-    (r : ReachedAt L T P v senv inp M s x) {a : StepAsk v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
+    (r : ReachedAt L T P v senv inp M s x) {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {X : List Term} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 

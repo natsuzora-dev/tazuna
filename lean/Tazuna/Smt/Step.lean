@@ -37,19 +37,19 @@ def StepOut.case {v : ServiceV} {k : StepKind} : StepOut v k → Term
 /-- A step's terms and conditions: the step's own (exact, `stepFits`), the codes of the functions it applies (exact,
 `codesFit`), the codes the cascade's internal steps build at captured values, and the service's codes the step built
 (`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
-structure EncodedStep (v : ServiceV) (k : StepKind) where
+structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
   out : StepOut v k
   cond : Term
   codes : Term
   sites : Term
-  service : ServiceCode v
+  service : ServiceCode L v
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep v inp.stepKind) :=
+    (S : SymState v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller input => do
@@ -143,7 +143,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 
 /-- The service's codes a step's terms carry are the ones `ServiceCode.of` builds. -/
 theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState v}
-    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
+    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
     ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
@@ -151,7 +151,7 @@ theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv 
 /-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
 every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
 theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState v)
-    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
+    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
       | _ => SitesFit L P v := by
@@ -183,7 +183,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState v} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
-    {t : EncodedStep v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
+    {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧
     (Holds M t.codes → Holds M t.sites → Holds M t.out.case →
       (Holds M t.cond ↔ stepFits L.count L.written T (shapes v) s x) ∧

@@ -17,13 +17,13 @@ structure CommandOut (v : ServiceV) extends AdmitOut where
 
 /-- What a command step reads besides the state, the input and the service's codes: the command's codes and the
 constants of the origins the command lists. -/
-structure CommandEnv (v : ServiceV) (x : CommandV v.records v.event v.caller) where
-  code : CommandCode x
+structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) where
+  code : CommandCode L x
   callers : List Term
 
 /-- A command step's environment, with the codes' condition. -/
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
-    Except EncodeGap (CommandEnv v x × Term) := do
+    Except EncodeGap (CommandEnv L v x × Term) := do
   let (cc, cx) ← CommandCode.of L x
   let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
   pure (⟨cc, ks⟩, cx)
@@ -31,7 +31,7 @@ def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.
 section
 variable {L : Layout} {v : ServiceV}
 
-theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode x} {ks : List Term} {c : Term}
+theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode L x} {ks : List Term} {c : Term}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
     CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.data.origin x.callers = some ks := by
   obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h
@@ -40,7 +40,7 @@ theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : Command
   exact ⟨h1, need_ok.1 h2⟩
 
 /-- A command step's codes' condition is exact: it holds exactly when the command's sources fit. -/
-theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {ce : CommandEnv v x} {c : Term}
+theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {ce : CommandEnv L v x} {c : Term}
     (h : CommandEnv.of L v x = .ok (ce, c)) :
     Holds M c ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
   obtain ⟨cc, ks⟩ := ce
@@ -55,7 +55,7 @@ variable (L : Layout) (T : List TypeDecl)
 service's codes, the terms of the state, the outside caller and the input. The condition asks only for what the step computes: the step's
 end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv v x) (fin : ServiceCode v)
+    (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState v) (caller input : Term) :
     Except EncodeGap (Encoded (CommandOut v)) := do
   let origin := outsideT L senv.origin caller
@@ -114,8 +114,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)
-    {ce : CommandEnv v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
-    {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
+    {ce : CommandEnv L v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
+    {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
     {S : SymState v} (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))

@@ -392,13 +392,13 @@ invariants holding on the state, and the script around a question's own assertio
 (`shapesT`, as every state a run reaches has, `Step.KeysOk`), the case the questions are about, and the state and the
 input within the written bounds (`boundsT`, `inputT`). -/
 structure StepAsk (v : ServiceV) (k : StepKind) where
-  t : EncodedStep v k
+  t : EncodedStep L v k
   side : Term
   held : Term
   base : TypedScript
 
 def stepAsk (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap
-    (StepAsk v inp.stepKind) := do
+    (StepAsk L v inp.stepKind) := do
   let S : SymState v := SymState.vars 0
   let t ← encodeStep L T P v senv S inp
   let ctx := stateContext coded
@@ -414,8 +414,9 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) : Exc
   pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
+variable {L} in
 /-- A question about the input kind: the shared script with the question's own assertions. -/
-def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk w k) (asserts : List Term) : TypedScript :=
+def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List Term) : TypedScript :=
   { a.base with asserts }
 
 end
@@ -437,7 +438,7 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
 /-- What `stepAsk` built an input kind's questions from, by name: the step's terms, the script's variables and
 datatypes, its context's parts, and the invariants' terms that `held` and `side` read. -/
 structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) (a : StepAsk v inp.stepKind) : Prop where
+    (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
   step : encodeStep L T P v senv (SymState.vars 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
   dts : L.datatypes? = some a.base.datatypes
@@ -456,7 +457,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
-theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind}
+theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a) : StepAskOk L T P v senv coded inp a := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
@@ -475,12 +476,14 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
+variable {L} in
 /-- The bound question of an input kind: the side conditions fail or, with the invariants, the step's condition. -/
-def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
+def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk L w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
 
+variable {L} in
 /-- A question that the step from a state whose invariants hold, within the side conditions and the step's
 condition, does what `goal` says. -/
-def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk w k) (goal : Term) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
+def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (goal : Term) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
 /-- The targets of a service and their questions for one input kind: the bound question, and for each target the
 step's terms name (`StepOut.targets`: the invariants of its end, its command's `ensures` rules, the targets of the own

@@ -117,7 +117,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
 mutual
 /-- A code with no gap behind it: a term's type is available, a function maps related arguments to a result with no
 gap where the result's type is available, a structure value's code says what `DslOk` asks. -/
-def CodeOk : (t : Ty) → Code t → Prop
+def CodeOk : (t : Ty) → Code L t → Prop
   | .fn ps r, f => ∀ xs, CodesOk ps xs → Avail L r → Sound (fun p => CodeOk r p.1) (f xs)
   | .dsl k a, c => DslOk L P ds H k a c
   | .int, _ | .span, _ => Avail L .int
@@ -131,7 +131,7 @@ def CodeOk : (t : Ty) → Code t → Prop
   | .tuple ts, _ => Avail L (.tuple ts)
   | .adt i a vs, _ => Avail L (.adt i a vs)
   | .table k v, _ => Avail L (.table k v)
-def CodesOk : (ts : List Ty) → Codes ts → Prop
+def CodesOk : (ts : List Ty) → Codes L ts → Prop
   | [], () => True
   | t :: ts, (c, cs) => CodeOk t c ∧ CodesOk ts cs
 end
@@ -141,29 +141,29 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem codeOk_ofTerm : {t : Ty} → {x : Term} → {c : Code t} → Code.ofTerm? t x = some c → Avail L t →
+theorem codeOk_ofTerm : {t : Ty} → {x : Term} → {c : Code L t} → Code.ofTerm? t x = some c → Avail L t →
     CodeOk L P ds H t c
   | .fn .., _, _, h, _ => by simp [Code.ofTerm?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofTerm?, Dsl.coding, DslCoding.ofTerm?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem avail_of_term : {t : Ty} → {c : Code t} → {x : Term} → Code.term? t c = some x → CodeOk L P ds H t c →
+theorem avail_of_term : {t : Ty} → {c : Code L t} → {x : Term} → Code.term? t c = some x → CodeOk L P ds H t c →
     Avail L t
   | .fn .., _, _, h, _ => by simp [Code.term?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.term?, Dsl.coding, DslCoding.term?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem codesOk_ofTerms : {ts : List Ty} → {xs : List Term} → {cs : Codes ts} → Codes.ofTerms? ts xs = some cs →
+theorem codesOk_ofTerms : {ts : List Ty} → {xs : List Term} → {cs : Codes L ts} → Codes.ofTerms? ts xs = some cs →
     (∀ t ∈ ts, Avail L t) → CodesOk L P ds H ts cs
   | [], [], (), _, _ => trivial
   | t :: ts, x :: xs, (c, cs), h, ha => by
     simp only [Codes.ofTerms?, Option.bind_eq_bind, Option.pure_def] at h
-    cases hc : Code.ofTerm? t x with
+    cases hc : Code.ofTerm? (L := L) t x with
     | none => simp [hc] at h
     | some c' =>
-      cases hcs : Codes.ofTerms? ts xs with
+      cases hcs : Codes.ofTerms? (L := L) ts xs with
       | none => simp [hc, hcs] at h
       | some cs' =>
         simp only [hc, hcs, Option.bind_some] at h
@@ -171,23 +171,23 @@ theorem codesOk_ofTerms : {ts : List Ty} → {xs : List Term} → {cs : Codes ts
         exact ⟨codeOk_ofTerm hc (ha t (by simp)), codesOk_ofTerms hcs fun u hu => ha u (by simp [hu])⟩
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => by simp [Codes.ofTerms?] at h
 
-theorem codeOk_share : (t : Ty) → (c : Code t) → CodeOk L P ds H t c → CodeOk L P ds H t (Code.share t c)
+theorem codeOk_share : (t : Ty) → (c : Code L t) → CodeOk L P ds H t c → CodeOk L P ds H t (Code.share t c)
   | .fn .., _, h => h
   | .dsl k a, _, h => by cases k <;> exact h
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .param _, _, h
   | .list _, _, h | .bag _, _, h | .tuple _, _, h | .adt .., _, h | .table .., _, h | .span, _, h | .bool, _, h => h
 
-theorem codesOk_share : (ts : List Ty) → (cs : Codes ts) → CodesOk L P ds H ts cs →
+theorem codesOk_share : (ts : List Ty) → (cs : Codes L ts) → CodesOk L P ds H ts cs →
     CodesOk L P ds H ts (Codes.share ts cs)
   | [], (), _ => trivial
   | t :: ts, (c, cs), ⟨h, hs⟩ => ⟨codeOk_share t c h, codesOk_share ts cs hs⟩
 
-theorem codesOk_append : {a b : List Ty} → (xs : Codes a) → (ys : Codes b) → CodesOk L P ds H a xs →
+theorem codesOk_append : {a b : List Ty} → (xs : Codes L a) → (ys : Codes L b) → CodesOk L P ds H a xs →
     CodesOk L P ds H b ys → CodesOk L P ds H (a ++ b) (Codes.append xs ys)
   | [], _, (), _, _, h => h
   | _ :: _, _, (_, xs), ys, ⟨h, hs⟩, h' => ⟨h, codesOk_append xs ys hs h'⟩
 
-theorem codeOk_var : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (σ : Codes Γ) → CodesOk L P ds H Γ σ →
+theorem codeOk_var : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (σ : Codes L Γ) → CodesOk L P ds H Γ σ →
     CodeOk L P ds H t (v.code σ)
   | _ :: _, _, .here, (_, _), ⟨h, _⟩ => h
   | _ :: _, _, .there v, (_, ss), ⟨_, h⟩ => codeOk_var v ss h
@@ -458,7 +458,7 @@ theorem sound_need_unencodable {α : Type} {l : Unencodable} {o : Option α} : S
   sound_need fun _ => rfl
 
 mutual
-theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → (s : Code t) →
+theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → (p : Pat t Δ) → (s : Code L t) →
     CodeOk L P ds H t s → Sound (fun r => CodesOk L P ds H Δ r.2) (encodePat L p s)
   | _, _, .wild, _, _ => trivial
   | _, _, .bind, _, h => ⟨h, trivial⟩
@@ -478,7 +478,7 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
   | _, _, .as p, s, h => by
     simp only [encodePat]
     exact sound_bind (encodePat_sound hL p s h) fun ⟨m, δ⟩ hδ => codesOk_append _ _ hδ ⟨h, trivial⟩
-theorem encodePats_sound (hL : SortedLayout L) : {ts : List Ty} → {Δ : List Ty} → (ps : Pats ts Δ) → (ss : Codes ts) →
+theorem encodePats_sound (hL : SortedLayout L) : {ts : List Ty} → {Δ : List Ty} → (ps : Pats ts Δ) → (ss : Codes L ts) →
     CodesOk L P ds H ts ss → Sound (fun r => CodesOk L P ds H Δ r.2) (encodePats L ps ss)
   | _, _, .nil, (), _ => trivial
   | _, _, .cons p ps, (s, ss), ⟨h, hs⟩ => by
@@ -492,7 +492,7 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem sound_termE {t : Ty} {c : Code t} : Sound (fun x => Code.term? t c = some x) (Code.termE t c) :=
+theorem sound_termE {t : Ty} {c : Code L t} : Sound (fun x => Code.term? t c = some x) (Code.termE t c) :=
   sound_need fun _ => rfl
 
 theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List α) → (∀ x ∈ xs, Sound (fun _ => True) (g x)) →
@@ -503,7 +503,7 @@ theorem sound_mapM {α β : Type} {g : α → Except EncodeGap β} : (xs : List 
     exact sound_bind (h x (by simp)) fun _ _ =>
       sound_bind (sound_mapM xs fun y hy => h y (by simp [hy])) fun _ _ => trivial
 
-theorem slotTerms_sound {ps : List Ty} {r : Ty} {w : Nat} {f : Code (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f)
+theorem slotTerms_sound {ps : List Ty} {r : Ty} {w : Nat} {f : Code L (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f)
     (hps : ∀ t ∈ ps, Avail L t) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) := by
   unfold slotTerms
   refine sound_mapM S fun sl _ => ?_
@@ -511,11 +511,11 @@ theorem slotTerms_sound {ps : List Ty} {r : Ty} {w : Nat} {f : Code (.fn ps r)} 
   refine sound_bind (sound_bind sound_need_unencodable fun xs hxs => hf xs (codesOk_ofTerms hxs hps) hr) fun _ _ => ?_
   exact sound_bind sound_termE fun _ _ => trivial
 
-theorem slotTerms_sound1 {a r : Ty} {w : Nat} {f : Code (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
+theorem slotTerms_sound1 {a r : Ty} {w : Nat} {f : Code L (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
     (ha : Got L a) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) :=
   slotTerms_sound hf (by simpa using avail_of_got ha) hr S
 
-theorem slotTerms_sound2 {k v r : Ty} {w : Nat} {f : Code (.fn [k, v] r)} (hf : CodeOk L P ds H (.fn [k, v] r) f)
+theorem slotTerms_sound2 {k v r : Ty} {w : Nat} {f : Code L (.fn [k, v] r)} (hf : CodeOk L P ds H (.fn [k, v] r) f)
     (hk : Got L k) (hv : Got L v) (hr : Avail L r) (S : List (Slot w)) : Sound (fun _ => True) (slotTerms f S) :=
   slotTerms_sound hf (by simp [avail_of_got hk, avail_of_got hv]) hr S
 
@@ -569,7 +569,7 @@ theorem eqFnss_sound (hL : SortedLayout L) : (vs : List (List Ty)) → (∀ fs �
       sound_bind (eqFnss_sound hL vs fun fs hfs => h fs (.tail _ hfs)) fun _ _ => trivial
 end
 
-theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code t) (hx : CodeOk L P ds H t x) :
+theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code L t) (hx : CodeOk L P ds H t x) :
     Sound (fun _ => True) (eqCode L t x y) := by
   unfold eqCode
   have hf : Sound (fun _ => True) (eqFn L t) := by
@@ -579,7 +579,7 @@ theorem eqCode_sound (hL : SortedLayout L) {t : Ty} (x y : Code t) (hx : CodeOk 
     | _ => exact eqFn_sound hL _ hx
   exact sound_bind hf fun _ _ => sound_bind sound_termE fun _ _ => sound_bind sound_termE fun _ _ => trivial
 
-theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x : Code a) (y : Code b)
+theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x : Code L a) (y : Code L b)
     (hx : CodeOk L P ds H a x) (hc : Avail L c) : Sound (fun r => CodeOk L P ds H c r) (encodeBin L op x y) := by
   cases op with
   | eq => exact sound_mono (eqCode_sound hL x y hx) fun _ _ => hc
@@ -811,7 +811,7 @@ theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t key : Term) (h : Av
   obtain ⟨dv, hdv⟩ := defaultE_ok hL (got_table hr.2).2.1
   simp only [hdv]; exact hr.2
 
-theorem pickCode_sound (hL : SortedLayout L) (lt : Term → Term → Term) {a : Ty} (b : Term) {f : Code (.fn [a] .int)}
+theorem pickCode_sound (hL : SortedLayout L) (lt : Term → Term → Term) {a : Ty} (b : Term) {f : Code L (.fn [a] .int)}
     (hb : Avail L (.bag a)) (hf : CodeOk L P ds H (.fn [a] .int) f) (hr : Avail L (Ty.result a Ty.pickError)) :
     Sound (fun _ => True) (pickCode L lt a b f) := by
   unfold pickCode
@@ -1048,7 +1048,7 @@ theorem lit?_eq {G Γ : List Ty} {t : Ty} {e : Expr G Γ t} {n : String} (h : e.
   subst h; exact ⟨rfl, _, rfl, rfl⟩
 
 /-- A call that makes a handle with a literal name, which check found declared or listed, codes it by that name. -/
-theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : Encs G) (σ : Codes Γ) (f : Expr G Γ (.fn ps r))
+theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : Encs L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
     (hargs : Sound (fun p => CodesOk L P ds H ps p.1) (encodes L gs args σ)) :
     Sound (fun p => CodeOk L P ds H r p.1) (encode L gs (.call f args) σ) := by
@@ -1142,7 +1142,7 @@ theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem codeOk_ite {r : Ty} {m : Term} {a b c : Code r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
+theorem codeOk_ite {r : Ty} {m : Term} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
     CodeOk L P ds H r c := by
   simp only [Code.ite?, Option.bind_eq_bind] at h
   cases hx : Code.term? r a with
@@ -1158,13 +1158,13 @@ theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf 
   unfold handleOf at hh
   split at hh <;> simp only [Option.some.injEq, reduceCtorEq] at hh <;> subst hh <;> rfl
 
-variable {G : List Ty} (D : Defs G) (gs : Encs G)
+variable {G : List Ty} (D : Defs G) (gs : Encs L G)
 
 /-- The globals of `D` at the positions `is` make handles check accepted and covered sends, and have codes with no gap
 behind them for the handles `H` and for any fewer that still hold the handles each makes: a send that names a
 global's handle names one that global makes. -/
 def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
-    (D : Defs G) (gs : Encs G) (is : List Nat) : Prop :=
+    (D : Defs G) (gs : Encs L G) (is : List Nat) : Prop :=
   ∀ {u : Ty} (w : Var G u), w.idx ∈ is →
     (∀ h ∈ D.usesAt handlesC w.idx, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w.idx, x.Covered L P H) ∧
     ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w.idx, h ∈ H') →
@@ -1179,7 +1179,7 @@ theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args 
   · cases h
 
 /-- A call of a global with no arguments has a code that holds only handles that global makes. -/
-theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes Γ) (n : Expr G Γ t) {i : Nat}
+theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ t) {i : Nat}
     (hi : n.globalCall? = some i) (hg : GlobsOk L P ds H D gs n.globals) (ha : Avail L t) :
     Sound (fun p => CodeOk L P ds (D.usesAt handlesC i) t p.1) (encode L gs n σ) := by
   unfold ExprAt.globalCall? at hi
@@ -1193,7 +1193,7 @@ theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes Γ) (n : Expr G Γ t
   · cases hi
 
 /-- A kept function written in place has a code at its site. -/
-theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes Γ) (oa : Expr G Γ (.dsl .closure [u])) {s : SiteId}
+theorem closeSite_code {Γ : List Ty} {u : Ty} (σ : Codes L Γ) (oa : Expr G Γ (.dsl .closure [u])) {s : SiteId}
     (hs : oa.closeSite? = some s) : ∀ p, encode L gs oa σ = .ok p → (show ClosureCode from p.1).key.site = s := by
   unfold ExprAt.closeSite? at hs
   split at hs
@@ -1219,8 +1219,8 @@ theorem sitesOf_filter {P : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSi
 theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ ExprAt.tys e := by
   cases e <;> simp [ExprAt.tys]
 
-theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs G Γ ts} {σ : Codes Γ}
-    {x : Codes (t :: ts) × Term} (h : encodes L gs (.cons e es) σ = .ok x) :
+theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs G Γ ts} {σ : Codes L Γ}
+    {x : Codes L (t :: ts) × Term} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
   simp only [encodes, bind, Except.bind] at h
   cases ha : encode L gs e σ with
@@ -1241,7 +1241,7 @@ theorem sound_and_ok {α : Type} {p q : α → Prop} {x : Except EncodeGap α} (
 
 /-- A send has a code with no layout gap behind it where the layout covers it: its handle is one it can name and its
 `on_answer` at a site it can be at. -/
-theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes Γ) (f : Expr G Γ (.fn ps r))
+theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {w : SendSite} (hsa : sendAt D f args = some w) (hw : w.Covered L P H)
     (hg : GlobsOk L P ds H D gs args.globals) (htys : ∀ u ∈ ExprsAt.tys args, Avail L u)
     (hargs : Sound (fun p => CodesOk L P ds H ps p.1) (encodes L gs args σ)) (hr : Avail L r) :
@@ -1338,7 +1338,7 @@ mutual
 /-- The expression encoder meets no layout gap: in a layout that covers the program, an expression whose node types
 are available, whose kept functions are the program's sites and whose handles check accepted has a code with no gap
 behind it. -/
-theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes Γ) → CodesOk L P ds H Γ σ →
+theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes L Γ) → CodesOk L P ds H Γ σ →
     (∀ u ∈ ExprAt.tys e, Avail L u) → (∀ s ∈ ExprAt.sites D e, s ∈ P) → (∀ h ∈ e.handles, HandleOk ds H h) →
     (∀ x ∈ ExprAt.sends D e, x.Covered L P H) → GlobsOk L P ds H D gs e.globals →
     Sound (fun p => CodeOk L P ds H t p.1) (encode L gs e σ)
@@ -1472,7 +1472,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
       fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
     exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hs _ (by simp [ExprAt.sites])), rfl, rfl⟩
   | _, _, .closeEffect .., _, _, _, _, _, _, _ => rfl
-theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes Γ) →
+theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ ExprsAt.tys es, Avail L u) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
     (∀ h ∈ es.handles, HandleOk ds H h) → (∀ x ∈ ExprsAt.sends D es, x.Covered L P H) →
     GlobsOk L P ds H D gs es.globals → Sound (fun p => CodesOk L P ds H ts p.1) (encodes L gs es σ)
@@ -1484,7 +1484,7 @@ theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} �
       fun _ h1 => sound_bind (encodes_sound hC es σ hσ (fun u hu => ht u (by simp [ExprsAt.tys, hu]))
         (fun s h => hs s (by simp [ExprsAt.sites, h])) (fun h hm => hh h (by simp [ExprsAt.handles, hm])) (fun x hx => hR x (by simp [ExprsAt.sends, hx])) (fun w hw => hg w (by simp [ExprsAt.globals, hw])))
       fun _ h2 => ⟨h1, h2⟩
-theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes Γ) →
+theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes L Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ ItemsAt.tys es, Avail L u) → (∀ s ∈ ItemsAt.sites D es, s ∈ P) →
     (∀ h ∈ es.handles, HandleOk ds H h) → (∀ x ∈ ItemsAt.sends D es, x.Covered L P H) →
     GlobsOk L P ds H D gs es.globals → Sound (fun _ => True) (encodeItems L gs es σ)
@@ -1496,7 +1496,7 @@ theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} →
       fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (fun u hu => ht u (by simp [ItemsAt.tys, hu]))
         (fun s h => hs s (by simp [ItemsAt.sites, h])) (fun h hm => hh h (by simp [ItemsAt.handles, hm])) (fun x hx => hR x (by simp [ItemsAt.sends, hx])) (fun w hw => hg w (by simp [ItemsAt.globals, hw])))
       fun _ _ => trivial
-theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes Γ) →
+theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ PatchAt.tys p, Avail L u) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
     (∀ h ∈ p.handles, HandleOk ds H h) → (∀ x ∈ PatchAt.sends D p, x.Covered L P H) →
     GlobsOk L P ds H D gs p.globals → (keep : Nat → Term) → (j : Nat) →
@@ -1516,7 +1516,7 @@ theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List T
           (fun s h => hs s (by simp [PatchAt.sites, h])) (fun h hm => hh h (by simp [PatchAt.handles, hm])) (fun x hx => hR x (by simp [PatchAt.sends, hx])) (fun w hw => hg w (by simp [PatchAt.globals, hw])) keep _)
         fun _ _ => trivial
 theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes Γ) → CodesOk L P ds H Γ σ → (s : Code t) → CodeOk L P ds H t s → (∀ u ∈ ClausesAt.tys cs, Avail L u) →
+    (σ : Codes L Γ) → CodesOk L P ds H Γ σ → (s : Code L t) → CodeOk L P ds H t s → (∀ u ∈ ClausesAt.tys cs, Avail L u) →
     (∀ x ∈ ClausesAt.sites D cs, x ∈ P) → (∀ h ∈ cs.handles, HandleOk ds H h) →
     (∀ x ∈ ClausesAt.sends D cs, x.Covered L P H) → GlobsOk L P ds H D gs cs.globals →
     Sound (fun o => ∀ p, o = some p → CodeOk L P ds H r p.1) (encodeClauses L gs cs σ s)

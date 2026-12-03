@@ -8,10 +8,10 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The codes of a command's functions. -/
-structure CommandCode {r e c : Ty} (x : CommandV r e c) where
-  accepts : Code (Ty.fn [x.input] Ty.rules)
-  decide : Code (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection))
-  ensures : Code (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules)
+structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
+  accepts : Code L (Ty.fn [x.input] Ty.rules)
+  decide : Code L (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection))
+  ensures : Code L (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules)
 
 /-- A command's types are data, as the `command` built-in demands of its type arguments. -/
 structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
@@ -53,20 +53,20 @@ end
 
 /-- The codes relate to the command's functions in the model. -/
 structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r e c}
-    (cc : CommandCode x) : Prop where
+    (cc : CommandCode L x) : Prop where
   accepts : Smt.Rel M L _ (Ty.up _ x.data.accepts x.accepts.fn) cc.accepts
   decide : Smt.Rel M L _ (Ty.up _ x.data.decide x.decide.fn) cc.decide
   ensures : Smt.Rel M L _ (Ty.up _ x.data.ensures x.ensures.fn) cc.ensures
 
 /-- A command's codes, from the sources it keeps, with their condition. -/
-def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode x × Term) := do
+def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode L x × Term) := do
   let (a, c1) ← x.accepts.code L
   let (d, c2) ← x.decide.code L
   let (n, c3) ← x.ensures.code L
   pure (⟨a, d, n⟩, andT c1 (andT c2 c3))
 
 theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r e c}
-    {cc : CommandCode x} {cx : Term} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
+    {cc : CommandCode L x} {cx : Term} (h : CommandCode.of L x = .ok (cc, cx)) (hc : Holds M cx) : cc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
@@ -79,7 +79,7 @@ section
 variable {M : Model} {L : Layout}
 
 /-- A command's codes' own condition is exact: it holds exactly when its three kept sources fit. -/
-theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode x} {cx : Term}
+theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {cx : Term}
     (h : CommandCode.of L x = .ok (cc, cx)) :
     Holds M cx ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h

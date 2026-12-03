@@ -14,7 +14,7 @@ variable (L : Layout) {r e : Ty}
 
 /-- Whether some occupied slot of the bag slots `SB` holds an item equal to `kc`: none of the comparisons fails to
 hold, as `prev_eqs` reads them. -/
-def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot 1)) (kc : Code m.key) :
+def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot 1)) (kc : Code L m.key) :
     Except EncodeGap Term := do
   let eqs ← SB.mapM fun (f', xs') => do
     pure (Term.and f' (← eqCode L m.key (Code.ofTerm m.key xs'[0] hk) kc))

@@ -153,7 +153,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode k a �
 mutual
 /-- A value and its code: a term denoting the value, or a function that maps related arguments to a related result
 wherever its condition holds. -/
-def Rel : (t : Ty) → t.den → Code t → Prop
+def Rel : (t : Ty) → t.den → Code L t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M s)
   | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s)
@@ -167,7 +167,7 @@ def Rel : (t : Ty) → t.den → Code t → Prop
   | .point u, x, s => RelV L (.point u) x (Term.denote M s)
   | .id, x, s => RelV L .id x (Term.denote M s)
   | .dsl k a, x, s => DslRel M L k a x s
-def Rels : (ts : List Ty) → Ty.dens ts → Codes ts → Prop
+def Rels : (ts : List Ty) → Ty.dens ts → Codes L ts → Prop
   | [], _, _ => True
   | t :: ts, (x, xs), (s, ss) => Rel t x s ∧ Rels ts xs ss
 end
@@ -259,7 +259,7 @@ theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty
     exact relAlts_up d i a (k + 1) vs hvs y v hv
 end
 
-theorem rel_term : {t : Ty} → {s : Code t} → {x : Term} → Code.term? t s = some x → (v : t.den) →
+theorem rel_term : {t : Ty} → {s : Code L t} → {x : Term} → Code.term? t s = some x → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -268,7 +268,7 @@ theorem rel_term : {t : Ty} → {s : Code t} → {x : Term} → Code.term? t s =
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t x = some s → (v : t.den) →
+theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm? t x = some s → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -278,7 +278,7 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_share : {t : Ty} → {v : t.den} → {s : Code t} → Rel M L t v s → Rel M L t v (Code.share t s)
+theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
   | .list _, _, s, h | .int, _, s, h | .str, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
   | .table .., _, s, h | .point _, _, s, h | .id, _, s, h | .span, _, s, h | .bool, _, s, h => by
@@ -288,12 +288,12 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code t} → Rel M L t v s 
       | exact h
       | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢; rw [Term.denote_share M s]; exact h)
 
-theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes ts} → Rels M L ts vs ss →
+theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)
   | [], _, _, _ => trivial
   | _ :: _, _, _, ⟨h, hs⟩ => ⟨rel_share h, rels_share hs⟩
 
-theorem rels_terms : {ts : List Ty} → {ss : Codes ts} → {xs : List Term} → Codes.terms? ts ss = some xs →
+theorem rels_terms : {ts : List Ty} → {ss : Codes L ts} → {xs : List Term} → Codes.terms? ts ss = some xs →
     (vs : Ty.dens ts) → Rels M L ts vs ss → RelVs L ts vs (Term.denotes M xs)
   | [], (), _, h, _, _ => by cases h; rfl
   | t :: ts, (s, ss), xs, h, (v, vs), ⟨h1, h2⟩ => by
@@ -307,14 +307,14 @@ theorem rels_terms : {ts : List Ty} → {ss : Codes ts} → {xs : List Term} →
         subst h
         exact ⟨_, _, rfl, (rel_term hx v).1 h1, rels_terms hy vs h2⟩
 
-theorem rels_ofTerms : {ts : List Ty} → {xs : List Term} → {ss : Codes ts} → Codes.ofTerms? ts xs = some ss →
+theorem rels_ofTerms : {ts : List Ty} → {xs : List Term} → {ss : Codes L ts} → Codes.ofTerms? ts xs = some ss →
     (vs : Ty.dens ts) → RelVs L ts vs (Term.denotes M xs) → Rels M L ts vs ss
   | [], [], _, _, _, _ => trivial
   | t :: ts, x :: xs, ss, h, (v, vs), hr => by
-    cases hx : Code.ofTerm? t x with
+    cases hx : Code.ofTerm? (L := L) t x with
     | none => simp [Codes.ofTerms?, hx] at h
     | some s =>
-      cases hy : Codes.ofTerms? ts xs with
+      cases hy : Codes.ofTerms? (L := L) ts xs with
       | none => simp [Codes.ofTerms?, hx, hy] at h
       | some ss' =>
         simp only [Codes.ofTerms?, hx, hy, bind, Option.bind, pure] at h
@@ -325,12 +325,12 @@ theorem rels_ofTerms : {ts : List Ty} → {xs : List Term} → {ss : Codes ts} �
         exact ⟨(rel_ofTerm hx v).2 h1, rels_ofTerms hy vs h2⟩
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => nomatch h
 
-theorem var_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (σ : Codes Γ) → Rels M L Γ ρ σ →
+theorem var_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (σ : Codes L Γ) → Rels M L Γ ρ σ →
     Rel M L t (v.get ρ) (v.code σ)
   | _ :: _, _, .here, (_, _), (_, _), h => h.1
   | _ :: _, _, .there v, (_, _), (_, _), h => var_rel v _ _ h.2
 
-theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) → (s : Codes a) → (t : Codes b) →
+theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) → (s : Codes L a) → (t : Codes L b) →
     Rels M L a x s → Rels M L b y t → Rels M L (a ++ b) (Dens.append x y) (Codes.append s t)
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
@@ -358,7 +358,7 @@ theorem denote_andT (a b : Term) (x y : Bool) (ha : a.denote M = .bool x) (hb : 
   · simp only [Term.denote] at hb; cases hb; simpa using ha
   · simp [Term.denote, ha, hb, Val.toBool]
 
-theorem rel_ite? {t : Ty} {c : Term} {a b r : Code t} (h : Code.ite? t c a b = some r) (x : t.den)
+theorem rel_ite? {t : Ty} {c : Term} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
     (hx : Rel M L t x (if (c.denote M).toBool then a else b)) : Rel M L t x r := by
   cases hta : Code.term? t a with
   | none => simp [Code.ite?, hta] at h

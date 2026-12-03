@@ -39,17 +39,17 @@ theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → 
 
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
-def cubeGoal {v : ServiceV} {n : Nat} (Bj B : UnrollBase v n) (goal : Term) : Term :=
+def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term) : Term :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
 /-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
 depth's run, whose constants are the cube's) and that run as the context, written once (`Script.sentPrefix`). -/
-def cubePrefix {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) : TypedScript :=
+def cubePrefix {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) : TypedScript :=
   ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
 
 /-- A cube's question: its prefix (`cubePrefix`), then the cube's goal `q` (`cubeGoal`). search sends it as the
 prefix's text and then the goal's (`TypedScript.exact_text`). -/
-def cubeAsk {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase v n) (q : Term) : TypedScript :=
+def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
 /-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
@@ -85,7 +85,7 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
 /-- Some steps of an unrolled run, then more from the state they leave: the steps of both. -/
-def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart v n) : UnrollPart v n :=
+def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart L v n) : UnrollPart L v n :=
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
@@ -108,7 +108,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
 /-- Runs on as many steps have the same constants. -/
-theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase v senv.nT}
+theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hB' : unrollBase L T P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
   simp only [unrollBase] at hB hB'
@@ -124,7 +124,7 @@ theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase 
   rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
 /-- `extendBase` is the run on the base's picks then `fs`. -/
-theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase v senv.nT}
+theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs1 = .ok B) (hB' : extendBase L T P v senv B fs2 = .ok B') :
     unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢

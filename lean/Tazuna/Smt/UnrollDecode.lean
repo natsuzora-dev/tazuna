@@ -480,7 +480,7 @@ variable (L T) in
 /-- What a model says of an unrolled step from `s` on `x`: it takes a kind whose input decodes to `x` and whose terms
 say what the step's result is, the step takes place (neither faults nor is refused), the state after the step denotes
 the result's state, and the state before it denotes `s`. -/
-def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep v n) (s : State v) (x : Input v) :
+def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
     k.2.out.Rel M L T (shapes v) s x (step T v s x)) ∧
@@ -489,7 +489,7 @@ def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep 
 
 variable (L T) in
 /-- A model's unrolled steps from `s` are a run on the inputs `xs`: each step decodes to its input and is that step. -/
-def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep v n) → List (Input v) →
+def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
     Prop
   | _, [], [] => True
   | s, st :: sts, x :: xs => st.decode M L hc = some x ∧ StepAt L T M hc st s x ∧

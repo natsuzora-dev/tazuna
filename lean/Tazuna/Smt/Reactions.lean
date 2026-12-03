@@ -28,7 +28,7 @@ and queries from the queue place `q` and the place after them, and the condition
 datatype, slot count and slots' datatype, and `dU` the empty tuple's, a reaction's key. With no own kinds every effect is a request, and the list's slots are used
 as they are. -/
 def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
-    (d nl dt dU : Nat) (cx : Code (Ty.reactionContext r)) (evc : Code e) :
+    (d nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
     List (ReactionV r e) → (n q : Term) → Except EncodeGap (List PendingSlot × Term × List OwnSlot × Term × Term)
   | [], n, q => pure ([], n, [], q, tt)
   | x :: xs, n, q => do
@@ -91,7 +91,7 @@ abbrev reactionEffects (xs : List (ReactionV r e)) (ev : e.den0) (recs : r.den0)
 theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true)
     (hed : e.isData = true) {records now evT ctxT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
-    (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code (Ty.reactionContext r)} {evc : Code e}
+    (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
     (h3 : Code.ofTerm? _ ctxT = some cx) (h4 : Code.ofTerm? e evT = some evc) :
     Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
@@ -110,7 +110,7 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.denote M)) {ctxT : Term} (h2 : reactionContextT (r := r) L records now = .ok ctxT)
-    {cx : Code (Ty.reactionContext r)} (h3 : Code.ofTerm? _ ctxT = some cx) {evc : Code e}
+    {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofTerm? _ ctxT = some cx) {evc : Code L e}
     (h4 : Code.ofTerm? e evT = some evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
     (h8 : L.find? (.tuple []) = some (dU, nU)) :

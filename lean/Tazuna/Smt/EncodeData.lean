@@ -153,8 +153,8 @@ theorem denote_andT_false (a b : Term) (ha : a.denote M = .bool false) : (andT a
 
 mutual
 /-- A pattern's condition denotes whether it matches, and its bindings' codes the values it binds. -/
-theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (s : Code t) → Rel M L t x s →
-    (m : Term) → (δs : Codes Δ) → encodePat L p s = .ok (m, δs) →
+theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (s : Code L t) → Rel M L t x s →
+    (m : Term) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) →
     m.denote M = .bool (p.match x).isSome ∧ ∀ δ, p.match x = some δ → Rels M L Δ δ δs
   | .wild, _, _, _, m, δs, h => by
     cases h; exact ⟨rfl, fun _ _ => trivial⟩
@@ -249,8 +249,8 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
       simp only [Pat.match, Option.map_eq_some_iff] at hδ
       obtain ⟨a, ha, rfl⟩ := hδ
       exact rels_append _ _ _ _ (h2 a ha) ⟨hx, trivial⟩
-theorem encodePats_agrees {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → (ss : Codes ts) →
-    Rels M L ts xs ss → (m : Term) → (δs : Codes Δ) → encodePats L ps ss = .ok (m, δs) →
+theorem encodePats_agrees {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → (ss : Codes L ts) →
+    Rels M L ts xs ss → (m : Term) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) →
     m.denote M = .bool (ps.match xs).isSome ∧ ∀ δ, ps.match xs = some δ → Rels M L Δ δ δs
   | .nil, (), (), _, m, δs, h => by
     cases h; exact ⟨rfl, fun _ _ => trivial⟩
@@ -355,7 +355,7 @@ theorem relAlts_beq (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.eqabl
     simp [Val.beq, this, Ty.semAltsWith, Carrier.sum]
 end
 
-theorem rel_bool (x : Ty.bool.den) (s : Code Ty.bool) : Rel M L Ty.bool x s ↔ Term.denote M s = .bool (Ty.toBool x) :=
+theorem rel_bool (x : Ty.bool.den) (s : Code L Ty.bool) : Rel M L Ty.bool x s ↔ Term.denote M s = .bool (Ty.toBool x) :=
   Iff.rfl
 
 theorem toBool_ofBool (b : Bool) : Ty.toBool (Ty.ofBool b) = b := by cases b <;> rfl
@@ -462,7 +462,7 @@ theorem sum_perm {l l' : List Int} (h : l.Perm l') : l.sum = l'.sum := by
   | trans _ _ ih1 ih2 => exact ih1.trans ih2
 
 /-- A function's code applied slot by slot denotes the function at each occupied slot's item. -/
-theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : Code (.fn ps r)}
+theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
     (hf : Rel M L (.fn ps r) f sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {w : Nat} {S : List (Slot w)} {sv : List (Bool × List Val)} {ys : List α}
     {R : List (Term × Term)} (hS : SlotsDen M S sv) (hy : Holds2 E ys sv) (hR : slotTerms sf S = .ok R)
@@ -481,7 +481,7 @@ theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : C
 theorem relV_bool (x : Ty.bool.den) (v : Val) : RelV L Ty.bool x v ↔ v = .bool (Ty.toBool x) := Iff.rfl
 
 /-- A predicate's code applied slot by slot denotes the predicate on each occupied slot's item. -/
-theorem slotPreds_aligned {ps : List Ty} {f : (Ty.fn ps Ty.bool).den} {sf : Code (.fn ps Ty.bool)}
+theorem slotPreds_aligned {ps : List Ty} {f : (Ty.fn ps Ty.bool).den} {sf : Code L (.fn ps Ty.bool)}
     (hf : Rel M L (.fn ps Ty.bool) f sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {w : Nat} {S : List (Slot w)} {sv : List (Bool × List Val)} {ys : List α}
     {R : List (Term × Term)} (hS : SlotsDen M S sv) (hy : Holds2 E ys sv) (hR : slotTerms sf S = .ok R)
@@ -738,7 +738,7 @@ theorem list_view {t : Ty} {xs : (Ty.list t).den} {b : Term} (hb : Rel M L (.lis
   refine ⟨sv, ?_, hl, hw, hh⟩
   rw [← hl]; exact slotsOf_den d dt 1 b sv hv hw
 
-theorem items_terms {t : Ty} {w : EncodeGap} : {xs : List t.den} → {items : List (Code t)} → {ts : List Term} →
+theorem items_terms {t : Ty} {w : EncodeGap} : {xs : List t.den} → {items : List (Code L t)} → {ts : List Term} →
     Forall2 (Rel M L t) xs items → Forall2 (fun x y => need w (Code.term? t x) = .ok y) items ts →
     Forall2 (fun x tm => RelV L t x (Term.denote M tm)) xs ts
   | [], [], [], _, _ => trivial
@@ -1281,7 +1281,7 @@ theorem eqFnss_ok : (vs : List (List Ty)) → {fss : List (List (Term → Term �
 end
 
 /-- `==` on codes is Gleam's `==`. -/
-theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code t} (hx : Rel M L t x sx) (hy : Rel M L t y sy) {r : Term}
+theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x sx) (hy : Rel M L t y sy) {r : Term}
     (h : eqCode L t sx sy = .ok r) : r.denote M = .bool (Ty.deq t x y) := by
   simp only [eqCode] at h
   obtain ⟨f, h1, h⟩ := bind_ok.1 h
@@ -1302,8 +1302,8 @@ theorem lookup_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term} (hb : Rel M L 
   cases pure_ok.1 h
   exact lookupT_rel hb (eqFn_ok k h2) (eqFn_comparable k h2) h1 key kt hkt dv
 
-theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code a) (sy : Code b) (x : a.den) (y : b.den)
-    (hx : Rel M L a x sx) (hy : Rel M L b y sy) (r : Code c) (h : encodeBin L op sx sy = .ok r) :
+theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code L a) (sy : Code L b) (x : a.den) (y : b.den)
+    (hx : Rel M L a x sx) (hy : Rel M L b y sy) (r : Code L c) (h : encodeBin L op sx sy = .ok r) :
     Rel M L c (op.eval x y) r := by
   cases op with
   | add => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; simp [Term.denote, hx, hy, Val.toInt, BinOp.eval]

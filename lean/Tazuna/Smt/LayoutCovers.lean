@@ -393,7 +393,7 @@ variable {L : Layout} {P P' : List AnySite} {ds : List (String × ExternalDeclar
 
 mutual
 /-- At such a type a code has no gap behind it whatever sites and handles it is read against. -/
-theorem codeOk_free : (t : Ty) → t.phFree = true → (c : Code t) → (CodeOk L P ds H t c ↔ CodeOk L P' ds H' t c)
+theorem codeOk_free : (t : Ty) → t.phFree = true → (c : Code L t) → (CodeOk L P ds H t c ↔ CodeOk L P' ds H' t c)
   | .fn ps r, h, f => by
     simp only [Ty.phFree, Bool.and_eq_true] at h
     simp only [CodeOk]
@@ -407,7 +407,7 @@ theorem codeOk_free : (t : Ty) → t.phFree = true → (c : Code t) → (CodeOk 
       (try rcases a with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _⟩⟩⟩⟩⟩) <;> simp [CodeOk, DslOk]
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .list _, _, _ | .bag _, _, _
   | .tuple _, _, _ | .adt .., _, _ | .table .., _, _ | .span, _, _ | .bool, _, _ => Iff.rfl
-theorem codesOk_free : (ts : List Ty) → Ty.phFrees ts = true → (cs : Codes ts) →
+theorem codesOk_free : (ts : List Ty) → Ty.phFrees ts = true → (cs : Codes L ts) →
     (CodesOk L P ds H ts cs ↔ CodesOk L P' ds H' ts cs)
   | [], _, () => Iff.rfl
   | t :: ts, h, (c, cs) => by
@@ -433,7 +433,7 @@ theorem phFrees_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.phFrees
     simp [Ty.phFrees, phFree_of_data t h.1, phFrees_of_data ts h.2]
 end
 
-theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code t × Term)}
+theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code L t × Term)}
     (hx : Sound (fun p => CodeOk L P ds H t p.1) x) : Sound (fun p => CodeOk L P' ds H' t p.1) x :=
   sound_mono hx fun p hp => (codeOk_free t h p.1).1 hp
 
@@ -507,7 +507,7 @@ theorem envCodes_sound {caps : List (Ty × Nat)}
       | ok cs => simp [envCodes, hw, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
 
 theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
-    (σ : Codes Γ) → envCodes L Γ hd hf ρ = .ok σ → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
+    (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
   | [], _, _, (), (), _, _ => trivial
   | t :: Γ, _, _, (x, xs), (c, cs), h, ha => by
     obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
@@ -515,7 +515,7 @@ theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : T
 
 /-- A source's code over codes of its captured values has no gap behind it, where what it uses is covered. -/
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)
-    (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) (σ : Codes s.1)
+    (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) (σ : Codes L s.1)
     (hσ : CodesOk L P ds H s.1 σ) : Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ) :=
   encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ (fun u h => hu.1 u (List.mem_append_left _ h))
     (fun x h => hu.2.1 x (List.mem_append_left _ h)) (fun h hm => hu.2.2 h (List.mem_append_left _ hm))
@@ -566,7 +566,7 @@ theorem root_scope {v : ServiceV} {bnd : BoundsV v.records} {r : AnyClosure} (hr
 /-- A site's code over related captured values has no gap behind it. -/
 def SiteCodeOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (s : AnySite) :
     Prop :=
-  ∀ σ : Codes s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ)
+  ∀ σ : Codes L s.1, CodesOk L P ds H s.1 σ → Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ)
 
 section
 variable {v : ServiceV}
@@ -618,6 +618,7 @@ theorem root_response {r : ResponseV v.records v.event} (hr : r ∈ v.responses)
 
 end
 
+variable {L : Layout} in
 /-- A source covered in a service's layout whose sites, handles and sends are among those of a function the step
 runs (`rootFuns`) has a code with no layout gap behind it over codes of its captured values, where its type reads none
 of the program's sites or handles. -/
@@ -625,7 +626,7 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
     (h : SiteOk c.P v.declared c.program.defs.handles s) {r : AnyClosure} (hr : r ∈ rootFuns v)
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
-    (hfree : s.t.phFree = true) (σ : Codes s.1)
+    (hfree : s.t.phFree = true) (σ : Codes (Layout.ofService v bnd) s.1)
     (hσ : CodesOk (Layout.ofService v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
       (s.source.body.uses handlesC s.source.defs) s.1 σ) :
     Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.t p.1)

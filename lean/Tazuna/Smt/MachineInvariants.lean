@@ -52,7 +52,7 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isDa
 
 /-- One occupied slot's check: its key term denotes the slot's key, and its rules' names and holds terms the
 instance's invariants. -/
-theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {f tk te : Term} {zk zv : Val} (hf : f.denote M = .bool true) (hxs : Term.denotes M [tk, te] = [zk, zv])
@@ -66,8 +66,8 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨ctx, h1, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
-  generalize hcx : Code.ofTerm (Ty.machineContext r m.key m.state) ctx = cx at h3
-  have h2 : Code.ofTerm? _ ctx = some cx := hcx ▸ Code.ofTerm?_eq
+  generalize hcx : Code.ofTerm (L := L) (Ty.machineContext r m.key m.state) ctx = cx at h3
+  have h2 : Code.ofTerm? (L := L) _ ctx = some cx := hcx ▸ Code.ofTerm?_eq
   obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   refine ⟨rfl, htk, ?_⟩
@@ -90,7 +90,7 @@ theorem inst_check (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.
   erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hrs
   exact rules_broken h4 _ hrs
 
-theorem instCheckAt_occupied (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {records now : Term} {sl : InstSlot} {c : InstCheck} {cj : Term}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -100,7 +100,7 @@ theorem instCheckAt_occupied (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineCo
   rfl
 
 /-- The occupied slots' checks, in slot order, relate to the table's entries in that order. -/
-theorem occupied_checks (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (S : List InstSlot) → (sv : List (Bool × List Val)) → (cs : List (InstCheck × Term)) →
@@ -136,7 +136,7 @@ theorem occupied_checks (m : MachineV r e) {inv : Code (Ty.fn [Ty.machineContext
 /-- `step_encode` for machine invariants: wherever the condition holds, the names `instBroken` reads from the model are the
 broken invariants of the table's instances, in the order the step checks them. -/
 theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
-    {inv : Code (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+    {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {x : Term} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))

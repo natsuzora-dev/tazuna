@@ -33,8 +33,9 @@ open Tazuna.Ir
 section
 variable {v : ServiceV} {n : Nat}
 
+variable {L : Layout} in
 /-- A response function's code applied to the event term `ev`: whether it holds, and its condition. -/
-def predT {e : Ty} (he : e.termCoded = true) (f : Code (Ty.fn [e] Ty.bool)) (ev : Term) :
+def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term) :
     Except EncodeGap (Term × Term) :=
   f (Code.ofTerm e ev he, ())
 
@@ -69,9 +70,10 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState v) :
 
 end
 
+variable {L : Layout} in
 /-- A response's `then` code applied to the trigger term `tr` and the event term `ev`: whether it holds, and its
 condition. -/
-def pred2T {e : Ty} (he : e.termCoded = true) (f : Code (Ty.fn [e, e] Ty.bool)) (tr ev : Term) :
+def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term) :
     Except EncodeGap (Term × Term) :=
   f (Code.ofTerm e tr he, Code.ofTerm e ev he, ())
 
@@ -86,7 +88,7 @@ variable (L : Layout) {v : ServiceV}
 /-- The response's `deadline` code applied to the records term `records` and the trigger term `tr`: whether it gives a
 deadline, the deadline, and its condition. -/
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
-    (fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records tr : Term) :
+    (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records tr : Term) :
     Except EncodeGap (Term × Term × Term) := do
   let (o, c) ← fd (Code.ofTerm v.records records tys.records, Code.ofTerm v.event tr tys.event, ())
   let ot := Code.term (Ty.option (.point .ms)) o
@@ -106,8 +108,8 @@ def SymInput.nowAfter {shs : List (PendingShape v.event)} {n : Nat} (S : SymStat
   | _ => S.now
 
 section
-variable (fa : Code (Ty.fn [v.event] Ty.bool)) (fq : Code (Ty.fn [v.event, v.event] Ty.bool))
-  (fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (within : Int)
+variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
+  (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (within : Int)
 
 /-- The event term `ev` of the step is a trigger that no event of the step answers and whose deadline after the step
 is missing or past `now + within`, with its condition. -/
@@ -159,7 +161,7 @@ its functions miss them. The target question: within them, the step breaks the r
 second part of the goal is asked only where every machine's `instances` fits at the records, so the instance shape
 holds there in full: a state after a step within the bounds has it, and the part is needed only after the step that
 applies the trigger. -/
-def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) :
+def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← resp.after.code L
   let (fq, cq) ← resp.then_.code L

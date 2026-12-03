@@ -140,49 +140,49 @@ def firstPicks : List Term → Term → List Term
   | p :: ps, before => andT before p :: firstPicks ps (Term.share (andT before (.not p)))
 
 /-- A symbolic input with the terms of its step. -/
-abbrev KindStep (v : ServiceV) (n : Nat) := (inp : SymInput v (shapes v) n) × EncodedStep v inp.stepKind
+abbrev KindStep (L : Layout) (v : ServiceV) (n : Nat) := (inp : SymInput v (shapes v) n) × EncodedStep L v inp.stepKind
 
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's
 terms, and the id positions its out lines show, each under the condition that the step takes the kind that shows it. -/
-structure UnrollStep (v : ServiceV) (n : Nat) where
+structure UnrollStep (L : Layout) (v : ServiceV) (n : Nat) where
   sel : Term
   before : SymState v
   after : SymState v
-  kinds : List (KindStep v n)
+  kinds : List (KindStep L v n)
   shows : List (Term × Term)
 
 /-- Whether the selector `sel` takes the kind: it names the kind's input kind and the model is in the case the kind's
 terms ask about (for an answer, that its slot holds the request). -/
-def selectsT {v : ServiceV} {n : Nat} (sel : Term) (k : KindStep v n) : Term :=
+def selectsT {L : Layout} {v : ServiceV} {n : Nat} (sel : Term) (k : KindStep L v n) : Term :=
   andT (.eq sel (.int k.1.kind.pick)) k.2.out.case
 
 /-- Whether the step takes the kind (`selectsT` of its selector). -/
-def UnrollStep.picks {v : ServiceV} {n : Nat} (st : UnrollStep v n) (k : KindStep v n) :
+def UnrollStep.picks {L : Layout} {v : ServiceV} {n : Nat} (st : UnrollStep L v n) (k : KindStep L v n) :
     Term :=
   selectsT st.sel k
 
 /-- An unrolled run before its goal: the datatypes, the types and sorts of its constants, its assertions, its steps,
 the input kinds' encoding gaps, and the state its last step leaves (the initial state where it has none). -/
-structure UnrollBase (v : ServiceV) (n : Nat) where
+structure UnrollBase (L : Layout) (v : ServiceV) (n : Nat) where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
   asserts : List Term
-  steps : List (UnrollStep v n)
+  steps : List (UnrollStep L v n)
   gaps : List (SymInput v (shapes v) n × EncodeGap)
   last : SymState v
 
 /-- The script of the run alone; `withGoal`'s script is it with the goal's assertion added. -/
-def UnrollBase.script {v : ServiceV} {n : Nat} (B : UnrollBase v n) : Script :=
+def UnrollBase.script {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) : Script :=
   ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).script
 
 /-- The unrolled run with `goal`, a term on its steps, as its last assertion. -/
-def UnrollBase.withGoal {v : ServiceV} {n : Nat} (B : UnrollBase v n) (goal : Term) : TypedScript :=
+def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) (goal : Term) : TypedScript :=
   ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
 /-- The goal is the unrolled script's last assertion: a model of the script's assertions is one of the run's and of the
 goal, and back. -/
-theorem UnrollBase.holds_withGoal {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase v n) (goal : Term) :
+theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : Term) :
     (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
@@ -221,27 +221,27 @@ def StepGoal.taken {v : ServiceV} {n : Nat} : StepGoal v n := fun S inp out => (
 
 /-- What one input kind adds to a step of an unrolled run: the kind with its terms, the condition that it is the one
 taken, the assertion of its step where it is, and the state its step leaves. -/
-structure KindPart (v : ServiceV) (n : Nat) where
-  kind : KindStep v n
+structure KindPart (L : Layout) (v : ServiceV) (n : Nat) where
+  kind : KindStep L v n
   picks : Term
   assert : Term
   after : SymState v
 
 /-- What one step adds to an unrolled run: the types of its constants, its assertions, the step, the input kinds'
 encoding gaps, and the constant after its last. -/
-structure StepPart (v : ServiceV) (n : Nat) where
+structure StepPart (L : Layout) (v : ServiceV) (n : Nat) where
   tys : List Ty
   asserts : List Term
-  step : UnrollStep v n
+  step : UnrollStep L v n
   gaps : List (SymInput v (shapes v) n × EncodeGap)
   next : Nat
 
 /-- What some steps add to an unrolled run: the types of their constants, their assertions, the steps, the input
 kinds' encoding gaps, and the state the last step leaves (the state they start from where there is none). -/
-structure UnrollPart (v : ServiceV) (n : Nat) where
+structure UnrollPart (L : Layout) (v : ServiceV) (n : Nat) where
   tys : List Ty
   asserts : List Term
-  steps : List (UnrollStep v n)
+  steps : List (UnrollStep L v n)
   gaps : List (SymInput v (shapes v) n × EncodeGap)
   last : SymState v
 
@@ -253,7 +253,7 @@ lines show `shown`: the kind and the condition that it is the one taken (`picks`
 its step from `S` holds with a well-formed input within the written bounds of valid names whose made ids are shown,
 stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (sel : Term)
-    (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × EncodeGap) (KindPart v senv.nT) :=
+    (inp : SymInput v (shapes v) senv.nT) : Except (SymInput v (shapes v) senv.nT × EncodeGap) (KindPart L v senv.nT) :=
   match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
@@ -271,7 +271,7 @@ where none is, which the last assertion rules out), and so are the ids it shows.
 step, since no request waits in the initial state. A step whose pick `p` is fixed encodes only the kinds of that
 pick, with every kind's constants still declared, so its constants are the same whatever the pick. -/
 def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (i b : Nat)
-    (p : Option (PickKind v)) : StepPart v senv.nT :=
+    (p : Option (PickKind v)) : StepPart L v senv.nT :=
   let sel : Term := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
   let rs := (inps.filter fun inp => p.all (· == inp.kind)).map fun inp => unrollKind L T P v senv goal S shown sel inp
@@ -286,7 +286,7 @@ def unrollOne (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term �
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out
 lines show `shown`, with the first selector at the constant `b`. -/
 def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
-    List (Option (PickKind v)) → UnrollPart v senv.nT
+    List (Option (PickKind v)) → UnrollPart L v senv.nT
   | [] => ⟨[], [], [], [], S⟩
   | p :: fs =>
     let o := unrollOne L T P v senv .taken S shown i b p
@@ -294,7 +294,7 @@ def unrollSteps (S : SymState v) (shown : List (Term × Term)) (i b : Nat) :
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
 /-- The run of no step: the initial state as constants, and the layout's datatypes. -/
-def initBase : Except EncodeGap (UnrollBase v senv.nT) := do
+def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
   -- The initial records have a term where they fit the slots (`embedV`); else a bound is below them.
   let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.init)).isSome then .layout (.type v.records)
     else .unencodable (.slots v.records)) (initState L v)
@@ -302,7 +302,7 @@ def initBase : Except EncodeGap (UnrollBase v senv.nT) := do
   pure ⟨dts, [], [], [], [], [], S0⟩
 
 /-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
-def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase v senv.nT) := do
+def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
   let vars ← r.tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.gaps ++ r.gaps,
@@ -310,11 +310,11 @@ def extendBase (B : UnrollBase v senv.nT) (fs : List (Option (PickKind v))) : Ex
 
 /-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
 shares. -/
-def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase v senv.nT) := do
+def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   extendBase L T P v senv (← initBase L v senv) fs
 
 /-- The run of no step starts at the initial state. -/
-theorem initBase_ok {B : UnrollBase v senv.nT} (hB : initBase L v senv = .ok B) :
+theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B) :
     initState L v = some B.last ∧ L.datatypes? = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
       B.steps = [] ∧ B.gaps = [] := by
   simp only [initBase] at hB
@@ -324,7 +324,7 @@ theorem initBase_ok {B : UnrollBase v senv.nT} (hB : initBase L v senv = .ok B) 
   exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The runs declare each variable at its type's sort. -/
-theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     B.tys.mapM L.srt? = some B.vars := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -335,7 +335,7 @@ theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase v senv
   simpa [ht, hv] using mapM_need hvars
 
 /-- The runs declare the layout's datatypes. -/
-theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -349,13 +349,13 @@ end
 
 /-- The kind a step of an unrolled run takes in the model: the first it picks. The state after the step is that
 kind's, and a goal reads that kind's terms. -/
-def UnrollStep.taken {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep v n) :
-    Option (KindStep v n) :=
+def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep L v n) :
+    Option (KindStep L v n) :=
   st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
 /-- The input each step of an unrolled run took in the model: the kind it takes, decoded. -/
 def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isData = true)
-    (st : UnrollStep v n) : Option (Input v) := do
+    (st : UnrollStep L v n) : Option (Input v) := do
   let ⟨inp, _⟩ ← st.taken M
   inp.decode M L hc
 

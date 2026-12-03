@@ -25,12 +25,12 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {n : Nat}
 
-theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool)) {s : Code (Ty.fn [e] Ty.bool)}
+theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool)) {s : Code L (Ty.fn [e] Ty.bool)}
     {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x : e.den0) {ev : Term}
     (hx : RelV L e (Ty.up e he x) (ev.denote M)) {t c : Term} {heT : e.termCoded = true}
     (h : predT heT s ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, ())) = true)) := by
-  have h1 : Code.ofTerm? e ev = some (Code.ofTerm e ev heT) := Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) e ev = some (Code.ofTerm e ev heT) := Code.ofTerm?_eq
   have hrc : Smt.Rel M L e (Ty.up e he x) (Code.ofTerm e ev heT) := (rel_ofTerm h1 _).2 hx
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
   have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn h1
@@ -44,11 +44,11 @@ theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool
   rcases y with _ | _ | e <;> rfl
 
 theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.bool))
-    {s : Code (Ty.fn [e, e] Ty.bool)} {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x y : e.den0)
+    {s : Code L (Ty.fn [e, e] Ty.bool)} {c1 : Term} (hf : f.code L = .ok (s, c1)) (hc1 : Holds M c1) (x y : e.den0)
     {tr ev : Term} (hx : RelV L e (Ty.up e he x) (tr.denote M)) (hy : RelV L e (Ty.up e he y) (ev.denote M))
     {t c : Term} {heT : e.termCoded = true} (h : pred2T heT s tr ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, y, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, y, ())) = true)) := by
-  have h1 : Code.ofTerm? e tr = some (Code.ofTerm e tr heT) := Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) e tr = some (Code.ofTerm e tr heT) := Code.ofTerm?_eq
   have hrt : Smt.Rel M L e (Ty.up e he x) (Code.ofTerm e tr heT) := (rel_ofTerm h1 _).2 hx
   have hre : Smt.Rel M L e (Ty.up e he y) (Code.ofTerm e ev heT) := (rel_ofTerm Code.ofTerm?_eq _).2 hy
   have hargs : (Ty.tuple [e, e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
@@ -175,8 +175,8 @@ theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState v} {s : Stat
     exact iff_of_true holds_tt ⟨trivial, rfl⟩
 
 section
-variable {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.event] Ty.bool)}
-  {fq : Code (Ty.fn [v.event, v.event] Ty.bool)} {ca cq : Term}
+variable {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.event] Ty.bool)}
+  {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {ca cq : Term}
   (ha : resp.after.code L = .ok (fa, ca)) (hq : resp.then_.code L = .ok (fq, cq)) (hca : Holds M ca)
   (hcq : Holds M cq)
 
@@ -194,11 +194,11 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV} {n : Nat}
 
-theorem predT_sound {e : Ty} {f : Code (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term)
+theorem predT_sound {e : Ty} {f : Code L (Ty.fn [e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e) (ev : Term)
     {heT : e.termCoded = true} : Sound (fun _ => True) (predT heT f ev) :=
   sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, trivial⟩ avail_bool) fun _ _ => trivial
 
-theorem pred2T_sound {e : Ty} {f : Code (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
+theorem pred2T_sound {e : Ty} {f : Code L (Ty.fn [e, e] Ty.bool)} (hf : CodeOk L P ds H _ f) (he : Avail L e)
     {heT : e.termCoded = true} (tr ev : Term) : Sound (fun _ => True) (pred2T heT f tr ev) :=
   sound_mono (apply_sound hf ⟨ofTerm_ok (P := P) (ds := ds) (H := H) he, ofTerm_ok (P := P) (ds := ds) (H := H) he,
     trivial⟩ avail_bool) fun _ _ => trivial
@@ -261,7 +261,7 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
 
 /-- The deadline terms of the records term and the trigger term: the condition holds exactly when `deadline` fits
 there, and then the terms say whether it gives a deadline and which. -/
-theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
+theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {cd : Term} (hfd : resp.deadline.code L = .ok (fd, cd)) (hcd : Holds M cd) (recs : v.records.den0)
     (tr : v.event.den0) {rt et : Term} (hr : RelV L v.records (Ty.up _ v.records_data recs) (rt.denote M))
     (he : RelV L v.event (Ty.up _ v.event_data tr) (et.denote M)) {has d c : Term}
@@ -271,8 +271,8 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code (Ty.fn 
         ∀ dl, resp.deadlineAt recs tr = some dl → d.denote M = .int dl) := by
   obtain ⟨⟨o, c'⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  have h1 : Code.ofTerm? v.records rt = some (Code.ofTerm v.records rt tys.records) := Code.ofTerm?_eq
-  have h2 : Code.ofTerm? v.event et = some (Code.ofTerm v.event et tys.event) := Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) v.records rt = some (Code.ofTerm v.records rt tys.records) := Code.ofTerm?_eq
+  have h2 : Code.ofTerm? (L := L) v.event et = some (Code.ofTerm v.event et tys.event) := Code.ofTerm?_eq
   have hrc : Smt.Rel M L _ (Ty.up _ v.records_data recs) _ := (rel_ofTerm h1 _).2 hr
   have hec : Smt.Rel M L _ (Ty.up _ v.event_data tr) _ := (rel_ofTerm h2 _).2 he
   have hargs : (Ty.tuple [v.records, v.event]).isData = true := by
@@ -493,8 +493,8 @@ def RespFits (L : Layout) (T : List TypeDecl) (resp : ResponseV v.records v.even
 
 /-- The terms of an accepted step's response goal, exact: where the response's codes fit, each condition holds exactly
 when its function fits, and then each term says what the step does. -/
-theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code (Ty.fn [v.event] Ty.bool)}
-    {fq : Code (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
+theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.event] Ty.bool)}
+    {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {ca cq cd : Term} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
     (hfd : resp.deadline.code L = .ok (fd, cd)) (hca : Holds M ca) (hcq : Holds M cq) (hcd : Holds M cd)
     {hc : v.caller.isData = true} {n : Nat} {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {fo : FinishOut v}
@@ -575,7 +575,7 @@ the step opens each trigger it does not answer with a deadline in time, and wher
 at the records before it, it keeps the trigger's deadline and passes none. -/
 theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)
@@ -718,7 +718,7 @@ def KindCovers (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : Servi
 their sorts. -/
 theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v (shapes v) ++ inp.tys ++ [v.event] ∧ L.datatypes? = some q.datatypes ∧
       q.tys.mapM L.srt? = some q.vars := by
@@ -749,7 +749,7 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
 types are data. -/
 theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   intro q hq'
@@ -811,7 +811,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     exact quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
-      ∀ (a : StepAsk v inp.stepKind) (M : Model) (more : List Ty)
+      ∀ (a : StepAsk L v inp.stepKind) (M : Model) (more : List Ty)
       (vs : List SmtSort), stepAsk L T P v senv coded inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
@@ -1044,7 +1044,7 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
 
-theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
+theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     (hfd : CodeOk L P ds H _ fd) (hr : Avail L v.records) (he : Avail L v.event) (ho : Avail L (Ty.option (.point .ms)))
     (records tr : Term) {tys : TermTys v} : Sound (fun _ => True) (deadlineT L tys O fd records tr) :=
   sound_bind (apply_sound hfd ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hr, ofTerm_ok (P := P) (ds := ds) (H := H) he,
@@ -1056,7 +1056,7 @@ end
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
     (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {n : Nat}
-    (inp : SymInput v (shapes v) n) (a : StepAsk v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
+    (inp : SymInput v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hev := avail_of_got h.event
@@ -1092,7 +1092,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List A
 hold values of their sorts gives the state, the input and the trigger its report shows. -/
 theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true)
-    {resp : ResponseV v.records v.event} {a : StepAsk v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
+    {resp : ResponseV v.records v.event} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L tq.tys[n] (M.vars n))
     (hctx : ∀ c ∈ tq.context, Holds M c) :
     ∃ s x tr, (SymState.vars (v := v) 0).decode M L T (shapes v) = some s ∧ inp.decode M L hc = some x ∧
@@ -1195,7 +1195,7 @@ its values decode to a state, an input and a trigger, the step from that state o
 response for that trigger, as Lean recomputes it (`respBreaks`). The target question asserts the response's
 functions fit where the step reads them, so their terms are exact there. -/
 theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
-    {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk v inp.stepKind} {bq tq : TypedScript}
+    {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s)

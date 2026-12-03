@@ -29,14 +29,14 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-theorem ctx_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).den0} {cx : Code _}
+theorem ctx_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).den0} {cx : Code L _}
     (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (h : (Ty.tuple [Ty.machineContext r m.key m.state]).isData = true) :
     Smt.Rels M L [Ty.machineContext r m.key m.state] (Ty.up (.tuple [_]) h (x, ())) (cx, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext r m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
 
-theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).den0} {ev : e.den0} {cx : Code _}
-    {evc : Code e} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
+theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).den0} {ev : e.den0} {cx : Code L _}
+    {evc : Code L e} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (h : (Ty.tuple [Ty.machineContext r m.key m.state, e]).isData = true) :
     Smt.Rels M L [Ty.machineContext r m.key m.state, e] (Ty.up (.tuple [_, _]) h (x, ev, ())) (cx, evc, ()) := by
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext r m.key m.state, e]) h (x, ev, ())).1 cx ∧
@@ -47,7 +47,7 @@ theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).
   erw [Ty.up_tuple _ _ _ m.event_data rfl]; exact ⟨hev, trivial⟩
 
 /-- The exactness of the two codes a reaction slot applies, at related arguments. -/
-structure ReactExact (m : MachineV r e) (rc : ReactCode m) : Prop where
+structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
   on : ∀ (x : (Ty.machineContext r m.key m.state).den0) (ev : e.den0) cx evc,
     Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx → Smt.Rel M L e (Ty.up _ m.event_data ev) evc →
     ∀ o c, rc.on (cx, evc, ()) = .ok (o, c) → (Holds M c ↔ m.on.appFits L.count (x, ev, ()))
@@ -56,11 +56,11 @@ structure ReactExact (m : MachineV r e) (rc : ReactCode m) : Prop where
 
 /-- One occupied slot of the instances bag, holding the key `k`: its condition holds exactly when the functions the
 step applies to `k` fit. -/
-theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode m)
+theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) (hx : ReactExact (M := M) (L := L) m rc)
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
+    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List InstSlot} {sv : List (Bool × List Val)} {ys : List (m.key.den × m.state.den)}
     (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv)
@@ -176,7 +176,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- The codes a reaction applies are exact where their own conditions hold. -/
-theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode m} {crc : Term}
+theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term}
     (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) : ReactExact (M := M) (L := L) m rc := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
@@ -194,7 +194,7 @@ theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode m
   · exact m.effect.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
 
 /-- A reaction's codes' own condition is exact: it holds exactly when the three kept functions' sources fit. -/
-theorem reactCode_exact (m : MachineV r e) {rc : ReactCode m} {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) :
+theorem reactCode_exact (m : MachineV r e) {rc : ReactCode L m} {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) :
     Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.effect.fits L.count).1 := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
   obtain ⟨⟨oc, c2⟩, g2, hrc⟩ := bind_ok.1 hrc
@@ -235,8 +235,8 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
     rw [← ih, ← hy, show allT (c :: cs) = .and c (allT cs) from rfl, holds_and]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
-theorem reactAt_cond (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List InstSlot} {init : Term}
-    {dflt nilT records now : Term} {evc : Code e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
+theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {dn : Nat} {So : List InstSlot} {init : Term}
+    {dflt nilT records now : Term} {evc : Code L e} {f first : Term} {xs : SlotItems 1} {sl : InstSlot} {fx cj : Term}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc dn So init dflt nilT records now evc ((f, xs), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by
@@ -247,7 +247,7 @@ theorem reactAt_cond (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : List
 /-- The condition of a machine's reaction is exact: where the reaction's codes' own condition holds, it holds exactly
 when `instances` fits at the records and the functions the step applies to each key of its bag fit
 (`keyFits`). -/
-theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCode m}
+theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCode L m}
     {crc : Term} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
     {records now evT : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.denote M))
@@ -275,8 +275,8 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   cases pure_ok.1 henc
   generalize hbt : Code.term (.bag m.key) bag = bagT at *
   generalize hrcd' : Code.ofTerm r records hrT = rcd at h6
-  have h4 : Code.ofTerm? r records = some rcd := hrcd' ▸ Code.ofTerm?_eq
-  have h5 : Code.ofTerm? e evT = some (Code.ofTerm e evT heT) := Code.ofTerm?_eq
+  have h4 : Code.ofTerm? (L := L) r records = some rcd := hrcd' ▸ Code.ofTerm?_eq
+  have h5 : Code.ofTerm? (L := L) e evT = some (Code.ofTerm e evT heT) := Code.ofTerm?_eq
   have hx := reactExact_of (M := M) m (ofTerm_notFn h5) hcodes hcrc
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm h4 _).2 hrec
   have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofTerm e evT heT) := (rel_ofTerm h5 _).2 hevT

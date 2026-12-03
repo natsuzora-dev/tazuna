@@ -9,8 +9,8 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 
-theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs G} {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
-    (cs : Clauses G Γ t r sh ne) → (σ : Codes Γ) → (s : Code t) → encodeClauses L gs cs σ s = .ok none → sh = []
+theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs L G} {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    (cs : Clauses G Γ t r sh ne) → (σ : Codes L Γ) → (s : Code L t) → encodeClauses L gs cs σ s = .ok none → sh = []
   | .nil, _, _, _ => rfl
   | .cons p body rest, σ, s, h => by
     unfold encodeClauses at h
@@ -31,11 +31,11 @@ theorem encodeClauses_none {L : Layout} {G : List Ty} {gs : Encs G} {Γ : List T
     | some vc => obtain ⟨_, _, h⟩ := bind_ok.1 h; cases h
 
 /-- The globals' codes relate to their values. -/
-def GRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gs : Encs G) : Prop :=
+def GRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gs : Encs L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → Holds M c → Rel M L t (v.get g) s
 
 section
-variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs G) (hg : GRel M L g gs)
+variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (hg : GRel M L g gs)
 include hg
 
 set_option linter.unusedSectionVars false
@@ -43,8 +43,8 @@ set_option linter.unusedSectionVars false
 mutual
 /-- `encode_agrees`: wherever its condition holds, an expression's code denotes the value `eval` computes, in every model whose
 variables denote the values of the expression's variables. -/
-theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (s : Code t) → (c : Term) → encode L gs e σ = .ok (s, c) → Holds M c →
+theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    Rels M L Γ ρ σ → (s : Code L t) → (c : Term) → encode L gs e σ = .ok (s, c) → Holds M c →
     Rel M L t (e.eval D g ρ) s
   | .int n, _, _, _, s, c, h, _ => by cases h; simp [Rel, RelV, RelWith, ExprAt.eval, Term.denote]
   | .str lit, _, _, _, s, c, h, _ => by
@@ -194,8 +194,8 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     have hv := rels_terms (need_ok.1 h2) _ (encodes_agrees env σ ρ hσ ss c1 h1 hc)
     exact ⟨rfl, rfl, relVs_up Γ' hΓ _ _ (by erw [Ty.up_down]; exact hv)⟩
   | .closeEffect .., _, _, _, _, _, h, _ => by simp only [encode] at h; cases h
-theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (ss : Codes ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) → Holds M c →
+theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    Rels M L Γ ρ σ → (ss : Codes L ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) → Holds M c →
     Rels M L ts (ExprsAt.eval D g es ρ) ss
   | .nil, _, _, _, _, _, _, _ => trivial
   | .cons e es, σ, ρ, hσ, ss, c, h, hc => by
@@ -205,8 +205,8 @@ theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → 
     cases pure_ok.1 h
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     exact ⟨encode_agrees e σ ρ hσ x c1 h1 hc1, encodes_agrees es σ ρ hσ xs c2 h2 hc2⟩
-theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (ss : List (Code t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) → Holds M c →
+theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    Rels M L Γ ρ σ → (ss : List (Code L t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) → Holds M c →
     Forall2 (Rel M L t) (ItemsAt.eval D g items ρ) ss
   | .nil, _, _, _, ss, c, h, _ => by cases h; trivial
   | .cons e es, σ, ρ, hσ, ss, c, h, hc => by
@@ -216,7 +216,7 @@ theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → 
     cases pure_ok.1 h
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     exact ⟨encode_agrees e σ ρ hσ x c1 h1 hc1, encodeItems_agrees es σ ρ hσ xs c2 h2 hc2⟩
-theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
+theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) → (c : Term) →
     encodePatch L gs p σ keep j = .ok (ys, c) → Holds M c → (xs : Ty.dens ts) →
     RelVs L ts xs (Term.denotes M ((List.range ts.length).map fun i => keep (j + i))) →
@@ -251,8 +251,8 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
       funext i; simp only [Function.comp]; congr 1; omega
     rw [this]; exact hvs
 theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes Γ) → (ρ : Ty.dens Γ) → Rels M L Γ ρ σ → (s : Code t) → (x : t.den) → Rel M L t x s →
-    (hx : ∃ s ∈ sh, Shape.Matches t s x) → (v : Code r) → (c : Term) →
+    (σ : Codes L Γ) → (ρ : Ty.dens Γ) → Rels M L Γ ρ σ → (s : Code L t) → (x : t.den) → Rel M L t x s →
+    (hx : ∃ s ∈ sh, Shape.Matches t s x) → (v : Code L r) → (c : Term) →
     encodeClauses L gs cs σ s = .ok (some (v, c)) → Holds M c → Rel M L r (ClausesAt.eval D g cs ρ x hx) v
   | .nil, _, _, _, _, _, _, _, _, _, h, _ => by cases h
   | .cons p body rest, σ, ρ, hσ, s, x, hs, hx, v, c, h, hc => by

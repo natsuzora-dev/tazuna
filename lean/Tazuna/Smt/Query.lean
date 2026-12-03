@@ -8,9 +8,9 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The codes of a query's functions. -/
-structure QueryCode {r c : Ty} (q : QueryV r c) where
-  accepts : Code (Ty.fn [q.input] Ty.rules)
-  resolve : Code (Ty.fn [Ty.queryContext r c q.input] q.output)
+structure QueryCode (L : Layout) {r c : Ty} (q : QueryV r c) where
+  accepts : Code L (Ty.fn [q.input] Ty.rules)
+  resolve : Code L (Ty.fn [Ty.queryContext r c q.input] q.output)
 
 /-- A query's types are data, as the `query` built-in demands of its type arguments. -/
 structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
@@ -43,18 +43,18 @@ theorem QueryData.contextArgs : (Ty.tuple [Ty.queryContext r c q.input]).isData 
 end
 
 /-- The codes relate to the query's functions in the model. -/
-structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc : QueryCode q) :
+structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc : QueryCode L q) :
     Prop where
   accepts : Smt.Rel M L _ (Ty.up _ q.data.accepts q.accepts.fn) qc.accepts
   resolve : Smt.Rel M L _ (Ty.up _ q.data.resolve q.resolve.fn) qc.resolve
 
 /-- A query's codes, from the sources it keeps, with their condition. -/
-def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode q × Term) := do
+def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode L q × Term) := do
   let (a, c1) ← q.accepts.code L
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
-theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q}
+theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q}
     {cq : Term} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
@@ -63,7 +63,7 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {q
   exact ⟨q.accepts.code_fn h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
 /-- A query's codes' own condition is exact: it holds exactly when its two kept sources fit. -/
-theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q} {cq : Term}
+theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {cq : Term}
     (h : QueryCode.of L q = .ok (qc, cq)) :
     Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -73,17 +73,17 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
 
 /-- What a query step reads besides the state and the input: the query's codes and the constants of the origins it
 lists. -/
-structure QueryEnv {r c : Ty} (q : QueryV r c) where
-  code : QueryCode q
+structure QueryEnv (L : Layout) {r c : Ty} (q : QueryV r c) where
+  code : QueryCode L q
   callers : List Term
 
 /-- A query step's environment, with the codes' condition. -/
-def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv q × Term) := do
+def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv L q × Term) := do
   let (qc, cq) ← QueryCode.of L q
   let ks ← need (.unencodable (.slots c)) (callerTerms L q.data.origin q.callers)
   pure (⟨qc, ks⟩, cq)
 
-theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode q} {ks : List Term} {cq : Term}
+theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List Term} {cq : Term}
     (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
     QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.data.origin q.callers = some ks := by
   obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h
@@ -92,7 +92,7 @@ theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode 
   exact ⟨h1, need_ok.1 h2⟩
 
 /-- A query step's codes' condition is exact: it holds exactly when its two kept sources fit. -/
-theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv q} {cq : Term}
+theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {cq : Term}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
     Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe
@@ -111,7 +111,7 @@ the time, the outside caller and the input. The condition asks only for what the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c)
     (C : Found L (Ty.queryContext r c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
-    (qe : QueryEnv q) (S : SymState v) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
+    (qe : QueryEnv L q) (S : SymState v) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin input, ())
@@ -142,7 +142,7 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
 when what the step applies fits (`queryFits`), and wherever it holds the outcome terms denote the step's outcome and
 the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) {qe : QueryEnv (v.queries.get i)} {cq : Term}
+    (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState v}
     (hR : StateRel M L T shs S s) {sc si : Term}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))

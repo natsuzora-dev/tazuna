@@ -233,12 +233,12 @@ variable (M : Model) (L : Layout)
 mutual
 /-- A value's code agrees with what the value carries: for a function, at related arguments, the code's condition
 holds exactly when the application fits, and where it holds the results agree too. Data carries nothing. -/
-def FRel : (t : Ty) → t.den → FT t → Code t → Prop
+def FRel : (t : Ty) → t.den → FT t → Code L t → Prop
   | .fn ps r, f, φ, sf => ∀ xs φs ss, Rels M L ps xs ss → FRels ps xs φs ss → ∀ s c, sf ss = .ok (s, c) →
       (Holds M c ↔ (φ xs φs).1) ∧ (Holds M c → FRel r (f xs) (φ xs φs).2 s)
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
   | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => True
-def FRels : (ts : List Ty) → Ty.dens ts → FTs ts → Codes ts → Prop
+def FRels : (ts : List Ty) → Ty.dens ts → FTs ts → Codes L ts → Prop
   | [], _, _, _ => True
   | t :: ts, (x, xs), (φ, φs), (s, ss) => FRel t x φ s ∧ FRels ts xs φs ss
 end
@@ -248,32 +248,32 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : FT t) → (s : Code t) → FRel M L t x φ s
+theorem frel_of_notFn : {t : Ty} → t.isFn = false → (x : t.den) → (φ : FT t) → (s : Code L t) → FRel M L t x φ s
   | .fn .., h, _, _, _ => nomatch h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
   | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
 theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (xs : Ty.dens ts) → (φs : FTs ts) →
-    (ss : Codes ts) → FRels M L ts xs φs ss
+    (ss : Codes L ts) → FRels M L ts xs φs ss
   | [], _, _, _, _ => trivial
   | _ :: _, h, (x, xs), (φ, φs), (s, ss) =>
     ⟨frel_of_notFn (h _ (by simp)) x φ s, frels_of_notFn (fun t ht => h t (by simp [ht])) xs φs ss⟩
 
-theorem ofTerm_notFn : {t : Ty} → {x : Term} → {s : Code t} → Code.ofTerm? t x = some s → t.isFn = false
+theorem ofTerm_notFn : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm? t x = some s → t.isFn = false
   | .fn .., _, _, h => nomatch h
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
   | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
 
-theorem ofTerms_notFn : {ts : List Ty} → {xs : List Term} → {ss : Codes ts} → Codes.ofTerms? ts xs = some ss →
+theorem ofTerms_notFn : {ts : List Ty} → {xs : List Term} → {ss : Codes L ts} → Codes.ofTerms? ts xs = some ss →
     ∀ t ∈ ts, t.isFn = false
   | [], _, _, _ => by simp
   | t :: ts, x :: xs, ss, h => by
     simp only [Codes.ofTerms?] at h
-    cases h1 : Code.ofTerm? t x with
+    cases h1 : Code.ofTerm? (L := L) t x with
     | none => simp [h1] at h
     | some s =>
-      cases h2 : Codes.ofTerms? ts xs with
+      cases h2 : Codes.ofTerms? (L := L) ts xs with
       | none => simp [h1, h2] at h
       | some ss' =>
         intro u hu
@@ -282,32 +282,32 @@ theorem ofTerms_notFn : {ts : List Ty} → {xs : List Term} → {ss : Codes ts} 
         · exact ofTerms_notFn h2 u hu
   | _ :: _, [], _, h => nomatch h
 
-theorem frel_share : {t : Ty} → {x : t.den} → {φ : FT t} → {s : Code t} → FRel M L t x φ s →
+theorem frel_share : {t : Ty} → {x : t.den} → {φ : FT t} → {s : Code L t} → FRel M L t x φ s →
     FRel M L t x φ (Code.share t s)
   | .fn .., _, _, _, h => h
   | .dsl _ _, _, _, _, _ | .list _, _, _, _, _ | .int, _, _, _, _ | .str, _, _, _, _ | .tuple _, _, _, _, _
   | .adt .., _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table .., _, _, _, _ | .point _, _, _, _, _
   | .id, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => trivial
 
-theorem frels_share : {ts : List Ty} → {xs : Ty.dens ts} → {φs : FTs ts} → {ss : Codes ts} → FRels M L ts xs φs ss →
+theorem frels_share : {ts : List Ty} → {xs : Ty.dens ts} → {φs : FTs ts} → {ss : Codes L ts} → FRels M L ts xs φs ss →
     FRels M L ts xs φs (Codes.share ts ss)
   | [], _, _, _, _ => trivial
   | _ :: _, _, _, _, ⟨h, hs⟩ => ⟨frel_share h, frels_share hs⟩
 
-theorem var_frel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → (σ : Codes Γ) →
+theorem var_frel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → (σ : Codes L Γ) →
     FRels M L Γ ρ φ σ → FRel M L t (v.get ρ) (v.ft φ) (v.code σ)
   | _ :: _, _, .here, (_, _), (_, _), (_, _), ⟨h, _⟩ => h
   | _ :: _, _, .there v, (_, _), (_, _), (_, _), ⟨_, h⟩ => var_frel v _ _ _ h
 
 theorem frels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) → (φ : FTs a) → (ψ : FTs b) →
-    (s : Codes a) → (t : Codes b) → FRels M L a x φ s → FRels M L b y ψ t →
+    (s : Codes L a) → (t : Codes L b) → FRels M L a x φ s → FRels M L b y ψ t →
     FRels M L (a ++ b) (Dens.append x y) (FTs.append φ ψ) (Codes.append s t)
   | [], _, _, _, _, _, _, _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, (_, _), _, ⟨h1, h2⟩, h => ⟨h1, frels_append _ _ _ _ _ _ h2 h⟩
 
 mutual
-theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = false → (s : Code t) → (m : Term) →
-    (δs : Codes Δ) → encodePat L p s = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
+theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = false → (s : Code L t) → (m : Term) →
+    (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .wild, _, _, _, _, _ => by simp
   | .bind, ht, _, _, _, _ => by simpa using ht
   | .int _, _, _, _, _, _ => by simp
@@ -333,7 +333,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     · exact encodePat_notFn p ht s m1 δ h1 u hu
     · simp at hu; subst hu; exact ht
 theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (∀ t ∈ ts, t.isFn = false) →
-    (ss : Codes ts) → (m : Term) → (δs : Codes Δ) → encodePats L ps ss = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
+    (ss : Codes L ts) → (m : Term) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .nil, _, _, _, _, _ => by simp
   | .cons p ps, hts, (s, ss), m, δs, h => by
     simp only [encodePats] at h
@@ -348,8 +348,8 @@ end
 
 /-- A pattern's bindings agree with what they carry: a variable bound to the whole value carries what it does, and
 every other binding is data. -/
-theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (φ : FT t) → (s : Code t) →
-    FRel M L t x φ s → (m : Term) → (δs : Codes Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
+theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (φ : FT t) → (s : Code L t) →
+    FRel M L t x φ s → (m : Term) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
     FRels M L Δ δ (p.fts φ) δs
   | .wild, _, _, _, _, _, _, _, _, _ => trivial
   | .bind, _, _, _, hx, _, _, h, δ, hδ => by cases h; cases hδ; exact ⟨hx, trivial⟩
@@ -377,7 +377,7 @@ section
 variable {M : Model} {L : Layout}
 
 /-- A function whose code's condition is always true and whose result is data agrees with fitting everywhere. -/
-theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den} {sf : Code (.fn ps r)}
+theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
     (htt : ∀ ss s c, sf ss = .ok (s, c) → c = tt) : FRel M L (.fn ps r) f (FT.dflt _) sf := by
   intro xs φs ss _ _ s c h
   cases htt ss s c h
@@ -389,7 +389,7 @@ theorem allFit_perm {α : Type} {P : α → Prop} {ys xs : List α} (hp : ys.Per
 
 /-- A function's code applied slot by slot: the guards of its conditions hold exactly when its application to each
 occupied slot's item fits. -/
-theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : FT (.fn ps r)} {sf : Code (.fn ps r)}
+theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : FT (.fn ps r)} {sf : Code L (.fn ps r)}
     (hf : FRel M L (.fn ps r) f φ sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps) (toF : FTs ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {w : Nat} {S : List (Slot w)} {sv : List (Bool × List Val)} {ys : List α}
     {R : List (Term × Term)} (hS : SlotsDen M S sv) (hy : Holds2 E ys sv) (hR : slotTerms sf S = .ok R) :
@@ -405,7 +405,7 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : FT
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofTerms_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
 /-- Every built-in's code agrees with what it carries: its condition holds exactly when its application fits. -/
-theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code (p.ty.inst args))
+theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
     (h : primCode L p args hp = .ok s) : FRel M L (p.ty.inst args) (p.den args hp) (p.fits L.count args hp) s := by
   cases p
   case length =>
@@ -730,7 +730,7 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem ite?_notFn {t : Ty} {c : Term} {a b r : Code t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
+theorem ite?_notFn {t : Ty} {c : Term} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
   cases t <;> first | rfl | simp [Code.ite?, Code.term?] at h
 
 theorem listOf_exact {t : Ty} {ts : List Term} {r c : Term} (h : listOf L t ts = .ok (r, c)) :
@@ -743,10 +743,10 @@ theorem listOf_exact {t : Ty} {ts : List Term} {r c : Term} (h : listOf L t ts =
   · rename_i hle; cases pure_ok.1 h
     simp only [Holds, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
 
-variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs G) (gf : GFits G)
+variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (gf : GFits G)
 
-theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    (ss : List (Code t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) →
+theorem encodeItems_length {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    (ss : List (Code L t)) → (c : Term) → encodeItems L gs items σ = .ok (ss, c) →
     ss.length = (ItemsAt.eval D g items ρ).length
   | .nil, _, _, ss, c, h => by cases h; rfl
   | .cons e es, σ, ρ, ss, c, h => by
@@ -785,12 +785,12 @@ theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 end
 
 /-- The globals' codes agree with what their values carry, and their conditions with their evaluations' fit. -/
-def GFRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gf : GFits G) (gs : Encs G) : Prop :=
+def GFRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gf : GFits G) (gs : Encs L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) →
     (Holds M c ↔ (v.gfit gf).1) ∧ (Holds M c → FRel M L t (v.get g) (v.gfit gf).2 s)
 
 section
-variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs G) (gf : GFits G)
+variable {M : Model} {L : Layout} {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (gf : GFits G)
   (hg : GRel M L g gs) (hgf : GFRel M L g gf gs)
 include hg hgf
 
@@ -799,8 +799,8 @@ set_option linter.unusedSectionVars false
 mutual
 /-- A code's condition is exact: it holds exactly when the expression's evaluation fits the layout's slot counts,
 and where it holds the code agrees with what the value carries. -/
-theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) →
-    Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code t) → (c : Term) → encode L gs e σ = .ok (s, c) →
+theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) →
+    Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code L t) → (c : Term) → encode L gs e σ = .ok (s, c) →
     (Holds M c ↔ (ExprAt.fits L.count D g gf e ρ φ).1) ∧
       (Holds M c → FRel M L t (e.eval D g ρ) (ExprAt.fits L.count D g gf e ρ φ).2 s)
   | .int n, _, _, _, _, _, s, c, h => by cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
@@ -948,8 +948,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     cases pure_ok.1 h
     exact ⟨(encodes_exact env σ ρ φ hσ hφ ss c1 h1).1, fun _ => trivial⟩
   | .closeEffect .., _, _, _, _, _, _, _, h => by simp only [encode] at h; cases h
-theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : Codes ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) →
+theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : Codes L ts) → (c : Term) → encodes L gs es σ = .ok (ss, c) →
     (Holds M c ↔ (ExprsAt.fits L.count D g gf es ρ φ).1) ∧
       (Holds M c → FRels M L ts (ExprsAt.eval D g es ρ) (ExprsAt.fits L.count D g gf es ρ φ).2 ss)
   | .nil, _, _, _, _, _, _, _, h => by cases h; exact ⟨⟨fun _ => trivial, fun _ => holds_tt⟩, fun _ => trivial⟩
@@ -963,8 +963,8 @@ theorem encodes_exact {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (
     refine ⟨?_, fun hc => ⟨he.2 ((holds_andT _ _).1 hc).1, hes.2 ((holds_andT _ _).1 hc).2⟩⟩
     rw [holds_andT, he.1, hes.1]
     rfl
-theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
-    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : List (Code t)) → (c : Term) →
+theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
+    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (ss : List (Code L t)) → (c : Term) →
     encodeItems L gs items σ = .ok (ss, c) → (Holds M c ↔ ItemsAt.fits L.count D g gf items ρ φ)
   | .nil, _, _, _, _, _, ss, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
   | .cons e es, σ, ρ, φ, hσ, hφ, ss, c, h => by
@@ -974,7 +974,7 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (
     cases pure_ok.1 h
     rw [holds_andT, (encode_exact e σ ρ φ hσ hφ x c1 h1).1, encodeItems_exact es σ ρ φ hσ hφ xs c2 h2]
     rfl
-theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes Γ) → (ρ : Ty.dens Γ) →
+theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) →
     (c : Term) → encodePatch L gs p σ keep j = .ok (ys, c) → (Holds M c ↔ PatchAt.fits L.count D g gf p ρ φ)
   | .nil, _, _, _, _, _, _, _, ys, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
@@ -992,9 +992,9 @@ theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     rw [holds_andT, (encode_exact e σ ρ φ hσ hφ s c1 h1).1, encodePatch_exact rest σ ρ φ hσ hφ keep (j + 1) zs c2 h3]
     rfl
 theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code t) →
+    (σ : Codes L Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code L t) →
     (x : t.den) → (fx : FT t) → Rel M L t x s → FRel M L t x fx s → (hx : ∃ s ∈ sh, Shape.Matches t s x) →
-    (v : Code r) → (c : Term) → encodeClauses L gs cs σ s = .ok (some (v, c)) →
+    (v : Code L r) → (c : Term) → encodeClauses L gs cs σ s = .ok (some (v, c)) →
     (Holds M c ↔ (ClausesAt.fits L.count D g gf cs ρ φ x fx hx).1) ∧
       (Holds M c → FRel M L r (ClausesAt.eval D g cs ρ x hx) (ClausesAt.fits L.count D g gf cs ρ φ x fx hx).2 v)
   | .nil, _, _, _, _, _, _, _, _, _, _, _, _, _, h => by cases h
@@ -1122,8 +1122,8 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
 /-- A source's condition over codes `σ` of the values it captured is exact: it holds exactly when the closure
 record's evaluation fits, and where it holds its code agrees with what the record carries. -/
 theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
-    {env : (Ty.tuple Γ).den0} {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
-    {s : Code t} {c : Term} (h : st.code L σ = .ok (s, c)) :
+    {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
+    {s : Code L t} {c : Term} (h : st.code L σ = .ok (s, c)) :
     (Holds M c ↔ (Closure.fits L.count ⟨Γ, st, env⟩).1) ∧
       (Holds M c → FRel M L t (Closure.eval ⟨Γ, st, env⟩) (Closure.fits L.count ⟨Γ, st, env⟩).2 s) :=
   encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_agrees M L st.defs)
@@ -1131,7 +1131,7 @@ theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List T
 
 /-- A closure record's condition is exact: it holds exactly when its source's evaluation fits, and where it holds
 its code agrees with what the record carries. -/
-theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code t} {c : Term}
+theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code L t} {c : Term}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
@@ -1149,24 +1149,24 @@ def _root_.Tazuna.Ir.EffectFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} 
 section
 variable {M : Model} {L : Layout}
 
-theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) {s : Code (.fn ps r)} {c : Term}
+theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) {s : Code L (.fn ps r)} {c : Term}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
-    (cs : Codes ps) (hxs : Rels M L ps (Ty.up _ f.args_data xs) cs) {o : Code r} {c' : Term} (ho : s cs = .ok (o, c')) :
+    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.args_data xs) cs) {o : Code L r} {c' : Term} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
 /-- The same for a site's code over codes of the values it captured. -/
 theorem _root_.Tazuna.Ir.DataSite.app_exact {Γ ps : List Ty} {r : Ty} (st : DataSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
-    {σ : Codes Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code (.fn ps r)}
+    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
     {c : Term} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)
-    (xs : (Ty.tuple ps).den0) (cs : Codes ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_data xs) cs) {o : Code r}
+    (xs : (Ty.tuple ps).den0) (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ (st.fn env).args_data xs) cs) {o : Code L r}
     {c' : Term} (ho : s cs = .ok (o, c')) : Holds M c' ↔ (st.fn env).appFits L.count xs :=
   ((st.code_exact hσ hΓf h).2 hc _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-theorem _root_.Tazuna.Ir.EffectFun.app_exact {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code (.fn ps r)}
+theorem _root_.Tazuna.Ir.EffectFun.app_exact {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
     {c : Term} (h : f.code L = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false) (xs : (Ty.tuple ps).den0)
-    (cs : Codes ps) (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code r} {c' : Term} (ho : s cs = .ok (o, c')) :
+    (cs : Codes L ps) (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term} (ho : s cs = .ok (o, c')) :
     Holds M c' ↔ f.appFits L.count xs := by
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1

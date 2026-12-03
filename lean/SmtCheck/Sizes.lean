@@ -18,7 +18,7 @@ def reshared (depth : Nat) : Script :=
 
 /-- The unrolled run of `d` inputs with the goal its steps give as its last assertion. -/
 def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
-    (goal : List (UnrollStep v senv.nT) → Except EncodeGap Term) : Except EncodeGap TypedScript := do
+    (goal : List (UnrollStep L v senv.nT) → Except EncodeGap Term) : Except EncodeGap TypedScript := do
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 

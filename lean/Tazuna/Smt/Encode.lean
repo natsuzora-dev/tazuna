@@ -212,17 +212,21 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
 
 abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
 
+variable {L : Layout} in
 mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
-def Code : Ty → Type
-  | .fn ps r => Codes ps → Except EncodeGap (Code r × Term)
+def Code (L : Layout) : Ty → Type
+  | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term)
   | .dsl k a => DslCode k a
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Term
-def Codes : List Ty → Type
+def Codes (L : Layout) : List Ty → Type
   | [] => Unit
-  | t :: ts => Code t × Codes ts
+  | t :: ts => Code L t × Codes L ts
 end
+
+section
+variable {L : Layout}
 
 /-- The term of a structure value's code, when it has one. -/
 def DslCoding.term? : (c : DslCoding) → c.Code → Option Term
@@ -243,9 +247,9 @@ def DslCoding.share : (c : DslCoding) → c.Code → c.Code
 scoped notation:max "Enc " α:max => Except EncodeGap (α × Term)
 
 /-- Each global's code. -/
-def Encs : List Ty → Type
+def Encs (L : Layout) : List Ty → Type
   | [] => Unit
-  | t :: ts => Enc (Code t) × Encs ts
+  | t :: ts => Enc (Code L t) × Encs L ts
 
 /-- Conjunction, leaving out a `true`. -/
 def andT : Term → Term → Term
@@ -253,13 +257,13 @@ def andT : Term → Term → Term
   | a, .bool true => a
   | a, b => .and a b
 
-def Code.term? : (t : Ty) → Code t → Option Term
+def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     some s
 
-def Code.ofTerm? : (t : Ty) → Term → Option (Code t)
+def Code.ofTerm? : (t : Ty) → Term → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, s => k.coding.ofTerm? s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
@@ -274,30 +278,30 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
     | .closure | .name | .nameEnsures => false
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
 
-theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code t) → (Code.term? t c).isSome
+theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.term? t c).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?] <;> rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
-theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) → (Code.ofTerm? t x).isSome
+theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) → (Code.ofTerm? (L := L) t x).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofTerm?, DslCoding.ofTerm?] <;> rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
 /-- The term of a code at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
-def Code.term (t : Ty) (c : Code t) (h : t.termCoded = true := by rfl) : Term :=
+def Code.term (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term :=
   (Code.term? t c).get (Code.term?_isSome t h c)
 
 /-- The code of a term at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
-def Code.ofTerm (t : Ty) (x : Term) (h : t.termCoded = true := by rfl) : Code t :=
+def Code.ofTerm (t : Ty) (x : Term) (h : t.termCoded = true := by rfl) : Code L t :=
   (Code.ofTerm? t x).get (Code.ofTerm?_isSome t h x)
 
-theorem Code.term?_eq {t : Ty} {c : Code t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
+theorem Code.term?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
   simp [Code.term]
 
-theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? t x = some (Code.ofTerm t x h) := by
+theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? (L := L) t x = some (Code.ofTerm (L := L) t x h) := by
   simp [Code.ofTerm]
 
 /-- Data that holds no function, as a captured value's type, is coded by terms. -/
@@ -315,38 +319,38 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
 
 /-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
-def Code.share : (t : Ty) → Code t → Code t
+def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
   | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s | .bool, s =>
     Term.share s
 
-def Codes.share : (ts : List Ty) → Codes ts → Codes ts
+def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
   | t :: ts, (s, ss) => (Code.share t s, Codes.share ts ss)
 
-def Codes.terms? : (ts : List Ty) → Codes ts → Option (List Term)
+def Codes.terms? : (ts : List Ty) → Codes L ts → Option (List Term)
   | [], () => some []
   | t :: ts, (s, ss) => do pure ((← Code.term? t s) :: (← Codes.terms? ts ss))
 
-def Codes.ofTerms? : (ts : List Ty) → List Term → Option (Codes ts)
+def Codes.ofTerms? : (ts : List Ty) → List Term → Option (Codes L ts)
   | [], [] => some ()
   | t :: ts, s :: ss => do pure ((← Code.ofTerm? t s), (← Codes.ofTerms? ts ss))
   | _, _ => none
 
 /-- `if c then a else b` on codes of first-order types. -/
-def Code.ite? (t : Ty) (c : Term) (a b : Code t) : Option (Code t) := do
+def Code.ite? (t : Ty) (c : Term) (a b : Code L t) : Option (Code L t) := do
   Code.ofTerm? t (.ite c (← Code.term? t a) (← Code.term? t b))
 
-def Codes.append : {a b : List Ty} → Codes a → Codes b → Codes (a ++ b)
+def Codes.append : {a b : List Ty} → Codes L a → Codes L b → Codes L (a ++ b)
   | [], _, (), ys => ys
   | _ :: _, _, (x, xs), ys => (x, Codes.append xs ys)
 
-def _root_.Tazuna.Ir.Var.code : {Γ : List Ty} → {t : Ty} → Var Γ t → Codes Γ → Code t
+def _root_.Tazuna.Ir.Var.code : {Γ : List Ty} → {t : Ty} → Var Γ t → Codes L Γ → Code L t
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.code ss
 
-def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Encs Γ → Enc (Code t)
+def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Encs L Γ → Enc (Code L t)
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.enc ss
 
@@ -361,6 +365,8 @@ def tdivT (x y : Term) : Term :=
 def tmodT (x y : Term) : Term :=
   .ite (.eq y (.int 0)) (.int 0)
     (.ite (.lt x (.int 0)) (.sub (.int 0) (.mod (absT x) (absT y))) (.mod (absT x) (absT y)))
+
+end
 
 end Tazuna.Smt
 
@@ -523,15 +529,17 @@ def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
 /-- The datatype index and slot count of a type, a gap when the layout lacks it. -/
 abbrev Layout.findE (L : Layout) (t : Ty) : Except EncodeGap (Nat × Nat) := need (lacks t) (L.find? t)
 
+variable {L} in
 /-- The term of a code, a gap at a type whose values are functions or handles. -/
-abbrev Code.termE (t : Ty) (c : Code t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
+abbrev Code.termE (t : Ty) (c : Code L t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
 
+variable {L} in
 /-- The code of a term at the type `t`, a gap when `t`'s values are functions or handles. -/
-abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
+abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code L t) := need (.unencodable (.function t)) (Code.ofTerm? t x)
 
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
-def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except EncodeGap (Term × Codes Δ)
+def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term × Codes L Δ)
   | .wild, _ => .ok (tt, ())
   | .bind, s => .ok (tt, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
@@ -550,7 +558,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code t → Except EncodeGap
   | .as p, s => do
     let (m, δ) ← encodePat p s
     pure (m, Codes.append δ (s, ()))
-def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes ts → Except EncodeGap (Term × Codes Δ)
+def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Except EncodeGap (Term × Codes L Δ)
   | .nil, () => .ok (tt, ())
   | .cons p ps, (s, ss) => do
     let (m1, δ1) ← encodePat p s
@@ -657,13 +665,15 @@ def collOf (c : Ty) (item : List Ty) (S : List (Slot item.length)) : Except Enco
   let rs := resizeSlots d dt dflt n S
   pure (slotsTerm d dt rs.1, rs.2)
 
+variable {L} in
 /-- A function's code applied to a slot's items. -/
-def slotApply {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except EncodeGap (Code r × Term)) (xs : SlotItems w) :
-    Except EncodeGap (Code r × Term) := do
+def slotApply {ps : List Ty} {r : Ty} {w : Nat} (f : Codes L ps → Except EncodeGap (Code L r × Term)) (xs : SlotItems w) :
+    Except EncodeGap (Code L r × Term) := do
   f (← need (.unencodable (.function (.tuple ps))) (Codes.ofTerms? ps xs.1))
 
+variable {L} in
 /-- A function's code applied to each slot's items: the term of its result and its condition. -/
-def slotTerms {ps : List Ty} {r : Ty} {w : Nat} (f : Codes ps → Except EncodeGap (Code r × Term)) (S : List (Slot w)) :
+def slotTerms {ps : List Ty} {r : Ty} {w : Nat} (f : Codes L ps → Except EncodeGap (Code L r × Term)) (S : List (Slot w)) :
     Except EncodeGap (List (Term × Term)) :=
   S.mapM fun sl => do
     let (v, c) ← slotApply f sl.2
@@ -806,7 +816,7 @@ def eqFnss : List (List Ty) → Except EncodeGap (List (List (Term → Term → 
 end
 
 /-- Gleam's `==` on two codes. -/
-def eqCode (t : Ty) (x y : Code t) : Except EncodeGap Term := do
+def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap Term := do
   let f ← eqFn L t
   pure (f (← Code.termE t x) (← Code.termE t y))
 
@@ -817,7 +827,7 @@ def lookupCode (k v : Ty) (t key : Term) : Except EncodeGap (Term × Term) := do
   let dv ← defaultE L v
   pure (lookupT eq key dv (slotsOf d dt n 2 t))
 
-def encodeBin {a b c : Ty} : BinOp a b c → Code a → Code b → Except EncodeGap (Code c)
+def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except EncodeGap (Code L c)
   | .add, x, y => .ok (.add x y)
   | .sub, x, y => .ok (.sub x y)
   | .mul, x, y => .ok (.mul x y)
@@ -836,7 +846,7 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code a → Code b → Except Encode
 /-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
 the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`
 when none is. A slot wins when its own key is the only one among the occupied slots that fails to beat it. -/
-def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes [a] → Except EncodeGap (Code .int × Term)) :
+def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes L [a] → Except EncodeGap (Code L .int × Term)) :
     Except EncodeGap (Term × Term) := do
   let (d, n, dt) ← collD L (.bag a) [a]
   let S := slotsOf d dt n 1 b
@@ -868,7 +878,7 @@ def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except EncodeGap T
   pure (.ctor d ((L.effectsOf key.event).length + k) [input, .ctor da 0 answer])
 
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
-def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code (p.ty.inst args)) :=
+def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, args, h with
   | .length, _, _ => .ok fun (s, ()) => .ok (.len s, tt)
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
@@ -1087,11 +1097,11 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
     => .error (.unencodable (.builtin p.sig.name))
 
-variable {G : List Ty} (gs : Encs G)
+variable {G : List Ty} (gs : Encs L G)
 
 mutual
 /-- The code of an expression whose variables have the codes `σ`, with its condition. -/
-def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
+def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L t)
   | .int n, _ => .ok (.int n, tt)
   | .str s, _ => .ok (.str s, tt)
   | .bool b, _ => .ok (.bool b, tt)
@@ -1156,20 +1166,20 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes Γ → Enc (Code t)
     let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.terms? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
   | .closeEffect .., _ => .error (.unencodable .effectClosure)
-def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes Γ → Enc (Codes ts)
+def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes L Γ → Enc (Codes L ts)
   | .nil, _ => .ok ((), tt)
   | .cons e es, σ => do
     let (s, c1) ← encode e σ
     let (ss, c2) ← encodes es σ
     pure ((s, ss), andT c1 c2)
-def encodeItems {Γ : List Ty} {t : Ty} : Items G Γ t → Codes Γ → Enc (List (Code t))
+def encodeItems {Γ : List Ty} {t : Ty} : Items G Γ t → Codes L Γ → Enc (List (Code L t))
   | .nil, _ => .ok ([], tt)
   | .cons e es, σ => do
     let (s, c1) ← encode e σ
     let (ss, c2) ← encodeItems es σ
     pure (s :: ss, andT c1 c2)
 /-- The terms of the updated fields, from field `j`; `keep j` is field `j` of the old value. -/
-def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes Γ → (Nat → Term) → Nat → Enc (List Term)
+def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (Nat → Term) → Nat → Enc (List Term)
   | .nil, _, _, _ => .ok ([], tt)
   | .keep rest, σ, keep, j => do
     let (ys, c) ← encodePatch rest σ keep (j + 1)
@@ -1181,8 +1191,8 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes Γ → (
     pure (y :: ys, andT c1 c2)
 /-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
 clause needs no test: exhaustiveness rules out falling past it. -/
-def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes Γ → Code t →
-    Except EncodeGap (Option (Code r × Term))
+def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes L Γ → Code L t →
+    Except EncodeGap (Option (Code L r × Term))
   | .nil, _, _ => .ok none
   | .cons p body rest, σ, s => do
     let (m, δ) ← encodePat L p s
@@ -1200,8 +1210,8 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
       pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
         .ite m (andT cg (.ite vg cb cr)) cr))
 /-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
-def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes Γ →
-    Code t → Enc (Code r)
+def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes L Γ →
+    Code L t → Enc (Code L r)
   | .nil, h, _, _ => nomatch h
   | .cons p body rest, _, σ, s => do
     let (m, δ) ← encodePat L p s
@@ -1222,7 +1232,7 @@ end
 
 /-- A case's clauses code as the list of them does, where there is one at least. -/
 theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (cs : Clauses G Γ t r sh ne)
-    (h : ne = true) (σ : Codes Γ) (s : Code t) : encodeClauses L gs cs σ s = some <$> encodeCase L gs cs h σ s := by
+    (h : ne = true) (σ : Codes L Γ) (s : Code L t) : encodeClauses L gs cs σ s = some <$> encodeCase L gs cs h σ s := by
   cases cs with
   | nil => cases h
   | cons p body rest =>
@@ -1237,7 +1247,7 @@ theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Boo
 end
 
 /-- Each global's code, from the ones before it. -/
-def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Encs G
+def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Encs L G
   | [], .nil => ()
   -- A model's value or a scenario has no sort, and no service's step reads one.
   | _ :: _, .snoc defs t body =>

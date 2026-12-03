@@ -32,19 +32,19 @@ variable {v : ServiceV} {n : Nat}
 
 /-- The term of the kind the step takes (`UnrollStep.taken`), from each kind's term in the step's order: the first
 kind it picks; `dflt` where it picks none. -/
-def UnrollStep.pickedT (st : UnrollStep v n) (dflt : Term) :
-    List ((KindStep v n) × Term) → Term
+def UnrollStep.pickedT {L : Layout} (st : UnrollStep L v n) (dflt : Term) :
+    List ((KindStep L v n) × Term) → Term
   | [] => dflt
   | (k, t) :: ts => .ite (st.picks k) t (st.pickedT dflt ts)
 
 /-- `h` of the kind the step takes; false where it picks none. -/
-def UnrollStep.takenT (st : UnrollStep v n) (h : KindStep v n → Term) : Term :=
+def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n → Term) : Term :=
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
-variable {M : Model} (st : UnrollStep v n)
+variable {M : Model} {L : Layout} (st : UnrollStep L v n)
 
-theorem holds_takenT (h : KindStep v n → Term) :
+theorem holds_takenT (h : KindStep L v n → Term) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
   simp only [UnrollStep.takenT, UnrollStep.taken]
   induction st.kinds with
@@ -115,7 +115,7 @@ def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut v inp.step
   | _ => answerHitT L T g inp out
 
 /-- search's goal: the kind the last step takes answers in a class the target aims at. -/
-def searchGoal {n : Nat} (sts : List (UnrollStep v n)) : Term :=
+def searchGoal {n : Nat} (sts : List (UnrollStep L v n)) : Term :=
   match sts.getLast? with
   | some st => st.takenT fun k => kindHitT L T g k.1 k.2.out
   | none => ff
@@ -603,7 +603,7 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 /-- The last step of a model's unrolled run on `ys ++ [x]` is the step on `x` from where `ys` leaves the run. -/
 theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : Input v) :
-    (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep v n)) →
+    (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →
     UnrollRun L T M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L T M hc st (run T v s ys).1 x
   | [], _, [st], ⟨_, hat, _⟩ => ⟨st, rfl, hat⟩
   | [], _, _ :: _ :: _, ⟨_, _, h⟩ => h.elim
@@ -621,7 +621,7 @@ encoding gap and no model, no run from the initial state of one input per step, 
 the slots and are valid, whose steps stay within the bounds and take place, answers at its last step in a class the
 target aims at. With no step fixed this is depth `fs.length` (`noModel_cubes` gathers the fixed ones). -/
 theorem searchGoal_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase v senv.nT}
+    {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, ¬ Holds M a)

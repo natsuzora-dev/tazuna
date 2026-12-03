@@ -410,7 +410,7 @@ def ClockOut.taken {v : ServiceV} (o : ClockOut v) : Term := andT o.forward (and
 step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches
 it. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
-    (senv : ServiceEnv L v shs) (fin : ServiceCode v) (S : SymState v) (time : Term)
+    (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState v) (time : Term)
     (tm : Option (Fin v.machines.length × Term)) : Except EncodeGap (Encoded (ClockOut v)) := do
   let (tmss, ct) ← timersAll L v.machines senv.machines S.machines S.records
   let lates := lateAll L v.machines senv.machines tmss time
@@ -650,7 +650,7 @@ it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
-    {fin : ServiceCode v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
+    {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {S : SymState v} (hR : StateRel M L T shs S s) {st : Term} (hst : st.denote M = .int time)
     {tm : Option (Fin v.machines.length × Term)} (htm : TimerDen M L v.machines tm t)
     (senv : ServiceEnv L v shs)

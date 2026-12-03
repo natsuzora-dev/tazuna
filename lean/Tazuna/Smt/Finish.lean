@@ -16,7 +16,7 @@ section
 variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
-def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code (Ty.fn [r] Ty.rules))
+def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
     (records : Term) : Except EncodeGap (List (String × Term) × Term) := do
   let (invs, c) ← inv (Code.ofTerm r records hr, ())
   let rules ← ruleTerms L R invs
@@ -42,7 +42,7 @@ variable {L : Layout} {M : Model}
 
 /-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
-    {inv : Code (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term}
+    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
@@ -66,7 +66,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have h2 : Code.ofTerm? r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
+    have h2 : Code.ofTerm? (L := L) r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
     have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofTerm r records hrT) := (rel_ofTerm h2 _).2 hrec
     have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
     have e1 := (m.instances.code_exact (M := M) h1).1
@@ -80,14 +80,14 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
-    {inv : Code (Ty.fn [r] Ty.rules)} {ci : Term} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
+    {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
     {records : Term} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term)} {c : Term}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h1 : Code.ofTerm? r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) r records = some (Code.ofTerm r records hrT) := Code.ofTerm?_eq
   have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofTerm r records hrT) := (rel_ofTerm h1 _).2 hrec
   exact f.app_exact hf hci (by simpa using ofTerm_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
 
@@ -111,7 +111,7 @@ variable (L : Layout) (T : List TypeDecl)
 condition. The pending write and the invariants are asked only where the cascade does not fault, since
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code (Ty.fn [v.records] Ty.rules))
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
     (now fresh pending : Term) (o : EventsOut v) : Except EncodeGap (Encoded (FinishOut v)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
@@ -199,9 +199,9 @@ def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (P
 /-- A step's end: its condition holds exactly when the step's end fits (`finishFits`), and wherever it holds the result
 `Step.finish` gives for the result `r` of the step's events is what the terms say (`Finished`). -/
 theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    {inv : Code (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
+    {inv : Code L (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])

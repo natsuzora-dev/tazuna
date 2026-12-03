@@ -54,14 +54,14 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 /-- The break step after the run `B`, from the state its last step leaves, with its pick fixed to `k`: an unrolled
 step whose kinds assert that the step breaks `g` (`StepGoal.breaks`). The state after it is never read: no step
 follows. -/
-def breakAfter (B : UnrollBase v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart v senv.nT :=
+def breakAfter (B : UnrollBase L v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v senv.nT :=
   unrollOne L T P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
 
 end
 
 /-- What a break cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps before the last,
 which `B` adds to `Bj`, and the break step's (`breakAfter`). -/
-def breakGoal {v : ServiceV} {n : Nat} (Bj B : UnrollBase v n) (brk : List Term) : Term :=
+def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List Term) : Term :=
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
@@ -101,7 +101,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
-theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase v senv.nT}
+theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
     (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
