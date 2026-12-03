@@ -403,7 +403,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let t ← encodeStep L T P v senv S inp
   let ctx := stateContext coded
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
-  let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records.raw
+  let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records t.service.invariants S.records
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines S.machines S.records.raw S.now.raw
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
@@ -445,7 +445,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   vars : a.base.tys.mapM L.srt? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
-      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw = .ok shape ∧
+      (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
     a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
       (stateContext coded).names, a.t.out.case, shape] ++
       asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]

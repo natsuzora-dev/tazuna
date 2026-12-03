@@ -33,10 +33,10 @@ def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstS
 
 /-- Whether the instance table `tbl` holds an instance for exactly the keys `instances` gives at `records`. Where the
 `instances` code's condition fails the term is true: it claims nothing there. -/
-def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = true) (tbl records : Term) :
+def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = true) (tbl : Term) (records : TTerm (L.sort r)) :
     Except EncodeGap Term := do
   let (ic, c1) ← m.instances.code L
-  let (bag, c0) ← ic (Code.ofTerm r records hr, ())
+  let (bag, c0) ← ic (Code.ofSorted r records hr, ())
   let bagT := Code.term (.bag m.key) bag
   let (db, nb, dtb) ← collD L (.bag m.key) [m.key]
   let SB := slotsOf db dtb nb [L.sort m.key] bagT
@@ -48,7 +48,7 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
 
 /-- The shape term of every machine's instance table. -/
 def shapesT (hr : r.termCoded = true) :
-    (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Term →
+    (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => TTerm (L.sort m.table)) ms → TTerm (L.sort r) →
       Except EncodeGap Term
   | [], _, .nil, _ => pure tt
   | m :: ms, hk, .cons x xs, records => do
@@ -170,8 +170,8 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
 /-- A machine's shape term holds where the instances the table holds have the keys `instances` gives at the records. -/
-theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (tbl : m.table.den0) {x : Term}
+theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : TTerm (L.sort r)}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (tbl : m.table.den0) {x : Term}
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     (hk : (instancesOf T m tbl).map (·.key) = m.keysAt T recs) {c : Term} {hrT : r.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x records = .ok c) :
@@ -186,12 +186,12 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   obtain ⟨inTable, h10, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize hbt : Code.term (.bag m.key) bag = bagT at *
-  generalize hrcd' : Code.ofTerm r records hrT = rcd at h6
+  generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
   refine holds_ite_hit.2 fun hc => ?_
   obtain ⟨hc1, hc0⟩ := (holds_andT _ _).1 hc
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
-  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := (rel_ofTerm (hrcd' ▸ Code.ofTerm?_eq) _).2 hrec
+  have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
   have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, m.records_data]
   have hbagT : (Ty.bag m.key).isData = true := by simp [Ty.isData, hkd]
   have hbag : Smt.Rel M L (.bag m.key) (Ty.up _ hbagT (m.instances.fn (recs, ()))) bag := by
@@ -234,8 +234,8 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
 
 /-- The shape term holds at a state whose instances have the keys `instances` gives at its records, as every state a
 run reaches (`Step.KeysOk`). -/
-theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
+theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : TTerm (L.sort v.records)}
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
@@ -261,12 +261,12 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L m) (hc : MachineCodes L P ds H m)
-    (tbl records : Term) {hrT : r.termCoded = true} {hkT : m.key.termCoded = true} :
+    (tbl : Term) (records : TTerm (L.sort r)) {hrT : r.termCoded = true} {hkT : m.key.termCoded = true} :
     Sound (fun _ => True) (shapeT L hrT m hkT tbl records) := by
   have hkey := avail_of_got h.key
   unfold shapeT
   refine sound_bind hc.instances fun ⟨ic, c1⟩ hin => ?_
-  refine sound_bind (apply_sound hin ⟨ofTerm_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag))
+  refine sound_bind (apply_sound hin ⟨ofSorted_ok (P := P) (ds := ds) (H := H) h.records, trivial⟩ (avail_of_got h.bag))
     fun _ _ => ?_
   refine sound_bind (collD_sound hL (avail_of_got h.bag) fun g => ⟨g.2.2, g.2.1⟩) fun _ _ => ?_
   refine sound_bind (collD_table_sound hL h) fun _ _ => ?_
@@ -282,7 +282,7 @@ theorem shapeT_sound (hL : SortedLayout L) {m : MachineV r e} (h : MachineGot L 
 
 theorem shapesT_sound (hL : SortedLayout L) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, MachineGot L m ∧ MachineCodes L P ds H m) →
-    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (records : Term) → {hrT : r.termCoded = true} →
+    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (records : TTerm (L.sort r)) → {hrT : r.termCoded = true} →
     {hkT : ∀ m ∈ ms, m.key.termCoded = true} → Sound (fun _ => True) (shapesT L hrT ms hkT xs records)
   | [], _, .nil, _, _, _ => trivial
   | m :: ms, h, .cons ⟨x⟩ xs, records, _, _ => by
