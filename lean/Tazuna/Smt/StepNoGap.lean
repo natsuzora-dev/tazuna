@@ -81,11 +81,17 @@ theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = 
   refine sound_bind (apply_sound hacc ⟨ofTerm_ok (P := P) (ds := ds) (H := H) hi, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
-/-- A command's context, where its type is available, has its code available. -/
-theorem encodeContext_sound {r i c : Ty} (hctx : Avail L (Ty.commandContext r c i)) (records now fresh caller input : Term) :
-    Sound (fun o => CodeOk L P ds H (Ty.commandContext r c i) o) (encodeContext L records now fresh caller input) := by
-  unfold encodeContext
-  exact sound_bind (ctorOf_sound hctx _ _) fun _ _ => ofTerm_ok (P := P) (ds := ds) (H := H) hctx
+/-- A command's context type the layout lists is available where its fields' types are. -/
+theorem avail_commandContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
+    (C : Found L (Ty.commandContext r c i)) : Avail L (Ty.commandContext r c i) := fun hs => by
+  simp only [Ty.commandContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
+
+/-- A result type the layout lists is available where its value and error types are. -/
+theorem avail_result {a e : Ty} (ha : Avail L a) (he : Avail L e) (R : Found L (Ty.result a e)) :
+    Avail L (Ty.result a e) := fun hs => by
+  simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  exact ⟨⟨⟨ha hs.1.1, trivial⟩, ⟨he hs.2.1.1, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, R.h⟩⟩
 
 /-- A query's context type the layout lists is available where its fields' types are. -/
 theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
@@ -369,8 +375,7 @@ structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × Extern
   decide : Sound (fun p => CodeOk L P ds H _ p.1) (x.decide.code L)
   ensures : Sound (fun p => CodeOk L P ds H _ p.1) (x.ensures.code L)
   input : Avail L x.input
-  context : Avail L (Ty.commandContext v.records v.caller x.input)
-  result : Avail L (Ty.result (.list v.event) x.rejection)
+  rejection : Avail L x.rejection
 
 /-- The types and codes a query's step needs. -/
 structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
@@ -443,16 +448,16 @@ theorem queryCode_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v
   exact sound_bind hq.accepts fun _ h1 => sound_bind hq.resolve fun _ h2 => ⟨h1, h2⟩
 
 theorem encodeDecide_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
-    (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
+    (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hm : x ∈ v.commands)
+    (hx : CommandOk L P ds H v x)
     {cc : CommandCode x} (hdec : CodeOk L P ds H _ cc.decide) (hens : CodeOk L P ds H _ cc.ensures)
     {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
     {ctx : Code (Ty.commandContext v.records v.caller x.input)} (hctx : CodeOk L P ds H _ ctx) (now records : Term)
     (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
-    Sound (fun _ => True) (encodeDecide L T v shs senv x cc apply ctx now records xs n q) := by
-  have hL := h.sorted
+    Sound (fun _ => True) (encodeDecide L T v shs senv x hm cc apply ctx now records xs n q) := by
   unfold encodeDecide
-  refine sound_bind (apply_sound hdec ⟨hctx, trivial⟩ hx.result) fun _ _ => ?_
-  refine sound_bind (findE_sound hL hx.result has_find) fun _ _ => ?_
+  refine sound_bind (apply_sound hdec ⟨hctx, trivial⟩
+    (avail_result (avail_of_got h.events) hx.rejection (senv.commandResults x hm))) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => ?_
   refine sound_bind (apply_sound hens ⟨hctx, (ofTerm_ok (P := P) (ds := ds) (H := H) (avail_of_got h.records)), trivial⟩ (avail_of_got h.rules)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
@@ -492,14 +497,15 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
     (hnil : Avail L Ty.nil) (hans : Avail L (Ty.result Ty.nil x.rejection)) {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (callers : List Term) (records now fresh n q caller input : Term)
-    (xs : PerMachine (fun _ => Term) v.machines) {hi : x.input.termCoded = true} :
+    (xs : PerMachine (fun _ => Term) v.machines) (hm : x ∈ v.commands) :
     Sound (fun _ => True)
-      (encodeOwnCommand L T v shs senv x hi cc site σ apply callers records now fresh n q caller input xs) := by
+      (encodeOwnCommand L T v shs senv x hm cc site σ apply callers records now fresh n q caller input xs) := by
   have hL := h.sorted
   unfold encodeOwnCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeContext_sound (P := P) (ds := ds) (H := H) hx.context _ _ _ _ _) fun a ha => ?_
-  refine sound_bind (encodeDecide_sound h T senv hx hdec hens happ ha _ _ _ _ _) fun _ _ => ?_
+  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofTerm_ok (P := P) (ds := ds) (H := H)
+    (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
+    _ _ _ _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hnil _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
   refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
@@ -519,7 +525,7 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
   unfold encodeOwnQuery
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
   refine sound_bind (apply_sound hres ⟨ofTerm_ok (P := P) (ds := ds) (H := H)
-    (avail_queryContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.queries x hm)), trivial⟩ hx.output)
+    (avail_queryContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.queryContexts x hm)), trivial⟩ hx.output)
     fun _ hout => ?_
   refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ hout) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
@@ -540,12 +546,13 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   refine sound_bind_ok rfl ?_
   cases sh with
   | unreached _ => trivial
-  | command x _ Γ site =>
+  | command x hm Γ site =>
     obtain ⟨hx, hg, hs, hnil, hans⟩ := ho
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
     refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ _)
+    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ
+      _ _ _ _ _ _ _ _ _ hm)
       fun _ _ => trivial
   | query x hm Γ site =>
     obtain ⟨hx, hg, hs⟩ := ho
@@ -629,13 +636,14 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     (senv : ServiceEnv L v shs) {x : CommandV v.records v.event v.caller} (hx : CommandOk L P ds H v x)
     {ce : CommandEnv v x} (hacc : CodeOk L P ds H _ ce.code.accepts) (hdec : CodeOk L P ds H _ ce.code.decide)
     (hens : CodeOk L P ds H _ ce.code.ensures) {fin : ServiceCode v} (happ : CodeOk L P ds H _ fin.apply)
-    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (caller input : Term) {hi : x.input.termCoded = true} :
-    Sound (fun _ => True) (encodeCommand L T P live v shs senv x hi ce fin S caller input) := by
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState v) (caller input : Term) (hm : x ∈ v.commands) :
+    Sound (fun _ => True) (encodeCommand L T P live v shs senv x hm ce fin S caller input) := by
   have hL := h.sorted
   unfold encodeCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
-  refine sound_bind (encodeContext_sound (P := P) (ds := ds) (H := H) hx.context _ _ _ _ _) fun a ha => ?_
-  refine sound_bind (encodeDecide_sound h T senv hx hdec hens happ ha _ _ _ _ _) fun _ _ => ?_
+  refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofTerm_ok (P := P) (ds := ds) (H := H)
+    (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
+    _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
 theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code (Ty.fn [(v.subscribes.get i).event] v.event)}
@@ -827,7 +835,7 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
   | command i caller input =>
     have hx := h.commands _ (List.get_mem v.commands i)
     refine sound_bind (commandEnv_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
-    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _) fun ⟨_, _⟩ _ =>
+    exact sound_bind (encodeCommand_sound h T senv hx h1 h2 h3 happ hinv _ _ _ (List.get_mem v.commands i)) fun ⟨_, _⟩ _ =>
       sound_bind (sitesT_sound h) fun _ _ => trivial
   | query i caller input =>
     have hq := h.queries _ (List.get_mem v.queries i)
@@ -869,18 +877,6 @@ theorem count_ofService {t : Ty} {x : Nat × Nat} (h : (Layout.ofService v bnd).
   simpa [Layout.count, h] using this
 
 end
-
-theorem sorted_avail_ctx {L : Layout} {r i c : Ty} (h : Avail L (Ty.commandContext r c i)) (hr : r.sorted = true)
-    (hc : c.sorted = true) : Avail L i := fun hi => by
-  have hs : (Ty.commandContext r c i).sorted = true := by
-    simp [Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, hr, hi, hc]
-  exact (got_adt ⟨h hs, hs⟩ ⟨0, by simp⟩ i (by simp)).1
-
-theorem sorted_avail_queryContext {L : Layout} {r i c : Ty} (h : Avail L (Ty.queryContext r c i)) (hr : r.sorted = true)
-    (hc : c.sorted = true) : Avail L i := fun hi => by
-  have hs : (Ty.queryContext r c i).sorted = true := by
-    simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, hr, hi, hc]
-  exact (got_adt ⟨h hs, hs⟩ ⟨0, by simp⟩ i (by simp)).1
 
 section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
@@ -1155,25 +1151,44 @@ section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
 include hv
 
-theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
-    CommandOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v x := by
-  have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
+/-- A type that crosses the wire has a sort. -/
+theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted = true := by
+  have he := (c.checked v hv).wire
+  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at he
+  exact sorted_of_encodes _ (he _ (ServiceV.wire_of_line h)).1.1
+
+/-- A command's context and result types are in its service's layout: its input and rejection cross the wire, so
+they have sorts. -/
+theorem commandTys_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
+    Got (Layout.ofService v bnd) (Ty.commandContext v.records v.caller x.input) ∧
+      Got (Layout.ofService v bnd) (Ty.result (.list v.event) x.rejection) := by
+  obtain ⟨⟨her, -⟩, -, -, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
+  have hl : ∀ what t, (what, t) ∈ [(x.name ++ " input", x.input), (x.name ++ " rejection", x.rejection)] →
+      t.sorted = true := fun what t ht => sorted_of_line hv (what := what) (by
+    simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inl (.inr ⟨x, hx, ht⟩))
   have hu : ∀ t ∈ [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input],
       t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
+  exact ⟨got_of_avail (avail_use v (hu _ (by simp))) (by
+      simp [Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ her,
+        sorted_of_embeddable _ hec, hl (x.name ++ " input") x.input (by simp)]),
+    got_of_avail (avail_use v (hu _ (by simp))) (by
+      simp [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ hee, hl (x.name ++ " rejection") x.rejection (by simp)])⟩
+
+theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
+    CommandOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v x := by
+  have chk := c.checked v hv
   have hr := chk.reach.commands x hx
   have hx' := root_command hx
   exact ⟨Fun.code_ofService c hv _ hr.accepts hx'.1, Fun.code_ofService c hv _ hr.decide hx'.2.1,
     Fun.code_ofService c hv _ hr.ensures hx'.2.2,
-    sorted_avail_ctx (avail_use v (hu _ (by simp))) (sorted_of_embeddable _ her) (sorted_of_embeddable _ hec),
-    avail_use v (hu _ (by simp)), avail_use v (hu _ (by simp))⟩
+    avail_use v (by simp only [useTys, List.mem_append, List.mem_flatMap]; exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, by simp⟩))))),
+    fun _ => (got_adt (commandTys_ofService hv hx).2 ⟨1, by simp⟩ x.rejection (by simp)).1⟩
 
 theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
     QueryOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v q := by
   have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
   have hu : ∀ t ∈ [Ty.queryContext v.records v.caller q.input, q.output, q.input],
       t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
@@ -1181,23 +1196,18 @@ theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries)
   have hr := chk.reach.queries q hq
   have hq' := root_query hq
   exact ⟨Fun.code_ofService c hv _ hr.accepts hq'.1, Fun.code_ofService c hv _ hr.resolve hq'.2,
-    sorted_avail_queryContext (avail_use v (hu _ (by simp))) (sorted_of_embeddable _ her) (sorted_of_embeddable _ hec),
-    avail_use v (hu _ (by simp))⟩
+    avail_use v (hu _ (by simp)), avail_use v (hu _ (by simp))⟩
 
 /-- A query's context type is in its service's layout: its input crosses the wire, so it has a sort. -/
 theorem queryContext_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
     Got (Layout.ofService v bnd) (Ty.queryContext v.records v.caller q.input) := by
-  have chk := c.checked v hv
-  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 chk.stateTysOk
-  have hw : q.input ∈ v.wireTys := ServiceV.wire_of_line (what := q.name ++ " input") (by
-    simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)
-  have he := chk.wire
-  simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at he
+  obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
   refine got_of_avail (avail_use v ?_) ?_
   · simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))
   · simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ her,
-      sorted_of_embeddable _ hec, sorted_of_encodes _ (he _ hw).1.1]
+      sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " input") (t := q.input) (by
+        simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)]
 
 theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ s ∈ f.uses sitesC, s ∈ c.P := by
   have h := sites_spec c hv _ hf
@@ -1416,11 +1426,17 @@ theorem serviceEnv_ofService :
   obtain ⟨⟨d, n⟩, hd⟩ : ∃ x, (Layout.ofService v bnd).find? (Ty.origin v.caller) = some x :=
     Option.isSome_iff_exists.1 (has_find hg.origin.1)
   obtain ⟨⟨de, ne, dte⟩, he⟩ := collD_of_has_list hg.events.1
+  obtain ⟨cs, hcs⟩ := Found.all_of (L := Layout.ofService v bnd)
+    (t := fun x : CommandV v.records v.event v.caller => Ty.commandContext v.records v.caller x.input)
+    (xs := v.commands) fun x hx => has_find (commandTys_ofService hv hx).1.1
+  obtain ⟨rs, hrs⟩ := Found.all_of (L := Layout.ofService v bnd)
+    (t := fun x : CommandV v.records v.event v.caller => Ty.result (.list v.event) x.rejection)
+    (xs := v.commands) fun x hx => has_find (commandTys_ofService hv hx).2.1
   obtain ⟨qs, hqs⟩ := Found.all_of (L := Layout.ofService v bnd)
     (t := fun q : QueryV v.records v.caller => Ty.queryContext v.records v.caller q.input) (xs := v.queries)
     fun q hq => has_find (queryContext_ofService hv hq).1
-  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, qs⟩, by
-    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hqs]; rfl⟩
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs⟩, by
+    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
 every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/

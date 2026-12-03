@@ -64,14 +64,16 @@ structure TermTys (v : ServiceV) : Prop where
   shapes : ∀ sh ∈ shapes v, sh.input.termCoded = true ∧ sh.output.termCoded = true
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes
-`shs`, the types it codes by terms, each machine's environment, the origin type, the events' list and each query's
-context type. -/
+`shs`, the types it codes by terms, each machine's environment, the origin type, the events' list, each command's
+context and result types and each query's context type. -/
 structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
   origin : Found L (Ty.origin v.caller)
   events : FoundColl L (.list v.event) [v.event]
-  queries : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
+  commandContexts : ∀ x ∈ v.commands, Found L (Ty.commandContext v.records v.caller x.input)
+  commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
+  queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
 def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
@@ -80,7 +82,9 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let ms ← machineEnvs L v.machines tys.keys
   let o ← Found.of L (Ty.origin v.caller)
   let es ← FoundColl.of L (.list v.event) [v.event]
+  let cs ← Found.all L (fun x => Ty.commandContext v.records v.caller x.input) v.commands
+  let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.records v.caller q.input) v.queries
-  pure ⟨s, tys, ms, o, es, qs⟩
+  pure ⟨s, tys, ms, o, es, cs, rs, qs⟩
 
 end Tazuna.Smt

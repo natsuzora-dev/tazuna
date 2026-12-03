@@ -133,7 +133,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ot := ownOriginT L senv.origin
     let (da, _) ← L.findE (.tuple Γ)
     let σ := tupleCodes da Γ site.hΓ site.hF (sel 1) 0
-    let (o, c) ← encodeOwnCommand L T v shs senv x (senv.tys.commands x hx) cc site σ apply ks records now fresh n q ot (sel 0) xs
+    let (o, c) ← encodeOwnCommand L T v shs senv x hx cc site σ apply ks records now fresh n q ot (sel 0) xs
     let fault := Term.or (.not o.callerOk)
       (.or (.not (allT (o.rules.map (·.2)))) (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))
     pure ⟨⟨.command x.name o,

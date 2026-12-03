@@ -25,11 +25,11 @@ variable (L : Layout) (T : List TypeDecl)
 the records it leaves, at the context code `ctx`, with the condition: `decide`'s, the loop's, and `ensures`' where
 `decide` accepted. -/
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (x : CommandV v.records v.event v.caller) (cc : CommandCode x) (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records))
-    (ctx : Code (Ty.commandContext v.records v.caller x.input)) (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) :
-    Except EncodeGap (DecideOut v × Term) := do
+    (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode x)
+    (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code (Ty.commandContext v.records v.caller x.input))
+    (now records : Term) (xs : PerMachine (fun _ => Term) v.machines) (n q : Term) : Except EncodeGap (DecideOut v × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
-  let (d, _) ← L.findE (Ty.result (.list v.event) x.rejection)
+  let d := (senv.commandResults x hx).d
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
   let ok := Term.is d 0 res
   let evs := Term.sel d 0 0 res
@@ -267,7 +267,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.denote M = .int (Int.ofNat a.state.nextId))
     (hq : q.denote M = .int q0) (hfresh : fresh.denote M = .int (Int.ofNat a.state.fresh))
-    {o : DecideOut v} {c : Term} (henc : encodeDecide L T v shs senv x cc apply ctx now records xs n q = .ok (o, c)) :
+    {hx : x ∈ v.commands} {o : DecideOut v} {c : Term}
+    (henc : encodeDecide L T v shs senv x hx cc apply ctx now records xs n q = .ok (o, c)) :
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧
     (Holds M c → match x.decide.fn (cv, ()) with
       | .inl (events, ()) => o.ok.denote M = .bool true ∧
@@ -287,11 +288,12 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   obtain ⟨-, hca23⟩ := (holds_andT _ _).1 hccx
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
   obtain ⟨⟨res, c2⟩, h8, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨d, dn⟩, h10, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨ens, c4⟩, h14, henc⟩ := bind_ok.1 henc
   obtain ⟨ensures, h15, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
+  generalize senv.commandResults x hx = D at *
+  obtain ⟨d, dn, hfd⟩ := D
   generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest at *
   generalize hrfcE : Code.ofTerm v.records o1.records senv.tys.records = rfc at h14
   have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
@@ -317,7 +319,6 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_term h9 _).1 hres
-    have hfd := need_ok.1 h10
     have hsh : (Term.share rest).denote M = rest.denote M := Term.denote_share M rest
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]

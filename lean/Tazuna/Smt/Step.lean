@@ -55,13 +55,13 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .command i caller input => do
     let x := v.commands.get i
     let (ce, cx) ← CommandEnv.of L v x
-    let ⟨o, c⟩ ← encodeCommand L T P live v (shapes v) senv x (senv.tys.commands x (List.get_mem _ i)) ce fin S caller
+    let ⟨o, c⟩ ← encodeCommand L T P live v (shapes v) senv x (List.get_mem _ i) ce fin S caller
       input
     pure ⟨.command o, c, andT cx fin.fits, ← sitesT L P v, fin⟩
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
-    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.queries q (List.get_mem _ i))
+    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.queryContexts q (List.get_mem _ i))
       (senv.tys.queries q (List.get_mem _ i)) qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do

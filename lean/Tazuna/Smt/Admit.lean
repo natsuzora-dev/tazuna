@@ -342,9 +342,9 @@ def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term := .ctor O.d 1 []
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
-def encodeContext {r i c : Ty} (records now fresh caller input : Term) : Except EncodeGap (Code (Ty.commandContext r c i)) := do
-  let ctx ← ctorOf L (Ty.commandContext r c i) 0 [records, caller, input, now, fresh]
-  pure (Code.ofTerm (Ty.commandContext r c i) (Term.share ctx))
+def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records now fresh caller input : Term) :
+    Code (Ty.commandContext r c i) :=
+  Code.ofTerm (Ty.commandContext r c i) (Term.share (.ctor C.d 0 [records, caller, input, now, fresh]))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records now caller input : Term) :
@@ -591,16 +591,14 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
     (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
     (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {cx : Code (Ty.commandContext v.records v.caller i)} (henc : encodeContext L records now fresh sc si = .ok cx) :
-    Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) cx := by
-  obtain ⟨ctx, h6, h7⟩ := bind_ok.1 henc
+    (C : Found L (Ty.commandContext v.records v.caller i)) :
+    Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
-    ⟨0, by simp⟩ _ _ h6
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records, sc, si, now, fresh])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
   rw [← up_ctx hr hi hc hctx] at hctxT
-  cases pure_ok.1 h7
   exact (rel_ofTerm Code.ofTerm?_eq _).2 (by rw [Term.denote_share]; exact hctxT)
 
 /-- A query's context code denotes the query context at the state the terms denote. -/
