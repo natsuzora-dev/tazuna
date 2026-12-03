@@ -360,15 +360,16 @@ theorem denote_andT (a b : Term) (x y : Bool) (ha : a.denote M = .bool x) (hb : 
   · simp only [Term.denote] at hb; cases hb; simpa using ha
   · simp [Term.denote, ha, hb, Val.toBool]
 
-theorem rel_ite? {t : Ty} {c : Term} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
-    (hx : Rel M L t x (if (c.denote M).toBool then a else b)) : Rel M L t x r := by
+theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
+    (hx : Rel M L t x (if (c.raw.denote M).toBool then a else b)) : Rel M L t x r := by
+  rw [Code.ite?_eq] at h
   cases hta : Code.term? t a with
-  | none => simp [Code.ite?, hta] at h
+  | none => simp [hta] at h
   | some ta =>
     cases htb : Code.term? t b with
-    | none => simp [Code.ite?, hta, htb] at h
+    | none => simp [hta, htb] at h
     | some tb =>
-      simp only [Code.ite?, hta, htb, bind, Option.bind] at h
+      simp only [hta, htb, bind, Option.bind] at h
       rw [rel_ofTerm h]
       simp only [Term.denote]
       split

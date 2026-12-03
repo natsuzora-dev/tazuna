@@ -120,14 +120,15 @@ theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.
   adtCtor_rel v fs t h y hy
 
 /-- A constructor test and its fields' terms denote whether the value is that variant, and its fields. -/
-theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (s : Term)
-    (x : Ty.alts vs) (hx : RelV L (.adt i args vs) x (s.denote M)) (m : Term) (fts : List Term)
-    (h : adtView L i args vs v s = .ok (m, fts)) :
-    m.denote M = .bool (Alts.proj x v).isSome ∧
-      ∀ y, Alts.proj x v = some y → RelVs L (vs.get v) y (Term.denotes M fts) := by
+theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (F : Found L (.adt i args vs))
+    (s : TTerm (L.sort (.adt i args vs))) (x : Ty.alts vs) (hx : RelV L (.adt i args vs) x (s.raw.denote M)) :
+    (TTerm.is F.d v (F.view s)).raw.denote M = .bool (Alts.proj x v).isSome ∧
+      ∀ y, Alts.proj x v = some y →
+        RelVs L (vs.get v) y (Term.denotes M ((List.range (vs.get v).length).map fun j => .sel F.d v j s.raw)) := by
   obtain ⟨d, n, hf, hr⟩ := hx
-  simp only [adtView, hf, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
+  obtain ⟨d', n', hF⟩ := F
+  obtain ⟨rfl, rfl⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hF
+  simp only [TTerm.is, Found.view, TTerm.cast]
   obtain ⟨j, vals, e, hiff, hv⟩ := relAlts_proj d 0 vs x _ hr v
   refine ⟨?_, fun y hy => ?_⟩
   · simp only [Term.denote, e]
@@ -142,7 +143,7 @@ theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs
     subst hj
     have hl := relVs_length _ _ (hv y hy)
     have : (vs.get v).length = vals.length := hl.symm
-    rw [this, denotes_sels M d v.val s vals e]
+    rw [this, denotes_sels M d v.val (TTerm.raw s) vals e]
     exact hv y hy
 
 theorem denote_andT_false (a b : Term) (ha : a.denote M = .bool false) : (andT a b).denote M = .bool false := by
@@ -155,8 +156,8 @@ theorem denote_andT_false (a b : Term) (ha : a.denote M = .bool false) : (andT a
 mutual
 /-- A pattern's condition denotes whether it matches, and its bindings' codes the values it binds. -/
 theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (s : Code L t) → Rel M L t x s →
-    (m : Term) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) →
-    m.denote M = .bool (p.match x).isSome ∧ ∀ δ, p.match x = some δ → Rels M L Δ δ δs
+    (m : TTerm .bool) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) →
+    m.raw.denote M = .bool (p.match x).isSome ∧ ∀ δ, p.match x = some δ → Rels M L Δ δ δs
   | .wild, _, _, _, m, δs, h => by
     cases h; exact ⟨rfl, fun _ _ => trivial⟩
   | .bind, x, s, hx, m, δs, h => by
@@ -165,7 +166,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     cases h
     simp only [Rel, RelV, RelWith] at hx
     refine ⟨?_, fun _ _ => trivial⟩
-    simp only [Term.denote, hx, Pat.match]
+    simp only [TTerm.eq, TTerm.int, Term.denote, hx, Pat.match]
     show Val.bool (Val.beq (.int x) (.int n)) = _
     cases hb : (@BEq.beq Int _ x n)
     · simp [Val.beq, hb]
@@ -177,7 +178,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     obtain ⟨lit, hl⟩ := lit
     simp only [Rel, RelV, RelWith] at hx
     refine ⟨?_, fun _ _ => trivial⟩
-    simp only [Term.denote, hx, Pat.match]
+    simp only [TTerm.eq, TTerm.str, Term.denote, hx, Pat.match]
     show Val.bool (Val.beq (.str ⟨x, hxd⟩) (.str ⟨lit, hl⟩)) = _
     by_cases hb : x = lit
     · subst hb; simp [Val.beq]; rfl
@@ -205,35 +206,31 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     simp only [encodePat, bind, Except.bind] at h
     split at h
     · cases h
-    · rename_i mv hmv
-      obtain ⟨m0, fts⟩ := mv
-      obtain ⟨hm0, hfields⟩ := adtView_rel v (TTerm.raw s) x hx m0 fts hmv
+    · rename_i F _
+      obtain ⟨hm0, hfields⟩ := adtView_rel v F s x hx
       split at h
       · cases h
       · rename_i fs hfs
-        simp only [need] at hfs
-        split at hfs
-        · rename_i fs' hof
-          cases hfs
-          split at h
-          · cases h
-          · rename_i r hr
-            obtain ⟨m', δ'⟩ := r
-            simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
-            simp only [Pat.match]
-            cases hp : Alts.proj x v with
-            | none =>
-              rw [hp] at hm0
-              exact ⟨denote_andT_false _ _ hm0, fun _ hδ => by simp at hδ⟩
-            | some y =>
-              rw [hp] at hm0
-              have hy := rels_ofTerms hof y (hfields y hp)
-              obtain ⟨h1, h2⟩ := encodePats_agrees ps y _ hy m' δ' hr
-              refine ⟨?_, fun δ hδ => h2 δ (by simpa using hδ)⟩
-              rw [denote_andT _ _ _ _ hm0 h1]
-              simp
-        · cases hfs
+        have hof := need_ok.1 hfs
+        simp only [Codes.sels?_eq, Found.view, TTerm.cast, Nat.zero_add] at hof
+        split at h
+        · cases h
+        · rename_i r hr
+          obtain ⟨m', δ'⟩ := r
+          simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          simp only [Pat.match]
+          cases hp : Alts.proj x v with
+          | none =>
+            rw [hp] at hm0
+            exact ⟨by rw [TTerm.andT_raw]; exact denote_andT_false _ _ hm0, fun _ hδ => by simp at hδ⟩
+          | some y =>
+            rw [hp] at hm0
+            have hy := rels_ofTerms hof y (hfields y hp)
+            obtain ⟨h1, h2⟩ := encodePats_agrees ps y _ hy m' δ' hr
+            refine ⟨?_, fun δ hδ => h2 δ (by simpa using hδ)⟩
+            rw [TTerm.andT_raw, denote_andT _ _ _ _ hm0 h1]
+            simp
   | .as p, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
     split at h
@@ -248,8 +245,8 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
       obtain ⟨a, ha, rfl⟩ := hδ
       exact rels_append _ _ _ _ (h2 a ha) ⟨hx, trivial⟩
 theorem encodePats_agrees {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (xs : Ty.dens ts) → (ss : Codes L ts) →
-    Rels M L ts xs ss → (m : Term) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) →
-    m.denote M = .bool (ps.match xs).isSome ∧ ∀ δ, ps.match xs = some δ → Rels M L Δ δ δs
+    Rels M L ts xs ss → (m : TTerm .bool) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) →
+    m.raw.denote M = .bool (ps.match xs).isSome ∧ ∀ δ, ps.match xs = some δ → Rels M L Δ δ δs
   | .nil, (), (), _, m, δs, h => by
     cases h; exact ⟨rfl, fun _ _ => trivial⟩
   | .cons p ps, (x, xs), (s, ss), ⟨hx, hxs⟩, m, δs, h => by
@@ -267,7 +264,7 @@ theorem encodePats_agrees {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → 
         obtain ⟨a1, b1⟩ := encodePat_agrees p x s hx m1 δ1 hr1
         obtain ⟨a2, b2⟩ := encodePats_agrees ps xs ss hxs m2 δ2 hr2
         refine ⟨?_, fun δ hδ => ?_⟩
-        · rw [denote_andT _ _ _ _ a1 a2]
+        · rw [TTerm.andT_raw, denote_andT _ _ _ _ a1 a2]
           simp only [Pats.match]
           cases p.match x <;> cases ps.match xs <;> rfl
         · simp only [Pats.match, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hδ

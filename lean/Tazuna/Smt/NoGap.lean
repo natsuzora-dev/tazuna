@@ -366,15 +366,6 @@ theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L
     (fs : List Term) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
   adtCtor_sound ha k fs
 
-theorem adtView_sound (hL : SortedLayout L) {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs))
-    (k : Fin vs.length) (x : Term) : Sound (fun _ => Got L (.adt i a vs)) (adtView L i a vs k x) := by
-  unfold adtView; split
-  · rename_i h; exact got_of_find hL ha h
-  · rename_i h
-    cases hg : (lacks (.adt i a vs)).isLayout with
-    | false => exact hg
-    | true => have := (ha (lacks_gap hg)).2; simp [h] at this
-
 theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail L c)
     (hf : L.Has c → (L.find? c).isSome = true ∧ (L.find? (.tuple (Ty.bool :: item))).isSome = true) :
     Sound (fun r => L.find? c = some (r.1, r.2.1) ∧ Got L c) (collD L c item) := by
@@ -485,8 +476,9 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
       fun t ht => avail_of_got (got_tuple hd t ht))
   | _, _, @Pat.ctor i args vs _ v ps, s, h => by
     simp only [encodePat]
-    refine sound_bind (adtView_sound hL h v (TTerm.raw s)) fun ⟨m, fts⟩ hv => sound_bind sound_need_unencodable fun fs hfs => ?_
-    refine sound_bind (encodePats_sound hL ps fs (codesOk_ofTerms hfs fun t ht => avail_of_got (got_adt hv v t ht)))
+    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
+    refine sound_bind (encodePats_sound hL ps fs (codesOk_ofTerms ((Codes.sels?_eq _ _ _ _ _).symm.trans hfs)
+      fun t ht => avail_of_got (got_adt hd v t ht)))
       fun ⟨m', δ⟩ hδ => ?_
     exact hδ
   | _, _, .as p, s, h => by
@@ -1156,9 +1148,9 @@ theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem codeOk_ite {r : Ty} {m : Term} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
+theorem codeOk_ite {r : Ty} {m : TTerm .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
     CodeOk L P ds H r c := by
-  simp only [Code.ite?, Option.bind_eq_bind] at h
+  simp only [Code.ite?_eq, Option.bind_eq_bind] at h
   cases hx : Code.term? r a with
   | none => simp [hx] at h
   | some x =>

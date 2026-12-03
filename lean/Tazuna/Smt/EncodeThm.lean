@@ -314,7 +314,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         obtain ⟨hcg, hci⟩ := (holds_andT _ _).1 hc'
         have hvg := (rel_bool _ _).1 (hgd hcg)
         refine rel_ite? (need_ok.1 h5) _ ?_
-        simp only [Term.denote, hm, hvg, Val.toBool, Option.isSome_some, Bool.true_and]
+        simp only [TTerm.and, Term.denote, hm, hvg, Val.toBool, Option.isSome_some, Bool.true_and]
         split
         · rename_i hgt
           have := (holds_ite _ _ _).1 hci

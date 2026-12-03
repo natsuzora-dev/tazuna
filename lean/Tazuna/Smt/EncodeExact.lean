@@ -306,7 +306,7 @@ theorem frels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) �
   | _ :: _, _, (_, _), _, (_, _), _, (_, _), _, ⟨h1, h2⟩, h => ⟨h1, frels_append _ _ _ _ _ _ h2 h⟩
 
 mutual
-theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = false → (s : Code L t) → (m : Term) →
+theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = false → (s : Code L t) → (m : TTerm .bool) →
     (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .wild, _, _, _, _, _ => by simp
   | .bind, ht, _, _, _, _ => by simpa using ht
@@ -319,11 +319,11 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     exact encodePats_notFn ps (ofTerms_notFn ((Codes.sels?_eq _ _ _ _ _).symm.trans (need_ok.1 h2))) fs m δs h
   | @Pat.ctor _ _ vs _ v ps, _, s, m, δs, h => by
     simp only [encodePat] at h
-    obtain ⟨⟨m1, fts⟩, -, h⟩ := bind_ok.1 h
+    obtain ⟨F, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨m', δ⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact encodePats_notFn ps (ofTerms_notFn (need_ok.1 h2)) fs m' δ h3
+    exact encodePats_notFn ps (ofTerms_notFn ((Codes.sels?_eq _ _ _ _ _).symm.trans (need_ok.1 h2))) fs m' δ h3
   | .as p, ht, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨⟨m1, δ⟩, h1, h⟩ := bind_ok.1 h
@@ -333,7 +333,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     · exact encodePat_notFn p ht s m1 δ h1 u hu
     · simp at hu; subst hu; exact ht
 theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (∀ t ∈ ts, t.isFn = false) →
-    (ss : Codes L ts) → (m : Term) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
+    (ss : Codes L ts) → (m : TTerm .bool) → (δs : Codes L Δ) → encodePats L ps ss = .ok (m, δs) → ∀ u ∈ Δ, u.isFn = false
   | .nil, _, _, _, _, _ => by simp
   | .cons p ps, hts, (s, ss), m, δs, h => by
     simp only [encodePats] at h
@@ -349,7 +349,7 @@ end
 /-- A pattern's bindings agree with what they carry: a variable bound to the whole value carries what it does, and
 every other binding is data. -/
 theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (φ : FT t) → (s : Code L t) →
-    FRel M L t x φ s → (m : Term) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
+    FRel M L t x φ s → (m : TTerm .bool) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
     FRels M L Δ δ (p.fts φ) δs
   | .wild, _, _, _, _, _, _, _, _, _ => trivial
   | .bind, _, _, _, hx, _, _, h, δ, hδ => by cases h; cases hδ; exact ⟨hx, trivial⟩
@@ -730,8 +730,8 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem ite?_notFn {t : Ty} {c : Term} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
-  cases t <;> first | rfl | simp [Code.ite?, Code.term?] at h
+theorem ite?_notFn {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) : t.isFn = false := by
+  cases t <;> first | rfl | simp [Code.ite?, Code.sorted?] at h
 
 theorem listOf_exact {t : Ty} {ts : List Term} {r : TTerm (L.sort (.list t))} {c : Term} (h : listOf L t ts = .ok (r, c)) :
     Holds M c ↔ ts.length ≤ L.count (.list t) := by
@@ -1018,7 +1018,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m cb cr) ↔ Holds M cb := by simp [holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m.raw cb cr) ↔ Holds M cb := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans hb.1, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h4)) _ _ _⟩
     | none =>
       rw [clauses_eval_none D g p body rest ρ x hx hpm, clauses_fits_none D g gf p body rest ρ φ x fx hx hpm]
@@ -1029,7 +1029,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m cb cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m.raw cb cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs _ vr cr h3).1,
           fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h4)) _ _ _⟩
   | .guarded p guard body rest, σ, ρ, φ, hσ, hφ, s, x, fx, hs, hfs, hx, v, c, h => by
@@ -1062,7 +1062,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M (andT cg (.ite vg.raw cb cr)) := by
+        have hite : Holds M (.ite m.raw (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M (andT cg (.ite vg.raw cb cr)) := by
           simp [holds_ite, hm, Val.toBool]
         refine ⟨?_, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
         rw [hite, holds_andT]
@@ -1097,7 +1097,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m.raw (andT cg (.ite vg.raw cb cr)) cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs hx vr cr h4).1,
           fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
 end

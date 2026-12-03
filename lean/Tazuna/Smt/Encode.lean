@@ -282,6 +282,16 @@ def andT : Term → Term → Term
   | a, .bool true => a
   | a, b => .and a b
 
+/-- Conjunction, leaving out a `true`. -/
+def TTerm.andT (a b : TTerm .bool) : TTerm .bool :=
+  match a.raw, b.raw with
+  | .bool true, _ => b
+  | _, .bool true => a
+  | _, _ => .and a b
+
+@[simp] theorem TTerm.andT_raw (a b : TTerm .bool) : (TTerm.andT a b).raw = _root_.Tazuna.Smt.andT a.raw b.raw := by
+  unfold TTerm.andT _root_.Tazuna.Smt.andT; split <;> simp_all
+
 def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
@@ -414,9 +424,28 @@ theorem Codes.sels?_eq (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → (j :
     rw [List.length_cons, e]
     simp only [Codes.sels?, Codes.ofTerms?, Code.ofSorted?_eq, Codes.sels?_eq d k x ts (j + 1), TTerm.sel]
 
+/-- The term of a structure value's code, of the type's sort, where terms code the type's values. -/
+def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (TTerm s)
+  | .term, x => some x
+  | .closure, _ | .name, _ | .nameEnsures, _ => none
+
+/-- The term of a code, of the type's sort; none for a function or a handle (the inverse of `Code.ofSorted?`). -/
+def Code.sorted? : (t : Ty) → Code L t → Option (TTerm (L.sort t))
+  | .fn .., _ => none
+  | .dsl k _, x => k.coding.sorted? x
+  | .list _, x | .tuple _, x | .adt .., x | .param _, x | .bag _, x | .table .., x | .id, x => some x
+  | .bool, x => some x
+  | .int, x | .point _, x | .span, x => some x
+  | .str, x => some x
+
 /-- `if c then a else b` on codes of first-order types. -/
-def Code.ite? (t : Ty) (c : Term) (a b : Code L t) : Option (Code L t) := do
-  Code.ofTerm? t (.ite c (← Code.term? t a) (← Code.term? t b))
+def Code.ite? (t : Ty) (c : TTerm .bool) (a b : Code L t) : Option (Code L t) := do
+  Code.ofSorted? t (.ite c (← Code.sorted? t a) (← Code.sorted? t b))
+
+theorem Code.ite?_eq (t : Ty) (c : TTerm .bool) (a b : Code L t) :
+    Code.ite? t c a b = (do Code.ofTerm? t (.ite c.raw (← Code.term? t a) (← Code.term? t b))) := by
+  cases t <;> try rfl
+  rename_i k _; cases k <;> rfl
 
 def Codes.append : {a b : List Ty} → Codes L a → Codes L b → Codes L (a ++ b)
   | [], _, (), ys => ys
@@ -587,13 +616,6 @@ def ctorOf : (t : Ty) → Nat → List Term → Except EncodeGap (TTerm (L.sort 
   | .adt i args vs, k, fs => adtCtor L i args vs k fs
   | t, _, _ => .error (lacks t)
 
-/-- Whether `x` is constructor `k` of ADT `i`, and its fields' terms. -/
-def adtView (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Fin vs.length) (x : Term) :
-    Except EncodeGap (Term × List Term) :=
-  match L.find? (.adt i args vs) with
-  | some (d, _) => .ok (.is d k x, (List.range (vs.get k).length).map fun j => .sel d k j x)
-  | none => .error (lacks (.adt i args vs))
-
 def tupleD (ts : List Ty) : Except EncodeGap Nat :=
   match L.find? (.tuple ts) with
   | some (d, _) => .ok d
@@ -646,30 +668,30 @@ abbrev Code.ofTermE (t : Ty) (x : Term) : Except EncodeGap (Code L t) := need (.
 
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
-def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term × Codes L Δ)
-  | .wild, _ => .ok (tt, ())
-  | .bind, s => .ok (tt, (s, ()))
-  | .int n, s => .ok (.eq s.raw (.int n), ())
-  | .str lit, s => .ok (.eq s.raw (.str lit), ())
-  | .bool b, s => .ok (if b then s.raw else .not s.raw, ())
+def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (TTerm .bool × Codes L Δ)
+  | .wild, _ => .ok (.bool true, ())
+  | .bind, s => .ok (.bool true, (s, ()))
+  | .int n, s => .ok (.eq s (.int n), ())
+  | .str lit, s => .ok (.eq s (.str lit), ())
+  | .bool b, s => .ok (if b then s else .not s, ())
   | @Pat.tuple ts _ ps, s => do
     let F ← Found.of L (.tuple ts)
     let fs ← need (.unencodable (.function (.tuple ts))) (Codes.sels? F.d 0 (F.view s) ts 0)
     encodePats ps fs
   | @Pat.ctor i args vs _ v ps, s => do
-    let (m, fts) ← adtView L i args vs v (TTerm.raw s)
-    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.ofTerms? (vs.get v) fts)
+    let F ← Found.of L (.adt i args vs)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.sels? F.d v (F.view s) (vs.get v) 0)
     let (m', δ) ← encodePats ps fs
-    pure (andT m m', δ)
+    pure (TTerm.andT (.is F.d v (F.view s)) m', δ)
   | .as p, s => do
     let (m, δ) ← encodePat p s
     pure (m, Codes.append δ (s, ()))
-def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Except EncodeGap (Term × Codes L Δ)
-  | .nil, () => .ok (tt, ())
+def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Except EncodeGap (TTerm .bool × Codes L Δ)
+  | .nil, () => .ok (.bool true, ())
   | .cons p ps, (s, ss) => do
     let (m1, δ1) ← encodePat p s
     let (m2, δ2) ← encodePats ps ss
-    pure (andT m1 m2, Codes.append δ1 δ2)
+    pure (TTerm.andT m1 m2, Codes.append δ1 δ2)
 end
 
 section
@@ -1310,7 +1332,7 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     let (vb, cb) ← encode body (Codes.append δ σ)
     match ← encodeClauses rest σ s with
     | none => pure (some (vb, cb))
-    | some (vr, cr) => pure (some (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr))
+    | some (vr, cr) => pure (some (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m.raw cb cr))
   | .guarded p g body rest, σ, s => do
     let (m, δ) ← encodePat L p s
     let (vg, cg) ← encode g (Codes.append δ σ)
@@ -1318,8 +1340,8 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     match ← encodeClauses rest σ s with
     | none => pure (some (vb, andT cg cb))
     | some (vr, cr) =>
-      pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg.raw) vb vr),
-        .ite m (andT cg (.ite vg.raw cb cr)) cr))
+      pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
+        .ite m.raw (andT cg (.ite vg.raw cb cr)) cr))
 /-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
 def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes L Γ →
     Code L t → Enc (Code L r)
@@ -1329,7 +1351,7 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     let (vb, cb) ← encode body (Codes.append δ σ)
     match ← encodeClauses rest σ s with
     | none => pure (vb, cb)
-    | some (vr, cr) => pure (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m cb cr)
+    | some (vr, cr) => pure (← need (.unencodable (.function r)) (Code.ite? r m vb vr), .ite m.raw cb cr)
   | .guarded p g body rest, _, σ, s => do
     let (m, δ) ← encodePat L p s
     let (vg, cg) ← encode g (Codes.append δ σ)
@@ -1337,8 +1359,8 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
     match ← encodeClauses rest σ s with
     | none => pure (vb, andT cg cb)
     | some (vr, cr) =>
-      pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg.raw) vb vr),
-        .ite m (andT cg (.ite vg.raw cb cr)) cr)
+      pure (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
+        .ite m.raw (andT cg (.ite vg.raw cb cr)) cr)
 end
 
 /-- A case's clauses code as the list of them does, where there is one at least. -/
