@@ -211,7 +211,7 @@ theorem stateRel_bump {S : SymState v} {s : State v} (hR : StateRel M L T shs S 
 
 /-- A step's end: its `ok` term holds exactly when the result takes place (an end never refuses, so exactly when it does
 not fault), and then the state its terms end with denotes the result's state. -/
-theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v}
+theorem finished_after {fo : FinishOut L v} {s0 : State v} {a : Step.Acc v} {r : Result v}
     (hf : Finished M L T shs fo s0 a r) {now : Term}
     (hnow : now.denote M = .int a.state.now) :
     (Holds M fo.ok ↔ r.outcome.taken = true) ∧ (Holds M fo.ok → StateRel M L T shs (fo.state now) r.state) := by
@@ -246,7 +246,7 @@ theorem finished_after {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : R
 
 /-- `after_rel` for every kind of step's terms but an answer that names no request. -/
 theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {x : Input v}
+    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
     (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
@@ -377,14 +377,14 @@ holds exactly where the step takes place (neither faults nor is refused, `Outcom
 take place, and every run whose steps take place is one. An answer that names no request is refused and its `ok` term
 is false. -/
 theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState v} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut v inp.stepKind} {x : Input v}
+    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
     (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
     (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
   by_cases hu : ∃ ty a b, inp = .unmatched ty a b
   · obtain ⟨ty, a, b, rfl⟩ := hu
     cases out with | unmatched u => ?_
-    have hf : ¬ Holds M (StepOut.after (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
+    have hf : ¬ Holds M (StepOut.after (L := L) (n := n) S (.unmatched ty a b) (.unmatched u)).1 := by
       simp [StepOut.after, Holds, Term.denote, Val.toBool]
     refine ⟨⟨fun h => (hf h).elim, fun ht => ?_⟩, fun h => (hf h).elim⟩
     cases x with

@@ -108,7 +108,7 @@ theorem unrollOne_next (S : SymState v) (shown : List (Term × Term)) (i b : Nat
   have e1 : (inps.flatMap fun x => x.tys).length = (inps.flatMap SymInput.tys).length := rfl
   omega
 
-theorem unrollKind_ok {goal : StepGoal v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
+theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState v} {shown : List (Term × Term)} {sel : Term}
     {inp : SymInput v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧

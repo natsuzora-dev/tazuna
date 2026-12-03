@@ -25,12 +25,12 @@ def newsIdsT (shs : List (PendingShape e)) (news : List PendingSlot) : List (Ter
   | none => []
 
 /-- The id positions a step's end shows: its events', then its requests' inputs'. -/
-def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut v) : List (Term × Term) :=
+def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v) : List (Term × Term) :=
   fo.events.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2[0])) ++ newsIdsT L shs fo.news
 
 /-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
 output, the end of an answer, an event or a clock line. -/
-def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) → StepOut v inp.stepKind → List (Term × Term)
+def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) → StepOut L v inp.stepKind → List (Term × Term)
   | .command i _ _, .command o =>
     let admitted := o.admitted
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
@@ -210,7 +210,7 @@ theorem events_exact {v : ServiceV} {S : List (Old.Slot 1)} {evs : List v.event.
 /-- A step's end that does not fault, from a step in progress that has applied and sent nothing yet: its positions are
 exactly the ids its result shows. -/
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
-    {fo : FinishOut v} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
+    {fo : FinishOut L v} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
     IdsExact M L (fo.shownT L shs) (r.shownIds T) := by
   obtain ⟨-, hF⟩ := hF
@@ -227,7 +227,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
 /-- `step_encode`'s terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
 fault, the positions of its out lines whose conditions hold are exactly the ids the result shows. -/
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {o : StepOut v inp.stepKind} {x : Input v} {s : State v}
+    {inp : SymInput v (shapes v) n} {o : StepOut L v inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
     (hnf : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by

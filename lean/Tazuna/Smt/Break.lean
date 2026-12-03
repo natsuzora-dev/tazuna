@@ -18,13 +18,13 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
 breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
-def breakT (g : FaultTarget) (inp : SymInput v shs n) (out : StepOut v inp.stepKind) : Term :=
+def breakT {L : Layout} (g : FaultTarget) (inp : SymInput v shs n) (out : StepOut L v inp.stepKind) : Term :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
 theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
-    {inp : SymInput v shs n} {out : StepOut v inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
+    {inp : SymInput v shs n} {out : StepOut L v inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .halted (.fault f))
     (hg : g.covers f = true) :
@@ -34,10 +34,10 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
-def breakAnyT (inp : SymInput v shs n) (out : StepOut v inp.stepKind) : Term :=
+def breakAnyT {L : Layout} (inp : SymInput v shs n) (out : StepOut L v inp.stepKind) : Term :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
-theorem breakAnyT_holds {M : Model} {g : FaultTarget} {inp : SymInput v shs n} {out : StepOut v inp.stepKind}
+theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput v shs n} {out : StepOut L v inp.stepKind}
     (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
   obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht
@@ -46,7 +46,7 @@ theorem breakAnyT_holds {M : Model} {g : FaultTarget} {inp : SymInput v shs n} {
 end
 
 /-- A break step breaks `g` (`breakT`) in place of not faulting. -/
-def StepGoal.breaks {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal v n := fun _ inp out => breakT g inp out
+def StepGoal.breaks {L : Layout} {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
 
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
@@ -103,7 +103,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
-    (goal : StepGoal v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option (PickKind v)) :
+    (goal : StepGoal L v senv.nT) (S : SymState v) (shown : List (Term × Term)) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB

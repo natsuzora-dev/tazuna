@@ -19,17 +19,17 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The terms of a step of an input of the kind. -/
-inductive StepOut (v : ServiceV) : StepKind → Type where
-  | command (o : CommandOut v) : StepOut v .command
-  | query (o : QueryOut) : StepOut v .query
-  | answer (o : AnswerOut v) : StepOut v .answer
-  | unmatched (u : Term) : StepOut v .unmatched
-  | event (o : FinishOut v) : StepOut v .event
-  | clock (o : ClockOut v) : StepOut v .clock
+inductive StepOut (L : Layout) (v : ServiceV) : StepKind → Type where
+  | command (o : CommandOut L v) : StepOut L v .command
+  | query (o : QueryOut) : StepOut L v .query
+  | answer (o : AnswerOut L v) : StepOut L v .answer
+  | unmatched (u : Term) : StepOut L v .unmatched
+  | event (o : FinishOut L v) : StepOut L v .event
+  | clock (o : ClockOut L v) : StepOut L v .clock
 
 /-- The case a script asks about, which its theorems assume: for an answer, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {v : ServiceV} {k : StepKind} : StepOut v k → Term
+def StepOut.case {L : Layout} {v : ServiceV} {k : StepKind} : StepOut L v k → Term
   | .answer o => o.hit
   | .unmatched u => u
   | _ => tt
@@ -38,7 +38,7 @@ def StepOut.case {v : ServiceV} {k : StepKind} : StepOut v k → Term
 `codesFit`), the codes the cascade's internal steps build at captured values, and the service's codes the step built
 (`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
 structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
-  out : StepOut v k
+  out : StepOut L v k
   cond : Term
   codes : Term
   sites : Term
@@ -127,7 +127,7 @@ variable (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
 /-- What a step's terms say of its result `r` from the state `s` and the input. -/
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
-    StepOut v k → Input v → Result v → Prop
+    StepOut L v k → Input v → Result v → Prop
   | .command o, .command i _ _, r => o.Rel M L T shs s i r
   | .query o, .query i _ _, r => r.state = s ∧ o.Rel M L ((v.queries.get i).data).output r.outcome
   | .answer o, .answer to _, r => o.Rel M L T shs s to r

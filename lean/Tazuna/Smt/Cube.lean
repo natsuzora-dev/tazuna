@@ -65,7 +65,7 @@ theorem unrollSteps_length (S : SymState v) (shown : List (Term × Term)) (i b :
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
-theorem unrollOne_tys (goal goal' : StepGoal v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
+theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState v) (shown shown' : List (Term × Term))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=

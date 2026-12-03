@@ -69,13 +69,13 @@ def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Ex
   | .query x _ _ _ _ => pure (← QueryCode.of L x).2
 
 /-- The outcome terms of one own kind's internal step. -/
-inductive OwnKindOut (v : ServiceV) where
-  | command (name : String) (o : OwnCommandOut v)
-  | query (name : String) (o : OwnQueryOut v)
+inductive OwnKindOut (L : Layout) (v : ServiceV) where
+  | command (name : String) (o : OwnCommandOut L v)
+  | query (name : String) (o : OwnQueryOut L v)
   | missing (name : String)
 
 /-- The fault the outcome terms name in the model, or none when the internal step runs to its end. -/
-def OwnKindOut.fault? {v : ServiceV} (M : Model) : OwnKindOut v → Option Fault
+def OwnKindOut.fault? {L : Layout} {v : ServiceV} (M : Model) : OwnKindOut L v → Option Fault
   | .command name o =>
     if (o.callerOk.denote M).toBool then
       match brokenIn M o.rules with
@@ -95,18 +95,18 @@ def OwnKindOut.fault? {v : ServiceV} (M : Model) : OwnKindOut v → Option Fault
 
 /-- What an internal step leaves: whether it faults, the events loop's terms after it (any terms on a fault), with
 the news, own and event slots of every loop it ran, and the fresh counter. -/
-structure StepTerms (v : ServiceV) where
+structure StepTerms (L : Layout) (v : ServiceV) where
   fault : Term
-  done : EventsOut v
+  done : EventsOut L v
   fresh : Term
 
 /-- One own kind's internal step: its outcome terms and what it leaves. -/
-structure OwnKindStep (v : ServiceV) where
-  kind : OwnKindOut v
-  terms : StepTerms v
+structure OwnKindStep (L : Layout) (v : ServiceV) where
+  kind : OwnKindOut L v
+  terms : StepTerms L v
 
 /-- The terms of `a` where `c` holds and of `b` elsewhere; the slots of `a` count only where `c` holds. -/
-def pickTerms {v : ServiceV} (c : Term) (a b : StepTerms v) : StepTerms v :=
+def pickTerms {L : Layout} {v : ServiceV} (c : Term) (a b : StepTerms L v) : StepTerms L v :=
   let p (x y : Term) := Term.share (.ite c x y)
   ⟨p a.fault b.fault,
     ⟨p a.done.records b.done.records, PerMachine.zipWith p a.done.tables b.done.tables,
@@ -116,12 +116,12 @@ def pickTerms {v : ServiceV} (c : Term) (a b : StepTerms v) : StepTerms v :=
 
 /-- The terms of an own effect's internal step: each own kind's variant test with its outcome terms, and the merged
 terms. -/
-structure OwnStepOut (v : ServiceV) where
-  kinds : List (Term × OwnKindOut v)
-  terms : StepTerms v
+structure OwnStepOut (L : Layout) (v : ServiceV) where
+  kinds : List (Term × OwnKindOut L v)
+  terms : StepTerms L v
 
 /-- The fault the model's kind names: the outcome terms of the kind whose test holds. -/
-def OwnStepOut.fault? {v : ServiceV} (M : Model) (o : OwnStepOut v) : Option Fault :=
+def OwnStepOut.fault? {L : Layout} {v : ServiceV} (M : Model) (o : OwnStepOut L v) : Option Fault :=
   (o.kinds.find? fun k => (k.1.denote M).toBool).bind fun k => k.2.fault? M
 
 section
@@ -131,7 +131,7 @@ variable (L : Layout) (T : List TypeDecl)
 terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
-    (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep v)) := do
+    (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v)) := do
   let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
@@ -168,14 +168,14 @@ same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
-    Except EncodeGap (Encoded (OwnStepOut v)) := do
+    Except EncodeGap (Encoded (OwnStepOut L v)) := do
   let nR := (L.effectsOf v.event).length
   let eff := Term.share eff
   let ks ← (List.finRange (L.ownsOf v.event).length).mapM fun (k : Fin _) => do
     pure (ownLive live (L.ownsOf v.event)[k], Term.share (.is senv.dE (nR + k) eff),
       ← encodeOwnKind L T P v shs senv nR apply records now fresh n q eff xs k (L.ownsOf v.event)[k] (List.getElem_mem k.2))
   let ls := (ks.filter (·.1)).map (·.2)
-  let base : StepTerms v := ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
+  let base : StepTerms L v := ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩
   pure ⟨⟨ls.map fun k => (k.1, k.2.out.kind), ls.foldr (fun k t => pickTerms k.1 k.2.out.terms t) base⟩,
     allT (ls.map fun k => .ite k.1 k.2.cond tt)⟩
 
@@ -258,7 +258,7 @@ theorem ownQuery_isSome {n : String} {i o : Ty}
   obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 ho
   simp only [hn, beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
-theorem fault_command (name : String) (o : OwnCommandOut v) :
+theorem fault_command (name : String) (o : OwnCommandOut L v) :
     Term.denote M (.or (.not o.callerOk) (.or (.not (allT (o.rules.map (·.2))))
       (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))) = .bool ((OwnKindOut.command name o).fault? M).isSome := by
   simp only [Term.denote, allT_rules, OwnKindOut.fault?, toBool_bool]
@@ -268,7 +268,7 @@ theorem fault_command (name : String) (o : OwnCommandOut v) :
     | cons n ns => rfl
     | nil => cases (o.decided.ok.denote M).toBool <;> cases brokenIn M o.decided.ensures <;> rfl
 
-theorem fault_query (name : String) (o : OwnQueryOut v) :
+theorem fault_query (name : String) (o : OwnQueryOut L v) :
     Term.denote M (.or (.not o.callerOk) (.not (allT (o.rules.map (·.2))))) =
       .bool ((OwnKindOut.query name o).fault? M).isSome := by
   simp only [Term.denote, allT_rules, OwnKindOut.fault?, toBool_bool]
@@ -295,7 +295,7 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     {j : Nat} {key : OwnKey} (x : OwnEffectV v.event) (hreach : x.Reach P) {vals : List Val}
     (heff : eff.denote M = .ctor senv.dE ((L.effectsOf v.event).length + j) vals) (hkey : key.Holds L x vals)
-    {ko : OwnKindOut v} {st : StepTerms v} {c : Term} {hk : key ∈ L.ownsOf v.event}
+    {ko : OwnKindOut L v} {st : StepTerms L v} {c : Term} {hk : key ∈ L.ownsOf v.event}
     (henc : encodeOwnKind L T P v shs senv (L.effectsOf v.event).length apply records now fresh n q eff xs j key hk =
       .ok ⟨⟨ko, st⟩, c⟩)
     (hfit : ownCodesFit L.count (ownShape v P key)) :
@@ -470,7 +470,7 @@ theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys 
 
 /-- Two step terms say the same in the model: the same values, and slots holding the same news, own effects and
 events. -/
-structure Agrees (M : Model) (L : Layout) (e : Ty) (a b : StepTerms v) : Prop where
+structure Agrees (M : Model) (L : Layout) (e : Ty) (a b : StepTerms L v) : Prop where
   fault : a.fault.denote M = b.fault.denote M
   fresh : a.fresh.denote M = b.fresh.denote M
   records : a.done.records.denote M = b.done.records.denote M
@@ -481,7 +481,7 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) (a b : StepTerms v) : Prop wh
   owns : ∀ (os : List (OwnEffectV e)) q0, OwnRel M L b.done.owns os q0 → OwnRel M L a.done.owns os q0
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
 
-theorem AccRel.congr {a b : StepTerms v} (hab : Agrees M L v.event a b)
+theorem AccRel.congr {a b : StepTerms L v} (hab : Agrees M L v.event a b)
     (ht : Term.denotes M a.done.tables.toList = Term.denotes M b.done.tables.toList)
     {shs : List (PendingShape v.event)} {acc : Step.Acc v} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc b.done b.fresh q0 r) :
@@ -505,7 +505,7 @@ theorem pick_tables_false {r e : Ty} {c : Term} (hc : c.denote M = .bool false) 
   simpa using pick_tables hc A B
 
 /-- The terms picked where the flag holds, over terms that write nothing, say of a run what the picked terms say. -/
-theorem AccRel.pick {c : Term} (hc : c.denote M = .bool true) {o b : StepTerms v}
+theorem AccRel.pick {c : Term} (hc : c.denote M = .bool true) {o b : StepTerms L v}
     (hb : b.done.news = [] ∧ b.done.owns = [] ∧ b.done.events = []) {shs : List (PendingShape v.event)}
     {acc : Step.Acc v} {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc o.done o.fresh q0 r) :
     AccRel M L T shs acc (pickTerms c o b).done (pickTerms c o b).fresh q0 r := by
@@ -523,9 +523,9 @@ theorem AccRel.pick {c : Term} (hc : c.denote M = .bool true) {o b : StepTerms v
   · simpa using eventsRel_gate hc h8
 
 /-- Step terms of kinds whose tests all fail write no news, no own effect and no event. -/
-theorem fold_none {e : Ty} (base : StepTerms v)
+theorem fold_none {e : Ty} (base : StepTerms L v)
     (hb : base.done.news = [] ∧ base.done.owns = [] ∧ base.done.events = []) :
-    (ks : List (Term × StepTerms v)) → (∀ k ∈ ks, k.1.denote M = .bool false) →
+    (ks : List (Term × StepTerms L v)) → (∀ k ∈ ks, k.1.denote M = .bool false) →
     let t := ks.foldr (fun k t => pickTerms k.1 k.2 t) base
     t.fault.denote M = base.fault.denote M ∧ t.fresh.denote M = base.fresh.denote M ∧
       t.done.records.denote M = base.done.records.denote M ∧ t.done.nextId.denote M = base.done.nextId.denote M ∧
@@ -552,10 +552,10 @@ theorem fold_none {e : Ty} (base : StepTerms v)
     · exact eventsRel_append (eventsRel_gate_false hc _) i9
 
 /-- Merged step terms agree with those of the one kind whose test holds. -/
-theorem fold_hit {e : Ty} (base : StepTerms v)
+theorem fold_hit {e : Ty} (base : StepTerms L v)
     (hb : base.done.news = [] ∧ base.done.owns = [] ∧ base.done.events = []) :
-    (ks : List (Term × StepTerms v)) → (k : Nat) → {c : Term} → {st : StepTerms v} → ks[k]? = some (c, st) →
-    (∀ (i : Nat) (kk : Term × StepTerms v), ks[i]? = some kk → kk.1.denote M = .bool (decide (i = k))) →
+    (ks : List (Term × StepTerms L v)) → (k : Nat) → {c : Term} → {st : StepTerms L v} → ks[k]? = some (c, st) →
+    (∀ (i : Nat) (kk : Term × StepTerms L v), ks[i]? = some kk → kk.1.denote M = .bool (decide (i = k))) →
     let t := ks.foldr (fun k t => pickTerms k.1 k.2 t) base
     Agrees M L e t st ∧
       Term.denotes M t.done.tables.toList = Term.denotes M st.done.tables.toList
@@ -669,7 +669,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (x : OwnEffectV v.event) (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (eff.denote M)) (hreach : x.Reach P)
     {live : Option (List SiteId)} (hlive : ∀ l, live = some l → x.site ∈ l)
-    {o : OwnStepOut v} {cond : Term}
+    {o : OwnStepOut L v} {cond : Term}
     (henc : encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs = .ok ⟨o, cond⟩)
     (hfit : ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) :
     (Holds M cond ↔ ownFits L.count T a.state x) ∧
@@ -703,7 +703,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
   replace hkind : encodeOwnKind L T P v shs senv (L.effectsOf v.event).length apply records now fresh n q (Term.share eff)
       xs k key (List.mem_of_getElem? hk) = .ok ⟨⟨ko, st⟩, c⟩ := by
     subst hkk'; exact hkind
-  have htests : ∀ (i : Nat) (y : Bool × Term × Encoded (OwnKindStep v)), ks[i]? = some y →
+  have htests : ∀ (i : Nat) (y : Bool × Term × Encoded (OwnKindStep L v)), ks[i]? = some y →
       y.2.1.denote M = .bool (decide (i = k)) := by
     intro i y hy
     obtain ⟨i', hz, hR'⟩ := forall2_getElem? (forall2_flip hF) hy

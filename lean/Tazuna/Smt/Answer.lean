@@ -219,10 +219,10 @@ end
 
 /-- The terms of an answer step at one slot: whether the slot holds the request `to` names as an entry of the shape,
 the `ensures` rules, and the step's end from the pending table without the request. -/
-structure AnswerOut (v : ServiceV) where
+structure AnswerOut (L : Layout) (v : ServiceV) where
   hit : Term
   rules : List (String × Term)
-  finish : FinishOut v
+  finish : FinishOut L v
 
 section
 variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
@@ -236,7 +236,7 @@ theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) �
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState v) (to value : Term) :
-    Except EncodeGap (Encoded (AnswerOut v)) := do
+    Except EncodeGap (Encoded (AnswerOut L v)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending
   let sl := pendingSlotAt senv.dT senv.dtT j S.pending
@@ -281,7 +281,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- What an answer's terms say of its result `r` from the state `s`, for the answer to the wire id `to`. -/
 def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
-    (s : State v) (to : Nat) (o : AnswerOut v) (r : Result v) : Prop :=
+    (s : State v) (to : Nat) (o : AnswerOut L v) (r : Result v) : Prop :=
   match brokenIn M o.rules with
   | n :: ns => r = ⟨s, .halted (.refused (.answerBreaks (n :: ns))), [], []⟩
   | [] => Finished M L T shs o.finish s { state := s.filterPending (·.id != to) } r
@@ -301,7 +301,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     {S : SymState v} (hR : StateRel M L T shs S s) {toT valT : Term} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
     (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
-    {o : AnswerOut v} {cond : Term}
+    {o : AnswerOut L v} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')

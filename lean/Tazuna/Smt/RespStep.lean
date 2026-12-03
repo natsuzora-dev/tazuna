@@ -51,7 +51,7 @@ def slotHitsT (pred : Term → Except EncodeGap (Term × Term)) : List (Old.Slot
 
 /-- Over the events a step of the kind applies, where it reaches its end: `slotHitsT` of its end's event slots. A kind
 with no end applies none. -/
-def kindHitsT (pred : Term → Except EncodeGap (Term × Term)) {k : StepKind} (out : StepOut v k) : Except EncodeGap (Term × Term) :=
+def kindHitsT {L : Layout} (pred : Term → Except EncodeGap (Term × Term)) {k : StepKind} (out : StepOut L v k) : Except EncodeGap (Term × Term) :=
   match out.finish? with
   | some fo => do
     let (h, c) ← slotHitsT pred fo.events
@@ -96,9 +96,10 @@ def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
   let ot := Code.term (Ty.option (.point .ms)) o
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
+variable {L} in
 /-- Where a step of the kind ends accepted: it reaches its end, its cascade does not fault, and the invariants hold
 after it. A kind with no end is never accepted with events. -/
-def acceptedT {k : StepKind} (out : StepOut v k) : Term :=
+def acceptedT {k : StepKind} (out : StepOut L v k) : Term :=
   match out.finish? with
   | some fo => andT out.reached (andT (.not fo.settle.faultT)
       (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT))))
@@ -115,7 +116,7 @@ variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v
 
 /-- The event term `ev` of the step is a trigger that no event of the step answers and whose deadline after the step
 is missing or past `now + within`, with its condition. -/
-def lateOpenAt (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut v k)
+def lateOpenAt (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v k)
     (records now ev : Term) : Except EncodeGap (Term × Term) := do
   let (o, co) ← predT tys.event fa ev
   let (an, can) ← kindHitsT (pred2T tys.event fq ev) out
@@ -127,7 +128,7 @@ the step opens a trigger late; the step closes or delays the item of `tr`, or is
 time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
 def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
-    (S : SymState v) (inp : SymInput v shs n) (out : StepOut v inp.stepKind)
+    (S : SymState v) (inp : SymInput v shs n) (out : StepOut L v inp.stepKind)
     (tr : Term) : Except EncodeGap (Term × Term × Term) := do
   match out.finish? with
   | none => pure (ff, ff, tt)

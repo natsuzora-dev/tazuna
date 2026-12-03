@@ -91,7 +91,7 @@ end
 
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
 accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
-def StepOut.reached {v : ServiceV} {k : StepKind} : StepOut v k → Term
+def StepOut.reached {L : Layout} {v : ServiceV} {k : StepKind} : StepOut L v k → Term
   | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
       (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
   | .answer o => allT (o.rules.map (·.2))
@@ -99,7 +99,7 @@ def StepOut.reached {v : ServiceV} {k : StepKind} : StepOut v k → Term
   | _ => tt
 
 /-- The end of the step, where it has one. -/
-def StepOut.finish? {v : ServiceV} {k : StepKind} : StepOut v k → Option (FinishOut v)
+def StepOut.finish? {L : Layout} {v : ServiceV} {k : StepKind} : StepOut L v k → Option (FinishOut L v)
   | .command o => some o.finish
   | .answer o => some o.finish
   | .event o => some o
@@ -112,13 +112,13 @@ def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => 
   checks.toSigma.flatMap fun ⟨m, cs⟩ => if m.name = name then cs.slots else []
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
-def FinishOut.broken {v : ServiceV} (fo : FinishOut v) (mach : Option String) (rule : String) : Term :=
+def FinishOut.broken {L : Layout} {v : ServiceV} (fo : FinishOut L v) (mach : Option String) (rule : String) : Term :=
   match mach with
   | none => brokenT rule fo.invariants
   | some m => instBrokenT rule (machineChecks m fo.checks)
 
 /-- The invariant targets of a step's terms: those of its end. -/
-def StepOut.invTargets {v : ServiceV} {k : StepKind} (o : StepOut v k) : List FaultTarget :=
+def StepOut.invTargets {L : Layout} {v : ServiceV} {k : StepKind} (o : StepOut L v k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
   | none => []
@@ -127,12 +127,12 @@ section
 variable {v : ServiceV}
 
 /-- What an own kind's internal step can break: its `ensures` rules, and its input, caller or presence. -/
-def OwnKindOut.targets : OwnKindOut v → List FaultTarget
+def OwnKindOut.targets {L : Layout} : OwnKindOut L v → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
   | .query name _ | .missing name => [.effect name]
 
 /-- Whether the internal step breaks the target, as its fault names it (`OwnKindOut.fault?`). -/
-def OwnKindOut.breaks : OwnKindOut v → FaultTarget → Term
+def OwnKindOut.breaks {L : Layout} : OwnKindOut L v → FaultTarget → Term
   | .command name o, .ensures c rule =>
     if name = c then andT o.callerOk (andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures)))
     else .bool false
@@ -143,23 +143,23 @@ def OwnKindOut.breaks : OwnKindOut v → FaultTarget → Term
 
 /-- What the cascade can break: the targets of each own kind the step can queue (`ownLive`, the cone of influence of
 its effects), in the order of the kinds, and its bound. -/
-def SettleOut.targets (o : SettleOut v) : List FaultTarget :=
+def SettleOut.targets {L : Layout} (o : SettleOut L v) : List FaultTarget :=
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
 /-- Whether the cascade faults by the target: a place past the bound is occupied, or an internal step that runs
 breaks it in the kind its effect is. -/
-def SettleOut.breaks (o : SettleOut v) : FaultTarget → Term
+def SettleOut.breaks {L : Layout} (o : SettleOut L v) : FaultTarget → Term
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
 /-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
-def StepOut.topTargets {k : StepKind} (o : StepOut v k) (cmd : Option String) : List FaultTarget :=
+def StepOut.topTargets {L : Layout} {k : StepKind} (o : StepOut L v k) (cmd : Option String) : List FaultTarget :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
   | _, _ => []
 
 /-- Whether the input itself breaks the target. -/
-def StepOut.topBreaks {k : StepKind} (o : StepOut v k) (cmd : Option String) : FaultTarget → List Term
+def StepOut.topBreaks {L : Layout} {k : StepKind} (o : StepOut L v k) (cmd : Option String) : FaultTarget → List Term
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
         [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
@@ -168,14 +168,14 @@ def StepOut.topBreaks {k : StepKind} (o : StepOut v k) (cmd : Option String) : F
   | _ => []
 
 /-- What the step can break, where its input is the command `cmd`. -/
-def StepOut.targets {k : StepKind} (o : StepOut v k) (cmd : Option String) : List FaultTarget :=
+def StepOut.targets {L : Layout} {k : StepKind} (o : StepOut L v k) (cmd : Option String) : List FaultTarget :=
   o.invTargets ++ o.topTargets cmd ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
 
 /-- Whether the step breaks the target, where its input is the command `cmd`: an invariant at the step's end, or a
 fault of the input itself or of the cascade once the step gets to its end. -/
-def StepOut.breaks {k : StepKind} (o : StepOut v k) (cmd : Option String) : FaultTarget → Term
+def StepOut.breaks {L : Layout} {k : StepKind} (o : StepOut L v k) (cmd : Option String) : FaultTarget → Term
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
     | none => .bool false
