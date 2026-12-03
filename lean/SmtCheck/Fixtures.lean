@@ -298,7 +298,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let (dl, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
   let events : Term := .var (stateWidth writeSvc)
-  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOf dl dlt nl [L.sort writeSvc.event] events)
+  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOfRaw dl dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending.raw o.news)
   let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"

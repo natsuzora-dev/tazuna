@@ -134,7 +134,7 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
       Prop
   | [], .nil, .nil, .nil => True
   | m :: ms, .cons me mes, .cons x xs, .cons St tmss =>
-    (St.map (·.1) = instSlotsOf L m me.table.d me.table.dt me.table.n x.raw ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) ∧
+    (St.map (·.1) = instSlotsOfRaw L m me.table.d me.table.dt me.table.n x.raw ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) ∧
       TimersRel M L recs ms mes xs tmss
 
 /-- Whether every machine's `due` fits: its source, and at every instance at the records. -/
@@ -200,9 +200,9 @@ theorem lateAll_rel (recs : v.records.den0) {time : TTerm .int} {t : Int} (htime
     subst hsm
     have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
     obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-    rw [← instSlotsOf_slot] at hS
-    have hzs : tms.map (·.1.slot) = (instSlotsOf L m me.table.d me.table.dt me.table.n x).map InstSlot.slot := by
-      rw [← show tms.map (·.1) = instSlotsOf L m me.table.d me.table.dt me.table.n x from ht.1, List.map_map]; rfl
+    rw [← instSlotsOfRaw_slot] at hS
+    have hzs : tms.map (·.1.slot) = (instSlotsOfRaw L m me.table.d me.table.dt me.table.n x).map InstSlot.slot := by
+      rw [← show tms.map (·.1) = instSlotsOfRaw L m me.table.d me.table.dt me.table.n x from ht.1, List.map_map]; rfl
     rw [← hzs] at hS
     have hperm : (ys.map (instOfD m)).Perm (instancesOf T m tbl) := instancesOf_perm m tbl hp
     obtain ⟨os1, hf1, he1⟩ := dueSlots_rel m me.timerOption me.timer.h recs hnow hS ht.2 hh

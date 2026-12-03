@@ -690,7 +690,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   obtain ⟨svB, ysB, hSB, hlB, hwB, hpB, hyB⟩ := bag_view hbag' me.instances.h
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  rw [← instSlotsOf_slot] at hS
+  rw [← instSlotsOfRaw_slot] at hS
   obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
     tbl hS hp hh me.next (initial_rel m (need_ok.1 h9)) me.stateDefault.term hfx (nil_rel h3') _ svB ysB [] [] [] hSB hyB
     trivial trivial h11
@@ -730,8 +730,8 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hpad := slotsDen_replicate (M := M) (ss := [L.sort m.key, L.sort m.state]) false
     (me.keyDefault.term, me.stateDefault.term, ()) rfl
     (me.table.n - me.instances.n)
-  have hlS : (slotsOf me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT).length = me.instances.n := by
-    simp [slotsOf]
+  have hlS : (slotsOfRaw me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT).length = me.instances.n := by
+    simp [slotsOfRaw]
   refine ⟨me.table.d, me.table.n, me.table.dt,
     svN ++ List.replicate (me.table.n - me.instances.n) (false, Term.denotes M [me.keyDefault.term.raw, me.stateDefault.term.raw]),
     Layout.coll?_of hf1 hft1, ?_,

@@ -299,8 +299,8 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' me.instances.h
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
-  rw [← instSlotsOf_slot] at hS
-  have hlen : (slotsOf me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT).length ≤ firsts.length := by
+  rw [← instSlotsOfRaw_slot] at hS
+  have hlen : (slotsOfRaw me.instances.d me.instances.dt me.instances.n [L.sort m.key] bagT).length ≤ firsts.length := by
     rw [firstSlots_length (L := L) m.key _ [] _ firsts h11]; exact Nat.le_refl _
   have hF := forall2_zip_left hlen (mapM_ok _ _ _ h12)
   rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf T m tbl) recs tnow ev (Ty.down _ hkd y)) _ ?_ hSB

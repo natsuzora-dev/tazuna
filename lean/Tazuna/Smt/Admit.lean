@@ -407,7 +407,7 @@ def RulesD.of : Except EncodeGap (RulesD L) := do
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
 def slotRules (R : RulesD L) (rs : Term) : List (Term × Term) :=
-  (slotsOf R.list.d R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
+  (slotsOfRaw R.list.d R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
     (.sel R.item.d 0 0 sl.2.1.raw, .or (.not sl.1.raw) (.sel R.item.d 0 1 sl.2.1.raw))
 
 /-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,

@@ -15,7 +15,7 @@ open Tazuna.Ir
 that holds no first occurrence of a key starts nothing. -/
 def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : StartSlot L m) :
     List (Slot [L.sort (.dsl .effect [e])]) :=
-  (slotsOf d dt n [L.sort (.dsl .effect [e])] s.effects.raw).map fun (f, xs) => (TTerm.share (.and s.flag f), xs)
+  (slotsOfRaw d dt n [L.sort (.dsl .effect [e])] s.effects.raw).map fun (f, xs) => (TTerm.share (.and s.flag f), xs)
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
@@ -100,7 +100,7 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
   | true =>
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
-    have hS := slotsOf_den d dt [L.sort (.dsl .effect [e])] w.effects.raw sv hv hw
+    have hS := slotsOfRaw_den d dt [L.sort (.dsl .effect [e])] w.effects.raw sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 

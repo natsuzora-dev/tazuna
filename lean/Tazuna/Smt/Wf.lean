@@ -52,19 +52,19 @@ def wfT : (t : Ty) → TTerm (L.sort t) → Option Term
   | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun _ => wfAlts (L.dtOf (.adt i a vs)) 0 vs x
   | .tuple ts, x => (L.find? (.tuple ts)).bind fun _ => wfFields (L.dtOf (.tuple ts)) 0 ts x 0
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (d, n, dt) =>
-      ((slotsOf d dt n [L.sort t] x.raw).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1.raw) ·)).map allT
+    | some (_, n, dt) =>
+      ((slotsOf (L.dtOf (.bag t)) dt n [L.sort t] x).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1.raw) ·)).map allT
     | none => none
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (d, n, dt) =>
-      ((slotsOf d dt n [L.sort t] x.raw).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1.raw) ·)).map allT
+    | some (_, n, dt) =>
+      ((slotsOf (L.dtOf (.list t)) dt n [L.sort t] x).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1.raw) ·)).map allT
     | none => none
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (d, n, dt) =>
+    | some (_, n, dt) =>
       if k.eqable then
-        ((slotsOf d dt n [L.sort k, L.sort w] x.raw).mapM fun sl => ((wfT k sl.2.1).bind fun ck =>
+        ((slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x).mapM fun sl => ((wfT k sl.2.1).bind fun ck =>
           (wfT w sl.2.2.1).map fun cw => Term.and ck cw).map (Term.or (.not sl.1.raw) ·)).map fun cs =>
-            .and (allT cs) (distinctT (slotsOf d dt n [L.sort k, L.sort w] x.raw))
+            .and (allT cs) (distinctT (slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x))
       else none
     | none => none
   | _, _ => none
@@ -242,7 +242,9 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : Term) → wfT L t 
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
-    have hS := slotsOf_den d dt [L.sort t] x.raw sv hx hw
+    have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+    subst e
+    have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
     have hdec : (decodeV L (.bag t) (x.raw.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
@@ -264,7 +266,9 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : Term) → wfT L t 
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
-    have hS := slotsOf_den d dt [L.sort t] x.raw sv hx hw
+    have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+    subst e
+    have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
     have hdec : (decodeV L (.list t) (x.raw.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
@@ -288,7 +292,9 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : Term) → wfT L t 
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
       obtain ⟨hx, hn, hw⟩ := collView_eq hsv
       subst hn
-      have hS := slotsOf_den d dt [L.sort k, L.sort w] x.raw sv hx hw
+      have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+      subst e
+      have hS := slotsOf_den _ dt [L.sort k, L.sort w] x sv hx hw
       have hP : ∀ p ∈ sv, p.1 = true → ∃ zk zv, p.2 = [zk, zv] ∧ Sorted L k zk ∧ Sorted L w zv := by
         intro p hp hb
         have hl := hw p hp

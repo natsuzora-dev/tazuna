@@ -39,9 +39,9 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
   let (bag, c0) ← ic (Code.ofSorted r records hr, ())
   let bagT := Code.term (.bag m.key) bag
   let (db, nb, dtb) ← collD L (.bag m.key) [m.key]
-  let SB := slotsOf db dtb nb [L.sort m.key] bagT
+  let SB := slotsOfRaw db dtb nb [L.sort m.key] bagT
   let (d, n, dt) ← collD L m.table [m.key, m.state]
-  let So := instSlotsOf L m d dt n tbl
+  let So := instSlotsOfRaw L m d dt n tbl
   let inBag ← So.mapM (inBagAt L m hk SB)
   let inTable ← SB.mapM (inTableAt L m hk So)
   pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
@@ -206,7 +206,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
   obtain ⟨svB, ysB, hSB, -, -, hpB, hyB⟩ := bag_view hbag' h8
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) ⟨x⟩ := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' h1
-  rw [← instSlotsOf_slot] at hS
+  rw [← instSlotsOfRaw_slot] at hS
   have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (recs, ())) := by
     have := hpB.map (Ty.down _ hkd)
     rw [Ty.up_bag _ hbagT hkd] at this

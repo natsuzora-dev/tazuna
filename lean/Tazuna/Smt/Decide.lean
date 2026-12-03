@@ -33,7 +33,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
   let ok := Term.is d 0 res
   let evs := Term.sel d 0 0 res
-  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOf senv.events.d senv.events.dt senv.events.n [L.sort v.event] evs))
+  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOfRaw senv.events.d senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
   let (ens, c4) ← cc.ensures (ctx, Code.ofSorted v.records o.records senv.tys.records, ())
   let ensures ← ruleTerms L senv.rules (TTerm.raw ens)

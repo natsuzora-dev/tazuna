@@ -31,14 +31,14 @@ def idsT : (t : Ty) → TTerm (L.sort t) → List (Term × Term)
     | some _ => idsFields (L.dtOf (.tuple ts)) 0 ts x 0
     | none => []
   | .bag t, x => match L.coll? (.bag t) [t] with
-    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x.raw).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
+    | some (_, m, dt) => (slotsOf (L.dtOf (.bag t)) dt m [L.sort t] x).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
     | none => []
   | .list t, x => match L.coll? (.list t) [t] with
-    | some (d, m, dt) => (slotsOf d dt m [L.sort t] x.raw).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
+    | some (_, m, dt) => (slotsOf (L.dtOf (.list t)) dt m [L.sort t] x).flatMap fun sl => guardIds sl.1.raw (idsT t sl.2.1)
     | none => []
   | .table k w, x => match L.coll? (.table k w) [k, w] with
-    | some (d, m, dt) =>
-      (slotsOf d dt m [L.sort k, L.sort w] x.raw).flatMap fun sl =>
+    | some (_, m, dt) =>
+      (slotsOf (L.dtOf (.table k w)) dt m [L.sort k, L.sort w] x).flatMap fun sl =>
         guardIds sl.1.raw (idsT k sl.2.1 ++ idsT w sl.2.2.1)
     | none => []
   | _, _ => []
@@ -199,25 +199,31 @@ theorem ids_exact : (t : Ty) → (x : TTerm (L.sort t)) → {v : t.den} → RelV
     subst e
     exact idsFields_exact _ 0 ts x vals hx 0 (by simpa using hvs)
   | .bag t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+    subst e
     simp only [idsT, hco, idsV]
     subst hm
     refine (slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x.raw sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
+        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den _ dt [L.sort t] x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
   | .list t, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, hh⟩ => by
+    have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+    subst e
     simp only [idsT, hco, idsV]
     subst hm
     exact slots_ids (g := fun xs : SlotItems [L.sort t] => idsT L t xs.1) (f := idsV t) (fun xs y ⟨z, hz, hyz⟩ => by
         obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
-        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den d' dt [L.sort t] x.raw sv hx hw) v hh
+        exact ids_exact t x0 (hx0 ▸ hyz)) _ sv (slotsOf_den _ dt [L.sort t] x sv hx hw) v hh
   | .table k w, x, v, ⟨d', m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ => by
+    have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
+    subst e
     simp only [idsT, hco, idsV]
     subst hm
     refine (slots_ids (g := fun xs : SlotItems [L.sort k, L.sort w] => idsT L k xs.1 ++ idsT L w xs.2.1)
       (f := fun e => idsV k e.1 ++ idsV w e.2) (fun xs e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨x0, x1, rfl, hx0, hx1⟩ := pair_terms hz
         exact (ids_exact k x0 (hx0 ▸ hk)).append (ids_exact w x1 (hx1 ▸ hv))) _ sv
-      (slotsOf_den d' dt [L.sort k, L.sort w] x.raw sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
+      (slotsOf_den _ dt [L.sort k, L.sort w] x sv hx hw) ys hh).congr fun i => mem_flatMap_perm hp i
   | .fn .., _, _, hx | .param _, _, _, hx => hx.elim
 theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : TTerm (.dt d')) →
     (vs : List Val) → x.raw.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.dens ts} → RelVs L ts v (vs.drop j) →
