@@ -398,10 +398,10 @@ section
 variable {M : Model} {L : Layout}
 
 /-- A collection's constant: the slots hold the items in order, then the default items in free slots. -/
-theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {a : Term}
-    (h : collT L c item xs = some a) :
+theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))}
+    {hs : L.sort c = .dt (L.dtOf c)} {a : TTerm (L.sort c)} (h : collT L c item xs hs = some a) :
     ∃ d n dt sv, L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧
-      a.denote M = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = item.length) ∧
+      a.raw.denote M = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = item.length) ∧
       occupied sv = xs.map fun x => Term.denotes M x.raws := by
   unfold collT at h
   cases h1 : L.coll? c item with
@@ -417,7 +417,7 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.s
         cases h
         refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.raws)) ++
           List.replicate (n - xs.length) (false, Term.denotes M dflt.raws), rfl, by simp; omega, ?_, ?_, ?_⟩
-        · simp only [slotsTerm, TTerm.share, TTerm.ctor, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
+        · simp only [TTerm.cast, slotsTerm, TTerm.share, TTerm.ctor, Layout.dtOf_eq (Layout.coll?_eq.1 h1).1, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
             List.map_map, List.map_replicate]
           congr 2
           · exact List.map_congr_left fun x _ => by simp [Term.denote, denotes_eq_map]
@@ -430,8 +430,9 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.s
       · cases h
 
 /-- An empty collection's constant denotes the empty collection. -/
-theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {a : Term}
-    (h : collT L (.table k w) [k, w] [] = some a) : RelV L (.table k w) x (a.denote M) := by
+theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {hs : L.sort (.table k w) = _}
+    {a : TTerm (L.sort (.table k w))} (h : collT L (.table k w) [k, w] [] hs = some a) :
+    RelV L (.table k w) x (a.raw.denote M) := by
   obtain ⟨d, n, dt, sv, hco, hl, hv, hw, hocc⟩ := collT_some (M := M) h
   refine ⟨d, n, dt, sv, hco, hl, hv, hw, x.1, .refl _, ?_⟩
   unfold Holds2
@@ -588,18 +589,13 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
   | [], _, h => by cases h; trivial
   | m :: ms, _, h => by
     unfold initState.tablesOf at h
-    split at h
-    · rename_i k w hm
-      obtain ⟨t, ht, h⟩ := bind_some.1 h
-      obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
-      refine ⟨⟨⟨[], List.Pairwise.nil⟩, ?_, by simp [instancesIn, instancesOf]⟩, initTables_rel ms hrest⟩
-      have hnil : (Ty.up m.table m.table_data ⟨[], List.Pairwise.nil⟩).1 = [] := by
-        have := Ty.up_table_length m.key m.state m.table_data ⟨[], List.Pairwise.nil⟩
-        exact List.eq_nil_of_length_eq_zero this
-      obtain ⟨rfl, rfl⟩ : m.key = k ∧ m.state = w := by
-        simp only [MachineV.table, Ty.table.injEq] at hm; exact hm
-      exact collT_nil_rel hnil ht
-    · rename_i hm; simp [MachineV.table] at hm
+    obtain ⟨t, ht, h⟩ := bind_some.1 h
+    obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
+    refine ⟨⟨⟨[], List.Pairwise.nil⟩, ?_, by simp [instancesIn, instancesOf]⟩, initTables_rel ms hrest⟩
+    have hnil : (Ty.up m.table m.table_data ⟨[], List.Pairwise.nil⟩).1 = [] := by
+      have := Ty.up_table_length m.key m.state m.table_data ⟨[], List.Pairwise.nil⟩
+      exact List.eq_nil_of_length_eq_zero this
+    exact collT_nil_rel hnil ht
 
 /-- The initial state's constants denote the initial state. -/
 theorem init_rel {S0 : SymState L v (shapes v)} (h : initState L v = some S0) : StateRel M L T (shapes v) S0 (Step.State.init v) := by

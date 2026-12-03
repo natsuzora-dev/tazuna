@@ -393,8 +393,8 @@ variable {L : Layout} (hL : SortedLayout L)
 include hL
 
 theorem collT_isSome {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))} {d n : Nat}
-    (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
-    (hi : ∀ u ∈ item, L.Has u ∧ u.sorted = true) (hlen : xs.length ≤ n) : (collT L c item xs).isSome = true := by
+    {hs : L.sort c = .dt (L.dtOf c)} (hc : L.find? c = some (d, n)) (ht : (L.find? (.tuple (Ty.bool :: item))).isSome = true)
+    (hi : ∀ u ∈ item, L.Has u ∧ u.sorted = true) (hlen : xs.length ≤ n) : (collT L c item xs hs).isSome = true := by
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 ht
   obtain ⟨ds, hds⟩ := Option.isSome_iff_exists.1 (defaultsS_isSome hL hi)
   have hy : (defaultItems L item).toOption = some ds := by simp [defaultItems, need_ok.2 hds, Except.toOption]
@@ -408,7 +408,7 @@ theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
     have hst : m.key.sorted = true ∧ m.state.sorted = true := by
       simpa [MachineV.table, Ty.sorted] using hs
-    obtain ⟨t, htt⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) hd ht
+    obtain ⟨t, htt⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) (hs := rfl) hd ht
       (by simp [hk, hw, hst]) (by simp))
     obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 (tablesOf_isSome ms fun m' hm' => h m' (by simp [hm']))
     simp only [initState.tablesOf, MachineV.table] at htt ⊢
@@ -429,7 +429,7 @@ theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
   have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
   obtain ⟨-, hw1, ht1, hf1⟩ := hp
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) hd ht1
+  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.1 (collT_isSome hL (xs := []) (hs := rfl) hd ht1
     (fun u hu => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hu
       rcases hu with rfl | rfl

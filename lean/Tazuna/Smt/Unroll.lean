@@ -192,11 +192,13 @@ variable (L : Layout)
 
 /-- The collection of type `c` holding the items, in its slots, with the default items in the free ones; none when
 they do not fit. -/
-def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort))) : Option Term := do
-  let (d, n, dt) ← L.coll? c item
+def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
+    (hs : L.sort c = .dt (L.dtOf c) := by rfl) : Option (TTerm (L.sort c)) := do
+  let (_, n, dt) ← L.coll? c item
   let dflt ← (defaultItems L item).toOption
   if xs.length ≤ n then
-    some (slotsTerm d dt (xs.map (TTerm.bool true, ·) ++ List.replicate (n - xs.length) (TTerm.bool false, dflt))).raw
+    some ((slotsTerm (L.dtOf c) dt
+      (xs.map (TTerm.bool true, ·) ++ List.replicate (n - xs.length) (TTerm.bool false, dflt))).cast hs.symm)
   else none
 
 /-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/
@@ -204,13 +206,11 @@ def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
   let r ← (embedV L v.records (Ty.up _ v.records_data v.init)).map Val.term
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
-  pure ⟨⟨r⟩, .int 0, .int 0, .int 0, ⟨p⟩, tables⟩
+  pure ⟨⟨r⟩, .int 0, .int 0, .int 0, p, tables⟩
 where
   tablesOf : (ms : List (MachineV v.records v.event)) → Option (PerMachine (fun m => TTerm (L.sort m.table)) ms)
     | [] => some .nil
-    | m :: ms => match m.table with
-      | .table k w => (collT L (.table k w) [k, w] []).bind fun t => (tablesOf ms).map (.cons ⟨t⟩)
-      | _ => none
+    | m :: ms => (collT L m.table [m.key, m.state] []).bind fun t => (tablesOf ms).map (.cons t)
 
 end
 
