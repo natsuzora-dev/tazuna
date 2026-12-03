@@ -39,13 +39,17 @@ runs:
             z3=x64-win z3_sha256=f16e991e1c883b0cee30c78eb445343e1a3f49c142aa7dead7d6c35f9cc44934 exe=.exe ;;
           *) echo "toolchain: no pins for platform $PLATFORM"; exit 1 ;;
         esac
+        pinned() {
+          sum=$(sha256sum "$2" | cut -d" " -f1)
+          [ "$sum" = "$1" ] || { echo "toolchain: $2 has SHA-256 $sum, pinned $1"; exit 1; }
+        }
         cd "$RUNNER_TEMP"
         curl -sSfL -o "elan-$elan" "https://github.com/leanprover/elan/releases/download/v$elan_version/elan-$elan"
-        echo "$elan_sha256  elan-$elan" | shasum -a 256 -c -
+        pinned "$elan_sha256" "elan-$elan"
         if [ -n "$exe" ]; then 7z x "elan-$elan" >/dev/null; else tar xzf "elan-$elan"; fi
         "./elan-init$exe" -y --default-toolchain none --no-modify-path
         curl -sSfL -o z3.zip "https://github.com/Z3Prover/z3/releases/download/z3-$z3_version/z3-$z3_version-$z3.zip"
-        echo "$z3_sha256  z3.zip" | shasum -a 256 -c -
+        pinned "$z3_sha256" z3.zip
         if [ -n "$exe" ]; then 7z x -oz3 z3.zip >/dev/null; else unzip -q z3.zip -d z3; fi
         home=$(cd z3/* && pwd)
         "$home/bin/z3$exe" --version | grep -qF "$z3_version"
