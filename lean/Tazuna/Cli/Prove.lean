@@ -234,7 +234,7 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
 -- A step that does not reach its invariant check shows no rules broken there.
 set_option linter.tazuna.silentDefault false in
 def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
-    (q : Question v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
+    (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text
   reportOf v.name here (.ofTarget (q.target.map .fault)) fun vs =>
     let M := modelOf vs
@@ -274,7 +274,7 @@ def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answ
 breaks the response, recomputed in Lean (`respBreaks`). Every model breaks a part (`resp_cti`), so a model that breaks
 none is an engine bug. -/
 def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
-    (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput v (shapes v) senv.nT) :
+    (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String Report :=
   let name := here.text
   let g := Target.response resp.name
@@ -512,7 +512,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     bare := L.types.all fun (t, _) => match t with
       | .table .. | .bag _ | .list _ => false
       | _ => true
-    kinds := (proveInputs v (shapes v) senv.nT b).length
+    kinds := (proveInputs (L := L) v (shapes v) senv.nT b).length
     gapKinds
     fits
     initHolds

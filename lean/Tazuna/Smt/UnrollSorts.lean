@@ -10,11 +10,11 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Each kind of an unrolled step takes as many constants as its types, its terms from the constant it is placed at,
 and data types. -/
-theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput v shs n)}
+theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) :
     (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) ∧
       ∀ t ∈ (p.2 c).tys, t.isData = true := by
@@ -54,7 +54,7 @@ theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat ×
 
 /-- Placing kinds takes the constants their types list, in order: each placed input's terms are the constants at its
 place in that list, and the constant after the last is past them all. -/
-theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput v shs n))) → (b : Nat) →
+theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i))) →
     (placeKinds ks b).2 = b + ((placeKinds ks b).1.flatMap SymInput.tys).length ∧
     ∀ x ∈ (placeKinds ks b).1, (∃ p ∈ ks, ∃ c, x = p.2 c) ∧ ∃ j,
@@ -82,7 +82,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v))
 
 theorem unrollKinds_terms {ans : Bool} :
-    ∀ p ∈ unrollKinds v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
+    ∀ p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
       (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) := by
   intro p hp c
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
@@ -109,7 +109,7 @@ theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term × Term
   omega
 
 theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v (shapes v)} {shown : List (Term × Term)} {sel : Term}
-    {inp : SymInput v (shapes v) senv.nT} {x : KindPart L v senv.nT}
+    {inp : SymInput L v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
     ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh.raw = .ok valid ∧ inp.wf L = some wf ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,

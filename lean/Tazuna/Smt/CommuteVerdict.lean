@@ -72,7 +72,7 @@ def PairsRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
 commute place's line holds (`CommuteOk`) where the codes of its two kinds and `apply` fit and `F` holds. -/
 theorem commuteVerdict_lines {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv coded ps)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv coded ps)
     (hr : StatusesRead L T P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
     {F : Prop} (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L P v p.1 p.2 ∧ F) :
     (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a) ∧
@@ -124,7 +124,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} (hinit : Step.invariants (Step.State.init v) = [])
     {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv coded ps)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv coded ps)
     (hr : StatusesRead L c.T c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
     (·.2)) = .withinBounds)
     {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) {x : Input v}

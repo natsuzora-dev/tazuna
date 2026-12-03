@@ -49,7 +49,7 @@ variable (L : Layout) (T : List TypeDecl)
 
 /-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (S : SymState L v (shapes v)) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
+    (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
   ServiceCode.of L v >>= fun fin => match inp with
   | .command i caller input => do
@@ -93,7 +93,7 @@ def kindCodesFit : PickKind v → Prop
 
 /-- Whether the codes of the functions a step of the symbolic input's kind applies fit their slots: an answer that
 matches no pending request applies none. -/
-def codesFit {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Prop
+def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Prop
   | .unmatched .. => True
   | inp => kindCodesFit S inp.kind
 
@@ -143,7 +143,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 
 /-- The service's codes a step's terms carry are the ones `ServiceCode.of` builds. -/
 theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)}
-    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
+    {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
     ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
@@ -151,7 +151,7 @@ theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv 
 /-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
 every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
 theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState L v (shapes v))
-    {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
+    {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
       | .query .. | .unmatched .. => True
       | _ => SitesFit L P v := by
@@ -182,7 +182,7 @@ waits only on own effects a value codes (`QueueCoded`). -/
 theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState L v (shapes v)} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
-    {inp : SymInput v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
+    {inp : SymInput L v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)
     {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     (Holds M t.codes ↔ codesFit L.count inp) ∧
     (Holds M t.codes → Holds M t.sites → Holds M t.out.case →
@@ -269,7 +269,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
 /-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects
 are among those the kind can queue. -/
 theorem begins_liveJ {P : List AnySite} {v : ServiceV} (hv : v.Reach P)
-    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.PendingInv P s) {inp : SymInput v shs n} {hc}
+    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.PendingInv P s) {inp : SymInput L v shs n} {hc}
     {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.LiveJ P a := by
   cases inp with
   | command k sc si =>

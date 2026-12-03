@@ -469,7 +469,7 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
-    (inp : SymInput v (shapes v) senv.nT) (hq : FaultLine L T P v senv coded g False inp)
+    (inp : SymInput L v (shapes v) senv.nT) (hq : FaultLine L T P v senv coded g False inp)
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
       ∀ x, L.written.input x = true → Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x →

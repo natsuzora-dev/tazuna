@@ -39,51 +39,51 @@ def invariantTargets {v : ServiceV} (rules : List (String × Term)) (checks : Pe
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- The types of an input's terms, in the order of its constants. -/
-def SymInput.tys : SymInput v shs n → List Ty
+def SymInput.tys : SymInput L v shs n → List Ty
   | .command i .. => [v.caller, (v.commands.get i).input]
   | .query i .. => [v.caller, (v.queries.get i).input]
   | .answer k .. => [.int, answerTy shs[k].output shs[k].rejection]
   | .unmatched t .. => [.int, t]
   | .event i _ => [(v.subscribes.get i).event]
   | .clock _ none => [.int]
-  | .clock _ (some (j, _)) => [.int, (v.machines.get j).key]
+  | .clock _ (some ⟨j, _⟩) => [.int, (v.machines.get j).key]
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
-def SymInput.terms : SymInput v shs n → List Term
-  | .command _ caller input | .query _ caller input => [caller, input]
-  | .answer _ _ to value | .unmatched _ to value => [to.raw, value]
-  | .event _ value => [value]
+def SymInput.terms : SymInput L v shs n → List Term
+  | .command _ caller input | .query _ caller input => [caller.raw, input.raw]
+  | .answer _ _ to value | .unmatched _ to value => [to.raw, value.raw]
+  | .event _ value => [value.raw]
   | .clock time none => [time.raw]
-  | .clock time (some (_, k)) => [time.raw, k]
+  | .clock time (some ⟨_, k⟩) => [time.raw, k.raw]
 
 /-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine with a
 timer that names one of its instances, by its key. -/
-def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput v shs n) :=
-  .clock (.var b) none :: v.timed.map fun j => .clock (.var b) (some (j, .var (b + 1)))
+def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput L v shs n) :=
+  .clock (.var b) none :: v.timed.map fun j => .clock (.var b) (some ⟨j, .var (b + 1)⟩)
 
 /-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each command, an answer
 at each pending shape and each slot, each subscription, the clock lines. A query or an answer that
 matches no request leaves the state as it is. -/
-def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput v shs n) :=
+def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   (List.finRange v.commands.length).map (fun i => .command i (.var b) (.var (b + 1))) ++
     (List.finRange shs.length).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
     (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ clockInputs v b
 
 /-- Whether an input is no answer at a slot after the first. -/
-def SymInput.atFirst : SymInput v shs n → Bool
+def SymInput.atFirst : SymInput L v shs n → Bool
   | .answer _ j _ _ => j.1 == 0
   | _ => true
 
 /-- The inputs `prove` asks about: `stepInputs` with an answer at each pending shape only at the first slot. No step
 reads where its request waits, so moving the request an answer names to the first slot (`State.front`) keeps the
 step (`covered_front`). -/
-def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput v shs n) :=
+def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   (stepInputs v shs n b).filter SymInput.atFirst
 
-theorem proveInputs_sub {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput v shs n}
+theorem proveInputs_sub {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput L v shs n}
     (h : inp ∈ proveInputs v shs n b) : inp ∈ stepInputs v shs n b :=
   (List.mem_filter.1 h).1
 
@@ -124,7 +124,7 @@ def StepOut.invTargets {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
   | none => []
 
 section
-variable {v : ServiceV}
+variable {L : Layout} {v : ServiceV}
 
 /-- What an own kind's internal step can break: its `ensures` rules, and its input, caller or presence. -/
 def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → List FaultTarget
@@ -186,7 +186,7 @@ def StepOut.breaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKin
 end
 
 /-- The command an input names. -/
-def SymInput.command? {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Option String
+def SymInput.command? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option String
   | .command i .. => some (v.commands.get i).name
   | _ => none
 
@@ -209,14 +209,14 @@ def TypedScript.contextScript (q : TypedScript) : Script := { q.script with asse
 
 /-- One question to the solver: the input kind it is about, the target it asks to break (none: whether a step of
 the kind can leave the slots or a side condition fail), and its script. -/
-structure Question (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) where
-  input : SymInput v shs n
+structure Question (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) where
+  input : SymInput L v shs n
   target : Option FaultTarget
   ask : TypedScript
   /-- The goal is false in every model, so the question has none (`questions_decided`) and needs no solver. -/
   decided : Bool
 
-abbrev Question.script {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} (q : Question v shs n) : Script :=
+abbrev Question.script {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} (q : Question L v shs n) : Script :=
   q.ask.script
 
 /-- The types of the state's terms, in the order of `SymState.vars`. -/
@@ -243,17 +243,17 @@ def lacksDatas (ts : List Ty) : EncodeGap :=
   | none => .layout (.type (.tuple ts))
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- The types of an input's values, whose well-formedness `SymInput.wf` asserts. -/
-def SymInput.dataTys : SymInput v shs n → List Ty
+def SymInput.dataTys : SymInput L v shs n → List Ty
   | .command i .. => [v.caller, (v.commands.get i).input]
   | .query i .. => [v.caller, (v.queries.get i).input]
   | .answer k .. => [answerTy shs[k].output shs[k].rejection]
   | .unmatched t .. => [t]
   | .event i _ => [(v.subscribes.get i).event]
   | .clock _ none => []
-  | .clock _ (some (j, _)) => [(v.machines.get j).key]
+  | .clock _ (some ⟨j, _⟩) => [(v.machines.get j).key]
 
 end
 
@@ -397,7 +397,7 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
   held : Term
   base : TypedScript
 
-def stepAsk (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) : Except EncodeGap
+def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
     (StepAsk L v inp.stepKind) := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let t ← encodeStep L T P v senv S inp
@@ -438,7 +438,7 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
 /-- What `stepAsk` built an input kind's questions from, by name: the step's terms, the script's variables and
 datatypes, its context's parts, and the invariants' terms that `held` and `side` read. -/
 structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
+    (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
   step : encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
   dts : L.datatypes? = some a.base.datatypes
@@ -457,7 +457,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
-theorem stepAsk_ok {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
+theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a) : StepAskOk L T P v senv coded inp a := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
@@ -490,8 +490,8 @@ step's terms name (`StepOut.targets`: the invariants of its end, its command's `
 kinds its cascade can queue and the cascade bound) a step question that the step breaks it. So where every question
 is unsat, no state of that shape with its invariants holding has a step of the kind that breaks the target. Which
 targets get a question is read off the step's structure; a goal false by its terms only marks its question decided. -/
-def questions (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) :
-    Except EncodeGap (List FaultTarget × List (Question v (shapes v) senv.nT)) := do
+def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
+    Except EncodeGap (List FaultTarget × List (Question L v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv coded inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
@@ -499,8 +499,8 @@ def questions (coded : StateCoded L v) (inp : SymInput v (shapes v) senv.nT) :
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 
 /-- A decided question has no model: its goal is false in every one. -/
-theorem questions_decided {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
+theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -517,7 +517,7 @@ theorem questions_decided {coded : StateCoded L v} {inp : SymInput v (shapes v) 
       exact .inr (by simp)
     · simp [Holds, Term.const?_denote M _ hw, hwf]
 
-theorem questions_dts {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
+theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -528,8 +528,8 @@ theorem questions_dts {coded : StateCoded L v} {inp : SymInput v (shapes v) senv
   · exact (stepAsk_ok ha).dts
   · exact (stepAsk_ok ha).dts
 
-theorem questions_vars {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
+theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
+    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.srt? = some q.ask.vars := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -540,7 +540,7 @@ theorem questions_vars {coded : StateCoded L v} {inp : SymInput v (shapes v) sen
   · exact (stepAsk_ok ha).vars
   · exact (stepAsk_ok ha).vars
 
-theorem questions_tys {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question v (shapes v) senv.nT)}
+theorem questions_tys {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v
     (shapes v) ++ inp.tys := by
   simp only [questions] at hq

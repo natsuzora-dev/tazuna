@@ -553,7 +553,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let inp : SymInput v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
+  let inp : SymInput L v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L v
   let (_, qs) ← (questions L prelude [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
   let ov : ServiceV := { eventSvc with name := "open", invariants := .closed noRulesE }

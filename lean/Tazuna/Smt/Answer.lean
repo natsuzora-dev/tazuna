@@ -234,7 +234,7 @@ theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) �
 
 def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (PendingShape v.event)) (k : Nat) (sh : PendingShape v.event)
     (hm : sh ∈ shs) (hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true)
-    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : TTerm .int) (value : Term) :
+    (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : TTerm .int) (value : TTerm (L.sort (answerTy sh.output sh.rejection))) :
     Except EncodeGap (Encoded (AnswerOut L v shs)) := do
   let de := senv.dP
   let PS := slotsOf senv.dT senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending.raw
@@ -242,7 +242,7 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let entry := sl.entry.raw
   let hit := Term.and sl.flag.raw (.and (.eq sl.id.raw to.raw) (.is de k entry))
   let σa := tupleCodes (senv.answerΓs sh hm).d sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (.sel de k 3 entry) 0
-  let vc := Code.ofTerm (answerTy sh.output sh.rejection) value (answerTy_termCoded hsh.2 _)
+  let vc := Code.ofSorted (answerTy sh.output sh.rejection) value (answerTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnAnswer L senv.events sh.onAnswer σa vc
   let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← encodeEvents L T v shs senv fin.apply S.now.raw evs S.records S.machines S.nextId (.int 0)
@@ -297,9 +297,9 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {S : SymState L v shs} (hR : StateRel M L T shs S s) {toT : TTerm .int} {valT : Term} (hto : toT.raw.denote M = .int (Int.ofNat to))
+    {S : SymState L v shs} (hR : StateRel M L T shs S s) {toT : TTerm .int} {valT : TTerm (L.sort _)} (hto : toT.raw.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
-    (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
+    (hval : RelV L _ (Ty.up _ hans value) (valT.raw.denote M))
     {o : AnswerOut L v shs} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
@@ -409,8 +409,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.answerΓ f3 (tupleCodes da' sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (Term.sel de k 3 te) 0) :=
     tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
-  generalize hvcE : Code.ofTerm (L := L) (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
-  have h6 : Code.ofTerm? (L := L) _ valT = some vc := hvcE ▸ Code.ofTerm?_eq
+  generalize hvcE : Code.ofSorted (L := L) (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
+  have h6 : Code.ofTerm? (L := L) _ valT.raw = some vc := by rw [← hvcE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm h6 _).2 hval
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onAnswer = sh.onAnswer.fn (Ty.down _ hd3 f3) := by
     show sh.onAnswer.fn _ = _; rw [hY3]

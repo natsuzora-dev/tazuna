@@ -214,7 +214,7 @@ theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData
 
 /-- The types of the inputs a step question asks about are data: the answer shapes are those whose answers are. -/
 theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} (hc : v.caller.isData = true)
-    {inp : SymInput v shs n} (h : inp ∈ stepInputs v shs n b) :
+    {inp : SymInput L v shs n} (h : inp ∈ stepInputs (L := L) v shs n b) :
     ∀ t ∈ inp.tys, t.isData = true := by
   simp only [stepInputs, List.mem_append, List.mem_map, List.mem_flatMap] at h
   simp only [clockInputs, List.mem_cons, List.mem_map] at h
@@ -349,7 +349,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
   {S : SymState L v (shapes v)}
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
-theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT : TTerm .int} {valT : Term}
+theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT : TTerm .int} {valT : TTerm (L.sort _)}
     {t : EncodedStep L v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
     t.out.case = Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).flag.raw
@@ -365,7 +365,7 @@ theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {to
   rfl
 
 /-- A command's, query's, event's or clock line's script has one case. -/
-theorem encodeStep_case_tt {inp : SymInput v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
+theorem encodeStep_case_tt {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
     (h : encodeStep L T P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .answer k j to w)
     (hu : ∀ ty to w, inp ≠ .unmatched ty to w) : t.out.case = tt := by
   cases inp with
@@ -389,7 +389,7 @@ their types, and which is an SMT-LIB structure for the questions' declarations, 
 case the questions ask about. A state and an input within the bounds are some model's (`decode_reachable`,
 `decode_run`). -/
 def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (etys : List Ty) (ws : List Val) (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
+    (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ (hc : v.caller.isData = true) (M : Model),
     (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ etys).length),
       Sorted L (stateTys v (shapes v) ++ inp.tys ++ etys)[j] (M.vars j)) ∧
@@ -400,7 +400,7 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
 
 /-- `CoveredWith` with no variables after the input's. -/
 abbrev Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
+    (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   CoveredWith L T P v senv [] [] inp s x
 
 /-- The questions cover every step within the bounds from a state whose instances are in the step's form: either some
@@ -411,7 +411,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
     (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
-    (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
+    (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       CoveredWith L T P v senv etys ws inp s x) ∨
       (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
@@ -438,9 +438,9 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
   have hsorted := embedState_sorted hvals
   have hsrt := embedState_srtVal hvals
   have hc := chk.callerData
-  have hdata : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∀ t ∈ stateTys v (shapes v) ++ inp.tys ++ etys,
+  have hdata : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ t ∈ stateTys v (shapes v) ++ inp.tys ++ etys,
       t.isData = true := fun inp hin t ht => (List.mem_append.1 ht).elim
-        (fun ht => (List.mem_append.1 ht).elim (stateTys_data v t) (stepInputs_data hc hin t)) (hed t)
+        (fun ht => (List.mem_append.1 ht).elim (stateTys_data v t) (stepInputs_data (L := L) hc hin t)) (hed t)
   cases x with
   | command i caller input =>
     obtain ⟨c, hc', h⟩ := bind_some.1 hx
@@ -492,10 +492,11 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           .inr ⟨w', hst⟩⟩
         obtain ⟨_, _, -, hfire, -⟩ := Step.begins_inv T hb
         rw [Step.fire_untimed _ t hm] at hfire; cases hfire
-      have hmem : (SymInput.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))) :
-          SymInput v (shapes v) senv.nT) ∈ stepInputs v (shapes v) senv.nT (stateWidth v) := by
-        simpa [stepInputs, clockInputs, ServiceV.timed, Option.isSome_iff_ne_none] using htm
-      refine .inl ⟨.clock (.var (stateWidth v)) (some (t.machine, .var (stateWidth v + 1))), hmem, fun _ => rfl, hc, M,
+      have hmem : (SymInput.clock (.var (stateWidth v)) (some ⟨t.machine, .var (stateWidth v + 1)⟩) :
+          SymInput L v (shapes v) senv.nT) ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v) := by
+        simp only [stepInputs, clockInputs, ServiceV.timed, List.mem_append, List.mem_cons, List.mem_map, List.mem_filter]
+        exact .inr (.inr ⟨t.machine, by simpa [Option.isSome_iff_ne_none] using htm, rfl⟩)
+      refine .inl ⟨.clock (.var (stateWidth v)) (some ⟨t.machine, .var (stateWidth v + 1)⟩), hmem, fun _ => rfl, hc, M,
         forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
           layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩)
             hwv) (hdata _ hmem), hS, ?_,
@@ -588,7 +589,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
 theorem covered (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) :
-    (∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
+    (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), Covered L T P v senv inp s x) ∨
       (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
@@ -662,7 +663,7 @@ theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {
 input in the case the questions ask about, the facts about `s` every step question rests on, and that every unsat
 question with the kind's variables has an assertion the model fails. -/
 structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
+    (inp : SymInput L v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isData = true
   state : (SymState.vars (L := L) (shs := shapes v) 0).decode M L T = some s
   input : inp.decode M L caller = some x
@@ -677,7 +678,7 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
     q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
 /-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
-theorem ReachedAt.ask {inp : SymInput v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
+theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
     (r : ReachedAt L T P v senv inp M s x) {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {X : List Term} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
@@ -705,7 +706,7 @@ theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
 question about `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
 (`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+    (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   (∃ gs qs, questions L T P v senv coded inp = .ok (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
     BoundLine L T P v senv coded F inp
@@ -716,7 +717,7 @@ are at the keys `instances` gives and whose invariants hold, does not fault with
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
-    (inp : SymInput v (shapes v) senv.nT)
+    (inp : SymInput L v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv coded g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
     (step T v s x).outcome ≠ .halted (.fault f) := by
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
@@ -756,7 +757,7 @@ theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is)
     (hsb : L.written.state (run T v (Step.State.init v) is).1 = true) (x : Input v) (hxb : L.written.input x = true)
-    (inp : SymInput v (shapes v) senv.nT)
+    (inp : SymInput L v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv coded g (StepFits L T P v (run T v (Step.State.init v) is).1 x) inp)
     (hcov : Covered L T P v senv inp ((run T v (Step.State.init v) is).1.front x) x) :
     (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) :=

@@ -17,17 +17,17 @@ variable {v : ServiceV}
 
 /-- Whether the kind is the input's: the same command, query or subscription, a clock line, or an answer at a shape
 whose answers have the answer's type. -/
-def SymInput.isOf {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : SymInput v shs n → Bool
+def SymInput.isOf {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (x : Input v) : SymInput L v shs n → Bool
   | .command i _ _ => match x with | .command i' _ _ => i == i' | _ => false
   | .query i _ _ => match x with | .query i' _ _ => i == i' | _ => false
   | .answer k _ _ _ => match x with | .answer _ ⟨t, _⟩ => (Ty.same (answerTy shs[k].output shs[k].rejection) t).isSome | _ => false
   | .unmatched .. => false
   | .event i _ => match x with | .event i' _ => i == i' | _ => false
   | .clock _ none => match x with | .clock _ none => true | _ => false
-  | .clock _ (some (j, _)) => match x with | .clock _ (some t) => j == t.machine | _ => false
+  | .clock _ (some ⟨j, _⟩) => match x with | .clock _ (some t) => j == t.machine | _ => false
 
 /-- A kind other than an answer is the input's where both have one pick kind. -/
-theorem SymInput.isOf_of_kind {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput v shs n}
+theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput L v shs n}
     (h : x.kind = inp.kind) (ha : inp.kind ≠ .answer) : inp.isOf x = true := by
   cases inp with
   | answer | unmatched => simp [SymInput.kind] at ha
@@ -55,7 +55,7 @@ noncomputable def someVal (t : Ty) : Val :=
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
 kind is the input's and they fit; for another answer kind, the answer's wire id and some value; else some value of each sort. -/
-noncomputable def kindVals (hc : v.caller.isData = true) {n : Nat} (x : Input v) (inp : SymInput v (shapes v) n) :
+noncomputable def kindVals (hc : v.caller.isData = true) {n : Nat} (x : Input v) (inp : SymInput L v (shapes v) n) :
     List Val :=
   match inp.isOf x, unrollVals L hc x with
   | true, some vs => vs
@@ -117,10 +117,10 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
 end
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Each placed kind sits between the kinds placed before and after it, its terms the constants after theirs. -/
-theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput v shs n))) → (b : Nat) →
+theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i))) →
     ∀ x ∈ (placeKinds ks b).1, ∃ pre post c, (placeKinds ks b).1 = pre ++ x :: post ∧
       c = b + (pre.flatMap SymInput.tys).length ∧ (∃ p ∈ ks, x = p.2 c)
@@ -138,7 +138,7 @@ theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput v shs n))) → (
       omega
 
 /-- Every kind is placed. -/
-theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput v shs n))) → (b : Nat) →
+theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     ∀ p ∈ ks, ∃ c, p.2 c ∈ (placeKinds ks b).1
   | [], _ => fun _ h => by cases h
   | (w, f) :: ks, b => by
@@ -172,12 +172,12 @@ theorem pick_of_eq {b : Nat} {m n : Nat} (h : Holds M (.eq (.var b) (.int (n : I
 
 variable (hc : v.caller.isData = true)
 
-theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput v (shapes v) n} {vs : List Val} (hi : inp.isOf x = true)
+theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput L v (shapes v) n} {vs : List Val} (hi : inp.isOf x = true)
     (hv : unrollVals L hc x = some vs) : kindVals L hc x inp = vs := by
   simp [kindVals, hi, hv]
 
 /-- An answer kind's first constant holds the answer's wire id. -/
-theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : TTerm .int} {valT : Term} {to : Nat} {w : WireVal}
+theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : TTerm .int} {valT : TTerm (L.sort _)} {to : Nat} {w : WireVal}
     (hv : (unrollVals L hc (.answer to w)).isSome = true) :
     (kindVals L hc (.answer to w) (.answer k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
   obtain ⟨vs, hvs⟩ := Option.isSome_iff_exists.1 hv
@@ -199,8 +199,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 /-- A kind a model's step picks is the input's: the selector holds the input's kind, which only that command, query,
 subscription or clock line has, and an answer kind's case holds only at the slot that holds the request its wire id
 names, a request whose answers have the answer's type where the answer names a request. -/
-theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) senv.nT)}
-    (hp : p ∈ unrollKinds v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v (shapes v)} {s : State v}
+theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
+    (hp : p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .halted (.refused .unmatched))
     (hv : (unrollVals L hc x).isSome = true)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
@@ -243,8 +243,8 @@ section
 variable {M : Model} {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 
 /-- A kind that is the input's, whose constants hold the input's values, decodes to the input. -/
-theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}
-    (hp : p ∈ unrollKinds v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
+theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
+    (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) : (p.2 c).decode M L hc = some x := by
@@ -349,17 +349,9 @@ theorem someVals_sorted : (ts : List Ty) → Forall2 (SortedIf L) ts (ts.map (so
   | t :: ts => ⟨someVal_sorted t, someVals_sorted ts⟩
 
 /-- A kind's values are one per constant, each of the constant's sort wherever the sort holds one. -/
-theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}
-    (hp : p ∈ unrollKinds v (shapes v) n ans) (c : Nat) (x : Input v) :
+theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
+    (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) (x : Input v) :
     Forall2 (SortedIf L) (p.2 c).tys (kindVals L hc x (p.2 c)) := by
-  have hdflt : ∀ inp : SymInput v (shapes v) n, Forall2 (SortedIf L) inp.tys
-      (match inp, x with
-        | .answer .., .answer to _ => .int (Int.ofNat to) :: (inp.tys.drop 1).map (someVal L)
-        | _, _ => inp.tys.map (someVal L)) := by
-    intro inp
-    cases inp <;> cases x <;> first
-      | exact someVals_sorted _
-      | exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, someVals_sorted _⟩
   unfold kindVals
   split
   · rename_i vs hi hv
@@ -422,7 +414,10 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (
             obtain ⟨w, hw, rfl⟩ := map_some.1 hv
             exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
         | _ => simp [SymInput.isOf] at hi
-  · exact hdflt _
+  · generalize p.2 c = inp
+    cases inp <;> cases x <;> first
+      | exact someVals_sorted _
+      | exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, someVals_sorted _⟩
 
 end
 
@@ -436,8 +431,8 @@ theorem names_holds (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.d
   (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
 
 /-- A kind that is the input's, whose constants hold a valid input's values, holds its names term. -/
-theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}
-    (hp : p ∈ unrollKinds v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
+theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
+    (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) (hsrt : ∀ t ∈ (p.2 c).tys, (L.srt? t).isSome = true) {s : State v}
@@ -506,8 +501,8 @@ theorem known_holds {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExa
 
 /-- A kind that is the input's, whose constants hold the input's values, holds its `knownT` term where every id the
 input carries is from outside or among `seen`. -/
-theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput v (shapes v) n)}
-    (hp : p ∈ unrollKinds v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
+theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
+    (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact M L shown seen)
@@ -594,7 +589,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc 
 /-- The values of an unrolled step's constants in the model of a run whose step takes the input `x`: the selector holds
 the input's kind, then each kind's values. -/
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
-  .int (x.kind.pick : Int) :: (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
+  .int (x.kind.pick : Int) :: (placeKinds (unrollKinds (L := L) v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
 /-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
 fit the slots and the written bounds, the step stays within the bounds, the input is valid and carries only ids from
@@ -642,8 +637,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
   have hterms := unrollKinds_terms senv (ans := i != 0)
   have hsplit := placeKinds_split _ (b + 1) hterms
   have hat := placeKinds_at _ (b + 1) hterms
-  have hmem := placeKinds_mem (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
-  rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
+  have hmem := placeKinds_mem (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1)
+  rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hsplit hat hmem
   dsimp only at hsplit hat hmem
   simp only [unrollOne, hp] at hsrt hnr ⊢
@@ -652,7 +647,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
   have hlen : ∀ y ∈ inps, (kindVals L hc x y).length = y.tys.length := fun y hy => by
     obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact (forall2_length (kindVals_sorted hc hpk c x)).symm
-  have hplaced : ∀ y ∈ inps, ∃ p ∈ unrollKinds v (shapes v) senv.nT (i != 0), ∃ c, y = p.2 c ∧
+  have hplaced : ∀ y ∈ inps, ∃ p ∈ unrollKinds (L := L) v (shapes v) senv.nT (i != 0), ∃ c, y = p.2 c ∧
       (∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q]) ∧
       ∀ t ∈ (p.2 c).tys, (L.srt? t).isSome = true := fun y hy => by
     obtain ⟨pre, post, c, hsp, hcb, p, hpk, rfl⟩ := hsplit y hy
@@ -718,7 +713,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
       simp only [holds_andT]
       exact ⟨SymInput.wf_of_decode hwf hdec, (inputT_iff hdec).2 hxb, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
-  have hpickEq : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind →
+  have hpickEq : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind →
       Holds M (.eq (.var b) (.int inp.kind.pick)) :=
     fun inp he => by
       simp only [Holds, Term.denote, hb, he, Val.toBool]
@@ -726,7 +721,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
       simp [Val.beq]
   have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ ∀ t, encodeStep L T P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) := by
-    have hone : ∀ inp : SymInput v (shapes v) senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .answer k j to w) →
+    have hone : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind → (∀ k j to w, inp ≠ .answer k j to w) →
         (∀ ty to w, inp ≠ .unmatched ty to w) → ∀ t, encodeStep L T P v senv S inp = .ok t →
         Holds M (selectsT (.var b) ⟨inp, t⟩) := fun inp he ha hu t ht => by
       rw [selectsT, holds_andT, encodeStep_case_tt ht ha hu]
@@ -753,9 +748,9 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
             obtain ⟨w, hst⟩ := Step.step_untimed T s time t hm
             exact absurd (by rw [hst]) (hnu w)
           | some _ => rfl
-        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some (t.machine, .var (b + 1))))
+        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some ⟨t.machine, .var (b + 1)⟩))
           (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun j =>
-            ((2, fun b => .clock (.var b) (some (j, .var (b + 1)))) : Nat × (Nat → SymInput v (shapes v) senv.nT)))
+            ((2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) : Nat × (Nat → SymInput L v (shapes v) senv.nT)))
             (List.mem_filter.2 ⟨List.mem_finRange _, htm⟩))))
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
@@ -857,7 +852,7 @@ run on the inputs `xs`. -/
 noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Val
   | _, _, [] => []
   | i, b, x :: xs => stepVals L v hc n i b x ++
-    runVals n (i + 1) (placeKinds (unrollKinds v (shapes v) n (i != 0)) (b + 1)).2 xs
+    runVals n (i + 1) (placeKinds (unrollKinds (L := L) v (shapes v) n (i != 0)) (b + 1)).2 xs
 
 end
 
@@ -888,7 +883,7 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
     Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
       ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, t.isData = true := by
   have hat := placeKinds_at _ (b + 1) (unrollKinds_terms senv (ans := i != 0))
-  rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
+  rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat
   dsimp only at hat
   simp only [unrollOne, stepVals, hp]
@@ -915,7 +910,7 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
   | x :: xs, f :: fs, hl, S, shown, i, b => by
     have h1 := unrollOne_vals chk senv .taken S shown i b f x
     rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
-    have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
+    have hb' : b' = (placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
     have ih := unrollSteps_vals xs fs (by simpa using hl) st.after (shown ++ st.shows) (i + 1) b'
@@ -948,7 +943,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     have hnext := unrollOne_next_vals chk senv S shown i b f x
     have hlen := forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1
     rcases ho : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
-    have hb' : b' = (placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
+    have hb' : b' = (placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1)).2 := by
       have : (unrollOne L T P v senv .taken S shown i b f).next = b' := by rw [ho]
       rw [← this]; rfl
     rw [ho] at hnext hlen

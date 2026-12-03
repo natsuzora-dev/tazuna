@@ -122,16 +122,16 @@ def boundsT {v : ServiceV} (records : Term) (tables : PerMachine (fun m => TTerm
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
 /-- An input's values within the written bounds (`Written.input`). -/
-def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Term
-  | .command i caller input => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.commands.get i).input input)
-  | .query i caller input => andT (capT L L.written.atMost v.caller caller)
-      (capT L L.written.atMost (v.queries.get i).input input)
-  | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value
-  | .unmatched t _ value => capT L L.written.atMost t value
-  | .event i value => capT L L.written.atMost (v.subscribes.get i).event value
+def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term
+  | .command i caller input => andT (capT L L.written.atMost v.caller caller.raw)
+      (capT L L.written.atMost (v.commands.get i).input input.raw)
+  | .query i caller input => andT (capT L L.written.atMost v.caller caller.raw)
+      (capT L L.written.atMost (v.queries.get i).input input.raw)
+  | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value.raw
+  | .unmatched t _ value => capT L L.written.atMost t value.raw
+  | .event i value => capT L L.written.atMost (v.subscribes.get i).event value.raw
   | .clock _ none => tt
-  | .clock _ (some (j, k)) => capT L L.written.atMost (v.machines.get j).key k
+  | .clock _ (some ⟨j, k⟩) => capT L L.written.atMost (v.machines.get j).key k.raw
 
 end
 
@@ -403,7 +403,7 @@ theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingSha
 
 /-- `inputT` holds exactly when the input a model's values decode to is within the written bounds. -/
 theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
+    {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     Holds M (inputT L inp) ↔ L.written.input x = true := by
   cases inp with
   | command i sc si =>

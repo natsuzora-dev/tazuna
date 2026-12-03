@@ -49,7 +49,7 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
 and an unsat bound status its bound question's. -/
 def RespStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v)
-    (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) senv.nT) (r : RespStatus) : Prop :=
+    (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) (r : RespStatus) : Prop :=
   (r.target = .unsat → RespLine L T P senv coded resp inp) ∧
     (r.bound = .unsat → RespBoundUnsat L T P senv coded resp inp)
 
@@ -57,7 +57,7 @@ def RespStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv :
 `proveInputs`, each reading its kind's questions. -/
 def RespStatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
     (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (resp : ResponseV v.records v.event)
-    (rs : List (SymInput v (shapes v) senv.nT × RespStatus)) : Prop :=
+    (rs : List (SymInput L v (shapes v) senv.nT × RespStatus)) : Prop :=
   rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L T P senv coded resp p.1
 
 /-- A proved or within-the-bounds verdict reads every kind's encoding as built, no bound question as unanswered, and
@@ -85,7 +85,7 @@ theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List (Op
     cases ht : r.target <;> simp_all
 
 /-- A proved or within-the-bounds verdict reads every kind's target question about the response as unsat. -/
-theorem responseVerdict_lines {rs : List (SymInput v (shapes v) senv.nT × RespStatus)} {fits : Bool}
+theorem responseVerdict_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
     {ks : List (Option KindStatus)} (hr : RespStatusesRead L T P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L T P senv coded resp inp := by
@@ -97,8 +97,8 @@ theorem responseVerdict_lines {rs : List (SymInput v (shapes v) senv.nT × RespS
 
 /-- A proved verdict reads every input and the initial state as fitting the slots, every kind's bound question as
 unsat, and every kind's response bound question as unsat. -/
-theorem responseVerdict_proved_lines {rs : List (SymInput v (shapes v) senv.nT × RespStatus)} {fits : Bool}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L T P v senv coded ks)
+theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L T P v senv coded ks)
     (hr : RespStatusesRead L T P v senv coded resp rs) (h : responseVerdict (rs.map (·.2)) fits (ks.map
     (·.2)) = .proved) :
     fits = true ∧ (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp) ∧
@@ -133,7 +133,7 @@ theorem responseVerdict_proved_lines {rs : List (SymInput v (shapes v) senv.nT �
 
 /-- The input kind `inp` alone of the service's covers the step from `s` on `x` (`KindCovers`). -/
 def KindAlone (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
+    (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp' s x → inp' = inp
 
 /-- Behind one input kind's within-the-bounds response line: where the kind's response target question is unsat,
@@ -144,7 +144,7 @@ functions fit them at the step (or the kind's response bound question is unsat).
 theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) (inp : SymInput v (shapes v) senv.nT)
+    (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) (inp : SymInput L v (shapes v) senv.nT)
     (hq : RespLine L T P senv coded resp inp)
     (halone : KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x)
     (hW : Within L (shapes v) (run T v (Step.State.init v) is).1) (hxb : L.written.input x = true)
@@ -170,7 +170,7 @@ theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
-    (inp : SymInput v (shapes v) senv.nT) (hq : RespLine L T P senv coded resp inp)
+    (inp : SymInput L v (shapes v) senv.nT) (hq : RespLine L T P senv coded resp inp)
     (hrb : RespBoundUnsat L T P senv coded resp inp) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
@@ -187,8 +187,8 @@ statuses that read the service's questions, with `inputsFit` and `initFits` the 
 within the written bounds from an initial state whose invariants hold violates the response, at any length
 (`response_holds`). -/
 theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
-    {rs : List (SymInput v (shapes v) senv.nT × RespStatus)}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L T P v senv coded ks)
+    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L T P v senv coded ks)
     (hr : RespStatusesRead L T P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
@@ -203,7 +203,7 @@ response as proved or within the bounds from statuses that read the service's qu
 inputs from an initial state whose invariants hold violates the response, as long as every step of the run stays
 within the bounds (`RespScope`, `response_scoped`). -/
 theorem responseVerdict_within (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
-    {rs : List (SymInput v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List (Option KindStatus)}
+    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List (Option KindStatus)}
     (hr : RespStatusesRead L T P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))

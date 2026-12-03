@@ -26,7 +26,7 @@ structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   base : UnrollBase s.L s.v s.senv.nT
   eq : unrollBase s.L c.T c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
-  gaps : List (SymInput s.v (shapes s.v) s.senv.nT × Unencodable)
+  gaps : List (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable)
   prefixes : Array (Thunk (Option SentPrefix))
 
 abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except Unencodable (DepthRun s)
@@ -126,7 +126,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     | some (.ok r) => return .ok r
   -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
-  let mut gap : Option (SymInput s.v (shapes s.v) s.senv.nT × Unencodable) := none
+  let mut gap : Option (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
     let rd ← match ← depth d with

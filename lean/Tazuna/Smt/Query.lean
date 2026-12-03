@@ -111,10 +111,10 @@ the time, the outside caller and the input. The condition asks only for what the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c)
     (C : Found L (Ty.queryContext r c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
-    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller input : Term) : Except EncodeGap (QueryOut × Term) := do
-  let origin := outsideT L O caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now.raw origin input, ())
+    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut × Term) := do
+  let origin := outsideT L O caller.raw
+  let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input.raw
+  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now.raw origin input.raw, ())
   pure (⟨a, Code.term q.output o hq.2⟩, a.gate c1 c2)
 
 end
@@ -144,9 +144,9 @@ the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
-    (hR : StateRel M L T shs S s) {sc si : Term}
-    (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
-    (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
+    (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
+    (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.raw.denote M))
+    (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.raw.denote M))
     {o : QueryOut} {cond : Term} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}

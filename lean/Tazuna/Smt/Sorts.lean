@@ -182,7 +182,7 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
 
 /-- The sorts of an input kind's step and bound questions hold values: the input's types are data. -/
 theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
-    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT} {r}
+    {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
     (hq : questions L T P v senv coded inp = .ok r) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     SortsInhabited L (stateTys v (shapes v) ++ inp.tys) := by

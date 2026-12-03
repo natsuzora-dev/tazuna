@@ -64,7 +64,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- The statuses read one kind's questions: an unsat bound status is its bound question's unsat answer, and each
 target question has a status by its target, unsat only where the solver answered unsat or the question is decided. -/
-def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question v shs n)) : Prop :=
+def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs n)) : Prop :=
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L q.ask) ∧
     ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L q.ask ∨ q.decided = true)
 
@@ -73,7 +73,7 @@ end
 /-- The statuses read the service's questions: one per input kind, in the order of `proveInputs`, and a kind with a
 status had its questions built and the status reads them. -/
 def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
-    (coded : StateCoded L v) (ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)) : Prop :=
+    (coded : StateCoded L v) (ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧
     ∀ p ∈ ks, ∀ k, p.2 = some k → ∃ gs qs, questions L T P v senv coded p.1 = .ok (gs, qs) ∧ k.Reads L qs
 
@@ -111,7 +111,7 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List (Option Kin
 /-- A proved or within-the-bounds verdict reads every kind's questions about targets that meet `g` as unsat or
 decided: the target part of `FaultLine`. -/
 theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
       questions L T P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
@@ -133,7 +133,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
 /-- A proved verdict is every kind's lines about `g` reading proved (`FaultLine` with no fit to rest on), with every
 input and the initial state fitting the slots. -/
 theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
     fits = true ∧ ∀ inp ∈ proveInputs v (shapes v) senv.nT
     (stateWidth v), FaultLine L T P v senv coded g False inp := by
@@ -162,7 +162,7 @@ questions, with `fits` the fit of every input within the written bounds and the 
 valid inputs within the written bounds from an initial state whose invariants hold faults with a fault `g` covers
 (`proved_sound`). -/
 theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
-    {g : FaultTarget} {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)}
+    {g : FaultTarget} {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)}
     (hr : StatusesRead L T P v senv coded ks) (h : faultVerdict g (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
@@ -176,7 +176,7 @@ theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
 run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers, wherever the state it
 reached and the input are within the bounds and the step stays within them (`fault_sound`). -/
 theorem faultVerdict_within (chk : Checked P T v) (he : v.Equivariant)
-    {g : FaultTarget} {fits : Bool} {ks : List (SymInput v (shapes v) senv.nT × Option KindStatus)}
+    {g : FaultTarget} {fits : Bool} {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)}
     (hr : StatusesRead L T P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))

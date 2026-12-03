@@ -309,9 +309,9 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
     (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z)
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    (hco : coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true)
-    (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
-    (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
+    (hco : coQueued P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true)
+    (hp1 : x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site))
+    (hp2 : x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.Commutes T a0 x1 x2 := by
   obtain ⟨M0, Mw, hfam, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW he1 he2
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2

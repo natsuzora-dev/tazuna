@@ -225,7 +225,7 @@ def commuteQTys (w : Nat) : List Ty := commuteTys v ++ List.replicate (w + 6 - (
 sends say more than anything. -/
 def ownPat (k : OwnPlace L v.event) (n : Nat) : List Term :=
   let key := (L.ownsOf v.event)[k]
-  let p := sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) key.answer.site
+  let p := sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) key.answer.site
   if p ≠ .any ∧ key.input.isData = true then [patT L p key.input (.sel senv.dE (L.ownCtor v.event k) 0 (.var n))]
   else []
 
@@ -263,7 +263,7 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
 the code, or at most once. No step runs two such effects in either order, so the target needs no target question
 (`CommuteOk`). -/
 def Layout.alone (k1 k2 : OwnPlace L v.event) : Bool :=
-  !coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) (L.ownsOf v.event)[k1].answer.site
+  !coQueued P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) (L.ownsOf v.event)[k1].answer.site
     (L.ownsOf v.event)[k2].answer.site
 
 /-- Which of a commute target's two questions a line asks. -/
@@ -1032,7 +1032,7 @@ alone. -/
 theorem not_alone {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k1 k2 : OwnPlace L v.event}
     {x1 x2 : OwnEffectV v.event} {vals1 vals2 : List Val} (h1 : (L.ownsOf v.event)[k1].Holds L x1 vals1)
     (h2 : (L.ownsOf v.event)[k2].Holds L x2 vals2)
-    (hc : coQueued P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true) :
+    (hc : coQueued P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true) :
     L.alone P v senv k1 k2 = false := by
   simp only [Layout.alone, OwnKey.holds_site h1, OwnKey.holds_site h2, hc, Bool.not_true]
 
@@ -1041,7 +1041,7 @@ pattern terms (`ownPat`). -/
 theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : OwnPlace L v.event} {n : Nat}
     {x : OwnEffectV v.event} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars n))
     (ht : Holds M (.is senv.dE (L.ownCtor v.event k) (.var n)))
-    (hf : x.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x.site)) :
+    (hf : x.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x.site)) :
     ∀ a ∈ ownPat L P v senv k n, Holds M a := by
   obtain ⟨vals, hz, hh⟩ := own_key hx ht rfl
   rw [← OwnKey.holds_site hh] at hf
@@ -1118,8 +1118,8 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P) :
     ∃ o, encodeCommute L T P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2 (commuteVar v + 2) = .ok o ∧
       (Unsat L bq → Holds M o.codes ∧ Holds M o.cond) ∧
-      (Unsat L tq → x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site) →
-        x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site) →
+      (Unsat L tq → x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site) →
+        x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site) →
         Holds M o.codes → Holds M o.cond → ¬ Holds M o.viol) := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
   obtain ⟨w1, hw1, hq⟩ := bind_ok.1 hq
@@ -1246,8 +1246,8 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     (ht1 : Holds M0 (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
     (ht2 : Holds M0 (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
-    (hp1 : x1.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x1.site))
-    (hp2 : x2.Fits (sendPat P (stepInputs v (shapes v) senv.nT (stateWidth v)) x2.site)) :
+    (hp1 : x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site))
+    (hp2 : x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site)) :
     Step.Commutes T a0 x1 x2 := by
   obtain ⟨bq, tq, hq, htq, hbq⟩ := hl
   replace htq := htq.resolve_right (by rw [hna]; decide)

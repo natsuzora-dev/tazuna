@@ -95,7 +95,7 @@ end
 its question decodes from, and the goal it asks after the run of its unfixed steps (`cubeAsk`), none where it needs no
 question. -/
 structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
-  gaps : List (SymInput v (shapes v) n × EncodeGap)
+  gaps : List (SymInput L v (shapes v) n × EncodeGap)
   steps : List (UnrollStep L v n)
   goal : Option Term
 
@@ -256,7 +256,7 @@ def breakCube (g : FaultTarget) : CubeFn L v senv.nT := fun Bj ps =>
 
 /-- An input kind's step question (`stepAsk`), with its equation. -/
 structure KindAsk where
-  inp : SymInput v (shapes v) senv.nT
+  inp : SymInput L v (shapes v) senv.nT
   ask : StepAsk L v inp.stepKind
   eq : stepAsk L T P v senv coded inp = .ok ask
 

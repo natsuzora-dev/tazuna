@@ -56,7 +56,7 @@ theorem known_ids {shown : List (Term × Term)} {seen : List IdV} (hs : IdsExact
 /-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
 outside or shown. An answer to no request is no such input, since it is refused. -/
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
-    {inp : SymInput v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (Term × Term)} {seen : List IdV}
+    {inp : SymInput L v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (Term × Term)} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
     (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.srt? t).isSome = true)
     (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown T seen s := by
@@ -246,7 +246,7 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
 
 /-- `after_rel` for every kind of step's terms but an answer that names no request. -/
 theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
+    (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hnu : ∀ ty a b, inp ≠ .unmatched ty a b) :
     (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
@@ -377,7 +377,7 @@ holds exactly where the step takes place (neither faults nor is refused, `Outcom
 take place, and every run whose steps take place is one. An answer that names no request is refused and its `ok` term
 is false. -/
 theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
+    (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
     (Holds M (out.after S inp).1 ↔ (step T v s x).outcome.taken = true) ∧
     (Holds M (out.after S inp).1 → StateRel M L T (shapes v) (out.after S inp).2 (step T v s x).state) := by
@@ -509,7 +509,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     (hx : (unrollOne L T P v senv .taken S shown i b f).step.decode M L chk.callerData = some x) :
     StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).step s x ∧ x.Shown T seen s ∧
       IdsExact M L (unrollOne L T P v senv .taken S shown i b f).step.shows ((step T v s x).shownIds T) := by
-  rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
+  rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   simp only [unrollOne, hp] at hA hx hsrt ⊢
   generalize hoks : ((inps.filter fun inp => f.all (· == inp.kind)).map fun inp => unrollKind L T P v senv .taken S shown (.var b) inp).filterMap
     (fun | .ok x => some x | .error _ => none) = oks at hA hx ⊢

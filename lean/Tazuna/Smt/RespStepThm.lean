@@ -113,7 +113,7 @@ theorem slotHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
         rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
 
 /-- A step of the kind applies no event where it has no end or does not reach it. -/
-theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem events_nil {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
     (step T v s x).events = [] := by
@@ -123,7 +123,7 @@ theorem events_nil {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n}
 
 theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.event.den0 → Bool}
     {F : v.event.den0 → Prop} (hp : PredExact M L v pred p F) {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
+    {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f))
     {h c : Term}
     (henc : kindHitsT pred out = .ok (h, c)) :
@@ -150,7 +150,7 @@ theorem kindHitsT_iff {pred : Term → Except EncodeGap (Term × Term)} {p : v.e
     simp [tt, ff, Holds, Term.denote, Val.toBool]
 
 theorem kindTimelyT_iff {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {inp : SymInput v (shapes v) n} {x : Input v} (hx : inp.decode M L hc = some x)
+    (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {x : Input v} (hx : inp.decode M L hc = some x)
     {mes : PerMachine (MachineEnv L) v.machines} {t : Term} (henc : kindTimelyT L mes S inp = .ok t) :
     Holds M t ↔ ClockFits L s x ∧ Step.timelyAt s x = true := by
   cases inp with
@@ -226,7 +226,7 @@ end
 theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
     {v : ServiceV} {n : Nat}
     (hm : ∀ m ∈ v.machines, MachineGot L m ∧ MachineCodes L P ds H m) (mes : PerMachine (MachineEnv L) v.machines)
-    (S : SymState L v (shapes v)) : (inp : SymInput v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L mes S inp)
+    (S : SymState L v (shapes v)) : (inp : SymInput L v (shapes v) n) → Sound (fun _ => True) (kindTimelyT L mes S inp)
   | .clock _ _ => sound_bind (timersAll_sound _ hm mes _ _) fun _ _ => trivial
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
@@ -294,7 +294,7 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   simp only [Holds, his, Val.toBool, ResponseV.deadlineAt]
 
 /-- An accepted step reaches its end, from a step in progress at the time after the step. -/
-theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a,
@@ -362,7 +362,7 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (s
 
 /-- An accepted step's end, as the terms say: the step is accepted by them (`acceptedT`), the records term after it
 denotes its records, the time after it is `nowAfter`'s, and every machine's `instances` fits at its records. -/
-theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
     ∃ fo, out.finish? = some fo ∧ Holds M (acceptedT out) ∧
@@ -392,7 +392,7 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
       exact ⟨hre, by simp [Holds, hft, Val.toBool], (holds_allT_rules _).2 hb1, instHold_of_nil _ _ hb2⟩
 
 /-- A step that is not accepted leaves the records and the time as they were. -/
-theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hna : (step T v s x).outcome ≠ .accepted) :
     (step T v s x).state.records = s.records ∧ (step T v s x).state.now = s.now := by
@@ -502,7 +502,7 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {ca cq cd : Term} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
     (hfd : resp.deadline.code L = .ok (fd, cd)) (hca : Holds M ca) (hcq : Holds M cq) (hcd : Holds M cd)
-    {hc : v.caller.isData = true} {n : Nat} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {fo : FinishOut L v (shapes v)}
+    {hc : v.caller.isData = true} {n : Nat} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {fo : FinishOut L v (shapes v)}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hacc : (step T v s x).outcome = .accepted)
@@ -580,7 +580,7 @@ the step opens each trigger it does not answer with a deadline in time, and wher
 at the records before it, it keeps the trigger's deadline and passes none. -/
 theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
@@ -704,26 +704,26 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
 question is unsat. -/
 def RespLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v)
-    (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+    (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L tq
 
 /-- An input kind's response bound question is built and unsat. -/
 def RespBoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v)
-    (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) senv.nT) : Prop :=
+    (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L bq
 
 /-- The input kind's questions cover the step from `s` on `x`, with some variables after the input's: a response's
 target question has the trigger's. -/
 def KindCovers (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
+    (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ etys ws, CoveredWith L T P v senv etys ws inp s x
 
 /-- Both response questions of an input kind have the state's variables, the input's and the trigger's, declared at
 their sorts. -/
 theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v (shapes v) ++ inp.tys ++ [v.event] ∧ L.datatypes? = some q.datatypes ∧
       q.tys.mapM L.srt? = some q.vars := by
@@ -754,7 +754,7 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
 types are data. -/
 theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   intro q hq'
@@ -1061,7 +1061,7 @@ end
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
     (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {n : Nat}
-    (inp : SymInput v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
+    (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) (a : StepAsk (Layout.ofService v bnd) v inp.stepKind) : Sound (fun _ => True) (respQuestions (Layout.ofService v bnd) senv resp inp a) := by
   have h := serviceGot_ofService (bnd := bnd) hv
   have chk := c.checked v hv
   have hev := avail_of_got h.event
@@ -1095,7 +1095,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List A
 
 /-- A response's target question never yields a model that does not decode: a model of its context whose variables
 hold values of their sorts gives the state, the input and the trigger its report shows. -/
-theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput v (shapes v) senv.nT}
+theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true)
     {resp : ResponseV v.records v.event} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L tq.tys[n] (M.vars n))
@@ -1142,7 +1142,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
 
 /-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold
 after it. -/
-theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (h : Holds M (acceptedT out)) : (step T v s x).outcome = .accepted := by
   unfold acceptedT at h
@@ -1200,7 +1200,7 @@ its values decode to a state, an input and a trigger, the step from that state o
 response for that trigger, as Lean recomputes it (`respBreaks`). The target question asserts the response's
 functions fit where the step reads them, so their terms are exact there. -/
 theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
-    {resp : ResponseV v.records v.event} {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
+    {resp : ResponseV v.records v.event} {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
     (hM : ∀ c ∈ tq.script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)

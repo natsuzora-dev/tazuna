@@ -97,11 +97,11 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
 /-- An input whose terms hold values of their types' sorts and satisfy the input's well-formedness decodes, where
 its types are data. -/
 theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
-    (hc : v.caller.isData = true) {inp : SymInput v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term}
+    (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to : TTerm .int} {value : Term}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to.raw)) = some c →
-      Sorted L .int (to.raw.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
+  have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value.raw).map (andT (.le (.int 0) to.raw)) = some c →
+      Sorted L .int (to.raw.denote M) → Sorted L t (value.raw.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
@@ -139,9 +139,9 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
 end
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
 
-theorem stepInputs_terms {inp : SymInput v shs n} (h : inp ∈ stepInputs v shs n b) :
+theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v shs n b) :
     inp.terms = (List.range inp.tys.length).map fun i => .var (b + i) := by
   simp only [stepInputs, clockInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;> rfl
@@ -154,11 +154,11 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 
 /-- An input kind's step and bound questions never yield a model that does not decode: a model of their context
 whose variables hold values of their sorts decodes to a state and an input. -/
-theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput v
+theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
-    {qs : List (Question v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs))
-    {q : Question v (shapes v) senv.nT} (hqm : q ∈ qs)
+    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs))
+    {q : Question L v (shapes v) senv.nT} (hqm : q ∈ qs)
     (hM : ∀ n (h : n < q.ask.tys.length), VarSorted L q.ask.tys[n] (M.vars n)) (hctx : ∀ a ∈ q.ask.context, Holds M a) :
     ∃ s x, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s ∧ inp.decode M L hc = some x := by
   have htys := questions_tys L T P v senv hq q hqm

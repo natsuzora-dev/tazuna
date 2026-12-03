@@ -196,7 +196,7 @@ theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
-    {hc : v.caller.isData = true} {inp : SymInput v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
+    {hc : v.caller.isData = true} {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     inp.kind = x.kind := by
   cases inp with
   | command => obtain ⟨_, _, rfl, -, -⟩ := decode_command h; rfl
@@ -208,7 +208,7 @@ theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
     obtain ⟨_, t, rfl, -, htm⟩ := decode_clock h
     match tm, t, htm with
     | none, none, _ => rfl
-    | some (j, k), some t, ⟨hj, _⟩ => subst hj; rfl
+    | some ⟨j, k⟩, some t, ⟨hj, _⟩ => subst hj; rfl
 
 /-- A depth-`d` split into cubes (cube and conquer), each fixing the picks `ps` of its last steps: a cube is a leaf
 (`Leaf ps`, a fact about its own question), or its last pick `k` is dead (`Dead k`, a fact about every step of that

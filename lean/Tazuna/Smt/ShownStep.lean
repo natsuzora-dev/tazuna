@@ -30,7 +30,7 @@ def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : Fi
 
 /-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
 output, the end of an answer, an event or a clock line. -/
-def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term × Term)
+def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term × Term)
   | .command i _ _, .command o =>
     let admitted := o.admitted
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
@@ -208,7 +208,7 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
 /-- `step_encode`'s terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
 fault, the positions of its out lines whose conditions hold are exactly the ids the result shows. -/
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
+    {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
     (hnf : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by

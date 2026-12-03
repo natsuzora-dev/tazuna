@@ -79,7 +79,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
 
 /-- Where a step of the kind answers in a class the target aims at, by the kind's terms: a command's or query's answer;
 other kinds give no answer line. -/
-def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput v shs n) → StepOut L v shs inp.stepKind → Term
+def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term
   | .command i _ _, .command o =>
     let x := v.commands.get i
     let admitted := o.admitted
@@ -110,7 +110,7 @@ def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L 
 /-- Where a step of the kind shows a class of out line the target aims at, by the kind's terms: for an event, some
 event the step applies is built with the target's constructor; for a request, some request the step writes is to the
 target's command or query; otherwise the step's answer. -/
-def kindHitT {n : Nat} (inp : SymInput v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : Term :=
+def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : Term :=
   match g with
   | .event V => endHitT out fun fo => eventsHitT L T v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
@@ -228,7 +228,7 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when the
 answer is in a class the target aims at. -/
 theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
+    {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits T v g x (step T v s x)) :
     Holds M (answerHitT L T g inp out) := by
@@ -377,7 +377,7 @@ theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.
 
 /-- Where a kind's terms say what the step's result is, a step that reaches its end ends as the end's terms say, from
 a step in progress with no event and no out line yet. -/
-theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     {fo : FinishOut L v (shapes v)} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
       Finished M L T (shapes v) fo s0 a (step T v s x) := by
@@ -436,7 +436,7 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (
 /-- Where a kind's terms say what the step's result is and the step does not fault: a step that reaches its end
 ends as the end's terms say, from a step in progress with no event and no out line yet; and a step that applies an
 event or sends a request reaches its end. -/
-theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
@@ -574,7 +574,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/
 theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
-    {hc : v.caller.isData = true} {inp : SymInput v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
+    {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : Hits T v g x (step T v s x)) :
     Holds M (kindHitT L T g inp out) := by

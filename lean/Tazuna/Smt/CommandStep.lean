@@ -56,12 +56,12 @@ service's codes, the terms of the state, the outside caller and the input. The c
 end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
-    (S : SymState L v shs) (caller input : Term) :
+    (S : SymState L v shs) (caller : TTerm (L.sort v.caller)) (input : TTerm (L.sort x.input)) :
     Except EncodeGap (Encoded (CommandOut L v shs)) := do
-  let origin := outsideT L senv.origin caller
+  let origin := outsideT L senv.origin caller.raw
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
-    origin input
-  let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now.raw S.fresh.raw origin input
+    origin input.raw
+  let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now.raw S.fresh.raw origin input.raw
   let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now.raw S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw (.add S.fresh (.int 1))
     S.pending dc.after
@@ -117,9 +117,9 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {ce : CommandEnv L v (v.commands.get i)} {cx : Term} (hce : CommandEnv.of L v _ = .ok (ce, cx)) (hccx : Holds M cx)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
-    {S : SymState L v shs} (hR : StateRel M L T shs S s) {sc si : Term}
-    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
-    (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
+    {S : SymState L v shs} (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
+    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.raw.denote M))
+    (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.raw.denote M))
     {o : CommandOut L v shs} {cond : Term}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)

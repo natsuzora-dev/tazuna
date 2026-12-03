@@ -77,7 +77,7 @@ reads them together (`coJ_pick`), so two effects of kinds no input kind can have
 never wait. -/
 theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (ha : CascadeKeeps c.T c.P a) (hcoded : QueueCoded L a)
-    (hlive : ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.CoJ c.P a)
+    (hlive : ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.CoJ c.P a)
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv coded (CascadeFits L c.T a) p)
     (hfit : ∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) :
     ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →

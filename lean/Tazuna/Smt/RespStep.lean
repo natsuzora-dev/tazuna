@@ -63,7 +63,7 @@ variable (L : Layout)
 
 /-- A clock line at `time` from `S` is timely (`timelyT`), where every `due` fits. Other kinds ask nothing. -/
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
-    SymInput v (shapes v) n → Except EncodeGap Term
+    SymInput L v (shapes v) n → Except EncodeGap Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.records.raw
     pure (andT ct (timelyT S.now.raw time.raw (lateAll L v.machines mes tmss time)))
@@ -106,7 +106,7 @@ def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut 
   | none => ff
 
 /-- The time after an accepted step of the kind: a clock line's, else the state's. -/
-def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput v shs n → Term
+def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput L v shs n → Term
   | .clock time _ => time.raw
   | _ => S.now.raw
 
@@ -128,7 +128,7 @@ the step opens a trigger late; the step closes or delays the item of `tr`, or is
 time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
 response's functions are exact there. -/
 def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
-    (S : SymState L v (shapes v)) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind)
+    (S : SymState L v (shapes v)) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term) : Except EncodeGap (Term × Term × Term) := do
   match out.finish? with
   | none => pure (ff, ff, tt)
@@ -149,7 +149,7 @@ def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : Li
 end
 
 /-- The trigger variable of an input kind's response question: the first after the state's and the input's. -/
-def trigVar {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput v shs n) : Nat :=
+def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput L v shs n) : Nat :=
   stateWidth v + inp.tys.length
 
 /-- The script with one more variable after `q`'s, of the type `ty` at the sort `srt`, whose well-formedness `wf` the
@@ -164,7 +164,7 @@ its functions miss them. The target question: within them, the step breaks the r
 second part of the goal is asked only where every machine's `instances` fits at the records, so the instance shape
 holds there in full: a state after a step within the bounds has it, and the part is needed only after the step that
 applies the trigger. -/
-def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput v (shapes v) n) (a : StepAsk L v inp.stepKind) :
+def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← resp.after.code L
   let (fq, cq) ← resp.then_.code L

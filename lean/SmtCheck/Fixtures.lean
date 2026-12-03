@@ -63,7 +63,7 @@ def codedOf (L : Layout) (v : ServiceV) : Except String (PLift (StateCoded L v))
 
 /-- The bound question `prove` asks for the input kind, the script a whole step's sizes row measures. -/
 def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
-    (inp : (slots : Nat) → Except String (SymInput v (shapes v) slots)) : Except String Script := do
+    (inp : (slots : Nat) → Except String (SymInput L v (shapes v) slots)) : Except String Script := do
   let senv ← enc (ServiceEnv.of L v (← termTysOf v).down (shapes v))
   let ⟨coded⟩ ← codedOf L v
   pure (← enc (stepAsk L prelude P v senv coded (← inp senv.nT))).bound.script
@@ -79,11 +79,11 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Ter
   let some dts := L.datatypes? | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
-/-- The answer at the `k`-th pending shape and the `j`-th pending slot. -/
-def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (value : Term) (slots : Nat) :
-    Except String (SymInput v shs slots) :=
+/-- The answer at the `k`-th pending shape and the `j`-th pending slot, its value the variable `valueVar`. -/
+def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (valueVar : Nat) (slots : Nat) :
+    Except String (SymInput L v shs slots) :=
   if hk : k < shs.length then
-    if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to value) else throw s!"no pending slot {j}"
+    if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
   else throw s!"no pending shape {k}"
 
 def acceptsE : E (.fn [.int] Ty.rules) :=
@@ -283,7 +283,7 @@ def clockShapes : List (PendingShape clockFireSvc.event) := shapes clockFireSvc
 
 def clockFireScript (slots : Nat) : Except String Script :=
   let w := stateWidth clockFireSvc
-  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some (⟨0, by decide⟩, .var (w + 1))))
+  boundScript (svcLayout (writeSvcOf dueM) slots) dueSites clockFireSvc fun _ => pure (.clock (.var w) (some ⟨⟨0, by decide⟩, .var (w + 1)⟩))
 
 /-! A list of events in one step on `w`. -/
 
@@ -324,7 +324,7 @@ def twiceScriptOf (slots : Nat) : Except String Script :=
 /-! An answer on `w` to the request in pending slot 0, with wire id 2. -/
 
 def answerMScriptOf (slots : Nat) : Except String Script :=
-  boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (.var (stateWidth writeSvc)))
+  boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
 
 /-! The handle of the own command `put`. -/
 
@@ -476,7 +476,7 @@ def tickShapes (cascade : Int) : List (PendingShape (tickSvc cascade).event) := 
 def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   let w := stateWidth (tickSvc cascade)
   boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
-    pure (.clock (.var w) (some (⟨0, Nat.zero_lt_succ _⟩, .var (w + 1))))
+    pure (.clock (.var w) (some ⟨⟨0, Nat.zero_lt_succ _⟩, .var (w + 1)⟩))
 
 /-! The commute service `p` keeps rows of `#(key, value)`, and alice's own commands are `ins k`, which inserts
 `#(k, k)`, `set k`, which writes `#(0, k)`, and `cap k`, which inserts `#(k, k)` and ensures at most one row. -/

@@ -21,17 +21,17 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
+variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind applies no event and sends nothing: a query, or a command no outside caller may send. -/
-def SymInput.silent : SymInput v shs n → Bool
+def SymInput.silent : SymInput L v shs n → Bool
   | .query .. => true
   | .command k _ _ => !hasOutside (v.commands.get k).callers
   | _ => false
 
 /-- Whether the code leaves it possible that a step of the kind shows a class of an event or request target: an event
 built with the target's constructor, a request at all. Other targets are left to the questions. -/
-def mayShow (P : List AnySite) (T : List TypeDecl) : BehaviorTarget → SymInput v shs n → Bool
+def mayShow (P : List AnySite) (T : List TypeDecl) : BehaviorTarget → SymInput L v shs n → Bool
   | .event V, inp => !inp.silent && match eventDecl v with
     | some i => match inp.evs P i with
       | some ns => ns.any fun k => variantName T i k == V
@@ -49,7 +49,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
 
 /-- The question whether a step of the input kind shows a class the target aims at; none where the code (`mayShow`) or
 the kind's terms say it never does. -/
-def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
+def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
   if mayShow P T g inp then
     let hit := kindHitT L T g inp a.t.out
     if hit.const?.map Val.toBool == some false then none else some (a.ask hit)
@@ -58,7 +58,7 @@ def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput v (shapes v) n) (a : S
 /-- What an input kind's dead-target answers say: its questions' context is built, its question about the target is
 unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
 def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (F : Prop)
-    (inp : SymInput v (shapes v) senv.nT) :
+    (inp : SymInput L v (shapes v) senv.nT) :
     Prop :=
   BoundLine L T P v senv coded F inp ∧
     ∀ a, stepAsk L T P v senv coded inp = .ok a → ∀ q, showsAsk L T g P inp a = some q → Unsat L q
@@ -94,7 +94,7 @@ theorem query_unshown {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {M : Model} {L : Layout} (T : List TypeDecl)
 
-theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
+theorem silent_step {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.caller.isData = true} {x : Input v}
     (hx : inp.decode M L hc = some x) (s : State v) : (step T v s x).events = [] ∧ (step T v s x).out = [] := by
   cases inp with
   | query k caller input =>
@@ -114,7 +114,7 @@ theorem silent_step {inp : SymInput v shs n} (h : inp.silent = true) {hc : v.cal
 
 /-- Where the code rules a kind out (`mayShow`), no step of the kind from a state whose pending requests hold the
 program's sites shows a class of the target: the cone of influence of the step's events. -/
-theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput v shs n}
+theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
     (h : mayShow P T g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits T v g x (step T v s x) := by
   have hed : v.event.isData = true := by
@@ -172,7 +172,7 @@ kind's question about the target nowhere, and its bound question nowhere or the 
 or shows no class the target aims at. -/
 theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {g : BehaviorTarget}
-    {inp : SymInput v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])

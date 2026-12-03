@@ -67,7 +67,7 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
 
 /-- The cascade a step starts begins as its input's kind reads (`SymInput.co`). -/
 theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} (hv : v.Reach P)
-    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput v shs n} {hc}
+    {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput L v shs n} {hc}
     {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.CoJ P a := by
   cases inp with
   | event k sv =>
@@ -88,7 +88,7 @@ theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.PendingInv P s) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.begins T s x = some a) :
-    ∃ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
+    ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
   · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_coJ chk.reach hxd hb⟩

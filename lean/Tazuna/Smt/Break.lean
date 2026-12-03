@@ -18,13 +18,13 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
 breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
-def breakT {L : Layout} (g : FaultTarget) (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
+def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
 holds. -/
 theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
-    {inp : SymInput v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
+    {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
     (hrel : out.Rel M L T shs s x (step T v s x)) (ho : (step T v s x).outcome = .halted (.fault f))
     (hg : g.covers f = true) :
@@ -34,10 +34,10 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
-def breakAnyT {L : Layout} (inp : SymInput v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
+def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
-theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput v shs n} {out : StepOut L v shs inp.stepKind}
+theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
     (h : Holds M (breakT g inp out)) : Holds M (breakAnyT inp out) := by
   obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 h
   obtain ⟨g', hg', rfl⟩ := List.mem_map.1 ht

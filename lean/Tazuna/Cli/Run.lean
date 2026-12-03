@@ -63,19 +63,19 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
 
 /-- The input kind as a line's step names it, with `an` naming each answer shape (`answerName`). An answer's slot is
 no part of it: no step reads where its request waits (`State.front`). -/
-def _root_.Tazuna.Smt.SymInput.text (an : Fin shs.length → String) : SymInput v shs n → String
+def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → String) : SymInput L v shs n → String
   | .command i .. => "command " ++ (v.commands.get i).name
   | .query i .. => "query " ++ (v.queries.get i).name
   | .answer k .. => an k
   | .unmatched .. => "unmatched answer"
   | .event i _ => (InputKind.event (v.subscribes.get i).source (v.subscribes.get i).name none).text
   | .clock _ none => "clock"
-  | .clock _ (some (j, _)) => "clock firing " ++ (v.machines.get j).name
+  | .clock _ (some ⟨j, _⟩) => "clock firing " ++ (v.machines.get j).name
 
 /-- The input kind as a question's name holds it: its text, which names it by what the spec calls it, so adding or
 removing another kind renames no question; an answer adds its shape's and slot's places, which tell apart answers
 of shapes of one content and search's answers at each slot. -/
-def _root_.Tazuna.Smt.SymInput.place (an : Fin shs.length → String) (inp : SymInput v shs n) : String :=
+def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → String) (inp : SymInput L v shs n) : String :=
   match inp with
   | .answer k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
   | _ => inp.text an
