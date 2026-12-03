@@ -331,7 +331,7 @@ theorem encodeStarts_sound (hL : SortedLayout L) (T : List TypeDecl) {shs : List
       trivial
 
 theorem encodePending_sound (hL : SortedLayout L) {shs : List (PendingShape e)} (ht : Got L (pendingTable shs))
-    (pending : Term) (news : List (PendingSlot L shs)) : Sound (fun _ => True) (encodePending L shs pending news) := by
+    (pending : TTerm (L.sort (pendingTable shs))) (news : List (PendingSlot L shs)) : Sound (fun _ => True) (encodePending L shs pending news) := by
   unfold encodePending
   exact sound_bind (collD_sound hL (avail_of_got ht) fun g => ⟨g.2.2.2, g.2.2.1⟩) fun _ _ => trivial
 

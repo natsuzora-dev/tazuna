@@ -115,7 +115,7 @@ def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
     (now : Term) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
-  let (pT, cp) ← encodePending L shs pending.raw (o.news ++ so.terms.done.news)
+  let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
   let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records.raw now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records

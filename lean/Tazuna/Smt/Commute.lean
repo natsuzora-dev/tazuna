@@ -248,7 +248,7 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
   let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh.raw (.var n))
   let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh.raw (.var (n + 1)))
-  let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh.raw S.pending.raw)
+  let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh.raw S.pending)
   let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
@@ -1078,7 +1078,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
 /-- The pending names term holds exactly when every pending request relates to itself under every renaming that keeps
 the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh.raw S.pending.raw = some c) :
+    (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh.raw S.pending = some c) :
     Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
   have hc : (pendingEntry (shapes v)).comparable = true :=

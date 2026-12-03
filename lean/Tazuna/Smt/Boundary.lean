@@ -683,7 +683,7 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
 include hv
 
 /-- In each service's layout, the pending names term is always built. -/
-theorem namesPendingT_ofService (n pending : Term) :
+theorem namesPendingT_ofService (n : Term) (pending : TTerm ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
     ∃ c, namesPendingT (Layout.ofService v bnd) (shapes v) n pending = some c := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -862,7 +862,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
   refine sound_bind (hnm k2 _ _) fun _ _ => ?_
-  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).fresh.raw (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).pending.raw
+  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).fresh.raw (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).pending
   refine sound_bind_ok (need_ok.2 hnp) ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty

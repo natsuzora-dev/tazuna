@@ -357,12 +357,12 @@ missing. -/
 def stateContext (coded : StateCoded L v) : StateContext :=
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   ⟨(S.wf L).get (wf_isSome coded S),
-    (pendingBelowT L (shapes v) S.pending.raw S.nextId.raw).toOption.get (pendingBelowT_isSome coded _ _),
+    (pendingBelowT L (shapes v) S.pending S.nextId.raw).toOption.get (pendingBelowT_isSome coded _ _),
     (namesStateT L S).get (namesStateT_isSome coded S)⟩
 
 theorem stateContext_ok (coded : StateCoded L v) :
     (SymState.vars (L := L) 0 : SymState L v (shapes v)).wf L = some (stateContext coded).wf ∧
-      pendingBelowT L (shapes v) (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw (SymState.vars (L := L) (v := v) (shs := shapes v) 0).nextId.raw =
+      pendingBelowT L (shapes v) (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending (SymState.vars (L := L) (v := v) (shs := shapes v) 0).nextId.raw =
         .ok (stateContext coded).below ∧
       namesStateT L (SymState.vars (L := L) 0 : SymState L v (shapes v)) = some (stateContext coded).names := by
   refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩

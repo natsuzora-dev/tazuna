@@ -95,11 +95,11 @@ def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.te
     pure (← ruleTerms L R rs, andT c c')
 
 /-- Whether no slot holds the request `to` names as an entry of a shape whose answers have the type `t`. -/
-def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term) (to : TTerm .int) : Term :=
+def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : TTerm (L.sort (pendingTable shs))) (to : TTerm .int) : Term :=
   let typed := (List.range shs.length).filter fun k => match shs[k]? with
     | some sh => (Ty.same (answerTy sh.output sh.rejection) t).isSome
     | none => false
-  allT ((pendingSlotsOfRaw L shs senv.dT senv.dtT senv.nT pending).map fun s =>
+  allT ((pendingSlotsOf L shs (L.dtOf (pendingTable shs)) senv.dtT senv.nT pending).map fun s =>
     .not (.and s.flag.raw (.and (.eq s.id.raw to.raw) (anyT (typed.map fun k => .is senv.dP k s.entry.raw)))))
 
 end
@@ -131,27 +131,27 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
 
 /-- Where the term holds, the request the wire id names, if any, has answers of another type than `t`. -/
 theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty)
-    {pending : Term} {toT : TTerm .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
+    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.raw.denote M) s.pending)
     (hto : toT.raw.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
     Ty.same t (answerTy p.request.output p.request.rejection) = none := by
-  match shs, hpend, senv, hu with
-  | [], ⟨tbl, _, hlist⟩, _, _ =>
+  match shs, pending, hpend, senv, hu with
+  | [], _, ⟨tbl, _, hlist⟩, _, _ =>
     match tbl, hlist with
     | ⟨[], _⟩, hlist => simp only [pendingList, List.map_nil, List.nil_perm] at hlist; simp [hlist] at hf
     | ⟨(_, x) :: _, _⟩, _ => exact nomatch x
-  | sh0 :: rest, ⟨tbl, htbl, hlist⟩, senv, hu =>
+  | sh0 :: rest, pending, ⟨tbl, htbl, hlist⟩, senv, hu =>
   have hp := List.mem_of_find?_eq_some hf
   have hpid : p.id = to := by simpa using List.find?_some hf
   replace hp := hlist.mem_iff.2 hp
   obtain ⟨⟨y1, y2⟩, hy, rfl⟩ := List.mem_map.1 hp
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_viewRaw (M := M) htbl senv.hT
+  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
   obtain ⟨vs, hvs, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_left hh (y1, y2) (hperm.mem_iff.2 hy)
   have hocc : (true, vs) ∈ sv := by
     simp only [occupied, List.mem_filterMap] at hvs
     obtain ⟨⟨b, vs'⟩, hm, he⟩ := hvs
     cases b <;> simp at he
     exact he ▸ hm
-  rw [← pendingSlotsOfRaw_slot] at hS
+  erw [← pendingSlotsOf_slot] at hS
   obtain ⟨q, hq0, hf1, hxs2⟩ := slot_mem hS _ hocc
   obtain ⟨⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩, hq, rfl⟩ := List.mem_map.1 hq0
   rw [hxs] at hxs2
@@ -199,7 +199,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
 /-- `step_encode` for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
 is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
-    {pending : Term} {toT : TTerm .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
+    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.raw.denote M) s.pending)
     (hto : toT.raw.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
     step T v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   exact Step.step_unmatched T fun p hf => unmatched_types s to t hpend hto senv hu p hf
@@ -237,8 +237,8 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
     (senv : ServiceEnv L v shs) (j : Fin senv.nT) (fin : ServiceCode L v) (S : SymState L v shs) (to : TTerm .int) (value : TTerm (L.sort (answerTy sh.output sh.rejection))) :
     Except EncodeGap (Encoded (AnswerOut L v shs)) := do
   let de := senv.dP
-  let PS := slotsOfRaw senv.dT senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending.raw
-  let sl := pendingSlotAtRaw L shs senv.dT senv.dtT j S.pending.raw
+  let PS := slotsOf (L.dtOf (pendingTable shs)) senv.dtT senv.nT [L.sort (.dsl .fresh []), L.sort (pendingEntry shs)] S.pending
+  let sl := pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j S.pending
   let entry := sl.entry.raw
   let hit := Term.and sl.flag.raw (.and (.eq sl.id.raw to.raw) (.is de k entry))
   let σa := tupleCodes (senv.answerΓs sh hm).d sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (.sel de k 3 entry) 0
@@ -330,11 +330,10 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨dn, dnn, hE⟩ := E
   have h1 := senv.hT
   have h2 := senv.hPE
-  have h3' := pendingSlotRaw_at L shs (d := senv.dT) (dt := senv.dtT) j.2 S.pending.raw
-  generalize pendingSlotAtRaw L shs senv.dT senv.dtT j S.pending.raw = sl at h3' henc
+  have h3' := pendingSlot_at L shs (d := L.dtOf (pendingTable shs)) (dt := senv.dtT) j.2 S.pending
+  generalize pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j S.pending = sl at h3' henc
   obtain ⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩ := sl
   generalize (j : Nat) = jn at h3'
-  generalize senv.dT = d at h1 h3' henc
   generalize senv.dtT = dt at h1 h3' henc
   generalize senv.nT = n at h1 h3' henc
   generalize senv.dP = de at h2 henc
@@ -353,7 +352,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨tbl, htbl, hlist⟩ := hR.pending
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
-  obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_viewRaw (M := M) htbl h1
+  obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view (M := M) htbl h1
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS jn h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb
@@ -474,8 +473,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         erw [Ty.up_fn _ Ty.rules _ hte2 rfl] at hrs
         rw [rules_broken g6 _ hrs]
         rfl
-  have hrem : PendingRel L (sh0 :: rest) ((slotsTerm (L.dtOf (pendingTable (sh0 :: rest))) dt (filterSlots (slotsOfRaw d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending.raw)
-      (keepQs .eq toT (slotsOfRaw d dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending.raw)))).raw.denote M) (s.pending.filter (·.id != to)) := by
+  have hrem : PendingRel L (sh0 :: rest) ((slotsTerm (L.dtOf (pendingTable (sh0 :: rest))) dt (filterSlots (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)
+      (keepQs .eq toT (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)))).raw.denote M) (s.pending.filter (·.id != to)) := by
     have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) (eqOk_eq rfl) (to : Nat) toT hto hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd

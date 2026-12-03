@@ -441,15 +441,6 @@ theorem table_view {k w : Ty} {x : (Ty.table k w).den} {b : TTerm (L.sort (.tabl
   refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
   rw [← hl]; obtain rfl := collD_dtOf hc; exact slotsOf_den _ dt _ b sv hv hw
 
-theorem table_viewRaw {k w : Ty} {x : (Ty.table k w).den} {b : Term} (hb : Rel M L (.table k w) x ⟨b⟩) {d n dt : Nat}
-    (hc : collD L (.table k w) [k, w] = .ok (d, n, dt)) :
-    ∃ sv ys, SlotsDen M (slotsOfRaw d dt n [L.sort k, L.sort w] b) sv ∧ sv.length = n ∧ (∀ p ∈ sv, p.2.length = 2) ∧ ys.Perm x.1 ∧
-      Holds2 (ETab L k w) ys sv := by
-  obtain ⟨d', n', dt', sv, hc', hl, hv, hw, ys, hp, hh⟩ := hb
-  rw [collD_coll hc] at hc'; cases hc'
-  refine ⟨sv, ys, ?_, hl, hw, hp, hh⟩
-  rw [← hl]; exact slotsOfRaw_den d dt _ b sv hv hw
-
 theorem table_mk {k w : Ty} {x : (Ty.table k w).den} {d n dt : Nat} (hc : collD L (.table k w) [k, w] = .ok (d, n, dt))
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) (hl : sv.length = n)
     (hw : ∀ p ∈ sv, p.2.length = 2) {ys : List (k.den × w.den)} (hp : ys.Perm x.1) (hh : Holds2 (ETab L k w) ys sv) :

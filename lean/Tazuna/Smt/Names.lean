@@ -267,10 +267,10 @@ def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState
 
 /-- Every pending request's entry holds only names below `n`: its requester's key, its input and its kept functions'
 captured values. The table's keys are wire ids, which the counter does not bound. -/
-def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n pending : Term) : Option Term :=
+def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n : Term) (pending : TTerm (L.sort (pendingTable shs))) : Option Term :=
   match L.coll? (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
-  | some (d, m, dt) =>
-    ((slotsOfRaw d dt m [.int, L.sort (pendingEntry shs)] pending).mapM fun sl =>
+  | some (_, m, dt) =>
+    ((slotsOf (L.dtOf (pendingTable shs)) dt m [.int, L.sort (pendingEntry shs)] pending).mapM fun sl =>
       (namesT L n (pendingEntry shs) sl.2.2.1).map (Term.or (.not sl.1.raw) ·)).map allT
   | none => none
 
@@ -279,9 +279,9 @@ end
 /-- The pending names term holds exactly when every entry relates to itself under the renaming that keeps exactly
 the counters below `N`. -/
 theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.denote M = .int (N : Int)) {e : Ty}
-    {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending c : Term}
+    {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending : TTerm (L.sort (pendingTable shs))} {c : Term}
     (h : namesPendingT L shs n pending = some c) {tbl : (pendingTable shs).den}
-    (hr : RelV L (pendingTable shs) tbl (pending.denote M)) :
+    (hr : RelV L (pendingTable shs) tbl (pending.raw.denote M)) :
     Holds M c ↔ ∀ y ∈ tbl.1, Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2 := by
   obtain ⟨d, m, dt, sv, hco, hm, hx, hw, ys, hp, hh⟩ := hr
   simp only [namesPendingT, pendingTable] at h hco
@@ -289,7 +289,8 @@ theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term} (hn : n.d
   dsimp only at h
   obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
   subst hm
-  have hS := slotsOfRaw_den d dt [.int, L.sort (pendingEntry shs)] pending sv hx hw
+  have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1; subst e
+  have hS := slotsOf_den _ dt [.int, L.sort (pendingEntry shs)] pending sv hx hw
   rw [slots_names (g := fun xs : SlotItems [.int, L.sort (pendingEntry shs)] => namesT L n (pendingEntry shs) xs.2.1)
     (R := fun y => Ty.relV (PartialBijection.below N) (pendingEntry shs) y.2 y.2)
     (fun xs c' y hc' ⟨zk, zv, hz, _, hv⟩ => by

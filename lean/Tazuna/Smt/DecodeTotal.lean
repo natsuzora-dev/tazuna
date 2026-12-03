@@ -71,7 +71,7 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
 bound on its pending wire ids decodes. -/
 theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c cb : Term}
     (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : Holds M c)
-    (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending.raw (SymState.vars (L := L) (v := v) (shs := shs) b).nextId.raw = .ok cb)
+    (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId.raw = .ok cb)
     (hbH : Holds M cb)
     (hs : ∀ n (h : n < (stateTys v shs).length), Sorted L (stateTys v shs)[n] (M.vars (b + n))) :
     ∃ s, (SymState.vars (L := L) (v := v) (shs := shs) b).decode M L T = some s := by

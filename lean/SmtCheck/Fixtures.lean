@@ -74,7 +74,7 @@ of one encoder adds its assertions to. -/
 def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Term) : Except String Script := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let some wf := S.wf L | throw "no well-formedness"
-  let below ← enc (pendingBelowT L (shapes v) S.pending.raw S.nextId.raw)
+  let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId.raw)
   let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
   let some dts := L.datatypes? | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
@@ -300,7 +300,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let events : Term := .var (stateWidth writeSvc)
   let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOfRaw dl dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
-  let (_, cp) ← enc (encodePending L writeShapes S.pending.raw o.news)
+  let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
   let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
   overState L writeSvc [.list .int] [wfl, ca, c, cp]
 

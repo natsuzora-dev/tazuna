@@ -70,21 +70,21 @@ section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
 /-- Where an answer kind's case holds, the request its wire id names is pending, as a request of the kind's shape. -/
-theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {pending toT : Term}
-    (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
+theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {pending : TTerm (L.sort (pendingTable shs))}
+    {toT : Term} (hpend : PendingRel L shs (pending.raw.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
     (senv : StepEnv L shs) (k : Fin shs.length) (j : Fin senv.nT)
-    (hhit : Holds M (Term.and (pendingSlotAtRaw L shs senv.dT senv.dtT j pending).flag.raw
-      (.and (.eq (pendingSlotAtRaw L shs senv.dT senv.dtT j pending).id.raw toT)
-        (.is senv.dP k (pendingSlotAtRaw L shs senv.dT senv.dtT j pending).entry.raw)))) :
+    (hhit : Holds M (Term.and (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).flag.raw
+      (.and (.eq (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).id.raw toT)
+        (.is senv.dP k (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).entry.raw)))) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ p.request.output = shs[k].output ∧
       p.request.rejection = shs[k].rejection := by
   obtain ⟨tbl, htbl, hlist⟩ := hpend
-  have h3' := pendingSlotRaw_at L shs (d := senv.dT) (dt := senv.dtT) j.2 pending
-  generalize pendingSlotAtRaw L shs senv.dT senv.dtT j pending = sl at h3' hhit
+  have h3' := pendingSlot_at L shs (d := L.dtOf (pendingTable shs)) (dt := senv.dtT) j.2 pending
+  generalize pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending = sl at h3' hhit
   obtain ⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩ := sl
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
-  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_viewRaw (M := M) htbl senv.hT
+  obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
   obtain ⟨b, hbsv, hfb⟩ := slot_at hS j h3'
   have hb : b = true := by simpa [Holds, hfb, Val.toBool] using hhf
   subst hb
