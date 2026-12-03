@@ -33,10 +33,10 @@ output, the end of an answer, an event or a clock line. -/
 def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term × Term)
   | .command i _ _, .command o =>
     let admitted := o.admitted
-    guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection ⟨o.decided.rejection⟩) ++
+    guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
       guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
   | .query i _ _, .query o =>
-    guardIds (o.admitted) (idsT L (v.queries.get i).output ⟨o.output⟩)
+    guardIds (o.admitted) (idsT L (v.queries.get i).output o.output)
   | .answer .., .answer o => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L (shapes v)

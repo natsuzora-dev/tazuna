@@ -70,7 +70,7 @@ def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Ex
 
 /-- The outcome terms of one own kind's internal step. -/
 inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
-  | command (name : String) (o : OwnCommandOut L v shs)
+  | command (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
   | query (name : String) (o : OwnQueryOut L v shs)
   | missing (name : String)
 
@@ -259,7 +259,7 @@ theorem ownQuery_isSome {n : String} {i o : Ty}
   obtain ⟨⟨ho'⟩, e2⟩ := Option.isSome_iff_exists.1 ho
   simp only [hn, beq_self_eq_true, ite_true, e1, e2, Option.isSome_some]
 
-theorem fault_command {shs : List (PendingShape v.event)} (name : String) (o : OwnCommandOut L v shs) :
+theorem fault_command {shs : List (PendingShape v.event)} (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej) :
     Term.denote M (.or (.not o.callerOk) (.or (.not (allT (o.rules.map (·.2))))
       (.and o.decided.ok (.not (allT (o.decided.ensures.map (·.2))))))) = .bool ((OwnKindOut.command name o).fault? M).isSome := by
   simp only [Term.denote, allT_rules, OwnKindOut.fault?, toBool_bool]

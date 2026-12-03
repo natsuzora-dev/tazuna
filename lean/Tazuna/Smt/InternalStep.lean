@@ -15,13 +15,13 @@ open Tazuna.Ir
 
 /-- The terms of an own command's internal step: whether the origin is listed and the `accepts` rules, `decide` and
 what follows it, and what the events loop leaves after `on_answer`'s events. -/
-structure OwnCommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends AdmitOut where
-  decided : DecideOut L v shs
+structure OwnCommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) extends AdmitOut where
+  decided : DecideOut L v shs rej
   answered : EventsOut L v shs
 
 /-- What an own command's internal step leaves: the loop after `on_answer`, with the news, own and event slots of
 both loops. -/
-def OwnCommandOut.done {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : OwnCommandOut L v shs) : EventsOut L v shs :=
+def OwnCommandOut.done {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {rej : Ty} (o : OwnCommandOut L v shs rej) : EventsOut L v shs :=
   { o.answered with news := o.decided.after.news ++ o.answered.news, owns := o.decided.after.owns ++ o.answered.owns,
                     events := o.decided.after.events ++ o.answered.events }
 
@@ -41,13 +41,13 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes L Γ)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
-    (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs × Term) := do
+    (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × Term) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl cc.accepts callers caller
     input
   let cx := encodeContext L (senv.commandContexts x hx) records.raw now fresh.raw caller.raw input.raw
   let (dc, cd) ← encodeDecide L T v shs senv x hx cc apply cx now records xs n q
   let okNil : Term := .ctor R.d 0 [.ctor N.d 0 []]
-  let err : Term := .ctor R.d 1 [dc.rejection]
+  let err : Term := .ctor R.d 1 [dc.rejection.raw]
   let ac := Code.ofTerm (Ty.result Ty.nil x.rejection) (Term.share (.ite dc.ok okNil err))
   let (evs, c5, c6) ← encodeOnAnswer L senv.events site σ ac
   let (o2, c7) ← encodeEvents L T v shs senv apply now evs dc.after.records dc.after.tables dc.after.nextId
@@ -139,7 +139,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.raw.denote M))
     (hsi : RelV L x.input (Ty.up _ x.data.input input) (si.raw.denote M))
-    {o : OwnCommandOut L v shs} {cond : Term}
+    {o : OwnCommandOut L v shs x.rejection} {cond : Term}
     {hx : x ∈ v.commands}
     {N : Found L Ty.nil} {R : Found L (Ty.result Ty.nil x.rejection)}
     (henc : encodeOwnCommand L T v shs senv x hx cc N R site σ apply ks records now fresh n q sc si xs = .ok (o, cond)) :
@@ -169,9 +169,9 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   cases pure_ok.1 henc
   have h16 := N.ctorOf 0 []
   have h17 := R.ctorOf 0 [.ctor N.d 0 []]
-  have h18 := R.ctorOf 1 [dc.rejection]
+  have h18 := R.ctorOf 1 [dc.rejection.raw]
   generalize hacE : Code.ofTerm (L := L) (Ty.result Ty.nil x.rejection)
-    (Term.share (.ite dc.ok (.ctor R.d 0 [.ctor N.d 0 []]) (.ctor R.d 1 [dc.rejection]))) rfl = ac at h20
+    (Term.share (.ite dc.ok (.ctor R.d 0 [.ctor N.d 0 []]) (.ctor R.d 1 [dc.rejection.raw]))) rfl = ac at h20
   have h19 : Code.ofTerm? (L := L) _ _ = some ac := hacE ▸ Code.ofTerm?_eq
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hcc'.accepts _ hks caller input hsc hsi h1
   have hcx := commandContext_rel v.records_data x.data.input x.data.origin x.data.context a.state caller input hrec hnow hfresh hsc hsi
@@ -213,7 +213,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
         rw [holds_andT, holds_andT] at h567; exact h567
       obtain ⟨sv2, hS2, hh2⟩ := (OA ans hac).2.2 hc5 hc6
       exact loop_acc (T := T) chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
-  have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.denote M) →
+  have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.raw.denote M) →
       dc.ok.denote M = .bool false → Smt.Rel M L _ (Ty.up _ hrn (.inr (.inl (j, ())))) ac := fun j hrj hokf => by
     have herr := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩

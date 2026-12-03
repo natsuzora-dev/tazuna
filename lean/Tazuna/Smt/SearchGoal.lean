@@ -86,7 +86,7 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L
     match g with
     | .accepted c => if c == x.name then andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))) else ff
     | .rejected c V =>
-      if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L T x.rejection V o.decided.rejection))
+      if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L T x.rejection V o.decided.rejection.raw))
       else ff
     | .invalidCaller c => if c == x.name then .not o.callerOk else ff
     | .invalid c r => if c == x.name then invalidT o.callerOk o.rules r else ff

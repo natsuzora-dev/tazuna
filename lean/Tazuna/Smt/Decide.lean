@@ -12,9 +12,9 @@ open Tazuna.Ir
 
 /-- The terms of `decide` and what follows it: whether it accepted, its rejection, what the events loop leaves (nothing
 on a rejection), and the `ensures` rules on the records after. -/
-structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
+structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) where
   ok : Term
-  rejection : Term
+  rejection : TTerm (L.sort rej)
   after : EventsOut L v shs
   ensures : List (String × Term)
 
@@ -27,7 +27,7 @@ the records it leaves, at the context code `ctx`, with the condition: `decide`'s
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
-    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs × Term) := do
+    (now : Term) (records : TTerm (L.sort v.records)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) (n q : TTerm .int) : Except EncodeGap (DecideOut L v shs x.rejection × Term) := do
   let (res, c2) ← cc.decide (ctx, ())
   let D := senv.commandResults x hx
   let r := TTerm.share (D.view res)
@@ -37,7 +37,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     records xs n q
   let (ens, c4) ← cc.ensures (ctx, Code.ofSorted v.records o.records senv.tys.records, ())
   let ensures ← ruleTerms L senv.rules ens
-  pure (⟨ok, .sel D.d 1 0 r.raw, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
+  pure (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
 
@@ -267,7 +267,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hnow : now.denote M = .int a.state.now) (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
     (hms : MachinesRel M L T v.machines xs a.state.machines) (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId))
     (hq : q.raw.denote M = .int q0) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
-    {hx : x ∈ v.commands} {o : DecideOut L v shs} {c : Term}
+    {hx : x ∈ v.commands} {o : DecideOut L v shs x.rejection} {c : Term}
     (henc : encodeDecide L T v shs senv x hx cc apply ctx now records xs n q = .ok (o, c)) :
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count T a.state x cv (x.decide.fn (cv, ()))) ∧
     (Holds M c → match x.decide.fn (cv, ()) with
@@ -278,7 +278,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         RelV L v.records (Ty.up _ v.records_data (Step.reactAll T a.state events).1.records) (o.after.records.raw.denote M) ∧
         MachinesRel M L T v.machines o.after.tables (Step.reactAll T a.state events).1.machines
       | .inr (.inl (j, ())) => o.ok.denote M = .bool false ∧
-        RelV L x.rejection (Ty.up _ x.data.rejection j) (o.rejection.denote M) ∧ AccRel M L T shs a o.after fresh q0 (.ok a)
+        RelV L x.rejection (Ty.up _ x.data.rejection j) (o.rejection.raw.denote M) ∧ AccRel M L T shs a o.after fresh q0 (.ok a)
       | .inr (.inr e) => e.elim) := by
   have hcR := CommandCode.rel_of hcc hccx
   obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc

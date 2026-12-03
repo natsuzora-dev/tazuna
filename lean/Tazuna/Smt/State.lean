@@ -184,17 +184,16 @@ inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
 
 /-- The kind of a symbolic input, which fixes the terms its step has (`StepOut`). -/
 inductive StepKind where
-  | command
-  | query
+  | command (rejection : Ty)
+  | query (output : Ty)
   | answer
   | unmatched
   | event
   | clock
-deriving DecidableEq
 
 def SymInput.stepKind {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {slots : Nat} : SymInput L v shs slots → StepKind
-  | .command .. => .command
-  | .query .. => .query
+  | .command i .. => .command (v.commands.get i).rejection
+  | .query i .. => .query (v.queries.get i).output
   | .answer .. => .answer
   | .unmatched .. => .unmatched
   | .event .. => .event

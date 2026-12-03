@@ -100,8 +100,8 @@ theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe 
 
 /-- The terms of a query step's outcome: whether the caller is one the query lists, each `accepts` rule's name and
 whether it holds, and the output. -/
-structure QueryOut extends AdmitOut where
-  output : Term
+structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
+  output : TTerm (L.sort out)
 
 section
 variable (L : Layout)
@@ -111,19 +111,19 @@ the time, the outside caller and the input. The condition asks only for what the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c)
     (C : Found L (Ty.queryContext r c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
-    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut × Term) := do
+    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × Term) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now.raw origin.raw input.raw, ())
-  pure (⟨a, Code.term q.output o hq.2⟩, a.gate c1 c2)
+  pure (⟨a, Code.sorted q.output o hq.2⟩, a.gate c1 c2)
 
 end
 
 /-- The outcome terms denote the outcome: the same reasons for Invalid, or an output the output term codes. -/
-def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) (o : QueryOut) : Outcome → Prop
+def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
   | .halted (.invalid w) => o.invalid M = some w
   | .halted (.answered ⟨t, y⟩) =>
-    o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.denote M)
+    o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.raw.denote M)
   | _ => False
 
 section
@@ -147,7 +147,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.raw.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.raw.denote M))
-    {o : QueryOut} {cond : Term} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
+    {o : QueryOut L (v.queries.get i).output} {cond : Term} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
     (henc : encodeQuery L R O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
@@ -208,7 +208,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
         have hres := hq.resolve _ (_, ()) (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) out c2 h8 hc2'
         erw [Ty.up_fn _ _ _ ((v.queries.get i).data).contextArgs ((v.queries.get i).data).output] at hres
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.base]
-        exact ⟨trivial, trivial, (rel_term Code.term?_eq _).1 hres⟩
+        exact ⟨trivial, trivial, Code.sorted_raw ▸ (rel_term Code.term?_eq _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt

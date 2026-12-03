@@ -20,8 +20,8 @@ open Tazuna.Ir
 
 /-- The terms of a step of an input of the kind. -/
 inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : StepKind → Type where
-  | command (o : CommandOut L v shs) : StepOut L v shs .command
-  | query (o : QueryOut) : StepOut L v shs .query
+  | command {rej : Ty} (o : CommandOut L v shs rej) : StepOut L v shs (.command rej)
+  | query {out : Ty} (o : QueryOut L out) : StepOut L v shs (.query out)
   | answer (o : AnswerOut L v shs) : StepOut L v shs .answer
   | unmatched (u : Term) : StepOut L v shs .unmatched
   | event (o : FinishOut L v shs) : StepOut L v shs .event
