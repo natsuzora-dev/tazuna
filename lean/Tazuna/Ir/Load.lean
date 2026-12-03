@@ -57,8 +57,8 @@ structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   pre : Defs.Prefix base defs
   /-- Each elaborated instance: global name and type arguments, position from the bottom of `G`, type. -/
   done : List ((String × List Ty) × Nat × Ty)
-  /-- Each definition's content term, oldest first, with types and variants by index and what it reads in place
-  (`Content.inlined`), from which a later definition's sites get their digests. -/
+  /-- Each definition's content term, oldest first, with what it reads in place (`Content.inlined`), from which a
+  later definition's sites get their digests. -/
   content : Array Content.ContentTerm
 
 def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
@@ -121,9 +121,8 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
   let body : ExprAt SiteName st.G [] t := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
-  -- Each site's digest, as `Content.sites` gives it for the whole program: a site's content reads only its global and
-  -- the definitions before it.
-  let raw := Content.ofExpr [] id body
+  -- A site's content reads only its global and the definitions before it, so its digest is final here.
+  let raw := Content.ofExpr T id body
   let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s, i.digest)
   let body ← body.mapSitesM fun s => match digests.lookup s with
     | some d => pure { s with digest := d }

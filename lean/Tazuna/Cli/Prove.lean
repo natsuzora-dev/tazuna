@@ -299,16 +299,13 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
           [("violated", Json.arr (bs.map (Json.str ·.text)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
--- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
-set_option linter.tazuna.silentDefault false in
-/-- An own kind's digest: SHA-256 of its request and the content of its send (`Content.sites`), so kinds of one
+/-- An own kind's digest: SHA-256 of its request and the content of its send (`SiteId.digest`), so kinds of one
 content have one digest wherever their sends are written. -/
-def ownDigest (info : List (SiteName × Content.Info)) (key : OwnKey) : String :=
+def ownDigest (key : OwnKey) : String :=
   let word := match key with
     | .command .. => "command"
     | .query .. => "query"
-  let content := ((info.lookup key.answer.site.toSiteName).map (·.digest)).getD ""
-  Sha256.hex s!"{word} {key.name.length}:{key.name} {content}".toUTF8
+  Sha256.hex s!"{word} {key.name.length}:{key.name} {key.answer.site.digest}".toUTF8
 
 -- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
@@ -319,8 +316,8 @@ def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key :
     | .command .. => .command
     | .query .. => .query
   let label (k : OwnKey) : String := ((info.lookup k.answer.site.toSiteName).map (·.label)).getD "(_)"
-  let mine := ownDigest info key
-  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map (ownDigest info)).filter (· != mine)
+  let mine := ownDigest key
+  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map ownDigest).filter (· != mine)
   { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
 
 -- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
@@ -331,7 +328,7 @@ def answerName (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (Pe
     String :=
   let base (sh : PendingShape e) : String :=
     s!"answer {sh.external}.{sh.name} to {requesterText sh.requester} {((info.lookup sh.onAnswer.site.toSiteName).map (·.label)).getD "(_)"}"
-  let dig (sh : PendingShape e) : String := ((info.lookup sh.onAnswer.site.toSiteName).map (·.digest)).getD ""
+  let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
 

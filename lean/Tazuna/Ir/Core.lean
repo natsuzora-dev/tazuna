@@ -15,8 +15,8 @@ structure SiteName where
   ordinal : Nat
 deriving DecidableEq, Repr
 
-/-- A site with its content's digest (`Content.Info.digest`, with types and variants by index), which loading sets:
-what orders sites apart from where they are written. -/
+/-- A site with its content's digest (`Content.Info.digest`), which loading sets: what orders and names sites apart
+from where they are written. -/
 structure SiteId extends SiteName where
   digest : String
 deriving DecidableEq, Repr
