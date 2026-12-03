@@ -62,13 +62,6 @@ def tt : Term := .bool true
 
 /-- The `n` slots of the collection `s`, each with items of sorts `ss`. They select from `s` `n * (ss.length + 1)`
 times, so `s` is shared. -/
-def slotsOfRaw (d dt n : Nat) (ss : List SmtSort) (s : Term) : List (Slot ss) :=
-  (List.range n).map fun i =>
-    let x : TTerm (.dt dt) := ⟨Term.sel d 0 i s.share⟩
-    (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
-
-/-- The `n` slots of the collection `s`, each with items of sorts `ss`. They select from `s` `n * (ss.length + 1)`
-times, so `s` is shared. -/
 def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) : List (Slot ss) :=
   (List.range n).map fun i =>
     let x : TTerm (.dt dt) := .sel d 0 i s.share
@@ -171,46 +164,41 @@ theorem slotsDen_length : {S : List (Slot ss)} → {sv : List (Bool × List Val)
   | _ :: _, _ :: _, ⟨_, _, h⟩ => by simp [slotsDen_length h]
 
 /-- The slot term at index `m` of the collection `s`. -/
-def slotAtRaw (d dt : Nat) (ss : List SmtSort) (s : Term) (m : Nat) : Slot ss :=
-  let x : TTerm (.dt dt) := ⟨Term.sel d 0 m s⟩
+def slotAt (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (m : Nat) : Slot ss :=
+  let x : TTerm (.dt dt) := .sel d 0 m s
   (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
-theorem slotsOfRaw_den (d dt : Nat) (ss : List SmtSort) (s : Term) (sv : List (Bool × List Val))
-    (hs : s.denote M = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
-    SlotsDen M (slotsOfRaw d dt sv.length ss s) sv := by
-  have key : ∀ (s : Term) (hs : s.denote M = slotsVal d dt sv) (k : Nat) (rest : List (Bool × List Val)), (∀ p ∈ rest, p.2.length = ss.length) →
-      (∀ i (h : i < rest.length), (Term.sel d 0 (k + i) s).denote M = .ctor dt 0 (.bool rest[i].1 :: rest[i].2)) →
-      SlotsDen M ((List.range rest.length).map fun i => slotAtRaw d dt ss s (k + i)) rest := by
-    intro s _ k rest
+theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : List (Bool × List Val))
+    (hs : s.raw.denote M = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
+    SlotsDen M (slotsOf d dt sv.length ss s) sv := by
+  have key : ∀ (s : TTerm (.dt d)) (k : Nat) (rest : List (Bool × List Val)), (∀ p ∈ rest, p.2.length = ss.length) →
+      (∀ i (h : i < rest.length), (Term.sel d 0 (k + i) s.raw).denote M = .ctor dt 0 (.bool rest[i].1 :: rest[i].2)) →
+      SlotsDen M ((List.range rest.length).map fun i => slotAt d dt ss s (k + i)) rest := by
+    intro s k rest
     induction rest generalizing k with
     | nil => intro _ _; trivial
     | cons p rest ih =>
       intro hw' hi
       rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-      have h0 : (Term.sel d 0 (k + 0) s).denote M = .ctor dt 0 (.bool p.1 :: p.2) := hi 0 (by simp)
-      refine ⟨show (Term.sel dt 0 0 (Term.sel d 0 (k + 0) s)).denote M = _ by rw [sel_ctor 0 h0]; rfl, ?_, ?_⟩
-      · show Term.denotes M (SlotItems.sels dt 0 ⟨Term.sel d 0 (k + 0) s⟩ ss 1).raws = _
+      have h0 : (Term.sel d 0 (k + 0) s.raw).denote M = .ctor dt 0 (.bool p.1 :: p.2) := hi 0 (by simp)
+      refine ⟨show (Term.sel dt 0 0 (Term.sel d 0 (k + 0) s.raw)).denote M = _ by rw [sel_ctor 0 h0]; rfl, ?_, ?_⟩
+      · show Term.denotes M (SlotItems.sels dt 0 (TTerm.sel d 0 (k + 0) s) ss 1).raws = _
         rw [SlotItems.raws_sels, denotes_eq_map, List.map_map]
         have hl := hw' p (by simp)
         apply List.ext_getElem (by simp [hl])
         intro j h1 h2
         simp only [List.getElem_map, List.getElem_range, Function.comp]
-        rw [sel_ctor (j + 1) h0]
+        erw [sel_ctor (j + 1) h0]
         simp [h2]
-      · have e : ((fun i => slotAtRaw d dt ss s (k + i)) ∘ Nat.succ) = fun i => slotAtRaw d dt ss s (k + 1 + i) := by
+      · have e : ((fun i => slotAt d dt ss s (k + i)) ∘ Nat.succ) = fun i => slotAt d dt ss s (k + 1 + i) := by
           funext i; simp only [Function.comp]; congr 1; omega
         rw [e]
         exact ih (k + 1) (fun q hq => hw' q (by simp [hq])) (fun i h => by
           have := hi (i + 1) (by simp; omega)
           rw [show k + 1 + i = k + (i + 1) by omega]
           simpa using this)
-  have := key s.share (by simp [hs]) 0 sv hw (fun i h => by simp [Term.denote, hs, slotsVal, h])
-  simpa [slotsOfRaw, slotAtRaw] using this
-
-theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : List (Bool × List Val))
-    (hs : s.raw.denote M = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
-    SlotsDen M (slotsOf d dt sv.length ss s) sv :=
-  slotsOfRaw_den d dt ss s.raw sv hs hw
+  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, hs, slotsVal, h])
+  simpa [slotsOf, slotAt] using this
 
 theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
     Term.denotes M (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)) = sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)
