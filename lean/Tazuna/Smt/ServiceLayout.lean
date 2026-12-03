@@ -161,9 +161,7 @@ def useTys (v : ServiceV) (K : Layout) : List Ty :=
     v.queries.flatMap (fun q => [Ty.queryContext v.records v.caller q.input, q.output, q.input]) ++
     v.subscribes.map (·.event) ++
     (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
-    K.owns.flatMap fun
-      | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
-      | .query _ _ _ _ _ a => [.tuple a.Γ]
+    K.owns.flatMap OwnKey.stepTys
 
 mutual
 /-- The lists, bags and tables a value of the type can hold, the type itself first. -/

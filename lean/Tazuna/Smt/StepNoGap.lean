@@ -93,6 +93,10 @@ theorem avail_result {a e : Ty} (ha : Avail L a) (he : Avail L e) (R : Found L (
   simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
   exact ⟨⟨⟨ha hs.1.1, trivial⟩, ⟨he hs.2.1.1, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, R.h⟩⟩
 
+/-- `Nil` is available where the layout lists it. -/
+theorem avail_nil (N : Found L Ty.nil) : Avail L Ty.nil := fun _ =>
+  ⟨⟨trivial, trivial⟩, Option.isSome_iff_exists.2 ⟨_, N.h⟩⟩
+
 /-- A query's context type the layout lists is available where its fields' types are. -/
 theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
     (C : Found L (Ty.queryContext r c i)) : Avail L (Ty.queryContext r c i) := fun hs => by
@@ -389,9 +393,8 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × External
 def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
     (key : OwnKey) : Prop :=
   match ownShape v P key with
-  | some (.command x _ Γ site) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any ∧
-      Avail L Ty.nil ∧ Avail L (Ty.result Ty.nil x.rejection)
-  | some (.query x _ Γ site) => QueryOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
+  | some (.command x _ Γ site _) => CommandOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
+  | some (.query x _ Γ site _) => QueryOk L P ds H v x ∧ Got L (.tuple Γ) ∧ SiteCodeOk L P ds H site.any
   | some (.unreached _) => True
   | none => False
 
@@ -495,21 +498,19 @@ theorem encodeOwnCommand_sound {shs : List (PendingShape v.event)} (h : ServiceG
     {cc : CommandCode x} (hacc : CodeOk L P ds H _ cc.accepts) (hdec : CodeOk L P ds H _ cc.decide)
     (hens : CodeOk L P ds H _ cc.ensures) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (hs : SiteCodeOk L P ds H site.any)
-    (hnil : Avail L Ty.nil) (hans : Avail L (Ty.result Ty.nil x.rejection)) {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
+    (N : Found L Ty.nil) (R : Found L (Ty.result Ty.nil x.rejection)) {σ : Codes Γ} (hσ : CodesOk L P ds H Γ σ) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (callers : List Term) (records now fresh n q caller input : Term)
     (xs : PerMachine (fun _ => Term) v.machines) (hm : x ∈ v.commands) :
     Sound (fun _ => True)
-      (encodeOwnCommand L T v shs senv x hm cc site σ apply callers records now fresh n q caller input xs) := by
+      (encodeOwnCommand L T v shs senv x hm cc N R site σ apply callers records now fresh n q caller input xs) := by
   have hL := h.sorted
   unfold encodeOwnCommand
   refine sound_bind (encodeAdmit_sound hL hacc (avail_of_got h.origin) hx.input h.rules _ _ _) fun _ _ => ?_
   refine sound_bind (encodeDecide_sound h T senv hm hx hdec hens happ (ofTerm_ok (P := P) (ds := ds) (H := H)
     (avail_commandContext (avail_of_got h.records) (avail_of_got h.origin) hx.input (senv.commandContexts x hm)))
     _ _ _ _ _) fun _ _ => ?_
-  refine sound_bind (ctorOf_sound hnil _ _) fun _ _ => ?_
-  refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
-  refine sound_bind (ctorOf_sound hans _ _) fun _ _ => ?_
-  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofTerm_ok (P := P) (ds := ds) (H := H) hans)) fun _ _ => ?_
+  refine sound_bind (encodeOnAnswer_sound h.events senv.events site hs hσ (ofTerm_ok (P := P) (ds := ds) (H := H)
+    (avail_result (avail_nil N) hx.rejection R))) fun _ _ => ?_
   exact sound_bind (encodeEvents_sound h T senv happ _ _ _ _ _ _) fun _ _ => trivial
 
 theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -534,7 +535,7 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     (senv : ServiceEnv L v shs) (nR : Nat) {apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
     (happ : CodeOk L P ds H _ apply) (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines)
     (j : Nat) {key : OwnKey} (hk : key ∈ L.ownsOf v.event) :
-    Sound (fun _ => True) (encodeOwnKind L T P v shs senv nR apply records now fresh n q eff xs j key) := by
+    Sound (fun _ => True) (encodeOwnKind L T P v shs senv nR apply records now fresh n q eff xs j key hk) := by
   have hL := h.sorted
   have ho := h.owns key hk
   unfold OwnOk at ho
@@ -546,19 +547,17 @@ theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
   refine sound_bind_ok rfl ?_
   cases sh with
   | unreached _ => trivial
-  | command x hm Γ site =>
-    obtain ⟨hx, hg, hs, hnil, hans⟩ := ho
+  | command x hm Γ site _ =>
+    obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (commandCode_sound hx) fun _ ⟨h1, h2, h3⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
-    refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
-    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs hnil hans (capturedCodes_ok hg _ _ _ _) happ
+    exact sound_bind (encodeOwnCommand_sound h T senv hx h1 h2 h3 site hs _ _ (capturedCodes_ok hg _ _ _ _) happ
       _ _ _ _ _ _ _ _ _ hm)
       fun _ _ => trivial
-  | query x hm Γ site =>
+  | query x hm Γ site _ =>
     obtain ⟨hx, hg, hs⟩ := ho
     refine sound_bind (queryCode_sound hx) fun _ ⟨h1, h2⟩ => ?_
     refine sound_bind sound_need_unencodable fun _ _ => ?_
-    refine sound_bind (findE_sound hL (avail_of_got hg) has_find_tuple) fun _ _ => ?_
     exact sound_bind (encodeOwnQuery_sound h T senv hx h1 h2 site hs (capturedCodes_ok hg _ _ _ _) happ _ _ _ _ _ _ _ _ hm)
       fun _ _ => trivial
 
@@ -574,8 +573,8 @@ theorem ownCodesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P 
   refine sound_bind_ok rfl ?_
   cases sh with
   | unreached _ => trivial
-  | command x _ Γ site => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
-  | query x _ Γ site => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
+  | command x _ Γ site _ => exact sound_bind (commandCode_sound ho.1) fun _ _ => trivial
+  | query x _ Γ site _ => exact sound_bind (queryCode_sound ho.1) fun _ _ => trivial
 
 theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) :
     Sound (fun _ => True) (sitesT L P v) := by
@@ -589,8 +588,8 @@ theorem encodeOwnStep_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     (records now fresh n q eff : Term) (xs : PerMachine (fun _ => Term) v.machines) :
     Sound (fun _ => True) (encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs) := by
   unfold encodeOwnStep
-  refine sound_bind (sound_mapM _ fun ⟨key, j⟩ hkj => ?_) fun _ _ => trivial
-  exact sound_bind (encodeOwnKind_sound h T senv _ happ _ _ _ _ _ _ _ _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.1 hkj))) fun _ _ => trivial
+  refine sound_bind (sound_mapM _ fun k _ => ?_) fun _ _ => trivial
+  exact sound_bind (encodeOwnKind_sound h T senv _ happ _ _ _ _ _ _ _ _ (List.getElem_mem k.2)) fun _ _ => trivial
 
 end
 
@@ -963,7 +962,8 @@ theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.records} :
 
 theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : CommandV v.records v.event v.caller}
     {hx : x ∈ v.commands} {Γ : List Ty} {site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (h : ownShape v P key = some (.command x hx Γ site)) :
+    {htys : key.stepTys = [Ty.nil, Ty.result Ty.nil x.rejection, .tuple Γ]}
+    (h : ownShape v P key = some (.command x hx Γ site htys)) :
     site.any ∈ P ∧
       ∃ e n c i a, key = .command e n c i x.rejection a ∧ Γ = a.Γ ∧ site.site = a.site := by
   cases key with
@@ -982,16 +982,12 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
       | some xx =>
         obtain ⟨x', hx', hi, hj⟩ := xx
         dsimp only at h
-        revert h
-        generalize hsf : siteFor P _ a = sf
-        intro h
-        cases sf with
-        | none => dsimp only at h; cases h
-        | some gs =>
-          obtain ⟨Γ', s'⟩ := gs
-          cases h
-          obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
-          exact ⟨hm, e, n, c, i, a, by rw [hj], hΓ, hsite⟩
+        split at h
+        case h_2 => cases h
+        rename_i Γ' s' hsf
+        cases h
+        obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
+        exact ⟨hm, e, n, c, i, a, by rw [hj], hΓ, hsite⟩
   | query e n c i o a =>
     unfold ownShape at h
     dsimp only at h
@@ -1006,14 +1002,12 @@ theorem ownShape_command {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : C
       | none => dsimp only at h; cases h
       | some xx =>
         dsimp only at h
-        revert h
-        generalize siteFor P _ a = sf
-        intro h
-        cases sf <;> (dsimp only at h; cases h)
+        split at h <;> cases h
 
 theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : QueryV v.records v.caller}
     {hx : x ∈ v.queries} {Γ : List Ty} {site : DataSite Γ (Ty.fn [x.output] (.list v.event))}
-    (h : ownShape v P key = some (.query x hx Γ site)) :
+    {htys : key.stepTys = [.tuple Γ]}
+    (h : ownShape v P key = some (.query x hx Γ site htys)) :
     site.any ∈ P ∧
       ∃ e n c i o a, key = .query e n c i o a ∧ Γ = a.Γ ∧ site.site = a.site := by
   cases key with
@@ -1032,16 +1026,12 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
       | some xx =>
         obtain ⟨x', hx', hi, ho⟩ := xx
         dsimp only at h
-        revert h
-        generalize hsf : siteFor P _ a = sf
-        intro h
-        cases sf with
-        | none => dsimp only at h; cases h
-        | some gs =>
-          obtain ⟨Γ', s'⟩ := gs
-          cases h
-          obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
-          exact ⟨hm, e, n, c, i, o, a, rfl, hΓ, hsite⟩
+        split at h
+        case h_2 => cases h
+        rename_i Γ' s' hsf
+        cases h
+        obtain ⟨hm, hsite, hΓ⟩ := siteFor_spec hsf
+        exact ⟨hm, e, n, c, i, o, a, rfl, hΓ, hsite⟩
   | command e n c i j a =>
     unfold ownShape at h
     dsimp only at h
@@ -1056,10 +1046,7 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
       | none => dsimp only at h; cases h
       | some xx =>
         dsimp only at h
-        revert h
-        generalize siteFor P _ a = sf
-        intro h
-        cases sf <;> (dsimp only at h; cases h)
+        split at h <;> cases h
 
 
 /-- A pending shape asks with the input and output types of an external's command or query the service may request,
@@ -1298,28 +1285,81 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
     split <;> simp
   · cases hk
 
+/-- An own command kind of a checked service's layout has the rejection type of a command the service lists. -/
+theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
+    (hk : OwnKey.command e n cc i j a ∈ (Layout.kindsOf v).owns) : ∃ x ∈ v.commands, j = x.rejection := by
+  have chk := c.checked v hv
+  simp only [Layout.kindsOf] at hk
+  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
+  obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
+  obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
+  have hl := chk.sends h (List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, hh⟩⟩)
+  unfold ownKeys at hk
+  split at hk
+  · obtain ⟨_, -, he⟩ := List.mem_map.1 hk
+    cases he
+    simp only [ServiceV.lists, Bool.and_eq_true] at hl
+    obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl.2
+    simp only [Bool.and_eq_true] at hp
+    obtain ⟨⟨hj⟩, -⟩ := Option.isSome_iff_exists.1 hp.2
+    exact ⟨x, hx, hj⟩
+  · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
+    obtain ⟨_, -, he⟩ := List.mem_map.1 hk
+    cases he
+  · cases hk
+
+/-- The types an own kind of a checked service's layout builds values of are in the layout. -/
+theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ownsOf v.event) :
+    ∀ t ∈ key.stepTys, ((Layout.ofService v bnd).find? t).isSome = true := by
+  have hkK : key ∈ (Layout.kindsOf v).owns := by
+    rw [← (allSorted_ofService v).2.2]; exact (List.mem_filter.1 hk).1
+  have hf := ((kindsOf_fields v).2 key hkK).1
+  have hu : ∀ t ∈ key.stepTys, t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
+    simp only [useTys, List.mem_append, List.mem_flatMap]
+    exact .inr ⟨key, hkK, ht⟩
+  cases key with
+  | command e n cc i j a =>
+    obtain ⟨x, hx, rfl⟩ := ownKey_rejection hv hkK
+    have hrj : x.rejection.sorted = true := by
+      have := (commandTys_ofService (bnd := bnd) hv hx).2.2
+      simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at this
+      exact this.2.1.1
+    simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
+    intro t ht
+    have hut := hu t ht
+    simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl | rfl
+    · exact has_find (avail_use v hut (by decide))
+    · exact has_find (avail_use v hut (by simp [Ty.nil, Ty.sorted, Ty.sortedss, Ty.sorteds, hrj]))
+    · exact has_find_tuple (avail_use v hut (by simpa [Ty.sorted] using hf.2.1))
+  | query e n cc i o a =>
+    simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
+    intro t ht
+    have hut := hu t ht
+    simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
+    subst ht
+    exact has_find_tuple (avail_use v hut (by simpa [Ty.sorted] using hf.2.1))
+
 theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ownsOf v.event) :
     OwnOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v key := by
   have hkK : key ∈ (Layout.kindsOf v).owns := by
     rw [← (allSorted_ofService v).2.2]; exact (List.mem_filter.1 hk).1
   have hf := ((kindsOf_fields v).2 key hkK).1
-  have hu : ∀ t ∈ (match key with
-      | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
-      | .query _ _ _ _ _ a => [.tuple a.Γ]), t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
+  have hu : ∀ t ∈ key.stepTys, t ∈ useTys v (Layout.kindsOf v) := fun t ht => by
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inr ⟨key, hkK, ht⟩
   unfold OwnOk
   split
-  · rename_i x hx Γ site hsh
+  · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, cc, i, a, rfl, rfl, hsite⟩ := ownShape_command hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
-    exact ⟨commandOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hf.2.1),
-      DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite), avail_use v (hu _ (by simp)),
-      avail_use v (hu _ (by simp))⟩
-  · rename_i x hx Γ site hsh
+    exact ⟨commandOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp [OwnKey.stepTys]))) (by simpa [Ty.sorted] using hf.2.1),
+      DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
+  · rename_i x hx Γ site _ hsh
     obtain ⟨hm, e, n, cc, i, o, a, rfl, rfl, hsite⟩ := ownShape_query hsh
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
-    exact ⟨queryOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hf.2.1),
+    exact ⟨queryOk_ofService hv hx, got_of_avail (avail_use v (hu _ (by simp [OwnKey.stepTys]))) (by simpa [Ty.sorted] using hf.2.1),
       DataSite.code_ofService c hv _ hm (own_root hv hkK hm hsite)⟩
   · trivial
   · rename_i hsh
@@ -1435,8 +1475,12 @@ theorem serviceEnv_ofService :
   obtain ⟨qs, hqs⟩ := Found.all_of (L := Layout.ofService v bnd)
     (t := fun q : QueryV v.records v.caller => Ty.queryContext v.records v.caller q.input) (xs := v.queries)
     fun q hq => has_find (queryContext_ofService hv hq).1
-  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs⟩, by
-    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs]; rfl⟩
+  obtain ⟨os, hos⟩ := Found.all_of (L := Layout.ofService v bnd) (t := id)
+    (xs := ((Layout.ofService v bnd).ownsOf v.event).flatMap OwnKey.stepTys) fun t ht => by
+      obtain ⟨key, hk, ht⟩ := List.mem_flatMap.1 ht
+      exact ownTys_ofService hv hk t ht
+  exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs, os⟩, by
+    rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs, hos]; rfl⟩
 
 /-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
 every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/

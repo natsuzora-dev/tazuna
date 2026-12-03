@@ -350,8 +350,10 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
   let senv ← enc (ServiceEnv.of L twiceSvc (← termTysOf twiceSvc).down twiceShapes)
   let some five := Code.ofTerm? .int (.int 5) | throw "no capture code"
+  let N ← enc (Found.of L Ty.nil)
+  let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
   let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC
-    (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc answerFive (five, ()) apply
+    (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R answerFive (five, ()) apply
     ks S.records S.now S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
   overState L twiceSvc [.int] [cx, ca, cond]
 

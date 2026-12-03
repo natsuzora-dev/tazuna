@@ -65,7 +65,8 @@ structure TermTys (v : ServiceV) : Prop where
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes
 `shs`, the types it codes by terms, each machine's environment, the origin type, the events' list, each command's
-context and result types and each query's context type. -/
+context and result types, each query's context type, and the types each own kind's internal step builds values of
+(`OwnKey.stepTys`). -/
 structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends StepEnv L shs where
   tys : TermTys v
   machines : PerMachine (MachineEnv L) v.machines
@@ -74,6 +75,7 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   commandContexts : ∀ x ∈ v.commands, Found L (Ty.commandContext v.records v.caller x.input)
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
   queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
+  ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
 
 /-- The service's environment in the layout at the pending shapes `shs`. -/
 def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (PendingShape v.event)) :
@@ -85,6 +87,12 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let cs ← Found.all L (fun x => Ty.commandContext v.records v.caller x.input) v.commands
   let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.records v.caller q.input) v.queries
-  pure ⟨s, tys, ms, o, es, cs, rs, qs⟩
+  let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
+  pure ⟨s, tys, ms, o, es, cs, rs, qs, os⟩
+
+/-- The lookup of a type the own kind `key` of the service builds values of. -/
+def ServiceEnv.own {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L v shs)
+    {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=
+  senv.ownTys t (List.mem_flatMap.2 ⟨key, hk, ht⟩)
 
 end Tazuna.Smt

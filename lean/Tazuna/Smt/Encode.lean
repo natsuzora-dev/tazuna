@@ -82,6 +82,12 @@ def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun
 def EffectKey.fields (k : EffectKey) : List Ty :=
   [k.input, .tuple k.ensures.keyΓ, .tuple k.answer.Γ]
 
+/-- The types an own kind's internal step builds values of beyond its command's or query's: the captured values'
+tuple, and for a command the `Ok(Nil)` or `Error` its `on_answer` takes. -/
+def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
+  | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
+  | .query _ _ _ _ _ a => [.tuple a.Γ]
+
 /-- The datatypes a script declares: each type in the list is datatype `D<i>` by its position, with the number of
 slots it holds when it is a bag, a table or a list. `effects` and `owns` list the kinds of effect values the script
 codes: the type `Effect(event)` is a datatype with one variant per kind of that event type, requests first.

@@ -145,7 +145,7 @@ structure CommuteSteps (v : ServiceV) where
 def commuteStep (apply : Code (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term)
     (t : StepTerms v) (eff : Term) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep v)) :=
   encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
-    t.done.queued eff t.done.tables k (L.ownsOf v.event)[k]
+    t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
 
 /-- The step terms of the symbolic state `S` with the fresh counter `fresh`, before any internal step. -/
 def commuteStart (S : SymState v) (fresh : Term) : StepTerms v :=
