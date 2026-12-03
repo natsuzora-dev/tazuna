@@ -83,7 +83,7 @@ gleam run -m tazuna -- search todo_spec inputs
 The search stops at the `depth` of `explore`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","collectionsAtMost":2,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,17,58,344,1541,7448],"transitions":140358}
+{"kind":"Explore.covered","scope":{"bounds":[{"atMost":2,"field":"tasks"}],"collectionsAtMost":2,"depth":6,"exploreDepth":6,"exploreStates":10000,"model":"model","stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,17,57,283,745,1596],"transitions":54937}
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.
