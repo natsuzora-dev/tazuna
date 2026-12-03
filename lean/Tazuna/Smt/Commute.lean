@@ -146,7 +146,7 @@ structure CommuteSteps (L : Layout) (v : ServiceV) (shs : List (PendingShape v.e
 
 /-- The internal step of the own kind at place `k` for the effect term `eff`, from the given terms. -/
 def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term)
-    (t : StepTerms L v (shapes v)) (eff : Term) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v (shapes v))) :=
+    (t : StepTerms L v (shapes v)) (eff : TTerm (.dt senv.dE)) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v (shapes v))) :=
   encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
     t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
 
@@ -157,7 +157,7 @@ def commuteStart (S : SymState L v (shapes v)) (fresh : TTerm .int) : StepTerms 
 /-- The commute target `k1`, `k2`'s six internal steps from the symbolic state `S`, with the effects `e1` and `e2`:
 order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, then `e1` at the current one) and the
 actual other order (`e2` then `e1`, each at the counter it gets). -/
-def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
+def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
   let (apply, ca) ← v.apply.code L
   let step := commuteStep L T P v senv apply S.now.raw
   let a1 ← step (commuteStart L v S S.fresh) e1 k1
@@ -174,7 +174,7 @@ those are the two renamings of the two effects' counters (`Step.Same`), the actu
 one with the two counters swapped (`Step.actual_canon`). The six multiset comparisons read the index variables from
 `w` on: the first variable from `base` on that no slot they read reads, so a model's index values change no slot
 (`codesOf_vars`). The steps read only the variables of their arguments, so `w` is `base` where `base` is past them. -/
-def encodeCommute (S : SymState L v (shapes v)) (e1 e2 : Term) (k1 k2 : OwnPlace L v.event) (base : Nat) :
+def encodeCommute (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k1 k2 : OwnPlace L v.event) (base : Nat) :
     Except EncodeGap CommuteOut := do
   let r ← commuteSteps L T P v senv S e1 e2 k1 k2
   let a1 := r.a1.out.terms
@@ -364,7 +364,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {coded : St
 
 /-- What `commuteSteps` built: `apply`'s code, each step its own kind's from the step before, and the two kinds' codes'
 conditions. -/
-theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {e1 e2 : Term} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
+theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {e1 e2 : TTerm (.dt senv.dE)} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
     (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
     ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
       commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
@@ -678,13 +678,13 @@ canonical order agrees with it (`Step.actual_canon`). -/
 theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state) (hinv : Step.PendingInv P a0.state)
-    (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
+    (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : TTerm (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
-    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.raw.denote M))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
+    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
+    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
     (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M o.w o.bags) :
     Step.Commutes T a0 x1 x2 := by
@@ -851,11 +851,11 @@ def CommuteFits (S : Ty → Nat) (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : 
 the slots, where the codes' condition holds: what makes its bound question honest. -/
 theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
-    (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term} {x1 x2 : OwnEffectV v.event}
-    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
+    (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : TTerm (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.raw.denote M))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
-    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
+    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
+    (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2.raw))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
     Holds M o.cond ↔ CommuteFits L.count T a0 x1 x2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
@@ -987,7 +987,7 @@ the question names. -/
 def CommuteCodesFit (L : Layout) (P : List AnySite) (v : ServiceV) (k1 k2 : OwnPlace L v.event) : Prop :=
   (v.apply.fits L.count).1 ∧ ∀ k ∈ [k1, k2], ownCodesFit L.count (ownShape v P (L.ownsOf v.event)[k])
 
-theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : Term}
+theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : TTerm (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
     Holds M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
@@ -1203,7 +1203,7 @@ theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v
 
 /-- The encoding's six multiset comparisons read slots that read only variables below their index variables, which
 start at `base` or later. -/
-theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : Term}
+theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : TTerm (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
     (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
     base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.varBound ≤ o.w := by

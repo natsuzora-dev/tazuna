@@ -17,10 +17,10 @@ variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 own effect the step queues is coded. -/
 theorem commute_queued {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
-    {t1 t2 : Term} {x1 : OwnEffectV v.event}
-    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M))
+    {t1 t2 : TTerm (.dt senv.dE)} {x1 : OwnEffectV v.event}
+    (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M))
     (hreach1 : x1.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
+    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
     ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by

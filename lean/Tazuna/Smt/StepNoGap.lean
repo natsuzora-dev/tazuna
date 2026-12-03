@@ -540,7 +540,7 @@ theorem encodeOwnQuery_sound {shs : List (PendingShape v.event)} (h : ServiceGot
 
 theorem encodeOwnKind_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) (nR : Nat) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)}
-    (happ : CodeOk L P ds H _ apply) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines)
+    (happ : CodeOk L P ds H _ apply) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : TTerm (.dt senv.dE)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines)
     (j : Nat) {key : OwnKey} (hk : key ∈ L.ownsOf v.event) :
     Sound (fun _ => True) (encodeOwnKind L T P v shs senv nR apply records now fresh n q eff xs j key hk) := by
   have hL := h.sorted
@@ -592,7 +592,7 @@ theorem sitesT_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds 
 
 theorem encodeOwnStep_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : Term) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) :
+    (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : TTerm (L.sort (.dsl .effect [v.event]))) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) :
     Sound (fun _ => True) (encodeOwnStep L T P live v shs senv apply records now fresh n q eff xs) := by
   unfold encodeOwnStep
   refine sound_bind (sound_mapM _ fun k _ => ?_) fun _ _ => trivial
@@ -607,7 +607,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeSettle_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} (happ : CodeOk L P ds H _ apply)
-    (dflt now : Term) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) →
+    (dflt : TTerm (L.sort (.dsl .effect [v.event]))) (now : Term) : (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) →
     Sound (fun _ => True) (encodeSettle L T P live v shs senv apply dflt now fuel k S t)
   | 0, _, _, _ => trivial
   | f + 1, k, S, t => by

@@ -33,13 +33,13 @@ variable (L : Layout) (T : List TypeDecl)
 /-- The cascade from queue place `k` with `fuel` internal steps left, over the own slots `S` and the step terms `t`
 (its slots are not read): its terms and its condition (each internal step's, where it runs). -/
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt now : Term) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : TTerm (L.sort (.dsl .effect [v.event]))) (now : Term) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
-    pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S (.int k)).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
+    pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
       tt⟩
   | f + 1, k, S, t => do
-    let qa := queueAt dflt S (.int k)
+    let qa := queueAt dflt S k
     let act := Term.share (.and (.not t.fault) qa.1)
     let ⟨o, c⟩ ← encodeOwnStep L T P live v shs senv apply t.done.records now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
@@ -70,7 +70,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term} {o : 
 
 /-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt now : Term} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
@@ -82,9 +82,9 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)).denote M = .bool false := by
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
       simp [Term.denote, htf, toBool_bool]
-    have h1 : (pickTerms (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) o1.terms
+    have h1 : (pickTerms (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) o1.terms
         ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩).fault.denote M = .bool true := by
       simp only [pickTerms, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]; exact htf
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
@@ -100,7 +100,7 @@ def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v
 
 /-- After a fault no internal step runs, so the cascade's condition asks for nothing. -/
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt now : Term} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
     {o : SettleOut L v shs} → {c : Term} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
@@ -112,7 +112,7 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
     obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)).denote M = .bool false := by
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
       simp [Term.denote, htf, toBool_bool]
     rw [holds_andT]
     refine ⟨by rw [holds_ite, hact]; exact holds_tt, settle_cond_fault f (k + 1) _ _ ?_ h2⟩
@@ -126,7 +126,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs) {dflt now : Term} (J : Step.Acc v → Prop)
+    (senv : ServiceEnv L v shs) {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
@@ -146,7 +146,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
     refine ⟨iff_of_true holds_tt trivial, fun _ => ?_⟩
-    have hk := queueAt_rel dflt hS (k := .int k) k (by simp [Term.denote])
+    have hk := queueAt_rel dflt hS (k := k) k (by simp)
     refine ⟨?_, ?_⟩
     · by_cases hlt : k < a.own.length <;>
         simp [SettleOut.faultT, SettleOut.fault?, Term.denote, htf, hk.1, toBool_bool, hlt]
@@ -169,8 +169,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     cases pure_ok.1 henc
     have hcx1 := hcx (Nat.succ_ne_zero f)
     have hcx2 : f ≠ 0 → _ := fun _ => hcx1
-    have hk := queueAt_rel dflt hS (k := .int k) k (by simp [Term.denote])
-    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)).denote M =
+    have hk := queueAt_rel dflt hS (k := k) k (by simp)
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M =
         .bool (decide (k < a.own.length)) := by
       simp [Term.denote, htf, hk.1, toBool_bool]
     refine ⟨?_, fun hc => ?_⟩
@@ -181,11 +181,11 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hreach := hqok _ (List.getElem_mem hlt)
         have e1 := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq hms
           a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).1
-        have hite : Holds M (.ite (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) c1 tt) ↔ Holds M c1 := by
+        have hite : Holds M (.ite (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) c1 tt) ↔ Holds M c1 := by
           rw [holds_ite, hact']; simp only [toBool_bool, ite_true]
         simp only [settleFits, List.getElem?_eq_getElem hlt]
         rw [hite, e1]
-        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) x y)).denote M =
+        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn T a a.own[k] = .ok a' → settleFits L.count T f (k + 1) a') := by
           intro hc1
@@ -224,9 +224,9 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         simp only [hlt, decide_false] at hact'
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
-        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) x y)).denote M =
+        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) x y)).denote M =
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
-        have hS1 : OwnRel M L (S ++ (gateOwns (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1))
+        have hS1 : OwnRel M L (S ++ (gateOwns (Term.share (.and (.not t.fault) (queueAt dflt S k).1))
             o1.terms.done.owns ++ [])) a.own 0 := by
           have := ownRel_append hS (ownRel_append (ownRel_gate_false (L := L) (e := v.event) hact'
             (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))
@@ -259,7 +259,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hsem : Step.settleFrom T (f + 1) k a = (Step.runOwn T a a.own[k]) >>= Step.settleFrom T f (k + 1) := by
           exact Step.settleFrom.eq_3 T k a a.own[k] f (List.getElem?_eq_getElem hlt)
         rw [hsem]
-        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) x y)).denote M =
+        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         revert hrun
         cases hof : o1.fault? M with
@@ -300,10 +300,10 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
         rw [settleFrom_none (f + 1) k a hnone]
-        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1)) x y)).denote M =
+        have hpick : ∀ x y : Term, (Term.share (.ite (Term.share (.and (.not t.fault) (queueAt dflt S k).1)) x y)).denote M =
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         rw [settle_fault_skip (t' := rest.terms) (by simp [hact', toBool_bool])]
-        have hS1 : OwnRel M L (S ++ (gateOwns (Term.share (.and (.not t.fault) (queueAt dflt S (.int k)).1))
+        have hS1 : OwnRel M L (S ++ (gateOwns (Term.share (.and (.not t.fault) (queueAt dflt S k).1))
             o1.terms.done.owns ++ [])) a.own 0 := by
           have := ownRel_append hS (ownRel_append (ownRel_gate_false (L := L) (e := v.event) hact'
             (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))

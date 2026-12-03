@@ -792,17 +792,17 @@ def freshDefault : Dsl → List Ty → Option Term
 
 /-- A value of the effect datatype of the event type `e`: its first kind with a term of each field's sort, or the
 datatype's one constructor when no kind exists. -/
-def effectDefault (e : Ty) : Option Term := do
-  let (d, _) ← L.find? (.dsl .effect [e])
+def effectDefault (e : Ty) : Option (TTerm (L.sort (.dsl .effect [e]))) := do
+  let _ ← L.find? (.dsl .effect [e])
   match (L.effectFields e).head? with
-  | none => pure (.ctor d 0 [])
-  | some fs => pure (.ctor d 0 (← fs.mapM (defaultWith L freshDefault)))
+  | none => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 [])
+  | some fs => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 (← fs.mapM (defaultWith L freshDefault)))
 
 /-- A term of the type's sort, for the items of free slots, which no value reads. An effect has one too, any value
 of its datatype, so a list of effects has free slots; a fresh-id source has its counter's, an Int. -/
 def defaultT : Ty → Option Term :=
   defaultWith L fun
-    | .effect, [e] => effectDefault L e
+    | .effect, [e] => (effectDefault L e).map TTerm.raw
     | .fresh, _ => some (.int 0)
     | _, _ => none
 

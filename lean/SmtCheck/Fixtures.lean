@@ -395,11 +395,11 @@ def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Exc
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
-  let eff : Term := .var (stateWidth dispSvc)
+  let eff : TTerm (L.sort (.dsl .effect [dispSvc.event])) := .var (stateWidth dispSvc)
   let ⟨_, cond⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now.raw
     S.fresh S.nextId (.int 0) eff S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
-  overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
+  overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff.raw (← enc (effect L))]
 
 /-! The cascade: the own queue holds alice's `twice 3` (5 captured) and her `next 3`, at places 0 and 1. -/
 
@@ -408,9 +408,9 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except EncodeG
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
-  let effs ← effects.mapM fun f => enc (f L)
+  let effs : List (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := (← effects.mapM fun f => enc (f L)).map fun e => ⟨e⟩
   let e :: _ := effs | throw "no effect"
-  let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, ⟨e⟩⟩
+  let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
   let ⟨_, cond⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now.raw
     fuel 0 queue t)

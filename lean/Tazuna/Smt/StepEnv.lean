@@ -24,7 +24,7 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   nT : Nat
   dtT : Nat
   hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs] = .ok (dT, nT, dtT)
-  dflt : Term
+  dflt : TTerm (L.sort (.dsl .effect [e]))
   hdflt : effectDefault L e = some dflt
   pdflt : Term
   hpdflt : defaultT L (pendingEntry shs) = some pdflt

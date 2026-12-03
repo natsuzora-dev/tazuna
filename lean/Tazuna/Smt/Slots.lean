@@ -376,12 +376,7 @@ theorem insertVals_length (xv : List Val) (w : Nat) (hx : xv.length = w) : (pb :
     · exact hx
     · exact hl (b, vs) (by simp)
 
-/-- The result of the first occupied slot whose hit holds, or `none`. -/
-def pickT (dflt : Term) : List (Term × Term × Term) → Term
-  | [] => dflt
-  | (f, h, r) :: rest => .ite (.and f h) r (pickT dflt rest)
-
-/-- `pickT` on typed terms: the result has the sort of the default and of every candidate. -/
+/-- The result of the first occupied slot whose hit holds, or `dflt`: of the sort of the default and of every candidate. -/
 @[simp] def TTerm.pickT {s : SmtSort} (dflt : TTerm s) : List (TTerm .bool × TTerm .bool × TTerm s) → TTerm s
   | [] => dflt
   | (f, h, r) :: rest => .ite (.and f h) r (TTerm.pickT dflt rest)
