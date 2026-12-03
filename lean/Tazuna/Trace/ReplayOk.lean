@@ -1473,6 +1473,6 @@ theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .tryLimit k) :
     replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of T v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
-    ⟨by simp [State.init], by simp [State.init], by simp [State.init]⟩ lines h
+    ⟨by simp [State.init], by simp [State.init]⟩ lines h
 
 end Tazuna.Trace

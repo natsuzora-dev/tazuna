@@ -57,6 +57,18 @@ def pendingList (shs : List (PendingShape e)) (tbl : (pendingTable shs).den) : L
 
 abbrev PendingVal.list {shs : List (PendingShape e)} (tbl : PendingVal shs) : List (Step.Pending e) := pendingList shs tbl
 
+/-- A table's keys are distinct, so the requests it codes have distinct wire ids. -/
+theorem pendingList_nodup (shs : List (PendingShape e)) (tbl : PendingVal shs) :
+    ((pendingList shs tbl).map (·.id)).Nodup := by
+  obtain ⟨l, hu⟩ := tbl
+  have e : (pendingList shs ⟨l, hu⟩).map (·.id) = l.map (·.1) := by
+    simp only [pendingList, List.map_map]
+    exact List.map_congr_left fun x _ => pendingOf_id shs x.1 x.2
+  rw [e]
+  refine List.pairwise_map.2 (hu.imp fun {a b} h e => ?_)
+  have h1 : (@BEq.beq Nat _ a.1 b.1) = false := h.1
+  exact Bool.false_ne_true (h1.symm.trans (beq_iff_eq.2 e))
+
 end
 
 section
@@ -129,10 +141,11 @@ def SymState.decode (S : SymState v) (T : List TypeDecl) (shs : List (PendingSha
   (intOf (S.now.denote M)).bind fun now =>
   (natOf (S.fresh.denote M)).bind fun fresh =>
   (natOf (S.nextId.denote M)).bind fun nextId =>
-  (decodePending L shs (S.pending.denote M)).bind fun pending =>
+  (decodeV L (pendingTable shs) (S.pending.denote M)).bind fun tbl =>
   (decodeMachines M L T v.machines S.machines).bind fun machines =>
-  if h : ∀ p ∈ pending, p.id < nextId then
-    some { records := Ty.down _ v.records_data r, machines, pending, now, fresh, nextId, pending_lt := h }
+  if h : ∀ p ∈ pendingList shs tbl, p.id < nextId then
+    some { records := Ty.down _ v.records_data r, machines, pending := pendingList shs tbl, now, fresh, nextId,
+           pending_lt := h, pending_nodup := pendingList_nodup shs tbl }
   else none
 
 /-- The well-formedness of the symbolic state, which a script asserts: the records, the pending table and the
@@ -276,15 +289,11 @@ theorem decode_state {S : SymState v} {T : List TypeDecl} {shs : List (PendingSh
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
   obtain ⟨fr, hfr, h⟩ := bind_some.1 h
   obtain ⟨ni, hni, h⟩ := bind_some.1 h
-  obtain ⟨ps, hps, h⟩ := bind_some.1 h
+  obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
   split at h <;> cases h
-  refine ⟨?_, intOf_eq hnow, natOf_eq hfr, natOf_eq hni, decode_pending shs hps, decode_machines T _ _ hsms⟩
+  refine ⟨?_, intOf_eq hnow, natOf_eq hfr, natOf_eq hni, ⟨tbl, decode_rel _ _ _ htbl, .refl _⟩, decode_machines T _ _ hsms⟩
   simpa [Ty.up_down] using decode_rel _ _ _ hrec
-
-theorem decode_embedPending (shs : List (PendingShape v.event)) (pv : PendingVal shs) (w : Val)
-    (h : embedPending L shs pv = some w) : decodePending L shs w = some pv.list := by
-  simp only [decodePending, decode_embed _ _ _ h, PendingVal.list]; rfl
 
 theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
     embedMachines L sms = some ws → ws.length = ms.length
@@ -351,7 +360,9 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
   have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + 5)) ws hws hx
   simp only [SymState.decode, SymState.vars, Term.denote, h0, h1, h2, h3, h4, decode_embed _ _ _ hrec,
     Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast,
-    decode_embedPending shs pv p hp, hpv, hdm, Ty.down_up]
+    decode_embed _ _ _ hp, hdm, Ty.down_up]
+  have hpv' : pendingList shs pv = s.pending := hpv
+  simp only [hpv']
   exact dite_eq_left_of_eq_true (eq_true s.pending_lt)
 
 /-- Pending requests of the shapes with distinct wire ids are the requests of some value at the shapes, so a state
@@ -386,7 +397,7 @@ theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : S
     ∃ pv : PendingVal (shapes v), pv.list = s.pending ∧ ∀ vals, embedState L s pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
         (SymState.vars (v := v) b).decode M L T (shapes v) = some s := by
-  obtain ⟨pv, hpv⟩ := exists_pendingVal (shapes v) s.pending hinv.shaped hinv.nodup
+  obtain ⟨pv, hpv⟩ := exists_pendingVal (shapes v) s.pending hinv.shaped s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM =>
     decode_embedState b T s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
 
@@ -443,10 +454,11 @@ theorem wf_decode {S : SymState v} {T : List TypeDecl} {shs : List (PendingShape
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
       omega
   simp only [SymState.decode, hnow, hfr, hni, intOf, natOf, Option.bind_some]
-  rcases hpd : decodePending L shs (S.pending.denote M) with _ | ps <;>
-    cases decodeV L v.records (S.records.denote M) <;> cases decodeMachines M L T v.machines S.machines <;> simp
+  rcases hpd : decodeV L (pendingTable shs) (S.pending.denote M) with _ | tbl <;>
+    cases decodeV L v.records (S.records.denote M) <;> cases decodeMachines M L T v.machines S.machines <;>
+    simp [decodePending, hpd]
   all_goals by_cases h1 : 0 ≤ fr <;> by_cases h2 : 0 ≤ ni <;> simp [h1, h2]
-  all_goals intro p hp; exact hb' _ hpd h2 p hp
+  all_goals intro p hp; exact hb' _ (by simp [decodePending, hpd]) h2 p hp
 
 theorem sorted_of_decodePending (shs : List (PendingShape v.event)) {w : Val} {ps : List (Step.Pending v.event)}
     (h : decodePending L shs w = some ps) : PendingSorted L shs w := by
@@ -469,12 +481,13 @@ theorem wf_of_decodeState {S : SymState v} {T : List TypeDecl} {shs : List (Pend
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
   obtain ⟨fr, hfr, h⟩ := bind_some.1 h
   obtain ⟨ni, hni, h⟩ := bind_some.1 h
-  obtain ⟨ps, hps, h⟩ := bind_some.1 h
+  obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
   split at h
   case isFalse => cases h
   rename_i hlt
   cases h
+  have hps : decodePending L shs (S.pending.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
   refine (wf_decode (T := T) hc (decode_sorted _ _ r hrec) (sorted_of_decodePending shs hps)
     (sorted_of_decodeMachines T _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩ ?_).2
     (by rw [h']; rfl)

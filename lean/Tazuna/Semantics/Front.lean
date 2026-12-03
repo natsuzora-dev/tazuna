@@ -33,9 +33,22 @@ theorem frontPending_mem {s : State v} {x : Input v} {q : Pending v.event} (h : 
     · exact h
   · exact h
 
+theorem frontPending_nodup (s : State v) (x : Input v) : ((s.frontPending x).map (·.id)).Nodup := by
+  unfold State.frontPending
+  split
+  · split
+    · rename_i to _ _ p hf
+      have hpid : p.id = to := by simpa using List.find?_some hf
+      simp only [List.map_cons, List.nodup_cons, List.mem_map, List.mem_filter, not_exists, not_and, hpid]
+      refine ⟨fun q ⟨_, hq⟩ hqt => by simp [hqt] at hq, ?_⟩
+      exact (s.pending_nodup.sublist (List.Sublist.map _ List.filter_sublist))
+    · exact s.pending_nodup
+  · exact s.pending_nodup
+
 /-- The state with the request an answer names first among the pending requests (`State.frontPending`). -/
 def _root_.Tazuna.Ir.State.front (s : State v) (x : Input v) : State v :=
-  { s with pending := s.frontPending x, pending_lt := fun q hq => s.pending_lt q (frontPending_mem hq) }
+  { s with pending := s.frontPending x, pending_lt := fun q hq => s.pending_lt q (frontPending_mem hq),
+           pending_nodup := frontPending_nodup s x }
 
 variable {T}
 
@@ -131,19 +144,7 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
   | _ => rfl
 
 theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
-  refine ⟨?_, fun q hq => h.reach q (front_mem hq),
-    fun q hq => h.shaped q (front_mem hq)⟩
-  show (s.frontPending x |>.map (·.id)).Nodup
-  unfold State.frontPending
-  split
-  · split
-    · rename_i to _ _ p hf
-      have hpid : p.id = to := by simpa using List.find?_some hf
-      simp only [List.map_cons, List.nodup_cons, List.mem_map, List.mem_filter, not_exists, not_and, hpid]
-      refine ⟨fun q ⟨_, hq⟩ hqt => by simp [hqt] at hq, ?_⟩
-      exact (h.nodup.sublist (List.Sublist.map _ List.filter_sublist))
-    · exact h.nodup
-  · exact h.nodup
+  exact ⟨fun q hq => h.reach q (front_mem hq), fun q hq => h.shaped q (front_mem hq)⟩
 
 theorem front_supp {s : State v} (h : StateSupp s) (x : Input v) : StateSupp (s.front x) := by
   obtain ⟨h1, h2, -, h4, -⟩ := front_fields s x

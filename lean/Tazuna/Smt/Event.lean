@@ -123,7 +123,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s
-      { state := s } rfl hinv hR.now hR.pending (hacc hcw hc)
+      { state := s } rfl hR.now hR.pending (hacc hcw hc)
       (applyEvents_ok chk.sites chk.reach _ rfl hinv _) J hJl hJr hJ hf hcx
   rw [holds_andT, holds_andT]
   refine ⟨⟨fun ⟨hcw, hc, hcf⟩ => ⟨ew.1.1 hcw, (e2 hcw).1 hc, ((ef hcw hc).1).1 hcf⟩, fun ⟨p1, p2, p3⟩ => ?_⟩,

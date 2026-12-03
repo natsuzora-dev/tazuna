@@ -110,7 +110,8 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
       ∀ ps, (hps : Forall2 (Step.Writes v.declared) ((Step.reqsOf effs).zipIdx a.state.nextId) ps) →
         Step.applyEvents T a evs = .ok (((a.reacted T evs).wrote ps (a.state.nextId + (Step.reqsOf effs).length)
           (Nat.le_trans (Nat.le_of_eq (Step.reactAll_nextId T a.state evs)) (Nat.le_add_right _ _))
-          (Step.writes_lt hps)).queued (Step.queuedOf effs)) := by
+          (Step.writes_lt hps) (fun p hp => (Step.reactAll_nextId T a.state evs).symm ▸ Step.writes_ge hps p hp)
+          (Step.writes_nodup hps)).queued (Step.queuedOf effs)) := by
   obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (events_encode chk hshs hshp happ hca senv S sv hS evs hev
     a.state hnow hrec hms henc).2 hn hq hc
   exact ⟨r1, r2, r3, r4, r5, r6, fun ps hps => Step.applyEvents_requests T evs a ps hps⟩
@@ -128,7 +129,9 @@ def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShap
       r = .ok { state := { a.state with records := recs, machines := ms, fresh := fr,
                                          pending := a.state.pending ++ ps, nextId := a.state.nextId + ps.length,
                                          pending_lt := Step.lt_of_append a.state.pending_lt (Nat.le_add_right _ _)
-                                           (Step.writes_lt_length hps) },
+                                           (Step.writes_lt_length hps),
+                                         pending_nodup := Step.nodup_of_append a.state.pending_nodup a.state.pending_lt
+                                           (Step.writes_nodup hps) (Step.writes_ge hps) },
                 events := a.events ++ evs, out := a.out ++ ps.map Step.Pending.line,
                 out_lt := Step.lt_of_append a.out_lt (Nat.le_add_right _ _) (Step.lines_lt (Step.writes_lt_length hps)),
                 own := a.own ++ os }) ∧

@@ -109,7 +109,7 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
   rw [List.getElem?_eq_getElem k.2] at hj'
   cases hj'
   refine ⟨shs[k].pending to fx, ?_, rfl, rfl⟩
-  rw [find?_perm_ids hlist (pendingList_ids _ tbl.1 tbl.2)]
+  rw [find?_perm_ids hlist (pendingList_nodup _ tbl)]
   change _ = some (shs[(k : Nat)].pending to fx)
   rw [← hpo, ← hkey]
   exact find_pending shs tbl.1 tbl.2 y (hperm.mem_iff.1 hy)

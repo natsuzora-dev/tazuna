@@ -1,10 +1,9 @@
 import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Fire
 
-/-! What every state a step reaches keeps: pending wire ids are distinct, every pending
-request's kept functions are records of the program's sites `P`, and so are the machines' effect functions. The
-symbolic state codes only such states: a pending table has distinct keys and holds closures by their site, and the
-step writes a new request at the next id. `step_inv` proves each step keeps the invariant, so it holds of every state a
+/-! What every state a step reaches keeps: every pending request's kept functions are records of the program's sites
+`P`, and so are the machines' effect functions. The symbolic state codes only such states: a pending table holds
+closures by their site. `step_inv` proves each step keeps the invariant, so it holds of every state a
 run reaches (`run_inv`). -/
 
 namespace Tazuna.Ir
@@ -108,7 +107,6 @@ namespace Step
 variable (P : List AnySite) {v : ServiceV}
 
 structure PendingInv (s : State v) : Prop where
-  nodup : (s.pending.map (·.id)).Nodup
   reach : ∀ p ∈ s.pending, (EffectV.request p.request).Reach P
   /-- Every pending request is of the service's shapes, so a symbolic state can hold it. -/
   shaped : ∀ p ∈ s.pending, AtShapes (shapes v) p
@@ -116,10 +114,10 @@ structure PendingInv (s : State v) : Prop where
 variable {P}
 
 theorem PendingInv.congr {s s' : State v} (h : PendingInv P s) (hp : s'.pending = s.pending) : PendingInv P s' :=
-  ⟨hp ▸ h.nodup, hp ▸ h.reach, hp ▸ h.shaped⟩
+  ⟨hp ▸ h.reach, hp ▸ h.shaped⟩
 
 theorem init_inv : PendingInv P (State.init v) :=
-  ⟨by simp [State.init], by simp [State.init], by simp [State.init]⟩
+  ⟨by simp [State.init], by simp [State.init]⟩
 
 /-- Effects whose kept functions are records of `P`. -/
 def EffsReach (P : List AnySite) {e : Ty} (effs : List (Requester × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
@@ -166,14 +164,7 @@ theorem start_inv (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (effs : List
         · rename_i x hxo
           intro h1
           cases h1
-          refine ⟨?_, ?_, ?_⟩
-          · rw [List.map_append, List.nodup_append]
-            refine ⟨ha.nodup, by simp, ?_⟩
-            intro a hap b hb
-            simp only [List.mem_singleton, List.mem_map] at hb hap
-            obtain ⟨p, hp, rfl⟩ := hap
-            obtain ⟨_, rfl, rfl⟩ := hb
-            exact Nat.ne_of_lt (a.state.pending_lt p hp)
+          refine ⟨?_, ?_⟩
           · intro p hp
             rcases List.mem_append.1 hp with hp | hp
             · exact ha.reach p hp
@@ -248,7 +239,7 @@ theorem react_inv (T : List TypeDecl) (hv : v.Reach P) (s : State v) (ev : v.eve
     PendingInv P (react T s ev).1 ∧ EffsReach P (react T s ev).2 ∧ EffsFrom v (react T s ev).2 := by
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   have hm := mem_reactMachines_effs T records s.now ev s.machines
-  refine ⟨⟨hs.nodup, hs.reach, hs.shaped⟩, fun x hx => ?_, fun x hx => ?_⟩ <;>
+  refine ⟨⟨hs.reach, hs.shaped⟩, fun x hx => ?_, fun x hx => ?_⟩ <;>
     rcases List.mem_append.1 hx with h | h
   · obtain ⟨sm, hsm, h⟩ := hm x h
     exact machineStep_reach T records s.now ev sm.1 sm.2 (hv.machines _ (PerMachine.fst_mem hsm)) x h
@@ -323,7 +314,7 @@ theorem runQuery_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (
   simp only [runQuery] at h
   split at h
   · cases h
-  · exact applyEvents_inv T hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2, ha.3⟩ h
+  · exact applyEvents_inv T hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ⟨ha.1, ha.2⟩ h
 
 theorem runOwn_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state) (eff : OwnEffectV v.event)
     {a' : Acc v} (h : runOwn T a eff = .ok a') : PendingInv P a'.state := by
@@ -441,7 +432,7 @@ theorem runOwn_queue (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (
     simp only [runQuery] at h
     split at h
     · cases h
-    · exact applyEvents_queue T hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } h ⟨ha.1, ha.2, ha.3⟩ hq
+    · exact applyEvents_queue T hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } h ⟨ha.1, ha.2⟩ hq
   revert h
   cases eff with
   | command name c i j value onAnswer =>
@@ -479,7 +470,7 @@ theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : Pend
   intro h
   have hfx := mem_fire_eff h
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 (fire_eq s t ▸ h)
-  refine ⟨⟨hs.nodup, hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
+  refine ⟨⟨hs.reach, hs.shaped⟩, fun y hy => ?_, fun y hy => ?_⟩
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
     exact enter_reach ms.1 (hm _ (PerMachine.fst_mem hms)) _ _ _ _ y hy
   · obtain ⟨ms, hms, k, st, hy⟩ := hfx y hy
@@ -501,9 +492,7 @@ theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {v : ServiceV
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi
     refine applyEvents_inv T hP hv _ _ ?_ happ
-    refine ⟨?_, fun p hp => hs.reach p (List.mem_filter.1 hp).1,
-      fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
-    exact (List.filter_sublist.map _).nodup hs.nodup
+    exact ⟨fun p hp => hs.reach p (List.mem_filter.1 hp).1, fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
   | event i value => exact applyEvents_inv T hP hv _ _ hs hi
   | clock time t =>
     obtain ⟨s', effs, -, hf, h⟩ := hi
@@ -527,9 +516,7 @@ theorem Step.begins_queue (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     obtain ⟨_, value⟩ := w
     obtain ⟨p, _, -, -, happ⟩ := hi
     refine applyEvents_queue T hP hv _ _ happ ?_ (hnil _)
-    refine ⟨?_, fun p hp => hs.reach p (List.mem_filter.1 hp).1,
-      fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
-    exact (List.filter_sublist.map _).nodup hs.nodup
+    exact ⟨fun p hp => hs.reach p (List.mem_filter.1 hp).1, fun p hp => hs.shaped p (List.mem_filter.1 hp).1⟩
   | event i value => exact applyEvents_queue T hP hv _ _ hi hs (hnil _)
   | clock time t =>
     obtain ⟨s', effs, -, hf, h⟩ := hi
@@ -551,8 +538,7 @@ theorem run_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hP : Site
 /-- Dropping pending requests keeps the step invariant. -/
 theorem Step.PendingInv.filterPending {P : List AnySite} {v : ServiceV} {s : State v} (h : Step.PendingInv P s) (q : Step.Pending v.event → Bool) :
     Step.PendingInv P (s.filterPending q) :=
-  ⟨h.nodup.sublist ((List.filter_sublist).map _),
-    fun p hp => h.reach p ((List.mem_filter.1 hp).1),
+  ⟨fun p hp => h.reach p ((List.mem_filter.1 hp).1),
     fun p hp => h.shaped p ((List.mem_filter.1 hp).1)⟩
 
 end Tazuna.Ir

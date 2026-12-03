@@ -12,19 +12,20 @@ def reactAll (s : State v) : List v.event.den0 → State v × List (Requester ×
   | [] => (s, [])
   | ev :: evs => ((reactAll (react T s ev).1 evs).1, (react T s ev).2 ++ (reactAll (react T s ev).1 evs).2)
 
-theorem react_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n) (ev : v.event.den0) :
-    react T { s with pending := ps, nextId := n, pending_lt := h } ev =
-      ({ (react T s ev).1 with pending := ps, nextId := n, pending_lt := h }, (react T s ev).2) := rfl
+theorem react_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
+    (hnd : (ps.map (·.id)).Nodup) (ev : v.event.den0) :
+    react T { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } ev =
+      ({ (react T s ev).1 with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd }, (react T s ev).2) := rfl
 
 /-- The reactions read neither the pending requests nor the next id. -/
-theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n) :
-    (evs : List v.event.den0) →
-    reactAll T { s with pending := ps, nextId := n, pending_lt := h } evs =
-      ({ (reactAll T s evs).1 with pending := ps, nextId := n, pending_lt := h }, (reactAll T s evs).2)
+theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
+    (hnd : (ps.map (·.id)).Nodup) : (evs : List v.event.den0) →
+    reactAll T { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } evs =
+      ({ (reactAll T s evs).1 with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd }, (reactAll T s evs).2)
   | [] => rfl
   | ev :: evs => by
     simp only [reactAll]
-    rw [react_with, reactAll_with _ _ _ _ evs]
+    rw [react_with, reactAll_with _ _ _ _ _ evs]
 
 /-- The reactions change only the records and the machines. -/
 theorem reactAll_keeps (s : State v) : (evs : List v.event.den0) →
@@ -57,10 +58,11 @@ turn, the requests are written at the next ids and sent, and the own commands an
 theorem applyEvents_requests : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending v.event)) →
     (hps : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf (reactAll T a.state evs).2).zipIdx a.state.nextId) ps) →
     applyEvents T a evs = .ok (((a.reacted T evs).wrote ps (a.state.nextId + (reqsOf (reactAll T a.state evs).2).length)
-      (Nat.le_trans (Nat.le_of_eq (reactAll_nextId T a.state evs)) (Nat.le_add_right _ _)) (writes_lt hps)).queued
+      (Nat.le_trans (Nat.le_of_eq (reactAll_nextId T a.state evs)) (Nat.le_add_right _ _)) (writes_lt hps)
+      (fun p hp => (reactAll_nextId T a.state evs).symm ▸ writes_ge hps p hp) (writes_nodup hps)).queued
       (queuedOf (reactAll T a.state evs).2))
   | [], a, [], _ => by
-    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
+    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp [applyEvents, reactAll, Acc.reacted, Acc.wrote, Acc.queued, pure, Except.pure]
   | ev :: evs, a, ps, hps => by
     have hps' := hps
@@ -72,7 +74,7 @@ theorem applyEvents_requests : (evs : List v.event.den0) → (a : Acc v) → (ps
     rw [hs, start_requests { a with state := (react T a.state ev).1, events := a.events ++ [ev] } _ ps1 h1]
     simp only [bind, Except.bind]
     rw [applyEvents_requests evs _ ps2 (by simp only [Acc.wrote, Acc.queued, reactAll_with]; exact h2)]
-    obtain ⟨⟨_, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
+    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, _, _, _⟩ := a
     simp only [Acc.reacted, Acc.wrote, Acc.queued, reactAll_with, reactAll, reactAll_pending, reactAll_now,
       reactAll_fresh, reqsOf, queuedOf, List.filter_append, List.filterMap_append, List.map_append, List.append_assoc,
       List.length_append, List.singleton_append, Except.ok.injEq, Acc.mk.injEq, State.mk.injEq]

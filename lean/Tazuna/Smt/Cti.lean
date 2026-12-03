@@ -35,22 +35,12 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
 
 variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
-/-- A decoded state keeps the step invariant: its pending requests come from a table, so their ids differ, and from the
-service's shapes, so they reach only the program's sites. -/
+/-- A decoded state keeps the step invariant: its pending requests come from the service's shapes, so they reach only
+the program's sites. -/
 theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (v := v) 0).decode M L T (shapes v) = some s) :
     Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
-  refine ⟨?_, fun p hp => ?_, fun p hp => ?_⟩
-  · have e : (pendingList (shapes v) tbl).map (·.id) = tbl.1.map (·.1) := by
-      rw [pendingList, List.map_map]
-      exact List.map_congr_left fun y _ => pendingOf_id _ y.1 y.2
-    refine (htbl.map _).nodup_iff.1 ?_
-    rw [e]
-    have hu : List.Pairwise (fun a b => (@BEq.beq Nat _ a.1 b.1) = false ∧ (@BEq.beq Nat _ b.1 a.1) = false) tbl.1 :=
-      tbl.2
-    refine List.pairwise_map.2 (hu.imp fun h e => ?_)
-    have h1 : (@BEq.beq Nat _ _ _) = false := h.1
-    exact Nat.ne_of_beq_eq_false h1 e
+  refine ⟨fun p hp => ?_, fun p hp => ?_⟩
   · replace hp := htbl.mem_iff.2 hp
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
     exact pendingOf_reach hv _ (fun _ h => h) id x

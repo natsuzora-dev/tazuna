@@ -291,8 +291,8 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   obtain ⟨hrec, hmach, hpend, hnow, hfr, hnx, hev, -, hown⟩ := h
   -- Pending requests pair by their terms; the pairing names the wire renaming.
   obtain ⟨zs, hF, hperm⟩ := perm_map_multi ((ErlangTerm.sort_eq_iff _ _).1 hpend)
-  have hzn : (zs.map (·.id)).Nodup := (hperm.map _).nodup_iff.2 hX.inv.nodup
-  let W := pairWire n0 A.state.pending zs hA.inv.nodup hzn
+  have hzn : (zs.map (·.id)).Nodup := (hperm.map _).nodup_iff.2 X.state.pending_nodup
+  let W := pairWire n0 A.state.pending zs A.state.pending_nodup hzn
   have hW : ∀ i < n0, W.rel i i := fun i hi => .inl ⟨hi, rfl⟩
   have hF' : Forall2 (fun p q => Pending.Rel ⟨ValRen.refl, W⟩ p q ∧ (p.id < n0 → q.id = p.id) ∧
       (q.id < n0 → p.id = q.id)) A.state.pending zs := by
@@ -317,9 +317,9 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
       obtain ⟨p', hp', rfl⟩ := List.mem_map.1 hi; exact hb p' hp'
     simp only [φ, decide_eq_decide]
     exact not_congr ⟨fun hp => (h1 (hlt _ hp)).symm ▸ hp, fun hq => (h2 (hlt _ hq)).symm ▸ hq⟩
-  have hsplit : ∀ {Z : Acc v} {ps : List (Pending v.event)}, (Z.state.pending.map (·.id)).Nodup →
-      Z.state.pending = base ++ ps → Z.state.pending.filter φ = ps := by
-    intro Z ps hn hz
+  have hsplit : ∀ {Z : Acc v} {ps : List (Pending v.event)}, Z.state.pending = base ++ ps → Z.state.pending.filter φ = ps := by
+    intro Z ps hz
+    have hn := Z.state.pending_nodup
     rw [hz] at hn ⊢
     rw [List.map_append, List.nodup_append] at hn
     rw [List.filter_append, List.filter_eq_nil_iff.2 fun p hp => by simpa [φ] using ⟨p, hp, rfl⟩,
@@ -328,7 +328,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
         exact fun hm => hn.2.2 _ hm _ (List.mem_map_of_mem hp) rfl, List.nil_append]
   have hpend' : Multi (Pending.Rel ⟨ValRen.refl, W⟩) psA psX := by
     have := Multi.filter hφ (⟨zs, hF', hperm⟩ : Multi _ A.state.pending X.state.pending)
-    rw [hsplit hA.inv.nodup hpA, hsplit hX.inv.nodup hpX] at this
+    rw [hsplit hpA, hsplit hpX] at this
     exact this.imp fun _ _ h => h.1
   have hout : Multi (OutLine.Rel ⟨ValRen.refl, W⟩) A.out X.out := by
     rw [hoA, hoX]
@@ -419,7 +419,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           simp only [pure, Except.pure, Except.ok.injEq] at h4
           subst h4
           rw [orderTerm_mapWire (σ := wireSwap a0.state.nextId c.state.nextId d.state.nextId) (eraseNew_wireSwap _ _ _)
-            (d.withFresh (a0.state.fresh + 2)) (fun _ => wireSwap_lt)] at e
+            (d.withFresh (a0.state.fresh + 2)) wireSwap_inj (fun _ => wireSwap_lt)] at e
           have hd' := (((h0.withFresh _).run chk hv hr2 h2).withFresh a0.state.fresh).run chk hv hr1 hd
           have hd'' := hd'.withFresh (a0.state.fresh + 2)
           obtain ⟨W, hW, hself⟩ := hd''.self

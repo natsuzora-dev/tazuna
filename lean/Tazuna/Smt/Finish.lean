@@ -137,13 +137,17 @@ structure EndVals (v : ServiceV) where
   events : List v.event.den0
   written : List (Step.Pending v.event)
 
-/-- The result of a step in progress `a` whose end leaves `e`, accepted, where the requests written have wire ids below
-the next one. -/
+/-- The result of a step in progress `a` whose end leaves `e`, accepted, where the requests are written for effects at
+wire ids from the next one. -/
 def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
-    (h : ∀ p ∈ e.written, p.id < a.state.nextId + e.written.length) : Result v :=
+    (hw : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written) :
+    Result v :=
   ⟨{ a.state with records := e.records, machines := e.machines, fresh := e.fresh, pending := a.state.pending ++ e.written,
                   nextId := a.state.nextId + e.written.length,
-                  pending_lt := Step.lt_of_append a.state.pending_lt (Nat.le_add_right _ _) h },
+                  pending_lt := hw.elim fun _ h =>
+                    Step.lt_of_append a.state.pending_lt (Nat.le_add_right _ _) (Step.writes_lt_length h),
+                  pending_nodup := hw.elim fun _ h =>
+                    Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
 /-- What a step's end terms say of its result `r` where the step does not fault, from the step in progress `a` before
@@ -152,8 +156,8 @@ slots hold, the requests written for the requests `effs` the step starts, at wir
 sent, as the news slots hold, and the pending table and next id terms denoting what follows (pending as a multiset). -/
 structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut v)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
-  written_lt : ∀ p ∈ e.written, p.id < a.state.nextId + e.written.length
-  result : r = e.result a written_lt
+  written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
+  result : r = e.result a written
   records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
@@ -200,7 +204,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     {inv : Code (Ty.fn [v.records] Ty.rules)} {ci0 : Term} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
-    (s0 : State v) (a : Step.Acc v) (hown : a.own = []) (hinv : Step.PendingInv P a.state)
+    (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
     {now fresh pending : Term} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
     {o : EventsOut v} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
@@ -228,7 +232,9 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     generalize hA : ({ state := { a.state with records := recs1, machines := ms1, fresh := fr1,
                                                pending := a.state.pending ++ ps1, nextId := a.state.nextId + ps1.length,
                                                pending_lt := Step.lt_of_append a.state.pending_lt
-                                                 (Nat.le_add_right _ _) (Step.writes_lt_length hps1) },
+                                                 (Nat.le_add_right _ _) (Step.writes_lt_length hps1),
+                                               pending_nodup := Step.nodup_of_append a.state.pending_nodup
+                                                 a.state.pending_lt (Step.writes_nodup hps1) (Step.writes_ge hps1) },
                        events := a.events ++ evs1, out := a.out ++ ps1.map Step.Pending.line,
                        out_lt := Step.lt_of_append a.out_lt (Nat.le_add_right _ _)
                          (Step.lines_lt (Step.writes_lt_length hps1)),
@@ -341,7 +347,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         newsRel_append e5 (by simpa [hl1] using f5)
       have hnews' := hnews
       obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := hnews
-      obtain ⟨ps, hps, ps', hperm, hrelP⟩ := pending_rel hpend a.state.pending_lt hinv.nodup hS hw hh hp hq hpe hcp
+      obtain ⟨ps, hps, ps', hperm, hrelP⟩ := pending_rel hpend a.state.pending_lt a.state.pending_nodup hS hw hh hp hq hpe hcp
       have hps0 := hps
       rw [List.zipIdx_append] at hps
       obtain ⟨ps1', ps2', rfl, hps1', hps2'⟩ := forall2_split _ _ hps
@@ -354,7 +360,10 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
                                                    nextId := a.state.nextId + ps1.length + ps2.length,
                                                    pending_lt := by
                                                      simpa [Nat.add_assoc] using Step.lt_of_append a.state.pending_lt
-                                                       (Nat.le_add_right _ _) (Step.writes_lt_length hps0) } :
+                                                       (Nat.le_add_right _ _) (Step.writes_lt_length hps0),
+                                                   pending_nodup := by
+                                                     simpa using Step.nodup_of_append a.state.pending_nodup
+                                                       a.state.pending_lt (Step.writes_nodup hps0) (Step.writes_ge hps0) } :
                                                    State v) =
           (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks := by
         simp only [Step.invariants]
@@ -366,7 +375,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       cases (brokenIn M rules).map (InvariantRule.mk none) ++ checksBroken M v.machines checks with
       | cons n ns => rfl
       | nil =>
-        refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, Step.writes_lt_length hps0, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
+        refine ⟨⟨recs2, ms2, fr2, evs1 ++ evs2, ps1 ++ ps2⟩, ⟨_, hps0⟩, ?_, f1, f2, f3, ?_, ⟨ps', by simpa using hperm, hrelP⟩,
           eventsRel_append e8 f8, ⟨_, hnews', hps0⟩, (instFitsT_exact v.records_data recs2 f1 v.machines hcf).1 hcf',
           (boundsT_iff f1 f2).1 hcb⟩
         · simp [EndVals.result, hl1, hl2]

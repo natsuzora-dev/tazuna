@@ -53,22 +53,6 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (
       simp only [beq_iff_eq] at hpa hpb
       exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
-/-- A pending table's requests have distinct wire ids. -/
-theorem pendingList_ids {e : Ty} (shs : List (PendingShape e)) :
-    (tbl : List (Nat × Ty.alts (shs.map PendingShape.fields))) →
-    tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) →
-    ((tbl.map fun x => pendingOf shs x.1 x.2).map (·.id)).Nodup
-  | [], _ => List.nodup_nil
-  | b :: tbl, hu => by
-    rw [List.pairwise_cons] at hu
-    rw [List.map_cons, List.map_cons, List.nodup_cons]
-    refine ⟨fun hm => ?_, pendingList_ids shs tbl hu.2⟩
-    obtain ⟨p, hp, he⟩ := List.mem_map.1 hm
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hp
-    have := (hu.1 a ha).1
-    rw [pendingOf_id, pendingOf_id] at he
-    simp [he] at this
-
 theorem find_pending {e : Ty} (shs : List (PendingShape e)) :
     (tbl : List (Nat × Ty.alts (shs.map PendingShape.fields))) →
     tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) → (a : Nat × _) → a ∈ tbl →
@@ -389,7 +373,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   rw [hk] at hj'
   cases hj'
   have hfind : s.pending.find? (·.id == to) = some (sh.pending to fx) := by
-    rw [find?_perm_ids hlist (pendingList_ids _ tbl.1 tbl.2), ← hpo, ← hkey]
+    rw [find?_perm_ids hlist (pendingList_nodup _ tbl), ← hpo, ← hkey]
     exact find_pending (sh0 :: rest) tbl.1 tbl.2 y (hperm.mem_iff.1 hy)
   obtain ⟨f0, f1, f2, f3, ⟨⟩⟩ := fx
   obtain ⟨v0, vs0, rfl, -, v1, vs1, rfl, hv1, v2, vs2, rfl, hv2, v3, vs3, rfl, hv3, rfl⟩ := hfx
@@ -536,7 +520,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.records hR.machines h12).1
       have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count L.written T (sh0 :: rest) (Step.applyEvents T { state := s' } evL)) :=
         fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
-          { state := s' } rfl hinv' hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
+          { state := s' } rfl hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
             { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
           (fun a1 h => hJ _ a1 h) h12' hcfx).1
       constructor
@@ -599,7 +583,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       simp only
       obtain ⟨hcf, hdone⟩ := hnil hb
       exact (finish_encode chk hshs hshp happ hca hinv hci senv s
-        { state := s' } rfl hinv' hR.now hrem hdone (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
+        { state := s' } rfl hR.now hrem hdone (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
         (fun a1 h => hJ _ a1 h) h12' hcfx).2 hcf
     · rw [hfind] at hp
       cases hp

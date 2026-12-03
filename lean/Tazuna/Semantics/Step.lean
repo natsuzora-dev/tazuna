@@ -95,6 +95,8 @@ structure State (v : ServiceV) where
   nextId : Nat
   /-- Every pending request's wire id is below the next one, so the ids a step sends next are new. -/
   pending_lt : ∀ p ∈ pending, p.id < nextId
+  /-- No two pending requests share a wire id, so an answer names one request. -/
+  pending_nodup : (pending.map (·.id)).Nodup
 
 /-- A timer among the machines `ms`: an instance of one of them, by its key. -/
 structure TimerAt {r e : Ty} (ms : List (MachineV r e)) where
@@ -229,11 +231,12 @@ variable {v : ServiceV}
 def State.init (v : ServiceV) : State v :=
   { records := v.init, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
     nextId := 0,
-    pending_lt := by simp }
+    pending_lt := by simp, pending_nodup := by simp }
 
 /-- The state with only the pending requests that satisfy `q`. -/
 def _root_.Tazuna.Ir.State.filterPending (s : State v) (q : Pending v.event → Bool) : State v :=
-  { s with pending := s.pending.filter q, pending_lt := fun p hp => s.pending_lt p (List.mem_filter.1 hp).1 }
+  { s with pending := s.pending.filter q, pending_lt := fun p hp => s.pending_lt p (List.mem_filter.1 hp).1,
+           pending_nodup := (List.filter_sublist.map _).nodup s.pending_nodup }
 
 /-- A timer as `due` gives it: its deadline and the state it enters. -/
 def timerVal {st : Ty} : (Ty.option (Ty.timer st)).den0 → Option (Int × st.den0)
@@ -372,6 +375,15 @@ theorem lt_succ_of_append {α : Type} {f : α → Nat} {l : List α} {n : Nat} (
   · exact Nat.lt_succ_of_lt (h x hx)
   · rw [List.mem_singleton.1 hx, hy]; exact Nat.lt_succ_self n
 
+/-- Distinct ids below `m` followed by distinct ids from `m` on are distinct. -/
+theorem nodup_of_append {α : Type} {f : α → Nat} {l l' : List α} {m : Nat} (h : (l.map f).Nodup) (hlt : ∀ x ∈ l, f x < m)
+    (h' : (l'.map f).Nodup) (hge : ∀ x ∈ l', m ≤ f x) : ((l ++ l').map f).Nodup := by
+  rw [List.map_append, List.nodup_append]
+  refine ⟨h, h', ?_⟩
+  simp only [List.mem_map]
+  rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ e
+  exact absurd (hlt x hx) (by rw [e]; exact Nat.not_lt.2 (hge y hy))
+
 /-- Starts effects in order: a request to an external goes out with a fresh wire id; an own command or query waits. -/
 def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Fault (Acc v) :=
   effs.foldlM (fun a (snd, eff) => match eff with
@@ -380,7 +392,9 @@ def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Faul
       | some x =>
         .ok { a with state := { a.state with pending := a.state.pending ++ [⟨a.state.nextId, snd, x, r⟩],
                                              nextId := a.state.nextId + 1,
-                                             pending_lt := lt_succ_of_append a.state.pending_lt rfl },
+                                             pending_lt := lt_succ_of_append a.state.pending_lt rfl,
+                                             pending_nodup := nodup_of_append a.state.pending_nodup a.state.pending_lt
+                                               (by simp) (by simp) },
                      out := a.out ++ [⟨a.state.nextId, x, r.name, ⟨r.input, r.value⟩⟩],
                      out_lt := lt_succ_of_append a.out_lt rfl }
     | .own o => .ok { a with own := a.own ++ [o] }) a

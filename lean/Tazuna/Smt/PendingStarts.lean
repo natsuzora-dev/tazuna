@@ -8,7 +8,7 @@ its order (machines in name order, instances in key order, each instance's effec
 out line. A list of effects takes ids as a running count over its slots (`requestSlots`), a reaction's from where the
 reactions before it end, a machine's start slot's from its rank among the machine's start slots (`rankBase`); each
 request's entry (`entryT`) moves into the pending table's free slots (`moveAll`). Pending ids are distinct and below
-the next id in every state a step reaches (`Step.PendingInv`), so the new ids collide with none. -/
+the next id in every state (`State.pending_nodup`, `State.pending_lt`), so the new ids collide with none. -/
 
 namespace Tazuna.Smt
 
