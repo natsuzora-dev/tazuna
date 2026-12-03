@@ -219,6 +219,7 @@ def Code (L : Layout) : Ty → Type
   | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term)
   | .dsl k a => DslCode k a
   | .bool => TTerm .bool
+  | .int | .point _ | .span => TTerm .int
   | _ => Term
 def Codes (L : Layout) : List Ty → Type
   | [] => Unit
@@ -260,16 +261,18 @@ def andT : Term → Term → Term
 def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     some s
   | .bool, s => some (TTerm.raw s)
+  | .int, s | .point _, s | .span, s => some (TTerm.raw s)
 
 def Code.ofTerm? : (t : Ty) → Term → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, s => k.coding.ofTerm? s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     some s
   | .bool, s => some ⟨s⟩
+  | .int, s | .point _, s | .span, s => some ⟨s⟩
 
 /-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
 terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
@@ -324,9 +327,10 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
-  | .list _, s | .int, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .point _, s | .id, s | .span, s =>
+  | .list _, s | .str, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
     Term.share s
   | .bool, s => TTerm.share s
+  | .int, s | .point _, s | .span, s => TTerm.share s
 
 def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
@@ -357,15 +361,15 @@ def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Encs
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.enc ss
 
-def absT (a : Term) : Term := .ite (.lt a (.int 0)) (.sub (.int 0) a) a
+def absT (a : TTerm .int) : TTerm .int := .ite (.lt a (.int 0)) (.sub (.int 0) a) a
 
 /-- Gleam's `/`: truncating, and zero for a zero divisor. SMT-LIB's `div` is Euclidean, so it divides magnitudes. -/
-def tdivT (x y : Term) : Term :=
+def tdivT (x y : TTerm .int) : TTerm .int :=
   .ite (.eq y (.int 0)) (.int 0)
     (.ite (.eq (.lt x (.int 0)) (.lt y (.int 0))) (.div (absT x) (absT y)) (.sub (.int 0) (.div (absT x) (absT y))))
 
 /-- Gleam's `%`: the remainder takes the dividend's sign, and is zero for a zero divisor. -/
-def tmodT (x y : Term) : Term :=
+def tmodT (x y : TTerm .int) : TTerm .int :=
   .ite (.eq y (.int 0)) (.int 0)
     (.ite (.lt x (.int 0)) (.sub (.int 0) (.mod (absT x) (absT y))) (.mod (absT x) (absT y)))
 
@@ -545,7 +549,7 @@ mutual
 def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term × Codes L Δ)
   | .wild, _ => .ok (tt, ())
   | .bind, s => .ok (tt, (s, ()))
-  | .int n, s => .ok (.eq s (.int n), ())
+  | .int n, s => .ok (.eq s.raw (.int n), ())
   | .str lit, s => .ok (.eq s (.str lit), ())
   | .bool b, s => .ok (if b then s.raw else .not s.raw, ())
   | @Pat.tuple ts _ ps, s => do
@@ -836,10 +840,10 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | .mul, x, y => .ok (.mul x y)
   | .div, x, y => .ok (tdivT x y)
   | .mod, x, y => .ok (tmodT x y)
-  | .lt, x, y => .ok ⟨.lt x y⟩
-  | .le, x, y => .ok ⟨.le x y⟩
-  | .gt, x, y => .ok ⟨.lt y x⟩
-  | .ge, x, y => .ok ⟨.le y x⟩
+  | .lt, x, y => .ok (TTerm.lt x y)
+  | .le, x, y => .ok (TTerm.le x y)
+  | .gt, x, y => .ok (TTerm.lt y x)
+  | .ge, x, y => .ok (TTerm.le y x)
   | .and, x, y => .ok (TTerm.and x y)
   | .or, x, y => .ok (TTerm.or x y)
   | .concat, x, y => .ok (.cat x y)
@@ -883,7 +887,7 @@ def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except EncodeGap T
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, args, h with
-  | .length, _, _ => .ok fun (s, ()) => .ok (.len s, tt)
+  | .length, _, _ => .ok fun (s, ()) => .ok (⟨.len s⟩, tt)
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
@@ -894,8 +898,8 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .durationAdd, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
   | .instantAdd, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .instantDiff, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (⟨.lt a b⟩, tt)
-  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (⟨.lt b a⟩, tt)
+  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (TTerm.lt a b, tt)
+  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (TTerm.lt b a, tt)
   | .require, args, _ => .ok fun (holds, rej, next, ()) => do
     let (v, c) ← next ()
     let r ← Code.termE _ rej
@@ -905,7 +909,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     pure (.ite holds.raw v err, .ite holds.raw c tt)
   | .bagSize, args, _ => .ok fun (b, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
-    pure (sizeT (slotsOf d dt n 1 b), tt)
+    pure (⟨sizeT (slotsOf d dt n 1 b)⟩, tt)
   | .bagFilter, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
@@ -915,12 +919,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
     let R ← slotTerms f S
-    pure (countT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨countT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .bagSum, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
     let R ← slotTerms f S
-    pure (sumSlotT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨sumSlotT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .bagMap, args, _ => .ok fun (b, f, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
     let S := slotsOf d dt n 1 b
@@ -960,7 +964,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .tableSize, args, _ => .ok fun (t, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
-    pure (sizeT (slotsOf d dt n 2 t), tt)
+    pure (⟨sizeT (slotsOf d dt n 2 t)⟩, tt)
   | .tableFilter, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
@@ -990,7 +994,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
     let S := slotsOf d dt n 2 t
     let R ← slotTerms f S
-    pure (countT S (R.map (·.1)), guardsT S (R.map (·.2)))
+    pure (⟨countT S (R.map (·.1))⟩, guardsT S (R.map (·.2)))
   | .tableAny, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]

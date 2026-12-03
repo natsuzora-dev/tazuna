@@ -360,17 +360,17 @@ theorem rel_bool (x : Ty.bool.den) (s : Code L Ty.bool) : Rel M L Ty.bool x s �
 
 theorem toBool_ofBool (b : Bool) : Ty.toBool (Ty.ofBool b) = b := by cases b <;> rfl
 
-theorem absT_denote (t : Term) (n : Nat) (h : t.denote M = .int n ∨ t.denote M = .int (-(n : Int))) :
-    (absT t).denote M = .int n := by
-  rcases h with h | h <;> simp only [absT, Term.denote, h, Val.toInt, Val.toBool] <;> split <;> simp_all; omega
+theorem absT_denote (t : TTerm .int) (n : Nat) (h : t.raw.denote M = .int n ∨ t.raw.denote M = .int (-(n : Int))) :
+    (absT t).raw.denote M = .int n := by
+  rcases h with h | h <;> simp only [absT, TTerm.ite, TTerm.lt, TTerm.sub, TTerm.int, Term.denote, h, Val.toInt, Val.toBool] <;> split <;> simp_all; omega
 
-theorem tdivT_agrees (tx ty : Term) (x y : Int) (hx : tx.denote M = .int x)
-    (hy : ty.denote M = .int y) : (tdivT tx ty).denote M = .int (Gleam.div x y) := by
+theorem tdivT_agrees (tx ty : TTerm .int) (x y : Int) (hx : tx.raw.denote M = .int x)
+    (hy : ty.raw.denote M = .int y) : (tdivT tx ty).raw.denote M = .int (Gleam.div x y) := by
   obtain ⟨m, hm⟩ := Int.eq_nat_or_neg x
   obtain ⟨n, hn⟩ := Int.eq_nat_or_neg y
   have ax := absT_denote (M := M) tx m (by rcases hm with rfl | rfl <;> simp [hx])
   have ay := absT_denote (M := M) ty n (by rcases hn with rfl | rfl <;> simp [hy])
-  simp only [tdivT, Term.denote, hx, hy, ax, ay, Val.toInt, Val.toBool, Gleam.div]
+  simp only [tdivT, TTerm.ite, TTerm.eq, TTerm.lt, TTerm.sub, TTerm.div, TTerm.int, Term.denote, hx, hy, ax, ay, Val.toInt, Val.toBool, Gleam.div]
   by_cases hy0 : y = 0
   · subst hy0; simp [BEq.beq, Val.beq]
   · have hn0 : (n : Int) ≠ 0 := by rcases hn with rfl | rfl <;> omega
@@ -379,13 +379,13 @@ theorem tdivT_agrees (tx ty : Term) (x y : Int) (hx : tx.denote M = .int x)
       simp [Int.neg_tdiv, Int.tdiv_neg] <;>
       rcases Nat.eq_zero_or_pos m with rfl | hm <;> simp_all <;> omega
 
-theorem tmodT_agrees (tx ty : Term) (x y : Int) (hx : tx.denote M = .int x)
-    (hy : ty.denote M = .int y) : (tmodT tx ty).denote M = .int (Gleam.mod x y) := by
+theorem tmodT_agrees (tx ty : TTerm .int) (x y : Int) (hx : tx.raw.denote M = .int x)
+    (hy : ty.raw.denote M = .int y) : (tmodT tx ty).raw.denote M = .int (Gleam.mod x y) := by
   obtain ⟨m, hm⟩ := Int.eq_nat_or_neg x
   obtain ⟨n, hn⟩ := Int.eq_nat_or_neg y
   have ax := absT_denote (M := M) tx m (by rcases hm with rfl | rfl <;> simp [hx])
   have ay := absT_denote (M := M) ty n (by rcases hn with rfl | rfl <;> simp [hy])
-  simp only [tmodT, Term.denote, hx, hy, ax, ay, Val.toInt, Val.toBool, Gleam.mod]
+  simp only [tmodT, TTerm.ite, TTerm.eq, TTerm.lt, TTerm.sub, TTerm.mod, TTerm.int, Term.denote, hx, hy, ax, ay, Val.toInt, Val.toBool, Gleam.mod]
   by_cases hy0 : y = 0
   · subst hy0; simp [BEq.beq, Val.beq]
   · have hn0 : (n : Int) ≠ 0 := by rcases hn with rfl | rfl <;> omega
@@ -1313,16 +1313,16 @@ theorem encodeBin_agrees {a b c : Ty} (op : BinOp a b c) (sx : Code L a) (sy : C
   | mod => cases h; simp only [Rel, RelV, RelWith] at hx hy ⊢; exact tmodT_agrees sx sy x y hx hy
   | lt =>
     cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
+    simp only [TTerm.lt, Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
   | le =>
     cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
+    simp only [TTerm.le, Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
   | gt =>
     cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
+    simp only [TTerm.lt, Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLt, toBool_ofBool]; congr 2
   | ge =>
     cases h; simp only [Rel, RelV, RelWith] at hx hy; refine (rel_bool _ _).2 ?_
-    simp only [Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
+    simp only [TTerm.le, Term.denote]; rw [hx, hy]; simp only [Val.toInt, BinOp.eval, intLe, toBool_ofBool]; congr 2
   | and =>
     cases h; replace hx := (rel_bool _ _).1 hx; replace hy := (rel_bool _ _).1 hy; refine (rel_bool _ _).2 ?_
     simp only [TTerm.and, Term.denote, hx, hy, Val.toBool, BinOp.eval, toBool_ofBool]

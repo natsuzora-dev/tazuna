@@ -632,6 +632,9 @@ namespace TTerm
 @[simp] def is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool := ⟨.is d k a.raw⟩
 @[simp] def sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s := ⟨.sel d k j a.raw⟩
 
+/-- `Term.scale` of the term. -/
+@[simp] def scale (t : TTerm .int) (k : Int) : TTerm .int := ⟨t.raw.scale k⟩
+
 /-- `Term.share` of the term: sharing keeps its sort. -/
 @[simp] def share {s : SmtSort} (t : TTerm s) : TTerm s := ⟨t.raw.share⟩
 
