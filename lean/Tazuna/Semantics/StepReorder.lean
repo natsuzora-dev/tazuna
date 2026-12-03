@@ -43,18 +43,18 @@ open Classical in
 theorem dedupBy_map {f : α → α → Bool} {g : α → β} (hfg : ∀ a b, f a b = true ↔ g a = g b) (xs : List α) :
     (dedupBy f xs).map g = dedupBy (fun a b => decide (a = b)) (xs.map g) := by
   unfold dedupBy
-  suffices ∀ acc : List α, (xs.foldl (fun ks k => if ks.any (f k) then ks else ks ++ [k]) acc).map g =
-      (xs.map g).foldl (fun ks k => if ks.any (fun b => decide (k = b)) then ks else ks ++ [k]) (acc.map g) from
+  suffices ∀ acc : List α, (xs.foldl (dedupStep f) acc).map g =
+      (xs.map g).foldl (dedupStep fun a b => decide (a = b)) (acc.map g) from
     this []
   induction xs with
   | nil => intro; rfl
   | cons x xs ih =>
     intro acc
-    simp only [List.foldl_cons, List.map_cons]
-    have e : (acc.map g).any (fun b => decide (g x = b)) = acc.any (f x) := by
+    simp only [List.foldl_cons, List.map_cons, dedupStep]
+    have e : (acc.map g).any (fun b => decide (g x = b) || decide (b = g x)) = acc.any (fun b => f x b || f b x) := by
       simp only [List.any_map, Function.comp_def]
       congr 1; funext a
-      rw [Bool.eq_iff_iff, decide_eq_true_eq, hfg]
+      rw [Bool.eq_iff_iff, Bool.or_eq_true, Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq, hfg, hfg]
     rw [e]
     split
     · exact ih acc
@@ -74,8 +74,7 @@ theorem forall2_dedupBy {r : α → β → Prop} {f : α → α → Bool} {f' : 
     Forall2 r (dedupBy f xs) (dedupBy f' ys) := by
   unfold dedupBy
   suffices ∀ {acc : List α} {acc' : List β}, Forall2 r acc acc' →
-      Forall2 r (xs.foldl (fun ks k => if ks.any (f k) then ks else ks ++ [k]) acc)
-        (ys.foldl (fun ks k => if ks.any (f' k) then ks else ks ++ [k]) acc') from this (acc := []) (acc' := []) trivial
+      Forall2 r (xs.foldl (dedupStep f) acc) (ys.foldl (dedupStep f') acc') from this (acc := []) (acc' := []) trivial
   induction xs generalizing ys with
   | nil => cases ys with
     | nil => exact fun h => h
@@ -85,8 +84,8 @@ theorem forall2_dedupBy {r : α → β → Prop} {f : α → α → Bool} {f' : 
     | nil => exact h.elim
     | cons y ys =>
       intro acc acc' hacc
-      simp only [List.foldl_cons]
-      rw [forall2_any (fun a b hab => hff _ _ _ _ h.1 hab) hacc]
+      simp only [List.foldl_cons, dedupStep]
+      rw [forall2_any (fun a b hab => by rw [hff _ _ _ _ h.1 hab, hff _ _ _ _ hab h.1]) hacc]
       split
       · exact ih h.2 hacc
       · exact ih h.2 (forall2_append hacc ⟨h.1, trivial⟩)
@@ -656,15 +655,15 @@ theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (
   | none => exact enter_rel hm hrec hnow hk (hm.self R).initial
   | @some i i' hi =>
     dsimp only
-    have hon := (hm.self R).on.fn (.inl (records, i.key, i.state, now, ()), ev, ())
-      (.inl (records', i'.key, i'.state, now', ()), ev', ()) ⟨⟨hrec, hi.1, hi.2, hnow, trivial⟩, hev, trivial⟩
+    have hon := (hm.self R).on.fn (.inl (records, k, i.state, now, ()), ev, ())
+      (.inl (records', k', i'.state, now', ()), ev', ()) ⟨⟨hrec, hk, hi.2, hnow, trivial⟩, hev, trivial⟩
     revert hon
-    generalize m.on.fn (.inl (records, i.key, i.state, now, ()), ev, ()) = x
-    generalize m.on.fn (.inl (records', i'.key, i'.state, now', ()), ev', ()) = y
+    generalize m.on.fn (.inl (records, k, i.state, now, ()), ev, ()) = x
+    generalize m.on.fn (.inl (records', k', i'.state, now', ()), ev', ()) = y
     intro hon
     match x, y, hon with
-    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hi.1 hs
-    | .inl (), .inl (), _ => exact ⟨hi, trivial⟩
+    | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hk hs
+    | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
 theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts')
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
@@ -674,13 +673,7 @@ theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
 
 theorem reactKey_key {m : MachineV r e} (hm : m.Equi) (insts : List (Instance m)) (records : r.den0) (now : Int)
     (ev : e.den0) (k : m.key.den0) : m.key.deq0 (reactKey m insts records now ev k).1.key k = true := by
-  unfold reactKey
-  cases hf : insts.find? (m.key.deq0 k ·.key) with
-  | none => exact Ty.deq0_refl hm.key k
-  | some i =>
-    have hki : m.key.deq0 k i.key = true := by simpa using List.find?_some hf
-    dsimp only
-    split <;> exact Ty.deq0_symm hm.key hki
+  rw [reactKey_fst_key]; exact Ty.deq0_refl hm.key k
 
 /-- Related records give related keys of instances, as a multiset once duplicates go. -/
 theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}

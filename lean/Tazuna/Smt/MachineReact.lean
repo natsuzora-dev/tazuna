@@ -424,10 +424,12 @@ theorem reactAt_shape (m : MachineV r e) {rc : ReactCode m} {dn : Nat} {So : Lis
   cases pure_ok.1 hg
   exact ⟨_, _, rfl, rfl⟩
 
-/-- Deduplicating one more value: it is kept when no earlier value equals it. -/
-theorem dedupBy_append_one {α : Type} (eq : α → α → Bool) (xs : List α) (x : α) :
+/-- Deduplicating one more value under a symmetric `eq`: it is kept when no earlier value equals it. -/
+theorem dedupBy_append_one {α : Type} {eq : α → α → Bool} (hsymm : ∀ a b, eq a b = eq b a) (xs : List α) (x : α) :
     dedupBy eq (xs ++ [x]) = if (dedupBy eq xs).any (eq x) then dedupBy eq xs else dedupBy eq xs ++ [x] := by
-  simp [dedupBy, List.foldl_append]
+  have e : (fun k' => eq x k' || eq k' x) = eq x := funext fun k' => by rw [hsymm k' x, Bool.or_self]
+  simp only [dedupBy, List.foldl_append, List.foldl_cons, List.foldl_nil, dedupStep, e]
+  split <;> rename_i h <;> simp [h]
 
 /-- The terms that no earlier occupied slot holds the key: each earlier occupied item compared with it. -/
 theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code m.key} {k : m.key.den}
@@ -584,7 +586,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
           rw [deq_down, beq_symm_plain hpl] at hd; exact hd
       have hsplit : (ysP ++ y :: ysB).map (Ty.down _ m.key_data) =
           ((ysP ++ [y]) ++ ysB).map (Ty.down _ m.key_data) := by simp
-      rw [hsplit, hE, List.map_append, List.map_singleton, dedupBy_append_one, hany]
+      rw [hsplit, hE, List.map_append, List.map_singleton, dedupBy_append_one (beq_symm_plain hpl), hany]
       have hfirst : (Term.share (.and f (allT (eqs.map .not)))).denote M = .bool !(ysP.any fun y' => Ty.deq m.key y' y) := by
         simp only [Term.denote_share, Term.denote, hf, hprev, Val.toBool, Bool.true_and]
       cases hb : ysP.any fun y' => Ty.deq m.key y' y with
@@ -613,18 +615,6 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
         · exact ⟨⟨z, et.denote M, rfl, hk, het⟩, hhN⟩
   | [], _ :: _, _, _, _, _, _, _, h, _, _, _, _, _, _ | _ :: _, [], _, _, _, _, _, _, h, _, _, _, _, _, _ =>
     h.elim
-
-theorem reactKey_key (m : MachineV r e) (hpl : m.key.plain = true) (insts : List (Step.Instance m)) (recs : r.den0)
-    (tnow : Int) (ev : e.den0) (k : m.key.den0) : (Step.reactKey m insts recs tnow ev k).1.key = k := by
-  unfold Step.reactKey
-  cases h : insts.find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
-  | none => rfl
-  | some i =>
-    have hki : i.key = k := by
-      have := List.find?_some h
-      exact ((Ty.beq_plain _ hpl _ _).1 this).symm
-    simp only
-    split <;> simp [Step.enter, hki]
 
 theorem slotsDen_replicate {w : Nat} (b : Bool) (ts : SlotItems w) (hb : Term.denote M (.bool b) = .bool b) :
     (j : Nat) → SlotsDen M (List.replicate j (Term.bool b, ts)) (List.replicate j (b, Term.denotes M ts.1))
@@ -697,7 +687,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     simp [Step.machineStep, O, keys, List.map_map]
   have hentries : instEntries m O = keys.map fun k => (k, (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) := by
     simp only [instEntries, O, List.map_map]
-    exact List.map_congr_left fun k _ => by simp [Function.comp_apply, reactKey_key m hpl]
+    exact List.map_congr_left fun k _ => by simp [Function.comp_apply]
   have hnd : keys.Nodup := by
     have : (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ()))).Nodup :=
       (dedupBy_pairwise (Ty.semWith Dsl.base m.key).2 _).imp fun {a _} hab heq => by
@@ -722,7 +712,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
       rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key) (a := a) (b := b)]
       cases Ty.cmp T m.key b a <;> rfl
     have := List.pairwise_mergeSort trans total (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
-    simp only [O, List.pairwise_map, keyLE, reactKey_key m hpl]
+    simp only [O, List.pairwise_map, keyLE, Step.reactKey_fst_key]
     exact this
   have hb : (ysB.map (Ty.down _ hkd)).Perm (m.instances.fn (recs, ())) := by
     have := hpB.map (Ty.down _ hkd)

@@ -642,7 +642,7 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
 theorem mem_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ allShapes v) : sh ∈ shapes v := by
   obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape v.event => decide (a.key = b.key))
-    (fun _ => decide_eq_true rfl) h
+    (fun _ => decide_eq_true rfl) (fun _ _ e => decide_eq_true (of_decide_eq_true e).symm) h
   rw [shape_eq hP (allShapes_inSites hv h) (allShapes_inSites hv (allShapes_of_mem hy)) (of_decide_eq_true hk)]
   exact hy
 

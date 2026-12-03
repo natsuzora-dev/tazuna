@@ -751,34 +751,44 @@ end
 section
 variable {α : Type}
 
-/-- A list with each value's later repeats under `eq` dropped. -/
-def dedupBy (eq : α → α → Bool) (xs : List α) : List α :=
-  xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) []
+/-- `ks` with `k` added at the end, unless `eq` finds `k` equal to one of them either way round. -/
+def dedupStep (eq : α → α → Bool) (ks : List α) (k : α) : List α :=
+  if ks.any (fun k' => eq k k' || eq k' k) then ks else ks ++ [k]
 
-theorem dedupBy_pairwise (eq : α → α → Bool) (xs : List α) : (dedupBy eq xs).Pairwise fun a b => eq b a = false := by
-  suffices ∀ acc : List α, acc.Pairwise (fun a b => eq b a = false) →
-      (xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc).Pairwise fun a b => eq b a = false from
+/-- A list with each value's later repeats under `eq`, either way round, dropped: no two values left are equal under
+`eq` in either order, whether or not `eq` is symmetric. -/
+def dedupBy (eq : α → α → Bool) (xs : List α) : List α := xs.foldl (dedupStep eq) []
+
+/-- No two values deduplicating leaves are equal under `eq`, in either order. -/
+theorem dedupBy_unique (eq : α → α → Bool) (xs : List α) :
+    (dedupBy eq xs).Pairwise fun a b => eq a b = false ∧ eq b a = false := by
+  suffices ∀ acc : List α, acc.Pairwise (fun a b => eq a b = false ∧ eq b a = false) →
+      (xs.foldl (dedupStep eq) acc).Pairwise fun a b => eq a b = false ∧ eq b a = false from
     this [] List.Pairwise.nil
   induction xs with
   | nil => exact fun _ h => h
   | cons k xs ih =>
     intro acc h
-    simp only [List.foldl_cons]
+    simp only [List.foldl_cons, dedupStep]
     split
     · exact ih acc h
     · rename_i hany
       refine ih _ (List.pairwise_append.2 ⟨h, List.pairwise_singleton _ _, fun a ha b hb => ?_⟩)
       rw [List.mem_singleton] at hb; subst hb
-      simp only [List.any_eq_true, not_exists, not_and, Bool.not_eq_true] at hany
-      exact hany a ha
+      simp only [List.any_eq_true, Bool.or_eq_true, not_exists, not_and, not_or, Bool.not_eq_true] at hany
+      exact ⟨(hany a ha).2, (hany a ha).1⟩
+
+theorem dedupBy_pairwise (eq : α → α → Bool) (xs : List α) : (dedupBy eq xs).Pairwise fun a b => eq b a = false :=
+  (dedupBy_unique eq xs).imp (·.2)
 
 theorem mem_foldl_dedup {α : Type} (eq : α → α → Bool) (x : α) : (xs acc : List α) →
-    x ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc → x ∈ acc ∨ x ∈ xs
+    x ∈ xs.foldl (dedupStep eq) acc → x ∈ acc ∨ x ∈ xs
   | [], _, h => .inl h
   | k :: xs, acc, h => by
     simp only [List.foldl_cons] at h
     rcases mem_foldl_dedup eq x xs _ h with h | h
-    · split at h
+    · unfold dedupStep at h
+      split at h
       · exact .inl h
       · rcases List.mem_append.1 h with h | h
         · exact .inl h
@@ -788,11 +798,12 @@ theorem mem_foldl_dedup {α : Type} (eq : α → α → Bool) (x : α) : (xs acc
 theorem mem_of_mem_dedupBy {α : Type} (eq : α → α → Bool) (xs : List α) {x : α} (h : x ∈ dedupBy eq xs) : x ∈ xs := by
   simpa using mem_foldl_dedup eq x xs [] h
 
-/-- Deduplicating keeps, for each value, one that `eq` finds equal to it, where `eq` finds each value equal to itself. -/
-theorem exists_mem_dedupBy {eq : α → α → Bool} (hrefl : ∀ a, eq a a = true) {xs : List α} {x : α} (h : x ∈ xs) :
-    ∃ y ∈ dedupBy eq xs, eq x y = true := by
+/-- Deduplicating keeps, for each value, one that `eq` finds equal to it, where `eq` finds each value equal to itself
+and is symmetric. -/
+theorem exists_mem_dedupBy {eq : α → α → Bool} (hrefl : ∀ a, eq a a = true) (hsymm : ∀ a b, eq a b = true → eq b a = true)
+    {xs : List α} {x : α} (h : x ∈ xs) : ∃ y ∈ dedupBy eq xs, eq x y = true := by
   suffices ∀ acc : List α, (x ∈ xs ∨ ∃ y ∈ acc, eq x y = true) →
-      ∃ y ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc, eq x y = true from this [] (.inl h)
+      ∃ y ∈ xs.foldl (dedupStep eq) acc, eq x y = true from this [] (.inl h)
   clear h
   induction xs with
   | nil =>
@@ -803,12 +814,14 @@ theorem exists_mem_dedupBy {eq : α → α → Bool} (hrefl : ∀ a, eq a a = tr
     intro acc h
     simp only [List.foldl_cons]
     refine ih _ ?_
+    unfold dedupStep
     rcases h with h | ⟨y, hy, hxy⟩
     · rcases List.mem_cons.1 h with rfl | h
       · split
         · rename_i hany
           obtain ⟨y, hy, hxy⟩ := List.any_eq_true.1 hany
-          exact .inr ⟨y, hy, hxy⟩
+          rw [Bool.or_eq_true] at hxy
+          exact .inr ⟨y, hy, hxy.elim id (hsymm _ _)⟩
         · exact .inr ⟨x, List.mem_append_right _ (List.mem_singleton_self _), hrefl x⟩
       · exact .inl h
     · split
@@ -820,18 +833,19 @@ variable {eq : α → α → Bool} (heq : ∀ a b, eq a b = true ↔ a = b)
 include heq
 
 theorem mem_dedupBy (xs : List α) (x : α) : x ∈ dedupBy eq xs ↔ x ∈ xs := by
-  suffices ∀ acc : List α, x ∈ xs.foldl (fun ks k => if ks.any (eq k) then ks else ks ++ [k]) acc ↔ x ∈ acc ∨ x ∈ xs by
+  suffices ∀ acc : List α, x ∈ xs.foldl (dedupStep eq) acc ↔ x ∈ acc ∨ x ∈ xs by
     have := this []; simp only [List.not_mem_nil, false_or] at this; exact this
   induction xs with
   | nil => simp
   | cons k xs ih =>
     intro acc
-    simp only [List.foldl_cons]
+    simp only [List.foldl_cons, dedupStep]
     split
     · rename_i hany
       rw [ih]
       obtain ⟨a, ha, hka⟩ := List.any_eq_true.1 hany
-      rw [(heq _ _).1 hka] at *
+      have hka : k = a := by rw [Bool.or_eq_true, heq, heq] at hka; exact hka.elim id Eq.symm
+      rw [hka] at *
       constructor
       · rintro (h | h)
         · exact .inl h

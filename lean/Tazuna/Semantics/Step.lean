@@ -236,14 +236,22 @@ def enter {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (key : m.
 variable (T : List TypeDecl)
 
 /-- How the instance of key `k` reacts to an event, given the instances before it: an instance with that key reacts
-with `on` (and may enter a state), and with none an instance starts at `initial`. -/
+with `on` (and may enter a state), and with none an instance starts at `initial`. Either way the instance keeps the key
+`k`, so keys no two of which are equal stay so. -/
 def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int) (ev : e.den0)
     (k : m.key.den0) : Instance m × List (Requester × EffectV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => match m.on.fn (.inl (records, i.key, i.state, now, ()), ev, ()) with
-    | .inr (.inl (s, ())) => enter m records now i.key s
-    | _ => (i, [])
+  | some i => match m.on.fn (.inl (records, k, i.state, now, ()), ev, ()) with
+    | .inr (.inl (s, ())) => enter m records now k s
+    | _ => (⟨k, i.state⟩, [])
   | none => enter m records now k m.initial
+
+@[simp] theorem reactKey_fst_key {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int)
+    (ev : e.den0) (k : m.key.den0) : (reactKey m insts records now ev k).1.key = k := by
+  unfold reactKey
+  split
+  · split <;> rfl
+  · rfl
 
 /-- A machine after an event: instances whose key left go, and each key `instances` lists reacts alone
 (`reactKey`), in the canonical order of the keys. The instances stay in that order, and so do their effects. -/

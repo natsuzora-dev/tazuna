@@ -48,17 +48,6 @@ theorem erls_of_keys (m : MachineV r e) {l l' : List (Step.Instance m)} (h : l'.
   have := congrArg (List.map (Ty.erl T m.key)) h
   simpa [List.map_map, Function.comp_def] using this
 
-theorem reactKey_erl (m : MachineV r e) (ho : m.key.ordered T = true) (insts : List (Step.Instance m))
-    (records : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) :
-    Ty.erl T m.key (Step.reactKey m insts records now ev k).1.key = Ty.erl T m.key k := by
-  unfold Step.reactKey
-  split
-  · rename_i i hi
-    have hk : (Ty.semWith Dsl.base m.key).2 k i.key = true := by simpa using List.find?_some hi
-    have := (Ty.erl_iff T m.key ho _ _).1 hk
-    split <;> exact this.symm
-  · rfl
-
 theorem machineStep_ok (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (ho : m.key.ordered T = true)
     (insts : List (Step.Instance m)) : InstancesOk T m (Step.machineStep T records now ev m insts).1 := by
   apply instancesOk_of_lt T m ho
@@ -66,14 +55,13 @@ theorem machineStep_ok (records : r.den0) (now : Int) (ev : e.den0) (m : Machine
   rw [List.pairwise_map]
   refine (sortBy_dedup_lt T ho (m.instances.fn (records, ()))).imp fun {a b} hab => ?_
   simp only [Function.comp_def, Ty.cmp] at hab ⊢
-  rw [reactKey_erl T m ho, reactKey_erl T m ho]; exact hab
+  rw [Step.reactKey_fst_key, Step.reactKey_fst_key]; exact hab
 
-theorem machineStep_erls (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (ho : m.key.ordered T = true)
+theorem machineStep_erls (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e)
     (insts : List (Step.Instance m)) :
     (Step.machineStep T records now ev m insts).1.map (fun i => Ty.erl T m.key i.key) =
       (m.keysAt T records).map (Ty.erl T m.key) := by
-  simp only [Step.machineStep, List.map_map, MachineV.keysAt]
-  exact List.map_congr_left fun k _ => reactKey_erl T m ho insts records now ev k
+  simp [Step.machineStep, MachineV.keysAt, Function.comp_def]
 
 end
 
@@ -130,7 +118,7 @@ theorem react_keys (s : State v) (ev : v.event.den0) (hs : KeysOk T s) : KeysOk 
   simp only [react, (reactMachines_toSigma T _ s.now ev s.machines).1, List.mem_map] at hsm'
   obtain ⟨sm, hsm, rfl⟩ := hsm'
   exact ⟨(hs sm hsm).1, machineStep_ok T _ s.now ev sm.1 (hs sm hsm).1 sm.2,
-    machineStep_erls T _ s.now ev sm.1 (hs sm hsm).1 sm.2⟩
+    machineStep_erls T _ s.now ev sm.1 sm.2⟩
 
 theorem applyEvents_keys (events : List v.event.den0) :
     (a : Acc v) → KeysOk T a.state → {a' : Acc v} → applyEvents T a events = .ok a' → KeysOk T a'.state := by
