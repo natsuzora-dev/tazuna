@@ -78,7 +78,7 @@ gleam run -m tazuna -- search todo_spec inputs
 ```
 
 `search` runs `prove`, then `explore`, then its own stage.
-`explore` searches the states the service reaches, breadth first, and tries every input from each state.
+`explore` searches the states the service reaches within the bounds the model writes, breadth first, and tries every input from each state.
 `add` takes the title `""`, from the rule `title is not empty`, and `"Buy milk"`, which the model's `values` lists.
 The search stops at the `depth` of `explore`, six inputs:
 
