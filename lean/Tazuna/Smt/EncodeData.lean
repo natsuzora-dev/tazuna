@@ -87,13 +87,14 @@ theorem denotes_sels (M : Model) (d k : Nat) (x : Term) (vals : List Val) (hx : 
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
-theorem fieldT_denote (d j : Nat) (x : Term) (i : Nat) (vals : List Val) (hx : x.denote M = .ctor d i vals) :
-    (k n : Nat) → k ≤ i → i ≤ k + n → (fieldT d j x k n).denote M = vals[j]?.getD default
+theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : TTerm (.dt d)) (i : Nat) (vals : List Val)
+    (hx : x.raw.denote M = .ctor d i vals) :
+    (k n : Nat) → k ≤ i → i ≤ k + n → (fieldT (s := s) d j x k n).raw.denote M = vals[j]?.getD default
   | k, 0, h1, h2 => by
     have : i = k := by omega
     subst this; simp [fieldT, Term.denote, hx]
   | k, n + 1, h1, h2 => by
-    simp only [fieldT, Term.denote, hx, Val.toBool]
+    simp only [fieldT, TTerm.ite, TTerm.is, TTerm.sel, Term.denote, hx, Val.toBool]
     by_cases hk : i = k
     · subst hk; simp
     · have : (i == k) = false := by simpa using hk
@@ -190,19 +191,16 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     cases b <;> cases x <;> simp [Term.denote, hx, Pat.match, Ty.toBool, Val.toBool, Option.isSome]
   | @Pat.tuple ts _ ps, x, s, hx, m, δs, h => by
     obtain ⟨d, n, vals, hf, e, hv⟩ := hx
-    simp only [encodePat, tupleD, hf, bind, Except.bind] at h
+    simp only [encodePat, Found.of_eq hf, bind, Except.bind] at h
     split at h
     · cases h
     · rename_i fs hfs
-      simp only [need] at hfs
-      split at hfs
-      · rename_i fs' hof
-        cases hfs
-        have hl := relVs_length _ _ hv
-        rw [← hl] at hof
-        refine encodePats_agrees ps x fs (rels_ofTerms hof x ?_) m δs h
-        rw [denotes_sels M d 0 (TTerm.raw s) vals e]; exact hv
-      · cases hfs
+      have hof := need_ok.1 hfs
+      simp only [Codes.sels?_eq, Found.view, TTerm.cast, Nat.zero_add] at hof
+      have hl := relVs_length _ _ hv
+      rw [← hl] at hof
+      refine encodePats_agrees ps x fs (rels_ofTerms hof x ?_) m δs h
+      rw [denotes_sels M d 0 (TTerm.raw s) vals e]; exact hv
   | @Pat.ctor i args vs _ v ps, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
     split at h

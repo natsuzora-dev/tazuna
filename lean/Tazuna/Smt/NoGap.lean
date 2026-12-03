@@ -480,8 +480,9 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
   | _, _, .bool _, _, _ => trivial
   | _, _, @Pat.tuple ts _ ps, s, h => by
     simp only [encodePat]
-    refine sound_bind (tupleD_sound hL h) fun d hd => sound_bind sound_need_unencodable fun fs hfs => ?_
-    exact encodePats_sound hL ps fs (codesOk_ofTerms hfs fun t ht => avail_of_got (got_tuple hd.2 t ht))
+    refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
+    exact encodePats_sound hL ps fs (codesOk_ofTerms ((Codes.sels?_eq _ _ _ _ _).symm.trans hfs)
+      fun t ht => avail_of_got (got_tuple hd t ht))
   | _, _, @Pat.ctor i args vs _ v ps, s, h => by
     simp only [encodePat]
     refine sound_bind (adtView_sound hL h v (TTerm.raw s)) fun ⟨m, fts⟩ hv => sound_bind sound_need_unencodable fun fs hfs => ?_
@@ -1375,15 +1376,16 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
       fun ⟨x, c⟩ hx => ?_
     simp only
     split
-    · exact sound_bind sound_need_unencodable fun _ hc => codeOk_ofTerm hc (ht _ (by simp [ExprAt.tys]))
+    · exact sound_bind sound_need_unencodable fun _ hc =>
+        codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ht _ (by simp [ExprAt.tys]))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
   | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
     refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
       (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
       fun ⟨x, c⟩ hx => ?_
-    exact sound_bind (tupleD_sound hC.sorted hx) fun _ _ =>
-      sound_bind sound_need_unencodable fun _ hc => codeOk_ofTerm hc (ht _ (by simp [ExprAt.tys]))
+    exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ => sound_bind sound_need_unencodable fun _ hc =>
+      codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ht _ (by simp [ExprAt.tys]))
   | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
     refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))

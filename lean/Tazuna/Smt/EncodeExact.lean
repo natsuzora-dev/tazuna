@@ -316,7 +316,7 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     simp only [encodePat] at h
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
-    exact encodePats_notFn ps (ofTerms_notFn (need_ok.1 h2)) fs m δs h
+    exact encodePats_notFn ps (ofTerms_notFn ((Codes.sels?_eq _ _ _ _ _).symm.trans (need_ok.1 h2))) fs m δs h
   | @Pat.ctor _ _ vs _ v ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨⟨m1, fts⟩, -, h⟩ := bind_ok.1 h
@@ -824,7 +824,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     split at h
     · obtain ⟨r, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
-      exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h2)) _ _ _⟩
+      exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h2))) _ _ _⟩
     · cases h
   | @ExprAt.index _ _ _ ts e k, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
@@ -832,7 +832,8 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨r, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨(encode_exact e σ ρ φ hσ hφ x c1 h1).1, fun _ => frel_of_notFn (ofTerm_notFn (need_ok.1 h3)) _ _ _⟩
+    exact ⟨(encode_exact e σ ρ φ hσ hφ x c1 h1).1,
+      fun _ => frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3))) _ _ _⟩
   | @ExprAt.update _ _ _ i args fs e p, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h

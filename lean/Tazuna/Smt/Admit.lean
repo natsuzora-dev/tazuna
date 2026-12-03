@@ -369,14 +369,6 @@ theorem Found.all_of {L : Layout} {α : Type} {t : α → Ty} {xs : List α}
     simp_all
   · exact ⟨_, rfl⟩
 
-theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
-  unfold Found.of
-  split
-  · rename_i h'
-    cases h.symm.trans h'
-    rfl
-  · simp_all
-
 theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (h : collD L t items = .ok (d, n, dt)) :
     FoundColl.of L t items = .ok ⟨d, n, dt, h⟩ := by
   unfold FoundColl.of

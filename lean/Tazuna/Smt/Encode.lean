@@ -372,6 +372,48 @@ def Codes.ofTerms? : (ts : List Ty) → List Term → Option (Codes L ts)
   | t :: ts, s :: ss => do pure ((← Code.ofTerm? t s), (← Codes.ofTerms? ts ss))
   | _, _ => none
 
+/-- The code of a structure value from a term of its type's sort, where terms code the type's values. -/
+def DslCoding.ofSorted? {s : SmtSort} : (c : DslCoding) → TTerm s → Option (c.Code s)
+  | .term, x => some x
+  | .closure, _ | .name, _ | .nameEnsures, _ => none
+
+/-- The code of a term of the type's sort: the term itself where terms code the type's values, none for a function or
+a handle. -/
+def Code.ofSorted? : (t : Ty) → TTerm (L.sort t) → Option (Code L t)
+  | .fn .., _ => none
+  | .dsl k _, x => k.coding.ofSorted? x
+  | .list _, x | .tuple _, x | .adt .., x | .param _, x | .bag _, x | .table .., x | .id, x => some x
+  | .bool, x => some x
+  | .int, x | .point _, x | .span, x => some x
+  | .str, x => some x
+
+theorem Code.ofSorted?_eq : (t : Ty) → (x : TTerm (L.sort t)) → Code.ofSorted? t x = Code.ofTerm? t x.raw
+  | .fn .., _ => rfl
+  | .dsl k _, _ => by cases k <;> rfl
+  | .list _, _ | .tuple _, _ | .adt .., _ | .param _, _ | .bag _, _ | .table .., _ | .id, _ | .bool, _ | .int, _
+  | .point _, _ | .span, _ | .str, _ => rfl
+
+/-- The codes of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, each read by a selector of its
+field type's sort, the sort the layout declares the field with; none where a field's values are no terms. -/
+def Codes.sels? (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → Option (Codes L ts)
+  | [], _ => some ()
+  | t :: ts, j => do pure ((← Code.ofSorted? t (.sel d k j x)), (← Codes.sels? d k x ts (j + 1)))
+
+theorem Codes.sels?_eq (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → (j : Nat) →
+    Codes.sels? (L := L) d k x ts j = Codes.ofTerms? ts ((List.range ts.length).map fun i => .sel d k (j + i) x.raw)
+  | [], _ => rfl
+  | t :: ts, j => by
+    have e : (List.range (ts.length + 1)).map (fun i => Term.sel d k (j + i) x.raw) =
+        Term.sel d k j x.raw :: (List.range ts.length).map (fun i => Term.sel d k (j + 1 + i) x.raw) := by
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      congr 2
+      funext i
+      simp only [Function.comp]
+      congr 1
+      omega
+    rw [List.length_cons, e]
+    simp only [Codes.sels?, Codes.ofTerms?, Code.ofSorted?_eq, Codes.sels?_eq d k x ts (j + 1), TTerm.sel]
+
 /-- `if c then a else b` on codes of first-order types. -/
 def Code.ite? (t : Ty) (c : Term) (a b : Code L t) : Option (Code L t) := do
   Code.ofTerm? t (.ite c (← Code.term? t a) (← Code.term? t b))
@@ -526,7 +568,7 @@ where
 
 /-- Selects field `j` of whichever of the constructors `k`, `k + 1`, ..., `k + n` built `x`; every one of them has
 the field. -/
-def fieldT (d j : Nat) (x : Term) : Nat → Nat → Term
+def fieldT {s : SmtSort} (d j : Nat) (x : TTerm (.dt d)) : Nat → Nat → TTerm s
   | k, 0 => .sel d k j x
   | k, n + 1 => .ite (.is d k x) (.sel d k j x) (fieldT d j x (k + 1) n)
 
@@ -581,6 +623,19 @@ abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (h
     TTerm (L.sort t) :=
   TTerm.ofFound F.h x hs
 
+/-- A term of the type's sort as a term of the datatype the layout found for it. -/
+abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
+    TTerm (.dt F.d) :=
+  x.cast (by rw [hs, Layout.dtOf_eq F.h])
+
+theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
+  unfold Found.of
+  split
+  · rename_i h'
+    cases h.symm.trans h'
+    rfl
+  · simp_all
+
 variable {L} in
 /-- The term of a code, a gap at a type whose values are functions or handles. -/
 abbrev Code.termE (t : Ty) (c : Code L t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
@@ -598,9 +653,8 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
   | .str lit, s => .ok (.eq s.raw (.str lit), ())
   | .bool b, s => .ok (if b then s.raw else .not s.raw, ())
   | @Pat.tuple ts _ ps, s => do
-    let d ← tupleD L ts
-    let fs ← need (.unencodable (.function (.tuple ts)))
-      (Codes.ofTerms? ts ((List.range ts.length).map fun j => .sel d 0 j (TTerm.raw s)))
+    let F ← Found.of L (.tuple ts)
+    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.sels? F.d 0 (F.view s) ts 0)
     encodePats ps fs
   | @Pat.ctor i args vs _ v ps, s => do
     let (m, fts) ← adtView L i args vs v (TTerm.raw s)
@@ -1167,13 +1221,15 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
     pure (← adtCtor L i args vs v.val fs, c)
   | @ExprAt.field _ _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
-    match L.find? (.adt i args vs) with
-    | some (d, _) => pure (← Code.ofTermE ft (fieldT d k (TTerm.raw x) 0 (vs.length - 1)), c)
+    match h : L.find? (.adt i args vs) with
+    | some (d, n) =>
+      let F : Found L (.adt i args vs) := ⟨d, n, h⟩
+      pure (← need (.unencodable (.function ft)) (Code.ofSorted? ft (fieldT d k (F.view x) 0 (vs.length - 1))), c)
     | none => .error (lacks (.adt i args vs))
   | @ExprAt.index _ _ _ ts e k, σ => do
     let (x, c) ← encode e σ
-    let d ← tupleD L ts
-    pure (← Code.ofTermE (ts.get k) (.sel d 0 k.val (TTerm.raw x)), c)
+    let F ← Found.of L (.tuple ts)
+    pure (← need (.unencodable (.function (ts.get k))) (Code.ofSorted? (ts.get k) (.sel F.d 0 k.val (F.view x))), c)
   | @ExprAt.update _ _ _ i args fs e p, σ => do
     let (x, c) ← encode e σ
     match h : L.find? (.adt i args [fs]) with
