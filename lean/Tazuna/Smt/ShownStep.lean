@@ -26,7 +26,7 @@ def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : L
 
 /-- The id positions a step's end shows: its events', then its requests' inputs'. -/
 def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) : List (Term × Term) :=
-  fo.events.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2[0])) ++ newsIdsT L shs fo.news
+  fo.events.flatMap (fun sl => guardIds sl.1.raw (idsT L v.event sl.2.1.raw)) ++ newsIdsT L shs fo.news
 
 /-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
 output, the end of an answer, an event or a clock line. -/
@@ -129,29 +129,6 @@ where
         (idsT L sh.input (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
       simpa [entryIds] using h
 
-theorem Old.slots_ids {α : Type} {w : Nat} {g : Old.SlotItems w → List (Term × Term)} {E : α → List Val → Prop}
-    {f : α → List IdV} (hg : ∀ (xs : Old.SlotItems w) y, E y (Term.denotes M xs.1) → IdsExact M L (g xs) (f y)) :
-    (S : List (Old.Slot w)) → (sv : List (Bool × List Val)) → Old.SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
-    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (g sl.2)) (ys.flatMap f)
-  | [], [], _, ys, hy => by
-    cases ys with
-    | nil => exact .nil
-    | cons => exact hy.elim
-  | (fl, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, ys, hy => by
-    simp only [List.flatMap_cons]
-    cases b with
-    | false =>
-      have h := (IdsExact.guard_neg (M := M) (L := L) (g := fl) (by simp [Holds, hf, Val.toBool]) (g xs)).append
-        (Old.slots_ids hg S sv hS ys (by simpa [Holds2, occupied] using hy))
-      simpa using h
-    | true =>
-      match ys, hy with
-      | y :: ys, ⟨hy1, hy2⟩ =>
-        simp only [List.flatMap_cons]
-        exact (IdsExact.guard (by simp [Holds, hf, Val.toBool]) (hg xs y (hxs ▸ hy1))).append
-          (Old.slots_ids hg S sv hS ys hy2)
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
-
 /-- The news slots' positions are exactly the ids of the inputs of the requests the step writes for them. -/
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
     {news : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
@@ -200,13 +177,14 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
     exact ⟨x, hp.mem_iff.2 hx, z, hz, (hu x _ _ hpw hz).1 hi⟩
 
 /-- The event slots' positions are exactly the ids of the events applied. -/
-theorem events_exact {v : ServiceV} {S : List (Old.Slot 1)} {evs : List v.event.den0}
+theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : List v.event.den0}
     (h : EventsRel M L S evs) :
-    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2[0])) (evs.flatMap (Ir.idsOf T v.event)) := by
+    IdsExact M L (S.flatMap fun sl => guardIds sl.1.raw (idsT L v.event sl.2.1.raw)) (evs.flatMap (Ir.idsOf T v.event)) := by
   obtain ⟨sv, hS, hh⟩ := h
-  refine (Old.slots_ids (g := fun xs => idsT L v.event xs[0]) (f := idsV v.event) (fun xs y ⟨z, hz, hyz⟩ => by
-      obtain ⟨x0, rfl, hx0⟩ := Old.singleton_terms hz
-      simp only [Old.SlotItems.getElem_mk, List.getElem_cons_zero]
+  refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L v.event xs.1.raw) (f := idsV v.event)
+    (fun xs y ⟨z, hz, hyz⟩ => by
+      obtain ⟨⟨x0⟩, ⟨⟩⟩ := xs
+      have hx0 : x0.denote M = z := by simpa [SlotItems.raws, Term.denotes] using hz
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
   exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up T v.event v.event_data y i) evs).symm
 

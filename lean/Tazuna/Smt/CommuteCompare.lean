@@ -22,13 +22,15 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
+variable {s : SmtSort}
+
 /-- The slots with only each item's second term: a request's entry without its wire id, an own effect without its
 place in the queue. -/
-def seconds (S : List (Old.Slot 2)) : List (Old.Slot 1) := S.map fun sl => (sl.1, ⟨[sl.2[1]], rfl⟩)
+def seconds {s1 s2 : SmtSort} (S : List (Slot [s1, s2])) : List (Slot [s2]) := S.map fun sl => (sl.1, sl.2.2.1, ())
 
 /-- The slots with each flag and item shared: a multiset comparison reads each of them once for every slot. -/
-def shareSlots {w : Nat} (S : List (Old.Slot w)) : List (Old.Slot w) :=
-  S.map fun sl => (sl.1.share, ⟨sl.2.1.map Term.share, by simp [sl.2.2]⟩)
+def shareSlots {s : SmtSort} (S : List (Slot [s])) : List (Slot [s]) :=
+  S.map fun sl => (TTerm.share sl.1, TTerm.share sl.2.1, ())
 
 mutual
 /-- One past the largest variable the term reads; 0 where it reads none. -/
@@ -72,20 +74,21 @@ def Term.varBoundsC : List Term → VarsCache → Nat × VarsCache
 end
 
 /-- The item of the occupied slot at index `j` among `S`, whose first slot has index `i`; `d` where none is. -/
-def indexItem (j d : Term) : Nat → List (Old.Slot 1) → Term
+def indexItem (j d : Term) : Nat → List (Slot [s]) → Term
   | _, [] => d
-  | i, sl :: S => .ite (.and sl.1 (.eq j (.int i))) sl.2[0] (indexItem j d (i + 1) S)
+  | i, sl :: S => .ite (.and sl.1.raw (.eq j (.int i))) sl.2.1.raw (indexItem j d (i + 1) S)
 
 /-- Whether the slot at index `j` among `S`, whose first slot has index `i`, is occupied. -/
-def indexHit (j : Term) : Nat → List (Old.Slot 1) → Term
+def indexHit (j : Term) : Nat → List (Slot [s]) → Term
   | _, [] => .bool false
-  | i, sl :: S => .or (.and sl.1 (.eq j (.int i))) (indexHit j (i + 1) S)
+  | i, sl :: S => .or (.and sl.1.raw (.eq j (.int i))) (indexHit j (i + 1) S)
 
 /-- A multiset comparison of two runs' slots: the item equality `eq` the question counts by, and the relation `same` on
 codes it reads (`ItemsEq`). -/
 structure CmpBag where
-  left : List (Old.Slot 1)
-  right : List (Old.Slot 1)
+  s : SmtSort
+  left : List (Slot [s])
+  right : List (Slot [s])
   eq : Term → Term → Term
   same : Val → Val → Bool
 
@@ -96,8 +99,8 @@ def witT (j : Term) (b : CmpBag) : Term :=
   match b.left ++ b.right with
   | [] => tt
   | s0 :: S =>
-    let x := (indexItem j s0.2[0] 0 (s0 :: S)).share
-    .or (.not (indexHit j 0 (s0 :: S))) (.eq (Old.countEqT b.eq x b.left) (Old.countEqT b.eq x b.right))
+    let x := (indexItem j s0.2.1.raw 0 (s0 :: S)).share
+    .or (.not (indexHit j 0 (s0 :: S))) (.eq (countEqT b.eq x b.left).raw (countEqT b.eq x b.right).raw)
 
 /-- The code of a value of the data type `t` read as the value's canonical term: codes of values `==` finds equal,
 and only those, read alike (`dataKey_eq`). -/
@@ -131,11 +134,11 @@ def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (Term → Term → Term) := 
     pure fun x y => altsEqT d (L.effectsOf e).length fs x.share y.share
 
 /-- The items of the slots whose flag holds in the model. -/
-def codesOf (M : Model) (S : List (Old.Slot 1)) : List Val :=
-  S.filterMap fun sl => if (sl.1.denote M).toBool then some (sl.2[0].denote M) else none
+def codesOf (M : Model) (S : List (Slot [s])) : List Val :=
+  S.filterMap fun sl => if (sl.1.raw.denote M).toBool then some (sl.2.1.raw.denote M) else none
 
 /-- The flags and items of the slots. -/
-def slotParts (S : List (Old.Slot 1)) : List Term := S.flatMap fun sl => [sl.1, sl.2[0]]
+def slotParts (S : List (Slot [s])) : List Term := S.flatMap fun sl => [sl.1.raw, sl.2.1.raw]
 mutual
 theorem Term.varBoundC_ok : (t : Term) → (c : VarsCache) → c.Ok →
     (t.varBoundC c).1 = t.varBound ∧ (t.varBoundC c).2.Ok
@@ -211,21 +214,20 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-theorem slotsDen_share {w : Nat} : {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv →
-    Old.SlotsDen M (shareSlots S) sv
+theorem slotsDen_share {s : SmtSort} : {S : List (Slot [s])} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
+    SlotsDen M (shareSlots S) sv
   | [], [], _ => trivial
-  | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ =>
-    ⟨by simp [hf], by rw [← hx]; simp [denotes_eq_map], slotsDen_share h⟩
+  | (f, x, ()) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ =>
+    ⟨by simp [hf], by rw [← hx]; simp [SlotItems.raws, Term.denotes], slotsDen_share h⟩
 
-theorem seconds_den : {S : List (Old.Slot 2)} → {sv : List (Bool × List Val)} → Old.SlotsDen M S sv →
-    ∃ sv', Old.SlotsDen M (seconds S) sv' ∧
+theorem seconds_den {s1 s2 : SmtSort} : {S : List (Slot [s1, s2])} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
+    ∃ sv', SlotsDen M (seconds S) sv' ∧
       Forall2 (fun vs vs' => ∃ a b, vs = [a, b] ∧ vs' = [b]) (occupied sv) (occupied sv')
   | [], [], _ => ⟨[], trivial, trivial⟩
-  | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
+  | (f, a, c, ()) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
     obtain ⟨sv', h1, h2⟩ := seconds_den h
-    obtain ⟨a, c, rfl⟩ := xs.two
-    refine ⟨(b, [c.denote M]) :: sv', ⟨hf, by simp [Term.denotes], h1⟩, ?_⟩
-    simp only [Term.denotes] at hx
+    refine ⟨(b, [c.raw.denote M]) :: sv', ⟨hf, by simp [SlotItems.raws, Term.denotes], h1⟩, ?_⟩
+    simp only [SlotItems.raws, Term.denotes] at hx
     cases b
     · simpa [occupied] using h2
     · simpa [occupied, Forall2, ← hx] using h2
@@ -253,19 +255,20 @@ def ItemsEq (M : Model) (eq : Term → Term → Term) (same : Val → Val → Bo
 /-- How often an item occurs among the occupied slots, as `countEqT` with an item equality that reads their codes as
 `same` counts it. -/
 theorem countEqT_same {eq : Term → Term → Term} {same : Val → Val → Bool} {Z : List Val} (hI : ItemsEq M eq same Z)
-    {x : Term} (hx : x.denote M ∈ Z) : (S : List (Old.Slot 1)) → (∀ y ∈ codesOf M S, y ∈ Z) →
-    (Old.countEqT eq x S).denote M = .int (countBy same (x.denote M) (codesOf M S))
+    {x : Term} (hx : x.denote M ∈ Z) : (S : List (Slot [s])) → (∀ y ∈ codesOf M S, y ∈ Z) →
+    (countEqT eq x S).raw.denote M = .int (countBy same (x.denote M) (codesOf M S))
   | [], _ => rfl
-  | (f, xs) :: S, hS => by
-    obtain ⟨t, rfl⟩ := xs.one
-    have hc : codesOf M ((f, ⟨[t], rfl⟩) :: S) =
+  | (⟨f⟩, ⟨t⟩, ()) :: S, hS => by
+    have hc : codesOf M ((⟨f⟩, ⟨t⟩, ()) :: S) =
         if (f.denote M).toBool then t.denote M :: codesOf M S else codesOf M S := by
       cases hb : (f.denote M).toBool <;> simp [codesOf, hb]
     rw [hc] at hS ⊢
     have hS' : ∀ y ∈ codesOf M S, y ∈ Z := fun y hy => hS y (by split <;> simp [hy])
     have ih := countEqT_same hI hx S hS'
-    simp only [Old.countEqT, Old.countT, List.map_cons, List.zipWith_cons_cons, sumT] at ih ⊢
-    simp only [Term.denote, Old.SlotItems.getElem_mk, List.getElem_cons_zero] at ih ⊢
+    have e : (countEqT eq x ((⟨f⟩, ⟨t⟩, ()) :: S)).raw =
+        Term.add (Term.ite (Term.and f (eq x t)) (.int 1) (.int 0)) (countEqT eq x S).raw := rfl
+    rw [e]
+    simp only [Term.denote]
     rw [ih]
     by_cases hb : (f.denote M).toBool = true
     · have ht : t.denote M ∈ Z := hS _ (by simp [hb])
@@ -283,21 +286,21 @@ theorem int_beq_int {n i : Nat} : (Val.int n == Val.int i) = (n == i) := by
 
 /-- Where the index `j` names an occupied slot of `S`, whose first slot has index `i`, `indexHit` holds and `indexItem`
 reads that slot's item. -/
-theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) → (S : List (Old.Slot 1)) → (sl : Old.Slot 1) →
-    i ≤ n → S[n - i]? = some sl → Holds M sl.1 →
-    Holds M (indexHit j i S) ∧ ∀ d, (indexItem j d i S).denote M = sl.2[0].denote M
+theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) → (S : List (Slot [s])) → (sl : Slot [s]) →
+    i ≤ n → S[n - i]? = some sl → Holds M sl.1.raw →
+    Holds M (indexHit j i S) ∧ ∀ d, (indexItem j d i S).denote M = sl.2.1.raw.denote M
   | _, [], _, _, h, _ => by simp at h
   | i, s :: S, sl, hi, h, hf => by
     by_cases e : n = i
     · subst e
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at h
       subst h
-      have hq : Holds M (.and s.1 (.eq j (.int n))) := by
+      have hq : Holds M (.and s.1.raw (.eq j (.int n))) := by
         rw [holds_and]
         refine ⟨hf, ?_⟩
         simp [Holds, Term.denote, hj, Val.toBool, int_beq_int]
       refine ⟨(holds_or _ _).2 (.inl hq), fun d => ?_⟩
-      have hq' : ((Term.and s.1 (.eq j (.int n))).denote M).toBool = true := hq
+      have hq' : ((Term.and s.1.raw (.eq j (.int n))).denote M).toBool = true := hq
       simp only [indexItem, Term.denote] at hq' ⊢
       simp [hq']
     · have h' : S[n - (i + 1)]? = some sl := by
@@ -305,27 +308,27 @@ theorem indexHit_of {j : Term} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) 
         simpa using h
       obtain ⟨h1, h2⟩ := indexHit_of hj (i + 1) S sl (by omega) h' hf
       refine ⟨(holds_or _ _).2 (.inr h1), fun d => ?_⟩
-      have hq : ((Term.and s.1 (.eq j (.int i))).denote M).toBool = false := by
+      have hq : ((Term.and s.1.raw (.eq j (.int i))).denote M).toBool = false := by
         simp [Term.denote, hj, Val.toBool, int_beq_int, e]
       simp only [indexItem, Term.denote] at hq ⊢
       simp only [hq, Bool.false_eq_true, ↓reduceIte]
       exact h2 d
 
 /-- An occupied slot's item is among the slots' items. -/
-theorem item_mem_codesOf {S : List (Old.Slot 1)} {sl : Old.Slot 1} (hs : sl ∈ S) (hf : Holds M sl.1) :
-    sl.2[0].denote M ∈ codesOf M S :=
-  List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.denote M).toBool = true from hf]⟩
+theorem item_mem_codesOf {S : List (Slot [s])} {sl : Slot [s]} (hs : sl ∈ S) (hf : Holds M sl.1.raw) :
+    sl.2.1.raw.denote M ∈ codesOf M S :=
+  List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.raw.denote M).toBool = true from hf]⟩
 
-theorem codesOf_append (A B : List (Old.Slot 1)) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
+theorem codesOf_append (A B : List (Slot [s])) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
   simp [codesOf, List.filterMap_append]
 
 /-- Where the comparison holds at an index naming an occupied slot, and its item equality reads the items' codes as
 `same` does, that slot's item occurs as often among `left`'s occupied slots as among `right`'s, by `same`. -/
 theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right))) (h : Holds M (witT j b))
-    {sl : Old.Slot 1} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
-    countBy b.same (sl.2[0].denote M) (codesOf M b.left) = countBy b.same (sl.2[0].denote M) (codesOf M b.right) := by
-  have hmem : sl.2[0].denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
+    {sl : Slot [b.s]} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1.raw) :
+    countBy b.same (sl.2.1.raw.denote M) (codesOf M b.left) = countBy b.same (sl.2.1.raw.denote M) (codesOf M b.right) := by
+  have hmem : sl.2.1.raw.denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
   have hsub : ∀ {S}, S = b.left ∨ S = b.right → ∀ y ∈ codesOf M S, y ∈ codesOf M (b.left ++ b.right) := by
     rintro S (rfl | rfl) y hy <;> rw [codesOf_append] <;> simp [hy]
   unfold witT at h
@@ -336,7 +339,7 @@ theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     obtain ⟨hh, hp⟩ := indexHit_of hj 0 (s0 :: S) sl (Nat.zero_le _) (by simpa using hs) hf
     simp only [holds_or, holds_not] at h
     have h := h.resolve_left fun h' => h' hh
-    have hx : (indexItem j s0.2[0] 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
+    have hx : (indexItem j s0.2.1.raw 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
       rw [Term.denote_share, hp]; exact hmem
     simp only [Holds, Term.denote, countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)),
       Term.denote_share, hp, Val.toBool] at h
@@ -344,21 +347,21 @@ theorem witT_holds {j : Term} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     simpa [Val.beq, natCast_beq] using h'
 
 /-- An item of an occupied slot is the item of the slot at some index. -/
-theorem mem_codesOf {S : List (Old.Slot 1)} {y : Val} (h : y ∈ codesOf M S) :
-    ∃ (n : Nat) (sl : Old.Slot 1), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2[0].denote M = y := by
+theorem mem_codesOf {S : List (Slot [s])} {y : Val} (h : y ∈ codesOf M S) :
+    ∃ (n : Nat) (sl : Slot [s]), S[n]? = some sl ∧ Holds M sl.1.raw ∧ sl.2.1.raw.denote M = y := by
   obtain ⟨sl, hm, hy⟩ := List.mem_filterMap.1 h
   obtain ⟨n, hn, e⟩ := List.getElem_of_mem hm
   refine ⟨n, sl, by rw [List.getElem?_eq_getElem hn, e], ?_⟩
-  by_cases hb : (sl.1.denote M).toBool = true
+  by_cases hb : (sl.1.raw.denote M).toBool = true
   · simp only [hb, ↓reduceIte, Option.some.injEq] at hy; exact ⟨hb, hy⟩
   · simp [hb] at hy
 
 /-- Slots whose items an item of either occurs in a different number of times, by `same`, have an occupied slot, among
 both lists', whose item does. -/
-theorem mismatch_of {A B : List (Old.Slot 1)} {same : Val → Val → Bool}
+theorem mismatch_of {A B : List (Slot [s])} {same : Val → Val → Bool}
     (h : ¬ ∀ y ∈ codesOf M A ++ codesOf M B, countBy same y (codesOf M A) = countBy same y (codesOf M B)) :
-    ∃ (n : Nat) (sl : Old.Slot 1), (A ++ B)[n]? = some sl ∧ Holds M sl.1 ∧
-      countBy same (sl.2[0].denote M) (codesOf M A) ≠ countBy same (sl.2[0].denote M) (codesOf M B) := by
+    ∃ (n : Nat) (sl : Slot [s]), (A ++ B)[n]? = some sl ∧ Holds M sl.1.raw ∧
+      countBy same (sl.2.1.raw.denote M) (codesOf M A) ≠ countBy same (sl.2.1.raw.denote M) (codesOf M B) := by
   simp only [Classical.not_forall] at h
   obtain ⟨y, hy, hne⟩ := h
   rw [← codesOf_append] at hy
@@ -390,25 +393,26 @@ theorem perm_keys {β : Type} [DecidableEq β] (g : Val → β) {ys zs : List Va
 
 /-- The items of occupied slots that read only variables below `k` are the same in two models that differ only in
 the variables from `k` on. -/
-theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Old.Slot 1)}
+theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Slot [s])}
     (hS : ∀ t ∈ slotParts S, t.varBound ≤ k) : codesOf { M with vars := f } S = codesOf M S := by
   induction S with
   | nil => rfl
   | cons sl S ih =>
-    have h1 : sl.1.varBound ≤ k := hS _ (by simp [slotParts])
-    have h2 : sl.2[0].varBound ≤ k := hS _ (by simp [slotParts])
+    have h1 : sl.1.raw.varBound ≤ k := hS _ (by simp [slotParts])
+    have h2 : sl.2.1.raw.varBound ≤ k := hS _ (by simp [slotParts])
     have ih := ih fun t ht => hS t (by
       simp only [slotParts, List.flatMap_cons, List.mem_append] at ht ⊢; exact .inr ht)
     simp only [codesOf, List.filterMap_cons] at ih ⊢
     rw [Term.denote_vars M hf _ h1, Term.denote_vars M hf _ h2, ih]
 
 /-- Slots whose terms denote these flags and items hold these occupied items in order. -/
-theorem codesOf_eq : {S : List (Old.Slot 1)} → {sv : List (Bool × List Val)} → {ys : List Val} → Old.SlotsDen M S sv →
+theorem codesOf_eq : {S : List (Slot [s])} → {sv : List (Bool × List Val)} → {ys : List Val} → SlotsDen M S sv →
     Holds2 (fun z vs => vs = [z]) ys sv → codesOf M S = ys
   | [], [], [], _, _ => rfl
   | [], [], _ :: _, _, h => h.elim
-  | (f, xs) :: S, (b, vs) :: sv, ys, ⟨hf, hx, h⟩, hh => by
-    obtain ⟨t, rfl⟩ := xs.one
+  | (⟨f⟩, ⟨t⟩, ()) :: S, (b, vs) :: sv, ys, ⟨hf, hx, h⟩, hh => by
+    change f.denote M = .bool b at hf
+    change Term.denotes M [t] = vs at hx
     simp only [Term.denotes] at hx
     cases b
     · simp only [Holds2, occupied, List.filterMap_cons, Bool.false_eq_true, ↓reduceIte] at hh
@@ -417,8 +421,7 @@ theorem codesOf_eq : {S : List (Old.Slot 1)} → {sv : List (Bool × List Val)} 
     · obtain ⟨y, ys'⟩ := ys
       · simp [Holds2, occupied, Forall2] at hh
       simp only [Holds2, occupied, List.filterMap_cons, ↓reduceIte, Forall2] at hh
-      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, ↓reduceIte, Old.SlotItems.getElem_mk,
-        List.getElem_cons_zero]
+      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, ↓reduceIte]
       rw [← hx] at hh
       obtain ⟨e, hh⟩ := hh
       simp only [List.cons.injEq, and_true] at e
@@ -472,7 +475,7 @@ theorem relV_of_key {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : V
   exact Ty.relV_up_of hd (Ty.rel0_deq_right hc (Ty.rel0_refl t hc _) hq)
 
 /-- Event slots whose occupied items occur alike, by `==`, hold events that are the same as multisets. -/
-theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : List (Old.Slot 1)}
+theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : List (Slot [L.sort v.event])}
     {evs evs' : List v.event.den0} (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (he : ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),
       countBy (sameData L v.event) y (codesOf M (shareSlots S)) =
@@ -952,21 +955,16 @@ theorem news_entries {e : Ty} {shs : List (PendingShape e)} {zs : List ((Ty.dsl 
     obtain ⟨-, rfl, -⟩ := e2
     exact ⟨_, e3, hea⟩) (forall2_comp hh h2))
 
-theorem newsDen_toOld {e : Ty} {shs : List (PendingShape e)} {S : List (PendingSlot L shs)} {sv : List (Bool × List Val)}
-    (h : SlotsDen M (S.map PendingSlot.slot) sv) :
-    Old.SlotsDen M (S.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)) sv := by
-  have := Old.slotsDen_toOld h; simp only [List.map_map] at this; exact this
-
 /-- The requests two runs send, read without their wire ids, are codes of pending entries. -/
 theorem news_codes {e : Ty} {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
     {A C : List (PendingSlot L shs)} {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat}
     (hA : NewsRel M L shs ds A effsA nA) (hC : NewsRel M L shs ds C effsC nC) :
-    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))) ++ shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map PendingSlot.slot)) ++ shareSlots (seconds (C.map PendingSlot.slot))),
       ∃ X, RelV L (pendingEntry shs) X z := by
   have one {A : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n : Nat} (h : NewsRel M L shs ds A effs n) :
-      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))), ∃ X, RelV L (pendingEntry shs) X z := by
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map PendingSlot.slot))), ∃ X, RelV L (pendingEntry shs) X z := by
     obtain ⟨sv, zs, hS, -, hh, -⟩ := h
-    obtain ⟨sv', hS', h2⟩ := seconds_den (newsDen_toOld hS)
+    obtain ⟨sv', hS', h2⟩ := seconds_den hS
     obtain ⟨es, hz, he⟩ := news_entries hh h2
     rw [codesOf_eq (slotsDen_share hS') he]
     intro z hzm
@@ -979,9 +977,9 @@ theorem news_codes {e : Ty} {shs : List (PendingShape e)} {ds : List (String × 
   · exact one hC z hz
 
 /-- The events two runs apply are codes of events. -/
-theorem events_codes {v : ServiceV} {S S' : List (Old.Slot 1)} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
+theorem events_codes {v : ServiceV} {S S' : List (Slot [L.sort v.event])} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
     (h' : EventsRel M L S' evs') : ∀ z ∈ codesOf M (shareSlots S ++ shareSlots S'), ∃ X, RelV L v.event X z := by
-  have one {S : List (Old.Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) :
+  have one {S : List (Slot [L.sort v.event])} {evs : List v.event.den0} (h : EventsRel M L S evs) :
       ∀ z ∈ codesOf M (shareSlots S), ∃ X, RelV L v.event X z := by
     obtain ⟨sv, hS, hh⟩ := h
     obtain ⟨zs, hz, hzo⟩ := forall2_ones hh
@@ -1001,16 +999,16 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
     {ds : List (String × ExternalDeclaredV)} {A C : List (PendingSlot L shs)}
     {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
     (hC : NewsRel M L shs ds C effsC nC)
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
-      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) =
-        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))))) :
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map PendingSlot.slot))) ++ codesOf M (shareSlots (seconds (C.map PendingSlot.slot))),
+      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map PendingSlot.slot)))) =
+        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map PendingSlot.slot))))) :
     ∃ psA psC, Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA ∧ Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC ∧
       Multi (PendingAlike ValRen.refl) psA psC := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
   have entries := @news_entries L e shs
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den (newsDen_toOld hSA)
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den (newsDen_toOld hSC)
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨esA, hzA, heA⟩ := entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC] at h
@@ -1025,24 +1023,20 @@ theorem news_multi {e : Ty} {shs : List (PendingShape e)} (hc : (pendingEntry sh
   exact ⟨psA, psC, hwA, hwC, ((hz.map (f := pend) (g := pend) fun _ _ h => pendingOf_alike shs _ _ h).perm_left
     hpsA).perm_right hpsC⟩
 
-theorem ownsDen_toOld {e : Ty} {S : List (OwnSlot L e)} {sv : List (Bool × List Val)}
-    (h : SlotsDen M (S.map OwnSlot.slot) sv) : Old.SlotsDen M (S.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)) sv := by
-  have := Old.slotsDen_toOld h; simp only [List.map_map] at this; exact this
-
 /-- Own slots whose occupied items occur alike, by `==`, read without their places in the queue, hold own commands
 and queries of the unique sites `P` that relate as multisets with every id renamed to itself. -/
 theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)} {osA osC : List (EffectV e)}
     {qA qC : Nat} (hA : OwnAt M L A (osA.zipIdx qA)) (hC : OwnAt M L C (osC.zipIdx qC))
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map OwnSlot.slot))) ++ codesOf M (shareSlots (seconds (C.map OwnSlot.slot))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map OwnSlot.slot)))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map OwnSlot.slot)))))
     (hrA : ∀ x ∈ osA, x.isRequest = false ∧ x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (EffectV.Rel ValRen.refl) osA osC := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den (ownsDen_toOld hSA)
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den (ownsDen_toOld hSC)
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨csA, hzA, hcA⟩ := own_entries hhA h2A
   obtain ⟨csC, hzC, hcC⟩ := own_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') hcA, codesOf_eq (slotsDen_share hSC') hcC] at h
@@ -1066,9 +1060,9 @@ theorem ownsE_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
 theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)} {osA osC : List (OwnEffectV e)}
     {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
-    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))))
+    (h : ∀ y ∈ codesOf M (shareSlots (seconds (A.map OwnSlot.slot))) ++ codesOf M (shareSlots (seconds (C.map OwnSlot.slot))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map OwnSlot.slot)))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map OwnSlot.slot)))))
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P) :
     Multi (OwnEffectV.Rel ValRen.refl) osA osC :=
   Multi.of_map (r' := EffectV.Rel ValRen.refl) (f := EffectV.own) (g := EffectV.own)
@@ -1081,13 +1075,13 @@ theorem owns_multi {P : List AnySite} (hP : SitesUnique P) {e : Ty}
 /-- The own effects two runs queue, read without their places in the queue, are codes of own effects. -/
 theorem owns_codes {e : Ty} {A C : List (OwnSlot L e)} {osA osC : List (OwnEffectV e)} {qA qC : Nat}
     (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC) :
-    ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))) ++ shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
+    ∀ z ∈ codesOf M (shareSlots (seconds (A.map OwnSlot.slot)) ++ shareSlots (seconds (C.map OwnSlot.slot))),
       ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
   have one {A : List (OwnSlot L e)} {os : List (OwnEffectV e)} {q : Nat} (h : OwnRel M L A os q) :
-      ∀ z ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
+      ∀ z ∈ codesOf M (shareSlots (seconds (A.map OwnSlot.slot))),
         ∃ x : EffectV e, RelV L (.dsl .effect [e]) x z ∧ x.isRequest = false := by
     obtain ⟨sv, zs, hS, -, hh, hp⟩ := h
-    obtain ⟨sv', hS', h2⟩ := seconds_den (ownsDen_toOld hS)
+    obtain ⟨sv', hS', h2⟩ := seconds_den hS
     obtain ⟨cs, hz, hc⟩ := own_entries hh h2
     rw [codesOf_eq (slotsDen_share hS') hc]
     intro z hzm

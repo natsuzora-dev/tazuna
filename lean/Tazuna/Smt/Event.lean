@@ -71,7 +71,7 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (fin : ServiceCode L v) {i : Fin v.subscribes.length} (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event))
     (S : SymState v) (value : Term) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(tt, ⟨[et], rfl⟩)] S.records S.machines S.nextId (.int 0)
+  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())] S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
@@ -116,11 +116,11 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
   have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
       (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
-    (events_encode chk hshs hshp g1 hc1 senv [(tt, ⟨[et], rfl⟩)] [(true, [et.denote M])]
+    (events_encode chk hshs hshp g1 hc1 senv [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())] [(true, [et.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     loop_acc (T := T) chk hshs hshp g1 hc1 senv
-      { state := s } hR.now (S := [(tt, ⟨[et], rfl⟩)]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
+      { state := s } hR.now (S := [(.bool true, (⟨et⟩ : TTerm (L.sort v.event)), ())]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s

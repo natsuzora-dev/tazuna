@@ -15,8 +15,8 @@ section
 variable {M : Model}
 
 /-- Where `indexHit` holds, the index names an occupied slot. -/
-theorem indexHit_inv {j : Term} : (i : Nat) → (S : List (Old.Slot 1)) → Holds M (indexHit j i S) →
-    ∃ (n : Nat) (sl : Old.Slot 1), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1 ∧ j.denote M = .int n
+theorem indexHit_inv {j : Term} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
+    ∃ (n : Nat) (sl : Slot [s]), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1.raw ∧ j.denote M = .int n
   | _, [], h => by simp [indexHit, Holds, Term.denote, Val.toBool] at h
   | i, sl :: S, h => by
     rcases (holds_or _ _).1 h with h | h
@@ -42,9 +42,9 @@ theorem witT_of_counts (j : Term) {b : CmpBag} (hI : ItemsEq M b.eq b.same (code
     by_cases hh : Holds M (indexHit j 0 (s0 :: S))
     · obtain ⟨n, sl, -, hs, hf, hj⟩ := indexHit_inv 0 (s0 :: S) hh
       obtain ⟨-, hp⟩ := indexHit_of hj 0 (s0 :: S) sl (Nat.zero_le _) hs hf
-      have hmem : sl.2[0].denote M ∈ codesOf M (b.left ++ b.right) :=
+      have hmem : sl.2.1.raw.denote M ∈ codesOf M (b.left ++ b.right) :=
         item_mem_codesOf (he ▸ List.mem_of_getElem? (by simpa using hs)) hf
-      have hx : (indexItem j s0.2[0] 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
+      have hx : (indexItem j s0.2.1.raw 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
         rw [Term.denote_share, hp]; exact hmem
       refine (holds_or _ _).2 (.inr ?_)
       have hcnt := hc _ (by rw [← codesOf_append]; exact hmem)
@@ -147,7 +147,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Event slots of two runs whose events read as one multiset of canonical terms hold each code as often, by `==`. -/
-theorem events_counts (hc : v.event.comparable = true) {S S' : List (Old.Slot 1)} {evs evs' : List v.event.den0}
+theorem events_counts (hc : v.event.comparable = true) {S S' : List (Slot [L.sort v.event])} {evs evs' : List v.event.den0}
     (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (hp : (evs.map (Ty.canon v.event)).Perm (evs'.map (Ty.canon v.event))) :
     ∀ y ∈ codesOf M (shareSlots S) ++ codesOf M (shareSlots S'),
@@ -271,13 +271,13 @@ theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.o
     {osA osC : List (OwnEffectV e)} {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
     (hrA : ∀ x ∈ osA, x.Reach P) (hrC : ∀ x ∈ osC, x.Reach P)
     (hp : (osA.map (ownTerm _root_.id (funTerm _root_.id))).Perm (osC.map (ownTerm _root_.id (funTerm _root_.id)))) :
-    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot)))),
-      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) =
-        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map (fun s : OwnSlot L e => Old.Slot.toOld s.slot))))) := by
+    ∀ y ∈ codesOf M (shareSlots (seconds (A.map OwnSlot.slot))) ++ codesOf M (shareSlots (seconds (C.map OwnSlot.slot))),
+      countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (A.map OwnSlot.slot)))) =
+        countBy (sameOwn L e) y (codesOf M (shareSlots (seconds (C.map OwnSlot.slot)))) := by
   obtain ⟨svA, zsA, hSA, -, hhA, hpA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, hpC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den (ownsDen_toOld hSA)
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den (ownsDen_toOld hSC)
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨csA, hzA, hcA⟩ := own_entries hhA h2A
   obtain ⟨csC, hzC, hcC⟩ := own_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') hcA, codesOf_eq (slotsDen_share hSC') hcC]
@@ -500,13 +500,13 @@ theorem news_counts {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b =>
     (hC : NewsRel M L shs ds C effsC nC) {psA psC : List (Step.Pending e)}
     (hwA : Forall2 (Step.Writes ds) (effsA.zipIdx nA) psA) (hwC : Forall2 (Step.Writes ds) (effsC.zipIdx nC) psC)
     (hp : (psA.map restTerm).Perm (psC.map restTerm)) :
-    ∀ y ∈ codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))) ++ codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot)))),
-      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) =
-        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map (fun s : PendingSlot L shs => Old.Slot.toOld s.slot))))) := by
+    ∀ y ∈ codesOf M (shareSlots (seconds (A.map PendingSlot.slot))) ++ codesOf M (shareSlots (seconds (C.map PendingSlot.slot))),
+      countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (A.map PendingSlot.slot)))) =
+        countBy (sameData L (pendingEntry shs)) y (codesOf M (shareSlots (seconds (C.map PendingSlot.slot)))) := by
   obtain ⟨svA, zsA, hSA, -, hhA, xsA, hpA, hqA⟩ := hA
   obtain ⟨svC, zsC, hSC, -, hhC, xsC, hpC, hqC⟩ := hC
-  obtain ⟨svA', hSA', h2A⟩ := seconds_den (newsDen_toOld hSA)
-  obtain ⟨svC', hSC', h2C⟩ := seconds_den (newsDen_toOld hSC)
+  obtain ⟨svA', hSA', h2A⟩ := seconds_den hSA
+  obtain ⟨svC', hSC', h2C⟩ := seconds_den hSC
   obtain ⟨esA, hzA, heA⟩ := news_entries hhA h2A
   obtain ⟨esC, hzC, heC⟩ := news_entries hhC h2C
   rw [codesOf_eq (slotsDen_share hSA') heA, codesOf_eq (slotsDen_share hSC') heC]

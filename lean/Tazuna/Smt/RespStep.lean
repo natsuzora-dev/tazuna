@@ -42,12 +42,12 @@ def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (e
 
 /-- Over event slots: whether some occupied slot's event satisfies `pred`, and the condition that `pred`'s terms are
 exact at every occupied slot. -/
-def slotHitsT (pred : Term → Except EncodeGap (Term × Term)) : List (Old.Slot 1) → Except EncodeGap (Term × Term)
+def slotHitsT {s : SmtSort} (pred : Term → Except EncodeGap (Term × Term)) : List (Slot [s]) → Except EncodeGap (Term × Term)
   | [] => pure (ff, tt)
-  | (f, xs) :: S => do
-    let (t, c) ← pred xs[0]
+  | (f, x, ()) :: S => do
+    let (t, c) ← pred x.raw
     let (h, k) ← slotHitsT pred S
-    pure (.or (andT f t) h, andT (.or (.not f) c) k)
+    pure (.or (andT f.raw t) h, andT (.or (.not f.raw) c) k)
 
 /-- Over the events a step of the kind applies, where it reaches its end: `slotHitsT` of its end's event slots. A kind
 with no end applies none. -/

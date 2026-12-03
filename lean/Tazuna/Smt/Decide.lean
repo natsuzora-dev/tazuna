@@ -33,7 +33,7 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let res := Term.share (Code.term (Ty.result (.list v.event) x.rejection) res)
   let ok := Term.is d 0 res
   let evs := Term.sel d 0 0 res
-  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (Old.slotsOf senv.events.d senv.events.dt senv.events.n 1 evs))
+  let (o, c3) ← encodeEvents L T v shs senv apply now (gateSlots ok (slotsOf senv.events.d senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
   let (ens, c4) ← cc.ensures (ctx, Code.ofTerm v.records o.records senv.tys.records, ())
   let ensures ← ruleTerms L senv.rules (TTerm.raw ens)
@@ -48,32 +48,32 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Slots gated by a false flag hold no event. -/
 theorem gate_false_events {f : Term} (hf : f.denote M = .bool false) :
-    (S : List (Old.Slot 1)) → ∃ sv, Old.SlotsDen M (gateSlots f S) sv ∧ Holds2 (EBag L v.event) [] sv
+    (S : List (Slot [L.sort v.event])) → ∃ sv, SlotsDen M (gateSlots f S) sv ∧ Holds2 (EBag L v.event) [] sv
   | [] => ⟨[], trivial, by simp [Holds2, occupied, Forall2]⟩
   | (_, xs) :: S => by
     obtain ⟨sv, hS, hh⟩ := gate_false_events hf S
-    exact ⟨(false, Term.denotes M xs.1) :: sv, ⟨by simp [Term.denote, hf, Val.toBool], rfl, hS⟩,
+    exact ⟨(false, Term.denotes M xs.raws) :: sv, ⟨by simp [Term.denote, hf, Val.toBool], rfl, hS⟩,
       by simpa [Holds2, occupied] using hh⟩
 
 /-- The slots hold, where occupied, the events `evs` in order. -/
-def EventsRel (M : Model) (L : Layout) (S : List (Old.Slot 1)) (evs : List v.event.den0) : Prop :=
-  ∃ sv, Old.SlotsDen M S sv ∧ Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv
+def EventsRel (M : Model) (L : Layout) (S : List (Slot [L.sort v.event])) (evs : List v.event.den0) : Prop :=
+  ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv
 
-theorem eventsRel_nil : EventsRel M L ([] : List (Old.Slot 1)) ([] : List v.event.den0) :=
+theorem eventsRel_nil : EventsRel M L ([] : List (Slot [L.sort v.event])) ([] : List v.event.den0) :=
   ⟨[], trivial, by simp [Holds2, occupied, Forall2]⟩
 
-theorem eventsRel_append {S S' : List (Old.Slot 1)} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
+theorem eventsRel_append {S S' : List (Slot [L.sort v.event])} {evs evs' : List v.event.den0} (h : EventsRel M L S evs)
     (h' : EventsRel M L S' evs') : EventsRel M L (S ++ S') (evs ++ evs') := by
   obtain ⟨sv, hS, hh⟩ := h
   obtain ⟨sv', hS', hh'⟩ := h'
-  exact ⟨sv ++ sv', Old.slotsDen_append hS hS', by simpa using holds2_append hh hh'⟩
+  exact ⟨sv ++ sv', slotsDen_append hS hS', by simpa using holds2_append hh hh'⟩
 
-theorem eventsRel_gate {f : Term} (hf : f.denote M = .bool true) {S : List (Old.Slot 1)} {evs : List v.event.den0}
+theorem eventsRel_gate {f : Term} (hf : f.denote M = .bool true) {S : List (Slot [L.sort v.event])} {evs : List v.event.den0}
     (h : EventsRel M L S evs) : EventsRel M L (gateSlots f S) evs := by
   obtain ⟨sv, hS, hh⟩ := h
   exact ⟨sv, gate_true hf hS, hh⟩
 
-theorem eventsRel_gate_false {f : Term} (hf : f.denote M = .bool false) (S : List (Old.Slot 1)) :
+theorem eventsRel_gate_false {f : Term} (hf : f.denote M = .bool false) (S : List (Slot [L.sort v.event])) :
     EventsRel M L (gateSlots f S) ([] : List v.event.den0) :=
   gate_false_events hf S
 
@@ -93,7 +93,7 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term} (hnow : now.denote M = .int a.state.now)
-    {S : List (Old.Slot 1)} {sv : List (Bool × List Val)} (hS : Old.SlotsDen M S sv)
+    {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : Term} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
@@ -160,7 +160,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term} (hnow : now.denote M = .int a.state.now)
-    {S : List (Old.Slot 1)} {sv : List (Bool × List Val)} (hS : Old.SlotsDen M S sv)
+    {S : List (Slot [L.sort v.event])} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
     {evs : List v.event.den0} (hev : Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv)
     {records : Term} (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.denote M))
     {xs : PerMachine (fun _ => Term) v.machines} (hms : MachinesRel M L T v.machines xs a.state.machines)
@@ -362,7 +362,6 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         show RelV _ _ _ _
         rw [sel_ctor 0 (hsh.trans hw)]; exact hev
       obtain ⟨sv, hS, -, -, hh⟩ := list_view hevs senv.events.h
-      have hS := Old.slotsOf_toOld (w := 1) rfl hS
       erw [Ty.up_list _ _ v.event_data] at hh
       have hS' := gate_true hok' hS
       have e3 := (events_encode chk hshs hshp happ hca senv _ sv hS' events hh a.state hnow hrec hms h12).1

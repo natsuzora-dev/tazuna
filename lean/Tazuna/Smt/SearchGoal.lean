@@ -58,8 +58,9 @@ end
 end
 
 /-- Some occupied event slot holds an event built with the constructor `V`. -/
-def eventsHitT (L : Layout) (T : List TypeDecl) (v : ServiceV) (S : List (Old.Slot 1)) (V : Option String) : Term :=
-  anyT (S.map fun sl => andT sl.1 (variantT L T v.event V sl.2[0]))
+def eventsHitT (L : Layout) (T : List TypeDecl) (v : ServiceV) (S : List (Slot [L.sort v.event])) (V : Option String) :
+    Term :=
+  anyT (S.map fun sl => andT sl.1.raw (variantT L T v.event V sl.2.1.raw))
 
 /-- The entry term `x` is a pending request of a shape to the external's command or query `n`. -/
 def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : Term) : Term :=
@@ -363,35 +364,14 @@ theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → 
         · obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 (anySlots_holds Q hq hS he' hy)
           exact ⟨t, .inr ht, hh⟩
 
-theorem Old.anySlots_holds {w : Nat} {α : Type} {E : α → List Val → Prop} (Q : Old.SlotItems w → Term) {y : α}
-    (hq : ∀ xs : Old.SlotItems w, E y (Term.denotes M xs.1) → Holds M (Q xs)) :
-    {S : List (Old.Slot w)} → {sv : List (Bool × List Val)} → {ys : List α} → Old.SlotsDen M S sv → Holds2 E ys sv →
-    y ∈ ys → Holds M (anyT (S.map fun sl => andT sl.1 (Q sl.2)))
-  | [], [], ys, _, he, hy => by
-    simp only [Holds2, occupied, List.filterMap_nil] at he
-    cases ys with
-    | nil => cases hy
-    | cons _ _ => exact he.elim
-  | (f, xs) :: S, (b, vs) :: sv, ys, ⟨hf, hx, hS⟩, he, hy => by
-    simp only [List.map_cons, holds_anyT, List.mem_cons]
-    cases b
-    · obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 (Old.anySlots_holds Q hq hS (by simpa [Holds2, occupied] using he) hy)
-      exact ⟨t, .inr ht, hh⟩
-    · simp only [Holds2, occupied, ite_true, List.filterMap_cons] at he
-      match ys, he, hy with
-      | y' :: ys', ⟨hy', he'⟩, hy =>
-        rcases List.mem_cons.1 hy with rfl | hy
-        · exact ⟨_, .inl rfl, (holds_andT _ _).2 ⟨by simp [Holds, hf, Val.toBool], hq xs (by rw [hx]; exact hy')⟩⟩
-        · obtain ⟨t, ht, hh⟩ := (holds_anyT _).1 (Old.anySlots_holds Q hq hS he' hy)
-          exact ⟨t, .inr ht, hh⟩
-
-theorem eventsHitT_holds {S : List (Old.Slot 1)} {evs : List v.event.den0} (h : EventsRel M L S evs) {ev : v.event.den0}
+theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.den0} (h : EventsRel M L S evs) {ev : v.event.den0}
     (hev : ev ∈ evs) : Holds M (eventsHitT L T v S (variantOf T v.event ev)) := by
   obtain ⟨sv, hS, h2⟩ := h
   unfold eventsHitT
-  refine Old.anySlots_holds (fun xs : Old.SlotItems 1 => variantT L T v.event (variantOf T v.event ev) xs[0]) (fun xs ⟨z, hz, hr⟩ => ?_) hS h2 (List.mem_map_of_mem hev)
-  obtain ⟨a, rfl⟩ := Old.SlotItems.one xs
-  simp only [Term.denotes, List.cons.injEq, and_true] at hz
+  refine anySlots_holds (fun xs : SlotItems [L.sort v.event] => variantT L T v.event (variantOf T v.event ev) xs.1.raw)
+    (fun xs ⟨z, hz, hr⟩ => ?_) hS h2 (List.mem_map_of_mem hev)
+  obtain ⟨⟨a⟩, ⟨⟩⟩ := xs
+  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hz
   subst hz
   exact variantT_holds _ _ ev hr
 

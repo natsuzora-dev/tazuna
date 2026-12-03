@@ -1,6 +1,6 @@
 import Tazuna.Smt.Admit
 import Tazuna.Smt.Order
-import Tazuna.Smt.SlotsOld
+import Tazuna.Smt.EncodeExact
 
 /-! The step encoding of machine instances. A machine's instances are one table from key to entry
 (`MachineV.table`), whose slots have no order, while the step visits instances in the canonical order of their keys.

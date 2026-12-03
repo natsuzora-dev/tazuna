@@ -113,10 +113,10 @@ def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut L v (shapes v)) : EventsOut
 by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eqN`, `==` on pending entries, and own
 effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
 def EventsOut.bags {v : ServiceV} (eqE eqN eqO : Term → Term → Term) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
-  [⟨shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
-    ⟨shareSlots (seconds (o.news.map (fun s : PendingSlot L (shapes v) => Old.Slot.toOld s.slot))), shareSlots (seconds (o'.news.map (fun s : PendingSlot L (shapes v) => Old.Slot.toOld s.slot))), eqN,
+  [⟨_, shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
+    ⟨_, shareSlots (seconds (o.news.map PendingSlot.slot)), shareSlots (seconds (o'.news.map PendingSlot.slot)), eqN,
       sameData L (pendingEntry (shapes v))⟩,
-    ⟨shareSlots (seconds (o.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), shareSlots (seconds (o'.owns.map (fun s : OwnSlot L v.event => Old.Slot.toOld s.slot))), eqO, sameOwn L v.event⟩]
+    ⟨_, shareSlots (seconds (o.owns.map OwnSlot.slot)), shareSlots (seconds (o'.owns.map OwnSlot.slot)), eqO, sameOwn L v.event⟩]
 
 /-- The multiset comparisons, the `i`-th at the index variable `w + i`. -/
 def witsT (w : Nat) (bags : List CmpBag) : List Term :=
@@ -1269,13 +1269,13 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (ht1w ws) (ht2w ws) hreach1 hreach2
   have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
     fun ws t h => by rw [hrest ws]; exact Term.denote_vars _ (hvars ws) t h
-  have hcodes : ∀ ws S, (∀ t ∈ slotParts S, t.varBound ≤ o.w) →
-      codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws S h => by
+  have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.varBound ≤ o.w) →
+      codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws _ S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
-  let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Old.Slot 1), o.bags[i]? = some b ∧
-    (b.left ++ b.right)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1 ∧
-    countBy b.same (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.left) ≠
-      countBy b.same (sl.2[0].denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.right)
+  let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
+    (b.left ++ b.right)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1.raw ∧
+    countBy b.same (sl.2.1.raw.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.left) ≠
+      countBy b.same (sl.2.1.raw.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.right)
   classical
   let pick (i : Nat) : Nat := if h : ∃ n, Mis i n then h.choose else 0
   have hW : WitsOk (Mo pick) o.w o.bags := by
@@ -1293,15 +1293,15 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       · contradiction
     obtain ⟨b', sl', hb', hsl', hf', hne''⟩ := hex.choose_spec
     obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
-    have hsm : sl' ∈ b'.1 ++ b'.2 := List.mem_of_getElem? hsl'
-    have hpart : ∀ t ∈ [sl'.1, sl'.2[0]], t.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
+    have hsm : sl' ∈ b'.left ++ b'.right := List.mem_of_getElem? hsl'
+    have hpart : ∀ t ∈ [sl'.1.raw, sl'.2.1.raw], t.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
       rw [slotParts, slotParts, ← List.flatMap_append]; exact List.mem_flatMap.2 ⟨sl', hsm, ht⟩)
     have hj : (Term.var (o.w + i)).denote (Mo pick) = .int (pick i : Nat) :=
       hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
     rw [hp] at hj
     have heq := witT_holds hj hI hh hsl' (by
-      simpa only [Holds, hden pick _ (hpart sl'.1 (by simp))] using hf')
-    rw [hden pick _ (hpart sl'.2[0] (by simp)),
+      simpa only [Holds, hden pick _ (hpart sl'.1.raw (by simp))] using hf')
+    rw [hden pick _ (hpart sl'.2.1.raw (by simp)),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_left _ ht),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_right _ ht)] at heq
     exact hne'' heq
