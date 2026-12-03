@@ -217,12 +217,12 @@ else by a term. Static codes (all but a term) let an effect that holds one name 
 inductive DslCoding where
   | closure | name | nameEnsures | term
 
-/-- The code of each coding. -/
-def DslCoding.Code : DslCoding → Type
+/-- The code of each coding, a term of the sort `s` for terms. -/
+def DslCoding.Code (s : SmtSort) : DslCoding → Type
   | .closure => ClosureCode
   | .name => String
   | .nameEnsures => String × ClosureCode
-  | .term => Term
+  | .term => TTerm s
 
 /-- How the structure type's values are coded. -/
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
@@ -233,14 +233,14 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .domain | .budget | .bound | .collection | .response
   | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore => .term
 
-abbrev DslCode (k : Dsl) (_ : List Ty) : Type := k.coding.Code
+abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
 mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
 def Code (L : Layout) : Ty → Type
   | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term)
-  | .dsl k a => DslCode k a
+  | .dsl k a => DslCode L k a
   | .bool => TTerm .bool
   | .int | .point _ | .span => TTerm .int
   | .str => TTerm .str
@@ -254,18 +254,18 @@ section
 variable {L : Layout}
 
 /-- The term of a structure value's code, when it has one. -/
-def DslCoding.term? : (c : DslCoding) → c.Code → Option Term
-  | .term, s => some s
+def DslCoding.term? {s : SmtSort} : (c : DslCoding) → c.Code s → Option Term
+  | .term, x => some x.raw
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
 /-- The code of a term, when terms code the structure type's values. -/
-def DslCoding.ofTerm? : (c : DslCoding) → Term → Option c.Code
-  | .term, s => some s
+def DslCoding.ofTerm? {s : SmtSort} : (c : DslCoding) → Term → Option (c.Code s)
+  | .term, x => some ⟨x⟩
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
 /-- The code shared (`Term.share`) when it is a term. -/
-def DslCoding.share : (c : DslCoding) → c.Code → c.Code
-  | .term, s => Term.share s
+def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
+  | .term, x => TTerm.share x
   | .closure, s | .name, s | .nameEnsures, s => s
 
 /-- A code with its condition, or why there is none. -/
@@ -311,7 +311,7 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
 
 theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.term? t c).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
-  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?] <;> rfl
+  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?]
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
@@ -914,20 +914,22 @@ def pickCode (lt : Term → Term → Term) (a : Ty) (b : Term) (f : Codes L [a] 
 
 /-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
 `ensures` and `on_answer` sites captured. -/
-def effectT (key : EffectKey) (input : Term) (ens answer : List Term) : Except EncodeGap Term := do
-  let (d, _) ← L.findE (.dsl .effect [key.event])
+def effectT (key : EffectKey) (input : Term) (ens answer : List Term) :
+    Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
+  let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.answer.Γ
-  pure (.ctor d k [input, .ctor de 0 ens, .ctor da 0 answer])
+  pure (F.term (.ctor F.d k [input, .ctor de 0 ens, .ctor da 0 answer]))
 
 /-- An effect of the own kind `key`: its variant of the effect datatype, after the request kinds', with the input and
 the terms of the values the `on_answer` site captured. -/
-def ownT (key : OwnKey) (input : Term) (answer : List Term) : Except EncodeGap Term := do
-  let (d, _) ← L.findE (.dsl .effect [key.event])
+def ownT (key : OwnKey) (input : Term) (answer : List Term) :
+    Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
+  let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (·.same key))
   let da ← tupleD L key.answer.Γ
-  pure (.ctor d ((L.effectsOf key.event).length + k) [input, .ctor da 0 answer])
+  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [input, .ctor da 0 answer]))
 
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
@@ -1099,7 +1101,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     pure (.ite ⟨hit⟩ r (← ctorOf L (Ty.result a e) 1 [rt]), .ite hit c tt)
   | .fresh, _, _ => .ok fun (step, label, ()) => do
     let F ← Found.of L .id
-    pure (F.term (.ctor F.d 0 [step, TTerm.raw label]), tt)
+    pure (F.term (.ctor F.d 0 [(TTerm.raw step), TTerm.raw label]), tt)
   | .outsideId, _, _ => .ok fun (name, ()) => do
     let F ← Found.of L .id
     pure (F.term (.ctor F.d 1 [TTerm.raw name]), tt)

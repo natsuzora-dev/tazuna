@@ -274,19 +274,19 @@ theorem EffectKey.eq_of_same {a b : EffectKey} (h : a.same b = true) : a = b := 
   cases en <;> cases en' <;> cases hen <;> rfl
 
 /-- An effect's code is its kind's variant, with the input and the captured values' tuples as its fields. -/
-theorem effectT_ok {key : EffectKey} {it : Term} {ens ans : List Term} {t : Term}
+theorem effectT_ok {key : EffectKey} {it : Term} {ens ans : List Term} {t : TTerm (L.sort (.dsl .effect [key.event]))}
     (h : effectT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
-      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ t = .ctor d k [it, .ctor de 0 ens, .ctor da 0 ans] := by
+      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ t = ⟨.ctor d k [it, .ctor de 0 ens, .ctor da 0 ans]⟩ := by
   simp only [effectT] at h
-  obtain ⟨⟨d, n⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
   obtain ⟨de, h3, h⟩ := bind_ok.1 h
   obtain ⟨da, h4, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   obtain ⟨hk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (need_ok.1 h2)
-  refine ⟨d, n, k, de, da, need_ok.1 h1, ?_, tupleD_ok h3, tupleD_ok h4, rfl⟩
+  refine ⟨d, n, k, de, da, h1, ?_, tupleD_ok h3, tupleD_ok h4, rfl⟩
   rw [List.getElem?_eq_getElem hk, EffectKey.eq_of_same hsame]
 
 theorem _root_.Tazuna.Ir.OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true → a = b
@@ -298,17 +298,18 @@ theorem _root_.Tazuna.Ir.OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true 
 
 /-- An own effect's code is its kind's variant after the request kinds', with the input and the captured values'
 tuple as its fields. -/
-theorem ownT_ok {key : OwnKey} {it : Term} {ans : List Term} {t : Term} (h : ownT L key it ans = .ok t) :
+theorem ownT_ok {key : OwnKey} {it : Term} {ans : List Term} {t : TTerm (L.sort (.dsl .effect [key.event]))}
+    (h : ownT L key it ans = .ok t) :
     ∃ d n k da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧
-      t = .ctor d ((L.effectsOf key.event).length + k) [it, .ctor da 0 ans] := by
+      t = ⟨.ctor d ((L.effectsOf key.event).length + k) [it, .ctor da 0 ans]⟩ := by
   simp only [ownT] at h
-  obtain ⟨⟨d, n⟩, h1, h⟩ := bind_ok.1 h
+  obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
   obtain ⟨da, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   obtain ⟨hk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (need_ok.1 h2)
-  refine ⟨d, n, k, da, need_ok.1 h1, ?_, tupleD_ok h3, rfl⟩
+  refine ⟨d, n, k, da, h1, ?_, tupleD_ok h3, rfl⟩
   rw [List.getElem?_eq_getElem hk, OwnKey.eq_of_same hsame]
 
 theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
@@ -782,11 +783,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨step, index, ()⟩ ⟨ss, si, ()⟩ ⟨hs, hi, _⟩ r c hr _
     obtain ⟨⟨d, n, hf⟩, -, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    change RelV L (.dsl .fresh []) step (ss.denote M) at hs
+    change RelV L (.dsl .fresh []) step (ss.raw.denote M) at hs
     change RelV L .str index (si.raw.denote M) at hi
     simp only [RelV, RelWith, RelDsl.val] at hs hi
     refine ⟨d, n, hf, ?_⟩
-    show Val.ctor d 0 (Term.denotes M [ss, TTerm.raw si]) = idVal d (.fresh step index)
+    show Val.ctor d 0 (Term.denotes M [(TTerm.raw ss), TTerm.raw si]) = idVal d (.fresh step index)
     simp only [Term.denotes, hs, hi, idVal]
     rfl
   case outsideId =>

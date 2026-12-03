@@ -106,7 +106,7 @@ def Declares (h : HandleSite) : Prop :=
 
 /-- What a structure value's code must say: a kept function's names a site of its type, a handle's what an external
 declares or a handle the program makes, any other's is a term whose type is available. -/
-def DslOk : (k : Dsl) → (a : List Ty) → DslCode k a → Prop
+def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, [t], c => ClosOk P t c
   | .closure, _, _ => True
   | .externalCommand, [i, o, j], n => Declares ds (.externalCommand (some n) i o j)
@@ -686,7 +686,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term) (en
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects) :
     Sound (fun _ => True) (effectT L key input ens answer) := by
   unfold effectT
-  refine sound_bind (findE_sound hL he fun h => h.2) fun ⟨d, n⟩ hd => ?_
+  refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need fun hn => ?_) fun k hk' => ?_
   · cases hg : (lacksKind key.name key.fields).isLayout with
     | false => rfl
@@ -699,7 +699,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term) (en
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
     obtain rfl := EffectKey.eq_of_same hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
-      hasWithss_mem hd.2.1.1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
+      hasWithss_mem hd.1.1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
     obtain ⟨de, hde⟩ := tupleD_of_find hf.2.1.2
     obtain ⟨da, hda⟩ := tupleD_of_find hf.2.2.1.2
     simp only [hde, hda]; trivial
@@ -710,7 +710,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term) (answer :
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns) :
     Sound (fun _ => True) (ownT L key input answer) := by
   unfold ownT
-  refine sound_bind (findE_sound hL he fun h => h.2) fun ⟨d, n⟩ hd => ?_
+  refine sound_bind (foundOf_sound hL he fun h => h.2) fun _ hd => ?_
   refine sound_bind (sound_need fun hn => ?_) fun k hk' => ?_
   · cases hg : (lacksKind key.name key.fields).isLayout with
     | false => rfl
@@ -723,7 +723,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term) (answer :
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
     obtain rfl := OwnKey.eq_of_same hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
-      hasWithss_mem hd.2.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
+      hasWithss_mem hd.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
     have ha : (L.find? (.tuple x.answer.Γ)).isSome = true := by
       cases x <;> exact hf.2.1.2
     obtain ⟨da, hda⟩ := tupleD_of_find ha

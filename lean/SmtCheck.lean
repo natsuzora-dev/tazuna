@@ -357,7 +357,7 @@ def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) {} [.id]
-  match encode L (G := []) () (freshOf index) (Term.var 1, ()), L.srt? .id, L.datatypes? with
+  match encode L (G := []) () (freshOf index) (⟨Term.var 1⟩, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) (TTerm.raw code), .eq (.var 1) (.int step), cond],
                shows := [0] })

@@ -119,35 +119,35 @@ def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
 
 /-- A structure value and its code: a kept function by its closure code, a handle by its name (and a query's
 `ensures`), anything else by the term that denotes it. -/
-def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode k a → Prop
+def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
   | .command, [_, _, _, _, _], x, c => x.1.name = c
   | .query, [_, _, _, _], x, c => x.1.name = c
-  | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)
-  | .service, a, x, s => RelV L (.dsl .service a) x (Term.denote M s)
-  | .machine, a, x, s => RelV L (.dsl .machine a) x (Term.denote M s)
-  | .reaction, a, x, s => RelV L (.dsl .reaction a) x (Term.denote M s)
-  | .external, a, x, s => RelV L (.dsl .external a) x (Term.denote M s)
-  | .source, a, x, s => RelV L (.dsl .source a) x (Term.denote M s)
-  | .declared, a, x, s => RelV L (.dsl .declared a) x (Term.denote M s)
-  | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (Term.denote M s)
-  | .explore, a, x, s => RelV L (.dsl .explore a) x (Term.denote M s)
-  | .effect, a, x, s => RelV L (.dsl .effect a) x (Term.denote M s)
-  | .subscription, a, x, s => RelV L (.dsl .subscription a) x (Term.denote M s)
-  | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
-  | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
-  | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s)
-  | .domain, a, x, s => RelV L (.dsl .domain a) x (Term.denote M s)
-  | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s)
-  | .collection, a, x, s => RelV L (.dsl .collection a) x (Term.denote M s)
-  | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s)
-  | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s)
-  | .step, a, x, s => RelV L (.dsl .step a) x (Term.denote M s)
-  | .requester, a, x, s => RelV L (.dsl .requester a) x (Term.denote M s)
-  | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s)
-  | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s)
+  | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s.raw)
+  | .service, a, x, s => RelV L (.dsl .service a) x (Term.denote M s.raw)
+  | .machine, a, x, s => RelV L (.dsl .machine a) x (Term.denote M s.raw)
+  | .reaction, a, x, s => RelV L (.dsl .reaction a) x (Term.denote M s.raw)
+  | .external, a, x, s => RelV L (.dsl .external a) x (Term.denote M s.raw)
+  | .source, a, x, s => RelV L (.dsl .source a) x (Term.denote M s.raw)
+  | .declared, a, x, s => RelV L (.dsl .declared a) x (Term.denote M s.raw)
+  | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (Term.denote M s.raw)
+  | .explore, a, x, s => RelV L (.dsl .explore a) x (Term.denote M s.raw)
+  | .effect, a, x, s => RelV L (.dsl .effect a) x (Term.denote M s.raw)
+  | .subscription, a, x, s => RelV L (.dsl .subscription a) x (Term.denote M s.raw)
+  | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s.raw)
+  | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s.raw)
+  | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s.raw)
+  | .domain, a, x, s => RelV L (.dsl .domain a) x (Term.denote M s.raw)
+  | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s.raw)
+  | .collection, a, x, s => RelV L (.dsl .collection a) x (Term.denote M s.raw)
+  | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s.raw)
+  | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s.raw)
+  | .step, a, x, s => RelV L (.dsl .step a) x (Term.denote M s.raw)
+  | .requester, a, x, s => RelV L (.dsl .requester a) x (Term.denote M s.raw)
+  | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s.raw)
+  | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s.raw)
   | _, _, _, _ => False
 
 mutual
@@ -287,7 +287,8 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v 
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h
-      | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢; rw [Term.denote_share M s]; exact h)
+      | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel, TTerm.share] at h ⊢
+         rw [Term.denote_share M (TTerm.raw s)]; exact h)
 
 theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)
