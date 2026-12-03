@@ -174,12 +174,12 @@ pending shape (`answer`), or that no slot holds it as an entry of a shape whose 
 inductive SymInput (v : ServiceV) (shs : List (PendingShape v.event)) (slots : Nat) where
   | command (i : Fin v.commands.length) (caller input : Term)
   | query (i : Fin v.queries.length) (caller input : Term)
-  | answer (k : Fin shs.length) (j : Fin slots) (to value : Term)
-  | unmatched (t : Ty) (to value : Term)
+  | answer (k : Fin shs.length) (j : Fin slots) (to : TTerm .int) (value : Term)
+  | unmatched (t : Ty) (to : TTerm .int) (value : Term)
   | event (i : Fin v.subscribes.length) (value : Term)
   /-- A clock line to `time` that names no timer, or the timer of the machine at `j` whose key is the term. Which
   machine a line names is fixed, so each has its own script. -/
-  | clock (time : Term) (timer : Option (Fin v.machines.length × Term))
+  | clock (time : TTerm .int) (timer : Option (Fin v.machines.length × Term))
 
 /-- The kind of a symbolic input, which fixes the terms its step has (`StepOut`). -/
 inductive StepKind where
@@ -200,9 +200,9 @@ def SymInput.stepKind {v : ServiceV} {shs : List (PendingShape v.event)} {slots 
   | .clock .. => .clock
 
 /-- The answer of the type `t` to the wire id a model's values of the terms denote. -/
-def decodeAnswer (t : Ty) (to value : Term) : Option (Input v) :=
+def decodeAnswer (t : Ty) (to : TTerm .int) (value : Term) : Option (Input v) :=
   if h : t.isData = true then
-    (natOf (to.denote M)).bind fun n => (decodeV L t (value.denote M)).map fun x => .answer n ⟨t, Ty.down _ h x⟩
+    (natOf (to.raw.denote M)).bind fun n => (decodeV L t (value.denote M)).map fun x => .answer n ⟨t, Ty.down _ h x⟩
   else none
 
 /-- The input a model's values of the symbolic input denote. -/
@@ -217,8 +217,8 @@ def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller
     (decodeV L v.caller (caller.denote M)).bind fun c =>
     (decodeV L _ (input.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data x)
   | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscribes.get i).event_data x)
-  | .clock time none => (intOf (time.denote M)).map (.clock · none)
-  | .clock time (some (j, k)) => (intOf (time.denote M)).bind fun t =>
+  | .clock time none => (intOf (time.raw.denote M)).map (.clock · none)
+  | .clock time (some (j, k)) => (intOf (time.raw.denote M)).bind fun t =>
     (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
       .clock t (some ⟨j, Ty.down _ (v.machines.get j).key_data x⟩)
 
@@ -540,10 +540,10 @@ def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
   | _, _ => False
 
 /-- `decode_run` for a clock line's input. -/
-theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : Term}
+theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : TTerm .int}
     {tm : Option (Fin v.machines.length × Term)} {x : Input v}
     (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
-    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v.machines tm t := by
+    ∃ time t, x = .clock time t ∧ st.raw.denote M = .int time ∧ TimerDen M L v.machines tm t := by
   cases tm with
   | none =>
     obtain ⟨t, h1, rfl⟩ := map_some.1 h
@@ -555,9 +555,9 @@ theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
     exact ⟨t, _, rfl, intOf_eq h1, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
 
 /-- `decode_run` for an answer of the type `t`. -/
-theorem decode_answer {t : Ty} {toT valT : Term} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
+theorem decode_answer {t : Ty} {toT : TTerm .int} {valT : Term} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
     ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .answer to ⟨t, value⟩ ∧
-      toT.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by
+      toT.raw.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by
   unfold decodeAnswer at h
   split at h
   · rename_i ht
@@ -577,8 +577,8 @@ input; every input a model decodes to satisfies it (`SymInput.wf_of_decode`), so
 def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput v shs n → Option Term
   | .command i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.commands.get i).input input).map (andT c)
   | .query i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.queries.get i).input input).map (andT c)
-  | .answer k _ to value => (wfT L (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
-  | .unmatched t to value => (wfT L t value).map (andT (.le (.int 0) to))
+  | .answer k _ to value => (wfT L (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to.raw))
+  | .unmatched t to value => (wfT L t value).map (andT (.le (.int 0) to.raw))
   | .event i value => wfT L (v.subscribes.get i).event value
   | .clock _ none => some tt
   | .clock _ (some (j, k)) => wfT L (v.machines.get j).key k
@@ -595,7 +595,7 @@ theorem wfT_of_decodeV {t : Ty} {x : Term} {c : Term} {y : t.den} (hc : wfT L t 
 theorem natOf_holds {to : Term} {k : Nat} (h : natOf (to.denote M) = some k) : Holds M (.le (.int 0) to) := by
   simp [Holds, Term.denote, natOf_eq h, Val.toBool, Val.toInt]
 
-theorem answer_wf_of_decode {t : Ty} {to value c : Term} {x : Input v} (hc : (wfT L t value).map (andT (.le (.int 0) to)) = some c)
+theorem answer_wf_of_decode {t : Ty} {to : TTerm .int} {value c : Term} {x : Input v} (hc : (wfT L t value).map (andT (.le (.int 0) to.raw)) = some c)
     (h : decodeAnswer M L t to value = some x) : Holds M c := by
   obtain ⟨cv, hcv, rfl⟩ := map_some.1 hc
   unfold decodeAnswer at h

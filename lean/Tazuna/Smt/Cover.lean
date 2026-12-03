@@ -349,11 +349,11 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
   {S : SymState L v (shapes v)}
 
 /-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
-theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT valT : Term}
+theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT : TTerm .int} {valT : Term}
     {t : EncodedStep L v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
     t.out.case = Term.and (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).flag.raw
-      (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).id.raw toT)
+      (.and (.eq (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).id.raw toT.raw)
         (.is senv.dP k (pendingSlotAt L (shapes v) senv.dT senv.dtT j S.pending.raw).entry.raw)) := by
   obtain ⟨_, -, h⟩ := bind_ok.1 h
   obtain ⟨⟨o, c⟩, hans, h⟩ := bind_ok.1 h

@@ -105,7 +105,7 @@ def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shape
   | .answer .., .answer o => (andT (allT (o.rules.map (·.2))) o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
-  | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state ⟨time⟩)
+  | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)
 
 section
 variable (L : Layout) {v : ServiceV} {n : Nat}

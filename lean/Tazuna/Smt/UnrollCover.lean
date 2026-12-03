@@ -177,7 +177,7 @@ theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput v (shapes v) n} {vs 
   simp [kindVals, hi, hv]
 
 /-- An answer kind's first constant holds the answer's wire id. -/
-theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT valT : Term} {to : Nat} {w : WireVal}
+theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : TTerm .int} {valT : Term} {to : Nat} {w : WireVal}
     (hv : (unrollVals L hc (.answer to w)).isSome = true) :
     (kindVals L hc (.answer to w) (.answer k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
   obtain ⟨vs, hvs⟩ := Option.isSome_iff_exists.1 hv

@@ -100,8 +100,8 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     (hc : v.caller.isData = true) {inp : SymInput v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to value : Term}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to)) = some c →
-      Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
+  have answer : ∀ {t : Ty} {to : TTerm .int} {value : Term}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to.raw)) = some c →
+      Sorted L .int (to.raw.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH

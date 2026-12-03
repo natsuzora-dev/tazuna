@@ -66,7 +66,7 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (
     SymInput v (shapes v) n → Except EncodeGap Term
   | .clock time _ => do
     let (tmss, ct) ← timersAll L v.machines mes S.machines S.records.raw
-    pure (andT ct (timelyT S.now.raw time (lateAll L v.machines mes tmss ⟨time⟩)))
+    pure (andT ct (timelyT S.now.raw time.raw (lateAll L v.machines mes tmss time)))
   | _ => pure tt
 
 end
@@ -107,7 +107,7 @@ def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut 
 
 /-- The time after an accepted step of the kind: a clock line's, else the state's. -/
 def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput v shs n → Term
-  | .clock time _ => time
+  | .clock time _ => time.raw
   | _ => S.now.raw
 
 section
@@ -142,7 +142,7 @@ def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : Li
     let (has', d', c2) ← deadlineT L tys O fd records' tr
     let moved := andT has (andT (.not an) (.not (andT has' (.le d' d))))
     let past := match inp with
-      | .clock time _ => andT has (andT (.lt d time) (.not (.eq time S.now.raw)))
+      | .clock time _ => andT has (andT (.lt d time.raw) (.not (.eq time.raw S.now.raw)))
       | _ => ff
     pure (andT acc opens, andT acc (.or moved past), andT co (andT c1 (andT can c2)))
 

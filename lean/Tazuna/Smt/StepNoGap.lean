@@ -705,7 +705,7 @@ theorem ensuresTerms_sound (hr : Got L Ty.rules) {e : Ty}
 theorem encodeAnswer_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (k : Nat) {sh : PendingShape v.event} (ha : AnswerOk L P ds H sh) (senv : ServiceEnv L v shs) (j : Fin senv.nT)
     {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply) (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs)
-    (to value : Term) {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
+    (to : TTerm .int) (value : Term) {hm : sh ∈ shs} {hsh : sh.input.termCoded = true ∧ sh.output.termCoded = true} :
     Sound (fun _ => True) (encodeAnswer L T P live shs k sh hm hsh senv j fin S to value) := by
   unfold encodeAnswer
   refine sound_bind (encodeOnAnswer_sound h.events senv.events sh.onAnswer ha.onAnswer (capturedCodes_ok ha.answerΓ _ _ _ _)
@@ -794,7 +794,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem encodeClock_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {fin : ServiceCode L v} (happ : CodeOk L P ds H _ fin.apply)
-    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs) (time : Term) (tm : Option (Fin v.machines.length × Term)) :
+    (hinv : CodeOk L P ds H _ fin.invariants) (S : SymState L v shs) (time : TTerm .int) (tm : Option (Fin v.machines.length × Term)) :
     Sound (fun _ => True) (encodeClock L T P live v shs senv fin S time tm) := by
   unfold encodeClock
   refine sound_bind (timersAll_sound _ (fun m hm => (h.machines m hm).1) senv.machines _ _) fun _ _ => ?_

@@ -349,7 +349,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           r = ⟨s, .halted (.refused w), [], []⟩ →
           ((((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) ↔ r.outcome.taken = true) ∧
             (((Holds M o.forward ∧ Holds M o.timely ∧ Holds M o.found) ∧ Holds M o.finish.ok) →
-              StateRel M L T (shapes v) (o.finish.state ⟨st⟩) r.state)) := fun _ hn hr => by
+              StateRel M L T (shapes v) (o.finish.state st) r.state)) := fun _ hn hr => by
         subst hr
         exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       split at hrel
@@ -361,7 +361,7 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
           split at hrel
           · rename_i hfd
             have hfd' : Holds M o.found := hfd
-            have fin := finished_after hrel (now := ⟨st⟩) hst
+            have fin := finished_after hrel (now := st) hst
             exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨⟨hfw', hti', hfd'⟩, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
           · rename_i hfd
             exact refused _ (fun h => hfd h.2.2) hrel

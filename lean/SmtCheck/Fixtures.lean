@@ -80,7 +80,7 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Ter
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot. -/
-def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to value : Term) (slots : Nat) :
+def answerAt {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (value : Term) (slots : Nat) :
     Except String (SymInput v shs slots) :=
   if hk : k < shs.length then
     if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to value) else throw s!"no pending slot {j}"
