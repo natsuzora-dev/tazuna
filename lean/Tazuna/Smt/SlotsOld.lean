@@ -125,16 +125,6 @@ def sizeT (S : List (Slot w)) : Term := sumT (S.map fun (f, _) => .ite f (.int 1
 def countT (S : List (Slot w)) (qs : List Term) : Term :=
   sumT (List.zipWith (fun (f, _) q => .ite (.and f q) (.int 1) (.int 0)) S qs)
 def anySlotT (S : List (Slot w)) (qs : List Term) : Term := anyT (List.zipWith (fun (f, _) q => .and f q) S qs)
-theorem sizeT_den : {S : List (Slot w)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    (sizeT S).denote M = .int (occupied sv).length
-  | [], [], _ => rfl
-  | (f, xs) :: S, (b, vs) :: sv, ⟨hf, _, h⟩ => by
-    have := sizeT_den h
-    simp only [sizeT, sumT, List.map_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
-    rw [this]; cases b
-    · simp [occupied]
-    · simp [occupied]; omega
-
 /-- The slots denote `sv`; the occupied ones hold the items `ys` in order, related by `E`, and there each `q`, the
 term of a function at the slot's item, denotes a value that `V` relates to the item. Every operation that applies a
 function slot by slot rests on this relation. -/

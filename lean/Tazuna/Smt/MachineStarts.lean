@@ -13,8 +13,9 @@ open Tazuna.Ir
 
 /-- A start slot's effect slots: the slots of its effect list, each flag and-ed with the start slot's, so a start slot
 that holds no first occurrence of a key starts nothing. -/
-def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : StartSlot L m) : List (Old.Slot 1) :=
-  (Old.slotsOf d dt n 1 s.effects.raw).map fun (f, xs) => (Term.share (.and s.flag.raw f), xs)
+def startItems {L : Layout} {r e : Ty} {m : MachineV r e} (d dt n : Nat) (s : StartSlot L m) :
+    List (Slot [L.sort (.dsl .effect [e])]) :=
+  (slotsOf d dt n [L.sort (.dsl .effect [e])] s.effects.raw).map fun (f, xs) => (TTerm.share (.and s.flag f), xs)
 
 /-- The id of a start slot's first effect: `n` plus the effects of the start slots with a key below its own, each
 start slot paired with the term that counts its effects. -/
@@ -71,14 +72,15 @@ theorem zipIdx_once {α β : Type} (H : α → List β) :
       simp
 
 /-- Slots with each flag and-ed with a false term are all free. -/
-theorem gated_off {g : Term} (hg : g.denote M = .bool false) : (S : List (Old.Slot 1)) →
-    Old.SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) (S.map fun (_, xs) => (false, Term.denotes M xs.1))
+theorem gated_off {ss : List SmtSort} {g : TTerm .bool} (hg : g.raw.denote M = .bool false) : (S : List (Slot ss)) →
+    SlotsDen M (S.map fun (f, xs) => (TTerm.share (.and g f), xs)) (S.map fun (_, xs) => (false, Term.denotes M xs.raws))
   | [] => trivial
   | (_, _) :: S => ⟨by simp [Term.denote_share, Term.denote, hg, Val.toBool], rfl, gated_off hg S⟩
 
 /-- Slots with each flag and-ed with a true term are the slots. -/
-theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Old.Slot 1)} → {sv : List (Bool × List Val)} →
-    Old.SlotsDen M S sv → Old.SlotsDen M (S.map fun (f, xs) => (Term.share (.and g f), xs)) sv
+theorem gated_on {ss : List SmtSort} {g : TTerm .bool} (hg : g.raw.denote M = .bool true) :
+    {S : List (Slot ss)} → {sv : List (Bool × List Val)} →
+    SlotsDen M S sv → SlotsDen M (S.map fun (f, xs) => (TTerm.share (.and g f), xs)) sv
   | [], [], _ => trivial
   | (_, _) :: _, (_, _) :: _, ⟨hf, hx, h⟩ =>
     ⟨by simp [Term.denote_share, Term.denote, hg, hf, Val.toBool], hx, gated_on hg h⟩
@@ -88,7 +90,7 @@ theorem gated_on {g : Term} (hg : g.denote M = .bool true) : {S : List (Old.Slot
 theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt))
     {m : MachineV r e} (w : StartSlot L m) {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)}
     (hx : b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) :
-    ∃ sv, Old.SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
+    ∃ sv, SlotsDen M (startItems d dt nl w) sv ∧ Holds2 (EBag L (.dsl .effect [e])) (if b then xs else []) sv := by
   cases b with
   | false =>
     refine ⟨_, gated_off hf _, ?_⟩
@@ -98,7 +100,7 @@ theorem startItems_view {d nl dt : Nat} (hc : collD L (.list (.dsl .effect [e]))
   | true =>
     obtain ⟨d', n', dt', sv, hc', hl, hv, hw, hh⟩ := hx rfl
     rw [collD_coll hc] at hc'; cases hc'
-    have hS := Old.slotsOf_den d dt 1 w.effects.raw sv hv hw
+    have hS := slotsOf_den d dt [L.sort (.dsl .effect [e])] w.effects.raw sv hv hw
     rw [hl] at hS
     exact ⟨sv, gated_on hf hS, hh⟩
 

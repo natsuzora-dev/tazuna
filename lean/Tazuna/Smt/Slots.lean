@@ -95,6 +95,10 @@ def allT : List Term → Term
   | [] => .bool true
   | a :: r => .and a (TTerm.allT r)
 
+theorem TTerm.anyT_raw : (ts : List (TTerm .bool)) → (TTerm.anyT ts).raw = _root_.Tazuna.Smt.anyT (ts.map TTerm.raw)
+  | [] => rfl
+  | a :: r => by simp only [TTerm.anyT, TTerm.or, List.map_cons, _root_.Tazuna.Smt.anyT, TTerm.anyT_raw r]
+
 /-- The slots with `x` in the first free one, after the pending flag `p` (whether `x` still waits for a slot); the
 second result is whether it still waits after the last slot. The flags are shared: each slot's flag holds every
 earlier slot's, and its `here` guards every item. -/
