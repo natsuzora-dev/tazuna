@@ -172,7 +172,7 @@ theorem machinesRel_pick {v : ServiceV} {f : Term} {b : Bool} (hf : f.denote M =
     have hd : (Term.share (.ite f a x)).denote M = (if b then a else x).denote M := by
       cases b <;> simp [Term.denote, hf, Val.toBool]
     have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) ((if b then a else x).denote M) ∧
-        insts = instancesOf T m tbl) ∧ MachinesRel M L T ms (if b then as else xs) sms := by
+        insts = instancesIn T m tbl) ∧ MachinesRel M L T ms (if b then as else xs) sms := by
       cases b <;> exact h
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := h'
     exact ⟨⟨tbl, hd ▸ htbl, hsm⟩, machinesRel_pick hf ms as xs sms hrest⟩

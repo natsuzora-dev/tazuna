@@ -1444,7 +1444,7 @@ theorem run_reads (chk : Ir.Checked P T v) (ho : Ordered T v) :
 
 theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) (State.init v) := by
   refine ⟨Ty.rel0_refl _ hc _, ?_, trivial, rfl, rfl, rfl⟩
-  show Machines.Same (PerMachine.ofFn (fun _ => []) v.machines) (PerMachine.ofFn (fun _ => []) v.machines)
+  show Machines.Same (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines) (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines)
   generalize v.machines = ms
   induction ms with
   | nil => trivial

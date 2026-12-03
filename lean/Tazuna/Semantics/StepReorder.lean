@@ -295,7 +295,7 @@ def Insts.Rel (R : ValRen) {m : MachineV r e} (l l' : List (Instance m)) : Prop 
 
 def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
-  | _, .cons l rest, .cons l' rest' => Insts.Rel R l l' ∧ Machines.Rel R rest rest'
+  | _, .cons l rest, .cons l' rest' => Insts.Rel R l.1 l'.1 ∧ Machines.Rel R rest rest'
 
 /-- Started effects related by `R`, with their requesters. -/
 def Started.Rel (R : ValRen) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
@@ -687,8 +687,8 @@ theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.
 
 theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
-    (hev : Ty.rel0 R e ev ev') {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts') :
-    Insts.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
+    (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Insts.Rel R insts.1 insts'.1) :
+    Insts.Rel R (machineStep T records now ev m insts).1.1 (machineStep T records' now' ev' m insts').1.1 ∧
       Multi (Started.Rel R) (machineStep T records now ev m insts).2 (machineStep T records' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hrec
   have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records, ()))))

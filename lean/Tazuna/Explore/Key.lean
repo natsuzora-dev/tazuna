@@ -147,7 +147,7 @@ variable {v : ServiceV}
 /-- The ids the state holds as data: in its records, its machines' instances and its pending requests. -/
 def stateIds (s : State v) : List IdV :=
   idsIn v.records s.records ++
-    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state) ++
+    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state) ++
     s.pending.flatMap pendingIds
 
 def requesterInstants : Requester → List Int
@@ -165,12 +165,12 @@ def pendingInstants {e : Ty} (p : Pending e) : List Int :=
 def stateInstants (s : State v) : List Int :=
   instantsIn v.records s.records ++
     (s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state) ++
+      insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state) ++
     s.pending.flatMap pendingInstants
 
 def stateCtrs (s : State v) : List Nat :=
   ctrsIn v.records s.records ++
-    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => ctrsIn m.key i.key ++ ctrsIn m.state i.state) ++
+    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => ctrsIn m.key i.key ++ ctrsIn m.state i.state) ++
     s.pending.flatMap pendingCtrs
 
 /-- Where `x` goes among the sorted `xs` between `lo` and `hi`: binary search. -/

@@ -413,10 +413,10 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts (T := T) m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
     obtain ⟨effss, hst, hfl⟩ :=
       machines_starts recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
-    refine ⟨.cons (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).2 effss, ⟨⟨m.key.den0, id,
+    refine ⟨.cons (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).2 effss, ⟨⟨m.key.den0, id,
       startedOf m (instancesOf T m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
       sortBy_dedup_lt (T := T) hko (m.instances.fn (recs, ())), (fun h => by cases h),
-      machineStep_effects (T := T) m (Ty.plain_of_orderable _ ho) (instancesOf T m tbl) recs tnow ev⟩, hst⟩, ?_⟩
+      machineStep_effects (T := T) m (Ty.plain_of_orderable _ ho) (instancesIn T m tbl) recs tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 
 section

@@ -146,12 +146,12 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
 theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV r e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
-    (∀ x ∈ xs.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
-    (∀ x ∈ ys.toSigma, ∀ i ∈ x.2, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
+    (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
+    (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
-      ErlangTerm.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
+      ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>
-        ErlangTerm.list (insts.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
+        ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ' δ' m.key i.key, Ty.canonBy σ' δ' m.state i.state])) →
     Machines.Renaming R.ctr xs ys
   | _, _, .nil, .nil, _, _, _ => trivial
   | m :: _, hms, .cons l rest, .cons l' rest', hx, hy, h => by
@@ -176,8 +176,8 @@ variable {n : Node v} {c : Nat}
 theorem ctrs_records (h : c ∈ ctrsIn v.records n.state.records) : c ∈ n.ctrs := by
   simp [Node.ctrs, stateCtrs, h]
 
-theorem ctrs_inst {x : (m : MachineV v.records v.event) × List (Instance m)} (hx : x ∈ n.state.machines.toSigma)
-    {i : Instance x.1} (hi : i ∈ x.2) (h : c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state) : c ∈ n.ctrs := by
+theorem ctrs_inst {x : (m : MachineV v.records v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
+    {i : Instance x.1} (hi : i ∈ x.2.1) (h : c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state) : c ∈ n.ctrs := by
   simp only [Node.ctrs, stateCtrs, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inl (.inr ⟨x, hx, i, hi, List.mem_append.1 h⟩)))
 

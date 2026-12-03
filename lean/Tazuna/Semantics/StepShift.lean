@@ -74,7 +74,7 @@ abbrev Insts.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → Li
 
 def Machines.Renaming (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
-  | _, .cons l rest, .cons l' rest' => Insts.Renaming R l l' ∧ Machines.Renaming R rest rest'
+  | _, .cons l rest, .cons l' rest' => Insts.Renaming R l.1 l'.1 ∧ Machines.Renaming R rest rest'
 
 theorem reactKey_ren {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)}
     (hl : Insts.Renaming R insts insts') {records records' : r.den0} (hrec : Ty.rel0 R r records records')
@@ -86,8 +86,8 @@ theorem reactKey_ren {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Inst
 theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (hm : m.Equi) (ho : m.key.ordered T = true)
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int}
     (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev')
-    {insts insts' : List (Instance m)} (hl : Insts.Renaming R insts insts') :
-    Insts.Renaming R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
+    {insts insts' : Instances m} (hl : Insts.Renaming R insts.1 insts'.1) :
+    Insts.Renaming R (machineStep T records now ev m insts).1.1 (machineStep T records' now' ev' m insts').1.1 ∧
       Forall2 (Started.Rel R) (machineStep T records now ev m insts).2
         (machineStep T records' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hrec
@@ -351,9 +351,9 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     (hrec : Ty.rel0 R.ctr v.records records records') {now now' : Int}
     (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) →
     {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
-    (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
+    (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.1.flatMap fun i =>
         broken (m.invariants.fn (.inl (records, i.key, i.state, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => (insts.flatMap fun i =>
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => (insts.1.flatMap fun i =>
         broken (m.invariants.fn (.inl (records', i.key, i.state, now', ()), ()))).map (InvariantRule.mk (some m.name)))
   | [], _, .nil, .nil, _ => rfl
   | m :: _, hms, .cons _ _, .cons _ _, h => by
@@ -464,14 +464,23 @@ theorem fireAt_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records r
   | m :: _, hms, ⟨0, _⟩, k, k', hk, .cons l rest, .cons l' rest', hlr => by
     obtain ⟨hl, hr⟩ : _ ∧ _ := hlr
     have hone := fireKey_ren (hms m List.mem_cons_self) hrec hnow hk hl
-    show Option.Rel _ (Option.map _ (fireKey m records now k l)) (Option.map _ (fireKey m records' now' k' l'))
+    have e : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (records : r.den0),
+        (fireAt records now (ms := m :: _) ⟨0, by simp⟩ k (.cons l rest)) =
+          (fireIn m records now k l).map fun x => (.cons x.1 rest, x.2) := fun _ _ _ _ => rfl
+    have e' : ∀ (k : m.key.den0) (l : Instances m) (now : Int) (records : r.den0),
+        (fireAt records now (ms := m :: _) ⟨0, by simp⟩ k (.cons l rest')) =
+          (fireIn m records now k l).map fun x => (.cons x.1 rest', x.2) := fun _ _ _ _ => rfl
+    rw [e, e', ← fireIn_val m records now k l, ← fireIn_val m records' now' k' l'] at *
     revert hone
-    generalize fireKey m records now k l = p
-    generalize fireKey m records' now' k' l' = q
+    generalize fireIn m records now k l = p
+    generalize fireIn m records' now' k' l' = q
     intro hone
-    cases hone with
-    | none => exact .none
-    | some hx => exact .some ⟨⟨hx.1, hr⟩, hx.2⟩
+    cases p <;> cases q <;> simp only [Option.map_none, Option.map_some] at hone ⊢
+    · exact .none
+    · cases hone
+    · cases hone
+    · cases hone with
+      | some hx => exact .some ⟨⟨hx.1, hr⟩, hx.2⟩
   | _ :: _, hms, ⟨j + 1, h⟩, _, _, hk, .cons l rest, .cons l' rest', hlr => by
     obtain ⟨hl, hr⟩ : _ ∧ _ := hlr
     have ih := fireAt_ren hrec hnow (fun m h => hms m (List.mem_cons_of_mem _ h)) ⟨j, Nat.lt_of_succ_lt_succ h⟩ hk hr
@@ -516,11 +525,11 @@ theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t
   have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
       Machines.Renaming R.ctr l l' →
       (l.toSigma.all fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.all fun i => match timerOf s.records i with
+        | some b => insts.1.all fun i => match timerOf s.records i with
           | some (d, _) => decide (Stays s.now t (d + b)) | none => true
         | none => true) =
       (l'.toSigma.all fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.all fun i => match timerOf s'.records i with
+        | some b => insts.1.all fun i => match timerOf s'.records i with
           | some (d, _) => decide (Stays s'.now t' (d + b)) | none => true
         | none => true) := by
     intro ms hms l l' hl

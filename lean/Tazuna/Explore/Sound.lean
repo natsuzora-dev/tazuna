@@ -42,8 +42,8 @@ section Valid
 variable {P : ValRen}
 
 theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel P l l' →
-    Multi (IdV.Rel P) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+    Multi (IdV.Rel P) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]

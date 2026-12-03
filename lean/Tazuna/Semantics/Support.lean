@@ -134,8 +134,8 @@ variable {r e : Ty} {n : Nat}
 when the records, the event and the instances do. -/
 theorem machineStep_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {ev : e.den0}
-    (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : List (Instance m)}
-    (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P insts insts) :
+    (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : Instances m}
+    (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P insts.1 insts.1) :
     ∀ x ∈ (machineStep T records now ev m insts).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
   intro x hx P hP
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx

@@ -140,7 +140,7 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
 def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
-      (∀ i ∈ insts, m.timerAppFits S (.inl (recs, i.key, i.state, ()))) ∧ timersFit S recs rest
+      (∀ i ∈ insts.1, m.timerAppFits S (.inl (recs, i.key, i.state, ()))) ∧ timersFit S recs rest
 
 /-- Every machine's timers: the condition holds exactly when every `due` fits (`timersFit`), and wherever it holds
 the timer terms denote the instances' timers. -/
@@ -463,7 +463,7 @@ firing instance enters. -/
 def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
   | _, _, .nil => True
   | m :: _, t, .cons insts rest => (m.effect.fits S).1 ∧
-      (∀ i ∈ insts, Step.firesOpt m recs now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
+      (∀ i ∈ insts.1, Step.firesOpt m recs now (Step.TimerAt.split t).1 i = true → ∀ dl tg,
         Step.timerOf recs i = some (dl, tg) → m.effect.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
       firesFit recs now (Step.TimerAt.split t).2 rest
 
@@ -554,11 +554,13 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
             .bool ((o.hit.denote M).toBool && ((foundT ms os' (splitTerm tm).2).denote M).toBool) from rfl, hhit, hf']
           rfl
       refine ⟨_, hfound, ?_⟩
-      rw [fireOne_cons (T := T) m ho recs tnow k? (instancesOf_ok (T := T) m tbl)]
+      rw [fireOne_cons (T := T) m ho recs tnow k? (instancesIn T m tbl)]
+      have e : (k?.isNone || (instancesIn T m tbl).1.any (Step.firesOpt m recs tnow k?)) =
+          (k?.isNone || (instancesOf T m tbl).any (Step.firesOpt m recs tnow k?)) := rfl
       cases hb : (k?.isNone || (instancesOf T m tbl).any (Step.firesOpt m recs tnow k?)) with
-      | false => simp
+      | false => simp only [e, hb]; simp
       | true =>
-        simp only [ite_true, Option.bind_some, Bool.true_and]
+        simp only [e, hb, ite_true, Option.bind_some, Bool.true_and]
         revert hm'
         cases Step.fireOpt recs tnow (Step.TimerAt.split t).2 sms with
         | none => intro hm'; simpa using hm'
@@ -568,10 +570,10 @@ theorem fires_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
           refine ⟨rfl, ⟨⟨tbl', ht', ?_⟩, hrel⟩, .cons ((instancesOf T m tbl).flatMap (sentList m Step.Instance.key
             fun i => firedList m recs tnow (Step.firesOpt m recs tnow k? i) i)) effss,
             ⟨⟨_, Step.Instance.key, _, E, _, svX, hX, hhX, hEp,
-            instancesOk_lt (T := T) m ho (instancesOf_ok (T := T) m tbl),
-            fun _ => fired_once (T := T) m ho recs tnow k? (instancesOf_ok (T := T) m tbl), rfl⟩, hst⟩, ?_⟩
-          · rw [hi']
-          · rw [PerMachine.toList_cons, List.flatten_cons, hfl]
+            instancesOk_lt (T := T) (insts := instancesIn T m tbl) m ho (instancesOf_ok (T := T) m tbl),
+            fun _ => fired_once (T := T) m ho recs tnow k? (instancesIn T m tbl), rfl⟩, hst⟩, ?_⟩
+          · exact Subtype.ext hi'.symm
+          · rw [PerMachine.toList_cons, List.flatten_cons, hfl]; rfl
 
 end
 

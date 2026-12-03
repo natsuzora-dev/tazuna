@@ -238,16 +238,15 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState v) : (S.wf
 
 /-- A checked service's state embeds in its layout exactly when its records, pending table and instance tables fit
 their slots: no assumption about the types is left. -/
-theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : PendingVal (shapes v))
-    (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk T sm.1 sm.2) :
+theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : PendingVal (shapes v)) :
     (embedState (Layout.ofService v bnd) s pv).isSome ↔
       FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data s.records) ∧
         FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧
         MachinesFit (Layout.ofService v bnd) s.machines := by
   have hs := stepTys_has (bnd := bnd) defs hk
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  exact embedState_iff T s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
-    (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩) hok
+  exact embedState_iff s pv (hs _ (by simp [stepTys])) her (hs _ (by simp [stepTys])) (embeddable_pending hep)
+    (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩)
 
 /-- A layout that codes the state holds the pending table, so the wire-id invariant's term is built. -/
 theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending nextId : Term) :

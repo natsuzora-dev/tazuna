@@ -201,11 +201,11 @@ theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : L
   · exact enter_reach m hm _ _ _ _
 
 theorem machineStep_reach {r e : Ty} (T : List TypeDecl) (records : r.den0) (now : Int) (ev : e.den0)
-    (m : MachineV r e) (insts : List (Instance m)) (hm : m.Reach P) : EffsReach P (machineStep T records now ev m insts).2 := by
+    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : EffsReach P (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
-  exact reactKey_reach m hm insts records now ev k x hx
+  exact reactKey_reach m hm insts.1 records now ev k x hx
 
 /-- The machines after an event are each machine's step, and their effects are the steps' effects in turn. -/
 theorem reactMachines_toSigma {r e : Ty} (T : List TypeDecl) (records : r.den0) (now : Int) (ev : e.den0) :
@@ -231,7 +231,7 @@ theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
   exact machine_from hm key (MachineV.reach_effectAt _ m (fun _ h => h) key st records now eff heff)
 
 theorem machineStep_from (T : List TypeDecl) (records : v.records.den0) (now : Int) (ev : v.event.den0)
-    (m : MachineV v.records v.event) (insts : List (Instance m)) (hm : m ∈ v.machines) :
+    (m : MachineV v.records v.event) (insts : Instances m) (hm : m ∈ v.machines) :
     EffsFrom v (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx

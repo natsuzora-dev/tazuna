@@ -75,7 +75,7 @@ def instTerm {r e : Ty} {m : MachineV r e} (i : Instance m) : ErlangTerm :=
 
 def machinesTerm {r e : Ty} : {ms : List (MachineV r e)} → Machines ms → List ErlangTerm
   | [], .nil => []
-  | _ :: _, .cons l rest => .list (ErlangTerm.sort (l.map (instTerm σ))) :: machinesTerm rest
+  | _ :: _, .cons l rest => .list (ErlangTerm.sort (l.1.map (instTerm σ))) :: machinesTerm rest
 
 /-- A step in progress as one term, with fresh ids' counters renamed by `σ`, wire ids by `τ` and kept functions read
 by `fn`, and every multiset as a sorted list. -/

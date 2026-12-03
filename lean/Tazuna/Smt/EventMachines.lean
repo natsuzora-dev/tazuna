@@ -99,7 +99,7 @@ them. -/
 def instancesBroken (recs : v.records.den0) (tnow : Int) {ms : List (MachineV v.records v.event)} (sms : Step.Machines ms) :
     List InvariantRule :=
   sms.toSigma.flatMap fun ⟨m, insts⟩ =>
-    (insts.flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ()))).map
+    (insts.1.flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ()))).map
       (InvariantRule.mk (some m.name))
 
 end
@@ -194,7 +194,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 (`keyFits` for each key of the bag `instances` returns). -/
 def machineFits (S : Ty → Nat) (sm : Step.MachineState r e) (recs : r.den0) (tnow : Int) (ev : e.den0) : Prop :=
   ((sm.1.instances.fits S).1 ∧ (sm.1.on.fits S).1 ∧ (sm.1.effect.fits S).1) ∧
-    (sm.1.instances.appFits S (recs, ()) ∧ allFit (sm.1.instances.fn (recs, ())) (keyFits S sm.1 sm.2 recs tnow ev))
+    (sm.1.instances.appFits S (recs, ()) ∧ allFit (sm.1.instances.fn (recs, ())) (keyFits S sm.1 sm.2.1 recs tnow ev))
 
 /-- One machine's reaction to an event: the condition holds exactly when the machine's kept sources fit and its
 reaction fits (`react_exact`), and wherever it holds the new table term denotes the instances after the step. -/
@@ -205,9 +205,9 @@ theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
     (tbl : m.table.den0) {x : Term} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {mo : ReactOut} {c : Term} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeMachine L hrT heT m me x records now evT = .ok (mo, c)) :
-    (Holds M c ↔ machineFits L.count ⟨m, instancesOf T m tbl⟩ recs tnow ev) ∧
+    (Holds M c ↔ machineFits L.count ⟨m, instancesIn T m tbl⟩ recs tnow ev) ∧
     (Holds M c → ∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (mo.table.denote M) ∧
-      instancesOf T m tbl' = (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1) := by
+      instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) := by
   have hpl := Ty.plain_of_orderable _ hor
   obtain ⟨⟨rc, c0⟩, h1, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -228,7 +228,7 @@ variable {r e : Ty}
 def instChecksFit (S : Ty → Nat) (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => (m.invariants.fits S).1 ∧
-      (∀ i ∈ insts, m.invariants.appFits S (.inl (recs, i.key, i.state, now, ()), ())) ∧ instChecksFit S recs now rest
+      (∀ i ∈ insts.1, m.invariants.appFits S (.inl (recs, i.key, i.state, now, ()), ())) ∧ instChecksFit S recs now rest
 
 end
 

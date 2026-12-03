@@ -84,10 +84,10 @@ the latest time a clock line may come to while it waits, and the end of `within`
 -/
 def Node.held (n : Node v) : List Int :=
   let s := n.state
-  let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i =>
+  let timers := s.machines.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i =>
     (timerOf s.records i).map (·.1)
   let bounds := s.machines.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-    | some b => insts.filterMap fun i => (timerOf s.records i).map (·.1 + b)
+    | some b => insts.1.filterMap fun i => (timerOf s.records i).map (·.1 + b)
     | none => []
   let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
   stateInstants s ++ timers ++ bounds ++ dues
@@ -569,7 +569,7 @@ def Node.key (n : Node v) : ErlangTerm :=
   .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,
     Ty.canonBy σ δ v.records s.records,
     .list (s.machines.toSigma.map fun ⟨m, insts⟩ =>
-      .list (insts.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
+      .list (insts.1.map fun i => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])),
     .list (s.pending.map (pendingKey σ ω δ)),
     .list (n.shown.map (Ty.canonBy σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]

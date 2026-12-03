@@ -104,8 +104,8 @@ section StateIds
 variable {v : ServiceV} {R : Renaming}
 
 theorem machineIds_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
-    Multi (IdV.Rel R.ctr) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+    Multi (IdV.Rel R.ctr) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
@@ -142,8 +142,8 @@ theorem stateIds_rel {s s' : State v} (h : StateRen R s s') :
 
 theorem machineInstants_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Multi (R.ctr.point .ms)
-      (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
+      (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
+      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
@@ -441,8 +441,8 @@ theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc :
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
     {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
-      (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i => (timerOf records i).map (·.1))
-      (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.filterMap fun i => (timerOf records' i).map (·.1))
+      (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records i).map (·.1))
+      (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records' i).map (·.1))
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
@@ -462,10 +462,10 @@ theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.r
     {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.filterMap fun i => (timerOf records i).map (·.1 + b)
+        | some b => insts.1.filterMap fun i => (timerOf records i).map (·.1 + b)
         | none => [])
       (l'.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
-        | some b => insts.filterMap fun i => (timerOf records' i).map (·.1 + b)
+        | some b => insts.1.filterMap fun i => (timerOf records' i).map (·.1 + b)
         | none => [])
   | [], _, .nil, .nil, _ => trivial
   | m :: _, hms, .cons _ _, .cons _ _, h => by
@@ -724,8 +724,8 @@ theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r 
     Step.Machines.Renaming P l l' → w.instances ms l = w.instances ms l'
   | [], .nil, .nil, _ => rfl
   | m :: ms, .cons l _, .cons l' _, h => by
-    have ha : (l.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) =
-        l'.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state :=
+    have ha : (l.1.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) =
+        l'.1.all fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state :=
       forall2_all_eq (fun _ _ hi => by rw [Ty.atMost_rel w.atMost m.key hi.1, Ty.atMost_rel w.atMost m.state hi.2]) h.1
     simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
 

@@ -584,7 +584,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerMachine (fun _ => Term) ms} →
-    initState.tablesOf L v ms = some xs → MachinesRel M L T ms xs (PerMachine.ofFn (fun _ => []) ms)
+    initState.tablesOf L v ms = some xs → MachinesRel M L T ms xs (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [], _, h => by cases h; trivial
   | m :: ms, _, h => by
     unfold initState.tablesOf at h
@@ -592,7 +592,7 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
     · rename_i k w hm
       obtain ⟨t, ht, h⟩ := bind_some.1 h
       obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
-      refine ⟨⟨⟨[], List.Pairwise.nil⟩, ?_, by simp [instancesOf]⟩, initTables_rel ms hrest⟩
+      refine ⟨⟨⟨[], List.Pairwise.nil⟩, ?_, by simp [instancesIn, instancesOf]⟩, initTables_rel ms hrest⟩
       have hnil : (Ty.up m.table m.table_data ⟨[], List.Pairwise.nil⟩).1 = [] := by
         have := Ty.up_table_length m.key m.state m.table_data ⟨[], List.Pairwise.nil⟩
         exact List.eq_nil_of_length_eq_zero this

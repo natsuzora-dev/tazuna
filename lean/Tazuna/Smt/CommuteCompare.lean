@@ -500,7 +500,7 @@ theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) 
 
 theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.den0) :
     Step.KeysDistinct (instancesOf T m tbl) := by
-  have h := (instancesOf_ok (T := T) m tbl).2
+  have h := instancesOf_unique T m tbl
   unfold KeysUnique instEntries at h
   unfold Step.KeysDistinct
   rw [List.pairwise_map] at h

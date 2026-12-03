@@ -107,11 +107,11 @@ abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α 
   (F a).map (.machine m.name ⟨m.key, κ a⟩, ·)
 
 /-- A machine's effects on an event: each key's, in the canonical order of the keys. -/
-theorem machineStep_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : List (Step.Instance m))
+theorem machineStep_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : Step.Instances m)
     (recs : r.den0) (tnow : Int) (ev : e.den0) :
     (Step.machineStep T recs tnow ev m insts).2 =
       (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))).flatMap
-        fun k => (startedOf m insts recs tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
+        fun k => (startedOf m insts.1 recs tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
   simp only [Step.machineStep, List.flatMap_map]
   congr 1; funext k; rw [reactKey_effects m hpl]
 

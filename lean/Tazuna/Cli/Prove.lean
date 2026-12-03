@@ -40,7 +40,7 @@ def wireOf (T : List TypeDecl) (t : Ty) (x : t.den0) : Show Wire := do
 def stateWire (T : List TypeDecl) {v : ServiceV} (s : State v) : Show Wire := do
   let records ← wireOf T v.records s.records
   let machines ← s.machines.toSigma.mapM fun ⟨m, insts⟩ => do
-    let is ← insts.mapM fun i => do
+    let is ← insts.1.mapM fun i => do
       pure (Wire.obj [("key", ← wireOf T m.key i.key), ("state", ← wireOf T m.state i.state)])
     pure (m.name, Wire.arr is)
   let pending ← s.pending.mapM fun p => do
@@ -69,7 +69,7 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
 def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
   | .invariant none _ => broken (v.invariants.fn (s.records, ()))
   | .invariant (some name) _ => s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-    if m.name = name then insts.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))
+    if m.name = name then insts.1.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))
     else []
   | _ => []
 

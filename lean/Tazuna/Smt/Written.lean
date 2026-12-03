@@ -376,7 +376,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     have hS := slotsOf_den d dt 2 x sv hv hw
     rw [hl] at hS
     obtain ⟨hlen, hall⟩ := instancesOf_all (T := T) m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
-    simp only [instancesT, MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true]
+    simp only [instancesT, MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true, instancesIn_val]
     rw [holds_slotsCapT (P := fun e => (Ty.atMost w.atMost m.key e.1 && Ty.atMost w.atMost m.state e.2) = true)
       (fun ys e ⟨zk, zv, hz, hk, hv⟩ => by
         obtain ⟨h0, h1⟩ := two_terms hz

@@ -208,7 +208,7 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
     obtain ⟨a, ha, rfl⟩ := h
     obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
     have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
-    have hf := fireKey_self hm hrec now k insts hi ha
+    have hf := fireKey_self hm hrec now k insts.1 hi (fireIn_some ha)
     exact ⟨fun P hP => ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PartialBijection.below_fixes n)).1.2.1)) P hP,
       (hl P hP).2⟩, hf.2.1⟩
   | _ :: _, hms, ⟨j + 1, h⟩, k, .cons insts rest, hl, x, hx => by
@@ -283,8 +283,8 @@ theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) →
-    Machines.Rel P (PerMachine.ofFn (fun _ => ([] : List (Instance _))) ms : Machines ms)
-      (PerMachine.ofFn (fun _ => []) ms)
+    Machines.Rel P (PerMachine.ofFn (fun _ => (⟨[], .nil⟩ : Instances _)) ms : Machines ms)
+      (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [] => trivial
   | _ :: ms => ⟨⟨Multi.nil, .nil, .nil⟩, machines_empty P ms⟩
 

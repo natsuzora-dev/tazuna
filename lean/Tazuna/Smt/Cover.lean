@@ -74,11 +74,9 @@ theorem embedMachines_sorted : {ms : List (MachineV v.records v.event)} → (sms
   | _, .nil, _, h => by simp only [embedMachines, Option.some.injEq] at h; subst h; trivial
   | _ :: _, .cons _ sms, _, h => by
     simp only [embedMachines] at h
-    split at h
-    · obtain ⟨w, hw, h⟩ := bind_some.1 h
-      obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-      exact ⟨sorted_of_embed hw, embedMachines_sorted sms ws' hws'⟩
-    · cases h
+    obtain ⟨w, hw, h⟩ := bind_some.1 h
+    obtain ⟨ws', hws', rfl⟩ := map_some.1 h
+    exact ⟨sorted_of_embed hw, embedMachines_sorted sms ws' hws'⟩
 
 theorem embedState_sorted {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
     (h : embedState L s pv = some vals) : Forall2 (Sorted L) (stateTys v shs) vals := by
@@ -114,11 +112,9 @@ theorem embedMachines_srtVal : {ms : List (MachineV v.records v.event)} → (sms
   | _, .nil, _, h => by simp only [embedMachines, Option.some.injEq] at h; subst h; trivial
   | _ :: _, .cons _ sms, _, h => by
     simp only [embedMachines] at h
-    split at h
-    · obtain ⟨w, hw, h⟩ := bind_some.1 h
-      obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-      exact ⟨embedV_srtVal hw, embedMachines_srtVal sms ws' hws'⟩
-    · cases h
+    obtain ⟨w, hw, h⟩ := bind_some.1 h
+    obtain ⟨ws', hws', rfl⟩ := map_some.1 h
+    exact ⟨embedV_srtVal hw, embedMachines_srtVal sms ws' hws'⟩
 
 theorem embedState_srtVal {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
     (h : embedState L s pv = some vals) : Forall2 (SrtVal L) (stateTys v shs) vals := by

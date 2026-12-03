@@ -85,20 +85,18 @@ theorem embedMachines_of_rel {M : Model} {T : List TypeDecl} {v : ServiceV} :
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
     simp only [MachinesRel] at h
     obtain ⟨⟨tbl, hr, rfl⟩, hrest⟩ := h
-    have hok := instancesOf_ok (T := T) m tbl
     simp only [embedMachines]
-    rw [dite_eq_left_of_eq_true (eq_true hok.2)]
     have e1 : (Ty.up _ m.table_data tbl).1 =
         tbl.1.map fun p => (Ty.up _ m.key_data p.1, Ty.up _ m.state_data p.2) :=
       Ty.up_table m.key m.state m.table_data m.key_data m.state_data tbl
-    have e2 : (Ty.up _ m.table_data (m.tableOf (instancesOf T m tbl) hok.2)).1 =
-        (m.tableOf (instancesOf T m tbl) hok.2).1.map fun p => (Ty.up _ m.key_data p.1, Ty.up _ m.state_data p.2) :=
+    have e2 : (Ty.up _ m.table_data (m.tableOf (instancesIn T m tbl))).1 =
+        (m.tableOf (instancesIn T m tbl)).1.map fun p => (Ty.up _ m.key_data p.1, Ty.up _ m.state_data p.2) :=
       Ty.up_table m.key m.state m.table_data m.key_data m.state_data _
-    have h1 : (embedV L m.table (Ty.up _ m.table_data (m.tableOf (instancesOf T m tbl) hok.2))).isSome := by
+    have h1 : (embedV L m.table (Ty.up _ m.table_data (m.tableOf (instancesIn T m tbl)))).isSome := by
       refine embed_table_perm (k := m.key) (w := m.state) ?_ (embed_of_relV _ (he m (by simp)) _ _ hr)
       rw [e1, e2]
       refine List.Perm.map _ ?_
-      simp only [MachineV.tableOf, instancesOf]
+      simp only [MachineV.tableOf, instancesIn, instancesOf]
       have := ((List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE T m)).map
         fun i => (i.key, i.state)).symm
       have hi := instEntries_instOf m tbl.1
@@ -106,7 +104,7 @@ theorem embedMachines_of_rel {M : Model} {T : List TypeDecl} {v : ServiceV} :
       exact (List.Perm.of_eq hi.symm).trans this
     have h2 := embedMachines_of_rel xs sms (fun m' h => he m' (by simp [h])) hrest
     revert h1 h2
-    cases embedV L m.table (Ty.up _ m.table_data (m.tableOf (instancesOf T m tbl) hok.2)) <;>
+    cases embedV L m.table (Ty.up _ m.table_data (m.tableOf (instancesIn T m tbl))) <;>
       cases embedMachines L sms <;> simp
 
 variable {v : ServiceV} {T : List TypeDecl} {M : Model}

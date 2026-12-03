@@ -26,11 +26,32 @@ structure Instance {r e : Ty} (m : MachineV r e) where
   key : m.key.den0
   state : m.state.den0
 
-/-- A machine with its live instances, in the canonical order of their keys. -/
-abbrev MachineState (r e : Ty) := (m : MachineV r e) × List (Instance m)
+/-- The instances' entries, in their order. -/
+def _root_.Tazuna.Ir.instEntries {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) :
+    List (m.key.den0 × m.state.den0) :=
+  insts.map fun i => (i.key, i.state)
 
-/-- The live instances of each machine of `ms`, each machine's in the canonical order of their keys. -/
-abbrev Machines {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => List (Instance m)) ms
+/-- A machine's live instances: no key twice, by `==` on the key type, as a value of the machine's table type holds its
+entries. The step keeps them in the canonical order of their keys (`InstancesOk`), an order that needs the type
+declarations. -/
+abbrev Instances {r e : Ty} (m : MachineV r e) :=
+  { insts : List (Instance m) // KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m insts) }
+
+/-- A machine with its live instances. -/
+abbrev MachineState (r e : Ty) := (m : MachineV r e) × Instances m
+
+/-- The live instances of each machine of `ms`. -/
+abbrev Machines {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Instances m) ms
+
+/-- Instances with the keys of ones with no key twice have no key twice. -/
+theorem keysUnique_of_keys {r e : Ty} {m : MachineV r e} {l l' : List (Instance m)} (h : l'.map (·.key) = l.map (·.key))
+    (hl : KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l)) :
+    KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l') := by
+  have e : ∀ l : List (Instance m), KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l) ↔
+      (l.map (·.key)).Pairwise fun a b =>
+        (Ty.semWith Dsl.base m.key).2 a b = false ∧ (Ty.semWith Dsl.base m.key).2 b a = false := fun l => by
+    simp only [KeysUnique, instEntries, List.pairwise_map]
+  rw [e] at hl ⊢; rw [h]; exact hl
 
 /-- An out line: a request to an external, with the wire id its answer names in `to`. -/
 structure OutLine where
@@ -199,7 +220,8 @@ namespace Step
 variable {v : ServiceV}
 
 def State.init (v : ServiceV) : State v :=
-  { records := v.init, machines := PerMachine.ofFn (fun _ => []) v.machines, pending := [], now := 0, fresh := 0, nextId := 0,
+  { records := v.init, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
+    nextId := 0,
     pending_lt := by simp }
 
 /-- The state with only the pending requests that satisfy `q`. -/
@@ -253,13 +275,26 @@ def reactKey {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records 
   · split <;> rfl
   · rfl
 
+/-- Keys no two of which are equal, each reacting, give instances with no key twice. -/
+theorem reacted_unique {r e : Ty} (m : MachineV r e) (insts : List (Instance m)) (records : r.den0) (now : Int)
+    (ev : e.den0) {keys : List m.key.den0}
+    (h : keys.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a b = false ∧ (Ty.semWith Dsl.base m.key).2 b a = false) :
+    KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m ((keys.map (reactKey m insts records now ev)).map (·.1))) := by
+  simpa only [KeysUnique, instEntries, List.map_map, List.pairwise_map, Function.comp_def, reactKey_fst_key] using h
+
+/-- The keys `instances` gives, each once, in the canonical order. -/
+theorem sortBy_dedup_unique (t : Ty) (xs : List t.den0) :
+    (Ty.sortBy T t (dedupBy (Ty.semWith Dsl.base t).2 xs)).Pairwise fun a b =>
+      (Ty.semWith Dsl.base t).2 a b = false ∧ (Ty.semWith Dsl.base t).2 b a = false :=
+  (dedupBy_unique _ xs).perm (List.mergeSort_perm _ _).symm fun h => ⟨h.2, h.1⟩
+
 /-- A machine after an event: instances whose key left go, and each key `instances` lists reacts alone
 (`reactKey`), in the canonical order of the keys. The instances stay in that order, and so do their effects. -/
-def machineStep {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : List (Instance m)) :
-    List (Instance m) × List (Requester × EffectV e) :=
+def machineStep {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : Instances m) :
+    Instances m × List (Requester × EffectV e) :=
   let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
-  let rs := keys.map (reactKey m insts records now ev)
-  (rs.map (·.1), rs.flatMap (·.2))
+  let rs := keys.map (reactKey m insts.1 records now ev)
+  (⟨rs.map (·.1), reacted_unique m insts.1 records now ev (sortBy_dedup_unique T m.key _)⟩, rs.flatMap (·.2))
 
 /-- Every machine after an event, in order, and the effects they start, in that order. -/
 def reactMachines {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
@@ -281,7 +316,7 @@ def react (s : State v) (ev : v.event.den0) : State v × List (Requester × Effe
 def invariants (s : State v) : List InvariantRule :=
   (broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
     s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      (insts.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))).map
+      (insts.1.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))).map
         (InvariantRule.mk (some m.name))
 
 /-- A step in progress: the state, the events applied and the out lines so far, and the own commands and queries
@@ -531,11 +566,33 @@ def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.
       | Option.none => Option.none
     else (fireKey m records now k is).map fun x => (i :: x.1, x.2)
 
-/-- The machine at `j` fires the instance of key `k` (`fireKey`); the other machines stay. -/
+/-- Firing changes no instance's key. -/
+theorem fireKey_keys {r e : Ty} {m : MachineV r e} {records : r.den0} {now : Int} {k : m.key.den0} :
+    (l : List (Instance m)) → {x : List (Instance m) × List (Requester × EffectV e)} →
+    fireKey m records now k l = some x → x.1.map (·.key) = l.map (·.key)
+  | [], _, h => nomatch h
+  | i :: is, x, h => by
+    unfold fireKey at h
+    split at h
+    · split at h
+      · split at h
+        · cases h; rfl
+        · cases h
+      · cases h
+    · obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp [fireKey_keys is hy]
+
+/-- The instance of key `k` fires (`fireKey`), among instances with no key twice. -/
+def fireIn {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) (insts : Instances m) :
+    Option (Instances m × List (Requester × EffectV e)) :=
+  (fireKey m records now k insts.1).attach.map fun x =>
+    (⟨x.1.1, keysUnique_of_keys (fireKey_keys insts.1 x.2) insts.2⟩, x.1.2)
+
+/-- The machine at `j` fires the instance of key `k` (`fireIn`); the other machines stay. -/
 def fireAt {r e : Ty} (records : r.den0) (now : Int) :
     {ms : List (MachineV r e)} → (j : Fin ms.length) → (ms.get j).key.den0 → Machines ms →
       Option (Machines ms × List (Requester × EffectV e))
-  | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireKey _ records now k insts).map fun x => (.cons x.1 rest, x.2)
+  | _ :: _, ⟨0, _⟩, k, .cons insts rest => (fireIn _ records now k insts).map fun x => (.cons x.1 rest, x.2)
   | _ :: _, ⟨j + 1, h⟩, k, .cons insts rest =>
     (fireAt records now ⟨j, Nat.lt_of_succ_lt_succ h⟩ k rest).map fun y => (.cons insts y.1, y.2)
 
@@ -549,7 +606,7 @@ bound asks nothing. Real Time is Really Simple (Lamport) states timeliness the s
 on how far `now` may pass a deadline. -/
 def timely (s : State v) (time : Int) : Bool :=
   s.machines.toSigma.all fun ⟨m, insts⟩ => match m.bound with
-    | some b => insts.all fun i => match timerOf s.records i with
+    | some b => insts.1.all fun i => match timerOf s.records i with
       | some (d, _) => decide (Stays s.now time (d + b))
       | none => true
     | none => true

@@ -237,7 +237,7 @@ theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun _ => Term) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
-    (∀ sm ∈ sms.toSigma, sm.2.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
+    (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
     {c : Term} → {hrT : v.records.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
     shapesT L hrT ms hkT xs records = .ok c → Holds M c
   | [], .nil, .nil, _, _, _, c, _, _, h => by
@@ -250,7 +250,7 @@ theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term}
     have hm := hk m (List.mem_cons_self ..)
     rw [holds_andT]
     refine ⟨shape_holds m hm.1 recs hrec tbl htbl
-      (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesOf T m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
+      (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesIn T m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
       shapes_holds recs hrec ms xs sms hrest (fun m' h' => hk m' (List.mem_cons_of_mem _ h'))
         (fun sm h' => hsh sm (by simp [PerMachine.toSigma_cons, h'])) h2⟩
 

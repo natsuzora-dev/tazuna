@@ -212,36 +212,18 @@ theorem instancesOf_perm (m : MachineV r e) (tbl : m.table.den0) {ys : List (m.k
   exact .of_eq (List.map_congr_left fun p _ => by simp [instOfD, Ty.down_up])
 
 theorem instancesOf_ok (m : MachineV r e) (tbl : m.table.den0) : InstancesOk T m (instancesOf T m tbl) := by
-  refine ⟨?_, ?_⟩
-  · have trans : ∀ a b c : Step.Instance m, keyLE T m a b = true → keyLE T m b c = true → keyLE T m a c = true :=
-      fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp T m.key) h1 h2
-    have total : ∀ a b : Step.Instance m, (keyLE T m a b || keyLE T m b a) = true := by
-      intro a b
-      simp only [keyLE]
-      rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key) (a := a.key) (b := b.key)]
-      cases Ty.cmp T m.key b.key a.key <;> rfl
-    exact List.pairwise_mergeSort trans total _
-  · have hp : (instEntries m (instancesOf T m tbl)).Perm tbl.1 := by
-      unfold instEntries instancesOf
-      refine ((List.mergeSort_perm _ _).map _).trans (.of_eq ?_)
-      rw [List.map_map]
-      conv => rhs; rw [← List.map_id tbl.1]
-      exact List.map_congr_left fun _ _ => rfl
-    exact (hp.pairwise_iff fun h => ⟨h.2, h.1⟩).2 tbl.2
+  have trans : ∀ a b c : Step.Instance m, keyLE T m a b = true → keyLE T m b c = true → keyLE T m a c = true :=
+    fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp T m.key) h1 h2
+  have total : ∀ a b : Step.Instance m, (keyLE T m a b || keyLE T m b a) = true := by
+    intro a b
+    simp only [keyLE]
+    rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key) (a := a.key) (b := b.key)]
+    cases Ty.cmp T m.key b.key a.key <;> rfl
+  exact List.pairwise_mergeSort trans total _
 
 theorem instancesOk_map (m : MachineV r e) {l : List (Step.Instance m)} (h : InstancesOk T m l)
     (F : Step.Instance m → Step.Instance m) (hF : ∀ i, (F i).key = i.key) : InstancesOk T m (l.map F) := by
-  refine ⟨?_, ?_⟩
-  · rw [List.pairwise_map]; exact h.1.imp fun {a b} hab => by simpa [keyLE, hF] using hab
-  · have := h.2
-    unfold KeysUnique instEntries at this ⊢
-    simp only [List.map_map, List.pairwise_map] at this ⊢
-    exact this.imp fun {a b} hab => by simpa [hF] using hab
-
-end
-
-section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
+  rw [InstancesOk, List.pairwise_map]; exact h.imp fun {a b} hab => by simpa [keyLE, hF] using hab
 
 /-- What a slot's terms read of the instance it holds: the key, whether its timer is due, its state, and the state
 its timer enters. -/
@@ -559,9 +541,11 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
         · exact Step.fired_key m recs tnow i
         · rfl
       have hOk := instancesOk_map m (instancesOf_ok (T := T) m tbl) F hkey
-      refine ⟨m.tableOf ((instancesOf T m tbl).map F) hOk.2, ?_, instancesOf_entries T m _ hOk⟩
+      let S : Step.Instances m := ⟨(instancesOf T m tbl).map F,
+        Step.keysUnique_of_keys (by simp [Function.comp_def, hkey]) (instancesOf_unique T m tbl)⟩
+      refine ⟨m.tableOf S, ?_, congrArg Subtype.val (instancesOf_entries T m S hOk)⟩
       refine table_mk me.table.h hS' (hl'.trans hl) hw' ?_ hh'
-      · have hup : (Ty.up _ m.table_data (m.tableOf ((instancesOf T m tbl).map F) hOk.2)).1 =
+      · have hup : (Ty.up _ m.table_data (m.tableOf S)).1 =
             (instEntries m ((instancesOf T m tbl).map F)).map
               fun p => (Ty.up _ m.key_data p.1, Ty.up _ m.state_data p.2) :=
           Ty.up_table m.key m.state m.table_data m.key_data m.state_data _
@@ -677,34 +661,31 @@ end
 section
 variable {T : List TypeDecl} {r e : Ty}
 
-/-- Instances in the step's form strictly increase by key. -/
-theorem instancesOk_lt (m : MachineV r e) (ho : m.key.ordered T = true) {insts : List (Step.Instance m)}
-    (h : InstancesOk T m insts) : insts.Pairwise fun a b => Ty.cmp T m.key a.key b.key = .lt := by
-  have hu : insts.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
-    have := h.2
-    unfold KeysUnique instEntries at this
-    exact (List.pairwise_map.1 this).imp fun h => h.1
-  refine (h.1.and hu).imp fun ⟨h1, h2⟩ => ?_
+/-- A machine's instances have distinct keys. -/
+theorem instancesOk_distinct (m : MachineV r e) (insts : Step.Instances m) :
+    insts.1.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
+  have := insts.2
+  unfold KeysUnique instEntries at this
+  exact (List.pairwise_map.1 this).imp fun h => h.1
+
+/-- Instances in the step's order strictly increase by key. -/
+theorem instancesOk_lt (m : MachineV r e) (ho : m.key.ordered T = true) {insts : Step.Instances m}
+    (h : InstancesOk T m insts.1) : insts.1.Pairwise fun a b => Ty.cmp T m.key a.key b.key = .lt := by
+  refine (h.and (instancesOk_distinct m insts)).imp fun ⟨h1, h2⟩ => ?_
   cases e : Ty.cmp T m.key _ _ with
   | lt => rfl
   | eq => rw [(Ty.cmp_eq_iff T ho _ _).1 e] at h2; cases h2
   | gt => simp [keyLE, e] at h1
-
-theorem instancesOk_distinct (m : MachineV r e) {insts : List (Step.Instance m)} (h : InstancesOk T m insts) :
-    insts.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
-  have := h.2
-  unfold KeysUnique instEntries at this
-  exact (List.pairwise_map.1 this).imp fun h => h.1
 
 theorem firedList_false (m : MachineV r e) (recs : r.den0) (now : Int) (i : Step.Instance m) :
     firedList m recs now false i = [] := rfl
 
 /-- A machine fires at most one of its instances, which have distinct keys: no two both start effects. -/
 theorem fired_once (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.den0) (now : Int)
-    (k? : Option m.key.den0) {insts : List (Step.Instance m)} (h : InstancesOk T m insts) :
-    insts.Pairwise fun a b => firedList m recs now (Step.firesOpt m recs now k? a) a = [] ∨
+    (k? : Option m.key.den0) (insts : Step.Instances m) :
+    insts.1.Pairwise fun a b => firedList m recs now (Step.firesOpt m recs now k? a) a = [] ∨
       firedList m recs now (Step.firesOpt m recs now k? b) b = [] := by
-  refine (instancesOk_distinct m h).imp fun {a b} hab => ?_
+  refine (instancesOk_distinct m insts).imp fun {a b} hab => ?_
   cases ha : Step.firesOpt m recs now k? a with
   | false => exact .inl rfl
   | true =>
@@ -720,14 +701,14 @@ theorem fired_once (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.de
 
 /-- One machine's part of a clock line's firing, slot by slot: some where it is given no key or an instance fires,
 and then the instance `Step.firesOpt` picks enters its timer's state and starts its effects (`firedList`). -/
-theorem fireOne_cons (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.den0) (now : Int)
-    (k? : Option m.key.den0) {insts : List (Step.Instance m)} (h : InstancesOk T m insts) :
-    Step.fireOne m recs now k? insts =
-      if k?.isNone || insts.any (Step.firesOpt m recs now k?) then
-        some (insts.map fun i => if Step.firesOpt m recs now k? i then (Step.fired m recs now i).1 else i,
-          insts.flatMap (sentList m Step.Instance.key fun i => firedList m recs now (Step.firesOpt m recs now k? i) i))
+theorem fireOne_val (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.den0) (now : Int)
+    (k? : Option m.key.den0) (insts : Step.Instances m) :
+    (Step.fireOne m recs now k? insts).map (fun x => (x.1.1, x.2)) =
+      if k?.isNone || insts.1.any (Step.firesOpt m recs now k?) then
+        some (insts.1.map fun i => if Step.firesOpt m recs now k? i then (Step.fired m recs now i).1 else i,
+          insts.1.flatMap (sentList m Step.Instance.key fun i => firedList m recs now (Step.firesOpt m recs now k? i) i))
       else none := by
-  rw [Step.fireOne_eq T m ho recs now k? insts (instancesOk_distinct m h)]
+  rw [Step.fireOne_eq T m ho recs now k? insts (instancesOk_distinct m insts)]
   split
   · congr 2
     congr 1; funext i
@@ -749,6 +730,37 @@ theorem fireOne_cons (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.
         rw [h1, h2]
         rfl
   · rfl
+
+/-- Firing keeps every instance's key. -/
+theorem fireMap_keys (m : MachineV r e) (recs : r.den0) (now : Int) (k? : Option m.key.den0)
+    (insts : List (Step.Instance m)) :
+    (insts.map fun i => if Step.firesOpt m recs now k? i then (Step.fired m recs now i).1 else i).map (·.key) =
+      insts.map (·.key) := by
+  simp only [List.map_map]
+  exact List.map_congr_left fun i _ => by simp only [Function.comp_apply]; split <;> simp [Step.fired_key]
+
+/-- One machine's part of a clock line's firing, slot by slot (`fireOne_val`), as instances. -/
+theorem fireOne_cons (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.den0) (now : Int)
+    (k? : Option m.key.den0) (insts : Step.Instances m) :
+    Step.fireOne m recs now k? insts =
+      if k?.isNone || insts.1.any (Step.firesOpt m recs now k?) then
+        some (⟨insts.1.map fun i => if Step.firesOpt m recs now k? i then (Step.fired m recs now i).1 else i,
+            Step.keysUnique_of_keys (fireMap_keys m recs now k? insts.1) insts.2⟩,
+          insts.1.flatMap (sentList m Step.Instance.key fun i => firedList m recs now (Step.firesOpt m recs now k? i) i))
+      else none := by
+  have h := fireOne_val m ho recs now k? insts
+  revert h
+  cases Step.fireOne m recs now k? insts with
+  | none => split <;> simp
+  | some x =>
+    split
+    · simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq]
+      rintro ⟨h1, h2⟩
+      obtain ⟨⟨l, hl⟩, effs⟩ := x
+      simp only at h1 h2
+      subst h1 h2
+      rfl
+    · simp
 
 end
 

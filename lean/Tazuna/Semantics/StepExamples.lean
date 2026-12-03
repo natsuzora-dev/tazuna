@@ -156,9 +156,9 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 -- A peer event arrives as one of the service's events.
 #guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).records == 7
 -- The first event starts the machine's instance; the next enters state 1, which waits for the timer at 10 ms.
-#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.map fun i => (timerOf s.records i).isSome) == [[false]]
+#guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
-  s.machines.toSigma.map (·.2.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
+  s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
 -- A clock line that names the timer before its deadline is Invalid; one at the deadline that names no timer only
 -- moves time, and the timer stays due; one that names it fires it: the instance enters 5, whose effect sends a request.
 -- `watch` fires at most 2 ms late, so a clock line may move time to 12 without firing it, and not to 13.

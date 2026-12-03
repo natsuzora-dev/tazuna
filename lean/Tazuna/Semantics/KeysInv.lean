@@ -14,29 +14,20 @@ namespace Tazuna.Ir
 section
 variable (T : List TypeDecl) {r e : Ty}
 
-/-- The step's form says only something about the keys. -/
+/-- The step's order says only something about the keys. -/
 theorem instancesOk_iff_keys (m : MachineV r e) (insts : List (Step.Instance m)) :
-    InstancesOk T m insts ↔ (insts.map (·.key)).Pairwise (fun a b => (Ty.cmp T m.key a b).isLE = true) ∧
-      (insts.map (·.key)).Pairwise (fun a b =>
-        (Ty.semWith Dsl.base m.key).2 a b = false ∧ (Ty.semWith Dsl.base m.key).2 b a = false) := by
-  unfold InstancesOk KeysUnique instEntries keyLE
+    InstancesOk T m insts ↔ (insts.map (·.key)).Pairwise (fun a b => (Ty.cmp T m.key a b).isLE = true) := by
+  unfold InstancesOk keyLE
   simp only [List.pairwise_map]
 
 theorem instancesOk_keys (m : MachineV r e) {l l' : List (Step.Instance m)} (h : l'.map (·.key) = l.map (·.key))
     (hl : InstancesOk T m l) : InstancesOk T m l' := by
   rw [instancesOk_iff_keys] at hl ⊢; rw [h]; exact hl
 
-theorem instancesOk_of_lt (m : MachineV r e) (ho : m.key.ordered T = true) {insts : List (Step.Instance m)}
+theorem instancesOk_of_lt (m : MachineV r e) {insts : List (Step.Instance m)}
     (h : (insts.map (·.key)).Pairwise fun a b => Ty.cmp T m.key a b = .lt) : InstancesOk T m insts := by
   rw [instancesOk_iff_keys]
-  refine ⟨h.imp fun h => by simp [h], h.imp fun {a b} hab => ⟨?_, ?_⟩⟩
-  · cases hq : (Ty.semWith Dsl.base m.key).2 a b
-    · rfl
-    · rw [(Ty.cmp_eq_iff T ho _ _).2 hq] at hab; cases hab
-  · cases hq : (Ty.semWith Dsl.base m.key).2 b a
-    · rfl
-    · rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key), (Ty.cmp_eq_iff T ho _ _).2 hq] at hab
-      simp [Ordering.swap] at hab
+  exact h.imp fun h => by simp [h]
 
 /-- The keys `instances` gives at `records`, each once, in the canonical order: the keys of the machine's instances
 after an event (`Step.machineStep`). -/
@@ -49,8 +40,8 @@ theorem erls_of_keys (m : MachineV r e) {l l' : List (Step.Instance m)} (h : l'.
   simpa [List.map_map, Function.comp_def] using this
 
 theorem machineStep_ok (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (ho : m.key.ordered T = true)
-    (insts : List (Step.Instance m)) : InstancesOk T m (Step.machineStep T records now ev m insts).1 := by
-  apply instancesOk_of_lt T m ho
+    (insts : Step.Instances m) : InstancesOk T m (Step.machineStep T records now ev m insts).1.1 := by
+  apply instancesOk_of_lt T m
   simp only [Step.machineStep, List.map_map]
   rw [List.pairwise_map]
   refine (sortBy_dedup_lt T ho (m.instances.fn (records, ()))).imp fun {a b} hab => ?_
@@ -58,8 +49,8 @@ theorem machineStep_ok (records : r.den0) (now : Int) (ev : e.den0) (m : Machine
   rw [Step.reactKey_fst_key, Step.reactKey_fst_key]; exact hab
 
 theorem machineStep_erls (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e)
-    (insts : List (Step.Instance m)) :
-    (Step.machineStep T records now ev m insts).1.map (fun i => Ty.erl T m.key i.key) =
+    (insts : Step.Instances m) :
+    (Step.machineStep T records now ev m insts).1.1.map (fun i => Ty.erl T m.key i.key) =
       (m.keysAt T records).map (Ty.erl T m.key) := by
   simp [Step.machineStep, MachineV.keysAt, Function.comp_def]
 
@@ -71,8 +62,8 @@ variable (T : List TypeDecl) {v : ServiceV}
 
 /-- Every machine's key type is ordered, its instances are in the step's form, and their keys are the keys
 `instances` gives at the records, compared as Erlang terms, which are equal exactly where `==` holds (`Ty.erl_iff`). -/
-def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered T = true ∧ InstancesOk T sm.1 sm.2 ∧
-  sm.2.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T s.records).map (Ty.erl T sm.1.key)
+def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered T = true ∧ InstancesOk T sm.1 sm.2.1 ∧
+  sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T s.records).map (Ty.erl T sm.1.key)
 
 theorem KeysOk.congr {s s' : State v} (h : KeysOk T s) (hm : s'.machines = s.machines) (hr : s'.records = s.records) :
     KeysOk T s' :=
@@ -83,7 +74,7 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
   intro sm h
   simp only [State.init, PerMachine.toSigma_ofFn, List.mem_map] at h
   obtain ⟨m, hm, rfl⟩ := h
-  refine ⟨hord m hm, ⟨.nil, .nil⟩, ?_⟩
+  refine ⟨hord m hm, .nil, ?_⟩
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
 /-- Starting effects changes neither the records nor the instances. -/
@@ -215,7 +206,7 @@ theorem fire_keys (s : State v) (hs : KeysOk T s) (t : Option (TimerRef v)) {r :
     intro sm' hsm'
     obtain ⟨sm, hsm, he | ⟨k, y, hy, rfl⟩⟩ := (fireAt_some s.records s.now _ _ s.machines hx).1 sm' hsm'
     · exact he ▸ hs sm hsm
-    · have hk := (fireKey_some hy).1
+    · have hk := (fireKey_some (fireIn_some hy)).1
       exact ⟨(hs sm hsm).1, instancesOk_keys T sm.1 hk (hs sm hsm).2.1, (erls_of_keys T sm.1 hk).trans (hs sm hsm).2.2⟩
 
 end Step

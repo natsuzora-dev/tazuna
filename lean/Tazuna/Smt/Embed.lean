@@ -187,34 +187,28 @@ variable {L : Layout} {v : ServiceV}
 /-- Each machine's instance table fits its slots. -/
 def MachinesFit (L : Layout) : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Prop
   | _, .nil => True
-  | m :: _, .cons insts sms =>
-    (∀ h, FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts h))) ∧ MachinesFit L sms
+  | m :: _, .cons insts sms => FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts)) ∧ MachinesFit L sms
 
-theorem embedMachines_iff (T : List TypeDecl) : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
-    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) → (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2) →
-    ((embedMachines L sms).isSome ↔ MachinesFit L sms)
-  | _, .nil, _, _ => by simp [embedMachines, MachinesFit]
-  | m :: _, .cons insts sms, hm, hok => by
-    have hu := (hok ⟨m, insts⟩ (by simp)).2
-    have ih := embedMachines_iff T sms (fun m' h => hm m' (by simp [h])) (fun sm h => hok sm (by simp [h]))
-    have e := embed_iff m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_data (m.tableOf insts hu))
-    have hall : (∀ h, FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts h))) ↔
-        FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts hu)) := ⟨fun f => f hu, fun f _ => f⟩
+theorem embedMachines_iff : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
+    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) → ((embedMachines L sms).isSome ↔ MachinesFit L sms)
+  | _, .nil, _ => by simp [embedMachines, MachinesFit]
+  | m :: _, .cons insts sms, hm => by
+    have ih := embedMachines_iff sms fun m' h => hm m' (by simp [h])
+    have e := embed_iff m.table (hm m (by simp)).1 (hm m (by simp)).2 (Ty.up _ m.table_data (m.tableOf insts))
     simp only [embedMachines, MachinesFit]
-    rw [dite_eq_left_of_eq_true (eq_true hu), hall, ← e, ← ih]
-    cases embedV L m.table (Ty.up _ m.table_data (m.tableOf insts hu)) <;> cases embedMachines L sms <;> simp
+    rw [← e, ← ih]
+    cases embedV L m.table (Ty.up _ m.table_data (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
 /-- A state embeds exactly when its records, pending table and instance tables fit their slots, wherever the layout
 holds their types: a state within the bounds always has an SMT value, so "no model" means a bound is exceeded. -/
-theorem embedState_iff (T : List TypeDecl) {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs)
+theorem embedState_iff {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs)
     (hr : L.Has v.records) (her : v.records.embeddable = true) (hp : L.Has (pendingTable shs))
-    (hep : (pendingTable shs).embeddable = true) (hm : ∀ m ∈ v.machines, L.Has m.table ∧ m.table.embeddable = true)
-    (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk T sm.1 sm.2) :
+    (hep : (pendingTable shs).embeddable = true) (hm : ∀ m ∈ v.machines, L.Has m.table ∧ m.table.embeddable = true) :
     (embedState L s pv).isSome ↔
       FitsV L v.records (Ty.up _ v.records_data s.records) ∧ FitsV L (pendingTable shs) pv ∧ MachinesFit L s.machines := by
   have e1 := embed_iff v.records hr her (Ty.up _ v.records_data s.records)
   have e2 := embed_iff (pendingTable shs) hp hep pv
-  have e3 := embedMachines_iff T s.machines hm hok
+  have e3 := embedMachines_iff s.machines hm
   simp only [embedState, embedPending]
   rw [← e1, ← e2, ← e3]
   cases embedV L v.records (Ty.up _ v.records_data s.records) <;>

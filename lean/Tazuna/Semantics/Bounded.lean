@@ -85,8 +85,8 @@ def Written.machine (w : Written) (name : String) : Option Nat := (w.machines.lo
 inside their keys and states within `collections_at_most`. -/
 def Written.instances (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → Step.Machines ms → Bool
   | [], .nil => true
-  | m :: _, .cons insts sms => Written.le (w.machine m.name) insts.length &&
-      insts.all (fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) && w.instances _ sms
+  | m :: _, .cons insts sms => Written.le (w.machine m.name) insts.1.length &&
+      insts.1.all (fun i => Ty.atMost w.atMost m.key i.key && Ty.atMost w.atMost m.state i.state) && w.instances _ sms
 
 /-- A state within the written bounds: its records and its machines' instances. -/
 def Written.state (w : Written) {v : ServiceV} (s : State v) : Bool :=

@@ -632,7 +632,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))
     (hc : Holds M cond) :
     (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
-      instancesOf T m tbl' = (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1) ∧
+      instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) ∧
     ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
       Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
       E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
@@ -683,27 +683,12 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE
   let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
   let O := keys.map fun k => (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1
-  have hO : (Step.machineStep T recs tnow ev m (instancesOf T m tbl)).1 = O := by
-    simp [Step.machineStep, O, keys, List.map_map]
+  let S := (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1
+  have hO : S.1 = O := by
+    simp [S, Step.machineStep, O, keys, List.map_map, instancesIn]
   have hentries : instEntries m O = keys.map fun k => (k, (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) := by
     simp only [instEntries, O, List.map_map]
     exact List.map_congr_left fun k _ => by simp [Function.comp_apply]
-  have hnd : keys.Nodup := by
-    have : (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ()))).Nodup :=
-      (dedupBy_pairwise (Ty.semWith Dsl.base m.key).2 _).imp fun {a _} hab heq => by
-        subst heq; rw [(Ty.beq_plain _ hpl a a).2 rfl] at hab; cases hab
-    exact (List.mergeSort_perm _ _).nodup_iff.2 this
-  have hU : KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m O) := by
-    rw [hentries]
-    unfold KeysUnique
-    rw [List.pairwise_map]
-    exact hnd.imp fun {a b} hab => ⟨by
-      cases h : (Ty.semWith Dsl.base m.key).2 a b
-      · rfl
-      · exact absurd ((Ty.beq_plain _ hpl _ _).1 h) hab, by
-      cases h : (Ty.semWith Dsl.base m.key).2 b a
-      · rfl
-      · exact absurd ((Ty.beq_plain _ hpl _ _).1 h).symm hab⟩
   have hsorted : O.Pairwise fun a b => keyLE T m a b = true := by
     have trans : ∀ a b c : m.key.den0, (Ty.cmp T m.key a b).isLE = true → (Ty.cmp T m.key b c).isLE = true →
         (Ty.cmp T m.key a c).isLE = true := fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp T m.key) h1 h2
@@ -723,7 +708,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     rw [← hE]
     exact (dedupBy_perm (Ty.beq_plain _ hpl) hb).trans
       (List.mergeSort_perm _ (fun a b => (Ty.cmp T m.key a b).isLE)).symm
-  refine ⟨⟨m.tableOf O hU, ?_, by rw [hO]; exact instancesOf_entries T m O ⟨hsorted, hU⟩⟩, svX, E,
+  refine ⟨⟨m.tableOf S, ?_, instancesOf_entries T m S (hO ▸ hsorted)⟩, svX, E,
     by simpa [List.map_map, Function.comp_def, StartSlot.slot] using hX, hhX, hEp⟩
   obtain ⟨hf1, m1, hft1⟩ := collD_ok me.table.h
   have hpad := slotsDen_replicate (M := M) false (⟨[me.keyDefault.term, me.stateDefault.term], rfl⟩ : SlotItems 2) rfl
@@ -740,10 +725,10 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     · exact hwN p hp
     · obtain ⟨-, rfl⟩ := List.mem_replicate.1 hp; rfl
   · -- The new entries are the step's, in another order.
-    have hup : (Ty.up _ m.table_data (m.tableOf O hU)).1 =
-        (instEntries m O).map fun p => (Ty.up _ hkd p.1, Ty.up _ m.state_data p.2) :=
-      Ty.up_table m.key m.state m.table_data hkd m.state_data (m.tableOf O hU)
-    rw [hup, hentries, List.map_map]
+    have hup : (Ty.up _ m.table_data (m.tableOf S)).1 =
+        (instEntries m S.1).map fun p => (Ty.up _ hkd p.1, Ty.up _ m.state_data p.2) :=
+      Ty.up_table m.key m.state m.table_data hkd m.state_data (m.tableOf S)
+    rw [hup, hO, hentries, List.map_map]
     exact hEp.map _
   · have hocc : occupied (svN ++ List.replicate (me.table.n - me.instances.n)
         (false, Term.denotes M [me.keyDefault.term, me.stateDefault.term])) = occupied svN := by
