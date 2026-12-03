@@ -49,8 +49,9 @@ fi
 for tool in lean lake z3; do
   if (PATH=$path; command -v $tool >/dev/null); then echo "fetch: $tool is on $path, so the test proves nothing"; exit 1; fi
 done
-# Runs the launcher in a fresh copy of the e2e case's spec, with HOME as the user's home. Windows also needs its system
-# directory, and the launcher reads the architecture and the cache directory from the environment there.
+# Runs the launcher in a fresh copy of the e2e case's spec, once per line of the case's args as test/e2e/check does,
+# with HOME as the user's home. Windows also needs its system directory, and the launcher reads the architecture and
+# the cache directory from the environment there.
 prove() {
   home=$1
   dir=$(mktemp -d "$work/spec.XXXXXX")
@@ -60,10 +61,14 @@ prove() {
     mkdir -p "$home"
     set -- "$@" SYSTEMROOT="$SYSTEMROOT" PROCESSOR_ARCHITECTURE="$PROCESSOR_ARCHITECTURE" LOCALAPPDATA="$(native "$home")"
   fi
-  code=0
-  # shellcheck disable=SC2046 # one -pa directory per package
-  (cd "$dir" && env -i "$@" \
-    erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra prove m) >"$work/out" 2>"$work/err" || code=$?
+  : >"$work/out"
+  : >"$work/err"
+  while IFS= read -r run || [ -n "$run" ]; do
+    code=0
+    # shellcheck disable=SC2046,SC2086 # one -pa directory per package; one word per argument of the run
+    (cd "$dir" && env -i "$@" \
+      erl -noshell -pa $(printf '%s ' "$dev"/erlang/*/ebin) -eval 'tazuna:main()' -extra $run) >>"$work/out" 2>>"$work/err" </dev/null || code=$?
+  done <"$root/test/e2e/Prove.proved/args"
   echo "$code" >"$work/exit"
 }
 expect() {
