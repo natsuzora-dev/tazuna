@@ -14,8 +14,8 @@ open Tazuna.Ir
 section
 variable {M : Model} {L : Layout}
 
-theorem decode_of_wf {t : Ty} {x c : Term} (hc : wfT L t x = some c) (hs : Sorted L t (x.denote M))
-    (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
+theorem decode_of_wf {t : Ty} {x : TTerm (L.sort t)} {c : Term} (hc : wfT L t x = some c) (hs : Sorted L t (x.raw.denote M))
+    (h : Holds M c) : ∃ y, decodeV L t (x.raw.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
 /-- A data type's variable holds a value of its sort as `Sorted` reads it: only an effect type's is read otherwise,
@@ -100,7 +100,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value.raw).map (andT (.le (.int 0) to.raw)) = some c →
+  have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to.raw)) = some c →
       Sorted L .int (to.raw.denote M) → Sorted L t (value.raw.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
@@ -235,7 +235,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
     intro j t hj
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? hF (i := j) (a := (t, j)) (by simp [List.getElem?_zipIdx]; simpa using hj)
     obtain ⟨z, hzj, hs⟩ := sortedVs_getElem? hsv hj
-    have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+    have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).raw.denote M = z := by
       simp [Term.denote, hzv, hzj]
     obtain ⟨y, hy⟩ := decode_of_wf (M := M) hwj (hden ▸ hs) (hH cj (List.mem_of_getElem? hcj))
     have htd : t.isData = true := by

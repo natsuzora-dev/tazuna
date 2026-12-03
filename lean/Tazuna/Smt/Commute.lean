@@ -48,7 +48,7 @@ theorem mem_commutePlaces {L : Layout} {e : Ty} (p : OwnPlace L e × OwnPlace L 
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` are well formed, as an input's are (`SymInput.wf`):
 its caller, its input and its `on_answer`'s captured values, so a model's effect of the kind decodes. -/
-def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : Term) : Option Term :=
+def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : TTerm (.dt dE)) : Option Term :=
   ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
@@ -436,7 +436,7 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
   obtain ⟨z, hzj, y, hy⟩ := forall2_getElem? (ownFields_rel hh) hj
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-  have hden : (Term.sel d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+  have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).raw.denote M = z := by
     simp [Term.denote, hz, hzj, Layout.ownCtor]
   obtain ⟨y', hy', -⟩ := decode_of_relV htc (relD_up t (Ty.isData_of_comparable t htc) y z hy)
   exact wfT_of_decodeV hcj (by rw [hden]; exact hy')

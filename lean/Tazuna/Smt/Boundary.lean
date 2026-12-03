@@ -548,19 +548,19 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
   have w := fun t (ht : t ∈ inp.dataTys) x => wfT_isSome t (h t ht).1 (h t ht).2.1 (h t ht).2.2 x
   cases inp with
   | command i caller input =>
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys]) caller.raw)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.commands.get i).input (by simp [SymInput.dataTys]) input.raw)
+    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys]) caller)
+    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.commands.get i).input (by simp [SymInput.dataTys]) input)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
   | query i caller input =>
-    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys]) caller.raw)
-    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.queries.get i).input (by simp [SymInput.dataTys]) input.raw)
+    obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys]) caller)
+    obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (w (v.queries.get i).input (by simp [SymInput.dataTys]) input)
     simp only [List.get_eq_getElem] at h2; simp [SymInput.wf, h1, h2]
   | answer k j to value | unmatched t to value | event i value =>
-    simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.dataTys]) value.raw
+    simp only [SymInput.wf, Option.isSome_map]; exact w _ (by simp [SymInput.dataTys]) value
   | clock time tm =>
     cases tm with
     | none => rfl
-    | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys]) k.raw
+    | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys]) k
 
 theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun _ => True) (inp.validT L fresh) := by

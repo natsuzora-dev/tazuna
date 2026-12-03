@@ -301,7 +301,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now.raw (slotsOf dl dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending.raw o.news)
-  let some wfl := wfT L (.list .int) events | throw "no list well-formedness"
+  let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
   overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
 /-! The command `twice` on `w`, whose `decide` accepts any positive input with the events [input, input]. -/
