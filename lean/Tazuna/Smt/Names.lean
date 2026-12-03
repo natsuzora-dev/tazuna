@@ -298,9 +298,9 @@ theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.
 
 /-- A table whose instances keep their names below `N` keeps them itself. -/
 theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    (tbl : m.table.den0) (h : Step.Insts.Rel (PartialBijection.below N) (instancesOf T m tbl) (instancesOf T m tbl)) :
+    (tbl : m.table.den0) (h : Step.Insts.Rel (PartialBijection.below N) (instancesIn T m tbl) (instancesIn T m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
-  have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h.1
+  have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h
   refine Multi.of_forall2 (forall2_refl_of fun e he => ?_)
   obtain ⟨h1, h2⟩ := hi (instOf m e.1 e.2) (List.mem_mergeSort.2 (List.mem_map_of_mem he))
   exact ⟨h1, h2⟩

@@ -498,21 +498,12 @@ theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) 
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y] at he
   exact Ty.rel0_deq_right hc (Ty.rel0_refl t hc x) he
 
-theorem keysDistinct_instancesOf {r e : Ty} (m : MachineV r e) (tbl : m.table.den0) :
-    Step.KeysDistinct (instancesOf T m tbl) := by
-  have h := instancesOf_unique T m tbl
-  unfold KeysUnique instEntries at h
-  unfold Step.KeysDistinct
-  rw [List.pairwise_map] at h
-  exact h.imp fun hab => hab.1
-
 /-- Related instance tables hold related instances. -/
 theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : ValRen} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
-    Step.Insts.Rel R (instancesOf T m t) (instancesOf T m t') := by
+    Step.Insts.Rel R (instancesIn T m t) (instancesIn T m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
     Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
-  refine ⟨((hm.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm),
-    keysDistinct_instancesOf m t, keysDistinct_instancesOf m t'⟩
+  exact (hm.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
 
 /-! What the comparisons of the requests and own effects two orders leave say of them, with every id renamed to
 itself: a kept function written at one site relates to itself under related captured values, so requests and own

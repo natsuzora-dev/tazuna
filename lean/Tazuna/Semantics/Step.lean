@@ -43,6 +43,13 @@ abbrev MachineState (r e : Ty) := (m : MachineV r e) × Instances m
 /-- The live instances of each machine of `ms`. -/
 abbrev Machines {r e : Ty} (ms : List (MachineV r e)) := PerMachine (fun m => Instances m) ms
 
+/-- No two of a machine's instances have keys `==` finds equal. -/
+theorem Instances.distinct {r e : Ty} {m : MachineV r e} (l : Instances m) :
+    l.1.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
+  have := l.2
+  unfold KeysUnique instEntries at this
+  exact (List.pairwise_map.1 this).imp (·.1)
+
 /-- Instances with the keys of ones with no key twice have no key twice. -/
 theorem keysUnique_of_keys {r e : Ty} {m : MachineV r e} {l l' : List (Instance m)} (h : l'.map (·.key) = l.map (·.key))
     (hl : KeysUnique (Ty.semWith Dsl.base m.key).2 (instEntries m l)) :

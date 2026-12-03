@@ -245,7 +245,7 @@ theorem machinesTerm_read {r e : Ty} : {ms : List (MachineV r e)} →
   | m :: _, hc, .cons l rest, .cons l' rest', hx, hy, h => by
     simp only [machinesTerm, List.cons.injEq, ErlangTerm.list.injEq] at h
     have hm := hc m List.mem_cons_self
-    exact ⟨⟨sort_read (fun a _ b _ => instTerm_read hm.1 hm.2) h.1, hx.1.2.1, hy.1.2.1⟩,
+    exact ⟨sort_read (fun a _ b _ => instTerm_read hm.1 hm.2) h.1,
       machinesTerm_read (fun m' h' => hc m' (List.mem_cons_of_mem _ h')) rest rest' hx.2 hy.2 h.2⟩
 
 /-- What reading a step in progress back from its order term needs of it, run from a step in progress whose pending

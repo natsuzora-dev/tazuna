@@ -285,17 +285,13 @@ variable {r e : Ty}
 def Instance.Rel (R : ValRen) {m : MachineV r e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
-/-- No key twice among a machine's instances. -/
-def KeysDistinct {m : MachineV r e} (l : List (Instance m)) : Prop :=
-  l.Pairwise fun a b => m.key.deq0 a.key b.key = false
-
 /-- A machine's instances related by `R`, as multisets: the canonical key order changes when keys are renamed. -/
-def Insts.Rel (R : ValRen) {m : MachineV r e} (l l' : List (Instance m)) : Prop :=
-  Multi (Instance.Rel R) l l' ∧ KeysDistinct l ∧ KeysDistinct l'
+def Insts.Rel (R : ValRen) {m : MachineV r e} (l l' : Instances m) : Prop :=
+  Multi (Instance.Rel R) l.1 l'.1
 
 def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
-  | _, .cons l rest, .cons l' rest' => Insts.Rel R l.1 l'.1 ∧ Machines.Rel R rest rest'
+  | _, .cons l rest, .cons l' rest' => Insts.Rel R l l' ∧ Machines.Rel R rest rest'
 
 /-- Started effects related by `R`, with their requesters. -/
 def Started.Rel (R : ValRen) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
@@ -512,9 +508,6 @@ theorem Ty.rel0_deq_right {t : Ty} (hc : t.comparable = true) {x y1 y : t.den0} 
     (e : t.deq0 y1 y = true) : Ty.rel0 R t x y :=
   Ty.rel0_inv.2 (Ty.rel0_deq_left t hc (Ty.deq0_symm hc e) (Ty.rel0_inv.1 h))
 
-theorem Ty.deq0_refl {t : Ty} (hc : t.comparable = true) (x : t.den0) : t.deq0 x x = true :=
-  (Ty.canon_iff t hc x x).2 rfl
-
 mutual
 /-- Every comparable value relates to itself with every name kept. -/
 theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 ValRen.refl t x x
@@ -619,15 +612,16 @@ theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.effect R hctx)
 
-theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : List (Instance m)} (hl : Insts.Rel R l l')
+theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : Instances m} (hl : Insts.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
-    Option.Rel (Instance.Rel R) (l.find? (m.key.deq0 k ·.key)) (l'.find? (m.key.deq0 k' ·.key)) := by
-  obtain ⟨⟨zs, h, hz⟩, _, hd'⟩ := hl
+    Option.Rel (Instance.Rel R) (l.1.find? (m.key.deq0 k ·.key)) (l'.1.find? (m.key.deq0 k' ·.key)) := by
+  obtain ⟨zs, h, hz⟩ := hl
   have h1 := forall2_find? (p := (m.key.deq0 k ·.key)) (q := (m.key.deq0 k' ·.key))
     (fun a b hab => Ty.rel0_deq m.key hm.key hk hab.1) h
   rwa [find?_perm_unique hz] at h1
   intro a ha b hb hpa hpb
-  have hdz : KeysDistinct zs := hd'.perm hz.symm fun {x y} h => by
+  have hd' : l'.1.Pairwise fun a b => m.key.deq0 a.key b.key = false := l'.distinct
+  have hdz : zs.Pairwise fun a b => m.key.deq0 a.key b.key = false := hd'.perm hz.symm fun {x y} h => by
     cases e : m.key.deq0 y.key x.key
     · rfl
     · rw [Ty.deq0_symm hm.key e] at h; cases h
@@ -665,15 +659,11 @@ theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hk hs
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
-theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)} (hl : Insts.Rel R insts insts')
+theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : Instances m} (hl : Insts.Rel R insts insts')
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
-    Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') :=
+    Reacted.Rel R (reactKey m insts.1 records now ev k) (reactKey m insts'.1 records' now' ev' k') :=
   reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
-
-theorem reactKey_key {m : MachineV r e} (hm : m.Equi) (insts : List (Instance m)) (records : r.den0) (now : Int)
-    (ev : e.den0) (k : m.key.den0) : m.key.deq0 (reactKey m insts records now ev k).1.key k = true := by
-  rw [reactKey_fst_key]; exact Ty.deq0_refl hm.key k
 
 /-- Related records give related keys of instances, as a multiset once duplicates go. -/
 theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
@@ -687,36 +677,15 @@ theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.
 
 theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
-    (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Insts.Rel R insts.1 insts'.1) :
-    Insts.Rel R (machineStep T records now ev m insts).1.1 (machineStep T records' now' ev' m insts').1.1 ∧
+    (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Insts.Rel R insts insts') :
+    Insts.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep T records now ev m insts).2 (machineStep T records' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hrec
   have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records, ()))))
       (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records', ())))) :=
     (hd.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
   have hr := hs.map (r' := Reacted.Rel R) (fun _ _ hk => reactKey_rel hm hl hrec hnow hev hk)
-  have hdist : ∀ (rec : r.den0) (now : Int) (ev : e.den0) (l : List (Instance m)), KeysDistinct
-      ((Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (rec, ())))).map (reactKey m l rec now ev) |>.map (·.1)) := by
-    intro rec now ev l
-    have hp : (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (rec, ())))).Pairwise
-        fun a b => m.key.deq0 a b = false :=
-      ((dedupBy_pairwise _ _).imp fun {a b} h => by
-        cases e : m.key.deq0 a b
-        · rfl
-        · rw [Ty.deq0_symm hm.key e] at h; cases h).perm (List.mergeSort_perm _ _).symm fun {a b} h => by
-          cases e : m.key.deq0 b a
-          · rfl
-          · rw [Ty.deq0_symm hm.key e] at h; cases h
-    unfold KeysDistinct
-    rw [List.map_map, List.pairwise_map]
-    refine hp.imp fun {a b} h => ?_
-    show m.key.deq0 (reactKey m l rec now ev a).1.key (reactKey m l rec now ev b).1.key = false
-    cases e : m.key.deq0 (reactKey m l rec now ev a).1.key (reactKey m l rec now ev b).1.key
-    · rfl
-    · have := Ty.deq0_trans hm.key (Ty.deq0_symm hm.key (reactKey_key hm l rec now ev a))
-        (Ty.deq0_trans hm.key e (reactKey_key hm l rec now ev b))
-      rw [this] at h; cases h
-  exact ⟨⟨hr.map fun _ _ h => h.1, hdist _ _ _ _, hdist _ _ _ _⟩, hr.flatMap fun _ _ h => Multi.of_forall2 h.2⟩
+  exact ⟨hr.map fun _ _ h => h.1, hr.flatMap fun _ _ h => Multi.of_forall2 h.2⟩
 
 theorem reactMachines_rel (T : List TypeDecl) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
@@ -971,8 +940,8 @@ theorem Machines.rel_inv {R : ValRen} : {ms : List (MachineV r e)} → {l l' : M
     Machines.Rel R.inv l' l
   | [], .nil, .nil, _ => trivial
   | _ :: _, .cons _ _, .cons _ _, h => by
-    obtain ⟨⟨hm, hd, hd'⟩, h⟩ := h
-    exact ⟨⟨hm.inv fun _ _ => Instance.rel_inv, hd', hd⟩, Machines.rel_inv h⟩
+    obtain ⟨hm, h⟩ := h
+    exact ⟨hm.inv fun _ _ => Instance.rel_inv, Machines.rel_inv h⟩
 
 variable {v : ServiceV}
 

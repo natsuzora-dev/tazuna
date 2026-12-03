@@ -661,17 +661,10 @@ end
 section
 variable {T : List TypeDecl} {r e : Ty}
 
-/-- A machine's instances have distinct keys. -/
-theorem instancesOk_distinct (m : MachineV r e) (insts : Step.Instances m) :
-    insts.1.Pairwise fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false := by
-  have := insts.2
-  unfold KeysUnique instEntries at this
-  exact (List.pairwise_map.1 this).imp fun h => h.1
-
 /-- Instances in the step's order strictly increase by key. -/
 theorem instancesOk_lt (m : MachineV r e) (ho : m.key.ordered T = true) {insts : Step.Instances m}
     (h : InstancesOk T m insts.1) : insts.1.Pairwise fun a b => Ty.cmp T m.key a.key b.key = .lt := by
-  refine (h.and (instancesOk_distinct m insts)).imp fun ⟨h1, h2⟩ => ?_
+  refine (h.and insts.distinct).imp fun ⟨h1, h2⟩ => ?_
   cases e : Ty.cmp T m.key _ _ with
   | lt => rfl
   | eq => rw [(Ty.cmp_eq_iff T ho _ _).1 e] at h2; cases h2
@@ -685,7 +678,7 @@ theorem fired_once (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.de
     (k? : Option m.key.den0) (insts : Step.Instances m) :
     insts.1.Pairwise fun a b => firedList m recs now (Step.firesOpt m recs now k? a) a = [] ∨
       firedList m recs now (Step.firesOpt m recs now k? b) b = [] := by
-  refine (instancesOk_distinct m insts).imp fun {a b} hab => ?_
+  refine insts.distinct.imp fun {a b} hab => ?_
   cases ha : Step.firesOpt m recs now k? a with
   | false => exact .inl rfl
   | true =>
@@ -708,7 +701,7 @@ theorem fireOne_val (m : MachineV r e) (ho : m.key.ordered T = true) (recs : r.d
         some (insts.1.map fun i => if Step.firesOpt m recs now k? i then (Step.fired m recs now i).1 else i,
           insts.1.flatMap (sentList m Step.Instance.key fun i => firedList m recs now (Step.firesOpt m recs now k? i) i))
       else none := by
-  rw [Step.fireOne_eq T m ho recs now k? insts (instancesOk_distinct m insts)]
+  rw [Step.fireOne_eq T m ho recs now k? insts insts.distinct]
   split
   · congr 2
     congr 1; funext i

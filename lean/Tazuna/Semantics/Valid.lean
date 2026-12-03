@@ -130,15 +130,16 @@ variable {r e : Ty} {n : Nat}
 counters below `n`: under the renaming that keeps exactly those counters each instance's data relates to something,
 so its names are below `n`. -/
 theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
-    {l : List (Instance m)} (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l) :
-    ∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
+    {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l) :
+    ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
   intro i hi P hP
-  obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).1.mem_left hi
+  obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).mem_left hi
   exact ⟨Ty.self_of_below hP _ hk hk', Ty.self_of_below hP _ hst hs'⟩
 
-theorem insts_rel {m : MachineV r e} {l : List (Instance m)} (h : ∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i)
-    (hd : KeysDistinct l) : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l :=
-  fun P hP => ⟨Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP), hd, hd⟩
+theorem insts_rel {m : MachineV r e} {l : Instances m}
+    (h : ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
+    ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l :=
+  fun P hP => Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP)
 
 theorem fired_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {i : Instance m}
@@ -189,14 +190,6 @@ theorem fireKey_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
       · exact hi
       · exact ih.1 j hj
 
-theorem keysDistinct_of_keys {m : MachineV r e} {l l' : List (Instance m)} (h : l'.map (·.key) = l.map (·.key))
-    (hd : KeysDistinct l) : KeysDistinct l' := by
-  unfold KeysDistinct at hd ⊢
-  have e : l'.Pairwise (fun a b => m.key.deq0 a.key b.key = false) ↔
-      (l'.map (·.key)).Pairwise (fun a b => m.key.deq0 a b = false) :=
-    (List.pairwise_map (f := fun i : Instance m => i.key) (R := fun a b => m.key.deq0 a b = false)).symm
-  rw [e, h, List.pairwise_map]; exact hd
-
 theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records)
     (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
@@ -209,7 +202,7 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
     obtain ⟨hm, hst⟩ := hms m List.mem_cons_self
     have hi := insts_self hm.key hst (fun P hP => (hl P hP).1)
     have hf := fireKey_self hm hrec now k insts.1 hi (fireIn_some ha)
-    exact ⟨fun P hP => ⟨insts_rel hf.1 (keysDistinct_of_keys hf.2.2 ((hl _ (PartialBijection.below_fixes n)).1.2.1)) P hP,
+    exact ⟨fun P hP => ⟨insts_rel (l := a.1) hf.1 P hP,
       (hl P hP).2⟩, hf.2.1⟩
   | _ :: _, hms, ⟨j + 1, h⟩, k, .cons insts rest, hl, x, hx => by
     simp only [fireAt, Option.map_eq_some_iff] at hx
@@ -286,7 +279,7 @@ theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) �
     Machines.Rel P (PerMachine.ofFn (fun _ => (⟨[], .nil⟩ : Instances _)) ms : Machines ms)
       (PerMachine.ofFn (fun _ => ⟨[], .nil⟩) ms)
   | [] => trivial
-  | _ :: ms => ⟨⟨Multi.nil, .nil, .nil⟩, machines_empty P ms⟩
+  | _ :: ms => ⟨Multi.nil, machines_empty P ms⟩
 
 theorem init_supp (hv : v.Equivariant) : StateSupp (State.init v) :=
   fun P _ => ⟨(hv.self P).init, machines_empty P v.machines, fun _ h => nomatch h⟩

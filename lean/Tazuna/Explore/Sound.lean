@@ -47,7 +47,7 @@ theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Mach
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    exact (Multi.flatMap (fun _ _ hab => (idsIn_rel _ _ _ hab.1).append (idsIn_rel _ _ _ hab.2)) h.1.1).append
+    exact (Multi.flatMap (fun _ _ hab => (idsIn_rel _ _ _ hab.1).append (idsIn_rel _ _ _ hab.2)) h.1).append
       (machineIds_self h.2)
 
 /-- Every id a state whose names are below its counter holds is kept by each renaming that keeps those counters. -/

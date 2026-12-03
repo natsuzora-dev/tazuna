@@ -196,7 +196,7 @@ theorem machinesTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : �
   | [], .nil, .nil, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, h => by
     have h' : Insts.Rel P _ _ ∧ Machines.Rel P _ _ := h
-    simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ hij) h'.1.1,
+    simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ hij) h'.1,
       machinesTerm_rel hσ _ _ h'.2]
 
 theorem wireTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
