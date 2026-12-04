@@ -49,12 +49,12 @@ theorem mem_commutePlaces {L : Layout} {e : Ty} (p : OwnPlace L e × OwnPlace L 
 /-- The fields of the own kind `k`'s variant of the effect at `z` are well formed, as an input's are (`SymInput.wf`):
 its caller, its input and its `on_answer`'s captured values, so a model's effect of the kind decodes. -/
 def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : Term (.dt dE)) : Option (Term .bool) :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allT
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => atomsT L .wf t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
 `on_answer`'s captured values, as a waiting effect's do (`Step.BelowCounter`). -/
 def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : Term .int) (z : Term (.dt dE)) : Option (Term .bool) :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => atomsT L (.names n) t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
 (`decodeOwn`). A kind the layout lists but the program never builds has no effect that reaches `P`

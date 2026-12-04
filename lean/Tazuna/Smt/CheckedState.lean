@@ -9,110 +9,23 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-mutual
-/-- A plain type with an SMT value compares by SMT-LIB's `=`. -/
-theorem eqable_of_plain : (t : Ty) → t.embeddable = true → t.plain = true → t.eqable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .tuple ts, he, hp => by
-    simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqables_of_plains ts he hp
-  | .adt _ _ vs, he, hp => by
-    simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqabless_of_plainss vs he hp
-  | .list _, _, hp | .bag _, _, hp | .table .., _, hp | .fn .., _, hp | .param _, _, hp | .dsl .., _, hp => by
-    simp [Ty.plain] at hp
-theorem eqables_of_plains : (ts : List Ty) → Ty.embeddables ts = true → Ty.plains ts = true → Ty.eqables ts = true
-  | [], _, _ => rfl
-  | t :: ts, he, hp => by
-    simp only [Ty.embeddables, Ty.plains, Ty.eqables, Bool.and_eq_true] at he hp ⊢
-    exact ⟨eqable_of_plain t he.1 hp.1, eqables_of_plains ts he.2 hp.2⟩
-theorem eqabless_of_plainss : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.plainss vs = true →
-    Ty.eqabless vs = true
-  | [], _, _ => rfl
-  | ts :: vs, he, hp => by
-    simp only [Ty.embeddabless, Ty.plainss, Ty.eqabless, Bool.and_eq_true] at he hp ⊢
-    exact ⟨eqables_of_plains ts he.1 hp.1, eqabless_of_plainss vs he.2 hp.2⟩
-end
 
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop}
 
-theorem mapM_some_of {α β : Type} {f : α → Option β} {xs : List α} (h : ∀ x ∈ xs, (f x).isSome = true) :
-    (xs.mapM f).isSome = true := by
-  rw [mapM_isSome]; exact List.all_eq_true.2 h
-
-mutual
-/-- The well-formedness term of a value of a type with an SMT value and plain table keys is built wherever the layout
-holds the type's datatypes. -/
-theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → t.plainKeys = true → (x : Term (L.sort t)) →
-    (wfT L t x).isSome = true
-  | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
-  | .id, hh, _, _, _ => by simp only [wfT, Option.isSome_map]; exact hh
-  | .dsl k a, _, he, _, x => by
-    simp only [Ty.embeddable, beq_iff_eq] at he; subst he; rfl
-  | .adt i a vs, ⟨hvs, hf⟩, he, hk, x => by
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, hd, Option.bind_some]
-    exact wfAlts_isSome _ 0 vs hvs he hk x
-  | .tuple ts, ⟨hts, hf⟩, he, hk, x => by
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, hd, Option.bind_some]
-    exact wfFields_isSome _ 0 ts hts he hk x 0
-  | .bag t, ⟨ht, hf1, hf2⟩, he, hk, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact wfT_isSome t ht he hk _
-  | .list t, ⟨ht, hf1, hf2⟩, he, hk, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Ty.plainKeys] at he hk
-    simp only [wfT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact wfT_isSome t ht he hk _
-  | .table k w, ⟨hk', hw, hf1, hf2⟩, he, hk, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Ty.plainKeys, Bool.and_eq_true] at he hk
-    have hkp := plainKeys_of_plain k hk.1
-    simp only [wfT, Layout.coll?_of hd hdt, eqable_of_plain k he.1 hk.1, ite_true, Option.isSome_map]
-    refine mapM_some_of fun sl _ => ?_
-    rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (wfT_isSome k hk' he.1 hkp sl.2.1)
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome w hw he.2 hk.2 sl.2.2.1)
-    simp [hck, hcw]
-  | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
-theorem wfFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
-    Ty.plainKeyss ts = true → (x : Term (.dt d)) → (j : Nat) → (wfFields L d k ts x j).isSome = true
-  | [], _, _, _, _, _ => rfl
-  | t :: ts, ⟨ht, hts⟩, he, hk, x, j => by
-    simp only [Ty.embeddables, Ty.plainKeyss, Bool.and_eq_true] at he hk
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (wfT_isSome t ht he.1 hk.1 (.sel d k j x))
-    simp only [wfFields, hc, Option.bind_some, Option.isSome_map]
-    exact wfFields_isSome d k ts hts he.2 hk.2 x (j + 1)
-theorem wfAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
-    Ty.embeddabless vs = true → Ty.plainKeysss vs = true → (x : Term (.dt d)) → (wfAlts L d k vs x).isSome = true
-  | _, [], _, _, _, _ => rfl
-  | k, fs :: vs, ⟨hfs, hvs⟩, he, hk, x => by
-    simp only [Ty.embeddabless, Ty.plainKeysss, Bool.and_eq_true] at he hk
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (wfFields_isSome d k fs hfs he.1 hk.1 x 0)
-    simp only [wfAlts, hc, Option.bind_some, Option.isSome_map]
-    exact wfAlts_isSome d (k + 1) vs hvs he.2 hk.2 x
-end
-
 /-- The pending table's well-formedness term is built where its entries' is: its keys are wire ids. -/
-theorem wfT_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.HasWith L D (pendingTable shs))
+theorem wf_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.HasWith L D (pendingTable shs))
     (he : (pendingEntry shs).embeddable = true) (hk : (pendingEntry shs).plainKeys = true) (x : Term (L.sort (pendingTable shs))) :
-    (wfT L (pendingTable shs) x).isSome = true := by
+    (atomsT L .wf (pendingTable shs) x).isSome = true := by
   obtain ⟨-, hw, hf1, hf2⟩ := hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
   simp only [pendingTable] at hd hdt ⊢
-  simp only [wfT, Layout.coll?_of hd hdt]
-  simp only [Ty.eqable, ite_true, Option.isSome_map]
+  simp only [atomsT, Layout.coll?_of hd hdt]
+  simp only [Ty.eqable, Bool.true_or, ↓reduceIte, Option.isSome_map]
   refine mapM_some_of fun sl _ => ?_
   rw [Option.isSome_map]
-  obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (wfT_isSome _ hw he hk sl.2.2.1)
+  obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) _ hw he (fun _ => hk) sl.2.2.1)
   simp [hcw]
 
 theorem embeddable_pending {e : Ty} {shs : List (PendingShape e)} (he : (pendingEntry shs).embeddable = true) :
@@ -130,7 +43,7 @@ theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)
   | [], _, .nil => rfl
   | m :: ms, hm, .cons x xs => by
     have h := hm m (by simp)
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (wfT_isSome m.table h.1 h.2.1 h.2.2 x)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) m.table h.1 h.2.1 (fun _ => h.2.2) x)
     simp only [wfMachines, hc, Option.bind_some, Option.isSome_map]
     exact wfMachines_isSome ms (fun m' h' => hm m' (by simp [h'])) xs
 
@@ -229,9 +142,9 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
   have hs := coded.has
   obtain ⟨⟨her, hkr⟩, hms, hep, hkp, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1
-    (wfT_isSome v.records (hs _ (by simp [stepTys])) her hkr S.records)
+    (atomsT_isSome (W := .wf) v.records (hs _ (by simp [stepTys])) her (fun _ => hkr) S.records)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
-    (wfT_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
+    (wf_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
   obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (wfMachines_isSome v.machines
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), hms m hm⟩) S.machines)
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]

@@ -3,7 +3,7 @@ import Tazuna.Smt.State
 /-! The written bounds as terms: the Bool term that holds exactly when the value a model gives a state's records and
 instance tables, or an input's values, is within the scope's written bounds (`Written.state`, `Written.input`). A
 collection's slots are as many as the largest bound of its type, or more where a literal or a captured value is longer
-(`stepSlots`), so the term asks `size ≤ n` only where a collection's bound `n` is below its slots, as `wfT` asks only
+(`stepSlots`), so the term asks `size ≤ n` only where a collection's bound `n` is below its slots, as `atomsT` asks only
 what decoding asks beyond the sort; where every bound is its slots the term is `tt` and the scripts do not change. -/
 
 namespace Tazuna.Smt

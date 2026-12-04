@@ -545,7 +545,7 @@ variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Na
 
 theorem inputWf_isSome (inp : SymInput L v shs n)
     (h : ∀ t ∈ inp.dataTys, L.Has t ∧ t.embeddable = true ∧ t.plainKeys = true) : (inp.wf L).isSome = true := by
-  have w := fun t (ht : t ∈ inp.dataTys) x => wfT_isSome t (h t ht).1 (h t ht).2.1 (h t ht).2.2 x
+  have w := fun t (ht : t ∈ inp.dataTys) x => atomsT_isSome (W := .wf) t (h t ht).1 (h t ht).2.1 (fun _ => (h t ht).2.2) x
   cases inp with
   | command i caller input =>
     obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1 (w v.caller (by simp [SymInput.dataTys]) caller)
@@ -564,8 +564,8 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
 
 theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun _ => True) (inp.validT L fresh) := by
-  have nm := fun t (ht : t ∈ inp.dataTys) x => sound_lacksData (o := namesT L fresh t x) (ha t ht)
-    fun hh he _ => namesT_isSome fresh t hh he x
+  have nm := fun t (ht : t ∈ inp.dataTys) x => sound_lacksData (o := atomsT L (.names fresh) t x) (ha t ht)
+    fun hh he _ => atomsT_isSome (W := .names fresh) t hh he nofun x
   cases inp with
   | command i caller input =>
     exact sound_bind (nm v.caller (by simp [SymInput.dataTys]) caller) fun _ _ =>
@@ -695,7 +695,7 @@ theorem namesPendingT_ofService (n : Term .int) (pending : Term ((Layout.ofServi
   refine Option.isSome_iff_exists.1 ?_
   unfold namesPendingT
   rw [hco, Option.isSome_map]
-  exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome n _ hw hep _
+  exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome (W := .names n) _ hw hep nofun _
 
 /-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)
@@ -825,16 +825,16 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
           (ownWf (Layout.ofService v bnd) v.event senv.dE k z)) := fun k z =>
     sound_lacksDatas_of fun hf => by
       simp only [ownWf, Option.isSome_map]
-      exact mapM_some_of fun x hx => wfT_isSome x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
-        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).2 _
+      exact mapM_some_of fun x hx => atomsT_isSome (W := .wf) x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
+        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 (fun _ => (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).2) _
   have hnm : ∀ (k : OwnPlace (Layout.ofService v bnd) v.event) n z,
       Sound (fun a => ownNames (Layout.ofService v bnd) v.event senv.dE k n z = some a)
         (need (lacksDatas ((Layout.ofService v bnd).ownsOf v.event)[k].fields)
           (ownNames (Layout.ofService v bnd) v.event senv.dE k n z)) := fun k n z =>
     sound_lacksDatas_of fun hf => by
       simp only [ownNames, Option.isSome_map]
-      exact mapM_some_of fun x hx => namesT_isSome n x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
-        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 _
+      exact mapM_some_of fun x hx => atomsT_isSome (W := .names n) x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
+        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 nofun _
   have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars (L := Layout.ofService v bnd) 0)
       (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by
     unfold commuteSteps commuteStep

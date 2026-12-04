@@ -3,7 +3,7 @@ import Tazuna.Smt.Sorts
 /-! Decoding never fails on a model the solver may give: for every question family whose models `prove` reads
 back (an input kind's step and bound questions, a commute target's; a response's is `resp_decode`), every model whose variables
 hold values of their sorts and that satisfies the family's context decodes. The context asserts the well-formedness
-of each value it reads (`SymState.wf`, `SymInput.wf`, `wfT`, `ownWf`), and for values of the right sort
+of each value it reads (`SymState.wf`, `SymInput.wf`, `atomsT`, `ownWf`), and for values of the right sort
 well-formedness is exactly decoding (`wf_iff`). So the CLI's "does not decode" lines are unreachable while the solver
 answers as SMT-LIB says. -/
 
@@ -14,7 +14,7 @@ open Tazuna.Ir
 section
 variable {M : Model} {L : Layout}
 
-theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : wfT L t x = some c) (hs : Sorted L t (x.denote M))
+theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atomsT L .wf t x = some c) (hs : Sorted L t (x.denote M))
     (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
@@ -104,7 +104,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term .bool}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
-  have answer : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to)) = some c →
+  have answer : ∀ {t : Ty} {to : Term .int} {value : Term (L.sort t)}, t.isData = true → (atomsT L .wf t value).map (andT (.le (.int 0) to)) = some c →
       Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw

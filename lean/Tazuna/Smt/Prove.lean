@@ -258,76 +258,13 @@ def SymInput.dataTys : SymInput L v shs n → List Ty
 end
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} (n : Term .int)
-
-mutual
-/-- The names term of a value of a type with an SMT value is built wherever the layout holds the type's datatypes. -/
-theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : Term (L.sort t)) →
-    (namesT L n t x).isSome = true
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .bool, _, _, _ | .span, _, _, _ => rfl
-  | .id, hh, _, _ => by simp only [namesT, Option.isSome_map]; exact hh
-  | .dsl k a, _, he, x => by simp only [Ty.embeddable, beq_iff_eq] at he; subst he; rfl
-  | .adt i a vs, ⟨hvs, hf⟩, he, x => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable] at he
-    simp only [namesT, hd, Option.bind_some]
-    exact namesAlts_isSome _ 0 vs hvs he x
-  | .tuple ts, ⟨hts, hf⟩, he, x => by
-    obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 hf
-    simp only [Ty.embeddable] at he
-    simp only [namesT, hd, Option.bind_some]
-    exact namesFields_isSome _ 0 ts hts he x 0
-  | .bag t, ⟨ht, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
-  | .list t, ⟨ht, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, k⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact namesT_isSome t ht he _
-  | .table k w, ⟨hk, hw, hf1, hf2⟩, he, x => by
-    obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
-    obtain ⟨⟨d, j⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
-    simp only [Ty.embeddable, Bool.and_eq_true] at he
-    simp only [namesT, Layout.coll?_of hd hdt, Option.isSome_map]
-    refine mapM_some_of fun sl _ => ?_
-    rw [Option.isSome_map]
-    obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1 (namesT_isSome k hk he.1 sl.2.1)
-    obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (namesT_isSome w hw he.2 sl.2.2.1)
-    simp [hck, hcw]
-  | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
-theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
-    (x : Term (.dt d)) → (j : Nat) → (namesFields L n d k ts x j).isSome = true
-  | [], _, _, _, _ => rfl
-  | t :: ts, ⟨ht, hts⟩, he, x, j => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at he
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome t ht he.1 (.sel d k j x))
-    simp only [namesFields, hc, Option.bind_some, Option.isSome_map]
-    exact namesFields_isSome d k ts hts he.2 x (j + 1)
-theorem namesAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
-    Ty.embeddabless vs = true → (x : Term (.dt d)) → (namesAlts L n d k vs x).isSome = true
-  | _, [], _, _, _ => rfl
-  | k, fs :: vs, ⟨hfs, hvs⟩, he, x => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at he
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesFields_isSome d k fs hfs he.1 x 0)
-    simp only [namesAlts, hc, Option.bind_some, Option.isSome_map]
-    exact namesAlts_isSome d (k + 1) vs hvs he.2 x
-end
-
-end
-
-section
 variable {L : Layout} {r e : Ty}
 
 theorem namesMachinesT_isSome (n : Term .int) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, h, .cons x xs => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .names n) m.table (h m (by simp)).1 (h m (by simp)).2 nofun x)
     obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome n ms (fun m' hm' => h m' (by simp [hm'])) xs)
     simp [namesMachinesT, hc, hd]
 
@@ -347,7 +284,7 @@ variable {L : Layout} {v : ServiceV}
 theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
-    (namesT_isSome S.fresh v.records (coded.has _ (by simp [stepTys])) her S.records)
+    (atomsT_isSome (W := .names S.fresh) v.records (coded.has _ (by simp [stepTys])) her nofun S.records)
   obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
     (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1⟩) S.machines)
   simp [namesStateT, h1, h2]

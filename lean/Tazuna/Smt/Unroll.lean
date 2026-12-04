@@ -3,7 +3,7 @@ import Tazuna.Smt.ShownStep
 /-! The unrolled run: a script whose models are runs of `d` inputs from the initial state (bounded model checking,
 as CBMC and Kani unroll). The initial state is constants, so the solver folds the first step. Each step is one input
 kind chosen by a selector: the chosen kind's step encoding (`encodeStep`, `step_encode`) holds from the state before, its input
-carries only names the service made or names from outside (`namesT`, `Input.Valid`), every id it carries that the
+carries only names the service made or names from outside (`atomsT`, `Input.Valid`), every id it carries that the
 service made is one an earlier step's out lines showed (`SymInput.knownT`, `Input.Shown`), the step stays within the
 slots (its condition) and takes place (neither faults nor is refused). The state after is the chosen kind's end terms,
 one shared term per component, which the next step reads as its state. A script stays linear in `d` because each
@@ -112,14 +112,14 @@ variable (L : Layout) {v : ServiceV} {n : Nat}
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
 def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
   | .command i caller input => do
-    let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
-    let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
+    let c ← need (lacksData v.caller) (atomsT L (.names fresh) v.caller caller)
+    let x ← need (lacksData (v.commands.get i).input) (atomsT L (.names fresh) (v.commands.get i).input input)
     pure (andT c x)
   | .query .. | .clock .. | .unmatched .. => pure tt
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
-    need (lacksData t) (namesT L fresh t value)
-  | .event i value => need (lacksData (v.subscribes.get i).event) (namesT L fresh (v.subscribes.get i).event value)
+    need (lacksData t) (atomsT L (.names fresh) t value)
+  | .event i value => need (lacksData (v.subscribes.get i).event) (atomsT L (.names fresh) (v.subscribes.get i).event value)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/

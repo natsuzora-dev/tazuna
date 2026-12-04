@@ -101,41 +101,56 @@ def distinctT {s1 s2 : SmtSort} : List (Slot [s1, s2]) → Term .bool
       .not (.and (.and f sl.1) (.or (.eq xs.1 sl.2.1) (.eq sl.2.1 xs.1)))))
     (distinctT S)
 
+/-- What a walk over the fresh ids and counters a value holds asks (`atomsT`): `atom` of each counter and each fresh
+id's number, `empty` for a value of a datatype with no constructors, and, where `keyed`, that no two occupied slots of
+a table hold the same key, which asks that the keys' `==` is SMT-LIB's `=`. -/
+structure AtomCheck where
+  atom : Term .int → Term .bool
+  empty : Term .bool
+  keyed : Bool
+
+/-- Well-formedness asks what decoding asks beyond the sort: counters and fresh ids not negative, a table's keys
+distinct, and no value of a datatype without constructors. -/
+def AtomCheck.wf : AtomCheck := ⟨Term.le (.int 0), .bool false, true⟩
+
+variable (W : AtomCheck)
+
 mutual
-/-- The well-formedness of the value `x` of type `t`; none for a type without a decoding, or a table whose keys'
-`==` is not SMT-LIB's `=`. -/
-def wfT : (t : Ty) → Term (L.sort t) → Option (Term .bool)
+/-- What `W` asks of the value `x` of type `t`; none for a type without a code, or, where `W` is keyed, a table whose
+keys' `==` is not SMT-LIB's `=`. -/
+def atomsT : (t : Ty) → Term (L.sort t) → Option (Term .bool)
   | .int, _ | .str, _ | .point _, _ | .span, _ | .bool, _ => some tt
-  | .dsl .fresh _, x => some (Term.le (.int 0) x)
+  | .dsl .fresh _, x => some (W.atom x)
   | .id, x => (L.find? .id).map fun _ =>
-      .or (.not (Term.is (L.dtOf .id) 0 x)) (Term.le (.int 0) (.sel (L.dtOf .id) 0 0 x))
-  | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun _ => wfAlts (L.dtOf (.adt i a vs)) 0 vs x
-  | .tuple ts, x => (L.find? (.tuple ts)).bind fun _ => wfFields (L.dtOf (.tuple ts)) 0 ts x 0
+      .or (.not (Term.is (L.dtOf .id) 0 x)) (W.atom (.sel (L.dtOf .id) 0 0 x))
+  | .adt i a vs, x => (L.find? (.adt i a vs)).bind fun _ => atomsAlts (L.dtOf (.adt i a vs)) 0 vs x
+  | .tuple ts, x => (L.find? (.tuple ts)).bind fun _ => atomsFields (L.dtOf (.tuple ts)) 0 ts x 0
   | .bag t, x => match L.coll? (.bag t) [t] with
     | some (_, n, dt) =>
-      ((slotsOf (L.dtOf (.bag t)) dt n [L.sort t] x).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1) ·)).map allT
+      ((slotsOf (L.dtOf (.bag t)) dt n [L.sort t] x).mapM fun sl => (atomsT t sl.2.1).map (Term.or (.not sl.1) ·)).map allT
     | none => none
   | .list t, x => match L.coll? (.list t) [t] with
     | some (_, n, dt) =>
-      ((slotsOf (L.dtOf (.list t)) dt n [L.sort t] x).mapM fun sl => (wfT t sl.2.1).map (Term.or (.not sl.1) ·)).map allT
+      ((slotsOf (L.dtOf (.list t)) dt n [L.sort t] x).mapM fun sl => (atomsT t sl.2.1).map (Term.or (.not sl.1) ·)).map allT
     | none => none
   | .table k w, x => match L.coll? (.table k w) [k, w] with
     | some (_, n, dt) =>
-      if k.eqable then
-        ((slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x).mapM fun sl => ((wfT k sl.2.1).bind fun ck =>
-          (wfT w sl.2.2.1).map fun cw => Term.and ck cw).map (Term.or (.not sl.1) ·)).map fun cs =>
-            .and (allT cs) (distinctT (slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x))
+      if k.eqable || !W.keyed then
+        ((slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x).mapM fun sl => ((atomsT k sl.2.1).bind fun ck =>
+          (atomsT w sl.2.2.1).map fun cw => Term.and ck cw).map (Term.or (.not sl.1) ·)).map fun cs =>
+            if W.keyed then .and (allT cs) (distinctT (slotsOf (L.dtOf (.table k w)) dt n [L.sort k, L.sort w] x))
+            else allT cs
       else none
     | none => none
   | _, _ => none
-/-- The fields' well-formedness, from field `j` of constructor `k` of datatype `d`. -/
-def wfFields (d k : Nat) : List Ty → Term (.dt d) → Nat → Option (Term .bool)
+/-- What `W` asks of the fields, from field `j` of constructor `k` of datatype `d`. -/
+def atomsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → Option (Term .bool)
   | [], _, _ => some tt
-  | t :: ts, x, j => (wfT t (.sel d k j x)).bind fun c => (wfFields d k ts x (j + 1)).map (.and c)
-/-- The well-formedness of whichever constructor, from `k`, built `x`. -/
-def wfAlts (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Option (Term .bool)
-  | _, [], _ => some (.bool false)
-  | k, fs :: vs, x => (wfFields d k fs x 0).bind fun c => (wfAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
+  | t :: ts, x, j => (atomsT t (.sel d k j x)).bind fun c => (atomsFields d k ts x (j + 1)).map (.and c)
+/-- What `W` asks of whichever constructor, from `k`, built `x`. -/
+def atomsAlts (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Option (Term .bool)
+  | _, [], _ => some W.empty
+  | k, fs :: vs, x => (atomsFields d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
 end
 
 mutual
@@ -261,40 +276,40 @@ theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : 
 mutual
 /-- Well-formedness characterizes decoding: for a value of the type's sort, the term holds exactly when the value
 decodes. -/
-theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT L t x = some c → Sorted L t (x.denote M) →
+theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → atomsT L .wf t x = some c → Sorted L t (x.denote M) →
     (Holds M c ↔ (decodeV L t (x.denote M)).isSome = true)
   | .int, x, c, h, ⟨n, hn⟩ | .point _, x, c, h, ⟨n, hn⟩ | .span, x, c, h, ⟨n, hn⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hn, decodeV]; rfl
+    simp only [atomsT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hn, decodeV]; rfl
   | .str, x, c, h, ⟨s, hs⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV]; rfl
+    simp only [atomsT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV]; rfl
   | .dsl .fresh _, x, c, h, ⟨n, hn⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h
+    simp only [atomsT, AtomCheck.wf, Option.some.injEq] at h; subst h
     simp only [Holds, Term.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
     split <;> simp_all; rfl
   | .id, x, c, h, ⟨d, n, hf, hw⟩ => by
-    simp only [wfT, hf, Option.map_some, Option.some.injEq] at h; subst h
+    simp only [atomsT, AtomCheck.wf, hf, Option.map_some, Option.some.injEq] at h; subst h
     simp only [Holds]
     rcases hw with ⟨m, i, hm⟩ | ⟨s, hs⟩
     · simp only [Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true, List.getElem?_cons_zero, Option.getD_some]
       by_cases h0 : 0 ≤ m <;> simp [h0, Layout.dtOf_eq hf] <;> rfl
     · simp [Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
   | .bool, x, c, h, ⟨b, hb⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h
+    simp only [atomsT, Option.some.injEq] at h; subst h
     simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV, Option.isSome]
   | .adt i a vs, x, c, h, ⟨d, n, hf, hs⟩ => by
-    simp only [wfT, hf, Option.bind_some] at h
+    simp only [atomsT, AtomCheck.wf, hf, Option.bind_some] at h
     simp only [decodeV, hf]
     have e := Layout.dtOf_eq hf
     subst e
     exact wfAlts_iff _ 0 vs x c h hs
   | .tuple ts, x, c, h, ⟨d, n, vals, hf, hx, hs⟩ => by
-    simp only [wfT, hf, Option.bind_some] at h
+    simp only [atomsT, AtomCheck.wf, hf, Option.bind_some] at h
     simp only [decodeV, hf, hx, and_self]
     have e := Layout.dtOf_eq hf
     subst e
     exact wfFields_iff _ 0 ts x vals hx 0 c h hs
   | .bag t, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
-    simp only [wfT, hco] at h
+    simp only [atomsT, AtomCheck.wf, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
@@ -305,7 +320,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
-    refine slots_all (g := fun xs : SlotItems [L.sort t] => wfT L t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
+    refine slots_all (g := fun xs : SlotItems [L.sort t] => atomsT L .wf t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
       hS ?_ cs hcs
     · intro xs c' hc' ⟨z, hz, hzs⟩
       obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
@@ -318,7 +333,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
       match p, hl with
       | (b, [z]), _ => exact ⟨z, rfl, hQ _ hp hb z rfl⟩
   | .list t, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
-    simp only [wfT, hco] at h
+    simp only [atomsT, AtomCheck.wf, hco] at h
     obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
     obtain ⟨hx, hn, hw⟩ := collView_eq hsv
     subst hn
@@ -329,7 +344,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
-    refine slots_all (g := fun xs : SlotItems [L.sort t] => wfT L t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
+    refine slots_all (g := fun xs : SlotItems [L.sort t] => atomsT L .wf t xs.1) (Q := fun vs => ∃ z, vs = [z] ∧ Sorted L t z) ?_ _ sv
       hS ?_ cs hcs
     · intro xs c' hc' ⟨z, hz, hzs⟩
       obtain ⟨x0, rfl, hx0⟩ := singleton_terms hz
@@ -342,7 +357,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
       match p, hl with
       | (b, [z]), _ => exact ⟨z, rfl, hQ _ hp hb z rfl⟩
   | .table k w, x, c, h, ⟨d, n, dt, sv, hco, hsv, hQ⟩ => by
-    simp only [wfT, hco] at h
+    simp only [atomsT, AtomCheck.wf, hco, Bool.not_true, Bool.or_false, ↓reduceIte] at h
     split at h
     · rename_i hk
       obtain ⟨cs, hcs, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -359,8 +374,8 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
       let f2 : List Val → Option (k.den × w.den) := fun
         | [zk, zv] => (decodeV L k zk).bind fun a => (decodeV L w zv).map fun b => (a, b)
         | _ => none
-      have hall := slots_all (g := fun xs : SlotItems [L.sort k, L.sort w] => (wfT L k xs.1).bind fun ck =>
-          (wfT L w xs.2.1).map fun cw => Term.and ck cw) (P := fun vs => (f2 vs).isSome)
+      have hall := slots_all (g := fun xs : SlotItems [L.sort k, L.sort w] => (atomsT L .wf k xs.1).bind fun ck =>
+          (atomsT L .wf w xs.2.1).map fun cw => Term.and ck cw) (P := fun vs => (f2 vs).isSome)
         (Q := fun vs => ∃ zk zv, vs = [zk, zv] ∧ Sorted L k zk ∧ Sorted L w zv) ?_ _ sv hS hP cs ?_
       rotate_left
       · intro xs c' hc' ⟨zk, zv, hz, hsk, hsw⟩
@@ -408,10 +423,10 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → wfT
         split <;> simp_all
     · cases h
 theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →
-    (j : Nat) → (c : Term .bool) → wfFields L d k ts x j = some c → SortedVs L ts (vs.drop j) →
+    (j : Nat) → (c : Term .bool) → atomsFields L .wf d k ts x j = some c → SortedVs L ts (vs.drop j) →
     (Holds M c ↔ (decodeVs L ts (vs.drop j)).isSome = true)
   | [], x, vs, hx, j, c, h, hs => by
-    simp only [wfFields, Option.some.injEq] at h; subst h
+    simp only [atomsFields, Option.some.injEq] at h; subst h
     cases hd : vs.drop j with
     | nil => simp [Holds, tt, Term.denote, Val.toBool, decodeVs]; rfl
     | cons _ _ => rw [hd] at hs; exact hs.elim
@@ -434,10 +449,10 @@ theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs
       simp only [decodeVs]
       cases decodeV L t w <;> cases decodeVs L ts ws <;> simp <;> rfl
 theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term (.dt d)) → (c : Term .bool) →
-    wfAlts L d k vs x = some c → SortedAlts L d k vs (x.denote M) →
+    atomsAlts L .wf d k vs x = some c → SortedAlts L d k vs (x.denote M) →
     (Holds M c ↔ (decodeAlts L d k vs (x.denote M)).isSome = true)
   | _, [], _, c, h, _ => by
-    simp only [wfAlts, Option.some.injEq] at h
+    simp only [atomsAlts, AtomCheck.wf, Option.some.injEq] at h
     subst h
     simp [Holds, Term.denote, Val.toBool, decodeAlts]
   | k, fs :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
