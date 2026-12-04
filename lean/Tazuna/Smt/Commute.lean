@@ -1209,13 +1209,13 @@ start at `base` or later. -/
 theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : TTerm (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
     (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
-    base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.2.raw.varBound ≤ o.w := by
+    base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.2.varBound ≤ o.w := by
   iterate 6 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨Nat.le_max_left _ _, rfl, fun b hb t ht => ?_⟩
   refine Nat.le_trans ?_ (Nat.le_max_right base _)
-  rw [TTerm.varBoundsC_empty, TTerm.raws_eq]
-  exact Term.varBound_le_of_mem (Nat.le_refl _) (List.mem_map_of_mem (List.mem_flatMap.2 ⟨b, hb, ht⟩))
+  rw [TTerm.varBoundsC_empty]
+  exact TTerm.varBound_le_of_mem (Nat.le_refl _) (List.mem_flatMap.2 ⟨b, hb, ht⟩)
 
 /-- Models that differ only in a commute question's index variables, which start at `w` and hold `ws`: the models
 `commute_sound` picks the index values from. -/
@@ -1274,9 +1274,9 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
-  have hden : ∀ ws {s : SmtSort} (t : TTerm s), t.raw.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
+  have hden : ∀ ws {s : SmtSort} (t : TTerm s), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
     fun ws _ t h => by rw [hrest ws]; exact TTerm.denote_vars _ (hvars ws) t h
-  have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.2.raw.varBound ≤ o.w) →
+  have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.2.varBound ≤ o.w) →
       codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws _ S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
   let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
@@ -1301,7 +1301,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     obtain ⟨b', sl', hb', hsl', hf', hne''⟩ := hex.choose_spec
     obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
     have hsm : sl' ∈ b'.left ++ b'.right := List.mem_of_getElem? hsl'
-    have hpart : ∀ t ∈ ([⟨_, sl'.1⟩, ⟨_, sl'.2.1⟩] : List (Σ s, TTerm s)), t.2.raw.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
+    have hpart : ∀ t ∈ ([⟨_, sl'.1⟩, ⟨_, sl'.2.1⟩] : List (Σ s, TTerm s)), t.2.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
       rw [slotParts, slotParts, ← List.flatMap_append]; exact List.mem_flatMap.2 ⟨sl', hsm, ht⟩)
     have hj : (TTerm.var (s := .int) (o.w + i)).denote (Mo pick) = .int (pick i : Nat) :=
       hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
