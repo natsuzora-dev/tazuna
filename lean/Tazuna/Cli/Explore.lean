@@ -233,20 +233,14 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     if ← runStop.deadlinePassed then
       unfinished := cutOff
       continue
-    -- Each commute target explore takes, by its two own kinds, checked on the cascades the search runs.
-    let owns := sv.L.ownsOf v.event
-    let mut commutes : Array (Target × Ir.OwnKey × Ir.OwnKey) := #[]
-    let info := Content.sites c.T c.program.defs
-    for pr in taken do
-      if let .commute n1 n2 := pr.target then
-        -- Kinds of one content share a name, so a target may stand for several pairs of kinds: each is checked.
-        let places := (sv.L.commutePlaces v.event).filter (fun (k1, k2) =>
-            ownName info owns owns[k1] == n1 && ownName info owns owns[k2] == n2)
-        if places.isEmpty then
-          return ← stop s!"service {v.name}, {pr.target.text}: explore finds no own kinds of the commute target"
-        for (k1, k2) in places do
-          commutes := commutes.push (pr.target, owns[k1], owns[k2])
-    let checks := commutes.toList.map (·.2)
+    -- Each pair of own kinds of each commute target explore takes, checked on the cascades the search runs. Kinds of
+    -- one content share a name, so a target may stand for several pairs: each is checked.
+    let placesOf (pr : Proved) : List (Ir.OwnKey × Ir.OwnKey) :=
+      let ⟨⟨t, objects⟩, _, _⟩ := pr
+      match t, objects with
+      | .commute .., ps => ps
+      | _, _ => []
+    let checks := taken.flatMap placesOf
     -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
     -- started, and the deadline's timer then never won.
     let task := Task.spawn (prio := .dedicated) fun _ =>
@@ -278,36 +272,38 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
     printLine (.explore .covered) [("service", Json.str v.name), ("scope", Json.mkObj scope),
       ("states", Json.arr (cov.levels.map Lean.toJson).toArray), ("transitions", Lean.toJson cov.transitions)]
+    -- Where the target's pairs start among `checks`.
+    let mut firstCheck := 0
     for pr in taken do
-      let t := pr.target
+      let ⟨⟨t, objects⟩, _, _⟩ := pr
+      let first := firstCheck
+      firstCheck := firstCheck + (placesOf pr).length
       let file := traceFile v.name t
       let pre := s!"service {v.name}, {t.text}: "
-      let row? : Except String Row := match t with
-        | .behavior g => do
+      let row? : Except String Row := match t, objects with
+        | .behavior g, _ => do
           -- The first met has the fewest inputs (`Hits`).
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
             pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
           pure ⟨met, .reached, .unreached, some (Assumption.ofRuns.map .run)⟩
-        | .fault g => do
+        | .fault g, _ => do
           let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
             let (tr, f) ← foundRun pre (breakTrace c.T v g chk (found.hitPath h))
             pure (tr, h.depth, [("outcome", (Halt.fault f).json)])
           pure ⟨met, .violated, .notViolated, some (Assumption.ofBreaks.map .run)⟩
-        | .response n => do
-          let some (resp, j) := v.responses.zipIdx.find? (·.1.name == n)
-            | throw s!"service {v.name} has no response named {n}"
+        | .response _, j => do
+          let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let met ← (found.responses.lookup j).mapM fun h => do
             pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [("outcome", Json.str "late")])
           pure ⟨met, .violated, .notViolated, some [.run .idsShownBeforeUse, .run .stepsTaken]⟩
-        | .pair a b => do
+        | .pair a b, _ => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
             let (ys, x, y) ← (found.pairRun c.T sv.b.written tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
           pure ⟨met, .pairReached, .pairUnreached, some (Assumption.ofRuns.map .run)⟩
-        | .commute .. => do
-          let mine := commutes.toList.zipIdx.filter fun ((t', _), _) => t' == t
-          if mine.isEmpty then throw (pre ++ "explore checked no own kinds of the commute target")
-          let met ← (mine.findSome? fun ((_, k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)).mapM
+        | .commute .., ps => do
+          let hit := (ps.zipIdx first).findSome? fun ((k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)
+          let met ← hit.mapM
             fun (k1, k2, h) => do pure (← foundRun pre (commuteTrace chk k1 k2 (found.path h.node) h.input), h.depth, [])
           pure ⟨met, .violated, .notViolated, some [.run .idsShownBeforeUse, .run .stepsTaken]⟩
       let row ← match row? with

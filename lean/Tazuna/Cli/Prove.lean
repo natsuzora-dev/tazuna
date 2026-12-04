@@ -153,12 +153,24 @@ structure ShowsItem where
   target : BehaviorTarget
   asks : List (String × Thunk (Option TypedScript))
 
+/-- What explore searches for where a target stands for more than its name: a response's index in the service's
+responses, and each pair of own kinds a commute target stands for, in the order of `commutePlaces`. -/
+@[reducible] def Target.Objects : Target → Type
+  | .response _ => Nat
+  | .commute .. => List (Ir.OwnKey × Ir.OwnKey)
+  | _ => Unit
+
+/-- A target with the objects it stands for, which prove resolves and explore reads. -/
+structure Aimed where
+  target : Target
+  objects : target.Objects
+
 /-- What `prove` asks of one service, and its targets. -/
 structure ServiceItems where
   /-- Every target of the service, once, in the order its later lines print: each behavior target, each target a
   fault breaks (`faultTargetsOf`, then any other an input kind's step names), each response, each commute target
   and each pair of input kinds. A target no input kind's step can break is in it with no question about it. -/
-  targets : List Target
+  targets : List Aimed
   items : List (Item (Obligation (Except String Report)))
   /-- The dead-target questions, empty where an input kind's questions have a gap or the initial state breaks an
   invariant: `unshown_within` rests on every kind's questions and on the initial state's invariants. -/
@@ -469,7 +481,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
           (.skipped v.name step)
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns v
-  let mut commutes : List Target := []
+  let mut ownPairs : List (OwnName × OwnName × Ir.OwnKey × Ir.OwnKey) := []
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × Bool) := []
   -- In the order of the targets' names, which no place of a send in the source decides.
@@ -481,8 +493,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     let widened := [key1, key2].filterMap fun k =>
       if exact.any (· == k) then none else some (ownName info owns k)
     let g := Target.commute (ownName info owns key1) (ownName info owns key2)
-    -- Kinds of one content share their names, so their pairs are one target.
-    unless commutes.contains g do commutes := commutes ++ [g]
+    ownPairs := ownPairs ++ [(ownName info owns key1, ownName info owns key2, key1, key2)]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
     let step := LineStep.commute place ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
     -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
@@ -496,11 +507,15 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
         ((Sound.get (commuteQuestions L c.T c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
+  -- Kinds of one content share their names, so their pairs are one target.
+  let commutes : List Aimed := (ownPairs.map fun (a, b, _) => (a, b)).eraseDups.map fun (a, b) =>
+    ⟨.commute a b, ownPairs.filterMap fun (a', b', k) => if a' == a && b' == b then some k else none⟩
   let declared := faultTargetsOf v
   let faults := declared ++ named.filter (!declared.contains ·)
-  let targets := behaviors.map .behavior ++ faults.map .fault ++ v.responses.map (.response ·.name) ++ commutes ++
-    (inputPairs c.T v).map fun (a, b) => .pair a b
-  let init := (initReports c v targets).map fun r => match r.question.target? with
+  let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
+    v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
+    (inputPairs c.T v).map fun (a, b) => ⟨.pair a b, ()⟩
+  let init := (initReports c v (targets.map (·.target))).map fun r => match r.question.target? with
     | some g => if only g (some .init) then Item.ready r else .skipped v.name .init g
     | none => .ready r
   let fits := inputsFit L v && initFits L v
@@ -605,8 +620,7 @@ def Target.route : Target → Leaves → Route
 
 /-- What prove's lines say of one target: what they leave of it, and the kind of the verdict they give it where they
 judge it. -/
-structure Proved where
-  target : Target
+structure Proved extends Aimed where
   leaves : Leaves
   verdict : Option Kind
 
@@ -660,9 +674,10 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     let judged (s : String) (t : Target) : Bool := match t with
       | .pair .. => explores && opts.keeps s t none
       | _ => opts.keeps s t none
-    unless scopes.any fun (s, sc) => !sc.shows.isEmpty || sc.items.any asks || sc.targets.any (judged s) do
+    unless scopes.any fun (s, sc) => !sc.shows.isEmpty || sc.items.any asks || sc.targets.any (judged s ·.target) do
       let names := scopes.flatMap fun (s, sc) =>
-        (sc.targets.filter fun t => match t with | .pair .. => false | _ => true).map fun t => lineKey s t none
+        ((sc.targets.map (·.target)).filter fun t => match t with | .pair .. => false | _ => true).map fun t =>
+          lineKey s t none
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""
@@ -831,7 +846,9 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
               | _ => none)
           | .skipped | .othersUnproved => (.open, none)
       | .behavior _ | .pair .. => (.open, none)
-    let proveds := sc.targets.map fun t => let (l, k) := verdict t; ({ target := t, leaves := l, verdict := k } : Proved)
+    let proveds := sc.targets.map fun a =>
+      let (l, k) := verdict a.target
+      ({ toAimed := a, leaves := l, verdict := k } : Proved)
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
@@ -873,8 +890,9 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | none => p
     | _ => p)
   let unfinished := scopes.flatMap fun (s, sc) =>
-    if cut.contains s then (sc.targets.filter fun t => (match t with | .pair .. => false | _ => true) &&
-      opts.keeps s t none).map (s, ·)
+    if cut.contains s then
+      ((sc.targets.map (·.target)).filter fun t => (match t with | .pair .. => false | _ => true) &&
+        opts.keeps s t none).map (s, ·)
     else []
   return some { services, cut, unfinished, inputs, cache }
 
