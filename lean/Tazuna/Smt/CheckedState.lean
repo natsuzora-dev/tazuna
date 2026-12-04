@@ -37,16 +37,6 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
 
-theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)) →
-    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ m.table.plainKeys = true) →
-    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (wfMachines L ms xs).isSome = true
-  | [], _, .nil => rfl
-  | m :: ms, hm, .cons x xs => by
-    have h := hm m (by simp)
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) m.table h.1 h.2.1 (fun _ => h.2.2) x)
-    simp only [wfMachines, hc, Option.bind_some, Option.isSome_map]
-    exact wfMachines_isSome ms (fun m' h' => hm m' (by simp [h'])) xs
-
 mutual
 theorem sorted_of_embeddable : (t : Ty) → t.embeddable = true → t.sorted = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
@@ -145,8 +135,8 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
     (atomsT_isSome (W := .wf) v.records (hs _ (by simp [stepTys])) her (fun _ => hkr) S.records)
   obtain ⟨cp, hcp⟩ := Option.isSome_iff_exists.1
     (wf_pending_isSome (hs _ (by simp [stepTys])) hep hkp S.pending)
-  obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (wfMachines_isSome v.machines
-    (fun m hm => ⟨hs _ (table_mem_stepTys hm), hms m hm⟩) S.machines)
+  obtain ⟨cm, hcm⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .wf) v.machines
+    (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1, fun _ => (hms m hm).2⟩) S.machines)
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]
 
 /-- A checked service's state embeds in its layout exactly when its records, pending table and instance tables fit

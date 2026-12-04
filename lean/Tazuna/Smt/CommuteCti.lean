@@ -640,12 +640,12 @@ theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE :
       exact ⟨⟨d, n, hE, k.val, _, [vi, va], hk0, rfl, rfl, rfl, rfl, rfl, hsite, rfl, vi, va, rfl, readData_rel hxi,
         readData_rel hxa⟩, hP, hcmp _ List.mem_cons_self⟩
 
-/-- A model's value of an own kind's variant whose names term (`ownNames`) holds codes an effect whose names are
+/-- A model's value of an own kind's variant whose names term (`ownAtoms` of `AtomCheck.names`) holds codes an effect whose names are
 below `N`: the converse of `ownNames_holds`. -/
 theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term .int} (hN : nt.denote M = .int (N : Int))
-    {c : Term .bool} (hw : ownNames L v.event d k nt (.var i) = some c) (hc : Holds M c) :
+    {c : Term .bool} (hw : ownAtoms L v.event d (.names nt) k (.var i) = some c) (hc : Holds M c) :
     Below (fun P x => OwnEffectV.Rel P x x) N x := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
@@ -658,7 +658,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   have hkey : (L.ownsOf v.event)[k] = key := by
     rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
   have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
-  unfold ownNames at hw
+  unfold ownAtoms at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hc
@@ -707,7 +707,7 @@ counters below `N`: the converse of `machines_names`. -/
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    {c : Term .bool} → namesMachinesT L n ms xs = some c → Holds M c →
+    {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c →
     ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, c, h, hh, Q, hQ => by

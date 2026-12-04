@@ -257,19 +257,6 @@ def SymInput.dataTys : SymInput L v shs n → List Ty
 
 end
 
-section
-variable {L : Layout} {r e : Ty}
-
-theorem namesMachinesT_isSome (n : Term .int) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
-    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
-  | [], _, .nil => rfl
-  | m :: ms, h, .cons x xs => by
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .names n) m.table (h m (by simp)).1 (h m (by simp)).2 nofun x)
-    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome n ms (fun m' hm' => h m' (by simp [hm'])) xs)
-    simp [namesMachinesT, hc, hd]
-
-end
-
 /-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
 pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
@@ -285,8 +272,8 @@ theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
     (atomsT_isSome (W := .names S.fresh) v.records (coded.has _ (by simp [stepTys])) her nofun S.records)
-  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
-    (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1⟩) S.machines)
+  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (atomsMachinesT_isSome (W := .names S.fresh) v.machines
+    (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1, nofun⟩) S.machines)
   simp [namesStateT, h1, h2]
 
 /-- The context of the symbolic state at `v0`, built in a layout that codes the state, so none of its terms is

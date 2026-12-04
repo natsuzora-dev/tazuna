@@ -819,22 +819,14 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   have hown : ∀ k : OwnPlace (Layout.ofService v bnd) v.event, ∀ t ∈ ((Layout.ofService v bnd).ownsOf v.event)[k].fields,
       Layout.HasWith (Layout.ofService v bnd) (fun _ _ => True) t := fun k t ht =>
     hasWiths_mem (hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem (List.getElem_mem _)))) t ht
-  have hwf : ∀ (k : OwnPlace (Layout.ofService v bnd) v.event) z,
-      Sound (fun a => ownWf (Layout.ofService v bnd) v.event senv.dE k z = some a)
+  have hat : ∀ (W : AtomCheck) (k : OwnPlace (Layout.ofService v bnd) v.event) z,
+      Sound (fun a => ownAtoms (Layout.ofService v bnd) v.event senv.dE W k z = some a)
         (need (lacksDatas ((Layout.ofService v bnd).ownsOf v.event)[k].fields)
-          (ownWf (Layout.ofService v bnd) v.event senv.dE k z)) := fun k z =>
+          (ownAtoms (Layout.ofService v bnd) v.event senv.dE W k z)) := fun W k z =>
     sound_lacksDatas_of fun hf => by
-      simp only [ownWf, Option.isSome_map]
-      exact mapM_some_of fun x hx => atomsT_isSome (W := .wf) x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
+      simp only [ownAtoms, Option.isSome_map]
+      exact mapM_some_of fun x hx => atomsT_isSome x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 (fun _ => (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).2) _
-  have hnm : ∀ (k : OwnPlace (Layout.ofService v bnd) v.event) n z,
-      Sound (fun a => ownNames (Layout.ofService v bnd) v.event senv.dE k n z = some a)
-        (need (lacksDatas ((Layout.ofService v bnd).ownsOf v.event)[k].fields)
-          (ownNames (Layout.ofService v bnd) v.event senv.dE k n z)) := fun k n z =>
-    sound_lacksDatas_of fun hf => by
-      simp only [ownNames, Option.isSome_map]
-      exact mapM_some_of fun x hx => atomsT_isSome (W := .names n) x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
-        (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 nofun _
   have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars (L := Layout.ofService v bnd) 0)
       (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by
     unfold commuteSteps commuteStep
@@ -858,10 +850,10 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
       sound_bind (eqFn_sound hL _ (avail_of_got (entry_ofService (bnd := bnd) hv))) fun _ _ =>
         sound_bind (ownEqT_sound hL heff) fun _ _ =>
           sound_bind (same _ _ _ _ _ _) fun _ _ => sound_bind (same _ _ _ _ _ _) fun _ _ => trivial
-  refine sound_bind (hwf k1 _) fun _ _ => ?_
-  refine sound_bind (hwf k2 _) fun _ _ => ?_
-  refine sound_bind (hnm k1 _ _) fun _ _ => ?_
-  refine sound_bind (hnm k2 _ _) fun _ _ => ?_
+  refine sound_bind (hat .wf k1 _) fun _ _ => ?_
+  refine sound_bind (hat .wf k2 _) fun _ _ => ?_
+  refine sound_bind (hat (.names _) k1 _) fun _ _ => ?_
+  refine sound_bind (hat (.names _) k2 _) fun _ _ => ?_
   obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).fresh (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).pending
   refine sound_bind_ok (need_ok.2 hnp) ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by

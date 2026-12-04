@@ -189,7 +189,7 @@ abbrev sameOwn (L : Layout) (e : Ty) : Val → Val → Bool := fun p q => decide
 
 /-- Gleam's `==` on own effects of the event type `e`: SMT-LIB's `=` where every own kind's fields are eqable, else the
 same variant with each field equal by its own `==` (`itemsEq_own`). Every field is data, as the commute question
-already asks of its two own kinds' fields (`ownWf`). -/
+already asks of its two own kinds' fields (`ownAtoms`). -/
 def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (EqT (L.sort (.dsl .effect [e]))) := do
   let fss := (L.ownsOf e).map (·.fields)
   need (lacksDatas fss.flatten) (if fss.flatten.all (fun t => t.embeddable && t.plainKeys) then some () else none)

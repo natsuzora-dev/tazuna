@@ -219,15 +219,10 @@ end
 section
 variable (L : Layout) (n : Term .int)
 
-/-- Every machine's instance table holds only names below `n`. -/
-def namesMachinesT {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Option (Term .bool)
-  | [], .nil => some tt
-  | m :: ms, .cons x xs => (atomsT L (.names n) m.table x).bind fun c => (namesMachinesT ms xs).map (.and c)
-
 /-- The symbolic state's records and instance tables hold only names below its counter. Pending requests are not
 read: their table's keys are wire ids. -/
 def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
-  (atomsT L (.names S.fresh) v.records S.records).bind fun c => (namesMachinesT L S.fresh v.machines S.machines).map (.and c)
+  (atomsT L (.names S.fresh) v.records S.records).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
 /-- Every pending request's entry holds only names below `n`: its requester's key, its input and its kept functions'
 captured values. The table's keys are wire ids, which the counter does not bound. -/
@@ -286,9 +281,9 @@ include hn
 theorem machines_names : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → namesMachinesT L n ms xs = some c → Holds M c
+    Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c
   | [], _, .nil, .nil, _, _, c, h => by
-    simp only [namesMachinesT, Option.some.injEq] at h
+    simp only [atomsMachinesT, Option.some.injEq] at h
     subst h
     exact holds_tt
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, ⟨hrel, hrels⟩, c, h => by

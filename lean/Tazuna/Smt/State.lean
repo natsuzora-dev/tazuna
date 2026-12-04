@@ -100,10 +100,11 @@ def decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)
   | m :: _, .cons x xs => (decodeV L m.table (x.denote M)).bind fun tbl =>
     (decodeMachines T _ xs).map (.cons (instancesIn T m (Ty.down _ m.table_data tbl)))
 
-/-- The instance tables' well-formedness: each table's. -/
-def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms → Option (Term .bool)
+/-- What `W` asks of every machine's instance table. -/
+def atomsMachinesT (W : AtomCheck) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms →
+    Option (Term .bool)
   | [], .nil => some tt
-  | m :: ms, .cons x xs => (atomsT L .wf m.table x).bind fun c => (wfMachines ms xs).map (.and c ·)
+  | m :: ms, .cons x xs => (atomsT L W m.table x).bind fun c => (atomsMachinesT W ms xs).map (.and c ·)
 
 /-- The instance tables' values have their sorts' shape, as in every well-sorted model. -/
 def MachinesSorted : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms → Prop
@@ -158,7 +159,7 @@ def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) (
 instance tables decode and the counters are not negative. -/
 def SymState.wf {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
   (atomsT L .wf v.records S.records).bind fun c => (wfPending L shs S.pending).bind fun cp =>
-    (wfMachines L v.machines S.machines).map fun cm =>
+    (atomsMachinesT L .wf v.machines S.machines).map fun cm =>
     .and c (.and (.and (.le (.int 0) S.fresh) (.le (.int 0) S.nextId)) (.and cp cm))
 
 /-- The values of the state's data, in the order of `SymState.vars`, with the pending requests as `pv`. -/
@@ -418,10 +419,10 @@ theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesU
 
 /-- The instance tables' well-formedness holds exactly when they decode. -/
 theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
-    {c : Term .bool} → wfMachines L ms xs = some c → MachinesSorted M L ms xs →
+    {c : Term .bool} → atomsMachinesT L .wf ms xs = some c → MachinesSorted M L ms xs →
     (Holds M c ↔ (decodeMachines M L T ms xs).isSome = true)
   | [], .nil, _, hc, _ => by
-    simp only [wfMachines, Option.some.injEq] at hc; subst hc
+    simp only [atomsMachinesT, Option.some.injEq] at hc; subst hc
     simp [Holds, tt, Term.denote, Val.toBool, decodeMachines]
   | m :: ms, .cons x xs, _, hc, hs => by
     obtain ⟨c1, hc1, hc⟩ := bind_some.1 hc

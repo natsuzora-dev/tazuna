@@ -46,15 +46,11 @@ def Layout.commutePlaces (L : Layout) (e : Ty) : List (OwnPlace L e × OwnPlace 
 theorem mem_commutePlaces {L : Layout} {e : Ty} (p : OwnPlace L e × OwnPlace L e) : p ∈ L.commutePlaces e :=
   List.mem_flatMap.2 ⟨p.1, List.mem_finRange _, List.mem_map.2 ⟨p.2, List.mem_finRange _, rfl⟩⟩
 
-/-- The fields of the own kind `k`'s variant of the effect at `z` are well formed, as an input's are (`SymInput.wf`):
-its caller, its input and its `on_answer`'s captured values, so a model's effect of the kind decodes. -/
-def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : Term (.dt dE)) : Option (Term .bool) :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => atomsT L .wf t (.sel dE (L.ownCtor e k) j z)).map allT
-
-/-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
-`on_answer`'s captured values, as a waiting effect's do (`Step.BelowCounter`). -/
-def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : Term .int) (z : Term (.dt dE)) : Option (Term .bool) :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => atomsT L (.names n) t (.sel dE (L.ownCtor e k) j z)).map allT
+/-- What `W` asks of the fields of the own kind `k`'s variant of the effect at `z`: its caller, its input and its
+`on_answer`'s captured values. Well-formed, as an input's are (`SymInput.wf`), a model's effect of the kind decodes;
+with names below `n`, as a waiting effect's are (`Step.BelowCounter`). -/
+def ownAtoms (L : Layout) (e : Ty) (dE : Nat) (W : AtomCheck) (k : OwnPlace L e) (z : Term (.dt dE)) : Option (Term .bool) :=
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => atomsT L W t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
 (`decodeOwn`). A kind the layout lists but the program never builds has no effect that reaches `P`
@@ -246,10 +242,10 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let o ← encodeCommute L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
   let ctx := stateContext coded
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
-  let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
-  let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
-  let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh (.var n))
-  let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh (.var (n + 1)))
+  let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownAtoms L v.event senv.dE .wf k1 (.var n))
+  let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownAtoms L v.event senv.dE .wf k2 (.var (n + 1)))
+  let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownAtoms L v.event senv.dE (.names S.fresh) k1 (.var n))
+  let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownAtoms L v.event senv.dE (.names S.fresh) k2 (.var (n + 1)))
   let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh S.pending)
   let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
@@ -412,13 +408,13 @@ theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Va
       rw [hΓ] at hv
       exact ⟨⟨_, hi⟩, hv, trivial⟩
 
-/-- A model's value of an own kind's variant that codes an own effect has well-formed fields (`ownWf`), so a commute
+/-- A model's value of an own kind's variant that codes an own effect has well-formed fields (`ownAtoms` of `AtomCheck.wf`), so a commute
 question's context, which asserts them, holds at every two effects a step can queue. The fields are comparable
 in a sorted layout, which is what decoding a table's keys needs. -/
 theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n)) {k : OwnPlace L v.event}
     {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term .bool}
-    (hw : ownWf L v.event d k (.var i) = some c) : Holds M c := by
+    (hw : ownAtoms L v.event d .wf k (.var i) = some c) : Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
@@ -430,7 +426,7 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   have hkey : (L.ownsOf v.event)[k] = key := by
     rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
   have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
-  unfold ownWf at hw
+  unfold ownAtoms at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT]
@@ -474,11 +470,11 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
       exact ⟨⟨_, hi, hself.1⟩, hv, trivial⟩
 
 /-- A model's value of an own kind's variant that codes an own effect whose names are below `N` makes the effect's
-names term (`ownNames`) hold. -/
+names term (`ownAtoms` of `AtomCheck.names`) hold. -/
 theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term .int} (hN : nt.denote M = .int (N : Int))
-    (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : Term .bool} (hw : ownNames L v.event d k nt (.var i) = some c) :
+    (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : Term .bool} (hw : ownAtoms L v.event d (.names nt) k (.var i) = some c) :
     Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
@@ -491,7 +487,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   have hkey : (L.ownsOf v.event)[k] = key := by
     rw [List.getElem?_eq_getElem k.isLt] at hk0; exact Option.some.inj hk0
   have hcmp := hL.ownsComparable (hkey ▸ List.getElem_mem k.isLt)
-  unfold ownNames at hw
+  unfold ownAtoms at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT]

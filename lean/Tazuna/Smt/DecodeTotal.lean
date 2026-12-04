@@ -3,7 +3,7 @@ import Tazuna.Smt.Sorts
 /-! Decoding never fails on a model the solver may give: for every question family whose models `prove` reads
 back (an input kind's step and bound questions, a commute target's; a response's is `resp_decode`), every model whose variables
 hold values of their sorts and that satisfies the family's context decodes. The context asserts the well-formedness
-of each value it reads (`SymState.wf`, `SymInput.wf`, `atomsT`, `ownWf`), and for values of the right sort
+of each value it reads (`SymState.wf`, `SymInput.wf`, `atomsT`, `ownAtoms`), and for values of the right sort
 well-formedness is exactly decoding (`wf_iff`). So the CLI's "does not decode" lines are unreachable while the solver
 answers as SMT-LIB says. -/
 
@@ -216,7 +216,7 @@ theorem isDatas_mem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, 
 decodes. -/
 theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {i : Nat} (hz : EffSorted L v.event (M.vars i))
-    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term .bool} (hw : ownWf L v.event d k (.var i) = some c)
+    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term .bool} (hw : ownAtoms L v.event d .wf k (.var i) = some c)
     (hH : Holds M c) (hf : ownFound P L v.event k = true) : ∃ x, decodeOwn L P v k (M.vars i) = some x := by
   obtain ⟨d', n', kc, vals, hE', hzv, hfs⟩ := hz
   rw [hE] at hE'
@@ -231,7 +231,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
     · rw [he] at hfsk; cases hfsk
   have hdata : (Ty.tuple (L.ownsOf v.event)[k].fields).isData = true :=
     (hL.owns _ (List.mem_filter.1 (List.getElem_mem k.isLt)).1).2
-  unfold ownWf at hw
+  unfold ownAtoms at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hH
   have hF := mapM_forall2 hcs

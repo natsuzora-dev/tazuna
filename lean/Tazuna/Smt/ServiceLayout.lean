@@ -389,4 +389,15 @@ theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) (lits caps : List
   · simp only [stepSlots, hany, Bool.or_true, ↓reduceIte]; omega
   · exact stepSlots_table_ge v b _ _ k w
 
+/-- What `W` asks of every machine's instance table is built where `atomsT` of each table is. -/
+theorem atomsMachinesT_isSome {L : Layout} {W : AtomCheck} {r e : Ty} : (ms : List (MachineV r e)) →
+    (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ (W.keyed = true → m.table.plainKeys = true)) →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (atomsMachinesT L W ms xs).isSome = true
+  | [], _, .nil => rfl
+  | m :: ms, h, .cons x xs => by
+    have hm := h m (by simp)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome m.table hm.1 hm.2.1 hm.2.2 x)
+    simp only [atomsMachinesT, hc, Option.bind_some, Option.isSome_map]
+    exact atomsMachinesT_isSome ms (fun m' h' => h m' (by simp [h'])) xs
+
 end Tazuna.Smt
