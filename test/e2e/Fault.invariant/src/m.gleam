@@ -1,153 +1,54 @@
-import gleam/option.{type Option, None, Some}
-import tazuna.{type CommandContext, type Id, type QueryContext}
-import tazuna/bag
-import tazuna/duration
-import tazuna/instant.{type Instant}
+import tazuna.{type CommandContext}
 
 pub type Records {
-  Records(total: Int, moved_at: Option(Instant))
+  Records(total: Int)
 }
 
 pub type Event {
   Added(amount: Int)
-  Tagged(id: Id)
-  Pinged
 }
 
 pub type Caller {
   User
 }
 
-pub type Rejection {
-  TooBig
-}
-
-pub type Phase {
-  Idle
-  Waiting
-  Pinging
-}
-
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
-    tazuna.external(name: "mail", declares: [
-      tazuna.declare_external_command(send()),
-    ]),
-  ])
+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
 }
 
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0, moved_at: None),
-    apply: apply,
+    init: Records(total: 0),
+    apply: fn(ctx: tazuna.ApplyContext(Records), event: Event) {
+      let Added(n) = event
+      Records(total: ctx.records.total + n)
+    },
     subscribes: [],
-    declares: [tazuna.declare_command(add()), tazuna.declare_query(total())],
-    machines: [tazuna.erase_machine(watch())],
+    declares: [tazuna.declare_command(add())],
+    machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: fn(records: Records) { [#("under 50", records.total < 50)] },
     responses: [],
     cascade: 3,
     scenarios: [basic()],
   )
 }
 
-fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
-  let records = ctx.records
-  case event {
-    Added(n) ->
-      Records(total: records.total + n, moved_at: case records.total {
-        0 -> Some(ctx.now)
-        _ -> records.moved_at
-      })
-    Tagged(_) | Pinged -> records
-  }
-}
-
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+fn add() -> tazuna.Command(Records, Event, Caller, Int, Nil) {
   tazuna.command(
     name: "add",
     callers: [tazuna.Outside(User)],
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
-    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
-      use <- tazuna.require(ctx.input < 100, or: TooBig)
-      Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, "tag"))])
-    },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
-  )
-}
-
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
-  tazuna.query(
-    name: "total",
-    callers: [tazuna.Outside(User)],
     accepts: fn(_n) { [] },
-    resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(_ctx, _records) { [] },
   )
-}
-
-fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
-  tazuna.machine(
-    name: "watch",
-    instances: fn(records: Records) {
-      case records.total > 0 {
-        True -> bag.from_list([0])
-        False -> bag.from_list([])
-      }
-    },
-    initial: Idle,
-    on: fn(ctx: tazuna.MachineContext(Records, Int, Phase), event: Event) {
-      case ctx.state, event {
-        Idle, Added(_) -> tazuna.Enter(Waiting)
-        _, _ -> tazuna.Stay
-      }
-    },
-    timers: tazuna.timers(
-      due: fn(ctx: tazuna.TimerContext(Records, Int, Phase)) {
-        case ctx.state, ctx.records.moved_at {
-          Waiting, Some(moved_at) ->
-            Some(tazuna.Timer(
-              at: instant.add(moved_at, duration.milliseconds(10)),
-              enter: Pinging,
-            ))
-          _, _ -> None
-        }
-      },
-      firing: tazuna.late_by_at_most(duration.milliseconds(0)),
-    ),
-    effect: fn(ctx: tazuna.MachineContext(Records, Int, Phase)) {
-      case ctx.state {
-        Pinging -> [
-          tazuna.request_command(
-            command: send(),
-            input: ctx.records.total,
-            on_answer: fn(answer) {
-              case answer {
-                Ok(Nil) -> [Pinged]
-                Error(_) -> []
-              }
-            },
-          ),
-        ]
-        _ -> []
-      }
-    },
-    invariants: fn(_ctx: tazuna.MachineContext(Records, Int, Phase)) { [] },
-  )
-}
-
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("under 50", records.total < 50)]
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {
   tazuna.scenario(name: "basic", steps: [
     tazuna.step_command(command: add(), caller: User, input: 60),
   ])
-}
-
-fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
-  tazuna.external_command(name: "send")
 }
