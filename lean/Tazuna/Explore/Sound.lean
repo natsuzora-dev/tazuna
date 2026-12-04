@@ -223,17 +223,17 @@ variable {cap k i : Nat} {n : Node v} {st : BfsState v} {x : Input v}
 /-- What `keep` does: keeps the keys, keeps the nodes or adds the node reached, and holds its key unless the level hit
 the cap. -/
 theorem keep_spec (next : Option (Node v)) :
-    (∀ key, st.seen.contains key = true → (keep cap i x st next).2.1.contains key = true) ∧
-    ((keep cap i x st next).1 = st.nodes ∧
-        (∀ key, (keep cap i x st next).2.1.contains key = true → st.seen.contains key = true) ∨
-      ∃ n', next = some n' ∧ (keep cap i x st next).1 = st.nodes.push (n', i, some x) ∧
-        ∀ key, (keep cap i x st next).2.1.contains key = true → st.seen.contains key = true ∨ n'.key = key) ∧
-    (∀ n', next = some n' → (keep cap i x st next).2.2 = true ∨ (keep cap i x st next).2.1.contains n'.key = true) ∧
-    (st.full = true → (keep cap i x st next).2.2 = true) := by
+    (∀ key, st.seen.contains key = true → (keep cap i x st (next.map fun n' => (n', n'.key))).2.1.contains key = true) ∧
+    ((keep cap i x st (next.map fun n' => (n', n'.key))).1 = st.nodes ∧
+        (∀ key, (keep cap i x st (next.map fun n' => (n', n'.key))).2.1.contains key = true → st.seen.contains key = true) ∨
+      ∃ n', next = some n' ∧ (keep cap i x st (next.map fun n' => (n', n'.key))).1 = st.nodes.push (n', i, some x) ∧
+        ∀ key, (keep cap i x st (next.map fun n' => (n', n'.key))).2.1.contains key = true → st.seen.contains key = true ∨ n'.key = key) ∧
+    (∀ n', next = some n' → (keep cap i x st (next.map fun n' => (n', n'.key))).2.2 = true ∨ (keep cap i x st (next.map fun n' => (n', n'.key))).2.1.contains n'.key = true) ∧
+    (st.full = true → (keep cap i x st (next.map fun n' => (n', n'.key))).2.2 = true) := by
   cases next with
   | none => exact ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, (fun _ h => nomatch h), fun h => h⟩
   | some n' =>
-    simp only [keep]
+    simp only [Option.map, keep]
     by_cases h1 : (st.full || st.seen.contains n'.key) = true
     · rw [ite_eq_left_iff.2 (fun h => absurd h1 h)]
       refine ⟨fun _ h => h, .inl ⟨rfl, fun _ h => h⟩, fun m hm => ?_, fun h => h⟩
@@ -296,7 +296,7 @@ theorem visit_pairs :
       · exact hb
       · exact mem_getD_append hb
     · exact hb
-  · simp only [visit, moveChecked_eq, hk, ho, hn]
+  · simp only [visit, moveChecked_eq, hk, ho, hn, Option.map]
     split
     · rename_i hc
       have hany : (st.pairIn.getD n'.key []).any (·.1 == a) = true := by

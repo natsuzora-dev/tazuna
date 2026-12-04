@@ -681,13 +681,13 @@ def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits �
   if hs.has c then hs else hs.push (c, hit)
 
 /-- The nodes, their keys and whether the level hit the cap, after a transition from the node at `i` on `x` that
-reaches `next`: a node is kept unless one with its key is, or the level hit the cap. -/
+reaches `next`, given with its key: a node is kept unless one with its key is, or the level hit the cap. -/
 def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
-    Option (Node v) → Array (Node v × Nat × Option (Input v)) × Std.HashSet ErlangTerm × Bool
-  | some n' =>
-    if st.full || st.seen.contains n'.key then (st.nodes, st.seen, st.full)
+    Option (Node v × ErlangTerm) → Array (Node v × Nat × Option (Input v)) × Std.HashSet ErlangTerm × Bool
+  | some (n', key) =>
+    if st.full || st.seen.contains key then (st.nodes, st.seen, st.full)
     else if st.nodes.size ≥ cap then (st.nodes, st.seen, true)
-    else (st.nodes.push (n', i, some x), st.seen.insert n'.key, false)
+    else (st.nodes.push (n', i, some x), st.seen.insert key, false)
   | none => (st.nodes, st.seen, st.full)
 
 -- A key or node with no entry has seen no kind yet: the empty list is the meaning.
@@ -700,7 +700,8 @@ def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnK
   let mc := moveChecked T w checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
-  let kept := keep cap i x st mv.next
+  let next := mv.next.map fun n' => (n', n'.key)
+  let kept := keep cap i x st next
   let kind := inputKind T v n.state x
   { nodes := kept.1, seen := kept.2.1, classes := (classes T v x mv.result).foldl (addHit hit) st.classes,
     faults := match mv.result.outcome with
@@ -709,9 +710,8 @@ def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnK
     responses := mv.broken.foldl (addHit hit) st.responses,
     commutes := mc.2.1.foldl (addHit hit) st.commutes, full := kept.2.2,
     transitions := st.transitions + mc.2.2
-    pairIn := match kind, mv.result.outcome, mv.next with
-      | some a, .accepted, some n' =>
-        let key := n'.key
+    pairIn := match kind, mv.result.outcome, next with
+      | some a, .accepted, some (_, key) =>
         let es := st.pairIn.getD key []
         if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
       | _, _, _ => st.pairIn
