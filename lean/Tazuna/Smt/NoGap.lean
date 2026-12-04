@@ -1189,7 +1189,7 @@ theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ
   split at hi
   · rename_i v
     cases hi
-    have h := hg v (by simp [ExprAt.globals, ExprsAt.globals])
+    have h := hg v (by simp [ExprAt.globals])
     simp only [encode, encodes]
     refine sound_bind (h.2.2 _ (fun x hx => (h.1 x hx).1) fun _ hx => hx) fun ⟨sf, c1⟩ hf => sound_bind_ok rfl ?_
     exact sound_bind (hf _ trivial ha) fun _ hr => hr
@@ -1389,8 +1389,8 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
   | _, r, .call f args, σ, hσ, ht, hs, hh, hR, hg => by
     have hargs := encodes_sound hC args σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
       (fun s h => hs s (by simp [ExprAt.sites, h]))
-      (fun h hm => hh h (by simp only [ExprAt.handles]; split <;> simp [hm]))
-      (fun x hx => hR x (by simp only [ExprAt.sends]; split <;> simp [hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))
+      (fun h hm => hh h (by simp [hm]))
+      (fun x hx => hR x (by simp [hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))
     cases hha : handleAt f args with
     | some h =>
       exact handleCall_sound gs σ f args hha (hh h (by simp [ExprAt.handles, hha])) hargs

@@ -314,16 +314,16 @@ theorem ExprAt.tys_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) �
     · simp [ExprAt.tys, ExprAt.tys_inside f c h u hu]
     · simp [ExprAt.tys, ExprsAt.tys_inside args c h u hu]
   | _, _, .close _ env _ _ _ body, c, h, u, hu => by
-    simp only [ExprAt.sites, List.cons_append, List.mem_cons, List.mem_append] at h
-    rcases h with rfl | h | h
+    simp only [ExprAt.collect, sitesV, List.mem_append, List.mem_singleton] at h
+    rcases h with (rfl | h) | h
     · rcases List.mem_append.1 hu with hu | hu
       · simp [ExprAt.tys, ExprsAt.tys_types env u hu]
       · simp [ExprAt.tys, hu]
     · simp [ExprAt.tys, ExprsAt.tys_inside env c h u hu]
     · simp [ExprAt.tys, ExprAt.tys_inside body c h u hu]
   | _, _, .closeEffect _ env _ _ _ _ body, c, h, u, hu => by
-    simp only [ExprAt.sites, List.cons_append, List.mem_cons, List.mem_append] at h
-    rcases h with rfl | h | h
+    simp only [ExprAt.collect, sitesV, List.mem_append, List.mem_singleton] at h
+    rcases h with (rfl | h) | h
     · rcases List.mem_append.1 hu with hu | hu
       · simp [ExprAt.tys, ExprsAt.tys_types env u hu]
       · simp [ExprAt.tys, hu]

@@ -7,74 +7,54 @@ everything the step can run. -/
 
 namespace Tazuna.Ir
 
-section
-variable {G : List Ty}
-
-mutual
-/-- The handles an expression makes, nested functions included. -/
-def ExprAt.handles {Γ : List Ty} {t : Ty} : Expr G Γ t → List HandleSite
-  | .int _ | .str _ | .bool _ | .var _ | .global _ => []
-  -- A handle built-in passed as a value names whatever its caller gives it, which check cannot see.
-  | .prim p ts _ => (handleOf p ts none).toList
-  | .ctor _ es | .tuple es => ExprsAt.handles es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.handles e
-  | .update e p => ExprAt.handles e ++ PatchAt.handles p
-  | .call f args => match handleAt f args with
-    | some h => h :: ExprsAt.handles args
-    | none => ExprAt.handles f ++ ExprsAt.handles args
-  | .let_ e body | .bin _ e body => ExprAt.handles e ++ ExprAt.handles body
-  | .case e cs _ => ExprAt.handles e ++ ClausesAt.handles cs
-  | .list items => ItemsAt.handles items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.handles env ++ ExprAt.handles body
-def ExprsAt.handles {Γ ts : List Ty} : Exprs G Γ ts → List HandleSite
-  | .nil => []
-  | .cons e es => ExprAt.handles e ++ ExprsAt.handles es
-def ItemsAt.handles {Γ : List Ty} {t : Ty} : Items G Γ t → List HandleSite
-  | .nil => []
-  | .cons e es => ExprAt.handles e ++ ItemsAt.handles es
-def PatchAt.handles {Γ ts : List Ty} : Patch G Γ ts → List HandleSite
-  | .nil => []
-  | .keep rest => PatchAt.handles rest
-  | .set e rest => ExprAt.handles e ++ PatchAt.handles rest
-def ClausesAt.handles {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List HandleSite
-  | .nil => []
-  | .cons _ body rest => ExprAt.handles body ++ ClausesAt.handles rest
-  | .guarded _ g body rest => ExprAt.handles g ++ ExprAt.handles body ++ ClausesAt.handles rest
-end
-
-end
+/-- One walk over an expression: what each node gives of its own (`own`), before what its parts give, and whether a
+call's function is walked (`head`): a call whose own already names what its function would give skips it. -/
+structure Visit (G : List Ty) (α : Type) where
+  own : {Γ : List Ty} → {t : Ty} → Expr G Γ t → List α
+  head : {Γ ps : List Ty} → {r : Ty} → Expr G Γ (.fn ps r) → Exprs G Γ ps → Bool := fun _ _ => true
 
 section
-variable {G : List Ty} (D : Defs G)
+variable {G : List Ty} {α : Type} (v : Visit G α)
 
 mutual
-/-- The kept functions an expression writes, nested ones included, each over the definitions `D`. -/
-def ExprAt.sites {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
-  | .int _ | .str _ | .var _ | .global _ | .prim .. | .bool _ => []
-  | .ctor _ es | .tuple es => ExprsAt.sites es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.sites e
-  | .update e p => ExprAt.sites e ++ PatchAt.sites p
-  | .call f args => ExprAt.sites f ++ ExprsAt.sites args
-  | .let_ e body | .bin _ e body => ExprAt.sites e ++ ExprAt.sites body
-  | .case e cs _ => ExprAt.sites e ++ ClausesAt.sites cs
-  | .list items => ItemsAt.sites items
-  | @ExprAt.close _ _ _ Γ' t' site env hΓ hF _ body => ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites env ++ ExprAt.sites body
-  | @ExprAt.closeEffect _ _ _ Γ' ps r site env hΓ hF _ _ body =>
-    ⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩ :: ExprsAt.sites env ++ ExprAt.sites body
-def ExprsAt.sites {Γ ts : List Ty} : Exprs G Γ ts → List AnySite
+/-- What the walk `v` collects of an expression, each node before its parts and the parts in order, nested functions
+included. -/
+@[simp] def ExprAt.collect {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
+  | e@(.int _) => v.own e
+  | e@(.str _) => v.own e
+  | e@(.bool _) => v.own e
+  | e@(.var _) => v.own e
+  | e@(.global _) => v.own e
+  | e@(.prim ..) => v.own e
+  | e@(.ctor _ es) => v.own e ++ ExprsAt.collect es
+  | e@(.tuple es) => v.own e ++ ExprsAt.collect es
+  | e@(.field _ _ _ x) => v.own e ++ ExprAt.collect x
+  | e@(.index x _) => v.own e ++ ExprAt.collect x
+  | e@(.not x) => v.own e ++ ExprAt.collect x
+  | e@(.neg x) => v.own e ++ ExprAt.collect x
+  | e@(.lam x) => v.own e ++ ExprAt.collect x
+  | e@(.update x p) => v.own e ++ ExprAt.collect x ++ PatchAt.collect p
+  | e@(.call f args) => v.own e ++ (if v.head f args then ExprAt.collect f else []) ++ ExprsAt.collect args
+  | e@(.let_ x body) => v.own e ++ ExprAt.collect x ++ ExprAt.collect body
+  | e@(.bin _ l r) => v.own e ++ ExprAt.collect l ++ ExprAt.collect r
+  | e@(.case x cs _) => v.own e ++ ExprAt.collect x ++ ClausesAt.collect cs
+  | e@(.list items) => v.own e ++ ItemsAt.collect items
+  | e@(.close _ env _ _ _ body) => v.own e ++ ExprsAt.collect env ++ ExprAt.collect body
+  | e@(.closeEffect _ env _ _ _ _ body) => v.own e ++ ExprsAt.collect env ++ ExprAt.collect body
+@[simp] def ExprsAt.collect {Γ ts : List Ty} : Exprs G Γ ts → List α
   | .nil => []
-  | .cons e es => ExprAt.sites e ++ ExprsAt.sites es
-def ItemsAt.sites {Γ : List Ty} {t : Ty} : Items G Γ t → List AnySite
+  | .cons e es => ExprAt.collect e ++ ExprsAt.collect es
+@[simp] def ItemsAt.collect {Γ : List Ty} {t : Ty} : Items G Γ t → List α
   | .nil => []
-  | .cons e es => ExprAt.sites e ++ ItemsAt.sites es
-def PatchAt.sites {Γ ts : List Ty} : Patch G Γ ts → List AnySite
+  | .cons e es => ExprAt.collect e ++ ItemsAt.collect es
+@[simp] def PatchAt.collect {Γ ts : List Ty} : Patch G Γ ts → List α
   | .nil => []
-  | .keep rest => PatchAt.sites rest
-  | .set e rest => ExprAt.sites e ++ PatchAt.sites rest
-def ClausesAt.sites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List AnySite
+  | .keep rest => PatchAt.collect rest
+  | .set e rest => ExprAt.collect e ++ PatchAt.collect rest
+@[simp] def ClausesAt.collect {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List α
   | .nil => []
-  | .cons _ body rest => ExprAt.sites body ++ ClausesAt.sites rest
-  | .guarded _ g body rest => ExprAt.sites g ++ ExprAt.sites body ++ ClausesAt.sites rest
+  | .cons _ body rest => ExprAt.collect body ++ ClausesAt.collect rest
+  | .guarded _ g body rest => ExprAt.collect g ++ ExprAt.collect body ++ ClausesAt.collect rest
 end
 
 end
@@ -82,34 +62,45 @@ end
 section
 variable {G : List Ty}
 
-mutual
-/-- The globals an expression reads, by position from the innermost, nested functions included. -/
-def ExprAt.globals {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
-  | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
-  | .global v => [v.idx]
-  | .ctor _ es | .tuple es => ExprsAt.globals es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.globals e
-  | .update e p => ExprAt.globals e ++ PatchAt.globals p
-  | .call f args => ExprAt.globals f ++ ExprsAt.globals args
-  | .let_ e body | .bin _ e body => ExprAt.globals e ++ ExprAt.globals body
-  | .case e cs _ => ExprAt.globals e ++ ClausesAt.globals cs
-  | .list items => ItemsAt.globals items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.globals env ++ ExprAt.globals body
-def ExprsAt.globals {Γ ts : List Ty} : Exprs G Γ ts → List Nat
-  | .nil => []
-  | .cons e es => ExprAt.globals e ++ ExprsAt.globals es
-def ItemsAt.globals {Γ : List Ty} {t : Ty} : Items G Γ t → List Nat
-  | .nil => []
-  | .cons e es => ExprAt.globals e ++ ItemsAt.globals es
-def PatchAt.globals {Γ ts : List Ty} : Patch G Γ ts → List Nat
-  | .nil => []
-  | .keep rest => PatchAt.globals rest
-  | .set e rest => ExprAt.globals e ++ PatchAt.globals rest
-def ClausesAt.globals {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
-  | .nil => []
-  | .cons _ body rest => ExprAt.globals body ++ ClausesAt.globals rest
-  | .guarded _ g body rest => ExprAt.globals g ++ ExprAt.globals body ++ ClausesAt.globals rest
-end
+/-- The handles an expression makes. A handle built-in passed as a value names whatever its caller gives it, which
+check cannot see; a call that makes a handle names it in place of its function's. -/
+abbrev handlesV : Visit G HandleSite where
+  own
+    | .prim p ts _ => (handleOf p ts none).toList
+    | .call f args => (handleAt f args).toList
+    | _ => []
+  head f args := (handleAt f args).isNone
+
+/-- The kept functions an expression writes, each over the definitions `D`. -/
+abbrev sitesV (D : Defs G) : Visit G AnySite where
+  own
+    | @ExprAt.close _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
+    | @ExprAt.closeEffect _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
+    | _ => []
+
+/-- The globals an expression reads, by position from the innermost. -/
+abbrev globalsV : Visit G Nat where
+  own
+    | .global v => [v.idx]
+    | _ => []
+
+variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
+
+abbrev ExprAt.handles (e : Expr G Γ t) : List HandleSite := e.collect handlesV
+abbrev ExprsAt.handles (es : Exprs G Γ ts) : List HandleSite := es.collect handlesV
+abbrev ItemsAt.handles (es : Items G Γ t) : List HandleSite := es.collect handlesV
+abbrev PatchAt.handles (p : Patch G Γ ts) : List HandleSite := p.collect handlesV
+abbrev ClausesAt.handles (cs : Clauses G Γ t r sh ne) : List HandleSite := cs.collect handlesV
+abbrev ExprAt.sites (D : Defs G) (e : Expr G Γ t) : List AnySite := e.collect (sitesV D)
+abbrev ExprsAt.sites (D : Defs G) (es : Exprs G Γ ts) : List AnySite := es.collect (sitesV D)
+abbrev ItemsAt.sites (D : Defs G) (es : Items G Γ t) : List AnySite := es.collect (sitesV D)
+abbrev PatchAt.sites (D : Defs G) (p : Patch G Γ ts) : List AnySite := p.collect (sitesV D)
+abbrev ClausesAt.sites (D : Defs G) (cs : Clauses G Γ t r sh ne) : List AnySite := cs.collect (sitesV D)
+abbrev ExprAt.globals (e : Expr G Γ t) : List Nat := e.collect globalsV
+abbrev ExprsAt.globals (es : Exprs G Γ ts) : List Nat := es.collect globalsV
+abbrev ItemsAt.globals (es : Items G Γ t) : List Nat := es.collect globalsV
+abbrev PatchAt.globals (p : Patch G Γ ts) : List Nat := p.collect globalsV
+abbrev ClausesAt.globals (cs : Clauses G Γ t r sh ne) : List Nat := cs.collect globalsV
 
 end
 
@@ -202,39 +193,22 @@ def sendAt {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) 
   if sendPrim f then some ⟨(args.globalCallAt? 0).map (D.usesAt handlesC), args.closeSiteAt? 2⟩ else none
 
 section
-variable {G : List Ty} (D : Defs G)
+variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
-mutual
-/-- The own commands and queries an expression sends, nested functions included. A send built-in passed as a value
-sends whatever its caller gives it. -/
-def ExprAt.sends {Γ : List Ty} {t : Ty} : Expr G Γ t → List SendSite
-  | .int _ | .str _ | .var _ | .global _ | .bool _ => []
-  | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
-  | .ctor _ es | .tuple es => ExprsAt.sends es
-  | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.sends e
-  | .update e p => ExprAt.sends e ++ PatchAt.sends p
-  | .call f args => match sendAt D f args with
-    | some w => w :: ExprsAt.sends args
-    | none => ExprAt.sends f ++ ExprsAt.sends args
-  | .let_ e body | .bin _ e body => ExprAt.sends e ++ ExprAt.sends body
-  | .case e cs _ => ExprAt.sends e ++ ClausesAt.sends cs
-  | .list items => ItemsAt.sends items
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.sends env ++ ExprAt.sends body
-def ExprsAt.sends {Γ ts : List Ty} : Exprs G Γ ts → List SendSite
-  | .nil => []
-  | .cons e es => ExprAt.sends e ++ ExprsAt.sends es
-def ItemsAt.sends {Γ : List Ty} {t : Ty} : Items G Γ t → List SendSite
-  | .nil => []
-  | .cons e es => ExprAt.sends e ++ ItemsAt.sends es
-def PatchAt.sends {Γ ts : List Ty} : Patch G Γ ts → List SendSite
-  | .nil => []
-  | .keep rest => PatchAt.sends rest
-  | .set e rest => ExprAt.sends e ++ PatchAt.sends rest
-def ClausesAt.sends {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List SendSite
-  | .nil => []
-  | .cons _ body rest => ExprAt.sends body ++ ClausesAt.sends rest
-  | .guarded _ g body rest => ExprAt.sends g ++ ExprAt.sends body ++ ClausesAt.sends rest
-end
+/-- The own commands and queries an expression sends. A send built-in passed as a value sends whatever its caller
+gives it; a call that sends names it in place of its function's. -/
+abbrev sendsV (D : Defs G) : Visit G SendSite where
+  own
+    | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
+    | .call f args => (sendAt D f args).toList
+    | _ => []
+  head f args := (sendAt D f args).isNone
+
+abbrev ExprAt.sends (D : Defs G) (e : Expr G Γ t) : List SendSite := e.collect (sendsV D)
+abbrev ExprsAt.sends (D : Defs G) (es : Exprs G Γ ts) : List SendSite := es.collect (sendsV D)
+abbrev ItemsAt.sends (D : Defs G) (es : Items G Γ t) : List SendSite := es.collect (sendsV D)
+abbrev PatchAt.sends (D : Defs G) (p : Patch G Γ ts) : List SendSite := p.collect (sendsV D)
+abbrev ClausesAt.sends (D : Defs G) (cs : Clauses G Γ t r sh ne) : List SendSite := cs.collect (sendsV D)
 
 end
 
@@ -333,11 +307,11 @@ theorem ExprAt.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → �
     · exact (ClausesAt.inside cs c h).mono (fun x hx => by simp [ExprAt.sites, hx])
         (fun x hx => by simp [ExprAt.handles, hx]) (fun x hx => by simp [ExprAt.globals, hx])
   | _, _, .call f args, c, h => by
-    simp only [ExprAt.sites] at h
+    simp only [ExprAt.collect, sitesV, ↓reduceIte, List.nil_append] at h
     cases hha : handleAt f args with
     | some hd =>
       rcases List.mem_append.1 h with h | h
-      · rw [sites_of_handleAt D hha] at h; cases h
+      · rw [show ExprAt.collect (sitesV D) f = [] from sites_of_handleAt D hha] at h; cases h
       · exact (ExprsAt.inside args c h).mono (fun x hx => by simp [ExprAt.sites, hx])
           (fun x hx => by simp [ExprAt.handles, hha, hx]) (fun x hx => by simp [ExprAt.globals, hx])
     | none =>
@@ -347,7 +321,7 @@ theorem ExprAt.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → �
       · exact (ExprsAt.inside args c h).mono (fun x hx => by simp [ExprAt.sites, hx])
           (fun x hx => by simp [ExprAt.handles, hha, hx]) (fun x hx => by simp [ExprAt.globals, hx])
   | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ hF ht body, c, h => by
-    simp only [ExprAt.sites, List.cons_append, List.mem_cons] at h
+    simp only [ExprAt.collect, sitesV, List.cons_append, List.nil_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun x hx => by simp [ExprAt.sites, hx], fun x hx => by simp [ExprAt.handles, hx],
         fun x hx => by simp [ExprAt.globals, hx], rfl, HEq.rfl⟩
@@ -357,7 +331,7 @@ theorem ExprAt.inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → �
     · exact (ExprAt.inside body c h).mono (fun x hx => by simp [ExprAt.sites, hx])
         (fun x hx => by simp [ExprAt.handles, hx]) (fun x hx => by simp [ExprAt.globals, hx])
   | _, _, @ExprAt.closeEffect _ _ _ Γ' ps r site env hΓ hF hps _ body, c, h => by
-    simp only [ExprAt.sites, List.cons_append, List.mem_cons] at h
+    simp only [ExprAt.collect, sitesV, List.cons_append, List.nil_append, List.mem_cons] at h
     rcases h with rfl | h
     · exact ⟨fun x hx => by simp [ExprAt.sites, hx], fun x hx => by simp [ExprAt.handles, hx],
         fun x hx => by simp [ExprAt.globals, hx], rfl, HEq.rfl⟩

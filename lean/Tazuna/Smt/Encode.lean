@@ -1487,40 +1487,19 @@ def datatypes? (L : Layout) : Option (List Datatype) := L.types.mapM L.datatype?
 end Layout
 
 section
-variable {G : List Ty}
+variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
-mutual
-/-- The type of every node of an expression, which a layout for it must cover. -/
-def ExprAt.tys {Γ : List Ty} {t : Ty} : Expr G Γ t → List Ty
-  | .ctor _ es => t :: ExprsAt.tys es
-  | .field _ _ _ e => t :: ExprAt.tys e
-  | .index e _ => t :: ExprAt.tys e
-  | .update e p => t :: ExprAt.tys e ++ PatchAt.tys p
-  | .call f args => t :: ExprAt.tys f ++ ExprsAt.tys args
-  | .lam body => t :: ExprAt.tys body
-  | .let_ e body => t :: ExprAt.tys e ++ ExprAt.tys body
-  | @ExprAt.case _ _ _ u _ _ e cs _ => t :: u :: ExprAt.tys e ++ ClausesAt.tys cs
-  | .list items => t :: ItemsAt.tys items
-  | .tuple es => t :: ExprsAt.tys es
-  | .bin _ l r => t :: ExprAt.tys l ++ ExprAt.tys r
-  | .not e | .neg e => t :: ExprAt.tys e
-  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => t :: ExprsAt.tys env ++ ExprAt.tys body
-  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => [t]
-def ExprsAt.tys {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → List Ty
-  | .nil => []
-  | .cons e es => ExprAt.tys e ++ ExprsAt.tys es
-def ItemsAt.tys {Γ : List Ty} {t : Ty} : Items G Γ t → List Ty
-  | .nil => []
-  | .cons e es => ExprAt.tys e ++ ItemsAt.tys es
-def PatchAt.tys {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → List Ty
-  | .nil => []
-  | .keep rest => PatchAt.tys rest
-  | .set e rest => ExprAt.tys e ++ PatchAt.tys rest
-def ClausesAt.tys {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Ty
-  | .nil => []
-  | .cons _ body rest => ExprAt.tys body ++ ClausesAt.tys rest
-  | .guarded _ g body rest => ExprAt.tys g ++ ExprAt.tys body ++ ClausesAt.tys rest
-end
+/-- The type of every node of an expression, a case's subject's too, which a layout for it must cover. -/
+abbrev tysV : Visit G Ty where
+  own {_ t} e := t :: match e with
+    | @ExprAt.case _ _ _ u _ _ _ _ _ => [u]
+    | _ => []
+
+abbrev ExprAt.tys (e : Expr G Γ t) : List Ty := e.collect tysV
+abbrev ExprsAt.tys (es : Exprs G Γ ts) : List Ty := es.collect tysV
+abbrev ItemsAt.tys (es : Items G Γ t) : List Ty := es.collect tysV
+abbrev PatchAt.tys (p : Patch G Γ ts) : List Ty := p.collect tysV
+abbrev ClausesAt.tys (cs : Clauses G Γ t r sh ne) : List Ty := cs.collect tysV
 
 end
 
