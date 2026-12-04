@@ -17,7 +17,7 @@ theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v shs n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
       (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
   intro p hp c
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · exact ⟨rfl, rfl⟩
   · exact ⟨rfl, rfl⟩
@@ -32,7 +32,7 @@ theorem unrollKinds_terms {ans : Bool} :
 /-- Each kind of an unrolled step has data types. -/
 theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isData = true := by
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)

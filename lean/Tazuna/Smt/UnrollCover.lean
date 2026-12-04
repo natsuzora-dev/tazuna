@@ -210,7 +210,7 @@ theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) 
     (hpk : Holds M (selectsT (.var b) ⟨p.2 c, t⟩)) : (p.2 c).isOf x = true := by
   obtain ⟨hsel, hcase⟩ := (holds_andT _ _).1 hpk
   have he := PickKind.pick_inj (pick_of_eq hsel hb)
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
   · exact SymInput.isOf_of_kind he (by simp [SymInput.kind])
@@ -250,7 +250,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) : (p.2 c).decode M L hc = some x := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
@@ -356,7 +356,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
   unfold kindVals
   split
   · rename_i vs hi hv
-    simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+    replace hp := mem_unrollKinds hp
     rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
     · cases x with
       | command i' caller input =>
@@ -440,7 +440,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
     (hval : x.Valid s) {fresh : Term .int} (hn : fresh.denote M = .int (s.fresh : Int)) {valid : Term .bool}
     (hvt : (p.2 c).validT L fresh = .ok valid) : Holds M valid := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
@@ -509,7 +509,7 @@ theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Na
     (hi : (p.2 c).isOf x = true) {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen)
     (hk : ∀ i ∈ x.ids T, i.Known seen) : Holds M ((p.2 c).knownT L shown) := by
   rw [kindVals_of hc hi hv] at hvars
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  replace hp := mem_unrollKinds hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
   · cases x with
     | command i' caller input =>
@@ -729,18 +729,18 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
       exact ⟨hpickEq inp he, holds_tt⟩
     cases x with
     | command i' caller input =>
-      obtain ⟨c, hc'⟩ := hmem (2, fun b => .command i' (.var b) (.var (b + 1))) (by simp [unrollKinds])
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.command i') (f := fun b => .command i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | query i' caller input =>
-      obtain ⟨c, hc'⟩ := hmem (2, fun b => .query i' (.var b) (.var (b + 1))) (by simp [unrollKinds])
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.query i') (f := fun b => .query i' (.var b) (.var (b + 1))) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | event i' value =>
-      obtain ⟨c, hc'⟩ := hmem (1, fun b => .event i' (.var b)) (by simp [unrollKinds])
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.event i') (f := fun b => .event i' (.var b)) (by simp [PickKind.inputs]))
       exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | clock time tm =>
       cases tm with
       | none =>
-        obtain ⟨c, hc'⟩ := hmem (1, fun b => .clock (.var b) none) (by simp [unrollKinds])
+        obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.clock) (f := fun b => .clock (.var b) none) (by simp [PickKind.inputs]))
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
       | some t =>
         have htm : (v.machines.get t.machine).timers.isSome = true := by
@@ -749,10 +749,8 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
             obtain ⟨w, hst⟩ := Step.step_untimed T s time t hm
             exact absurd (by rw [hst]) (hnu w)
           | some _ => rfl
-        obtain ⟨c, hc'⟩ := hmem (2, fun b => .clock (.var b) (some ⟨t.machine, .var (b + 1)⟩))
-          (List.mem_append_right _ (List.mem_cons_of_mem _ (List.mem_map_of_mem (f := fun j =>
-            ((2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) : Nat × (Nat → SymInput L v (shapes v) senv.nT)))
-            (List.mem_filter.2 ⟨List.mem_finRange _, htm⟩))))
+        obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of (.timer t.machine)
+          (f := fun b => .clock (.var b) (some ⟨t.machine, .var (b + 1)⟩)) (by simp only [PickKind.inputs, htm, ite_true, List.mem_singleton]))
         exact ⟨_, hc', rfl, hone _ rfl (by simp) (by simp)⟩
     | answer to w =>
       obtain ⟨ty, value⟩ := w
@@ -769,11 +767,9 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
         split at hvs
         · assumption
         · cases hvs
-      obtain ⟨c, hc'⟩ := hmem (2, fun b => .answer k j (.var b) (.var (b + 1))) (by
-        unfold unrollKinds
-        rw [ite_eq_left hi0]
-        exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
-          (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))))
+      obtain ⟨c, hc'⟩ := hmem _ (mem_unrollKinds_of .answer (f := fun b => .answer k j (.var b) (.var (b + 1)))
+        (by simp only [PickKind.inputs, hi0, ite_true]
+            exact List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩))
       refine ⟨_, hc', rfl, fun t ht => ?_⟩
       obtain ⟨p', hp', c', heq, hv, -⟩ := hplaced _ hc'
       have heq' : SymInput.answer k j (.var c) (.var (c + 1)) = p'.2 c' := heq

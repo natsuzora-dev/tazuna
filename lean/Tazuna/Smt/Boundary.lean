@@ -520,9 +520,8 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
 
 theorem unrollKinds_avail {n : Nat} {a : Bool} : ∀ k ∈ unrollKinds v (shapes v) n a, ∀ b, KindAvail (bnd := bnd) v (k.2 b) := by
   intro k hk b
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_cons] at hk
-  rcases hk with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | hk) | ⟨i, rfl⟩) | (rfl | ⟨j, -, rfl⟩)
+  replace hk := mem_unrollKinds hk
+  rcases hk with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hk) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩)
   · exact kindAvail v _ fun _ _ _ h => by cases h
   · exact kindAvail v _ fun _ _ _ h => by cases h
   · split at hk

@@ -18,33 +18,59 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-section
-variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
-
-/-- The input kinds a step of an unrolled run can take, each with how many constants its terms take and its terms
-from a given constant on: each command, each query (which writes nothing, but answers), an answer at each pending
-shape and slot where requests can wait (`answers`), each subscription, a clock line that names no
-timer, and one per machine with a timer that names one of its instances. An answer that matches no request is refused, so it is no
-kind. -/
-def unrollKinds {L : Layout} (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
-    List (Nat × (Nat → SymInput L v shs n)) :=
-  (List.finRange v.commands.length).map (fun i => (2, fun b => .command i (.var b) (.var (b + 1)))) ++
-    (List.finRange v.queries.length).map (fun i => (2, fun b => .query i (.var b) (.var (b + 1)))) ++
-    (if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
-      (2, fun b => .answer k j (.var b) (.var (b + 1))) else []) ++
-    (List.finRange v.subscribes.length).map (fun i => (1, fun b => .event i (.var b))) ++
-    (1, fun b => .clock (.var b) none) ::
-    v.timed.map (fun j => (2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)))
-
-end
-
 /-- Every kind a selector tells apart, in selector order. -/
 def PickKind.all (v : ServiceV) : List (PickKind v) :=
-  (List.finRange _).map .command ++ (List.finRange _).map .query ++ .answer :: (List.finRange _).map .event ++
+  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
     .clock :: (List.finRange _).map .timer
+
+/-- The symbolic inputs of a kind a step of an unrolled run can take, each with its terms from a given constant on: an
+answer at each pending shape and slot where requests can wait (`answers`), a clock line that names a timer only for a
+machine with one. -/
+def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
+    PickKind v → List (Nat → SymInput L v shs n)
+  | .command i => [fun b => .command i (.var b) (.var (b + 1))]
+  | .query i => [fun b => .query i (.var b) (.var (b + 1))]
+  | .answer => if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
+      fun b => .answer k j (.var b) (.var (b + 1)) else []
+  | .event i => [fun b => .event i (.var b)]
+  | .clock => [fun b => .clock (.var b) none]
+  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)] else []
+
+/-- The input kinds a step of an unrolled run can take, in selector order, each with how many constants its terms take
+and its terms from a given constant on. A query writes nothing, but answers; an answer that matches no request is
+refused, so it is no kind. -/
+def unrollKinds {L : Layout} (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
+    List (Nat × (Nat → SymInput L v shs n)) :=
+  (PickKind.all v).flatMap fun k => (k.inputs shs n answers).map fun f => ((f 0).tys.length, f)
+
+/-- Which kind of `unrollKinds` a kind is, as its proofs take the kinds apart. -/
+theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {ans : Bool}
+    {p : Nat × (Nat → SymInput L v shs n)} (hp : p ∈ unrollKinds (L := L) v shs n ans) :
+    ((((∃ i, i ∈ List.finRange v.commands.length ∧ (2, fun b => .command i (.var b) (.var (b + 1))) = p) ∨
+          ∃ i, i ∈ List.finRange v.queries.length ∧ (2, fun b => .query i (.var b) (.var (b + 1))) = p) ∨
+        p ∈ (if ans then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
+          (2, fun b => .answer k j (.var b) (.var (b + 1))) else [])) ∨
+        ∃ i, i ∈ List.finRange v.subscribes.length ∧ (1, fun b => .event i (.var b)) = p) ∨
+      p = (1, fun b => .clock (.var b) none) ∨
+        ∃ j, j ∈ v.timed ∧ (2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) = p := by
+  simp only [unrollKinds, PickKind.all, List.flatMap_append, List.flatMap_map, List.flatMap_cons, List.flatMap_nil,
+    List.append_nil, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_cons, PickKind.inputs,
+    List.mem_ite_nil_right, List.map_cons, List.map_nil, List.not_mem_nil, or_false, List.mem_finRange, true_and] at hp
+  rcases hp with (((⟨i, rfl⟩ | ⟨i, rfl⟩) | ⟨_, ⟨ha, k, j, rfl⟩, rfl⟩) | ⟨i, rfl⟩) | (rfl | ⟨j, _, ⟨ht, rfl⟩, rfl⟩)
+  · exact .inl (.inl (.inl (.inl ⟨i, List.mem_finRange _, rfl⟩)))
+  · exact .inl (.inl (.inl (.inr ⟨i, List.mem_finRange _, rfl⟩)))
+  · exact .inl (.inl (.inr (by simp only [ha, ite_true, List.mem_flatMap, List.mem_map, List.mem_finRange, true_and]; exact ⟨k, j, rfl⟩)))
+  · exact .inl (.inr ⟨i, List.mem_finRange _, rfl⟩)
+  · exact .inr (.inl rfl)
+  · exact .inr (.inr ⟨j, List.mem_filter.2 ⟨List.mem_finRange _, ht⟩, rfl⟩)
 
 theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
   cases k <;> simp [PickKind.all]
+
+theorem mem_unrollKinds_of {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {ans : Bool}
+    (k : PickKind v) {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n ans) :
+    ((f 0).tys.length, f) ∈ unrollKinds v shs n ans :=
+  List.mem_flatMap.2 ⟨k, k.mem_all, List.mem_map_of_mem hf⟩
 
 /-- The selector's value for the kind: its position in `PickKind.all`. -/
 def PickKind.pick {v : ServiceV} (k : PickKind v) : Nat := (PickKind.all v).idxOf k
