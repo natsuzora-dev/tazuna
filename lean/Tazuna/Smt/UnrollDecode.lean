@@ -20,12 +20,10 @@ variable {M : Model} {L : Layout} {v : ServiceV}
 theorem sorted_of_srt (hL : SortedLayout L) {t : Ty} (hs : (L.srt? t).isSome = true) : t.sorted = true := by
   unfold Layout.srt? at hs
   split at hs
-  · rfl
-  · rfl
-  · rfl
-  · simp [Ty.sorted]
-  · rfl
-  · rfl
+  · rename_i hp
+    cases t
+    case dsl k _ => cases k <;> first | (simp [Ty.sorted]; done) | cases hp
+    all_goals first | rfl | cases hp
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (by simpa using hs)
     exact sorted_of_find hL hx
 

@@ -188,12 +188,29 @@ def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
   | some (d, _) => d
   | none => L.types.length
 
-/-- The sort that codes values of a type: Int, String and Bool by type, any other type its datatype (`Layout.dtOf`). -/
-@[reducible] def Layout.sort (L : Layout) : Ty → SmtSort
-  | .int | .point _ | .span | .dsl .fresh _ => .int
-  | .str => .str
-  | .bool => .bool
-  | t => .dt (L.dtOf t)
+/-- The built-in sort that codes values of a type, for a type that needs no datatype. -/
+@[reducible] def _root_.Tazuna.Ir.Ty.primSrt? : Ty → Option SmtSort
+  | .int | .point _ | .span | .dsl .fresh _ => some .int
+  | .str => some .str
+  | .bool => some .bool
+  | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id | .dsl .. => none
+
+theorem _root_.Tazuna.Ir.Ty.primSrt?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str)
+    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : t.primSrt? = none := by
+  match t with
+  | .int => exact absurd rfl hi
+  | .point u => exact absurd rfl (hdt u)
+  | .str => exact absurd rfl hs
+  | .bool => exact absurd rfl hb
+  | .span => exact absurd rfl hsp
+  | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id => rfl
+  | .dsl k a => cases k <;> first | rfl | exact absurd rfl (hp a)
+
+/-- The sort that codes values of a type: its built-in sort, or else its datatype (`Layout.dtOf`). -/
+@[reducible] def Layout.sort (L : Layout) (t : Ty) : SmtSort :=
+  match t.primSrt? with
+  | some s => s
+  | none => .dt (L.dtOf t)
 
 theorem Layout.dtOf_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : L.dtOf t = d := by
   simp [Layout.dtOf, h]
@@ -1446,11 +1463,9 @@ end
 
 /-- The sort that codes values of a first-order type. -/
 def srt? (L : Layout) (t : Ty) : Option SmtSort :=
-  match t with
-  | .int | .point _ | .span | .dsl .fresh _ => some .int
-  | .str => some .str
-  | .bool => some .bool
-  | t => (L.find? t).map fun (d, _) => .dt d
+  match t.primSrt? with
+  | some s => some s
+  | none => (L.find? t).map fun (d, _) => .dt d
 
 /-- The declaration of a layout entry's datatype. -/
 def datatype? (L : Layout) : Ty × Nat → Option Datatype

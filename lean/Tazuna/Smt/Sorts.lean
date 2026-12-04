@@ -34,10 +34,8 @@ theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t
 theorem srt_found {t : Ty} (h : (L.srt? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
     (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp) :
     ∃ x, L.find? t = some x := by
-  unfold Layout.srt? at h
-  split at h <;> first
-    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hs rfl | exact hp _ rfl | exact hb rfl | exact hsp rfl)
-    | exact Option.isSome_iff_exists.1 (by simpa using h)
+  simp only [Layout.srt?, Ty.primSrt?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
+  exact Option.isSome_iff_exists.1 h
 
 theorem mapM_some_mem {α β : Type} {f : α → Option β} {xs : List α} (h : (xs.mapM f).isSome = true) :
     ∀ x ∈ xs, (f x).isSome = true := by

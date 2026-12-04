@@ -99,10 +99,9 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
 /-- The sort of a found type: the datatype it is declared as. -/
 theorem srt_dt {t : Ty} {σ : SmtSort} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
     (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
-  unfold Layout.srt? at hs
-  split at hs <;> first
-    | (exfalso; first | exact hi rfl | exact hdt _ rfl | exact hstr rfl | exact hp _ rfl | exact hb rfl | exact hsp rfl)
-    | (obtain ⟨⟨d, n⟩, hf, rfl⟩ := Option.map_eq_some_iff.1 hs; exact ⟨d, n, hf, rfl⟩)
+  simp only [Layout.srt?, Ty.primSrt?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
+  obtain ⟨⟨d, n⟩, hf, rfl⟩ := hs
+  exact ⟨d, n, hf, rfl⟩
 
 mutual
 /-- `fixV` puts any value in the sort of a data type the layout has. -/
