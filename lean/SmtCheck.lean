@@ -508,13 +508,13 @@ def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
   let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
   let mut ok := true
   let crashed ← fake "crashed" "Segmentation fault\\n"
-  let asked (s : Solver) (abs : Keyed) (cache : String) : IO Asked :=
-    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => conf) (pure .notAsked)
+  let asked (s : Solver) (abs : Keyed) (cache : String) : IO (Option (Answer × Keyed)) :=
+    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => conf)
   match ← asked crashed conf "variant" with
-  | .answered (.failed _) _ => pure ()
+  | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false
   match ← asked crashed abs "confirmation" with
-  | .answered (.failed _) _ => pure ()
+  | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
   let memout ← fake "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
   match ← memout.runKeyed (dir / "memout-cache") conf with
@@ -541,10 +541,9 @@ def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
   let mut ok := true
   for (what, s, ins, script, wantSat) in cases do
     match ← s.ask dir (directKey ins name) script with
-    | .ok (.sat _) => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
-    | .ok .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
-    | .ok a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
-    | .error m => IO.println s!"smt-check: direct key, {what}: {m}"; ok := false
+    | .sat _ => if !wantSat then IO.println s!"smt-check: direct key, {what}: sat, want unsat"; ok := false
+    | .unsat => if wantSat then IO.println s!"smt-check: direct key, {what}: unsat, want sat"; ok := false
+    | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
   return ok
 
 /-! Every question family can be sat (a sort with no value, or a context no model meets, would make every question of

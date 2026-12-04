@@ -266,15 +266,14 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     let answer ← match ← Solver.cached cache key with
       | some (a, t) =>
         solver.count t
-        pure (some (.ok a))
+        pure (some a)
       | none => match q.get with
         | some q => some <$> solver.ask cache key q.script
         | none => pure none
     match answer with
-    | none | some (.ok .unsat) => allUnsat solver cache inputs rest
-    | some (.ok (.failed out)) => pure (.error (solverFailed out))
-    | some (.ok _) => pure (.ok false)
-    | some (.error m) => pure (.error m)
+    | none | some .unsat => allUnsat solver cache inputs rest
+    | some (.failed out) => pure (.error (solverFailed out))
+    | some _ => pure (.ok false)
 
 /-- The trace of a run a search found, or why it has none. A run whose steps take place (`TakenRun`) and whose inputs
 carry only ids from outside or ones an earlier out line showed has a trace, which reads as the spec

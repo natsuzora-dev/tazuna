@@ -710,7 +710,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       | .ask s g o =>
         if names.contains o.name then return ← stop s!"two questions are named {o.name}"
         names := names.insert o.name
-        let (j, r) ← Job.of do pure ((← solver.ask cache (directKey inputs o.name) o.script) >>= o.read)
+        let (j, r) ← Job.of do pure (o.read (← solver.ask cache (directKey inputs o.name) o.script))
         questions := questions.push j
         placed := placed.push (.ask s g r)
   runAll solver opts.jobs questions
