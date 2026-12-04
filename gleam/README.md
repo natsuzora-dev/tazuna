@@ -16,7 +16,7 @@ On its first run, the launcher fetches the engine and z3 for your platform from 
 
 The documentation lives in the repository:
 
-- [README](https://github.com/natsuzora-dev/tazuna#readme): the commands, installing, and the samples.
-- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/main/docs/concepts.md): what a spec is made of.
-- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/main/docs/guarantees.md): what each output line claims and what it rests on.
-- [Traces](https://github.com/natsuzora-dev/tazuna/blob/main/docs/traces.md): the log format `verify` reads.
+- [README](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/README.md): the commands, installing, and the samples.
+- [Concepts](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md): what a spec is made of.
+- [Guarantees](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md): what each output line claims and what it rests on.
+- [Traces](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/traces.md): the log format `verify` reads.
