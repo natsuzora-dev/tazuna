@@ -49,8 +49,8 @@ def moduleHead (m : DslModule) : String :=
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
 /-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables. -/
-partial def gleamTy (tvars : List String) : Ty → String
-  | .list (.tuple [.str, .bool]) => "Rules"
+partial def gleamTy (tvars : List String) (t : Ty) : String :=
+  if t = Ty.rules then "Rules" else match t with
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
   | .param k => tvars[k]?.getD s!"t{k}"
