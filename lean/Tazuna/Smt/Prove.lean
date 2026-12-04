@@ -92,11 +92,15 @@ end
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
 accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
 def StepOut.reached {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
-  | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
-      (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
+  | .command o => o.admittedAnd (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))
   | .answer o => allT (o.rules.map (·.2))
   | .clock o => o.taken
   | _ => tt
+
+/-- Where a command is admitted and decided and breaks its `ensures` rule `rule`. -/
+abbrev AdmitOut.ensuresBroken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {rej : Ty} (a : AdmitOut)
+    (d : DecideOut L v shs rej) (rule : String) : Term .bool :=
+  a.admittedAnd (andT d.ok (brokenT rule d.ensures))
 
 /-- The end of the step, where it has one. -/
 def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Option (FinishOut L v shs)
@@ -134,10 +138,10 @@ def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKin
 /-- Whether the internal step breaks the target, as its fault names it (`OwnKindOut.fault?`). -/
 def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
-    if name = c then andT o.callerOk (andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures)))
+    if name = c then o.ensuresBroken o.decided rule
     else .bool false
-  | .command name o, .effect c => if name = c then .or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))) else .bool false
-  | .query name o, .effect c => if name = c then .or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))) else .bool false
+  | .command name o, .effect c => if name = c then o.refused else .bool false
+  | .query name o, .effect c => if name = c then o.refused else .bool false
   | .missing name, .effect c => if name = c then tt else .bool false
   | _, _ => .bool false
 
@@ -162,7 +166,7 @@ def StepOut.topTargets {L : Layout} {shs : List (PendingShape v.event)} {k : Ste
 def StepOut.topBreaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → List (Term .bool)
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
-        [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
+        [co.ensuresBroken co.decided rule]
       else []
     | _ => []
   | _ => []

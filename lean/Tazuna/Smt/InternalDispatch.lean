@@ -153,7 +153,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
     let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
     let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
-    pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
+    pure ⟨⟨.query x.name o, ⟨o.refused, o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
 /-- Whether the cascade asks for the own kind: the step can queue an effect with its answer site (`SymInput.live`), or

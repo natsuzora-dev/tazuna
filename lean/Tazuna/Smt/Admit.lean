@@ -475,6 +475,13 @@ structure AdmitOut where
 /-- Whether the request is admitted: its origin is listed and every `accepts` rule holds. -/
 abbrev AdmitOut.admitted (a : AdmitOut) : Term .bool := andT a.callerOk (allT (a.rules.map (·.2)))
 
+/-- Where the request is admitted and `rest` holds. -/
+abbrev AdmitOut.admittedAnd (a : AdmitOut) (rest : Term .bool) : Term .bool :=
+  andT a.callerOk (andT (allT (a.rules.map (·.2))) rest)
+
+/-- Where the request is refused: its origin is not listed or an `accepts` rule fails. -/
+abbrev AdmitOut.refused (a : AdmitOut) : Term .bool := .or (.not a.callerOk) (.not (allT (a.rules.map (·.2))))
+
 /-- A step's condition behind its admission: the admission's own condition `c` where the origin is listed, and `rest`
 only where the rules hold too. -/
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
