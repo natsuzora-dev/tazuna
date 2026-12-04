@@ -100,9 +100,19 @@ def PreludeTy.doc : PreludeTy → Option String
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .bool | .nil | .result | .option | .next | .pickError => none
 
+/-- A type of the prelude as the IR writes it, through the names `Ty.head?` gives, so an alias's body is printed from
+its `Ty`. -/
+partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
+  match t with
+  | .tuple ts => .tuple (ts.map Ty.surface)
+  | .fn ps r => .fn (ps.map Ty.surface) (Ty.surface r)
+  | t => match t.head? prelude with
+    | some (n, args) => .con n (args.map Ty.surface)
+    | none => .hole (reprStr t)
+
 /-- Aliases `tazuna` declares, with their documentation. -/
 def builtinAliases : List (Surface.AliasDef × String) :=
-  [ (⟨"tazuna.Rules", [], .con "List" [.tuple [.con "String" [], .con "Bool" []]], ⟨0, 0⟩⟩,
+  [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
       "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).") ]
 
 inductive Prim where
