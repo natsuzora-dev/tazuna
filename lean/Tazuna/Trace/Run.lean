@@ -1,6 +1,7 @@
 import Tazuna.Semantics.Run
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
+import Tazuna.Trace.Bind
 
 /-! Running a scenario: each step becomes one input line, the step runs, and its outputs become out lines. The trace
 names fresh ids `id1`, `id2`, ... and the requests the service sends `r1`, `r2`, ... in the order they first appear,
@@ -11,39 +12,32 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-/-- The names a trace gives the ids the service made and its requests, one to one, each from its first appearance: the
-`K`-th fresh id `idK`, the `K`-th request `rK`. An id from outside the service needs no name here: the wire writes it
-as itself, apart from fresh ids (`freshWire`). -/
-structure Names where
-  ids : List (IdV × String) := []
-  wires : List (Nat × String) := []
-
 /-- The name a trace writes a fresh id by. -/
-def Names.name (ns : Names) (x : IdV) : Option String := ns.ids.lookup x
+def Bind.idName (ns : Bind) (x : IdV) : Option String := ns.ids.lookup x
 
 /-- The name of the service's request with wire id `n`: `rK` for the `K`-th request the trace names. -/
-def Names.wire (ns : Names) (n : Nat) : Names × String :=
+def Bind.wire (ns : Bind) (n : Nat) : Bind × String :=
   match ns.wires.lookup n with
   | some w => (ns, w)
   | none => let w := s!"r{ns.wires.length + 1}"; ({ ns with wires := ns.wires ++ [(n, w)] }, w)
 
 /-- The names with the fresh id `x` named, unless it has a name; an id from outside is written as itself. -/
-def Names.bindOne (ns : Names) (x : IdV) : Names :=
+def Bind.bindOne (ns : Bind) (x : IdV) : Bind :=
   match x with
   | .named _ => ns
   | .fresh .. => if ns.ids.any (·.1 == x) then ns else { ns with ids := ns.ids ++ [(x, s!"id{ns.ids.length + 1}")] }
 
-def Names.bind (ns : Names) (xs : List IdV) : Names := xs.foldl Names.bindOne ns
+def Bind.bind (ns : Bind) (xs : List IdV) : Bind := xs.foldl Bind.bindOne ns
 
 /-- The names `id1`, `id2`, ... the writer gives the first `n` fresh ids it names. -/
 def idNames (n : Nat) : List String := (List.range n).map fun j => s!"id{j + 1}"
 
 /-- What the names keep: only fresh ids are named, and the `K`-th is `idK`, so no two share a name. -/
-structure Names.Ok (ns : Names) : Prop where
+structure Bind.Ok (ns : Bind) : Prop where
   fresh : ∀ p ∈ ns.ids, ∀ s, p.1 ≠ .named s
   names : ns.ids.map (·.2) = idNames ns.ids.length
 
-theorem Names.ok_empty : ({} : Names).Ok := ⟨nofun, rfl⟩
+theorem Bind.ok_empty : ({} : Bind).Ok := ⟨nofun, rfl⟩
 
 theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == x) = true → (l.lookup x).isSome
   | [], h => by simp at h
@@ -55,11 +49,11 @@ theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == 
       simp only [List.lookup, hax]
       exact lookup_of_any (by simpa [Ne.symm hx] using h)
 
-theorem Names.bindOne_ok {ns : Names} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) ∧
-    ∀ y n, ns.name y = some n → (ns.bindOne x).name y = some n := by
-  have keep : ∀ (q : IdV × String), ∀ y n, ns.name y = some n → (ns.ids ++ [q]).lookup y = some n :=
-    fun q y n hy => by rw [List.lookup_append]; simp [Names.name] at hy; simp [hy]
-  unfold Names.bindOne
+theorem Bind.bindOne_ok {ns : Bind} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) ∧
+    ∀ y n, ns.idName y = some n → (ns.bindOne x).idName y = some n := by
+  have keep : ∀ (q : IdV × String), ∀ y n, ns.idName y = some n → (ns.ids ++ [q]).lookup y = some n :=
+    fun q y n hy => by rw [List.lookup_append]; simp [Bind.idName] at hy; simp [hy]
+  unfold Bind.bindOne
   match x with
   | .named s => exact ⟨id, fun _ _ hy => hy⟩
   | .fresh a b =>
@@ -72,42 +66,42 @@ theorem Names.bindOne_ok {ns : Names} (x : IdV) : (ns.Ok → (ns.bindOne x).Ok) 
         · simp at hp; subst hp; simp
       · simp [idNames, List.range_succ, h.names]
 
-theorem Names.bindOne_names {ns : Names} (a : Nat) (b : Str) : ((ns.bindOne (.fresh a b)).name (.fresh a b)).isSome := by
-  unfold Names.bindOne
+theorem Bind.bindOne_names {ns : Bind} (a : Nat) (b : Str) : ((ns.bindOne (.fresh a b)).idName (.fresh a b)).isSome := by
+  unfold Bind.bindOne
   dsimp only
   split
   · exact lookup_of_any (by assumption)
-  · simp [Names.name, List.lookup_append, List.lookup]
+  · simp [Bind.idName, List.lookup_append, List.lookup]
 
-theorem Names.bind_keeps {ns : Names} : (xs : List IdV) → ∀ {y n}, ns.name y = some n → (ns.bind xs).name y = some n
+theorem Bind.bind_keeps {ns : Bind} : (xs : List IdV) → ∀ {y n}, ns.idName y = some n → (ns.bind xs).idName y = some n
   | [], _, _, hy => hy
-  | x :: xs, _, _, hy => Names.bind_keeps (ns := ns.bindOne x) xs ((Names.bindOne_ok x).2 _ _ hy)
+  | x :: xs, _, _, hy => Bind.bind_keeps (ns := ns.bindOne x) xs ((Bind.bindOne_ok x).2 _ _ hy)
 
 /-- Binding ids names each fresh one. -/
-theorem Names.bind_named {ns : Names} : (xs : List IdV) → ∀ a b, IdV.fresh a b ∈ xs → ((ns.bind xs).name (.fresh a b)).isSome
+theorem Bind.bind_named {ns : Bind} : (xs : List IdV) → ∀ a b, IdV.fresh a b ∈ xs → ((ns.bind xs).idName (.fresh a b)).isSome
   | [], _, _, h => nomatch h
   | x :: xs, a, b, h => by
     rcases List.mem_cons.1 h with he | h
     · subst he
-      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 (Names.bindOne_names (ns := ns) a b)
-      show (((ns.bindOne _).bind xs).name _).isSome
-      rw [Names.bind_keeps xs hn]; rfl
-    · exact Names.bind_named (ns := ns.bindOne x) xs a b h
+      obtain ⟨n, hn⟩ := Option.isSome_iff_exists.1 (Bind.bindOne_names (ns := ns) a b)
+      show (((ns.bindOne _).bind xs).idName _).isSome
+      rw [Bind.bind_keeps xs hn]; rfl
+    · exact Bind.bind_named (ns := ns.bindOne x) xs a b h
 
 /-- The wire form of a value of a type that encodes, naming the ids it holds first: every id is then named, so the
 value has one (`enc_isSome`). -/
-def Names.enc (ns : Names) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) : Names × Wire :=
+def Bind.enc (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) : Bind × Wire :=
   let ns := ns.bind (idsOf T t x)
-  (ns, (Trace.enc T ns.name t x).get (enc_isSome T ns.name t he x (Names.bind_named _)))
+  (ns, (Trace.enc T ns.idName t x).get (enc_isSome T ns.idName t he x (Bind.bind_named _)))
 
-theorem Names.enc_wire (ns : Names) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
-    (ns.enc T he x).1 = ns.bind (idsOf T t x) ∧ Trace.enc T (ns.enc T he x).1.name t x = some (ns.enc T he x).2 :=
+theorem Bind.enc_wire (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
+    (ns.enc T he x).1 = ns.bind (idsOf T t x) ∧ Trace.enc T (ns.enc T he x).1.idName t x = some (ns.enc T he x).2 :=
   ⟨rfl, (Option.some_get _).symm⟩
 
 /-- The wire form of an answer to a request: a command's output under `ok` and its rejection under `error`, a
 query's output under `ok`. -/
-def Names.answerWire (ns : Names) (T : List TypeDecl) (o : Ty) (ho : o.encodes T = true) :
-    (rj : Option Ty) → (∀ j, rj = some j → j.encodes T = true) → (answerTy o rj).den0 → Names × Except Wire Wire
+def Bind.answerWire (ns : Bind) (T : List TypeDecl) (o : Ty) (ho : o.encodes T = true) :
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes T = true) → (answerTy o rj).den0 → Bind × Except Wire Wire
   | some _, _, .inl (x, ()) => let (ns, w) := ns.enc T ho x; (ns, .ok w)
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc T (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc T ho x; (ns, .ok w)
@@ -143,8 +137,8 @@ section
 variable (T : List TypeDecl) (v : ServiceV)
 
 /-- Each item written in order by `f` with the names so far. -/
-def writeAll {α : Type} {p : α → Prop} (f : Names → (a : α) → p a → Names × Line) :
-    Names → (as : List α) → (∀ a ∈ as, p a) → Names × List Line
+def writeAll {α : Type} {p : α → Prop} (f : Bind → (a : α) → p a → Bind × Line) :
+    Bind → (as : List α) → (∀ a ∈ as, p a) → Bind × List Line
   | ns, [], _ => (ns, [])
   | ns, a :: as, h =>
     let (ns, l) := f ns a (h a List.mem_cons_self)
@@ -164,7 +158,7 @@ structure _root_.Tazuna.Ir.Outcome.Writes (T : List TypeDecl) (o : Outcome) : Pr
   rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes T = true
 
 /-- The line answering the request named `to` with the outcome, at time `t`. -/
-def answerLine (ns : Names) (t : Int) (to : String) : (o : Outcome) → o.Writes T → Names × Line
+def answerLine (ns : Bind) (t : Int) (to : String) : (o : Outcome) → o.Writes T → Bind × Line
   | .accepted, _ => (ns, .answered t to .accepted)
   | .halted (.answered ⟨_, x⟩), h =>
     let (ns, w) := ns.enc T (h.answered _ rfl) x; (ns, .answered t to (.answered w))
@@ -194,12 +188,12 @@ def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result 
     r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
 /-- An applied event's line at time `t`. -/
-def eventLine (t : Int) (he : v.event.encodes T = true) (ns : Names) (ev : v.event.den0) (_ : True) : Names × Line :=
+def eventLine (t : Int) (he : v.event.encodes T = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
   let (ns, w) := ns.enc T he ev
   (ns, .applied t w)
 
 /-- A sent request's line at time `t`, its wire id named. -/
-def sentLine (t : Int) (ns : Names) (o : OutLine) (he : o.input.1.encodes T = true) : Names × Line :=
+def sentLine (t : Int) (ns : Bind) (o : OutLine) (he : o.input.1.encodes T = true) : Bind × Line :=
   let (ns, id) := ns.wire o.id
   let (ns, w) := ns.enc T he o.input.2
   (ns, .sent t id o.external o.name w)
@@ -214,10 +208,10 @@ structure _root_.Tazuna.Ir.Result.Writes (r : Result v) (answerTo : Option Strin
 
 /-- The out lines of one step on the input `x` with the result `r`: the answer to a request (named by `answerTo`), each
 event its out lines show (`Input.shownEvents`), each request sent. -/
-def outLines (ns : Names) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes T answerTo) :
-    Names × List Line :=
+def outLines (ns : Bind) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes T answerTo) :
+    Bind × List Line :=
   let t := r.state.now
-  let a : Names × List Line := match answerTo, hr.answer with
+  let a : Bind × List Line := match answerTo, hr.answer with
     | some to, h => let l := answerLine T ns t to r.outcome (h rfl); (l.1, [l.2])
     | none, _ => (ns, [])
   let e := writeAll (eventLine T v t hr.event) a.1 (x.shownEvents r.events) fun _ _ => trivial
@@ -227,7 +221,7 @@ def outLines (ns : Names) (x : Input v) (answerTo : Option String) (r : Result v
 /-- What runs a scenario step needs between steps. -/
 structure Run where
   state : State v
-  names : Names := {}
+  names : Bind := {}
   requests : Nat := 0
   lines : List Line := []
 

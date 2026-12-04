@@ -3,7 +3,7 @@ import Tazuna.Semantics.Checked
 import Tazuna.Semantics.BehaviorTarget
 
 /-! The writer of a run whose steps take place (`TakenRun`): check's facts make every value it writes of a type that
-encodes, so every line has its wire form (`Names.enc`). Every type a run writes is one of the service's wire types,
+encodes, so every line has its wire form (`Bind.enc`). Every type a run writes is one of the service's wire types,
 whose values check found to encode; an answer's request is pending with the answer's type, since the step takes it. -/
 
 namespace Tazuna.Trace
@@ -143,7 +143,7 @@ theorem step_writes (chk : Ir.Checked P T v) {s : State v} (hinv : PendingInv P 
 /-- An input's in line, and what writing it leaves the run. -/
 structure InLine where
   line : Line
-  names : Names
+  names : Bind
   requests : Nat
   /-- The name of the request whose answer the step's out lines write: a command's or a query's. -/
   answerTo : Option String

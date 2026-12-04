@@ -28,14 +28,14 @@ def Target.isInvariant : Target → Bool
   | _ => false
 
 /-- Wire forms of values, naming ids in order of appearance; a value without a wire form shows as null. -/
-abbrev Show := StateM Names
+abbrev Show := StateM Bind
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 set_option linter.tazuna.silentDefault false in
 def wireOf (T : List TypeDecl) (t : Ty) (x : t.den0) : Show Wire := do
   let ns := (← get).bind (idsOf T t x)
   set ns
-  pure ((Trace.enc T ns.name t x).getD .null)
+  pure ((Trace.enc T ns.idName t x).getD .null)
 
 def stateWire (T : List TypeDecl) {v : ServiceV} (s : State v) : Show Wire := do
   let records ← wireOf T v.records s.records
