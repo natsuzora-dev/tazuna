@@ -902,55 +902,61 @@ theorem Multi.inv {α β : Type} {r : α → β → Prop} {r' : β → α → Pr
     {ys : List β} (m : Multi r xs ys) : Multi r' ys xs :=
   m.flip.imp fun b a h' => h a b h'
 
-theorem Fun.rel_inv {R : ValRen} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
+theorem Fun.Rel.inv {R : ValRen} {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Fun.Rel R.inv g f := by
   obtain ⟨env', rfl, he⟩ := h
   exact ⟨f.env, rfl, Ty.rel0_inv.1 he⟩
 
-theorem WireVal.rel_inv {R : ValRen} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
+theorem WireVal.Rel.inv {R : ValRen} {x y : WireVal} (h : WireVal.Rel R x y) : WireVal.Rel R.inv y x := by
   cases h with | mk h => exact .mk (Ty.rel0_inv.1 h)
 
-theorem Requester.rel_inv {R : ValRen} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
+theorem Requester.Rel.inv {R : ValRen} {x y : Requester} (h : Requester.Rel R x y) : Requester.Rel R.inv y x := by
   cases h with
-  | machine _ h => exact .machine _ (WireVal.rel_inv h)
+  | machine _ h => exact .machine _ (WireVal.Rel.inv h)
   | reaction _ => exact .reaction _
 
-theorem RequestV.rel_inv {R : ValRen} {e : Ty} {x y : RequestV e} (h : RequestV.Rel R x y) : RequestV.Rel R.inv y x := by
+theorem RequestV.Rel.inv {R : ValRen} {e : Ty} {x y : RequestV e} (h : RequestV.Rel R x y) : RequestV.Rel R.inv y x := by
   cases h with
   | mk _ _ _ _ hv hh ho =>
-    refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.rel_inv ho)
+    refine .mk _ _ _ _ (Ty.rel0_inv.1 hv) ?_ (Fun.Rel.inv ho)
     cases hh with
     | command => exact .command
-    | query h => exact .query (Fun.rel_inv h)
+    | query h => exact .query (Fun.Rel.inv h)
 
-theorem OwnEffectV.rel_inv {R : ValRen} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
+theorem OwnEffectV.Rel.inv {R : ValRen} {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel R x y) :
     OwnEffectV.Rel R.inv y x := by
   cases h with
-  | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
-  | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.rel_inv hf)
+  | command _ _ _ _ hv hf => exact .command _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.Rel.inv hf)
+  | query _ _ _ _ hv hf => exact .query _ _ _ _ (Ty.rel0_inv.1 hv) (Fun.Rel.inv hf)
 
 namespace Step
 variable {r e : Ty}
 
-theorem Instance.rel_inv {R : ValRen} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
+theorem Instance.Rel.inv {R : ValRen} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel R i j) :
     Instance.Rel R.inv j i := by
   obtain ⟨hk, hs⟩ := h
   exact ⟨Ty.rel0_inv.1 hk, Ty.rel0_inv.1 hs⟩
 
-theorem Machines.rel_inv {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel R l l' →
+theorem Machines.Rel.inv {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R.inv l' l
   | [], .nil, .nil, _ => trivial
   | _ :: _, .cons _ _, .cons _ _, h => by
     obtain ⟨hm, h⟩ := h
-    exact ⟨hm.inv fun _ _ => Instance.rel_inv, Machines.rel_inv h⟩
+    exact ⟨hm.inv fun _ _ => Instance.Rel.inv, Machines.Rel.inv h⟩
+
+theorem Pending.Rel.inv {R : Renaming} {p q : Pending e} (h : Pending.Rel R p q) : Pending.Rel R.inv q p :=
+  ⟨h.1, h.2.1.inv, h.2.2.1.symm, h.2.2.2.inv⟩
+
+theorem OutLine.Rel.inv {R : Renaming} {o o' : OutLine} (h : OutLine.Rel R o o') : OutLine.Rel R.inv o' o :=
+  ⟨h.1, h.2.1.symm, h.2.2.1.symm, h.2.2.2.inv⟩
 
 variable {v : ServiceV}
 
-theorem Acc.rel_inv {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
+theorem Acc.Rel.inv {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Acc.Rel R.inv a' a := by
   obtain ⟨⟨hrec, hmach, hpend, hnow⟩, hev, hout, hown⟩ := h
-  exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.rel_inv hmach, hpend.inv fun _ _ h => ⟨h.1, Requester.rel_inv h.2.1, h.2.2.1.symm, RequestV.rel_inv h.2.2.2⟩,
+  exact ⟨⟨Ty.rel0_inv.1 hrec, Machines.Rel.inv hmach, hpend.inv fun _ _ h => h.inv,
     ValRen.point_inv.1 hnow⟩, hev.inv fun _ _ h => Ty.rel0_inv.1 h,
-    hout.inv fun _ _ h => ⟨h.1, h.2.1.symm, h.2.2.1.symm, WireVal.rel_inv h.2.2.2⟩,
-    hown.inv fun _ _ h => OwnEffectV.rel_inv h⟩
+    hout.inv fun _ _ h => h.inv,
+    hown.inv fun _ _ h => OwnEffectV.Rel.inv h⟩
 
 end Step
 
@@ -969,7 +975,7 @@ def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
 
 theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' → RenamedFrom f0 n0 a' a
   | ⟨P, W, h, hf, hn, hn0, hfix, hw⟩ =>
-    ⟨P.inv, W.inv, Acc.rel_inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
+    ⟨P.inv, W.inv, Acc.Rel.inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
 
 /-- Fixing more names is a finer equivalence. -/
 theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a a' : Acc v} :

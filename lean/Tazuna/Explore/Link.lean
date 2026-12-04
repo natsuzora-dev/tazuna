@@ -29,9 +29,8 @@ section Inverse
 variable {R : Renaming}
 
 theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
-  refine ⟨stateRen_inv h.state, forall2_flip_imp (fun _ _ => IdV.rel_inv.1) h.shown, ?_⟩
-  exact forall2_flip_imp (fun _ _ => forall2_flip_imp (fun _ _ hp =>
-    ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩)) h.watch
+  refine ⟨stateRen_inv h.state, h.shown.inv fun _ _ => IdV.rel_inv.1, ?_⟩
+  exact h.watch.inv fun _ _ hw => hw.inv fun _ _ hp => ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩
 
 /-- Linked nodes are linked the other way round, by the inverse renaming. -/
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=

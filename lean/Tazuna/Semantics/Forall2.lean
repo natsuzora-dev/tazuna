@@ -34,6 +34,12 @@ theorem forall2_flip {R : α → β → Prop} : {as : List α} → {bs : List β
   | [], [], _ => trivial
   | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨h, forall2_flip hs⟩
 
+/-- Related lists read the other way round relate under a relation that reads each pair the other way round. -/
+theorem Forall2.inv {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b → r' b a) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' ys xs
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨h1, hs⟩ => ⟨h _ _ h1, Forall2.inv h hs⟩
+
 theorem forall2_map {R : α → β → Prop} {R' : α' → β → Prop} (f : α → α') (hf : ∀ a b, R a b → R' (f a) b) :
     {as : List α} → {bs : List β} → Forall2 R as bs → Forall2 R' (as.map f) bs
   | [], [], _ => trivial
