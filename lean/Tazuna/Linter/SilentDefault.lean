@@ -1,6 +1,4 @@
-import Lean.Elab.Command
-import Lean.Elab.InfoTree.Util
-import Lean.Linter.Basic
+import Tazuna.Linter.Refs
 
 /-! The `silentDefault` linter flags every reference to a `getD` or `headD` function. Its fallback stands in for a
 missing value without saying so, where a width or membership proof would make the value total. A use whose default
@@ -21,26 +19,9 @@ def silentDefault? : Name → Bool
   | .str _ s => s == "getD" || s == "headD"
   | _ => false
 
-def silentDefaultLinter : Linter where
-  run := withSetOptionIn fun _ => do
-    unless Linter.getLinterValue linter.tazuna.silentDefault (← Linter.getLinterOptions) do return
-    if (← MonadLog.hasErrors) then return
-    let mut seen : Std.HashSet String.Pos.Raw := {}
-    for tree in ← getInfoTrees do
-      let refs : Array (Syntax × Name) := tree.foldInfo (init := #[]) fun _ info acc =>
-        match info with
-        | .ofTermInfo ti =>
-          match ti.expr with
-          | .const n _ => if silentDefault? n then acc.push (ti.stx, n) else acc
-          | _ => acc
-        | _ => acc
-      for (stx, n) in refs do
-        let some pos := stx.getPos? (canonicalOnly := true) | continue
-        if seen.contains pos then continue
-        seen := seen.insert pos
-        Linter.logLint linter.tazuna.silentDefault stx
-          m!"`{n}` falls back to a default where the value is missing. Make the value total (a Fin index, a \
-          length-indexed list, a proof of membership), or say what the default means."
+def silentDefaultLinter : Linter := refLinter linter.tazuna.silentDefault silentDefault? fun n =>
+  m!"`{n}` falls back to a default where the value is missing. Make the value total (a Fin index, a length-indexed \
+  list, a proof of membership), or say what the default means."
 
 initialize addLinter silentDefaultLinter
 

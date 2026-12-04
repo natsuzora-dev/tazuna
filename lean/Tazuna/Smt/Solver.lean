@@ -166,9 +166,11 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
+-- The one in-place write, to a part file no other writer names.
+set_option linter.tazuna.wholeWrite false in
 /-- Writes `text` to `file` so that no reader sees part of it: into a part file this writer creates for itself,
 renamed over `file` once written, as mkstemp and rename do. Every file a later run reads is written so (cache files,
-traces, snapshots; scripts/check holds the rule), since a killed run would otherwise leave part of one, and jobs that
+traces, snapshots; the wholeWrite linter holds the rule), since a killed run would otherwise leave part of one, and jobs that
 ask one script, or runs that share a cache, write one file at once; a shared part name let one writer truncate or
 rename away the other's. -/
 def writeWhole (file : System.FilePath) (text : String) : IO Unit := do
