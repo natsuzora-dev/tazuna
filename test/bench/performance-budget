@@ -72,6 +72,7 @@ if [ -f "$spec/wall-times" ]; then
 fi
 for name in prove.cold search; do
   printf '%s kinds:\n' "$name"
-  grep -o '"kind":"[^"]*"' "$work/$name.jsonl" | sort | uniq -c
+  # Each assumes entry has a kind too, so the field goes before counting the lines' own.
+  sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/$name.jsonl" | grep -o '"kind":"[^"]*"' | sort | uniq -c
 done
 exit "$over"
