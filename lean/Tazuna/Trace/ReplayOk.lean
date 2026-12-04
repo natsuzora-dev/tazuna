@@ -1,5 +1,5 @@
 import Std.Data.String.ToNat
-import Tazuna.Trace.Verify
+import Tazuna.Trace.VerifyThm
 import Tazuna.Trace.WriteOk
 import Tazuna.Semantics.StepSame
 
