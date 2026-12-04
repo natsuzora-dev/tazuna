@@ -60,6 +60,7 @@ elab "#check_tazuna_axioms" : command => do
 
 #check_tazuna_axioms
 
+
 /-- Whether a theorem is one Lean generates for a definition, an inductive type or a structure, rather than one written
 in the source. -/
 def generatedTheorem (env : Lean.Environment) : Lean.Name → Bool
@@ -124,6 +125,10 @@ elab "#check_tazuna_reach" : command => do
     -- Compiled code compares terms of the canonical order without serializing them; it is the order the theorems are
     -- about.
     ``Tazuna.Ir.ErlangTerm.cmp_eq_cmpFast,
+    -- Compiled code gathers an expression's uses and types by direct walks; they are the `collect` the theorems are
+    -- about.
+    ``Tazuna.Ir.ExprAt.handles_eq_handlesFast, ``Tazuna.Ir.ExprAt.sites_eq_sitesFast,
+    ``Tazuna.Ir.ExprAt.globals_eq_globalsFast, ``Tazuna.Ir.ExprAt.sends_eq_sendsFast, ``Tazuna.Smt.ExprAt.tys_eq_tysFast,
     -- The service's layout, derived from its program: every bound fits its collection's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
     -- `questions_ofService`, `commuteQuestions_ofService`, `respQuestions_ofService`.)
