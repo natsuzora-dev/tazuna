@@ -28,90 +28,12 @@ def Datatype.code (d : Datatype) : Datatype := ⟨d.ctors.map (·.map SmtSort.co
 /-- The field sorts of constructor `k` of datatype `d`. -/
 def fieldsOf (dts : List Datatype) (d k : Nat) : Option (List SmtSort) := dts[d]?.bind (·.ctors[k]?)
 
-section
-variable (dts : List Datatype)
-
-/-- A coded argument as one of sort `sa` under `f`, of sort `sr`. -/
-def scode1 (f : Term → Term) (sa sr : SmtSort) : Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s) => if s = sa then some (f a, sr) else none
-  | none => none
-
-/-- Two coded arguments of sorts `sa` and `sb` as one under `f`, of sort `sr`. -/
-def scode2 (f : Term → Term → Term) (sa sb sr : SmtSort) : Option (Term × SmtSort) → Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s), some (b, s') => if s = sa ∧ s' = sb then some (f a b, sr) else none
-  | _, _ => none
-
-def scodeEq : Option (Term × SmtSort) → Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s), some (b, s') => if s = s' then some (.eq a b, .bool) else none
-  | _, _ => none
-
-def scodeIte : Option (Term × SmtSort) → Option (Term × SmtSort) → Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (c, sc), some (a, s), some (b, s') => if sc = .bool ∧ s = s' then some (.ite c a b, s) else none
-  | _, _, _ => none
-
-def scodeCtor (e k : Nat) : Option (List (Term × SmtSort)) → Option (Term × SmtSort)
-  | some ps => if fieldsOf dts e k = some (ps.map (·.2)) then some (.ctor e k (ps.map (·.1)), .dt e) else none
-  | none => none
-
-def scodeIs (e k : Nat) : Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s) => if s = .dt e then some (.is e k a, .bool) else none
-  | none => none
-
-def scodeSel (e k j : Nat) : Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s) => if s = .dt e then (fieldSort? dts e k j).map fun f => (.sel e k j a, f) else none
-  | none => none
-
-def scodeCons : Option (Term × SmtSort) → Option (List (Term × SmtSort)) → Option (List (Term × SmtSort))
-  | some p, some ps => some (p :: ps)
-  | _, _ => none
-
-end
-
-mutual
-/-- The term with strings as codes, with its sort before coding: a literal `s` is the variable `lit s`, `str.<` is `<`,
-`str.++` is `u0` and `str.len` is `u1`. None where the term is not well sorted in `dts` and `vars`, a literal has no
-variable, or a reference or a function occurs. -/
-def Term.scode (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) : Term → Option (Term × SmtSort)
-  | .var n => vars[n]?.map fun s => (.var n, s)
-  | .int n => some (.int n, .int)
-  | .bool b => some (.bool b, .bool)
-  | .str s => (lit s).map fun i => (.var i, .str)
-  | .app .. => none
-  | .not a => scode1 .not .bool .bool (a.scode dts vars lit)
-  | .len a => scode1 (fun a => .app UFn.len.num [a]) .str .int (a.scode dts vars lit)
-  | .and a b => scode2 .and .bool .bool .bool (a.scode dts vars lit) (b.scode dts vars lit)
-  | .or a b => scode2 .or .bool .bool .bool (a.scode dts vars lit) (b.scode dts vars lit)
-  | .lt a b => scode2 .lt .int .int .bool (a.scode dts vars lit) (b.scode dts vars lit)
-  | .le a b => scode2 .le .int .int .bool (a.scode dts vars lit) (b.scode dts vars lit)
-  | .add a b => scode2 .add .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .sub a b => scode2 .sub .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .mul a b => scode2 .mul .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .div a b => scode2 .div .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .mod a b => scode2 .mod .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .cat a b => scode2 (fun a b => .app UFn.cat.num [a, b]) .str .str .str (a.scode dts vars lit) (b.scode dts vars lit)
-  | .slt a b => scode2 .lt .str .str .bool (a.scode dts vars lit) (b.scode dts vars lit)
-  | .eq a b => scodeEq (a.scode dts vars lit) (b.scode dts vars lit)
-  | .ite c a b => scodeIte (c.scode dts vars lit) (a.scode dts vars lit) (b.scode dts vars lit)
-  | .ctor e k args => scodeCtor dts e k (Term.scodes dts vars lit args)
-  | .is e k a => scodeIs e k (a.scode dts vars lit)
-  | .sel e k j a => scodeSel dts e k j (a.scode dts vars lit)
-  | .shared _ h t => (t.scode dts vars lit).map fun (t, s) => (.shared s.code h t, s)
-def Term.scodes (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) :
-    List Term → Option (List (Term × SmtSort))
-  | [] => some []
-  | t :: ts => scodeCons (t.scode dts vars lit) (Term.scodes dts vars lit ts)
-end
-
 /-! Coding with sharing: each shared term once, so equal shared terms come out as one object. The coding runs on
-typed terms and gives typed terms, a term of sort `s` one of `s.code`; `Term.scode` of the erasure is its meaning
+typed terms and gives typed terms, a term of sort `s` one of `s.code`; `TTerm.scode` is its meaning
 (`TTerm.scodeC_ok`). -/
 
 /-- Shared terms already coded, each code with the sort before coding. -/
 abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, TTerm s.code))
-
-/-- Every entry of the cache is a shared term with its code. -/
-abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  SharedMap.Ok (fun t r => ∀ x, r = some x → t.2.raw.scode dts vars lit = some (x.2.raw, x.1)) c
 
 namespace TTerm
 
@@ -119,9 +41,43 @@ section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
 mutual
-/-- The term with strings as codes, each shared term coded once (`Term.scode`): none where a variable is used at a
-sort other than its declaration's, a constructor's arguments or a selector's result have sorts other than the
-datatype's declaration, a literal has no variable, or a function occurs. -/
+/-- The term with strings as codes: a literal `s` is the variable `lit s`, `str.<` is `<`, `str.++` is `u0` and
+`str.len` is `u1`. None where a variable is used at a sort other than its declaration's, a constructor's arguments or a
+selector's result have sorts other than the datatype's declaration, a literal has no variable, or a function occurs. -/
+def scode {s : SmtSort} : TTerm s → Option (TTerm s.code)
+  | .shared h t => t.scode.map (TTerm.shared h)
+  | .var n => if vars[n]? = some s then some (.var n) else none
+  | .int n => some (.int n)
+  | .bool b => some (.bool b)
+  | .str x => (lit x).map fun i => .var i
+  | .app .. => none
+  | .not a => a.scode.map .not
+  | .len a => a.scode.map fun x => .app .len (.cons x .nil)
+  | .and a b => do pure (.and (← a.scode) (← b.scode))
+  | .or a b => do pure (.or (← a.scode) (← b.scode))
+  | .lt a b => do pure (.lt (← a.scode) (← b.scode))
+  | .le a b => do pure (.le (← a.scode) (← b.scode))
+  | .add a b => do pure (.add (← a.scode) (← b.scode))
+  | .sub a b => do pure (.sub (← a.scode) (← b.scode))
+  | .mul a b => do pure (.mul (← a.scode) (← b.scode))
+  | .div a b => do pure (.div (← a.scode) (← b.scode))
+  | .mod a b => do pure (.mod (← a.scode) (← b.scode))
+  | .cat a b => do pure (.app .cat (.cons (← a.scode) (.cons (← b.scode) .nil)))
+  | .slt a b => do pure (.lt (← a.scode) (← b.scode))
+  | .eq a b => do pure (.eq (← a.scode) (← b.scode))
+  | .ite x a b => do pure (.ite (← x.scode) (← a.scode) (← b.scode))
+  | .ctor e k args => (scodes args).bind fun ys =>
+    if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩)) else none
+  | .is e k a => a.scode.map (.is e k)
+  | @TTerm.sel s e k j a => a.scode.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
+/-- The terms with strings as codes, each code with the sort before coding. -/
+def scodes : List (Σ s, TTerm s) → Option (List (Σ s : SmtSort, TTerm s.code))
+  | [] => some []
+  | ⟨s, t⟩ :: ts => do pure (⟨s, ← t.scode⟩ :: (← scodes ts))
+end
+
+mutual
+/-- The term with strings as codes, each shared term coded once (`TTerm.scode`). -/
 def scodeC {s : SmtSort} : TTerm s → SCodeCache → Option (TTerm s.code) × SCodeCache
   | @TTerm.shared s h t, c => match c.find? h (TTerm.shared h t) with
     | some r => (r.bind fun x => if e : x.1 = s then some (e ▸ x.2) else none, c)
@@ -220,7 +176,7 @@ def litOrder (lits : List String) (base : Nat) : List (TTerm .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
+/-- The script with strings as codes (`TTerm.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
 for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
 strings, declares functions, or an assertion has no variant (a literal not among `lits` has none).
 The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
