@@ -1,5 +1,5 @@
 import Tazuna.Smt.Names
-import Tazuna.Smt.Verdict
+import Tazuna.Smt.Unsat
 
 /-! The ids a value holds, as terms: each id position of the value's term with the condition under which the value
 holds an id there (`idsT`). A position under a constructor the value was not built with, or in a free slot, has a

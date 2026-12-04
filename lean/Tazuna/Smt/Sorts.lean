@@ -1,7 +1,7 @@
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Cover
 import Tazuna.Smt.MachineReactExact
-import Tazuna.Smt.Verdict
+import Tazuna.Smt.Unsat
 import Tazuna.Smt.LayoutCovers
 
 /-! Every sort a script declares holds a value, so `Unsat`'s premise is never free: a sort with no value would make

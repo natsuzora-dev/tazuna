@@ -2,7 +2,7 @@ import Tazuna.Smt.CodeInjective
 import Tazuna.Smt.DecodeRel
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Decide
-import Tazuna.Smt.Verdict
+import Tazuna.Smt.Unsat
 import Tazuna.Semantics.StepReorder
 
 /-! What the commute questions compare, and what a comparison that holds says of the two results. Records and instance
