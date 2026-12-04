@@ -73,6 +73,11 @@ structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P
 
+structure ResponseV.Reach {r e : Ty} (x : ResponseV r e) : Prop where
+  after : x.after.asSite ∈ P
+  then_ : x.then_.asSite ∈ P
+  deadline : x.deadline.asSite ∈ P
+
 /-- Every function the service keeps is a record of `P`; `sub` reads its subscriptions as written. -/
 structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
     Prop where
@@ -83,7 +88,7 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
   subscribes : ∀ x ∈ v.subscribes, (sub x).wrap.asSite ∈ P
-  responses : ∀ r ∈ v.responses, r.after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
+  responses : ∀ r ∈ v.responses, r.Reach P
 
 abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s => s) v
 
@@ -110,7 +115,7 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .query, [_, _, _, _], x => QueryV.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
-  | .response, [_, _], r => (r : ResponseV _ _).after.asSite ∈ P ∧ r.then_.asSite ∈ P ∧ r.deadline.asSite ∈ P
+  | .response, [_, _], r => ResponseV.Reach P r
   | .collection, [_], c => (c : CollectionV _).Reach P
   | .bound, [_], x => (x : BoundV _).of.Reach P
   | .scope, _, sc => ∀ x ∈ (sc : ScopeV).bounds, x.of.Reach P

@@ -1223,9 +1223,9 @@ theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.
   · exact Closure.uses_sub hv (chk.reach.machines m hm).effect.site
   · exact Closure.uses_sub hv (chk.reach.reactions x hx).site
   · exact Closure.uses_sub hv (chk.reach.subscribes x hx)
-  · exact Closure.uses_sub hv (chk.reach.responses x hx).1
-  · exact Closure.uses_sub hv (chk.reach.responses x hx).2.1
-  · exact Closure.uses_sub hv (chk.reach.responses x hx).2.2
+  · exact Closure.uses_sub hv (chk.reach.responses x hx).after
+  · exact Closure.uses_sub hv (chk.reach.responses x hx).then_
+  · exact Closure.uses_sub hv (chk.reach.responses x hx).deadline
 
 /-- A site of the program at an own kind's `on_answer` is one a function of the step uses: the kind pairs a handle with
 a site that function uses, and the program's sites are unique. -/

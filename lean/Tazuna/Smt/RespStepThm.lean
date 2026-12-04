@@ -1016,9 +1016,9 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   have hreach := chk.reach.responses resp hr
   have hroot := root_response hr
   unfold respQuestions
-  refine sound_bind (Fun.code_ofService c hv _ hreach.1 hroot.1) fun ⟨fa, _⟩ ha => ?_
-  refine sound_bind (Fun.code_ofService c hv _ hreach.2.1 hroot.2.1) fun ⟨fq, _⟩ hq => ?_
-  refine sound_bind (Fun.code_ofService c hv _ hreach.2.2 hroot.2.2) fun ⟨fd, _⟩ hd => ?_
+  refine sound_bind (Fun.code_ofService c hv _ hreach.after hroot.1) fun ⟨fa, _⟩ ha => ?_
+  refine sound_bind (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) fun ⟨fq, _⟩ hq => ?_
+  refine sound_bind (Fun.code_ofService c hv _ hreach.deadline hroot.2.2) fun ⟨fd, _⟩ hd => ?_
   refine sound_bind (sound_lacksData hev fun hh _ _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
   refine sound_bind (sound_srt hev) fun _ _ => ?_
   refine sound_bind (kindTimelyT_sound (fun m hm => (h.machines m hm).1) senv.machines _ inp) fun _ _ => ?_
