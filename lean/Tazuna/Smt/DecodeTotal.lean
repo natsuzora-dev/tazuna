@@ -150,7 +150,7 @@ variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : 
 
 theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v shs n b) :
     inp.terms.map (·.2.varNum?) = (List.range inp.tys.length).map fun i => some (b + i) := by
-  simp only [stepInputs, clockInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons] at h
+  rw [mem_stepInputs] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;> rfl
 
 

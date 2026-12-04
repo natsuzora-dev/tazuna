@@ -75,18 +75,62 @@ def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .clock time none => [⟨_, time⟩]
   | .clock time (some ⟨_, k⟩) => [⟨_, time⟩, ⟨_, k⟩]
 
-/-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine with a
-timer that names one of its instances, by its key. -/
-def clockInputs (v : ServiceV) {shs : List (PendingShape v.event)} {n : Nat} (b : Nat) : List (SymInput L v shs n) :=
-  .clock (.var b) none :: v.timed.map fun j => .clock (.var b) (some ⟨j, .var (b + 1)⟩)
+/-- Every kind a selector tells apart, in selector order. -/
+def PickKind.all (v : ServiceV) : List (PickKind v) :=
+  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
+    .clock :: (List.finRange _).map .timer
 
-/-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each command, an answer
-at each pending shape and each slot, each subscription, the clock lines. A query or an answer that
-matches no request leaves the state as it is. -/
+theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
+  cases k <;> simp [PickKind.all]
+
+/-- The symbolic inputs of a kind, each with its terms from a given constant on: an answer at each pending shape and
+slot where requests can wait (`answers`), a clock line that names a timer only for a machine with one. -/
+def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
+    PickKind v → List (Nat → SymInput L v shs n)
+  | .command i => [fun b => .command i (.var b) (.var (b + 1))]
+  | .query i => [fun b => .query i (.var b) (.var (b + 1))]
+  | .answer => if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
+      fun b => .answer k j (.var b) (.var (b + 1)) else []
+  | .event i => [fun b => .event i (.var b)]
+  | .clock => [fun b => .clock (.var b) none]
+  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)] else []
+
+/-- Whether a kind's step can break a rule: every kind but a query, which leaves the state as it is. -/
+def PickKind.writes {v : ServiceV} : PickKind v → Bool
+  | .query _ => false
+  | _ => true
+
+/-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each kind's family but a
+query's, an answer at each pending shape and slot. -/
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
-  (List.finRange v.commands.length).map (fun i => .command i (.var b) (.var (b + 1))) ++
-    (List.finRange shs.length).flatMap (fun k => (List.finRange n).map fun j => .answer k j (.var b) (.var (b + 1))) ++
-    (List.finRange v.subscribes.length).map (fun i => .event i (.var b)) ++ clockInputs v b
+  ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs shs n true).map (· b)
+
+theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} {inp : SymInput L v shs n} :
+    inp ∈ stepInputs v shs n b ↔
+      (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i (.var b) (.var (b + 1)) = inp) ∨
+          ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .answer k j (.var b) (.var (b + 1)) = inp) ∨
+        ∃ i, i ∈ List.finRange v.subscribes.length ∧ .event i (.var b) = inp) ∨
+        inp = .clock (.var b) none ∨ ∃ j, j ∈ v.timed ∧ .clock (.var b) (some ⟨j, .var (b + 1)⟩) = inp := by
+  have mem (k : PickKind v) (f : Nat → SymInput L v shs n) (hw : k.writes = true) (hf : f ∈ k.inputs shs n true) :
+      f b ∈ stepInputs v shs n b :=
+    List.mem_flatMap.2 ⟨k, List.mem_filter.2 ⟨k.mem_all, hw⟩, List.mem_map.2 ⟨f, hf, rfl⟩⟩
+  constructor
+  · intro h
+    obtain ⟨k, hk, f, hf, rfl⟩ : ∃ k ∈ (PickKind.all v).filter PickKind.writes, ∃ f ∈ k.inputs shs n true, f b = inp := by
+      simpa [stepInputs] using h
+    cases k <;> simp [PickKind.inputs, PickKind.writes, ServiceV.timed] at hf hk ⊢
+    · subst hf; exact .inl (.inl (.inl ⟨_, rfl⟩))
+    · obtain ⟨k, j, rfl⟩ := hf; exact .inl (.inl (.inr ⟨k, j, rfl⟩))
+    · subst hf; exact .inl (.inr ⟨_, rfl⟩)
+    · subst hf; exact .inr (.inl rfl)
+    · obtain ⟨ht, rfl⟩ := hf; exact .inr (.inr ⟨_, ht, rfl⟩)
+  · rintro (((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | rfl | ⟨j, hj, rfl⟩)
+    · exact mem (.command i) (fun b => .command i (.var b) (.var (b + 1))) rfl (List.mem_singleton_self _)
+    · exact mem .answer (fun b => .answer k j (.var b) (.var (b + 1))) rfl
+        (List.mem_flatMap.2 ⟨k, List.mem_finRange k, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩)
+    · exact mem (.event i) (fun b => .event i (.var b)) rfl (List.mem_singleton_self _)
+    · exact mem .clock (fun b => .clock (.var b) none) rfl (List.mem_singleton_self _)
+    · exact mem (.timer j) (fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
 
 /-- Whether an input is no answer at a slot after the first. -/
 def SymInput.atFirst : SymInput L v shs n → Bool

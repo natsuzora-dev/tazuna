@@ -18,24 +18,6 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Every kind a selector tells apart, in selector order. -/
-def PickKind.all (v : ServiceV) : List (PickKind v) :=
-  (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
-    .clock :: (List.finRange _).map .timer
-
-/-- The symbolic inputs of a kind a step of an unrolled run can take, each with its terms from a given constant on: an
-answer at each pending shape and slot where requests can wait (`answers`), a clock line that names a timer only for a
-machine with one. -/
-def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
-    PickKind v → List (Nat → SymInput L v shs n)
-  | .command i => [fun b => .command i (.var b) (.var (b + 1))]
-  | .query i => [fun b => .query i (.var b) (.var (b + 1))]
-  | .answer => if answers then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
-      fun b => .answer k j (.var b) (.var (b + 1)) else []
-  | .event i => [fun b => .event i (.var b)]
-  | .clock => [fun b => .clock (.var b) none]
-  | .timer j => if (v.machines.get j).timers.isSome then [fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)] else []
-
 /-- The input kinds a step of an unrolled run can take, in selector order, each with how many constants its terms take
 and its terms from a given constant on. A query writes nothing, but answers; an answer that matches no request is
 refused, so it is no kind. -/
@@ -63,9 +45,6 @@ theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.
   · exact .inl (.inr ⟨i, List.mem_finRange _, rfl⟩)
   · exact .inr (.inl rfl)
   · exact .inr (.inr ⟨j, List.mem_filter.2 ⟨List.mem_finRange _, ht⟩, rfl⟩)
-
-theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
-  cases k <;> simp [PickKind.all]
 
 theorem mem_unrollKinds_of {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {ans : Bool}
     (k : PickKind v) {f : Nat → SymInput L v shs n} (hf : f ∈ k.inputs shs n ans) :

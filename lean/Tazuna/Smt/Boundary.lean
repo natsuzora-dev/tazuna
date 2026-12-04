@@ -537,7 +537,7 @@ theorem stepInputs_avail {n b : Nat} : ∀ inp ∈ stepInputs v (shapes v) n b, 
   intro inp hinp
   refine kindAvail v inp fun t x y h => ?_
   subst h
-  simp [stepInputs, clockInputs] at hinp
+  simp [mem_stepInputs] at hinp
 
 end
 
