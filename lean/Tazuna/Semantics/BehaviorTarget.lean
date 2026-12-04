@@ -311,42 +311,6 @@ theorem Defs.ruleTable_ok : {G : List Ty} → (D : Defs G) → RuleNamesOk D.eva
     exact ExprAt.lamRuleNames_listedN defs defs.eval (Defs.ruleTable_ok defs) (Γ := []) () body ht ys n hn
   | _ :: _, .snoc defs _ _, _, _, .there v, ht, _, hns, ys, n, hn => Defs.ruleTable_ok defs v ht hns ys n hn
 
-/-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
-def caseTwins (names : List String) : List (String × String) :=
-  let ns := names.eraseDups
-  ns.zipIdx.filterMap fun (n, k) => ((ns.take k).find? (·.toLower == n.toLower)).map (·, n)
-
-/-- The names that differ only by ASCII case where a file path holds them (`Illegal.caseName`): services and externals,
-each service's requests, machines, responses, scenarios and each owner's rules, each external's entries, and the
-variants of each custom type; and a name that folds to `event`, `then` or `and` without being it. No proof reads the
-rule: it keeps two trace or snapshot files apart on a file system that folds case, which `traceFile_inj`, proved for
-exact strings, does not cover. -/
-def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
-  let twins (owner what : String) (names : List String) : List Finding :=
-    (caseTwins names).map fun (a, b) => (Finding.of .caseName
-      s!"{owner}: the {what} names {a} and {b} differ only by case, so a file system that folds case holds their files as one")
-  -- A name spelled exactly as a word a file path parts its names by is escaped (`leadName`, `pairName`, `andName`);
-  -- one that is that word only once case is folded is not, so it is refused.
-  let names := s.services.map (·.name) ++ s.externals.map (·.name) ++
-    s.externals.flatMap (fun x => x.declares.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
-    s.services.flatMap fun v => v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.machines.map (·.name)
-  let words := (names.eraseDups.filter fun n => ["event", "then", "and"].any fun w => n != w && n.toLower == w).map
-    fun n => (Finding.of .caseName
-      s!"{n} is a word trace files part their names by once case is folded, so a file system that folds case could read it as that word")
-  words ++ twins "the spec" "service and external" (s.services.map (·.name) ++ s.externals.map (·.name)) ++
-    s.externals.flatMap (fun x => twins x.name "entry" (x.declares.map (·.name))) ++
-    T.flatMap (fun d => twins d.name "variant" (d.variants.map (·.name))) ++
-    s.services.flatMap fun v =>
-      twins v.name "request" (v.commands.map (·.name) ++ v.queries.map (·.name)) ++
-      twins v.name "machine" (v.machines.map (·.name)) ++
-      twins v.name "response" (v.responses.map (·.name)) ++
-      twins v.name "scenario" (v.scenarios.map (·.name)) ++
-      twins v.name "invariant" v.invariants.ruleNames ++
-      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" m.invariants.ruleNames) ++
-      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" c.accepts.ruleNames ++
-        twins s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
-      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
-
 theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
     (hr : r.isData = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
   have := Ty.up_fn ps r f.ht hps hr f.fn xs
