@@ -121,13 +121,13 @@ section
 variable {M : Model} {L : Layout}
 
 theorem tupleCodes_rels {d : Nat} {x : TTerm (.dt d)} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
-    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.raw.denote M = .ctor d 0 (pre ++ vals) →
+    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
     refine ⟨(rel_ofSorted? Code.ofSorted?_some _).2 ?_, ?_⟩
-    · simp only [TTerm.raw]; rw [sel_ctor _ hx]; simpa using hw
+    · rw [sel_ctorT _ hx]; simpa using hw
     · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this
 

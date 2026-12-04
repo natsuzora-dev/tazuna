@@ -21,6 +21,21 @@ fallback and each item is a term of its sort. -/
   | [], _ => []
   | _ :: _, (a, xs) => a.raw :: xs.raws
 
+/-- The items' values in the model. -/
+@[simp] def SlotItems.denotes (M : Model) : {ss : List SmtSort} → SlotItems ss → List Val
+  | [], _ => []
+  | _ :: _, (a, xs) => a.denote M :: SlotItems.denotes M xs
+
+@[simp] theorem SlotItems.raws_denotes (M : Model) : {ss : List SmtSort} → (xs : SlotItems ss) →
+    Term.denotes M xs.raws = SlotItems.denotes M xs
+  | [], _ => rfl
+  | _ :: _, (_, xs) => by simp [Term.denotes, SlotItems.raws_denotes M xs]
+
+theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : SlotItems ss) →
+    (SlotItems.denotes M xs).length = ss.length
+  | [], _ => rfl
+  | _ :: _, (_, xs) => by simp [SlotItems.length_denotes M xs]
+
 /-- The items with their sorts, as a constructor takes its arguments. -/
 @[simp] def SlotItems.sigmas : {ss : List SmtSort} → SlotItems ss → List (Σ s, TTerm s)
   | [], _ => []
@@ -29,6 +44,10 @@ fallback and each item is a term of its sort. -/
 @[simp] theorem SlotItems.raws_sigmas : {ss : List SmtSort} → (xs : SlotItems ss) → xs.sigmas.map (·.2.raw) = xs.raws
   | [], _ => rfl
   | _ :: _, (_, xs) => by simp [SlotItems.raws_sigmas xs]
+
+@[simp] theorem SlotItems.map_sigmas {M : Model} {ss : List SmtSort} (xs : SlotItems ss) :
+    xs.sigmas.map (·.2.denote M) = SlotItems.denotes M xs := by
+  rw [← TTerm.map_raw_denotes, SlotItems.raws_sigmas, SlotItems.raws_denotes]
 
 /-- `if c then a else b`, item by item. -/
 @[simp] def SlotItems.ite (c : TTerm .bool) : {ss : List SmtSort} → SlotItems ss → SlotItems ss → SlotItems ss
@@ -39,10 +58,6 @@ fallback and each item is a term of its sort. -/
 @[simp] def SlotItems.sels (dt k : Nat) (x : TTerm (.dt dt)) : (ss : List SmtSort) → Nat → SlotItems ss
   | [], _ => ()
   | s :: ss, j => (TTerm.sel (s := s) dt k j x, SlotItems.sels dt k x ss (j + 1))
-
-theorem SlotItems.length_raws : {ss : List SmtSort} → (xs : SlotItems ss) → xs.raws.length = ss.length
-  | [], _ => rfl
-  | _ :: _, (_, xs) => by simp [SlotItems.length_raws xs]
 
 theorem SlotItems.raws_sels (dt k : Nat) (x : TTerm (.dt dt)) : (ss : List SmtSort) → (j : Nat) →
     (SlotItems.sels dt k x ss j).raws = (List.range ss.length).map fun i => Term.sel dt k (i + j) x.raw
@@ -60,8 +75,8 @@ theorem SlotItems.raws_sels (dt k : Nat) (x : TTerm (.dt dt)) : (ss : List SmtSo
 /-- The items at an equal sort list. -/
 def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : SlotItems ss' := h ▸ xs
 
-@[simp] theorem SlotItems.raws_cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :
-    (xs.cast h).raws = xs.raws := by
+@[simp] theorem SlotItems.denotes_cast (M : Model) {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :
+    SlotItems.denotes M (xs.cast h) = SlotItems.denotes M xs := by
   subst h; rfl
 
 /-- A slot's occupied flag and its item terms. -/
@@ -132,7 +147,7 @@ def occupied (sv : List (Bool × List Val)) : List (List Val) :=
 /-- The slot terms denote these flags and items. -/
 def SlotsDen {ss : List SmtSort} (M : Model) : List (Slot ss) → List (Bool × List Val) → Prop
   | [], [] => True
-  | (f, xs) :: S, (b, vs) :: sv => f.raw.denote M = .bool b ∧ Term.denotes M xs.raws = vs ∧ SlotsDen M S sv
+  | (f, xs) :: S, (b, vs) :: sv => f.denote M = .bool b ∧ SlotItems.denotes M xs = vs ∧ SlotsDen M S sv
   | _, _ => False
 
 /-- A collection value with these slots. -/
@@ -148,9 +163,14 @@ theorem denotes_eq_map (ts : List Term) : Term.denotes M ts = ts.map (Term.denot
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
-theorem sel_ctor {x : Term} {d k : Nat} {vs : List Val} (j : Nat) (h : x.denote M = .ctor d k vs) :
-    (Term.sel d k j x).denote M = vs[j]?.getD default := by
+theorem sel_ctor {s : SmtSort} {x : TTerm s} {d k : Nat} {vs : List Val} (j : Nat) (h : x.denote M = .ctor d k vs) :
+    (Term.sel d k j x.raw).denote M = vs[j]?.getD default := by
   simp [Term.denote, h]
+
+set_option linter.tazuna.silentDefault false in
+theorem sel_ctorT {s : SmtSort} {d k : Nat} {x : TTerm (.dt d)} {vs : List Val} (j : Nat) (h : x.denote M = .ctor d k vs) :
+    (TTerm.sel (s := s) d k j x).denote M = vs[j]?.getD default := by
+  simp [TTerm.denote, h]
 
 theorem slotsDen_length : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → S.length = sv.length
   | [], [], _ => rfl
@@ -162,10 +182,10 @@ def slotAt (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (m : Nat) : Slot
   (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
 theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : List (Bool × List Val))
-    (hs : s.raw.denote M = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
+    (hs : s.denote M = slotsVal d dt sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
     SlotsDen M (slotsOf d dt sv.length ss s) sv := by
   have key : ∀ (s : TTerm (.dt d)) (k : Nat) (rest : List (Bool × List Val)), (∀ p ∈ rest, p.2.length = ss.length) →
-      (∀ i (h : i < rest.length), (Term.sel d 0 (k + i) s.raw).denote M = .ctor dt 0 (.bool rest[i].1 :: rest[i].2)) →
+      (∀ i (h : i < rest.length), (TTerm.sel (s := .dt dt) d 0 (k + i) s).denote M = .ctor dt 0 (.bool rest[i].1 :: rest[i].2)) →
       SlotsDen M ((List.range rest.length).map fun i => slotAt d dt ss s (k + i)) rest := by
     intro s k rest
     induction rest generalizing k with
@@ -173,10 +193,10 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : L
     | cons p rest ih =>
       intro hw' hi
       rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-      have h0 : (Term.sel d 0 (k + 0) s.raw).denote M = .ctor dt 0 (.bool p.1 :: p.2) := hi 0 (by simp)
-      refine ⟨show (Term.sel dt 0 0 (Term.sel d 0 (k + 0) s.raw)).denote M = _ by rw [sel_ctor 0 h0]; rfl, ?_, ?_⟩
-      · show Term.denotes M (SlotItems.sels dt 0 (TTerm.sel d 0 (k + 0) s) ss 1).raws = _
-        rw [SlotItems.raws_sels, denotes_eq_map, List.map_map]
+      have h0 : (TTerm.sel (s := .dt dt) d 0 (k + 0) s).denote M = .ctor dt 0 (.bool p.1 :: p.2) := hi 0 (by simp)
+      refine ⟨show (TTerm.sel (s := .bool) dt 0 0 (TTerm.sel d 0 (k + 0) s)).denote M = _ by rw [sel_ctorT 0 h0]; rfl, ?_, ?_⟩
+      · show SlotItems.denotes M (SlotItems.sels dt 0 (TTerm.sel d 0 (k + 0) s) ss 1) = _
+        rw [← SlotItems.raws_denotes, SlotItems.raws_sels, denotes_eq_map, List.map_map]
         have hl := hw' p (by simp)
         apply List.ext_getElem (by simp [hl])
         intro j h1 h2
@@ -190,18 +210,18 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : L
           have := hi (i + 1) (by simp; omega)
           rw [show k + 1 + i = k + (i + 1) by omega]
           simpa using this)
-  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, hs, slotsVal, h])
+  have := key s.share 0 sv hw (fun i h => by simp [TTerm.denote, hs, slotsVal, h])
   simpa [slotsOf, slotAt] using this
 
 theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    Term.denotes M ((S.map (slotTerm dt)).map (·.2.raw)) = sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)
+    (S.map (slotTerm dt)).map (·.2.denote M) = sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)
   | [], [], _ => rfl
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
-    simp only [List.map_cons, slotTerm, Term.denotes, Term.denote, TTerm.raw, TTerm.raws_eq, SlotItems.raws_sigmas, hf, hx, denotes_slots dt h]
+    simp only [List.map_cons, slotTerm, TTerm.denotes, TTerm.denote, hf, hx, denotes_slots dt h, TTerm.denotes_eq_map, SlotItems.map_sigmas]
 
 theorem slotsTerm_den (d dt : Nat) {S : List (Slot ss)} {sv : List (Bool × List Val)} (h : SlotsDen M S sv) :
-    (slotsTerm d dt S).raw.denote M = slotsVal d dt sv := by
-  simp only [slotsTerm, TTerm.raw_share, TTerm.raw, TTerm.raws_eq, Term.denote_share, slotsVal, Term.denote, denotes_slots dt h]
+    (slotsTerm d dt S).denote M = slotsVal d dt sv := by
+  simp only [slotsTerm, TTerm.denote_share, slotsVal, TTerm.denote, denotes_slots dt h, TTerm.denotes_eq_map]
 
 /-- The number of occupied slots. -/
 def sizeT (S : List (Slot ss)) : TTerm .int := sumT (S.map fun (f, _) => .ite f (.int 1) (.int 0))
@@ -215,11 +235,11 @@ def filterSlots (S : List (Slot ss)) (qs : List (TTerm .bool)) : List (Slot ss) 
   List.zipWith (fun (f, xs) q => (.and f q, xs)) S qs
 
 theorem sizeT_den : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    (sizeT S).raw.denote M = .int (occupied sv).length
+    (sizeT S).denote M = .int (occupied sv).length
   | [], [], _ => rfl
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, _, h⟩ => by
     have := sizeT_den h
-    simp only [sizeT, sumT, TTerm.raw, List.map_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [sizeT, sumT, List.map_cons, TTerm.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; cases b
     · simp [occupied]
     · simp [occupied]; omega
@@ -231,9 +251,9 @@ def AlignedV {α : Type} {s : SmtSort} (M : Model) (E : α → List Val → Prop
     List (Slot ss) → List (TTerm s) → List (Bool × List Val) → List α → Prop
   | [], [], [], [] => True
   | (f, xs) :: S, _ :: qs, (false, vs) :: sv, ys =>
-    f.raw.denote M = .bool false ∧ Term.denotes M xs.raws = vs ∧ AlignedV M E V S qs sv ys
+    f.denote M = .bool false ∧ SlotItems.denotes M xs = vs ∧ AlignedV M E V S qs sv ys
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys =>
-    f.raw.denote M = .bool true ∧ Term.denotes M xs.raws = vs ∧ E y vs ∧ V y (q.raw.denote M) ∧ AlignedV M E V S qs sv ys
+    f.denote M = .bool true ∧ SlotItems.denotes M xs = vs ∧ E y vs ∧ V y (q.denote M) ∧ AlignedV M E V S qs sv ys
   | _, _, _, _ => False
 
 /-- `AlignedV` for a predicate: each `q` denotes `P` of its item. -/
@@ -248,41 +268,41 @@ section
 variable {α : Type} {E : α → List Val → Prop} {P : α → Bool}
 
 theorem countT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
-    Aligned M E P S qs sv ys → (countT S qs).raw.denote M = .int (ys.filter P).length
+    Aligned M E P S qs sv ys → (countT S qs).denote M = .int (ys.filter P).length
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := countT_den h
-    simp only [countT, sumT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [countT, sumT, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := countT_den h
-    simp only [countT, sumT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
+    simp only [countT, sumT, List.zipWith_cons_cons, TTerm.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
     rw [this]; cases hP : P y
     · simp [hP]
     · simp [hP]; omega
 
 theorem anySlotT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
-    Aligned M E P S qs sv ys → (anySlotT S qs).raw.denote M = .bool (ys.any P)
+    Aligned M E P S qs sv ys → (anySlotT S qs).denote M = .bool (ys.any P)
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := anySlotT_den h
-    simp only [anySlotT, anyT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
+    simp only [anySlotT, anyT, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := anySlotT_den h
-    simp only [anySlotT, anyT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
+    simp only [anySlotT, anyT, List.zipWith_cons_cons, TTerm.denote, hf, hq, Val.toBool] at this ⊢
     rw [this]; simp
 
 theorem allSlotT_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
-    Aligned M E P S qs sv ys → (allSlotT S qs).raw.denote M = .bool (ys.all P)
+    Aligned M E P S qs sv ys → (allSlotT S qs).denote M = .bool (ys.all P)
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := allSlotT_den h
-    simp only [allSlotT, allT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, Val.toBool] at this ⊢
+    simp only [allSlotT, allT, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := allSlotT_den h
-    simp only [allSlotT, allT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool] at this ⊢
+    simp only [allSlotT, allT, List.zipWith_cons_cons, TTerm.denote, hf, hq, Val.toBool] at this ⊢
     rw [this]; simp
 
 theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} → {sv : List (Bool × List Val)} → {ys : List α} →
@@ -291,11 +311,11 @@ theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (TTerm .bool)} →
   | [], [], [], [], _ => ⟨[], trivial, by simp [Holds2, occupied, Forall2], rfl⟩
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, hx, h⟩ => by
     obtain ⟨sv', h1, h2, h3⟩ := filterSlots_den h
-    exact ⟨(false, vs) :: sv', ⟨by simp [Term.denote, hf, Val.toBool], hx, h1⟩, by simpa [Holds2, occupied] using h2,
+    exact ⟨(false, vs) :: sv', ⟨by simp [TTerm.denote, hf, Val.toBool], hx, h1⟩, by simpa [Holds2, occupied] using h2,
       by simp [h3]⟩
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, hx, he, hq, h⟩ => by
     obtain ⟨sv', h1, h2, h3⟩ := filterSlots_den h
-    refine ⟨(P y, vs) :: sv', ⟨by simp [Term.denote, hf, hq, Val.toBool], hx, h1⟩, ?_, by simp [h3]⟩
+    refine ⟨(P y, vs) :: sv', ⟨by simp [TTerm.denote, hf, hq, Val.toBool], hx, h1⟩, ?_, by simp [h3]⟩
     cases hP : P y <;> simp only [Holds2, occupied, List.filter_cons, hP] at h2 ⊢
     · simpa using h2
     · simpa [Forall2] using ⟨he, h2⟩
@@ -313,26 +333,26 @@ def insertVals (xv : List Val) : Bool → List (Bool × List Val) → List (Bool
     let (sv', p') := insertVals xv (p && b) sv
     ((b || here, if here then xv else vs) :: sv', p')
 
-theorem items_ite (c : TTerm .bool) (cb : Bool) (hc : c.raw.denote M = .bool cb) : {ss : List SmtSort} →
-    (x ys : SlotItems ss) → Term.denotes M (SlotItems.ite c x ys).raws = if cb then Term.denotes M x.raws else Term.denotes M ys.raws
+theorem items_ite (c : TTerm .bool) (cb : Bool) (hc : c.denote M = .bool cb) : {ss : List SmtSort} →
+    (x ys : SlotItems ss) → SlotItems.denotes M (SlotItems.ite c x ys) = if cb then SlotItems.denotes M x else SlotItems.denotes M ys
   | [], _, _ => by cases cb <;> rfl
   | _ :: _, (a, x), (b, ys) => by
-    simp only [SlotItems.ite, SlotItems.raws, Term.denotes, items_ite c cb hc x ys, TTerm.raw, Term.denote, hc, Val.toBool]
+    simp only [SlotItems.ite, SlotItems.denotes, items_ite c cb hc x ys, TTerm.denote, hc, Val.toBool]
     cases cb <;> rfl
 
-theorem insertSlots_den (x : SlotItems ss) (xv : List Val) (hx : Term.denotes M x.raws = xv) :
-    {S : List (Slot ss)} → {sv : List (Bool × List Val)} → (p : TTerm .bool) → (pb : Bool) → p.raw.denote M = .bool pb →
+theorem insertSlots_den (x : SlotItems ss) (xv : List Val) (hx : SlotItems.denotes M x = xv) :
+    {S : List (Slot ss)} → {sv : List (Bool × List Val)} → (p : TTerm .bool) → (pb : Bool) → p.denote M = .bool pb →
     SlotsDen M S sv →
     SlotsDen M (insertSlots x p S).1 (insertVals xv pb sv).1 ∧
-      (insertSlots x p S).2.raw.denote M = .bool (insertVals xv pb sv).2
+      (insertSlots x p S).2.denote M = .bool (insertVals xv pb sv).2
   | [], [], p, pb, hp, _ => ⟨trivial, hp⟩
   | (f, ys) :: S, (b, vs) :: sv, p, pb, hp, ⟨hf, hy, h⟩ => by
-    have hpf : (TTerm.share (.and p f)).raw.denote M = .bool (pb && b) := by simp [Term.denote, hp, hf, Val.toBool]
+    have hpf : (TTerm.share (.and p f)).denote M = .bool (pb && b) := by simp [TTerm.denote, hp, hf, Val.toBool]
     obtain ⟨ih1, ih2⟩ := insertSlots_den x xv hx (pb := pb && b) _ hpf h
     refine ⟨⟨?_, ?_, ih1⟩, ih2⟩
-    · simp [Term.denote, hf, hp, Val.toBool]
-    · have hhere : (TTerm.share (.and p (.not f))).raw.denote M = .bool (pb && !b) := by
-        simp [Term.denote, hp, hf, Val.toBool]
+    · simp [TTerm.denote, hf, hp, Val.toBool]
+    · have hhere : (TTerm.share (.and p (.not f))).denote M = .bool (pb && !b) := by
+        simp [TTerm.denote, hp, hf, Val.toBool]
       rw [items_ite _ _ hhere x ys, hx, hy]
 
 theorem insertVals_occupied (xv : List Val) : (pb : Bool) → (sv : List (Bool × List Val)) →
@@ -375,18 +395,18 @@ theorem insertVals_length (xv : List Val) (w : Nat) (hx : xv.length = w) : (pb :
 
 theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
     (G : Slot ss → TTerm s × TTerm .bool → Prop)
-    (hG : ∀ sl r y, G sl r → sl.1.raw.denote M = .bool true → E y (Term.denotes M sl.2.raws) → (r.2.raw.denote M).toBool = true →
-      V y (r.1.raw.denote M)) :
+    (hG : ∀ sl r y, G sl r → sl.1.denote M = .bool true → E y (SlotItems.denotes M sl.2) → (r.2.denote M).toBool = true →
+      V y (r.1.denote M)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (TTerm s × TTerm .bool)} →
-    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsT S (R.map (·.2))).raw.denote M).toBool = true →
+    SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R → ((guardsT S (R.map (·.2))).denote M).toBool = true →
     AlignedV M E V S (R.map (·.1)) sv ys
   | [], [], [], [], _, _, _, _ => trivial
   | [], [], _ :: _, [], _, h, _, _ => nomatch h
   | (f, xs) :: S, (false, vs) :: sv, ys, r :: R, ⟨hf, hx, h⟩, he, ⟨_, hR⟩, hg => by
-    simp only [guardsT, allT, TTerm.raw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Bool.and_eq_true] at hg
+    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool, Bool.and_eq_true] at hg
     exact ⟨hf, hx, aligned_of G hG h (by simpa [Holds2, occupied] using he) hR hg.2⟩
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r :: R, ⟨hf, hx, h⟩, he, ⟨hr, hR⟩, hg => by
-    simp only [guardsT, allT, TTerm.raw, List.map_cons, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Bool.and_eq_true, Bool.not_true, Bool.false_or] at hg
+    simp only [guardsT, allT, List.map_cons, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool, Bool.and_eq_true, Bool.not_true, Bool.false_or] at hg
     simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
     exact ⟨hf, hx, he.1, hG _ r y hr hf (by rw [hx]; exact he.1) hg.1,
       aligned_of G hG h he.2 hR hg.2⟩
@@ -394,14 +414,14 @@ theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V :
     simp [Holds2, occupied, Forall2] at he
 
 theorem anyT_denote : (ts : List (TTerm .bool)) →
-    (anyT ts).raw.denote M = .bool (ts.any fun t => (t.raw.denote M).toBool)
+    (anyT ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
   | [] => rfl
-  | t :: ts => by simp [anyT, Term.denote, anyT_denote ts, Val.toBool]
+  | t :: ts => by simp [anyT, TTerm.denote, anyT_denote ts, Val.toBool]
 
 theorem allT_denote : (ts : List (TTerm .bool)) →
-    (allT ts).raw.denote M = .bool (ts.all fun t => (t.raw.denote M).toBool)
+    (allT ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
   | [] => rfl
-  | t :: ts => by simp [allT, Term.denote, allT_denote ts, Val.toBool]
+  | t :: ts => by simp [allT, TTerm.denote, allT_denote ts, Val.toBool]
 
 theorem occupied_length_le : (sv : List (Bool × List Val)) → (occupied sv).length ≤ sv.length
   | [] => by simp [occupied]
@@ -420,7 +440,7 @@ theorem holds2_length {α : Type} {E : α → List Val → Prop} {ys : List α} 
     | cons o os => simp [ih os h.2]
 
 theorem aligned_map {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop} (Q : SlotItems ss → TTerm s)
-    (hQ : ∀ y (xs : SlotItems ss), E y (Term.denotes M xs.raws) → V y ((Q xs).raw.denote M)) :
+    (hQ : ∀ y (xs : SlotItems ss), E y (SlotItems.denotes M xs) → V y ((Q xs).denote M)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M S sv → Holds2 E ys sv →
     AlignedV M E V S (S.map fun sl => Q sl.2) sv ys
   | [], [], [], _, _ => trivial
@@ -441,7 +461,7 @@ theorem alignedV_mono {α : Type} {s : SmtSort} {E : α → List Val → Prop} {
 
 theorem alignedV_mapq {α : Type} {s s' : SmtSort} {E : α → List Val → Prop} {V V' : α → Val → Prop}
     (Q : TTerm s → TTerm s')
-    (hQ : ∀ y q, V y (q.raw.denote M) → V' y ((Q q).raw.denote M)) :
+    (hQ : ∀ y q, V y (q.denote M) → V' y ((Q q).denote M)) :
     {S : List (Slot ss)} → {qs : List (TTerm s)} → {sv : List (Bool × List Val)} → {ys : List α} →
     AlignedV M E V S qs sv ys → AlignedV M E V' S (qs.map Q) sv ys
   | [], [], [], [], _ => trivial
@@ -454,15 +474,15 @@ def sumSlotT (S : List (Slot ss)) (qs : List (TTerm .int)) : TTerm .int :=
 
 theorem sumSlotT_den {α : Type} {E : α → List Val → Prop} {g : α → Int} :
     {S : List (Slot ss)} → {qs : List (TTerm .int)} → {sv : List (Bool × List Val)} → {ys : List α} →
-    AlignedV M E (fun y v => v = .int (g y)) S qs sv ys → (sumSlotT S qs).raw.denote M = .int (ys.map g).sum
+    AlignedV M E (fun y v => v = .int (g y)) S qs sv ys → (sumSlotT S qs).denote M = .int (ys.map g).sum
   | [], [], [], [], _ => rfl
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     have := sumSlotT_den h
-    simp only [sumSlotT, sumT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, Val.toBool, Val.toInt] at this ⊢
+    simp only [sumSlotT, sumT, List.zipWith_cons_cons, TTerm.denote, hf, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, _, _, hq, h⟩ => by
     have := sumSlotT_den h
-    simp only [sumSlotT, sumT, TTerm.raw, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
+    simp only [sumSlotT, sumT, List.zipWith_cons_cons, TTerm.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
 
 /-- The slots with each one's items replaced by `N` of its items and its term in `qs`; flags stay. -/
@@ -472,21 +492,21 @@ def mapSlots {s : SmtSort} {ss' : List SmtSort} (N : SlotItems ss → TTerm s �
 
 theorem mapSlots_den {α β : Type} {s : SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
     {E' : β → List Val → Prop} {ss' : List SmtSort} (g : α → β) (N : SlotItems ss → TTerm s → SlotItems ss')
-    (hN : ∀ y (xs : SlotItems ss) q, E y (Term.denotes M xs.raws) → V y (q.raw.denote M) → E' (g y) (Term.denotes M (N xs q).raws)) :
+    (hN : ∀ y (xs : SlotItems ss) q, E y (SlotItems.denotes M xs) → V y (q.denote M) → E' (g y) (SlotItems.denotes M (N xs q))) :
     {S : List (Slot ss)} → {qs : List (TTerm s)} → {sv : List (Bool × List Val)} → {ys : List α} →
     AlignedV M E V S qs sv ys → ∃ sv', SlotsDen M (mapSlots N S qs) sv' ∧ sv'.length = sv.length ∧
       (∀ p ∈ sv', p.2.length = ss'.length) ∧ Holds2 E' (ys.map g) sv'
   | [], [], [], [], _ => ⟨[], trivial, rfl, by simp, by simp [Holds2, occupied, Forall2]⟩
   | (f, xs) :: S, q :: qs, (false, vs) :: sv, ys, ⟨hf, _, h⟩ => by
     obtain ⟨sv', h1, h2, h3, h4⟩ := mapSlots_den g N hN h
-    refine ⟨(false, Term.denotes M (N xs q).raws) :: sv', ⟨hf, rfl, h1⟩, by simp [h2], ?_, by simpa [Holds2, occupied] using h4⟩
+    refine ⟨(false, SlotItems.denotes M (N xs q)) :: sv', ⟨hf, rfl, h1⟩, by simp [h2], ?_, by simpa [Holds2, occupied] using h4⟩
     simp only [List.mem_cons, forall_eq_or_imp]
-    exact ⟨by rw [denotes_eq_map, List.length_map, SlotItems.length_raws], h3⟩
+    exact ⟨by rw [SlotItems.length_denotes], h3⟩
   | (f, xs) :: S, q :: qs, (true, vs) :: sv, y :: ys, ⟨hf, hx, he, hq, h⟩ => by
     obtain ⟨sv', h1, h2, h3, h4⟩ := mapSlots_den g N hN h
-    refine ⟨(true, Term.denotes M (N xs q).raws) :: sv', ⟨hf, rfl, h1⟩, by simp [h2], ?_, ?_⟩
+    refine ⟨(true, SlotItems.denotes M (N xs q)) :: sv', ⟨hf, rfl, h1⟩, by simp [h2], ?_, ?_⟩
     · simp only [List.mem_cons, forall_eq_or_imp]
-      exact ⟨by rw [denotes_eq_map, List.length_map, SlotItems.length_raws], h3⟩
+      exact ⟨by rw [SlotItems.length_denotes], h3⟩
     · simp only [Holds2, occupied, ite_true, List.filterMap_cons, List.map_cons, Forall2] at h4 ⊢
       exact ⟨hN y xs q (hx ▸ he) hq, h4⟩
 
@@ -495,25 +515,25 @@ same flag. -/
 theorem zipView_den {α β γ δ : Type} {s : SmtSort} {ss' : List SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
     {E' : β → List Val → Prop} (g : α → β) (view : γ → Slot ss) (view' : δ → Slot ss') (N : γ → TTerm s → δ)
     (hf : ∀ c q, (view' (N c q)).1 = (view c).1)
-    (hN : ∀ y c q, E y (Term.denotes M (view c).2.raws) → V y (q.raw.denote M) →
-      E' (g y) (Term.denotes M (view' (N c q)).2.raws)) :
+    (hN : ∀ y c q, E y (SlotItems.denotes M (view c).2) → V y (q.denote M) →
+      E' (g y) (SlotItems.denotes M (view' (N c q)).2)) :
     {S : List γ} → {qs : List (TTerm s)} → {sv : List (Bool × List Val)} → {ys : List α} →
     AlignedV M E V (S.map view) qs sv ys → ∃ sv', SlotsDen M ((List.zipWith N S qs).map view') sv' ∧
       sv'.length = sv.length ∧ (∀ p ∈ sv', p.2.length = ss'.length) ∧ Holds2 E' (ys.map g) sv'
   | [], [], [], [], _ => ⟨[], trivial, rfl, by simp, by simp [Holds2, occupied, Forall2]⟩
   | c :: S, q :: qs, (b, vs) :: sv, ys, h0 => by
-    have hl : (Term.denotes M (view' (N c q)).2.raws).length = ss'.length := by
-      rw [denotes_eq_map, List.length_map, SlotItems.length_raws]
-    have hd : ∀ {sv' : List (Bool × List Val)}, (view c).1.raw.denote M = .bool b →
+    have hl : (SlotItems.denotes M (view' (N c q)).2).length = ss'.length := by
+      rw [SlotItems.length_denotes]
+    have hd : ∀ {sv' : List (Bool × List Val)}, (view c).1.denote M = .bool b →
         SlotsDen M ((List.zipWith N S qs).map view') sv' →
-        SlotsDen M ((List.zipWith N (c :: S) (q :: qs)).map view') ((b, Term.denotes M (view' (N c q)).2.raws) :: sv') := by
+        SlotsDen M ((List.zipWith N (c :: S) (q :: qs)).map view') ((b, SlotItems.denotes M (view' (N c q)).2) :: sv') := by
       intro sv' hfc h
-      have hfn : (view' (N c q)).1.raw.denote M = .bool b := by rw [hf]; exact hfc
+      have hfn : (view' (N c q)).1.denote M = .bool b := by rw [hf]; exact hfc
       show SlotsDen M (view' (N c q) :: (List.zipWith N S qs).map view') _
       revert hfn; generalize view' (N c q) = sl; intro hfn; exact ⟨hfn, rfl, h⟩
     cases b with
     | false =>
-      obtain ⟨hfc, -, h⟩ : (view c).1.raw.denote M = .bool false ∧ Term.denotes M (view c).2.raws = vs ∧
+      obtain ⟨hfc, -, h⟩ : (view c).1.denote M = .bool false ∧ SlotItems.denotes M (view c).2 = vs ∧
           AlignedV M E V (S.map view) qs sv ys := by
         simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
       obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
@@ -523,8 +543,8 @@ theorem zipView_den {α β γ δ : Type} {s : SmtSort} {ss' : List SmtSort} {E :
     | true =>
       match ys, h0 with
       | y :: ys, h0 =>
-        obtain ⟨hfc, hx, he, hq, h⟩ : (view c).1.raw.denote M = .bool true ∧ Term.denotes M (view c).2.raws = vs ∧ E y vs ∧
-            V y (q.raw.denote M) ∧ AlignedV M E V (S.map view) qs sv ys := by
+        obtain ⟨hfc, hx, he, hq, h⟩ : (view c).1.denote M = .bool true ∧ SlotItems.denotes M (view c).2 = vs ∧ E y vs ∧
+            V y (q.denote M) ∧ AlignedV M E V (S.map view) qs sv ys := by
           simp only [List.map_cons] at h0; revert h0; generalize view c = sl; intro h0; exact h0
         obtain ⟨sv', h1, h2, h3, h4⟩ := zipView_den g view view' N hf hN h
         refine ⟨_ :: sv', hd hfc h1, by simp [h2], ?_, ?_⟩
@@ -549,7 +569,7 @@ theorem insertVals_false (xv : List Val) : (sv : List (Bool × List Val)) → in
   | (b, vs) :: sv => by simp [insertVals, insertVals_false xv sv]
 
 theorem empty_den (xs : SlotItems ss) : (n : Nat) →
-    SlotsDen M (List.replicate n (TTerm.bool false, xs)) (List.replicate n (false, Term.denotes M xs.raws))
+    SlotsDen M (List.replicate n (TTerm.bool false, xs)) (List.replicate n (false, SlotItems.denotes M xs))
   | 0 => trivial
   | n + 1 => ⟨rfl, rfl, empty_den xs n⟩
 

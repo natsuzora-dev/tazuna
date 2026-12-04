@@ -45,12 +45,12 @@ variable {M : Model} {L : Layout} (st : UnrollStep L v n)
 
 theorem holds_takenT (h : KindStep L v n → TTerm .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
-  simp only [UnrollStep.takenT, UnrollStep.taken, TTerm.denote]
+  simp only [UnrollStep.takenT, UnrollStep.taken]
   induction st.kinds with
-  | nil => simp [UnrollStep.pickedT, ff, Holds, Term.denote, Val.toBool]
+  | nil => simp [UnrollStep.pickedT, ff, Holds, TTerm.denote, Val.toBool]
   | cons k ks ih =>
     simp only [List.map_cons, UnrollStep.pickedT, List.find?_cons, holds_ite]
-    cases (st.picks k).raw.denote M |>.toBool <;> simp [ih]
+    cases (st.picks k).denote M |>.toBool <;> simp [ih]
 
 end
 
@@ -145,7 +145,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
 /-- The variant term holds of the constructor a value is built with. -/
-theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : TTerm (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.raw.denote M)) :
+theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : TTerm (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
     Holds M (variantT L T t (variantOf T t y) x) := by
   match t, h, y, x, hr with
   | .adt i a vs, h, y, x, hr =>
@@ -154,16 +154,16 @@ theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : TTerm (L
     simp only [variantT, variantOf, hf]
     refine (holds_anyT _).2 ⟨.is (L.dtOf (.adt i a vs)) (altIndex vs y) x,
       List.mem_filterMap.2 ⟨altIndex vs y, List.mem_range.2 (altIndex_lt _ y), by simp⟩, ?_⟩
-    simp [Holds, Term.denote, hv, Val.toBool, Layout.dtOf_eq hf]
+    simp [Holds, TTerm.denote, hv, Val.toBool, Layout.dtOf_eq hf]
   | .bool, _, y, x, hr =>
-    have hr : x.raw.denote M = .bool y := hr
+    have hr : x.denote M = .bool y := hr
     simp only [variantT, variantOf]
     refine (holds_anyT _).2 ⟨.eq x (.bool (cond y 0 1 == 0)),
       List.mem_filterMap.2 ⟨cond y 0 1, List.mem_range.2 (by cases y <;> decide), by simp⟩, ?_⟩
-    cases y <;> simp [Holds, Term.denote, hr, Val.toBool, BEq.beq, Val.beq]
+    cases y <;> simp [Holds, TTerm.denote, hr, Val.toBool, BEq.beq, Val.beq]
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .id, _, _, _, _ | .list _, _, _, _, _ | .tuple _, _, _, _, _
   | .fn _ _, _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table _ _, _, _, _, _ | .dsl _ _, _, _, _, _ | .span, _, _, _, _ =>
-    simp [variantT, variantOf, Holds, Term.denote, Val.toBool]
+    simp [variantT, variantOf, Holds, TTerm.denote, Val.toBool]
 
 theorem invalidT_holds {callerOk : TTerm .bool} {rules : List (String × TTerm .bool)} (hc : Holds M callerOk) {r : String}
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
@@ -292,7 +292,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
         cases o with
         | invalid w =>
           rw [hro] at hq hcm
-          simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote] at hq
+          simp only [QueryOut.Rel, AdmitOut.invalid] at hq
           split at hq
           · rename_i hcall
             split at hq
@@ -319,7 +319,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
           subst hcm
           cases hcov
           simp only [beq_self_eq_true, ite_true, holds_andT]
-          simp only [AdmitOut.invalid, TTerm.denote] at hnone
+          simp only [AdmitOut.invalid] at hnone
           split at hnone
           · rename_i hcall
             split at hnone
@@ -342,7 +342,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
 
 /-- An item the slots hold whose slot's items meet `Q` makes some occupied slot meet it. -/
 theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (Q : SlotItems ss → TTerm .bool) {y : α}
-    (hq : ∀ xs : SlotItems ss, E y (Term.denotes M xs.raws) → Holds M (Q xs)) :
+    (hq : ∀ xs : SlotItems ss, E y (SlotItems.denotes M xs) → Holds M (Q xs)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M S sv → Holds2 E ys sv →
     y ∈ ys → Holds M (anyT (S.map fun sl => andT sl.1 (Q sl.2)))
   | [], [], ys, _, he, hy => by
@@ -370,7 +370,7 @@ theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.
   refine anySlots_holds (fun xs : SlotItems [L.sort v.event] => variantT L T v.event (variantOf T v.event ev) xs.1)
     (fun xs ⟨z, hz, hr⟩ => ?_) hS h2 (List.mem_map_of_mem hev)
   obtain ⟨a, ⟨⟩⟩ := xs
-  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hz
+  simp only [SlotItems.denotes, List.cons.injEq, and_true] at hz
   subst hz
   exact variantT_holds _ _ ev hr
 
@@ -390,8 +390,8 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       subst hfo
       simp only [StepOut.reached, holds_andT] at hre
       obtain ⟨hcall, hr, hok, he⟩ := hre
-      simp only [StepOut.Rel, CommandOut.Rel, show (o.callerOk.raw.denote M).toBool = true from hcall, ite_true,
-        (holds_allT_rules _).1 hr, show (o.decided.ok.raw.denote M).toBool = true from hok,
+      simp only [StepOut.Rel, CommandOut.Rel, show (o.callerOk.denote M).toBool = true from hcall, ite_true,
+        (holds_allT_rules _).1 hr, show (o.decided.ok.denote M).toBool = true from hok,
         (holds_allT_rules _).1 he] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
   | query i sc si =>
@@ -427,8 +427,8 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       subst hfo
       simp only [StepOut.reached, ClockOut.taken, holds_andT] at hre
       obtain ⟨hfw, hti, hfd⟩ := hre
-      simp only [StepOut.Rel, ClockOut.Rel, show (o.forward.raw.denote M).toBool = true from hfw,
-        show (o.timely.raw.denote M).toBool = true from hti, show (o.found.raw.denote M).toBool = true from hfd,
+      simp only [StepOut.Rel, ClockOut.Rel, show (o.forward.denote M).toBool = true from hfw,
+        show (o.timely.denote M).toBool = true from hti, show (o.found.denote M).toBool = true from hfd,
         ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
 
@@ -560,7 +560,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
     shapeIsT L v p.external p.request.name xs.2.1) (y := z) (fun items hE => ?_) hS h2 hz
   obtain ⟨zk, zv, hvs, -, hzv⟩ := hE
   obtain ⟨a, b, ⟨⟩⟩ := items
-  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hvs
+  simp only [SlotItems.denotes, List.cons.injEq, and_true] at hvs
   obtain ⟨-, rfl⟩ := hvs
   obtain ⟨dP, nP, j, sh, fx, vals, hf, hj, hzv', hpo⟩ := entry_shape hzv
   rw [hpo] at hpz
@@ -568,7 +568,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
   simp only [shapeIsT, hf]
   refine (holds_anyT _).2 ⟨.is (L.dtOf (pendingEntry (shapes v))) j b, List.mem_filterMap.2 ⟨j, List.mem_range.2 (List.getElem?_eq_some_iff.1 hj).1,
     by simp [hj, PendingShape.pending]⟩, ?_⟩
-  simp only [Holds, TTerm.raw, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
+  simp only [Holds, TTerm.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/

@@ -28,12 +28,12 @@ theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).leng
 
 /-- Inserting into slots finds a free one exactly when fewer slots are occupied than there are. -/
 theorem insert_exact {ss : List SmtSort} {x : SlotItems ss} {S : List (Slot ss)} {sv : List (Bool × List Val)}
-    (hS : SlotsDen M S sv) {p : TTerm .bool} (hp : p.raw.denote M = .bool true) :
+    (hS : SlotsDen M S sv) {p : TTerm .bool} (hp : p.denote M = .bool true) :
     Holds M (.not (insertSlots x p S).2) ↔ (occupied sv).length < sv.length := by
   obtain ⟨-, h2⟩ := insertSlots_den x _ rfl p true hp hS
-  obtain ⟨-, h3⟩ := insertVals_occupied (Term.denotes M x.raws) true sv
+  obtain ⟨-, h3⟩ := insertVals_occupied (SlotItems.denotes M x) true sv
   rw [occupied_lt_iff]
-  simp [Holds, Term.denote, h2, h3, Val.toBool]
+  simp [Holds, TTerm.denote, h2, h3, Val.toBool]
 
 /-- Moving the occupied slots of `S` into `T` finds a slot for each exactly when all of them fit. -/
 theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} →
@@ -58,11 +58,11 @@ theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} �
     cases b with
     | false =>
       simp only [insertVals_false] at hocc ⊢
-      simp [Holds, Term.denote, h2, insertVals_false, Val.toBool, occupied]
+      simp [Holds, TTerm.denote, h2, insertVals_false, Val.toBool, occupied]
     | true =>
       have hnot : Holds M (.not (insertSlots xs f T).2) ↔ (occupied tv).length < tv.length := by
         rw [occupied_lt_iff]
-        simp only [Holds, TTerm.raw, Term.denote, h2, hp, Val.toBool, Bool.true_and]
+        simp only [Holds, TTerm.denote, h2, hp, Val.toBool, Bool.true_and]
         cases tv.all (·.1) <;> simp
       have hc : (occupied ((true, vs) :: sv)).length = (occupied sv).length + 1 := by simp [occupied]
       rw [hnot, hc]
@@ -92,10 +92,10 @@ theorem resize_exact (d dt n : Nat) {ss : List SmtSort} (dflt : SlotItems ss) {S
     rw [← slotsDen_length hS] at this
     exact ⟨fun _ => by omega, fun _ => holds_tt⟩
   · simp only [resizeSlots, hle, ↓reduceIte]
-    have hfree : ∀ p ∈ List.replicate n (false, Term.denotes M dflt.raws), p.2.length = ss.length := by
+    have hfree : ∀ p ∈ List.replicate n (false, SlotItems.denotes M dflt), p.2.length = ss.length := by
       intro p hp
       simp only [List.mem_replicate] at hp
-      rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]
+      rw [hp.2, SlotItems.length_denotes]
     rw [moveAll_exact d dt hS hw (empty_den dflt n) hfree, occupied_empty]
     simp
 
@@ -118,30 +118,30 @@ theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort)
 item. -/
 theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {ss : List SmtSort} {s : SmtSort}
     (G : Slot ss → TTerm s × TTerm .bool → Prop)
-    (hG : ∀ sl r y, G sl r → E y (Term.denotes M sl.2.raws) → (Holds M r.2 ↔ P y)) :
+    (hG : ∀ sl r y, G sl r → E y (SlotItems.denotes M sl.2) → (Holds M r.2 ↔ P y)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → {R : List (TTerm s × TTerm .bool)} →
     SlotsDen M S sv → Holds2 E ys sv → Forall2 G S R →
     (Holds M (guardsT S (R.map (·.2))) ↔ ∀ y ∈ ys, P y)
-  | [], [], [], [], _, _, _ => by simp [guardsT, allT, Holds, Term.denote, Val.toBool]
+  | [], [], [], [], _, _, _ => by simp [guardsT, allT, Holds, TTerm.denote, Val.toBool]
   | [], [], _ :: _, [], _, h, _ => nomatch h
   | (f, xs) :: S, (false, vs) :: sv, ys, r :: R, ⟨hf, hx, h⟩, he, ⟨_, hR⟩ => by
     have ih := guards_exact G hG h (by simpa [Holds2, occupied] using he) hR
     rw [← ih]
-    simp [guardsT, allT, Holds, Term.denote, hf, Val.toBool]
+    simp [guardsT, allT, Holds, TTerm.denote, hf, Val.toBool]
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r :: R, ⟨hf, hx, h⟩, he, ⟨hr, hR⟩ => by
     simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at he
     have ih := guards_exact G hG h he.2 hR
     have hy := hG _ r y hr (by rw [hx]; exact he.1)
     simp only [List.mem_cons, forall_eq_or_imp]
     rw [← ih, ← hy]
-    simp [guardsT, allT, Holds, Term.denote, hf, Val.toBool]
+    simp [guardsT, allT, Holds, TTerm.denote, hf, Val.toBool]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
 /-- `table.insert` on slots finds a slot exactly when the table it gives fits them. -/
 theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den) (kt : TTerm (L.sort k))
-    (vt : TTerm (L.sort w)) (hkt : RelV L k key (kt.raw.denote M)) :
+    (vt : TTerm (L.sort w)) (hkt : RelV L k key (kt.denote M)) :
     Holds M (putSlots eq S kt vt).2 ↔ (Builtin.tableInsert key val t0).1.length ≤ sv.length := by
   have ha := keep_aligned hk key kt hkt hS hh
   obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
@@ -196,11 +196,11 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         obtain rfl := find_det hfd hf'
         subst e1 e2
         simp only [RelWiths] at e3; subst e3
-        have hx0 : x0.raw.denote M = z := by simpa [Term.denotes] using hxs
-        have hk' : RelV L k key ((TTerm.sel dp 0 0 x0 : TTerm (L.sort k)).raw.denote M) := by
-          simp only [TTerm.raw]; rw [sel_ctor 0 (hx0.trans ev)]; exact hzk
-        have hv' : RelV L w val ((TTerm.sel dp 0 1 x0 : TTerm (L.sort w)).raw.denote M) := by
-          simp only [TTerm.raw]; rw [sel_ctor 1 (hx0.trans ev)]; exact hzv
+        have hx0 : x0.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hxs
+        have hk' : RelV L k key ((TTerm.sel dp 0 0 x0 : TTerm (L.sort k)).denote M) := by
+          rw [sel_ctorT 0 (hx0.trans ev)]; exact hzk
+        have hv' : RelV L w val ((TTerm.sel dp 0 1 x0 : TTerm (L.sort w)).denote M) := by
+          rw [sel_ctorT 1 (hx0.trans ev)]; exact hzv
         have hput := put_exact hk hS hp hh key val _ (.sel dp 0 1 x0) hk'
         have hite : Holds M (.ite f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 tt) ↔
             Holds M (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
@@ -405,7 +405,7 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : FT
   cases pure_ok.1 hr
   simp only [slotApply] at h1
   obtain ⟨cs, h3, h1⟩ := bind_ok.1 h1
-  have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.raws_cast]; exact hE y _ he)
+  have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.denotes_cast]; exact hE y _ he)
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
 /-- Every built-in's code agrees with what it carries: its condition holds exactly when its application fits. -/
@@ -436,8 +436,8 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     have hv := (hfn () () () trivial trivial v c1 h1).1
     have hite : Holds M (.ite sb c1 tt) ↔ if Ty.toBool b = true then Holds M c1 else True := by
       by_cases hbt : Ty.toBool b = true
-      · simp only [Holds, TTerm.raw, tt, Term.denote, hb', hbt, Val.toBool, ite_true]
-      · simp [Holds, Term.denote, hb', hbt, Val.toBool, tt]
+      · simp only [Holds, tt, TTerm.denote, hb', hbt, Val.toBool, ite_true]
+      · simp [Holds, TTerm.denote, hb', hbt, Val.toBool, tt]
     refine ⟨hite.trans ?_, fun _ => trivial⟩
     show _ ↔ (if Ty.toBool b = true then (φn () ()).1 else True)
     by_cases hbt : Ty.toBool b = true
@@ -463,7 +463,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     obtain ⟨rt, h5, hr⟩ := bind_ok.1 hr
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
     refine ⟨?_, fun _ => trivial⟩
     show Holds M (.ite hit c1 tt) ↔ (match lookupBy (Ty.deq _) key tb.1 with
       | .some v => (φn (v, ()) (FT.dflt _, ())).1
@@ -559,9 +559,9 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
         (fun e => (e.1, f (e.1, e.2, ()))) (fun xs q => (xs.1, q, ())) (fun e xs q he hq => by
           obtain ⟨zk, zv, hxs, hzk, -⟩ := he
           obtain ⟨tk, tv, ⟨⟩⟩ := xs
-          change Term.denotes M [tk.raw, tv.raw] = _ at hxs
-          simp only [Term.denotes, List.cons.injEq] at hxs
-          exact ⟨zk, _, by simp [Term.denotes, hxs.1], hzk, hq⟩) ha
+          change [tk.denote M, tv.denote M] = _ at hxs
+          simp only [List.cons.injEq] at hxs
+          exact ⟨zk, _, by simp [hxs.1], hzk, hq⟩) ha
       rw [collOf_exact h3 hS1 hw1, ← holds2_length hh1, List.length_map, hperm.length_eq]
     refine ⟨(holds_andT _ _).trans ?_, fun _ => trivial⟩
     show _ ↔ (allFit x.1 (fun e => (φf (e.1, e.2, ()) (FT.dflt _, FT.dflt _, ())).1) ∧
@@ -580,7 +580,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys := aligned_map (fun _ => TTerm.bool true) (fun _ _ _ => trivial) hS hh
     obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := fun (_ : Unit) (vs : List Val) => vs.length = 1)
       (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 0).inst args)])
-      (fun _ => ()) (fun xs _ => (xs.1, ())) (fun _ _ _ _ _ => by simp [Term.denotes]) ha
+      (fun _ => ()) (fun xs _ => (xs.1, ())) (fun _ _ _ _ _ => by simp) ha
     refine ⟨?_, fun _ => trivial⟩
     rw [collOf_exact hr hS1 hw1, ← holds2_length hh1, List.length_map, hperm.length_eq]
     rfl
@@ -592,7 +592,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     have ha : AlignedV M (ETab L _ _) (fun _ _ => True) _ _ sv ys := aligned_map (fun _ => TTerm.bool true) (fun _ _ _ => trivial) hS hh
     obtain ⟨sv1, hS1, -, hw1, hh1⟩ := mapSlots_den (E' := fun (_ : Unit) (vs : List Val) => vs.length = 1)
       (ss := [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort ((Ty.param 1).inst args)])
-      (fun _ => ()) (fun xs _ => (xs.2.1, ())) (fun _ _ _ _ _ => by simp [Term.denotes]) ha
+      (fun _ => ()) (fun xs _ => (xs.2.1, ())) (fun _ _ _ _ _ => by simp) ha
     refine ⟨?_, fun _ => trivial⟩
     rw [collOf_exact hr hS1 hw1, ← holds2_length hh1, List.length_map, hperm.length_eq]
     rfl
@@ -644,7 +644,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
     refine ⟨?_, fun _ => trivial⟩
-    rw [put_exact (eqFn_ok _ h2) hS hperm hh key val kt vt ((rel_term (Code.sorted?_raw (need_ok.1 h3)) key).1 hk), hl]
+    rw [put_exact (eqFn_ok _ h2) hS hperm hh key val kt vt ((rel_sorted? (need_ok.1 h3) key).1 hk), hl]
     show _ ↔ _ ≤ L.count (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
     have := collD_count h1
     omega
@@ -675,7 +675,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     obtain ⟨lv, hP, -, -, hlh⟩ := list_view hps h1' (.dt dp)
     refine ⟨?_, fun _ => trivial⟩
     rw [putFrom_exact heq d dt dp ⟨m, hdp⟩ hP hlh (t0 := Builtin.tableEmpty) (empty_den dx n)
-      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]; rfl)
+      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, SlotItems.length_denotes]; rfl)
       (ys := []) (List.Perm.refl _) (by simp [Holds2, occupied_empty, Forall2]), List.length_replicate]
     show _ ↔ insertsFit (L.count (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs _
     rw [collD_count h1]
@@ -749,7 +749,7 @@ theorem listOf_exact {t : Ty} {ts : List (TTerm (L.sort t))} {r : TTerm (L.sort 
   split at h
   · rename_i hle; cases pure_ok.1 h; exact ⟨fun _ => hle, fun _ => holds_tt⟩
   · rename_i hle; cases pure_ok.1 h
-    simp only [Holds, TTerm.raw, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
+    simp only [Holds, TTerm.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
 
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (gf : GFits G)
 
@@ -1056,7 +1056,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
       have hgd := encode_exact guard (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vg cg h2
       have hb := encode_exact body (Codes.append δs σ) (Dens.append δ ρ) (FTs.append (p.fts fx) φ) hr hf vb cb h3
       rw [hpm] at hm
-      have hvg : ∀ (hcg : Holds M cg), vg.raw.denote M = .bool (Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ))) :=
+      have hvg : ∀ (hcg : Holds M cg), vg.denote M = .bool (Ty.toBool (ExprAt.eval D g guard (Dens.append δ ρ))) :=
         fun hcg => (rel_bool _ _).1 (encode_agrees D g gs hg guard _ _ hr vg cg h2 hcg)
       cases o with
       | none =>

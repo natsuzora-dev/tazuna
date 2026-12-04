@@ -93,7 +93,7 @@ end TTerm
 def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : (Σ s, TTerm s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e
 
 /-- The model gives each definition its shared term's value. -/
-def Defs.Agree (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.raw.denote M
+def Defs.Agree (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M
 
 /-- The model gives each definition its body's value: what `define-fun` means. -/
 def Defs.Sat (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = b.denote M
@@ -101,7 +101,7 @@ def Defs.Sat (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o
 /-- Each body denotes its shared term wherever the earlier definitions have their shared terms' values. -/
 def Defs.Wf (D : Defs) : Prop :=
   ∀ i o b, D.entries[i]? = some (o, b) → ∀ M : Model,
-    (∀ j o' b', j < i → D.entries[j]? = some (o', b') → M.defs j = o'.2.raw.denote M) → b.denote M = o.2.raw.denote M
+    (∀ j o' b', j < i → D.entries[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M
 
 theorem Defs.le_refl (D : Defs) : D.Le D := fun _ _ h => h
 
@@ -126,7 +126,7 @@ theorem Defs.find?_some {D : Defs} {h : UInt64} {s : SmtSort} {t : TTerm s} {i :
   · intro hp; cases hp
 
 theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : TTerm s) (b : STerm)
-    (hb : ∀ M, D.Agree M → b.denote M = t.raw.denote M) : (D.add h t b).Wf := by
+    (hb : ∀ M, D.Agree M → b.denote M = t.denote M) : (D.add h t b).Wf := by
   intro i o b' he M hj
   simp only [Defs.add, Array.getElem?_push] at he
   split at he
@@ -168,9 +168,9 @@ theorem extract_ok {s : SmtSort} : (t : TTerm s) → (D : Defs) → D.Wf → Ext
     split
     · rename_i i hf
       obtain ⟨o, b, hb, ho⟩ := Defs.find?_some hf
-      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [TTerm.raw, Term.denote, STerm.denote, hM i o b hb, ho]⟩
+      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [TTerm.raw, Term.denote, STerm.denote, hM i o b hb, denote_eq_of_raw M ho]⟩
     · have ih := extract_ok t D hw
-      refine ⟨Defs.wf_add ih.1 h t _ ih.2.2, Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
+      refine ⟨Defs.wf_add ih.1 h t _ fun M hM => (ih.2.2 M hM).trans (raw_denote M t), Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
       have := hM (t.extract D).2.entries.size ⟨_, t⟩ (t.extract D).1 (by simp [Defs.add])
       simp [TTerm.raw, Term.denote, STerm.denote, this]
   | .not a, D, hw => extract_one .not _ (fun M x hx => by simp [TTerm.raw, Term.denote, STerm.denote, hx]) (extract_ok a D hw)
@@ -253,18 +253,22 @@ theorem Term.denotes_defs (M : Model) (f : Nat → Val) : (ts : List Term) →
   | t :: ts => by simp [Term.denotes, Term.denote_defs M f t, Term.denotes_defs M f ts]
 end
 
+@[simp] theorem TTerm.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} (t : TTerm s) :
+    t.denote { M with defs := f } = t.denote M := by
+  rw [← TTerm.raw_denote, ← TTerm.raw_denote, Term.denote_defs]
+
 /-- Sharing is conservative: every model, whatever it gives the definitions, has a variant that differs only in
 the definitions and satisfies them. So a shared script is unsat exactly when the tree script is. -/
 theorem shared_conservative (ts : List (Σ s, TTerm s)) (M : Model) :
     ∃ f, (TTerm.extracts ts {}).2.Sat { M with defs := f } := by
   let D := (TTerm.extracts ts {}).2
   let f : Nat → Val := fun i => match D.entries[i]? with
-    | some (o, _) => o.2.raw.denote M
+    | some (o, _) => o.2.denote M
     | none => M.defs i
   have hag : D.Agree { M with defs := f } := by
     intro i o b he
     simp only [f, he]
-    exact (Term.denote_defs M f o.2.raw).symm
+    exact (TTerm.denote_defs M f o.2).symm
   refine ⟨f, fun i o b he => ?_⟩
   have hw := (TTerm.extracts_ok ts {} Defs.wf_empty).1
   rw [hag i o b he]

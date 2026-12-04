@@ -290,7 +290,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         | some w =>
           rw [hk] at hf0
           simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
+          simp only [Holds, TTerm.const?_denote M hk, hf0] at hbrk
           cases hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>

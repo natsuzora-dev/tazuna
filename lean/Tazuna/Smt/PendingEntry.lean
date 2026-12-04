@@ -261,9 +261,9 @@ def entryT (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : List (Σ s, TTerm s)
 
 theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : List (Σ s, TTerm s))
     (eff : TTerm (.dt dE)) {vals : List Val} :
-    (js : List (EffectKey × Option Nat)) → (i0 i : Nat) → eff.raw.denote M = .ctor dE (i0 + i) vals → (key : EffectKey) →
+    (js : List (EffectKey × Option Nat)) → (i0 i : Nat) → eff.denote M = .ctor dE (i0 + i) vals → (key : EffectKey) →
     (j : Nat) → js[i]? = some (key, some j) →
-    (entryT L dE dP dk dflt keyT eff i0 js).raw.denote M = (entryAt L dE dP dk keyT eff key (i0 + i) j).raw.denote M
+    (entryT L dE dP dk dflt keyT eff i0 js).denote M = (entryAt L dE dP dk keyT eff key (i0 + i) j).denote M
   | [], _, _, _, _, _, h => by cases h
   | (_, none) :: _, _, 0, _, _, _, h => by cases h
   | (_, none) :: js, i0, i + 1, he, key, j, h => by
@@ -273,13 +273,13 @@ theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : 
   | [(_, some _)], _, _ + 1, _, _, _, h => by cases h
   | (_, some j') :: j'' :: js, i0, 0, he, key, j, h => by
     cases h
-    simp [entryT, TTerm.raw, Term.denote, he, Val.toBool]
+    simp [entryT, TTerm.denote, he, Val.toBool]
   | (_, some j') :: j'' :: js, i0, i + 1, he, key, j, h => by
     have ih := entryT_den dE dP dk dflt keyT eff (j'' :: js) (i0 + 1) i (by rw [he]; congr 1; omega) key j
       (by simpa using h)
-    have hne : (Term.is dE i0 eff.raw).denote M = .bool false := by simp [Term.denote, he]
+    have hne : (TTerm.is dE i0 eff).denote M = .bool false := by simp [TTerm.denote, he]
     rw [show i0 + (i + 1) = i0 + 1 + i by omega, ← ih]
-    show (if (Term.denote M (.is dE i0 eff.raw)).toBool then _ else _) = _
+    show (if (TTerm.denote M (.is dE i0 eff)).toBool then _ else _) = _
     rw [hne]
     rfl
 
@@ -359,12 +359,12 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (kv : (Ty.tuple ks).den0) {keyT : List (Σ s, TTerm s)}
-    (hK : RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M (keyT.map (·.2.raw)))))
+    (hK : RelD L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {eff : EffectV e} (hr : eff.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) eff) (hreq : eff.isRequest = true)
     {effT : TTerm (.dt dE)}
-    (heff : RelV L (.dsl .effect [e]) eff (effT.raw.denote M)) (id : Nat) (dflt : TTerm (.dt dP)) :
+    (heff : RelV L (.dsl .effect [e]) eff (effT.denote M)) (id : Nat) (dflt : TTerm (.dt dP)) :
     ∃ req x, eff = .request req ∧ req.ownerIn ds = some x ∧ ∃ y,
-      RelV L (pendingEntry shs) y ((entryT L dE dP dk dflt keyT effT 0 ((L.effectsOf e).zip js)).raw.denote M) ∧
+      RelV L (pendingEntry shs) y ((entryT L dE dP dk dflt keyT effT 0 ((L.effectsOf e).zip js)).denote M) ∧
       pendingOf shs id y = ⟨id, sd.requester kv, x, req⟩ := by
   cases eff with
   | own => cases hreq
@@ -386,7 +386,7 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
       have := relAlts_pendingInj (L := L) dP shs 0 j hsh fx hrel
       simp only [Nat.zero_add] at this
       refine ⟨dP, nP, hPE, ?_⟩
-      simp only [entryAt, TTerm.raw, TTerm.raws_eq, List.map_cons, List.map_nil, Term.denote, Term.denotes, hz]
+      simp only [entryAt, TTerm.denote, TTerm.denotes, hz, TTerm.denotes_eq_map]
       simpa using this
     · rw [pendingOf_inj id shs j hsh fx, hpend]
 

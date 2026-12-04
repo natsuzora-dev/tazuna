@@ -21,20 +21,20 @@ def TTerm.falsy : TTerm .bool → Bool
   | .ite _ a b => a.falsy && b.falsy
   | _ => false
 
-theorem TTerm.not_holds_of_falsy {M : Model} : (t : TTerm .bool) → t.falsy = true → (t.raw.denote M).toBool ≠ true
-  | .bool false, _ => by simp [TTerm.raw, Term.denote, Val.toBool]
+theorem TTerm.not_holds_of_falsy {M : Model} : (t : TTerm .bool) → t.falsy = true → (t.denote M).toBool ≠ true
+  | .bool false, _ => by simp [TTerm.denote, Val.toBool]
   | .and a b, h => by
     simp only [TTerm.falsy, Bool.or_eq_true] at h
     intro hab
-    simp only [TTerm.raw, Term.denote] at hab
-    change ((Term.denote M a.raw).toBool && (Term.denote M b.raw).toBool) = true at hab
+    simp only [TTerm.denote] at hab
+    change ((TTerm.denote M a).toBool && (TTerm.denote M b).toBool) = true at hab
     rw [Bool.and_eq_true] at hab
     rcases h with h | h
     · exact TTerm.not_holds_of_falsy a h hab.1
     · exact TTerm.not_holds_of_falsy b h hab.2
   | .ite c a b, h => by
     simp only [TTerm.falsy, Bool.and_eq_true] at h
-    simp only [TTerm.raw, Term.denote]
+    simp only [TTerm.denote]
     split
     · exact TTerm.not_holds_of_falsy a h.1
     · exact TTerm.not_holds_of_falsy b h.2

@@ -46,13 +46,12 @@ variable {L : Layout} {T : List TypeDecl} {M : Model}
 denotes the event the wrap gives. -/
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw : TTerm .bool} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw))
-    (hcw : Holds M cw) {sv : TTerm (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.raw.denote M)) {et : TTerm (L.sort v.event)} {c : TTerm .bool}
+    (hcw : Holds M cw) {sv : TTerm (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et : TTerm (L.sort v.event)} {c : TTerm .bool}
     {tys : TermTys v} (henc : encodeWrap tys w sv = .ok (et, c)) :
     (Holds M c ↔ (v.subscribes.get i).wrap.appFits L.count (value, ())) ∧
-    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.raw.denote M)) := by
+    (Holds M c → RelV L v.event (Ty.up _ v.event_data ((v.subscribes.get i).wrap.fn (value, ()))) (et.denote M)) := by
   obtain ⟨⟨ev, c1⟩, h2, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  rw [Code.sorted_raw]
   generalize hvcE : Code.ofSorted (L := L) _ sv (tys.subscribes _ (List.get_mem _ i)) = vc at h2
   have h1 : Code.ofSorted? (L := L) _ sv = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofSorted? h1 _).2 hsv
@@ -60,7 +59,7 @@ theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.sub
     (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) h2, fun hc => ?_⟩
   have hev := (v.subscribes.get i).wrap.code_fn hw hcw _ (vc, ()) (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) ev c h2 hc
   erw [Ty.up_fn _ _ _ ((v.eventData i)).wrapArgs v.event_data] at hev
-  exact (rel_term Code.term?_eq _).1 hev
+  exact (rel_sorted _).1 hev
 
 end
 
@@ -92,7 +91,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} {cw0 : TTerm .bool} (hw : (v.subscribes.get i).wrap.code L = .ok (w, cw0))
     (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L T shs S s) {sv : TTerm (L.sort _)}
-    (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.raw.denote M))
+    (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
     (senv : ServiceEnv L v shs)
     {o : FinishOut L v shs} {c : TTerm .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
@@ -116,13 +115,13 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
   cases pure_ok.1 henc
   have ew := wrap_encode i value hw hcw0 hsv hwr
   have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
-      (occupied [(true, [et.raw.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
+      (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
   have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
-    (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.raw.denote M])]
+    (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     loop_acc (T := T) chk hshs hshp g1 hc1 senv
-      { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.raw.denote M])]) ⟨rfl, rfl, trivial⟩
+      { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>
     finish_encode chk hshs hshp g1 hc1 g3 hc3 senv s

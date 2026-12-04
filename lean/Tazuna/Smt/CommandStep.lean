@@ -89,16 +89,16 @@ end
 def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Result v) : Prop :=
   let s' := { s with fresh := s.fresh + 1 }
-  if (o.callerOk.raw.denote M).toBool then
+  if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
     | n :: ns => r = ⟨s', .halted (.invalid (.rules (n :: ns))), [], []⟩
     | [] =>
-      if (o.decided.ok.raw.denote M).toBool then
+      if (o.decided.ok.denote M).toBool then
         match brokenIn M o.decided.ensures with
         | n :: ns => r = ⟨s', .halted (.fault (.ensures (v.commands.get i).name (n :: ns))), [], []⟩
         | [] => Finished M L T shs o.finish s' { state := s' } r
       else r.state = s' ∧ ∃ j, r.outcome = .halted (.rejected ⟨(v.commands.get i).rejection, j⟩) ∧
-        RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.raw.denote M)
+        RelV L _ (Ty.up _ ((v.commands.get i).data).rejection j) (o.decided.rejection.denote M)
   else r = ⟨s', .halted (.invalid .callers), [], []⟩
 
 section
@@ -118,8 +118,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs)
     {S : SymState L v shs} (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.raw.denote M))
-    (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.raw.denote M))
+    (hsc : RelV L v.caller (Ty.up _ ((v.commands.get i).data).caller caller) (sc.denote M))
+    (hsi : RelV L (v.commands.get i).input (Ty.up _ ((v.commands.get i).data).input input) (si.denote M))
     {o : CommandOut L v shs (v.commands.get i).rejection} {cond : TTerm .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
@@ -159,7 +159,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
-    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [TTerm.raw, Term.denote, hR.fresh, s1, Val.toInt])
+    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [TTerm.denote, hR.fresh, s1, Val.toInt])
     h2
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
       (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
@@ -180,7 +180,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt) ↔
         (Step.broken (x.accepts.fn (input, ())) = [] →
           x.decide.appFits L.count (ctx, ()) ∧ decidedFits L.count L.written T shs s1 x ctx (x.decide.fn (ctx, ())))) := fun hc1 => by
-      have hall : ((allT (adm.rules.map (·.2))).raw.denote M).toBool = decide (Step.broken (x.accepts.fn (input, ())) = []) := by
+      have hall : ((allT (adm.rules.map (·.2))).denote M).toBool = decide (Step.broken (x.accepts.fn (input, ())) = []) := by
         rw [toBool_allT_rules, hbr hc1]
       rw [holds_ite_tt hall, decide_eq_true_iff]
       refine imp_congr_right fun _ => ?_
@@ -196,7 +196,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
           simp only [decidedFits]
           refine ⟨fun h => h.1, fun h => ⟨h, ?_⟩⟩
           obtain ⟨hokf, -, -⟩ := R (E.2 h)
-          rw [holds_ite_tt (b := false) (by simp only [TTerm.raw, Term.denote, toBool_bool, hokf, Bool.false_and])]
+          rw [holds_ite_tt (b := false) (by simp only [TTerm.denote, toBool_bool, hokf, Bool.false_and])]
           simp
         | .inr e, _ => exact e.elim
       | inl p =>
@@ -209,7 +209,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
                 finishFits L.count L.written T shs (Step.applyEvents T { state := s1 } events))) := fun h => by
           obtain ⟨hokt, hbe, hacc, -⟩ := R (E.2 h)
           rw [holds_ite_tt (b := decide (Step.broken (x.ensures.fn (ctx, (Step.reactAll T s1 events).1.records, ())) = []))
-            (by simp only [TTerm.raw, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]
+            (by simp only [TTerm.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]
           exact imp_congr_right fun _ => (hfin events hdv hacc).1
         exact ⟨fun ⟨⟨p2, pd⟩, ht⟩ => ⟨p2, pd, (tail ⟨p2, pd⟩).1 ht⟩,
           fun ⟨p2, pd, pt⟩ => ⟨⟨p2, pd⟩, (tail ⟨p2, pd⟩).2 pt⟩⟩
@@ -225,7 +225,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -233,7 +233,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     | cons n ns => rfl
     | nil =>
       simp only
-      have hallT : ((allT (adm.rules.map (·.2))).raw.denote M).toBool = true := by
+      have hallT : ((allT (adm.rules.map (·.2))).denote M).toBool = true := by
         rw [toBool_allT_rules, hbroken, hb]; rfl
       have hcd' := (holds_ite_tt hallT).1 hc'.2 rfl
       obtain ⟨hcd, hct⟩ := (holds_andT _ _).1 hcd'
@@ -264,7 +264,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
           simp only
           have hcf : Holds M cf := (holds_ite_tt (b := true)
             (by
-              simp only [TTerm.raw, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
+              simp only [TTerm.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
           exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
@@ -284,9 +284,9 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       | cons r rs => rw [Step.admit, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
-    have hallT : ((allT (adm.rules.map (·.2))).raw.denote M).toBool = true := by
+    have hallT : ((allT (adm.rules.map (·.2))).denote M).toBool = true := by
       rw [toBool_allT_rules, hbr hc'.1, hb]; rfl
     obtain ⟨hcd, -⟩ := (holds_andT _ _).1 ((holds_ite_tt hallT).1 hc'.2 rfl)
     have R := D.2 hcd

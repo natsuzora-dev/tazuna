@@ -79,11 +79,11 @@ theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.k
       simp only [List.map_cons, List.cons.injEq] at h ⊢
       exact ⟨hinj h.1, ih h.2⟩
 
-theorem holds_or_unflagged {f b : TTerm .bool} (h : f.raw.denote M = .bool false) : Holds M (.or (.not f) b) := by
-  simp [Holds, TTerm.raw, Term.denote, h, Val.toBool]
+theorem holds_or_unflagged {f b : TTerm .bool} (h : f.denote M = .bool false) : Holds M (.or (.not f) b) := by
+  simp [Holds, TTerm.denote, h, Val.toBool]
 
-theorem holds_or_of {a b : TTerm .bool} (h : (b.raw.denote M).toBool = true) : Holds M (.or a b) := by
-  show ((a.raw.denote M).toBool || (b.raw.denote M).toBool) = true
+theorem holds_or_of {a b : TTerm .bool} (h : (b.denote M).toBool = true) : Holds M (.or a b) := by
+  show ((a.denote M).toBool || (b.denote M).toBool) = true
   rw [h, Bool.or_true]
 
 /-- Every table slot's term holds where every entry's key is in the bag. -/
@@ -119,14 +119,14 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
         intro t' ht'
         rcases List.mem_cons.1 ht' with rfl | ht'
         · rw [hz] at hxs
-          simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
+          simp only [SlotItems.denotes, List.cons.injEq, and_true] at hxs
           have hkt : Smt.Rel M L m.key y.1 (Code.ofSorted m.key tk hkT) := by
             exact (rel_ofSorted _).2 (hxs.1 ▸ hyk)
           have hp := prev_eqs m hkT hkt SB svB ysB hSB hyB he
           have ha := hall y (List.mem_cons_self ..)
           refine holds_or_of ?_
-          show ((Term.not (allT (eqs.map TTerm.not)).raw).denote M).toBool = true
-          simp only [Term.denote, hp, Val.toBool, ha, Bool.not_not]
+          show ((TTerm.not (allT (eqs.map TTerm.not))).denote M).toBool = true
+          simp only [TTerm.denote, hp, Val.toBool, ha, Bool.not_not]
         · exact inBag_holds m hSB hyB So sv ys hS hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
@@ -160,7 +160,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
         intro t' ht'
         rcases List.mem_cons.1 ht' with rfl | ht'
         · rw [hz] at hxs
-          simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
+          simp only [SlotItems.denotes, List.cons.injEq, and_true] at hxs
           have hkt : Smt.Rel M L m.key y (Code.ofSorted m.key t0 hkT) := by
             exact (rel_ofSorted _).2 (hxs ▸ hyz)
           have hl := (lookup_slots m hkt default So sv hits ys hS (mapM_ok _ _ _ hhits) hh).1
@@ -171,8 +171,8 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
 
 /-- A machine's shape term holds where the instances the table holds have the keys `instances` gives at the records. -/
 theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : TTerm (L.sort r)}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (tbl : m.table.den0) {x : TTerm (L.sort m.table)}
-    (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (tbl : m.table.den0) {x : TTerm (L.sort m.table)}
+    (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     (hk : (instancesOf T m tbl).map (·.key) = m.keysAt T recs) {c : TTerm .bool} {hrT : r.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x records = .ok c) :
     Holds M c := by
@@ -234,7 +234,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
 /-- The shape term holds at a state whose instances have the keys `instances` gives at its records, as every state a
 run reaches (`Step.KeysOk`). -/
 theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : TTerm (L.sort v.records)}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) :
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
     (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →

@@ -160,14 +160,14 @@ end Pick
 
 /-- `bag.min_by` and `bag.max_by` on slots: the winning slot's item, or `Tie` or `Empty`, as `pick` gives. -/
 theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : Int → Int → Bool)
-    (hlt : ∀ (ta tb : TTerm .int) (a b : Int), ta.raw.denote M = .int a → tb.raw.denote M = .int b →
-      (lt ta tb).raw.denote M = .bool (wins a b))
+    (hlt : ∀ (ta tb : TTerm .int) (a b : Int), ta.denote M = .int a → tb.denote M = .int b →
+      (lt ta tb).denote M = .bool (wins a b))
     (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
     (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true)
     {a : Ty} {xs : (Ty.bag a).den} {b : TTerm (L.sort (.bag a))} (hb : Rel M L (.bag a) xs b) {f : (Ty.fn [a] .int).den}
     {sf : Code L (.fn [a] .int)} (hf : Rel M L _ f sf) {r : TTerm (L.sort (Ty.result a Ty.pickError))} {c : TTerm .bool} (h : pickCode L lt a b sf = .ok (r, c))
     (hc : Holds M c) :
-    RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.raw.denote M) := by
+    RelV L (Ty.result a Ty.pickError) (Ty.ofPick (Builtin.pick wins (fun x => f (x, ())) xs)) (r.denote M) := by
   simp only [pickCode] at h
   obtain ⟨⟨d, n, dt⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨R, h2, h⟩ := bind_ok.1 h
@@ -178,7 +178,7 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
   obtain ⟨emI, h7, h⟩ := bind_ok.1 h
   obtain ⟨emT, h8, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  dsimp only [TTerm.raw, TTerm.raws_eq] at h4 ⊢
+  dsimp only [TTerm.raw, TTerm.raws_eq, TTerm.raw_denote] at h4 ⊢
   let key : a.den → Int := fun x => f (x, ())
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
   have hk : AlignedV M (EBag L a) (fun y v => v = .int (key y)) _ _ sv ys :=
@@ -186,7 +186,7 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
   have hks : AlignedV M (EBag L a) (fun y v => v = .int (key y)) (slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b)
       (R.map fun r => TTerm.share (s := .int) r.1) sv ys := by
     have := alignedV_mapq (V' := fun y v => v = .int (key y)) TTerm.share
-      (fun y q hq => by rw [TTerm.raw_share, Term.denote_share]; exact hq) hk
+      (fun y q hq => by rw [TTerm.denote_share]; exact hq) hk
     rwa [List.map_map] at this
   generalize slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b = S at hS hks h4 ⊢
   generalize R.map (fun r => TTerm.share (s := .int) r.1) = ks at hks h4 ⊢
@@ -195,15 +195,15 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
     refine alignedV_mapq _ (fun y k hy => ?_) hks
     have hin : Aligned M (EBag L a) (fun z => !wins (key y) (key z)) S (ks.map fun k' => .not (lt k k')) sv ys :=
       alignedV_mapq _ (fun z k' hz => by
-        show Val.bool (!(Term.denote M (lt k k').raw).toBool) = _
+        show Val.bool (!(TTerm.denote M (lt k k')).toBool) = _
         rw [hlt k k' _ _ hy hz]; rfl) hks
-    simp only [TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, countT_den hin]
+    simp only [TTerm.denote_share, TTerm.denote, countT_den hin]
     show Val.bool (Val.beq _ _) = _
     simp only [Val.beq, winsAll]
     congr 1
     cases e : (List.filter (fun z => !wins (key y) (key z)) ys).length == 1 <;> simp_all; omega
   have hany := anySlotT_den hws
-  have hne : (anySlotT S (S.map fun _ => .bool true)).raw.denote M = .bool (ys.any fun _ => true) :=
+  have hne : (anySlotT S (S.map fun _ => .bool true)).denote M = .bool (ys.any fun _ => true) :=
     anySlotT_den (aligned_map (V := fun _ v => v = .bool true) (fun _ => .bool true) (fun _ _ _ => rfl) hS hh)
   have hW : winsAll wins key xs = winsAll wins key ys := funext fun y => by
     simp only [winsAll, (hperm.filter _).length_eq]
@@ -213,7 +213,7 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
     rwa [hW] at this
   show RelV L _ (Ty.ofPick (Builtin.pick wins key xs)) _
   rw [pick_eq wins key hirr htrans htot xs, hW, hfind]
-  simp only [Term.denote, hany, Val.toBool]
+  simp only [TTerm.denote, hany, Val.toBool]
   cases hy : ys.find? (winsAll wins key ys) with
   | some y =>
     have : ys.any (winsAll wins key ys) = true := List.any_eq_true.2 ⟨y, List.mem_of_find?_eq_some hy, List.find?_some hy⟩
@@ -221,8 +221,8 @@ theorem pickCode_rel (lt : TTerm .int → TTerm .int → TTerm .bool) (wins : In
     have hitem := pick_aligned (fun (xs : SlotItems [L.sort a]) => xs.1) (fun y v => RelV L a y v) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
-      change Term.denotes M [t.raw] = _ at hz
-      simp only [Term.denotes, List.cons.injEq] at hz; simpa [hz.1] using hyz) dv hws y hy
+      change [t.denote M] = _ at hz
+      simp only [List.cons.injEq] at hz; simpa [hz.1] using hyz) dv hws y hy
     exact ctorOf_rel (vs := [[a], [Ty.pickError]]) ⟨0, by simp⟩ _ foundT h4 (y, ()) ⟨_, _, rfl, hitem, rfl⟩
   | none =>
     have : ys.any (winsAll wins key ys) = false := by
@@ -323,7 +323,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .str x sx at hx
     show Rel M L .int _ (TTerm.len sx)
     simp only [Rel, RelV, RelWith] at hx ⊢
-    simp [Term.denote, hx, Val.toStr]; rfl
+    simp [TTerm.denote, hx, Val.toStr]; rfl
   case dateAddDays =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -332,7 +332,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int y sy at hy
     show Rel M L (.point .day) _ (TTerm.add sx sy)
     simp only [Rel, RelV, RelWith] at hx hy ⊢
-    simp [Term.denote, hx, hy, Val.toInt]; rfl
+    simp [TTerm.denote, hx, hy, Val.toInt]; rfl
   case dateDaysBetween =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -341,7 +341,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .day) y sy at hy
     show Rel M L .int _ (TTerm.sub sy sx)
     simp only [Rel, RelV, RelWith] at hx hy ⊢
-    simp [Term.denote, hx, hy, Val.toInt]; rfl
+    simp [TTerm.denote, hx, hy, Val.toInt]; rfl
   case dateFromEpochDay | durationMilliseconds | durationToMilliseconds =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
@@ -354,8 +354,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 1000) (TTerm.scale sx 1000)
     simp only [Rel, RelV, RelWith] at hx ⊢
-    erw [TTerm.raw_scale]
-    exact (Term.denote_scale M (TTerm.raw sx) _).trans (by rw [show Term.denote M (TTerm.raw sx) = _ from hx]; rfl)
+    erw [TTerm.denote_scale]; rw [hx]; rfl
   case durationMinutes =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
@@ -363,8 +362,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 60000) (TTerm.scale sx 60000)
     simp only [Rel, RelV, RelWith] at hx ⊢
-    erw [TTerm.raw_scale]
-    exact (Term.denote_scale M (TTerm.raw sx) _).trans (by rw [show Term.denote M (TTerm.raw sx) = _ from hx]; rfl)
+    erw [TTerm.denote_scale]; rw [hx]; rfl
   case durationHours =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
@@ -372,8 +370,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int x sx at hx
     change Rel M L .int (@HMul.hMul Int Int Int _ x 3600000) (TTerm.scale sx 3600000)
     simp only [Rel, RelV, RelWith] at hx ⊢
-    erw [TTerm.raw_scale]
-    exact (Term.denote_scale M (TTerm.raw sx) _).trans (by rw [show Term.denote M (TTerm.raw sx) = _ from hx]; rfl)
+    erw [TTerm.denote_scale]; rw [hx]; rfl
   case durationAdd =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -382,7 +379,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .span y sy at hy
     show Rel M L .span _ (TTerm.add sx sy)
     simp only [Rel, RelV, RelWith] at hx hy ⊢
-    simp [Term.denote, hx, hy, Val.toInt]; rfl
+    simp [TTerm.denote, hx, hy, Val.toInt]; rfl
   case instantAdd =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -391,7 +388,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L .int y sy at hy
     show Rel M L (.point .ms) _ (TTerm.add sx sy)
     simp only [Rel, RelV, RelWith] at hx hy ⊢
-    simp [Term.denote, hx, hy, Val.toInt]; rfl
+    simp [TTerm.denote, hx, hy, Val.toInt]; rfl
   case instantDiff =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -400,7 +397,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .ms) y sy at hy
     show Rel M L .int _ (TTerm.sub sy sx)
     simp only [Rel, RelV, RelWith] at hx hy ⊢
-    simp [Term.denote, hx, hy, Val.toInt]; rfl
+    simp [TTerm.denote, hx, hy, Val.toInt]; rfl
   case instantIsBefore =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -409,7 +406,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .ms) y sy at hy
     simp only [Rel, RelV, RelWith] at hx hy
     refine (rel_bool _ _).2 ?_
-    simp only [TTerm.raw, Term.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
+    simp only [TTerm.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
   case instantIsAfter =>
     simp only [primCode] at h; cases h
     intro ⟨x, y, ()⟩ ⟨sx, sy, ()⟩ ⟨hx, hy, _⟩ r c hr _
@@ -418,7 +415,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     change Rel M L (.point .ms) y sy at hy
     simp only [Rel, RelV, RelWith] at hx hy
     refine (rel_bool _ _).2 ?_
-    simp only [TTerm.raw, Term.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
+    simp only [TTerm.denote]; rw [hx, hy]; simp only [Val.toInt, toBool_ofBool, Prim.den]; rfl
   case require =>
     simp only [primCode] at h; cases h
     intro ⟨b, rej, next, ()⟩ ⟨sb, srej, snext, ()⟩ ⟨hb, hrej, hnext, _⟩ r c hr hc
@@ -429,10 +426,10 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have hb' := (rel_bool _ _).1 hb
     have hv := hnext () () trivial v c1 h1
     have he := ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, t⟩] err h3 (rej, ())
-      ⟨_, _, rfl, (rel_term (Code.sorted?_raw (need_ok.1 h2)) _).1 hrej, rfl⟩
+      ⟨_, _, rfl, (rel_sorted? (need_ok.1 h2) _).1 hrej, rfl⟩
     show RelV L (.adt 2 [_, _] [[_], [_]]) (if Ty.toBool b then next () else Ty.error rej)
-      (Term.denote M (Term.ite (TTerm.raw sb) (TTerm.raw v) (TTerm.raw err)))
-    simp only [Holds, TTerm.raw, tt, Term.denote, hb', Val.toBool] at hc ⊢
+      (TTerm.denote M (TTerm.ite sb v err))
+    simp only [Holds, tt, TTerm.denote, hb', Val.toBool] at hc ⊢
     by_cases hbt : Ty.toBool b = true
     · simp only [hbt, ite_true] at hc ⊢
       exact hv hc
@@ -447,19 +444,19 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨tnil, h4, hr⟩ := bind_ok.1 hr
     obtain ⟨terr, h5, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => Ty.ok v
-      | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit.raw (TTerm.raw tok) (TTerm.raw terr)).denote M)
+      | none => Ty.error (e := Ty.nil) (.inl ())) ((TTerm.ite hit tok terr).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
-      simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
+      simp only [TTerm.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
       exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, tnil⟩] terr h5 (.inl (), ())
         ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [[]]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
-      simp only [Term.denote, hhit, Val.toBool, ite_true]
+      simp only [TTerm.denote, hhit, Val.toBool, ite_true]
       exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [⟨_, found⟩] tok h3 (val, ())
         ⟨_, _, rfl, hval val hl, rfl⟩
   case tableLookup =>
@@ -472,19 +469,19 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨rt, h5, hr⟩ := bind_ok.1 hr
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
-    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_term (Code.sorted?_raw (need_ok.1 h1)) _).1 hk) h2
+    obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
     change RelV L (.adt 2 [_, _] [[_], [_]]) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => next (v, ())
-      | none => Ty.error rej) ((Term.ite hit.raw (TTerm.raw v) (TTerm.raw err)).denote M)
+      | none => Ty.error rej) ((TTerm.ite hit v err).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
     | none =>
       simp only [hl, Option.isSome_none] at hhit
-      simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
+      simp only [TTerm.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
       exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, rt⟩] err h6 (rej, ())
-        ⟨_, _, rfl, (rel_term (Code.sorted?_raw (need_ok.1 h5)) _).1 hrej, rfl⟩
+        ⟨_, _, rfl, (rel_sorted? (need_ok.1 h5) _).1 hrej, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
-      simp only [Holds, TTerm.raw, tt, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
+      simp only [Holds, tt, TTerm.denote, hhit, Val.toBool, ite_true] at hc ⊢
       exact hnext (val, ()) (fc, ()) ⟨(rel_ofSorted? ((need_ok.1 h3)) _).2 (hval val hl), trivial⟩ v c1 h4 hc
   case bagSize =>
     simp only [primCode] at h; cases h
@@ -565,9 +562,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
       (fun xs q => (xs.1, q, ())) (fun e xs q he hq => by
         obtain ⟨zk, zv, hxs, hzk, -⟩ := he
         obtain ⟨tk, tv, ⟨⟩⟩ := xs
-        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
-        simp only [Term.denotes, List.cons.injEq] at hxs
-        exact ⟨zk, _, by simp [Term.denotes, hxs.1], hzk, hq⟩) ha
+        change [tk.denote M, tv.denote M] = _ at hxs
+        simp only [List.cons.injEq] at hxs
+        exact ⟨zk, _, by simp [hxs.1], hzk, hq⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel h3 hS1 hw1 hh1 hc'
     exact table_mk h4 hS' hl' hw' (hp'.trans (hperm.map _)) hh'
   case tableKeys =>
@@ -582,9 +579,9 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
       (fun e xs q he _ => by
         obtain ⟨zk, zv, hxs, hzk, -⟩ := he
         obtain ⟨tk, tv, ⟨⟩⟩ := xs
-        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
-        simp only [Term.denotes, List.cons.injEq] at hxs
-        exact ⟨zk, by simp [Term.denotes, hxs.1], hzk⟩) ha
+        change [tk.denote M, tv.denote M] = _ at hxs
+        simp only [List.cons.injEq] at hxs
+        exact ⟨zk, by simp [hxs.1], hzk⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel hr hS1 hw1 hh1 hc
     exact bag_mk h4 hS' hl' hw' (hp'.trans (hperm.map _)) hh'
   case tableValues =>
@@ -599,22 +596,22 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
       (fun e xs q he _ => by
         obtain ⟨zk, zv, hxs, -, hzv⟩ := he
         obtain ⟨tk, tv, ⟨⟩⟩ := xs
-        change Term.denotes M [tk.raw, tv.raw] = _ at hxs
-        simp only [Term.denotes, List.cons.injEq] at hxs
-        exact ⟨zv, by simp [Term.denotes, hxs.2.1], hzv⟩) ha
+        change [tk.denote M, tv.denote M] = _ at hxs
+        simp only [List.cons.injEq] at hxs
+        exact ⟨zv, by simp [hxs.2.1], hzv⟩) ha
     obtain ⟨d', n', dt', S', sv', ys', h4, rfl, hS', hl', hw', hp', hh'⟩ := collOf_rel hr hS1 hw1 hh1 hc
     exact bag_mk h4 hS' hl' hw' (hp'.trans (hperm.map _)) hh'
   case bagMinBy =>
     simp only [primCode] at h; cases h
     intro ⟨xs, f, ()⟩ ⟨b, sf, ()⟩ ⟨hb, hf, _⟩ r c hr hc
     exact pickCode_rel (fun k k' => .lt k k') (fun a b => decide (a < b))
-      (fun ta tb a b ha hb => by simp [Term.denote, ha, hb, Val.toInt])
+      (fun ta tb a b ha hb => by simp [TTerm.denote, ha, hb, Val.toInt])
       (fun a => by simp) (fun a b c => by simp; omega) (fun a b h => by simp; omega) hb hf hr hc
   case bagMaxBy =>
     simp only [primCode] at h; cases h
     intro ⟨xs, f, ()⟩ ⟨b, sf, ()⟩ ⟨hb, hf, _⟩ r c hr hc
     exact pickCode_rel (fun k k' => .lt k' k) (fun a b => decide (a > b))
-      (fun ta tb a b ha hb => by simp [Term.denote, ha, hb, Val.toInt])
+      (fun ta tb a b ha hb => by simp [TTerm.denote, ha, hb, Val.toInt])
       (fun a => by simp) (fun a b c => by simp; omega) (fun a b h => by simp; omega) hb hf hr hc
   case bagAny =>
     simp only [primCode] at h; cases h
@@ -707,7 +704,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨xt, h2, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := bag_view hb h1
-    have hxt := (rel_term (Code.sorted?_raw (need_ok.1 h2)) x).1 hx
+    have hxt := (rel_sorted? (need_ok.1 h2) x).1 hx
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ :=
       insert_rel hS hw hh (xt, ()) x ⟨_, rfl, hxt⟩ rfl hc
     exact bag_mk h1 hS' (hl'.trans hl) hw' (hperm'.trans (hperm.cons x)) hh'
@@ -723,7 +720,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     refine table_mk h1 (empty_den xs n) (by simp) (fun p hp => ?_) (ys := []) (List.Perm.refl _)
       (by simp [Holds2, occupied_empty, Forall2])
     simp only [List.mem_replicate] at hp
-    rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]; rfl
+    rw [hp.2, SlotItems.length_denotes]; rfl
   case tableRemove =>
     simp only [primCode] at h; cases h
     intro ⟨x, key, ()⟩ ⟨b, sk, ()⟩ ⟨hb, hk, _⟩ r c hr hc
@@ -732,7 +729,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨kt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
-    have ha := keep_aligned (eqFn_ok _ h2) key kt ((rel_term (Code.sorted?_raw (need_ok.1 h3)) key).1 hk) hS hh
+    have ha := keep_aligned (eqFn_ok _ h2) key kt ((rel_sorted? (need_ok.1 h3) key).1 hk) hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
     have hw' : ∀ p ∈ sv', p.2.length = 2 := fun p hp' => by
@@ -750,7 +747,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     obtain ⟨sv, ys, hS, hl, hw, hperm, hh⟩ := table_view hb h1
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := put_den (eqFn_ok _ h2) hS hw hperm hh key val kt vt
-      ((rel_term (Code.sorted?_raw (need_ok.1 h3)) key).1 hk) ((rel_term (Code.sorted?_raw (need_ok.1 h4)) val).1 hv) hc
+      ((rel_sorted? (need_ok.1 h3) key).1 hk) ((rel_sorted? (need_ok.1 h4) val).1 hv) hc
     exact table_mk h1 hS' (hl'.trans hl) hw' hperm' hh'
   case bagFromList =>
     simp only [primCode] at h; cases h
@@ -778,7 +775,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨lv, hP, -, -, hlh⟩ := list_view hps h1' (.dt dp)
     obtain ⟨sv', ys', hS', hl', hw', hperm', hh'⟩ := putFrom_rel heq d dt dp ⟨m, hdp⟩ hP hlh
       (t0 := Builtin.tableEmpty) (empty_den dx n)
-      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, denotes_eq_map, List.length_map, SlotItems.length_raws]; rfl)
+      (fun p hp => by simp only [List.mem_replicate] at hp; rw [hp.2, SlotItems.length_denotes]; rfl)
       (ys := []) (List.Perm.refl _) (by simp [Holds2, occupied_empty, Forall2]) hc
     exact table_mk h1 hS' (by simpa using hl') hw' hperm' hh'
   case bagContains =>
@@ -788,14 +785,14 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨eq, h2, hr⟩ := bind_ok.1 hr
     obtain ⟨xt, h3, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    have hxt := (rel_term (Code.sorted?_raw (need_ok.1 h3)) x).1 hx
+    have hxt := (rel_sorted? (need_ok.1 h3) x).1 hx
     obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := bag_view hb h1
     have ha : Aligned M (EBag L _) (fun y => Ty.deq _ x y) _ _ sv ys := aligned_map
         (fun (xs : SlotItems [L.sort _]) => eq xt xs.1) (fun y xs he => by
       obtain ⟨z, hz, hyz⟩ := he
       obtain ⟨t, ⟨⟩⟩ := xs
-      change Term.denotes M [t.raw] = _ at hz
-      simp only [Term.denotes, List.cons.injEq] at hz
+      change [t.denote M] = _ at hz
+      simp only [List.cons.injEq] at hz
       exact eqFn_ok _ h2 x y _ _ hxt (hz.1 ▸ hyz)) hS hh
     refine (rel_bool _ _).2 ?_
     refine (anySlotT_den ha).trans ?_
@@ -807,29 +804,29 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     intro ⟨step, index, ()⟩ ⟨ss, si, ()⟩ ⟨hs, hi, _⟩ r c hr _
     obtain ⟨⟨d, n, hf⟩, -, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    change RelV L (.dsl .fresh []) step (ss.raw.denote M) at hs
-    change RelV L .str index (si.raw.denote M) at hi
+    change RelV L (.dsl .fresh []) step (ss.denote M) at hs
+    change RelV L .str index (si.denote M) at hi
     simp only [RelV, RelWith, RelDsl.val] at hs hi
     refine ⟨d, n, hf, ?_⟩
-    simp only [Found.term, TTerm.ofFound, TTerm.raw_cast, TTerm.raw, TTerm.raws_eq, List.map]
-    show Val.ctor d 0 (Term.denotes M [(TTerm.raw ss), TTerm.raw si]) = idVal d (.fresh step index)
-    simp only [Term.denotes, hs, hi, idVal]
+    simp only [Found.term, TTerm.ofFound, List.map, TTerm.denote_cast]
+    show Val.ctor d 0 [ss.denote M, si.denote M] = idVal d (.fresh step index)
+    simp only [hs, hi, idVal]
     rfl
   case outsideId =>
     simp only [primCode] at h; cases h
     intro ⟨name, ()⟩ ⟨sn, ()⟩ ⟨hn, _⟩ r c hr _
     obtain ⟨⟨d, n, hf⟩, -, hr⟩ := bind_ok.1 hr
     cases pure_ok.1 hr
-    change RelV L .str name (sn.raw.denote M) at hn
+    change RelV L .str name (sn.denote M) at hn
     simp only [RelV, RelWith] at hn
     refine ⟨d, n, hf, ?_⟩
-    simp only [Found.term, TTerm.ofFound, TTerm.raw_cast, TTerm.raw, TTerm.raws_eq, List.map]
-    show Val.ctor d 1 (Term.denotes M [TTerm.raw sn]) = idVal d (.named name)
-    simp only [Term.denotes, hn, idVal]
+    simp only [Found.term, TTerm.ofFound, List.map, TTerm.denote_cast]
+    show Val.ctor d 1 ([sn.denote M]) = idVal d (.named name)
+    simp only [hn, idVal]
   case externalCommand =>
     simp only [primCode] at h; cases h
     intro ⟨x, ()⟩ ⟨sx, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
+    change RelV L .str x (TTerm.denote M sx) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -847,11 +844,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.raw_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
+    have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
-    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.raws_eq]; exact hf.2.2⟩
+    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.denotes_eq_map]; exact hf.2.2⟩
     · exact ⟨de, m, hde, rfl⟩
   case requestQuery =>
     simp only [primCode] at h; cases h
@@ -863,16 +860,16 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, -, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.raw_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
+    have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
-    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.raws_eq]; exact hf.2.2⟩
-    · exact ⟨hg.1, hg.2.1, de, m, _, hg.2.1 ▸ hde, rfl, by rw [TTerm.raws_eq]; exact hg.2.2⟩
+    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.denotes_eq_map]; exact hf.2.2⟩
+    · exact ⟨hg.1, hg.2.1, de, m, _, hg.2.1 ▸ hde, rfl, by rw [TTerm.denotes_eq_map]; exact hg.2.2⟩
   case externalQuery =>
     simp only [primCode] at h; cases h
     intro ⟨x, f, ()⟩ ⟨sx, cf, ()⟩ ⟨hx, hf, _⟩ r c hr _
-    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
+    change RelV L .str x (TTerm.denote M sx) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -882,7 +879,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case command =>
     simp only [primCode] at h; cases h
     intro ⟨x, _, _, _, _, ()⟩ ⟨sx, _, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
+    change RelV L .str x (TTerm.denote M sx) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -892,7 +889,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
   case query =>
     simp only [primCode] at h; cases h
     intro ⟨x, _, _, _, ()⟩ ⟨sx, _, _, _, ()⟩ ⟨hx, _⟩ r c hr _
-    change RelV L .str x (Term.denote M (TTerm.raw sx)) at hx
+    change RelV L .str x (TTerm.denote M sx) at hx
     dsimp only at hr
     split at hr
     · cases hr
@@ -910,11 +907,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.raw_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
+    have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
-    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.raws_eq]; exact hf.2.2⟩
+    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.denotes_eq_map]; exact hf.2.2⟩
   case sendQuery =>
     simp only [primCode] at h; cases h
     intro ⟨qry, x, f, ()⟩ ⟨sn, sx, cf, ()⟩ ⟨hn, hx, hf, _⟩ r c hr _
@@ -926,11 +923,11 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, -, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
-    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.raw_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
+    have hi := (rel_sorted? (need_ok.1 h1) x).1 hx
+    refine ⟨d, n, hd, k, _, _, hk, (by erw [TTerm.ofFound, TTerm.denote_cast]; rfl), hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
-    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.raws_eq]; exact hf.2.2⟩
+    · exact ⟨da, m', _, hf.2.1 ▸ hda, rfl, by rw [TTerm.denotes_eq_map]; exact hf.2.2⟩
   all_goals simp [primCode] at h
 
 end

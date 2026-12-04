@@ -107,7 +107,7 @@ def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m 
 /-- The instance tables' values have their sorts' shape, as in every well-sorted model. -/
 def MachinesSorted : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Prop
   | [], .nil => True
-  | m :: ms, .cons x xs => Sorted L m.table (x.raw.denote M) ∧ MachinesSorted ms xs
+  | m :: ms, .cons x xs => Sorted L m.table (x.denote M) ∧ MachinesSorted ms xs
 
 /-- The SMT values of the machines' instance tables. -/
 def embedMachines : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Option (List Val)
@@ -120,7 +120,7 @@ def MachinesRel (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) �
     Step.Machines ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons x xs, .cons insts sms =>
-    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M) ∧ insts = instancesIn T m tbl) ∧
+    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M) ∧ insts = instancesIn T m tbl) ∧
       MachinesRel T ms xs sms
 
 /-- The pending term denotes the pending requests, at the shapes, as a multiset: the table keeps a request in its
@@ -131,11 +131,11 @@ def PendingRel (shs : List (PendingShape v.event)) (w : Val) (ps : List (Step.Pe
 
 /-- The terms denote the state: what decoding gives (`decode_state`) and what every step theorem starts from. -/
 structure StateRel (T : List TypeDecl) (shs : List (PendingShape v.event)) (S : SymState L v shs) (s : State v) : Prop where
-  records : RelV L v.records (Ty.up _ v.records_data s.records) (S.records.raw.denote M)
-  now : S.now.raw.denote M = .int s.now
-  fresh : S.fresh.raw.denote M = .int (Int.ofNat s.fresh)
-  nextId : S.nextId.raw.denote M = .int (Int.ofNat s.nextId)
-  pending : PendingRel L shs (S.pending.raw.denote M) s.pending
+  records : RelV L v.records (Ty.up _ v.records_data s.records) (S.records.denote M)
+  now : S.now.denote M = .int s.now
+  fresh : S.fresh.denote M = .int (Int.ofNat s.fresh)
+  nextId : S.nextId.denote M = .int (Int.ofNat s.nextId)
+  pending : PendingRel L shs (S.pending.denote M) s.pending
   machines : MachinesRel M L T v.machines S.machines s.machines
 
 /-- The state whose data a model's values of the symbolic state are, with the pending requests of the shapes `shs`
@@ -319,9 +319,9 @@ theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.record
     simp only [embedMachines] at h
     obtain ⟨w, hw, h⟩ := bind_some.1 h
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-    simp only [tableTerms, List.map_cons, List.cons.injEq] at hx
+    simp only [tableTerms, List.map_cons, List.cons.injEq, TTerm.raw_denote] at hx
     have hrest := decode_embedMachines T sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
-    simp only [decodeMachines, TTerm.denote, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
+    simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries T m insts (hok ⟨m, insts⟩ (by simp))]
 
 theorem machineVars_toList {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → (k : Nat) →
@@ -362,7 +362,7 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
     rw [show b + 5 + j = b + (5 + j) by omega, this]
     simp [List.getElem_cons_succ, show 5 + j = j + 1 + 1 + 1 + 1 + 1 by omega]
   have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + 5)) ws hws hx
-  simp only [SymState.decode, SymState.vars, TTerm.denote, TTerm.raw, Term.denote, h0, h1, h2, h3, h4, decode_embed _ _ _ hrec, Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm, Ty.down_up]
+  simp only [SymState.decode, SymState.vars, TTerm.denote, h0, h1, h2, h3, h4, decode_embed _ _ _ hrec, Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm, Ty.down_up]
   have hpv' : pendingList shs pv = s.pending := hpv
   simp only [hpv']
   exact dite_eq_left_of_eq_true (eq_true s.pending_lt)
@@ -420,23 +420,23 @@ theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.ev
     (Holds M c ↔ (decodeMachines M L T ms xs).isSome = true)
   | [], .nil, _, hc, _ => by
     simp only [wfMachines, Option.some.injEq] at hc; subst hc
-    simp [Holds, tt, Term.denote, Val.toBool, decodeMachines]
+    simp [Holds, tt, TTerm.denote, Val.toBool, decodeMachines]
   | m :: ms, .cons x xs, _, hc, hs => by
     obtain ⟨c1, hc1, hc⟩ := bind_some.1 hc
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hc
     rw [holds_and, wf_iff _ _ _ hc1 hs.1, wfMachines_iff T ms xs hc2 hs.2]
-    simp only [decodeMachines, TTerm.denote]
-    cases decodeV L m.table (x.raw.denote M) <;> cases decodeMachines M L T ms xs <;> simp
+    simp only [decodeMachines]
+    cases decodeV L m.table (x.denote M) <;> cases decodeMachines M L T ms xs <;> simp
 
 /-- The symbolic state's well-formedness characterizes the states it decodes to: for values of the state's sorts it
 holds exactly when they decode, so a model of a script that asserts it is a real state, and no state is lost. -/
 theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : TTerm .bool}
     (hc : S.wf L = some c)
-    (hs : Sorted L v.records (S.records.raw.denote M)) (hp : PendingSorted L shs (S.pending.raw.denote M))
+    (hs : Sorted L v.records (S.records.denote M)) (hp : PendingSorted L shs (S.pending.denote M))
     (hm : MachinesSorted M L v.machines S.machines)
-    (hnow : ∃ n, S.now.raw.denote M = .int n)
-    (hfr : ∃ n, S.fresh.raw.denote M = .int n) (hni : ∃ n, S.nextId.raw.denote M = .int n)
-    (hb : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → ∀ n : Nat, S.nextId.raw.denote M = .int n →
+    (hnow : ∃ n, S.now.denote M = .int n)
+    (hfr : ∃ n, S.fresh.denote M = .int n) (hni : ∃ n, S.nextId.denote M = .int n)
+    (hb : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → ∀ n : Nat, S.nextId.denote M = .int n →
       ∀ p ∈ ps, p.id < n) :
     Holds M c ↔ (S.decode M L T).isSome = true := by
   obtain ⟨cr, hcr, h⟩ := bind_some.1 hc
@@ -446,18 +446,18 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
   obtain ⟨fr, hfr⟩ := hfr
   obtain ⟨ni, hni⟩ := hni
   have hw := wf_iff (M := M) v.records S.records cr hcr hs
-  have hwp : Holds M cp ↔ (decodePending L shs (S.pending.raw.denote M)).isSome = true := by
+  have hwp : Holds M cp ↔ (decodePending L shs (S.pending.denote M)).isSome = true := by
     rw [wf_iff _ _ _ hcp hp]; simp only [decodePending, Option.isSome_map]
   have hwm := wfMachines_iff T v.machines S.machines hcm hm
   rw [holds_and, holds_and, holds_and, holds_and, hw, hwp, hwm]
-  simp only [Holds, TTerm.raw, Term.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
-  have hb' : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
+  simp only [Holds, TTerm.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
+  have hb' : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
     fun ps h h0 p hp => by
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
       omega
-  simp only [SymState.decode, TTerm.denote, hnow, hfr, hni, intOf, natOf, Option.bind_some]
-  rcases hpd : decodeV L (pendingTable shs) (S.pending.raw.denote M) with _ | tbl <;>
-    cases decodeV L v.records (S.records.raw.denote M) <;> cases decodeMachines M L T v.machines S.machines <;>
+  simp only [SymState.decode, hnow, hfr, hni, intOf, natOf, Option.bind_some]
+  rcases hpd : decodeV L (pendingTable shs) (S.pending.denote M) with _ | tbl <;>
+    cases decodeV L v.records (S.records.denote M) <;> cases decodeMachines M L T v.machines S.machines <;>
     simp [decodePending, hpd]
   all_goals by_cases h1 : 0 ≤ fr <;> by_cases h2 : 0 ≤ ni <;> simp [h1, h2]
   all_goals intro p hp; exact hb' _ (by simp [decodePending, hpd]) h2 p hp
@@ -485,12 +485,11 @@ theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v 
   obtain ⟨ni, hni, h⟩ := bind_some.1 h
   obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
-  simp only [TTerm.denote] at hrec hnow hfr hni htbl
   split at h
   case isFalse => cases h
   rename_i hlt
   cases h
-  have hps : decodePending L shs (S.pending.raw.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
+  have hps : decodePending L shs (S.pending.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
   refine (wf_decode (T := T) hc (decode_sorted _ _ r hrec) (sorted_of_decodePending shs hps)
     (sorted_of_decodeMachines T _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩ ?_).2
     (by rw [h']; rfl)
@@ -505,8 +504,8 @@ theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v 
 theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.queries.length} {sc : TTerm (L.sort v.caller)} {si : TTerm (L.sort (v.queries.get i).input)} {x : Input v}
     (h : (SymInput.query (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
-    ∃ caller input, x = .query i caller input ∧ RelV L v.caller (Ty.up _ hc caller) (sc.raw.denote M) ∧
-      RelV L (v.queries.get i).input (Ty.up _ (v.queries.get i).input_data input) (si.raw.denote M) := by
+    ∃ caller input, x = .query i caller input ∧ RelV L v.caller (Ty.up _ hc caller) (sc.denote M) ∧
+      RelV L (v.queries.get i).input (Ty.up _ (v.queries.get i).input_data input) (si.denote M) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
@@ -515,8 +514,8 @@ theorem decode_query {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
 theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.commands.length} {sc : TTerm (L.sort v.caller)} {si : TTerm (L.sort (v.commands.get i).input)} {x : Input v}
     (h : (SymInput.command (shs := shs) (slots := n) i sc si).decode M L hc = some x) :
-    ∃ caller input, x = .command i caller input ∧ RelV L v.caller (Ty.up _ hc caller) (sc.raw.denote M) ∧
-      RelV L (v.commands.get i).input (Ty.up _ (v.commands.get i).input_data input) (si.raw.denote M) := by
+    ∃ caller input, x = .command i caller input ∧ RelV L v.caller (Ty.up _ hc caller) (sc.denote M) ∧
+      RelV L (v.commands.get i).input (Ty.up _ (v.commands.get i).input_data input) (si.denote M) := by
   obtain ⟨c, h1, h⟩ := bind_some.1 h
   obtain ⟨y, h2, rfl⟩ := map_some.1 h
   exact ⟨_, _, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1, by simpa [Ty.up_down] using decode_rel _ _ _ h2⟩
@@ -525,7 +524,7 @@ theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.cal
 theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {i : Fin v.subscribes.length} {sv : TTerm (L.sort (v.subscribes.get i).event)} {x : Input v}
     (h : (SymInput.event (shs := shs) (slots := n) i sv).decode M L hc = some x) :
-    ∃ value, x = .event i value ∧ RelV L (v.subscribes.get i).event (Ty.up _ (v.subscribes.get i).event_data value) (sv.raw.denote M) := by
+    ∃ value, x = .event i value ∧ RelV L (v.subscribes.get i).event (Ty.up _ (v.subscribes.get i).event_data value) (sv.denote M) := by
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
@@ -534,14 +533,14 @@ def TimerDen (M : Model) (L : Layout) {r e : Ty} (ms : List (MachineV r e)) :
     Option ((j : Fin ms.length) × TTerm (L.sort (ms.get j).key)) → Option (TimerAt ms) → Prop
   | none, none => True
   | some ⟨j, k⟩, some t => j = t.machine ∧
-      RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_data t.key) (k.raw.denote M)
+      RelV L (ms.get t.machine).key (Ty.up _ (ms.get t.machine).key_data t.key) (k.denote M)
   | _, _ => False
 
 /-- `decode_run` for a clock line's input. -/
 theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true} {st : TTerm .int}
     {tm : Option ((j : Fin v.machines.length) × TTerm (L.sort (v.machines.get j).key))} {x : Input v}
     (h : (SymInput.clock (shs := shs) (slots := n) st tm).decode M L hc = some x) :
-    ∃ time t, x = .clock time t ∧ st.raw.denote M = .int time ∧ TimerDen M L v.machines tm t := by
+    ∃ time t, x = .clock time t ∧ st.denote M = .int time ∧ TimerDen M L v.machines tm t := by
   cases tm with
   | none =>
     obtain ⟨t, h1, rfl⟩ := map_some.1 h
@@ -555,7 +554,7 @@ theorem decode_clock {shs : List (PendingShape v.event)} {n : Nat} {hc : v.calle
 /-- `decode_run` for an answer of the type `t`. -/
 theorem decode_answer {t : Ty} {toT : TTerm .int} {valT : TTerm (L.sort t)} {x : Input v} (h : decodeAnswer M L t toT valT = some x) :
     ∃ (ht : t.isData = true) (to : Nat) (value : t.den0), x = .answer to ⟨t, value⟩ ∧
-      toT.raw.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.raw.denote M) := by
+      toT.denote M = .int (Int.ofNat to) ∧ RelV L t (Ty.up _ ht value) (valT.denote M) := by
   unfold decodeAnswer at h
   split at h
   · rename_i ht
@@ -587,11 +586,11 @@ section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
 theorem wfT_of_decodeV {t : Ty} {x : TTerm (L.sort t)} {c : TTerm .bool} {y : t.den} (hc : wfT L t x = some c)
-    (h : decodeV L t (x.raw.denote M) = some y) : Holds M c :=
+    (h : decodeV L t (x.denote M) = some y) : Holds M c :=
   (wf_iff t x c hc (decode_sorted t _ y h)).2 (by rw [h]; rfl)
 
-theorem natOf_holds {to : TTerm .int} {k : Nat} (h : natOf (to.raw.denote M) = some k) : Holds M (.le (.int 0) to) := by
-  simp [Holds, Term.denote, natOf_eq h, Val.toBool, Val.toInt]
+theorem natOf_holds {to : TTerm .int} {k : Nat} (h : natOf (to.denote M) = some k) : Holds M (.le (.int 0) to) := by
+  simp [Holds, TTerm.denote, natOf_eq h, Val.toBool, Val.toInt]
 
 theorem answer_wf_of_decode {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)} {c : TTerm .bool} {x : Input v} (hc : (wfT L t value).map (andT (.le (.int 0) to)) = some c)
     (h : decodeAnswer M L t to value = some x) : Holds M c := by

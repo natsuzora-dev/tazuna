@@ -23,12 +23,12 @@ def Val.terms : List Val → List (Σ s, TTerm s)
 end
 
 mutual
-theorem Val.denote_term (M : Model) : (w : Val) → w.term.raw.denote M = w
+theorem Val.denote_term (M : Model) : (w : Val) → w.term.denote M = w
   | .int _ | .bool _ | .str _ => rfl
-  | .ctor d k args => by simp only [Val.term, TTerm.raw, TTerm.raws_eq, Term.denote, Val.denotes_terms M args]
-theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M ((Val.terms ws).map (·.2.raw)) = ws
+  | .ctor d k args => by simp only [Val.term, TTerm.denote, Val.denotes_terms M args, TTerm.denotes_eq_map]
+theorem Val.denotes_terms (M : Model) : (ws : List Val) → ((Val.terms ws)).map (·.2.denote M) = ws
   | [] => rfl
-  | w :: ws => by simp only [Val.terms, List.map_cons, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
+  | w :: ws => by simp only [Val.terms, List.map_cons, Val.denote_term M w, Val.denotes_terms M ws]
 end
 
 /-- An embedded value has its type's sort: `embedV` builds each constructor at the datatype the layout found. -/
@@ -85,10 +85,10 @@ theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den} : (embedT L t x).isSome 
   unfold embedT; split <;> simp_all
 
 theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : TTerm (L.sort t)} (h : embedT L t x = some y)
-    (M : Model) : ∃ w, embedV L t x = some w ∧ y.raw.denote M = w := by
+    (M : Model) : ∃ w, embedV L t x = some w ∧ y.denote M = w := by
   unfold embedT at h
   split at h
-  · rename_i w hw; cases h; exact ⟨w, hw, by erw [TTerm.raw_cast]; exact Val.denote_term M w⟩
+  · rename_i w hw; cases h; exact ⟨w, hw, by erw [TTerm.denote_cast]; exact Val.denote_term M w⟩
   · cases h
 
 section
@@ -169,9 +169,9 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem holds_or_not (f c : TTerm .bool) (b : Bool) (hf : f.raw.denote M = .bool b) :
+theorem holds_or_not (f c : TTerm .bool) (b : Bool) (hf : f.denote M = .bool b) :
     Holds M (.or (.not f) c) ↔ (b = true → Holds M c) := by
-  cases b <;> simp [Holds, Term.denote, hf, Val.toBool]
+  cases b <;> simp [Holds, TTerm.denote, hf, Val.toBool]
 
 theorem holds_allT (cs : List (TTerm .bool)) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
   simp [Holds, allT_denote, Val.toBool]
@@ -183,13 +183,13 @@ theorem mapM_isSome {α β : Type} (f : α → Option β) : (xs : List α) → (
 
 /-- The slot-wise part of well-formedness: a term per slot that holds when the slot is free or its items `P`. -/
 theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (TTerm .bool)} {P : List Val → Bool} {Q : List Val → Prop}
-    (hg : ∀ (xs : SlotItems ss) c, g xs = some c → Q (Term.denotes M xs.raws) →
-      (Holds M c ↔ P (Term.denotes M xs.raws) = true)) :
+    (hg : ∀ (xs : SlotItems ss) c, g xs = some c → Q (SlotItems.denotes M xs) →
+      (Holds M c ↔ P (SlotItems.denotes M xs) = true)) :
     (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (∀ p ∈ sv, p.1 = true → Q p.2) →
     (cs : List (TTerm .bool)) →
     S.mapM (fun sl : Slot ss => (g sl.2).map (TTerm.or (.not sl.1) ·)) = some cs →
     (Holds M (allT cs) ↔ (occupied sv).all P = true)
-  | [], [], _, _, cs, h => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp [Holds, allT, Term.denote, Val.toBool, occupied]
+  | [], [], _, _, cs, h => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp [Holds, allT, TTerm.denote, Val.toBool, occupied]
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, hQ, cs, h => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨c0, h0, cs', hcs, rfl⟩ := h
@@ -208,19 +208,19 @@ theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (TTerm .bool)
 theorem distinctT_den {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (Holds M (distinctT S) ↔ (occupied sv).Pairwise fun a b =>
       ∀ ka ∈ a.head?, ∀ kb ∈ b.head?, (ka == kb) = false ∧ (kb == ka) = false)
-  | [], [], _ => by simp [distinctT, Holds, tt, Term.denote, Val.toBool, occupied]
+  | [], [], _ => by simp [distinctT, Holds, tt, TTerm.denote, Val.toBool, occupied]
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩ => by
     have ih := distinctT_den S sv hS
     obtain ⟨x0, x1, ⟨⟩⟩ := xs
     subst hxs
     have hrow : Holds M (allT (S.map fun sl : Slot [s1, s2] =>
         .not (.and (.and f sl.1) (.or (.eq x0 sl.2.1) (.eq sl.2.1 x0))))) ↔
-        (b = true → ∀ q ∈ occupied sv, ∀ kb ∈ q.head?, (x0.raw.denote M == kb) = false ∧
-          (kb == x0.raw.denote M) = false) := by
+        (b = true → ∀ q ∈ occupied sv, ∀ kb ∈ q.head?, (x0.denote M == kb) = false ∧
+          (kb == x0.denote M) = false) := by
       clear ih
       induction S generalizing sv with
       | nil => cases sv with
-        | nil => simp [allT, Holds, Term.denote, Val.toBool, occupied]
+        | nil => simp [allT, Holds, TTerm.denote, Val.toBool, occupied]
         | cons _ _ => exact hS.elim
       | cons s S ih' =>
         obtain ⟨f', xs'⟩ := s
@@ -231,11 +231,11 @@ theorem distinctT_den {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → (sv : L
           have := ih' sv' hS'
           simp only [List.map_cons, allT]
           rw [holds_and, this]
-          simp only [Holds, TTerm.raw, Term.denote, hf, hf', Val.toBool]
-          cases b <;> cases b' <;> simp [occupied, Term.denotes]
+          simp only [Holds, TTerm.denote, hf, hf', Val.toBool]
+          cases b <;> cases b' <;> simp [occupied]
     simp only [distinctT]
     rw [holds_and, hrow, ih]
-    cases b <;> simp [occupied, List.pairwise_cons, Term.denotes]
+    cases b <;> simp [occupied, List.pairwise_cons]
 
 theorem isSome_map {α β : Type} (f : α → β) (o : Option α) : (o.map f).isSome = o.isSome := by cases o <;> rfl
 
@@ -248,39 +248,39 @@ theorem pairwise_forall2 {α β : Type} {E : α → β → Prop} {P : α → α 
       forall2_all (fun a' b' h' => hPR a b a' b' hab h') as bs h]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-theorem singleton_terms {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : Term.denotes M xs.raws = [z]) :
-    ∃ x, xs = (x, ()) ∧ x.raw.denote M = z := by
+theorem singleton_terms {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : SlotItems.denotes M xs = [z]) :
+    ∃ x, xs = (x, ()) ∧ x.denote M = z := by
   obtain ⟨x, ⟨⟩⟩ := xs
-  exact ⟨x, rfl, by simpa [Term.denotes] using h⟩
+  exact ⟨x, rfl, by simpa [Term.denotes, TTerm.denotes] using h⟩
 
-theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : Term.denotes M xs.raws = [a, b]) :
-    ∃ x y, xs = (x, y, ()) ∧ x.raw.denote M = a ∧ y.raw.denote M = b := by
+theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : SlotItems.denotes M xs = [a, b]) :
+    ∃ x y, xs = (x, y, ()) ∧ x.denote M = a ∧ y.denote M = b := by
   obtain ⟨x, y, ⟨⟩⟩ := xs
-  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at h; exact ⟨x, y, rfl, h.1, h.2⟩
+  simp only [SlotItems.denotes, List.cons.injEq, and_true] at h; exact ⟨x, y, rfl, h.1, h.2⟩
 
 mutual
 /-- Well-formedness characterizes decoding: for a value of the type's sort, the term holds exactly when the value
 decodes. -/
-theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → wfT L t x = some c → Sorted L t (x.raw.denote M) →
-    (Holds M c ↔ (decodeV L t (x.raw.denote M)).isSome = true)
+theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → wfT L t x = some c → Sorted L t (x.denote M) →
+    (Holds M c ↔ (decodeV L t (x.denote M)).isSome = true)
   | .int, x, c, h, ⟨n, hn⟩ | .point _, x, c, h, ⟨n, hn⟩ | .span, x, c, h, ⟨n, hn⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hn, decodeV]; rfl
+    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, TTerm.denote, Val.toBool, hn, decodeV]; rfl
   | .str, x, c, h, ⟨s, hs⟩ => by
-    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV]; rfl
+    simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, TTerm.denote, Val.toBool, hs, decodeV]; rfl
   | .dsl .fresh _, x, c, h, ⟨n, hn⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
-    simp only [Holds, TTerm.raw, Term.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
+    simp only [Holds, TTerm.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
     split <;> simp_all; rfl
   | .id, x, c, h, ⟨d, n, hf, hw⟩ => by
     simp only [wfT, hf, Option.map_some, Option.some.injEq] at h; subst h
-    simp only [Holds, TTerm.raw, Layout.dtOf_eq hf]
+    simp only [Holds]
     rcases hw with ⟨m, i, hm⟩ | ⟨s, hs⟩
-    · simp only [Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true, Bool.and_self, Bool.not_true, ite_true, Bool.false_or, decide_eq_true_eq, and_self, List.getElem?_cons_zero, Option.getD_some]
-      by_cases h0 : 0 ≤ m <;> simp [h0] <;> rfl
-    · simp [Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
+    · simp only [TTerm.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true, List.getElem?_cons_zero, Option.getD_some]
+      by_cases h0 : 0 ≤ m <;> simp [h0, Layout.dtOf_eq hf] <;> rfl
+    · simp [TTerm.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
   | .bool, x, c, h, ⟨b, hb⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
-    simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV, Option.isSome]
+    simp [Holds, tt, TTerm.denote, Val.toBool, hb, decodeV, Option.isSome]
   | .adt i a vs, x, c, h, ⟨d, n, hf, hs⟩ => by
     simp only [wfT, hf, Option.bind_some] at h
     simp only [decodeV, hf]
@@ -301,7 +301,7 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → w
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    have hdec : (decodeV L (.bag t) (x.raw.denote M)).isSome =
+    have hdec : (decodeV L (.bag t) (x.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
@@ -325,7 +325,7 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → w
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hco).1
     subst e
     have hS := slotsOf_den _ dt [L.sort t] x sv hx hw
-    have hdec : (decodeV L (.list t) (x.raw.denote M)).isSome =
+    have hdec : (decodeV L (.list t) (x.denote M)).isSome =
         ((occupied sv).mapM fun | [z] => decodeV L t z | _ => none).isSome := by
       simp only [decodeV, hco, hsv]; rfl
     rw [hdec, mapM_isSome]
@@ -376,7 +376,7 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → w
         cases decodeV L k zk <;> cases decodeV L w zv <;> simp
       · exact hcs
       rw [holds_and, hall, distinctT_den _ sv hS]
-      have hdec : (decodeV L (.table k w) (x.raw.denote M)).isSome =
+      have hdec : (decodeV L (.table k w) (x.denote M)).isSome =
           (((occupied sv).mapM f2).bind (uniqueKeys (Ty.semWith Dsl.val k).2)).isSome := by
         simp only [decodeV, hco, hsv]; rfl
       rw [hdec]
@@ -407,13 +407,13 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → w
             show (zk' == zk) = Ty.deq k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) _ _ h2]
         split <;> simp_all
     · cases h
-theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vs : List Val) → x.raw.denote M = .ctor d k vs →
+theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →
     (j : Nat) → (c : TTerm .bool) → wfFields L d k ts x j = some c → SortedVs L ts (vs.drop j) →
     (Holds M c ↔ (decodeVs L ts (vs.drop j)).isSome = true)
   | [], x, vs, hx, j, c, h, hs => by
     simp only [wfFields, Option.some.injEq] at h; subst h
     cases hd : vs.drop j with
-    | nil => simp [Holds, tt, Term.denote, Val.toBool, decodeVs]; rfl
+    | nil => simp [Holds, tt, TTerm.denote, Val.toBool, decodeVs]; rfl
     | cons _ _ => rw [hd] at hs; exact hs.elim
   | t :: ts, x, vs, hx, j, c, h, hs => by
     cases hd : vs.drop j with
@@ -426,7 +426,7 @@ theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (v
       have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
       obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
       obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-      have hsel : (TTerm.sel (s := L.sort t) d k j x).raw.denote M = w := by simp [sel_ctor j hx, hj]
+      have hsel : (TTerm.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
       have ih1 := wf_iff t (.sel d k j x) c1 h1 (hsel ▸ hw)
       have ih2 := wfFields_iff d k ts x vs hx (j + 1) c2 h2 (hj1 ▸ hws)
       rw [hsel] at ih1; rw [hj1] at ih2
@@ -434,24 +434,24 @@ theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (v
       simp only [decodeVs]
       cases decodeV L t w <;> cases decodeVs L ts ws <;> simp <;> rfl
 theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : TTerm (.dt d)) → (c : TTerm .bool) →
-    wfAlts L d k vs x = some c → SortedAlts L d k vs (x.raw.denote M) →
-    (Holds M c ↔ (decodeAlts L d k vs (x.raw.denote M)).isSome = true)
+    wfAlts L d k vs x = some c → SortedAlts L d k vs (x.denote M) →
+    (Holds M c ↔ (decodeAlts L d k vs (x.denote M)).isSome = true)
   | _, [], _, c, h, _ => by
     simp only [wfAlts, Option.some.injEq] at h
     subst h
-    simp [Holds, Term.denote, Val.toBool, decodeAlts]
+    simp [Holds, TTerm.denote, Val.toBool, decodeAlts]
   | k, fs :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
     rcases hs with ⟨rfl, hs⟩ | ⟨hne, hs⟩
     · have ih := wfFields_iff d k' fs x vals hw 0 c1 h1 (by simpa using hs)
       simp only [List.drop_zero] at ih
-      have hl : Holds M (.ite (TTerm.is d k' x) c1 c2) ↔ Holds M c1 := by simp [Holds, Term.denote, hw, Val.toBool]
+      have hl : Holds M (.ite (TTerm.is d k' x) c1 c2) ↔ Holds M c1 := by simp [Holds, TTerm.denote, hw, Val.toBool]
       rw [hl, ih, hw]
       simp only [decodeAlts, and_self, ite_true]
       erw [isSome_map]
     · have ih := wfAlts_iff d (k + 1) vs x c2 h2 hs
-      have hl : Holds M (.ite (TTerm.is d k x) c1 c2) ↔ Holds M c2 := by simp [Holds, Term.denote, hw, hne, Val.toBool]
+      have hl : Holds M (.ite (TTerm.is d k x) c1 c2) ↔ Holds M c2 := by simp [Holds, TTerm.denote, hw, hne, Val.toBool]
       rw [hl, ih, hw]
       simp only [decodeAlts, hne, and_false, ite_false]
       erw [isSome_map]

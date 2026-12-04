@@ -241,7 +241,7 @@ theorem forall2_sorted_vars {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted
 /-- Where a request with the wire id `to` is pending, some shape and slot hold it: the slot is occupied, holds that
 wire id, and its entry is the shape's variant, whose answers have the request's types. -/
 theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) {pending : TTerm (L.sort (pendingTable shs))}
-    {toT : TTerm .int} (hpend : PendingRel L shs (pending.raw.denote M) s.pending) (hto : toT.raw.denote M = .int (Int.ofNat to))
+    {toT : TTerm .int} (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
     (senv : StepEnv L shs) {p : Step.Pending v.event} (hf : s.pending.find? (·.id == to) = some p) :
     ∃ (k : Fin shs.length) (j : Fin senv.nT), p.request.output = shs[k].output ∧
       p.request.rejection = shs[k].rejection ∧
@@ -267,7 +267,7 @@ theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) 
   obtain ⟨sl, hq, rfl⟩ := List.mem_map.1 hq0
   obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hq
   rw [hxs] at hxs2
-  simp only [PendingSlot.slot, SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs2 hf1
+  simp only [PendingSlot.slot, SlotItems.denotes, List.cons.injEq, and_true] at hxs2 hf1
   obtain ⟨htk, hte⟩ := hxs2
   obtain ⟨d', n', hf', hra⟩ := hzv
   have hde := find_det hf' senv.hPE
@@ -282,18 +282,18 @@ theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) 
   · simp only [hpo, Fin.getElem_fin, hsh]; rfl
   · rw [holds_and, holds_and]
     refine ⟨by simp [Holds, hf1, Val.toBool], ?_, ?_⟩
-    · simp only [Holds, TTerm.raw, Term.denote, htk, hzk, hto, hkey, Val.toBool]
+    · simp only [Holds, TTerm.denote, htk, hzk, hto, hkey, Val.toBool]
       show Val.beq (.int _) (.int _) = true
       simp [Val.beq]
     · rw [Nat.zero_add] at hzv'
-      simp [Holds, Found.view, Term.denote, hte, hzv', Val.toBool]
+      simp [Holds, Found.view, TTerm.denote, hte, hzv', Val.toBool]
 
 /-- Where the embedded pending table's first entry is `e`, the first slot holds it: occupied, with its wire id, and
 an entry of its shape's variant. `answer_hit` cannot say which slot, as the table relation reads its entries as a
 multiset. -/
 theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L shs) {pv : PendingVal shs} {e rest}
     (hl : pv.1 = e :: rest) {w : Val} (hw : embedPending L shs pv = some w) {pending : TTerm (L.sort (pendingTable shs))}
-    {toT : TTerm .int} (hden : pending.raw.denote M = w) (hto : toT.raw.denote M = .int (Int.ofNat e.1)) :
+    {toT : TTerm .int} (hden : pending.denote M = w) (hto : toT.denote M = .int (Int.ofNat e.1)) :
     ∃ (k : Fin shs.length) (j : Fin senv.nT), j.1 = 0 ∧ (pendingOf shs e.1 e.2).request.output = shs[k].output ∧
       (pendingOf shs e.1 e.2).request.rejection = shs[k].rejection ∧
       Holds M (TTerm.and (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending).flag
@@ -318,8 +318,10 @@ theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L s
   · rename_i hlen
     cases hfill
     have hn : 0 < senv.nT := by simp at hlen; omega
-    have h0 : (Term.sel (L.dtOf (pendingTable shs)) 0 0 (pending.raw.share (L.sort (pendingTable shs)))).denote M = .ctor senv.dtT 0 [.bool true, .int (Int.ofNat e.1), b] := by
-      rw [collD_dtOf senv.hT, sel_ctor 0 (by rw [Term.denote_share, hden]; rfl)]
+    have h0 : (TTerm.sel (s := .dt senv.dtT) (L.dtOf (pendingTable shs)) 0 0 pending.share).denote M =
+        .ctor senv.dtT 0 [.bool true, .int (Int.ofNat e.1), b] := by
+      rw [sel_ctorT (x := pending.share) (d := L.dtOf (pendingTable shs)) 0
+        (by erw [TTerm.denote_share, hden, collD_dtOf senv.hT]; rfl)]
       simp
     have hre := embed_rel _ _ _ hb
     obtain ⟨d', n', hf', hra⟩ := hre
@@ -331,16 +333,16 @@ theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L s
     refine ⟨⟨j', hlt⟩, ⟨0, hn⟩, rfl, ?_, ?_, ?_⟩
     · simp only [hpo, Fin.getElem_fin, hsh]; rfl
     · simp only [hpo, Fin.getElem_fin, hsh]; rfl
-    · have hf0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).flag.raw.denote M = .bool true := by simp only [pendingSlotAt, TTerm.raw]; erw [TTerm.raw_share]; exact sel_ctor 0 h0
-      have hi0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).id.raw.denote M = .int (Int.ofNat e.1) := by simp only [pendingSlotAt, TTerm.raw]; erw [TTerm.raw_share]; exact sel_ctor 1 h0
-      have he0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).entry.raw.denote M = b := by simp only [pendingSlotAt, TTerm.raw]; erw [TTerm.raw_share]; exact sel_ctor 2 h0
+    · have hf0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).flag.denote M = .bool true := by simp only [pendingSlotAt]; exact sel_ctorT 0 h0
+      have hi0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).id.denote M = .int (Int.ofNat e.1) := by simp only [pendingSlotAt]; exact sel_ctorT 1 h0
+      have he0 : (pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT 0 pending).entry.denote M = b := by simp only [pendingSlotAt]; exact sel_ctorT 2 h0
       rw [holds_and, holds_and]
       refine ⟨by simp [Holds, hf0, Val.toBool], ?_, ?_⟩
-      · simp only [Holds, TTerm.raw, Term.denote, hi0, hto, Val.toBool]
+      · simp only [Holds, TTerm.denote, hi0, hto, Val.toBool]
         show Val.beq (.int _) (.int _) = true
         simp [Val.beq]
       · rw [Nat.zero_add] at hb'
-        simp [Holds, Found.view, Term.denote, he0, hb', Val.toBool]
+        simp [Holds, Found.view, TTerm.denote, he0, hb', Val.toBool]
   · cases hfill
 
 end
@@ -456,7 +458,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     have h0 := hin 0 (by simp)
     have h1 := hin 1 (by simp)
     simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-    simp [SymInput.decode, TTerm.denote, Term.denote, h0, h1, decode_embed _ _ _ hc', Ty.down_up]
+    simp [SymInput.decode, TTerm.denote, h0, h1, decode_embed _ _ _ hc', Ty.down_up]
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
   | query i caller input =>
     exact .inr ⟨fun f => query_no_fault T s i caller input f,
@@ -471,7 +473,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       fun j hj => by simpa [SymInput.tys] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-    simp [SymInput.decode, TTerm.denote, Term.denote, h0]
+    simp [SymInput.decode, TTerm.denote, h0]
     exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
   | clock time tm =>
     cases tm with
@@ -485,7 +487,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
         fun j hj => by simpa [SymInput.tys] using hext j hj⟩
       have h0 := hin 0 (by simp)
       simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-      simp [SymInput.decode, TTerm.denote, Term.denote, h0, intOf]
+      simp [SymInput.decode, TTerm.denote, h0, intOf]
     | some t =>
       obtain ⟨w, hw, rfl⟩ := map_some.1 hx
       by_cases htm : (v.machines.get t.machine).timers.isSome = false
@@ -508,7 +510,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       have h0 := hin 0 (by simp)
       have h1 := hin 1 (by simp)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp [SymInput.decode, TTerm.denote, Term.denote, h0, h1, intOf]
+      simp [SymInput.decode, TTerm.denote, h0, h1, intOf]
       exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
   | answer to a =>
     obtain ⟨t, value⟩ := a
@@ -540,7 +542,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           have h0 := hin 0 (by simp)
           have h1 := hin 1 (by simp)
           simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          have hto : (TTerm.var (s := .int) (stateWidth v)).raw.denote M = .int (Int.ofNat to) := by simp [Term.denote, h0]
+          have hto : (TTerm.var (s := .int) (stateWidth v)).denote M = .int (Int.ofNat to) := by simp [TTerm.denote, h0]
           have hfirst : ∃ (k : Fin (shapes v).length) (j : Fin senv.nT),
               (s.front (.answer to ⟨t, value⟩) = s → j.1 = 0) ∧ p.request.output = (shapes v)[k].output ∧
               p.request.rejection = (shapes v)[k].rejection ∧
@@ -565,10 +567,10 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
                 obtain ⟨r, -, hv1⟩ := bind_some.1 hvals
                 obtain ⟨pw, hpw, hv2⟩ := bind_some.1 hv1
                 obtain ⟨ms, -, hv3⟩ := map_some.1 hv2
-                have hden : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.raw.denote M = pw := by
+                have hden : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.denote M = pw := by
                   subst hv3
                   have := hst 4 (by simp)
-                  simp only [SymState.vars, TTerm.raw, Term.denote, Nat.zero_add] at this ⊢
+                  simp only [SymState.vars, TTerm.denote, Nat.zero_add] at this ⊢
                   rw [this]; rfl
                 obtain ⟨k, j, hj, hout, hrej, hhit⟩ :=
                   answer_hit_front senv.toStepEnv hl hpw hden (by rw [hto, hid])
@@ -586,7 +588,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
               (hdata _ (by simp [stepInputs])), hS, ?_,
             fun t ht => by rw [encodeStep_answer_case ht]; exact hhit,
             fun j hj => by simpa [SymInput.tys] using hext j hj⟩
-          simp [SymInput.decode, TTerm.denote, decodeAnswer, Term.denote, h0, h1, natOf]
+          simp [SymInput.decode, TTerm.denote, decodeAnswer, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx
 

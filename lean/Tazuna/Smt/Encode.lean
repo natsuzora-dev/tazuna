@@ -613,9 +613,9 @@ abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (h
     TTerm (L.sort t) :=
   TTerm.ofFound F.h x hs
 
-@[simp] theorem Found.raw_term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
-    (F.term x hs).raw = x.raw :=
-  TTerm.raw_cast _ _
+@[simp] theorem Found.denote_term (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
+    (F.term x hs).denote M = x.denote M :=
+  TTerm.denote_cast M _ _
 
 /-- A term of the type's sort as a term of the datatype the layout found for it. -/
 abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
@@ -625,6 +625,10 @@ abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (
 @[simp] theorem Found.raw_view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.view x hs).raw = x.raw :=
   TTerm.raw_cast _ _
+
+@[simp] theorem Found.denote_view (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
+    (F.view x hs).denote M = x.denote M :=
+  TTerm.denote_cast M _ _
 
 theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
   unfold Found.of

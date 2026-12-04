@@ -43,7 +43,7 @@ variable {L : Layout} {M : Model}
 /-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : TTerm (L.sort r)}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
+    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -57,7 +57,7 @@ theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = 
 
 /-- The instances' condition is exact: it holds exactly when every machine's `instances` fits at the records. -/
 theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : TTerm (L.sort r)}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {hrT : r.termCoded = true} :
+    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {hrT : r.termCoded = true} :
     (ms : List (MachineV r e)) → {c : TTerm .bool} → instFitsT L hrT ms records = .ok c →
       (Holds M c ↔ instFitsAt L.count ms recs)
   | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
@@ -81,7 +81,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} {ci : TTerm .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
-    {records : TTerm (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.raw.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
+    {records : TTerm (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -158,11 +158,11 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
-  records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.raw.denote M)
+  records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
   machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
-  fresh : fo.settle.terms.fresh.raw.denote M = .int (e.fresh : Int)
-  nextId : fo.settle.terms.done.nextId.raw.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
-  pending : PendingRel L shs (fo.pending.raw.denote M) (a.state.pending ++ e.written)
+  fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
+  nextId : fo.settle.terms.done.nextId.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
+  pending : PendingRel L shs (fo.pending.denote M) (a.state.pending ++ e.written)
   events : EventsRel M L fo.events e.events
   news : ∃ effs, NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
     Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
@@ -177,7 +177,7 @@ leaves (`Ended`). A fault leaves `s0`. -/
 def Finished (M : Model) (L : Layout) (T : List TypeDecl)
     (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
-  fo.settle.faultT.raw.denote M = .bool (fo.settle.fault? M).isSome ∧
+  fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
   match fo.settle.fault? M with
   | some f => r = ⟨s0, .halted (.fault f), [], []⟩
   | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
@@ -205,8 +205,8 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
-    {now : TTerm .int} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.raw.denote M = .int a.state.now)
-    (hpend : PendingRel L shs (pending.raw.denote M) a.state.pending)
+    {now : TTerm .int} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
+    (hpend : PendingRel L shs (pending.denote M) a.state.pending)
     {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
@@ -243,12 +243,12 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     obtain ⟨hinv1, hq1⟩ := hr _ hra
     have hJ1 := hrJ _ hra
     have hS1 : OwnRel M L o.owns a1.own 0 := by rw [← hA]; simpa [hown] using e7
-    have hn1 : o.nextId.raw.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
-    have hq1' : o.queued.raw.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
-    have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.raw.denote M) := by rw [← hA]; exact e1
+    have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
+    have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
+    have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.denote M) := by rw [← hA]; exact e1
     have e2' : MachinesRel M L T v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
-    have e3' : fresh.raw.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
-    have hnow1 : now.raw.denote M = .int a1.state.now := by rw [← hA]; exact hnow
+    have e3' : fresh.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
+    have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
     have hfits : finishFits L.count L.written T shs r ↔ settleFits L.count T v.cascadeNat 0 a1 ∧
@@ -271,7 +271,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       cases hfo : so.fault? M with
       | some f =>
         intro hm
-        have hFt : so.faultT.raw.denote M = .bool true := by rw [hF, hfo]; rfl
+        have hFt : so.faultT.denote M = .bool true := by rw [hF, hfo]; rfl
         rw [holds_ite, hFt]
         simp only [toBool_bool, ite_true]
         refine iff_of_true holds_tt fun a2 h => ?_
@@ -281,7 +281,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | none =>
         intro hm
         subst hA
-        have hFf : so.faultT.raw.denote M = .bool false := by rw [hF, hfo]; rfl
+        have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
         rw [holds_ite, hFf]
         simp only [toBool_bool, Bool.false_eq_true, ite_false]
         obtain ⟨recs2, ms2, fr2, evs2, effs2, os2, hr2, f1, f2, f3, f4, f5, -, -⟩ := hm
@@ -335,7 +335,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       have hl2 := forall2_zipIdx_length _ _ hps2
       rw [hr2 ps2 hps2]
       simp only [Except.map]
-      have hFf : so.faultT.raw.denote M = .bool false := by rw [hF, hfo]; rfl
+      have hFf : so.faultT.denote M = .bool false := by rw [hF, hfo]; rfl
       obtain ⟨hcp, hci, hck', hcf', hcb⟩ : Holds M cp ∧ Holds M ci ∧ Holds M ck ∧ Holds M cf ∧
           Holds M (boundsT L so.terms.done.records so.terms.done.tables) := by
         have := (holds_ite _ _ _).1 hrest

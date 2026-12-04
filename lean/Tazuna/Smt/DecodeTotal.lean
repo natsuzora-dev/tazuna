@@ -14,8 +14,8 @@ open Tazuna.Ir
 section
 variable {M : Model} {L : Layout}
 
-theorem decode_of_wf {t : Ty} {x : TTerm (L.sort t)} {c : TTerm .bool} (hc : wfT L t x = some c) (hs : Sorted L t (x.raw.denote M))
-    (h : Holds M c) : ∃ y, decodeV L t (x.raw.denote M) = some y :=
+theorem decode_of_wf {t : Ty} {x : TTerm (L.sort t)} {c : TTerm .bool} (hc : wfT L t x = some c) (hs : Sorted L t (x.denote M))
+    (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
 /-- A data type's variable holds a value of its sort as `Sorted` reads it: only an effect type's is read otherwise,
@@ -50,7 +50,7 @@ theorem forall2_vars : (tys : List Ty) → (b : Nat) → (∀ n (h : n < tys.len
     rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
     have h0 := h 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-    refine ⟨by simpa [Term.denote] using h0, ?_⟩
+    refine ⟨by simpa [Term.denote, TTerm.denote] using h0, ?_⟩
     have := forall2_vars ts (b + 1) fun n hn => by
       have := h (n + 1) (by simp; omega)
       simpa [Nat.add_assoc, Nat.add_comm 1 n] using this
@@ -62,7 +62,7 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
   | m :: ms, k, h => by
     have h0 := h 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-    refine ⟨by simpa [Term.denote] using h0, machinesSorted_vars ms (k + 1) fun i hi => ?_⟩
+    refine ⟨by simpa [Term.denote, TTerm.denote] using h0, machinesSorted_vars ms (k + 1) fun i hi => ?_⟩
     have := h (i + 1) (by simp; omega)
     simp only [List.getElem_cons_succ] at this
     simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
@@ -88,10 +88,10 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
   simp only [stateTys] at h0 h1 h2 h3 h4
   rw [List.getElem_append_left (by simp)] at h0 h1 h2 h3 h4
   simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero, Sorted] at h0 h1 h2 h3 h4
-  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h0)
-    (by simpa [PendingSorted, SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h4)
-    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h1)
-    (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h2) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h3)
+  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote] using h0)
+    (by simpa [PendingSorted, SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote] using h4)
+    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote] using h1)
+    (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote] using h2) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
 /-- An input whose terms hold values of their types' sorts and satisfy the input's well-formedness decodes, where
@@ -101,40 +101,42 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
   have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to)) = some c →
-      Sorted L .int (to.raw.denote M) → Sorted L t (value.raw.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
+      Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
     intro t to value ht hw hto hv
     obtain ⟨cv, hcv, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
     obtain ⟨y, hy⟩ := decode_of_wf hcv hv hH.2
     obtain ⟨k, hk⟩ := hto
-    have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
-    exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, TTerm.denote, ht, natOf, hk, h0, hy])
+    have h0 : 0 ≤ k := by simpa [Holds, Term.denote, TTerm.denote, hk, Val.toBool, Val.toInt] using hH.1
+    exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, ht, natOf, hk, h0, hy])
   cases inp with
   | command i caller input | query i caller input =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
-    obtain ⟨y1, h1⟩ := decode_of_wf hc1 hs.1 hH.1
-    obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
+    obtain ⟨y1, h1⟩ := decode_of_wf hc1 (by simpa only [TTerm.raw_denote] using hs.1) hH.1
+    obtain ⟨y2, h2⟩ := decode_of_wf hc2 (by simpa only [TTerm.raw_denote] using hs.2.1) hH.2
     simp only [List.get_eq_getElem] at h2
-    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, h1, h2])
-  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
-  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
+  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw (by simpa only [TTerm.raw_denote] using hs.1) (by simpa only [TTerm.raw_denote] using hs.2.1)
+  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw (by simpa only [TTerm.raw_denote] using hs.1) (by simpa only [TTerm.raw_denote] using hs.2.1)
   | event i value =>
-    obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
+    obtain ⟨y, h⟩ := decode_of_wf hw (by simpa only [TTerm.raw_denote] using hs.1) hH
     simp only [List.get_eq_getElem] at h
-    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, h])
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
   | clock time tm =>
     cases tm with
     | none =>
       obtain ⟨k, hk⟩ := hs.1
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, hk, intOf])
+      rw [TTerm.raw_denote] at hk
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
     | some p =>
       obtain ⟨j, key⟩ := p
       obtain ⟨k, hk⟩ := hs.1
-      obtain ⟨y, h⟩ := decode_of_wf hw hs.2.1 hH
+      rw [TTerm.raw_denote] at hk
+      obtain ⟨y, h⟩ := decode_of_wf hw (by simpa only [TTerm.raw_denote] using hs.2.1) hH
       simp only [List.get_eq_getElem] at h
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, hk, intOf, h])
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf, h])
 
 end
 
@@ -217,7 +219,7 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
   obtain ⟨d', n', kc, vals, hE', hzv, hfs⟩ := hz
   rw [hE] at hE'
   cases hE'
-  have hkc : kc = L.ownCtor v.event k := by simpa [Holds, Term.denote, hzv, Val.toBool] using ht
+  have hkc : kc = L.ownCtor v.event k := by simpa [Holds, Term.denote, TTerm.denote, hzv, Val.toBool] using ht
   subst hkc
   have hfsk : (L.effectFields v.event)[L.ownCtor v.event k]? = some (L.ownsOf v.event)[k].fields := by
     simp [Layout.effectFields, Layout.ownCtor]
@@ -235,8 +237,8 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
     intro j t hj
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? hF (i := j) (a := (t, j)) (by simp [List.getElem?_zipIdx]; simpa using hj)
     obtain ⟨z, hzj, hs⟩ := sortedVs_getElem? hsv hj
-    have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).raw.denote M = z := by
-      simp [Term.denote, hzv, hzj]
+    have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+      simp [TTerm.denote, hzv, hzj]
     obtain ⟨y, hy⟩ := decode_of_wf (M := M) hwj (hden ▸ hs) (hH cj (List.mem_of_getElem? hcj))
     have htd : t.isData = true := by
       exact isDatas_mem (by simpa [Ty.isData] using hdata) t (List.mem_of_getElem? hj)
@@ -300,7 +302,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
     have : VarSorted L (commuteTys v ++ List.replicate (o.w + 6 - (commuteVar v + 2)) Ty.int)[n] (M.vars n) := hM n hn
     rwa [List.getElem_append_left h] at this
   have hfound : ownFound P L v.event k1 = true ∧ ownFound P L v.event k2 = true := by
-    have hfalse : ¬ Holds M (.bool false) := by simp [Holds, Term.denote, Val.toBool]
+    have hfalse : ¬ Holds M (.bool false) := by simp [Holds, TTerm.denote, Val.toBool]
     cases h1 : ownFound P L v.event k1 <;> cases h2 : ownFound P L v.event k2 <;>
       first | exact ⟨rfl, rfl⟩ | exact (hfalse (hctx (.bool false)
         (List.mem_append_left _ (List.mem_append_right _ (by simp [h1, h2]))))).elim

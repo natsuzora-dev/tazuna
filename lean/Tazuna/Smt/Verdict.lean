@@ -66,7 +66,7 @@ theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Mo
     (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
   obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
-  exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a.raw] using hh)⟩
+  exact ⟨a, ha, fun hh => hna (by simpa [Holds, TTerm.denote_defs M f a] using hh)⟩
 
 /-- The solver found no model of a script it read for the question: of its script, no model whose variables hold
 values of the sorts of the question's types (`VarsSorted`); or of the abstract variant it reads
@@ -140,10 +140,10 @@ section
 variable {M : Model}
 
 theorem holds_not (a : TTerm .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
-  simp [Holds, Term.denote, Val.toBool]
+  simp [Holds, TTerm.denote, Val.toBool]
 
 theorem holds_or (a b : TTerm .bool) : Holds M (.or a b) ↔ Holds M a ∨ Holds M b := by
-  simp [Holds, Term.denote, Val.toBool]
+  simp [Holds, TTerm.denote, Val.toBool]
 
 theorem holds_anyT (ts : List (TTerm .bool)) : Holds M (anyT ts) ↔ ∃ t ∈ ts, Holds M t := by
   simp [Holds, anyT_denote, Val.toBool]
@@ -154,7 +154,7 @@ theorem holds_allT_rules (rules : List (String × TTerm .bool)) : Holds M (allT 
 /-- A name `brokenIn` reports is a rule of that name whose holds term is false. -/
 theorem mem_brokenIn {rules : List (String × TTerm .bool)} {n : String} (h : n ∈ brokenIn M rules) :
     ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ rule.1 = n := by
-  simp only [brokenIn, TTerm.denote, List.mem_filterMap] at h
+  simp only [brokenIn, List.mem_filterMap] at h
   obtain ⟨⟨a, b⟩, hm, h⟩ := h
   split at h
   · cases h
@@ -185,7 +185,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 theorem mem_instBroken {cs : InstChecks} {n : String} (h : n ∈ instBroken M cs) :
     ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by
-  simp only [instBroken, TTerm.denote, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
+  simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
   obtain ⟨c, ⟨hc, ho⟩, hn⟩ := h
   exact ⟨c, hc, ho, hn⟩
 
@@ -195,7 +195,7 @@ theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
   apply List.eq_nil_iff_forall_not_mem.2
   intro n hn
   have : n ∈ instBroken M cs := by
-    simp only [instBroken, TTerm.denote, List.mem_flatMap, List.mem_mergeSort, List.mem_filter]
+    simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter]
     exact ⟨c, ⟨hc, ho⟩, hn⟩
   rw [h] at this
   cases this
@@ -289,7 +289,7 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
 theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
     BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
-    simp only [OwnKindOut.fault?, TTerm.denote] at h
+    simp only [OwnKindOut.fault?] at h
     split at h
     · rename_i hcall
       split at h
@@ -317,7 +317,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
       exact .inl (by simpa [Holds] using hcall)
   | .query name o, h => by
-    simp only [OwnKindOut.fault?, TTerm.denote] at h
+    simp only [OwnKindOut.fault?] at h
     split at h
     · split at h
       · rename_i n ns hl
@@ -337,7 +337,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
     exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
 
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
-  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
+  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, TTerm.denote, Val.toBool] at h
 
 /-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
 kind's, or a place past the bound is occupied. -/

@@ -119,13 +119,13 @@ variable {M : Model}
 
 /-- What the pair of terms says of an order `o`: before, and no later. -/
 def OrdDen (M : Model) (p : TTerm .bool × TTerm .bool) (o : Ordering) : Prop :=
-  p.1.raw.denote M = .bool (o == .lt) ∧ p.2.raw.denote M = .bool o.isLE
+  p.1.denote M = .bool (o == .lt) ∧ p.2.denote M = .bool o.isLE
 
 theorem lexT_den {a b : TTerm .bool × TTerm .bool} {o o' : Ordering} (ha : OrdDen M a o) (hb : OrdDen M b o') :
     OrdDen M (lexT a b) (o.then o') := by
   obtain ⟨h1, h2⟩ := ha
   obtain ⟨h3, h4⟩ := hb
-  simp only [OrdDen, lexT, TTerm.raw, Term.denote, h1, h2, h3, h4, Val.toBool]
+  simp only [OrdDen, lexT, TTerm.denote, h1, h2, h3, h4, Val.toBool]
   cases o <;> cases o' <;> exact ⟨rfl, rfl⟩
 
 theorem string_cmp (a b : String) : (compare a b == .lt) = decide (a < b) ∧ (compare a b).isLE = decide (a < b ∨ a = b) := by
@@ -143,15 +143,15 @@ theorem int_cmp (a b : Int) : (compare a b == .lt) = decide (a < b) ∧ (compare
     · simp [h, e]; omega
 
 theorem byVariantT_den {s : SmtSort} {isK : Nat → TTerm s → TTerm .bool} {z : TTerm s} {n kz : Nat}
-    (hz : ∀ k < n, (isK k z).raw.denote M = .bool (k == kz)) : (rs : List (TTerm .int)) → (k : Nat) → (h1 : k ≤ kz) →
-    (h2 : kz < k + rs.length) → k + rs.length ≤ n → (byVariantT isK z rs k).raw.denote M = (rs[kz - k]'(by omega)).raw.denote M
+    (hz : ∀ k < n, (isK k z).denote M = .bool (k == kz)) : (rs : List (TTerm .int)) → (k : Nat) → (h1 : k ≤ kz) →
+    (h2 : kz < k + rs.length) → k + rs.length ≤ n → (byVariantT isK z rs k).denote M = (rs[kz - k]'(by omega)).denote M
   | [], _, h1, h2, _ => absurd h2 (by simp; omega)
   | [r], k, h1, h2, _ => by
     obtain rfl : kz = k := by simp at h2; omega
     simp [byVariantT]
   | r :: r' :: rs, k, h1, h2, h3 => by
     simp only [List.length_cons] at h2 h3
-    simp only [byVariantT, TTerm.raw, Term.denote, hz k (by omega), Val.toBool]
+    simp only [byVariantT, TTerm.denote, hz k (by omega), Val.toBool]
     by_cases e : k = kz
     · subst e; simp
     · rw [ite_eq_right (by simpa using e), byVariantT_den hz (r' :: rs) (k + 1) (by omega) (by simp; omega) (by simp; omega)]
@@ -160,16 +160,16 @@ theorem byVariantT_den {s : SmtSort} {isK : Nat → TTerm s → TTerm .bool} {z 
 
 theorem enumOrd_den {s : SmtSort} {isK : Nat → TTerm s → TTerm .bool} {x y : TTerm s} {kx ky : Nat} (ats : List String)
     (hkx : kx < ats.length) (hky : ky < ats.length)
-    (hx : ∀ k < ats.length, (isK k x).raw.denote M = .bool (k == kx))
-    (hy : ∀ k < ats.length, (isK k y).raw.denote M = .bool (k == ky)) :
+    (hx : ∀ k < ats.length, (isK k x).denote M = .bool (k == kx))
+    (hy : ∀ k < ats.length, (isK k y).denote M = .bool (k == ky)) :
     OrdDen M (enumOrd isK ats x y) (compare ats[kx] ats[ky]) := by
-  have hr {z kz} (hkz : kz < ats.length) (hz : ∀ k < ats.length, (isK k z).raw.denote M = .bool (k == kz)) :
-      (byVariantT isK z (ats.map fun a => .int (rank ats a)) 0).raw.denote M = .int (rank ats ats[kz]) := by
+  have hr {z kz} (hkz : kz < ats.length) (hz : ∀ k < ats.length, (isK k z).denote M = .bool (k == kz)) :
+      (byVariantT isK z (ats.map fun a => .int (rank ats a)) 0).denote M = .int (rank ats ats[kz]) := by
     rw [byVariantT_den hz _ 0 (Nat.zero_le _) (by simpa using hkz) (by simp)]
-    simp [Term.denote]
+    simp [TTerm.denote]
   have mx := List.getElem_mem hkx
   have my := List.getElem_mem hky
-  simp only [OrdDen, enumOrd, TTerm.raw, Term.denote, hr hkx hx, hr hky hy, Val.toInt, (string_cmp _ _).1, (string_cmp _ _).2, rank_lt_iff mx my, Int.le_iff_lt_or_eq]
+  simp only [OrdDen, enumOrd, TTerm.denote, hr hkx hx, hr hky hy, Val.toInt, (string_cmp _ _).1, (string_cmp _ _).2, rank_lt_iff mx my, Int.le_iff_lt_or_eq]
   by_cases h : ats[kx] = ats[ky]
   · simp [h]
   · simp only [h, or_false]
@@ -205,14 +205,14 @@ theorem val_str_beq (a b : Str) : (Val.str a == Val.str b) = decide (a.1 = b.1) 
   show Val.beq _ _ = _
   simp only [Val.beq]; rw [Bool.eq_iff_iff]; simp
 
-theorem int_ord {x y : TTerm .int} {a b : Int} (ha : x.raw.denote M = .int a) (hb : y.raw.denote M = .int b) :
+theorem int_ord {x y : TTerm .int} {a b : Int} (ha : x.denote M = .int a) (hb : y.denote M = .int b) :
     OrdDen M (.lt x y, .le x y) (ErlangTerm.cmp (.int a) (.int b)) := by
-  simp only [OrdDen, TTerm.raw, Term.denote]; rw [ha, hb]
+  simp only [OrdDen, TTerm.denote]; rw [ha, hb]
   simp only [Val.toInt, ErlangTerm.cmp_int, (int_cmp a b).1, (int_cmp a b).2]; exact ⟨rfl, rfl⟩
 
-theorem str_ord {x y : TTerm .str} {a b : Str} (ha : x.raw.denote M = .str a) (hb : y.raw.denote M = .str b) :
+theorem str_ord {x y : TTerm .str} {a b : Str} (ha : x.denote M = .str a) (hb : y.denote M = .str b) :
     OrdDen M (.slt x y, .or (.slt x y) (.eq x y)) (ErlangTerm.cmp (.bin a.1) (.bin b.1)) := by
-  simp only [OrdDen, TTerm.raw, Term.denote]; rw [ha, hb]
+  simp only [OrdDen, TTerm.denote]; rw [ha, hb]
   simp only [Val.toStr, ErlangTerm.cmp_bin, (string_cmp a.1 b.1).1, (string_cmp a.1 b.1).2, val_str_beq, Val.toBool]
   refine ⟨rfl, ?_⟩
   congr 1
@@ -222,43 +222,43 @@ theorem erl_compare (a b : ErlangTerm) : compare a b = ErlangTerm.cmp a b := rfl
 theorem string_compare_self (s : String) : compare s s = .eq := by
   simp only [compare, String.compare, compareOfLessAndEq]; simp
 
-theorem id_ord (T : List TypeDecl) {d : Nat} {x y : TTerm (.dt d)} (a b : IdV) (ha : x.raw.denote M = idVal d a)
-    (hb : y.raw.denote M = idVal d b) : OrdDen M (idOrd d x y) (Ty.cmp T .id a b) := by
+theorem id_ord (T : List TypeDecl) {d : Nat} {x y : TTerm (.dt d)} (a b : IdV) (ha : x.denote M = idVal d a)
+    (hb : y.denote M = idVal d b) : OrdDen M (idOrd d x y) (Ty.cmp T .id a b) := by
   cases a with
   | fresh s i =>
     cases b with
     | fresh s' i' =>
       have hl := lexT_den (int_ord (M := M) (x := .sel d 0 0 x) (y := .sel d 0 0 y) (a := s) (b := s')
-          (by simp [Term.denote, ha, idVal]) (by simp [Term.denote, hb, idVal]))
+          (by simp [TTerm.denote, ha, idVal]) (by simp [TTerm.denote, hb, idVal]))
         (str_ord (M := M) (x := .sel d 0 1 x) (y := .sel d 0 1 y) (a := i) (b := i')
-          (by simp [Term.denote, ha, idVal]) (by simp [Term.denote, hb, idVal]))
+          (by simp [TTerm.denote, ha, idVal]) (by simp [TTerm.denote, hb, idVal]))
       obtain ⟨h1, h2⟩ := hl
-      simp only [OrdDen, idOrd, TTerm.raw, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl, erl_compare, ErlangTerm.cmp_pair]
+      simp only [OrdDen, idOrd, TTerm.denote, ha, hb, idVal, Ty.cmp, Ty.erl, erl_compare, ErlangTerm.cmp_pair]
       simp [Val.toBool, h1, h2]
     | named n =>
-      simp only [OrdDen, idOrd, TTerm.raw, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl]
-      simp [Val.toBool, tt, Term.denote, erl_compare, ErlangTerm.cmp_tuple_bin]
+      simp only [OrdDen, idOrd, TTerm.denote, ha, hb, idVal, Ty.cmp, Ty.erl]
+      simp [Val.toBool, tt, TTerm.denote, erl_compare, ErlangTerm.cmp_tuple_bin]
   | named n =>
-    cases b <;> simp only [OrdDen, idOrd, TTerm.raw, Term.denote, ha, hb, idVal, Ty.cmp, Ty.erl] <;>
-      simp [Val.toBool, Val.toStr, Term.denote, ff, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple, (string_cmp _ _).1, (string_cmp _ _).2]
+    cases b <;> simp only [OrdDen, idOrd, TTerm.denote, ha, hb, idVal, Ty.cmp, Ty.erl] <;>
+      simp [Val.toBool, Val.toStr, TTerm.denote, ff, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple, (string_cmp _ _).1, (string_cmp _ _).2]
 
 mutual
 /-- The order terms denote the canonical order of the values the compared terms denote. -/
 theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : TTerm (L.sort t)) →
     (f : TTerm (L.sort t) → TTerm (L.sort t) → TTerm .bool × TTerm .bool) →
     ordOf? L T t = some f → (ht : t.isData = true) → (a b : t.den0) →
-    RelV L t (Ty.up t ht a) (x.raw.denote M) → RelV L t (Ty.up t ht b) (y.raw.denote M) → OrdDen M (f x y) (Ty.cmp T t a b)
+    RelV L t (Ty.up t ht a) (x.denote M) → RelV L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp T t a b)
   | .int, x, y, p, h, _, a, b, ha, hb | .span, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
-    change x.raw.denote M = .int a at ha; change y.raw.denote M = .int b at hb
+    change x.denote M = .int a at ha; change y.denote M = .int b at hb
     exact int_ord ha hb
   | .point _, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
-    change x.raw.denote M = .int a at ha; change y.raw.denote M = .int b at hb
+    change x.denote M = .int a at ha; change y.denote M = .int b at hb
     exact int_ord ha hb
   | .str, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
-    change x.raw.denote M = .str a at ha; change y.raw.denote M = .str b at hb
+    change x.denote M = .str a at ha; change y.denote M = .str b at hb
     exact str_ord ha hb
   | .id, x, y, p, h, _, a, b, ha, hb => by
     obtain ⟨d, n, hf, ha⟩ := ha
@@ -281,12 +281,12 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : TTerm (
     exact hfo
   | .bool, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
-    have hk : ∀ (u : Ty.bool.den0) (z : TTerm .bool), z.raw.denote M = .bool u →
-        ∀ j < 2, (boolIs j z).raw.denote M = .bool (j == cond u 0 1) := by
+    have hk : ∀ (u : Ty.bool.den0) (z : TTerm .bool), z.denote M = .bool u →
+        ∀ j < 2, (boolIs j z).denote M = .bool (j == cond u 0 1) := by
       intro u z hz j hj
       match j, hj with
       | 0, _ => cases u <;> simp [boolIs, hz]
-      | 1, _ => cases u <;> simp [boolIs, Term.denote, hz, Val.toBool]
+      | 1, _ => cases u <;> simp [boolIs, TTerm.denote, hz, Val.toBool]
     have := enumOrd_den (isK := boolIs) (x := x) (y := y) ["true", "false"] (kx := cond a 0 1) (ky := cond b 0 1)
       (by cases a <;> decide) (by cases b <;> decide) (hk a x ha) (hk b y hb)
     show OrdDen M _ (ErlangTerm.cmp _ _)
@@ -332,11 +332,11 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : TTerm (
       simp only [Nat.zero_add] at hxv hyv ex ey
       have hlen : ((List.range (f1 :: f2 :: vs).length).map (atomAt (variantsAt T i))).length =
           (f1 :: f2 :: vs).length := by simp
-      have hisx : ∀ k, (TTerm.is (L.dtOf (.adt i args (f1 :: f2 :: vs))) k x).raw.denote M = .bool (k == kx) := fun k => by
-        simp only [TTerm.raw, Term.denote, hxv, beq_self_eq_true, Bool.true_and]
+      have hisx : ∀ k, (TTerm.is (L.dtOf (.adt i args (f1 :: f2 :: vs))) k x).denote M = .bool (k == kx) := fun k => by
+        simp only [TTerm.denote, hxv, beq_self_eq_true, Bool.true_and]
         exact congrArg Val.bool (Bool.eq_iff_iff.2 (by simp only [beq_iff_eq]; exact eq_comm))
-      have hisy : ∀ k, (TTerm.is (L.dtOf (.adt i args (f1 :: f2 :: vs))) k y).raw.denote M = .bool (k == ky) := fun k => by
-        simp only [TTerm.raw, Term.denote, hyv, beq_self_eq_true, Bool.true_and]
+      have hisy : ∀ k, (TTerm.is (L.dtOf (.adt i args (f1 :: f2 :: vs))) k y).denote M = .bool (k == ky) := fun k => by
+        simp only [TTerm.denote, hyv, beq_self_eq_true, Bool.true_and]
         exact congrArg Val.bool (Bool.eq_iff_iff.2 (by simp only [beq_iff_eq]; exact eq_comm))
       have := enumOrd_den (isK := TTerm.is (L.dtOf (.adt i args (f1 :: f2 :: vs)))) (x := x) (y := y)
         ((List.range (f1 :: f2 :: vs).length).map (atomAt (variantsAt T i)))
@@ -370,7 +370,7 @@ theorem ordFields_rel (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty
     cases h
     have e0 := hx 0 (by simp); have f0 := hy 0 (by simp)
     simp only [Nat.add_zero, List.getElem_cons_zero] at e0 f0
-    have r1 := ordOf_rel L T t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by simp only [TTerm.raw]; rw [e0]; exact hav) (by simp only [TTerm.raw]; rw [f0]; exact hbw)
+    have r1 := ordOf_rel L T t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; rw [e0]; exact hav) (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; rw [f0]; exact hbw)
     have r2 := ordFields_rel L T d ts x y (j + 1) p2 h2 hts' as bs vs ws has hbs
       (fun i hi => by have := hx (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
       (fun i hi => by have := hy (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)

@@ -17,7 +17,7 @@ section
 variable {M : Model} {L : Layout}
 
 theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → (j : Nat) →
-    {f : TTerm .bool} → {xs : SlotItems ss} → S[j]? = some (f, xs) → ∃ b, (b, Term.denotes M xs.raws) ∈ sv ∧ f.raw.denote M = .bool b
+    {f : TTerm .bool} → {xs : SlotItems ss} → S[j]? = some (f, xs) → ∃ b, (b, SlotItems.denotes M xs) ∈ sv ∧ f.denote M = .bool b
   | [], [], _, _, _, _, h => by simp at h
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, 0, _, _, h => by
     simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at h
@@ -121,7 +121,7 @@ theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
   · simp [h, Ne.symm h]
 
 theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → ∀ p ∈ sv,
-    ∃ q ∈ S, q.1.raw.denote M = .bool p.1 ∧ Term.denotes M q.2.raws = p.2
+    ∃ q ∈ S, q.1.denote M = .bool p.1 ∧ SlotItems.denotes M q.2 = p.2
   | [], [], _, _, hp => by simp at hp
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, p, hp => by
     rcases List.mem_cons.1 hp with rfl | hp
@@ -131,8 +131,8 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
 
 /-- Where the term holds, the request the wire id names, if any, has answers of another type than `t`. -/
 theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty)
-    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.raw.denote M) s.pending)
-    (hto : toT.raw.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
+    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
+    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
     Ty.same t (answerTy p.request.output p.request.rejection) = none := by
   match shs, pending, hpend, senv, hu with
   | [], _, ⟨tbl, _, hlist⟩, _, _ =>
@@ -155,7 +155,7 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
   obtain ⟨q, hq0, hf1, hxs2⟩ := slot_mem hS _ hocc
   obtain ⟨⟨f, tk, te⟩, hq, rfl⟩ := List.mem_map.1 hq0
   rw [hxs] at hxs2
-  simp only [PendingSlot.slot, SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs2 hf1
+  simp only [PendingSlot.slot, SlotItems.denotes, List.cons.injEq, and_true] at hxs2 hf1
   obtain ⟨htk, hte⟩ := hxs2
   obtain ⟨d', n', hf', hra⟩ := hzv
   have hde := find_det hf' senv.hPE
@@ -184,23 +184,23 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
         | none => false).map fun k => TTerm.is senv.dP k (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ te))))) := by
       rw [holds_and, holds_and]
       refine ⟨by simp [Holds, hf1, Val.toBool], ?_, ?_⟩
-      · simp only [Holds, TTerm.raw, Term.denote, htk, hzk, hto, hkey, Val.toBool]
+      · simp only [Holds, TTerm.denote, htk, hzk, hto, hkey, Val.toBool]
         show Val.beq (.int _) (.int _) = true
         simp [Val.beq]
       · simp only [Holds]; rw [anyT_denote]
         rw [Nat.zero_add] at hzv'
         refine List.any_eq_true.2 ⟨TTerm.is senv.dP j' (Found.view ⟨senv.dP, senv.nP, senv.hPE⟩ te), List.mem_map_of_mem htyped, ?_⟩
-        simp [Term.denote, Found.view, hte, hzv', Val.toBool]
-    have hX' : (Term.denote M _).toBool = true := hX
-    have hs' : (Val.bool !(Term.denote M _).toBool).toBool = true := hslot
+        simp [TTerm.denote, Found.view, hte, hzv', Val.toBool]
+    have hX' : (TTerm.denote M _).toBool = true := hX
+    have hs' : (Val.bool !(TTerm.denote M _).toBool).toBool = true := hslot
     rw [hX'] at hs'
     simp [Val.toBool] at hs'
 
 /-- `step_encode` for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
 is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
-    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.raw.denote M) s.pending)
-    (hto : toT.raw.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
+    {pending : TTerm (L.sort (pendingTable shs))} {toT : TTerm .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
+    (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
     step T v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   exact Step.step_unmatched T fun p hf => unmatched_types s to t hpend hto senv hu p hf
 
@@ -298,9 +298,9 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     (to : Nat) (value : (answerTy sh.output sh.rejection).den0)
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf : Holds M fin.fits)
     (senv : ServiceEnv L v shs) (j : Fin senv.nT)
-    {S : SymState L v shs} (hR : StateRel M L T shs S s) {toT : TTerm .int} {valT : TTerm (L.sort _)} (hto : toT.raw.denote M = .int (Int.ofNat to))
+    {S : SymState L v shs} (hR : StateRel M L T shs S s) {toT : TTerm .int} {valT : TTerm (L.sort _)} (hto : toT.denote M = .int (Int.ofNat to))
     (hans : (answerTy sh.output sh.rejection).isData = true)
-    (hval : RelV L _ (Ty.up _ hans value) (valT.raw.denote M))
+    (hval : RelV L _ (Ty.up _ hans value) (valT.denote M))
     {o : AnswerOut L v shs} {cond : TTerm .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
@@ -359,10 +359,10 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   subst hb
   obtain ⟨y, hy, zk, zv, hxs, hzk, hzv⟩ := forall2_mem_right hh _ (by
     simp only [occupied, List.mem_filterMap]; exact ⟨_, hbsv, rfl⟩)
-  simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
+  simp only [SlotItems.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   have hkey : (y.1 : Nat) = to := by
-    have e := Val.eq_of_beq _ _ (by simp only [Holds, TTerm.raw, Term.denote, Val.toBool] at hheq; exact hheq)
+    have e := Val.eq_of_beq _ _ (by simp only [Holds, TTerm.denote, Val.toBool] at hheq; exact hheq)
     change zk = Val.int (Int.ofNat y.1) at hzk
     rw [htk, hzk, hto] at e
     exact Int.ofNat.inj (Val.int.inj e)
@@ -372,9 +372,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨j', sh', fx, vals, hj', hzv', hfx, hpo⟩ := relAlts_pending (L := L) to (sh0 :: rest) 0 y.2 zv hra
   have hjk : j' = k := by
     have := hhis
-    simp only [Holds, TTerm.raw] at this
-    erw [Found.raw_view] at this
-    simp only [Term.denote, hte, hzv', Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at this
+    simp only [Holds, TTerm.denote, Found.view, TTerm.denote_cast, hte, hzv', Val.toBool, beq_self_eq_true, Bool.true_and,
+      beq_iff_eq] at this
     omega
   subst j'
   rw [hk] at hj'
@@ -410,7 +409,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.answerΓ f3 (tupleCodes da' sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (TTerm.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
-    tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
+    tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
   generalize hvcE : Code.ofSorted (L := L) (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
   have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofSorted? h6 _).2 hval
@@ -435,7 +434,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     cases ens with
     | command =>
       cases pure_ok.1 h9
-      simp [Ensures.fn, Ensures.get?, ensuresRules, ensuresFits, brokenIn, TTerm.denote, Step.broken, holds_tt]
+      simp [Ensures.fn, Ensures.get?, ensuresRules, ensuresFits, brokenIn, Step.broken, holds_tt]
     | query es =>
       obtain ⟨Γ, es⟩ := es
       obtain ⟨⟨oe, ce⟩, g4, h9⟩ := bind_ok.1 h9
@@ -448,13 +447,13 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) hsi = ic at g5
       have g3 : Code.ofSorted? (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) = some ic := hicE ▸ Code.ofSorted?_some
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
-        tupleCodes_rels Γ _ _ [] vals2 f2 (by simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
+        tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
       have hσe' : Rels M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
         have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
         rw [e]; exact hσe
       have hΓe := notFn_of_holdsFns es.hF
       have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
-        rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 1 v1 rfl]; exact hv1)
+        rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, answerTy so none]).isData = true := by
         simp [Ty.isData, Ty.isDatas, hd1, hans]
       have hargs2 : Smt.Rels M L [si, answerTy so none]
@@ -478,7 +477,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         rw [rules_broken g6 _ hrs]
         rfl
   have hrem : PendingRel L (sh0 :: rest) ((slotsTerm (L.dtOf (pendingTable (sh0 :: rest))) dt (filterSlots (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)
-      (keepQs .eq toT (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)))).raw.denote M) (s.pending.filter (·.id != to)) := by
+      (keepQs .eq toT (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
     have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) (eqOk_eq rfl) (to : Nat) toT hto hS hh
     obtain ⟨sv', hS', hh', hsnd⟩ := filterSlots_den ha
     have hl' : sv'.length = n := by rw [← hl]; simpa using congrArg List.length hsnd
@@ -516,7 +515,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       intro hc1 hc2 hc3
       obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
       have hbroken := hens.2 hc3
-      have hall : ((allT (rules.map (·.2))).raw.denote M).toBool = decide (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = []) := by
+      have hall : ((allT (rules.map (·.2))).denote M).toBool = decide (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = []) := by
         rw [toBool_allT_rules, hbroken]
       rw [holds_ite_tt hall, decide_eq_true_iff]
       refine imp_congr_right fun _ => ?_
@@ -573,7 +572,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         Holds M cf ∧ AccRel M L T (sh0 :: rest) { state := s' } oe S.fresh 0
           (Step.applyEvents T { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       intro hb
-      have hall : (allT (rules.map (·.2))).raw.denote M = .bool true := by
+      have hall : (allT (rules.map (·.2))).denote M = .bool true := by
         rw [allT_denote]; exact congrArg Val.bool ((brokenIn_nil rules).1 (hbroken.trans hb))
       obtain ⟨hc4, hcf⟩ : Holds M c4 ∧ Holds M cf := by
         have := (holds_ite _ _ _).1 hc45; rw [hall] at this

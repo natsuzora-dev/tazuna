@@ -140,14 +140,14 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem holds_guardT (f c : TTerm .bool) (b : Bool) (hf : f.raw.denote M = .bool b) :
+theorem holds_guardT (f c : TTerm .bool) (b : Bool) (hf : f.denote M = .bool b) :
     Holds M (guardT f c) ↔ (b = true → Holds M c) := by
   unfold guardT
   split
   · exact iff_of_true rfl fun _ => rfl
-  · cases b <;> simp [Holds, Term.denote, hf, Val.toBool]
+  · cases b <;> simp [Holds, TTerm.denote, hf, Val.toBool]
 
-theorem holds_iteT (c a b : TTerm .bool) : Holds M (iteT c a b) ↔ if (c.raw.denote M).toBool then Holds M a else Holds M b := by
+theorem holds_iteT (c a b : TTerm .bool) : Holds M (iteT c a b) ↔ if (c.denote M).toBool then Holds M a else Holds M b := by
   unfold iteT
   split
   · split <;> exact iff_of_true rfl rfl
@@ -162,7 +162,7 @@ theorem holds_sizeLeT {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool 
   | some n =>
     simp only [sizeLeT, Written.le, decide_eq_true_eq]
     split
-    · simp only [Holds, TTerm.raw, Term.denote, sizeT_den hS, Val.toBool, Val.toInt, decide_eq_true_eq]
+    · simp only [Holds, TTerm.denote, sizeT_den hS, Val.toBool, Val.toInt, decide_eq_true_eq]
       omega
     · simp only [holds_tt, true_iff]; omega
 
@@ -170,7 +170,7 @@ theorem holds_sizeLeT {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool 
 items exactly when `P` does of the item they code, every occupied slot's term holds exactly when `P` holds of every
 item. -/
 theorem holds_guards {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {item : SlotItems ss → TTerm .bool}
-    {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (Term.denotes M xs.raws) → (Holds M (item xs) ↔ P y)) :
+    {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → (Holds M (item xs) ↔ P y)) :
     (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
     (Holds M (andAll (S.map fun sl => guardT sl.1 (item sl.2))) ↔ ∀ y ∈ ys, P y)
   | [], [], _, ys, hh => by
@@ -194,21 +194,21 @@ theorem holds_guards {α : Type} {ss : List SmtSort} {E : α → List Val → Pr
 
 /-- `slotsCapT` holds exactly when the collection's items `ys` are within `top` and `P` holds of every item. -/
 theorem holds_slotsCapT {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {item : SlotItems ss → TTerm .bool}
-    {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (Term.denotes M xs.raws) → (Holds M (item xs) ↔ P y))
+    {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → (Holds M (item xs) ↔ P y))
     {S : List (Slot ss)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) {ys : List α} (hh : Holds2 E ys sv)
     (top : Option Nat) (k : Nat) (hk : sv.length = k) :
     Holds M (slotsCapT top k S item) ↔ Written.le top ys.length = true ∧ ∀ y ∈ ys, P y := by
   rw [slotsCapT, holds_andT, holds_sizeLeT hS top k hk, holds_guards hitem S sv hS ys hh, holds2_length hh]
 
-theorem one_term {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : Term.denotes M xs.raws = [z]) :
-    xs.1.raw.denote M = z := by
+theorem one_term {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : SlotItems.denotes M xs = [z]) :
+    xs.1.denote M = z := by
   obtain ⟨x, ⟨⟩⟩ := xs
-  simpa [Term.denotes] using h
+  simpa [Term.denotes, TTerm.denotes] using h
 
-theorem two_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {zk zv : Val} (h : Term.denotes M xs.raws = [zk, zv]) :
-    xs.1.raw.denote M = zk ∧ xs.2.1.raw.denote M = zv := by
+theorem two_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {zk zv : Val} (h : SlotItems.denotes M xs = [zk, zv]) :
+    xs.1.denote M = zk ∧ xs.2.1.denote M = zv := by
   obtain ⟨a, b, ⟨⟩⟩ := xs
-  simpa [Term.denotes] using h
+  simpa [Term.denotes, TTerm.denotes] using h
 
 theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) →
     RelDAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals
@@ -224,7 +224,7 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
 
 mutual
 /-- `capT` holds exactly when the value its term codes is within the bound (`Ty.atMost`). -/
-theorem capT_iff (n : Option Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
+theorem capT_iff (n : Option Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
     (Holds M (capT L n t x) ↔ Ty.atMost n t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
@@ -267,32 +267,32 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y :
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _
   | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.atMost, holds_tt]
 theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vals : List Val) →
-    x.raw.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
     (Holds M (capFields L n d k ts x j) ↔ Ty.atMosts n ts y = true)
   | [], _, _, _, _, _, _ => by simp [capFields, Ty.atMosts, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
     have hj : vals[j]? = some w := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (TTerm.sel (s := L.sort t) d k j x).raw.denote M = w := by simp [sel_ctor j hx, hj]
+    have hsel : (TTerm.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
     simp only [capFields, Ty.atMosts, holds_andT, Bool.and_eq_true]
     rw [capT_iff n t _ y (hsel ▸ hw), capFields_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
 theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : TTerm (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.raw.denote M) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
     (Holds M (capAlts L n d k vs x) ↔ Ty.atMostAlts n vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
-    have hc : (TTerm.is d k x).raw.denote M = .bool true := by simp [Term.denote, hv]
+    have hc : (TTerm.is d k x).denote M = .bool true := by simp [TTerm.denote, hv]
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
     exact capFields_iff n d k fs x vals hv 0 y (by simpa using hr)
   | k, fs :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
-    have hc : (TTerm.is d k x).raw.denote M = .bool false := by simp [Term.denote, hv]; omega
+    have hc : (TTerm.is d k x).denote M = .bool false := by simp [TTerm.denote, hv]; omega
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
     exact capAlts_iff n d (k + 1) vs x y hr
 end
 
-theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
+theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
     (Holds M (namedT L n m t x) ↔ Ty.named n m t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
@@ -327,7 +327,7 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : TTerm (L.sort 
   | .tuple _, x, y, h | .adt .., x, y, h | .int, x, y, h | .str, x, y, h | .point _, x, y, h | .span, x, y, h
   | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h | .param _, x, y, h => capT_iff n _ x y h
 
-theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : TTerm (L.sort t)) (y : t.den0) (h : RelD L t y (x.raw.denote M)) :
+theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : TTerm (L.sort t)) (y : t.den0) (h : RelD L t y (x.denote M)) :
     Holds M (fieldBoundT L w j t x) ↔ w.field j t y = true := by
   unfold fieldBoundT Written.field
   cases w.fields.lookup j with
@@ -335,32 +335,32 @@ theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : TTerm (L.sort t)) 
   | none => exact capT_iff w.atMost t x y h
 
 theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : TTerm (.dt d)) → (vals : List Val) →
-    x.raw.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
     (Holds M (fieldsRT L w d k ts x j) ↔ w.fieldsFrom j ts y = true)
   | [], _, _, _, _, _, _ => by simp [fieldsRT, Written.fieldsFrom, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨v, vs, hd, hv, hvs⟩ => by
     have hj : vals[j]? = some v := by
       have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
     have hj1 : vals.drop (j + 1) = vs := by rw [← List.drop_drop, hd]; rfl
-    have hsel : (TTerm.sel (s := L.sort t) d k j x).raw.denote M = v := by simp [sel_ctor j hx, hj]
+    have hsel : (TTerm.sel (s := L.sort t) d k j x).denote M = v := by simp [sel_ctorT j hx, hj]
     simp only [fieldsRT, Written.fieldsFrom, holds_andT, Bool.and_eq_true]
     rw [fieldBoundT_iff w j t _ y (hsel ▸ hv), fieldsRT_iff w d k ts x vals hx (j + 1) ys (hj1 ▸ hvs)]
 
 theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : TTerm (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.raw.denote M) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
     (Holds M (altsRT L w d k vs x) ↔ w.alts vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
-    have hc : (TTerm.is d k x).raw.denote M = .bool true := by simp [Term.denote, hv]
+    have hc : (TTerm.is d k x).denote M = .bool true := by simp [TTerm.denote, hv]
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact fieldsRT_iff w d k fs x vals hv 0 y (by simpa using hr)
   | k, fs :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
-    have hc : (TTerm.is d k x).raw.denote M = .bool false := by simp [Term.denote, hv]; omega
+    have hc : (TTerm.is d k x).denote M = .bool false := by simp [TTerm.denote, hv]; omega
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact altsRT_iff w d (k + 1) vs x y hr
 
-theorem recordsT_iff (w : Written) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.raw.denote M) →
+theorem recordsT_iff (w : Written) : (t : Ty) → (x : TTerm (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
     (Holds M (recordsT L w t x) ↔ w.records t y = true)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
     simp only [recordsT, hf, Written.records]
@@ -392,7 +392,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
   | [], .nil, .nil, _ => by simp [instancesT, Written.instances, holds_tt]
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
     subst hi
-    have hD : RelD L (.table m.key m.state) tbl (x.raw.denote M) := relV_up _ m.table_data tbl _ hrel
+    have hD : RelD L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_data tbl _ hrel
     obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := hD
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e
@@ -412,7 +412,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
 
 /-- `boundsT` holds exactly when the records and instances its terms code are within the written bounds. -/
 theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : TTerm (L.sort v.records)} {tables : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
-    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.raw.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
+    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
     Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_data r _ hr),
     instancesT_iff _ _ _ _ hm]

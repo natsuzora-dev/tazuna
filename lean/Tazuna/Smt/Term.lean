@@ -392,10 +392,6 @@ def Term.scale (t : Term) (k : Int) : Term := match t with
   | .int n => .int (n * k)
   | t => .mul t (.int k)
 
-@[simp] theorem Term.denote_scale (M : Model) (t : Term) (k : Int) :
-    (t.scale k).denote M = .int ((t.denote M).toInt * k) := by
-  unfold Term.scale; split <;> simp [Term.denote, Val.toInt]
-
 /-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
 its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
 inductive UFn : Nat → Type
@@ -488,6 +484,80 @@ namespace TTerm
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp only [TTerm.raws, raws_eq ts, List.map_cons]
 
+-- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value, as
+-- in `Term.denote`.
+set_option linter.tazuna.silentDefault false in
+mutual
+/-- The term's value in the model, as `Term.denote` gives its erasure (`raw_denote`). -/
+def denote (M : Model) {s : SmtSort} : TTerm s → Val
+  | .var n => M.vars n
+  | .int n => .int n
+  | .str x => .str x
+  | .bool b => .bool b
+  | .not a => .bool !(a.denote M).toBool
+  | .and a b => .bool ((a.denote M).toBool && (b.denote M).toBool)
+  | .or a b => .bool ((a.denote M).toBool || (b.denote M).toBool)
+  | .ite c a b => if (c.denote M).toBool then a.denote M else b.denote M
+  | .eq a b => .bool (a.denote M == b.denote M)
+  | .lt a b => .bool (decide ((a.denote M).toInt < (b.denote M).toInt))
+  | .le a b => .bool (decide ((a.denote M).toInt ≤ (b.denote M).toInt))
+  | .add a b => .int ((a.denote M).toInt + (b.denote M).toInt)
+  | .sub a b => .int ((a.denote M).toInt - (b.denote M).toInt)
+  | .mul a b => .int ((a.denote M).toInt * (b.denote M).toInt)
+  | .div a b =>
+    let x := (a.denote M).toInt
+    let y := (b.denote M).toInt
+    .int (if y = 0 then M.divZero x else x / y)
+  | .mod a b =>
+    let x := (a.denote M).toInt
+    let y := (b.denote M).toInt
+    .int (if y = 0 then M.modZero x else x % y)
+  | .len a => .int (a.denote M).toStr.1.length
+  | .cat a b => .str ((a.denote M).toStr ++ (b.denote M).toStr)
+  | .slt a b => .bool (decide ((a.denote M).toStr.1 < (b.denote M).toStr.1))
+  | .ctor d k args => .ctor d k (TTerm.denotes M args)
+  | .is d k a => .bool (match a.denote M with
+    | .ctor d' k' _ => d' == d && k' == k
+    | _ => false)
+  | .sel d k j a => match a.denote M with
+    | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
+    | v => M.selOther d k j v
+  | .shared _ t => t.denote M
+  | .app f args => .int (M.funs f.num ((args.denotes M).map Val.toInt))
+def denotes (M : Model) : List (Σ s, TTerm s) → List Val
+  | [] => []
+  | ⟨_, t⟩ :: ts => t.denote M :: TTerm.denotes M ts
+def _root_.Tazuna.Smt.IntArgs.denotes (M : Model) {n : Nat} : IntArgs n → List Val
+  | .nil => []
+  | .cons a as => a.denote M :: as.denotes M
+end
+
+@[simp] theorem denotes_eq_map (M : Model) : (ts : List (Σ s, TTerm s)) → TTerm.denotes M ts = ts.map (·.2.denote M)
+  | [] => rfl
+  | ⟨_, t⟩ :: ts => by simp only [TTerm.denotes, denotes_eq_map M ts, List.map_cons]
+
+mutual
+@[simp] theorem raw_denote (M : Model) {s : SmtSort} : (t : TTerm s) → t.raw.denote M = t.denote M
+  | .var _ | .int _ | .str _ | .bool _ => rfl
+  | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ a => by
+    simp only [TTerm.raw, Term.denote, TTerm.denote, raw_denote M a]
+  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b | .cat a b
+  | .slt a b => by simp only [TTerm.raw, Term.denote, TTerm.denote, raw_denote M a, raw_denote M b]
+  | .ite c a b => by simp only [TTerm.raw, Term.denote, TTerm.denote, raw_denote M c, raw_denote M a, raw_denote M b]
+  | .ctor _ _ args => by simp only [TTerm.raw, Term.denote, TTerm.denote, raws_denotes M args]
+  | .app _ args => by simp only [TTerm.raw, Term.denote, TTerm.denote, IntArgs.raws_denotes M args]
+@[simp] theorem raws_denotes (M : Model) : (ts : List (Σ s, TTerm s)) → Term.denotes M (TTerm.raws ts) = TTerm.denotes M ts
+  | [] => rfl
+  | ⟨_, t⟩ :: ts => by simp only [TTerm.raws, Term.denotes, TTerm.denotes, raw_denote M t, raws_denotes M ts]
+@[simp] theorem _root_.Tazuna.Smt.IntArgs.raws_denotes (M : Model) {n : Nat} : (as : IntArgs n) → Term.denotes M as.raws = as.denotes M
+  | .nil => rfl
+  | .cons a as => by simp only [IntArgs.raws, Term.denotes, IntArgs.denotes, raw_denote M a, IntArgs.raws_denotes M as]
+end
+
+@[simp] theorem map_raw_denotes (M : Model) (ts : List (Σ s, TTerm s)) :
+    Term.denotes M (ts.map (·.2.raw)) = ts.map (·.2.denote M) := by
+  rw [← raws_eq, raws_denotes, denotes_eq_map]
+
 /-- The term at a sort equal to its own. -/
 def cast {s s' : SmtSort} (h : s = s') (t : TTerm s) : TTerm s' := h ▸ t
 
@@ -499,8 +569,12 @@ def scale (t : TTerm .int) (k : Int) : TTerm .int := match t with
   | .int n => .int (n * k)
   | t => .mul t (.int k)
 
-@[simp] theorem raw_scale (t : TTerm .int) (k : Int) : (t.scale k).raw = t.raw.scale k := by
-  cases t <;> rfl
+@[simp] theorem denote_cast (M : Model) {s s' : SmtSort} (h : s = s') (t : TTerm s) : (t.cast h).denote M = t.denote M := by
+  subst h; rfl
+
+@[simp] theorem denote_scale (M : Model) (t : TTerm .int) (k : Int) :
+    (t.scale k).denote M = .int ((t.denote M).toInt * k) := by
+  unfold scale; split <;> simp [TTerm.denote, Val.toInt]
 
 
 mutual
@@ -566,6 +640,9 @@ def share {s : SmtSort} : TTerm s → TTerm s
 
 @[simp] theorem raw_share {s : SmtSort} (t : TTerm s) : t.share.raw = t.raw.share s := by
   cases t <;> simp only [share, TTerm.raw, Term.share, hash0_eq]
+
+@[simp] theorem denote_share (M : Model) {s : SmtSort} (t : TTerm s) : t.share.denote M = t.denote M := by
+  cases t <;> simp only [share, TTerm.denote]
 
 
 mutual
@@ -677,6 +754,10 @@ def same {s s' : SmtSort} (a : TTerm s) (b : TTerm s') : Bool :=
 theorem raw_eq_of_same {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.same b = true) : a.raw = b.raw := by
   have e : a.same b = a.beq b := by unfold same; split <;> rfl
   exact Term.eq_of_beq _ _ ((beq_eq a b) ▸ e ▸ h)
+
+theorem denote_eq_of_raw (M : Model) {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.raw = b.raw) :
+    a.denote M = b.denote M := by
+  rw [← raw_denote, ← raw_denote, h]
 
 end TTerm
 
@@ -799,62 +880,59 @@ end
 
 mutual
 theorem evalC_ok (M : Model) {s : SmtSort} : (t : TTerm s) → (c : EvalCache) → c.Ok M →
-    (t.evalC M c).1 = t.raw.denote M ∧ (t.evalC M c).2.Ok M
+    (t.evalC M c).1 = t.denote M ∧ (t.evalC M c).2.Ok M
   | .shared h t, c, hc => by
     unfold TTerm.evalC
     split
-    · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans rfl, hc⟩
+    · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans (raw_denote M t), hc⟩
     · have ih := evalC_ok M t c hc
-      refine ⟨by simp [TTerm.raw, Term.denote, ih.1], ?_⟩
+      refine ⟨by simp [TTerm.denote, ih.1], ?_⟩
       simp only
       rw [ih.1]
-      exact SharedMap.add_ok ih.2 h rfl
+      exact SharedMap.add_ok ih.2 h (raw_denote M t).symm
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := evalC_ok M a c hc
-    simp only [TTerm.evalC, TTerm.raw, Term.denote, ih.1]
+    simp only [TTerm.evalC, TTerm.denote, ih.1]
     exact ⟨by first | rfl | trivial, ih.2⟩
   | .and a b, c, hc | .or a b, c, hc | .eq a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc
   | .sub a b, c, hc | .mul a b, c, hc | .div a b, c, hc | .mod a b, c, hc | .cat a b, c, hc
   | .slt a b, c, hc => by
     have ha := evalC_ok M a c hc
     have hb := evalC_ok M b _ ha.2
-    simp only [TTerm.evalC, TTerm.raw, Term.denote, ha.1, hb.1]
+    simp only [TTerm.evalC, TTerm.denote, ha.1, hb.1]
     exact ⟨by first | rfl | trivial, hb.2⟩
   | .ite a b e, c, hc => by
     have ha := evalC_ok M a c hc
-    simp only [TTerm.evalC, TTerm.raw, Term.denote, ha.1]
+    simp only [TTerm.evalC, TTerm.denote, ha.1]
     split
     · exact evalC_ok M b _ ha.2
     · exact evalC_ok M e _ ha.2
   | .ctor d k args, c, hc => by
     have h := evalsC_ok M args c hc
-    simp only [TTerm.evalC, TTerm.raw, Term.denote, h.1]
+    simp only [TTerm.evalC, TTerm.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
   | .app f args, c, hc => by
     have h := IntArgs.evalsC_ok M args c hc
-    simp only [TTerm.evalC, TTerm.raw, Term.denote, h.1]
+    simp only [TTerm.evalC, TTerm.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
 theorem evalsC_ok (M : Model) : (ts : List (Σ s, TTerm s)) → (c : EvalCache) → c.Ok M →
-    (TTerm.evalsC M ts c).1 = Term.denotes M (TTerm.raws ts) ∧ (TTerm.evalsC M ts c).2.Ok M
+    (TTerm.evalsC M ts c).1 = TTerm.denotes M ts ∧ (TTerm.evalsC M ts c).2.Ok M
   | [], c, hc => ⟨rfl, hc⟩
   | ⟨_, t⟩ :: ts, c, hc => by
     have ht := evalC_ok M t c hc
     have hs := evalsC_ok M ts _ ht.2
-    simp only [TTerm.evalsC, TTerm.raws, Term.denotes, ht.1, hs.1]
+    simp only [TTerm.evalsC, TTerm.denotes, ht.1, hs.1]
     exact ⟨by first | rfl | trivial, hs.2⟩
 theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : Model) {n : Nat} : (ts : IntArgs n) → (c : EvalCache) → c.Ok M →
-    (ts.evalsC M c).1 = Term.denotes M ts.raws ∧ (ts.evalsC M c).2.Ok M
+    (ts.evalsC M c).1 = ts.denotes M ∧ (ts.evalsC M c).2.Ok M
   | .nil, c, hc => ⟨rfl, hc⟩
   | .cons t ts, c, hc => by
     have ht := evalC_ok M t c hc
     have hs := IntArgs.evalsC_ok M ts _ ht.2
-    simp only [IntArgs.evalsC, IntArgs.raws, Term.denotes, ht.1, hs.1]
+    simp only [IntArgs.evalsC, IntArgs.denotes, ht.1, hs.1]
     exact ⟨by first | rfl | trivial, hs.2⟩
 end
-
-/-- The term's value in the model: its erasure's (`Term.denote`). -/
-@[reducible] noncomputable def denote (M : Model) {s : SmtSort} (t : TTerm s) : Val := t.raw.denote M
 
 /-- The term's value, each shared term in it evaluated once. -/
 def denoteFast (M : Model) {s : SmtSort} (t : TTerm s) : Val := (t.evalC M {}).1

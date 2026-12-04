@@ -237,7 +237,7 @@ theorem slotsDen_share {s : SmtSort} : {S : List (Slot [s])} → {sv : List (Boo
     SlotsDen M (shareSlots S) sv
   | [], [], _ => trivial
   | (f, x, ()) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ =>
-    ⟨by simp [hf], by rw [← hx]; simp [SlotItems.raws, Term.denotes], slotsDen_share h⟩
+    ⟨by simp [hf], by rw [← hx]; simp [SlotItems.denotes], slotsDen_share h⟩
 
 theorem seconds_den {s1 s2 : SmtSort} : {S : List (Slot [s1, s2])} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
     ∃ sv', SlotsDen M (seconds S) sv' ∧
@@ -245,8 +245,8 @@ theorem seconds_den {s1 s2 : SmtSort} : {S : List (Slot [s1, s2])} → {sv : Lis
   | [], [], _ => ⟨[], trivial, trivial⟩
   | (f, a, c, ()) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
     obtain ⟨sv', h1, h2⟩ := seconds_den h
-    refine ⟨(b, [c.raw.denote M]) :: sv', ⟨hf, by simp [SlotItems.raws, Term.denotes], h1⟩, ?_⟩
-    simp only [SlotItems.raws, Term.denotes] at hx
+    refine ⟨(b, [c.denote M]) :: sv', ⟨hf, by simp [SlotItems.denotes], h1⟩, ?_⟩
+    simp only [SlotItems.denotes] at hx
     cases b
     · simpa [occupied] using h2
     · simpa [occupied, Forall2, ← hx] using h2
@@ -269,31 +269,31 @@ theorem countBy_cons {α : Type} (f : α → α → Bool) (x y : α) (l : List �
 
 /-- The item equality `eq` reads the codes in `Z` as `same` reads them. -/
 def ItemsEq (M : Model) {s : SmtSort} (eq : EqT s) (same : Val → Val → Bool) (Z : List Val) : Prop :=
-  ∀ a c : TTerm s, a.raw.denote M ∈ Z → c.raw.denote M ∈ Z →
-    (eq a c).raw.denote M = .bool (same (a.raw.denote M) (c.raw.denote M))
+  ∀ a c : TTerm s, a.denote M ∈ Z → c.denote M ∈ Z →
+    (eq a c).denote M = .bool (same (a.denote M) (c.denote M))
 
 /-- How often an item occurs among the occupied slots, as `countEqT` with an item equality that reads their codes as
 `same` counts it. -/
 theorem countEqT_same {eq : EqT s} {same : Val → Val → Bool} {Z : List Val} (hI : ItemsEq M eq same Z)
-    {x : TTerm s} (hx : x.raw.denote M ∈ Z) : (S : List (Slot [s])) → (∀ y ∈ codesOf M S, y ∈ Z) →
-    (countEqT eq x S).raw.denote M = .int (countBy same (x.raw.denote M) (codesOf M S))
+    {x : TTerm s} (hx : x.denote M ∈ Z) : (S : List (Slot [s])) → (∀ y ∈ codesOf M S, y ∈ Z) →
+    (countEqT eq x S).denote M = .int (countBy same (x.denote M) (codesOf M S))
   | [], _ => rfl
   | (f, t, ()) :: S, hS => by
     have hc : codesOf M ((f, t, ()) :: S) =
-        if (f.raw.denote M).toBool then t.raw.denote M :: codesOf M S else codesOf M S := by
-      cases hb : (f.raw.denote M).toBool <;> simp [codesOf, TTerm.denote, hb]
+        if (f.denote M).toBool then t.denote M :: codesOf M S else codesOf M S := by
+      cases hb : (f.denote M).toBool <;> simp [codesOf, hb]
     rw [hc] at hS ⊢
     have hS' : ∀ y ∈ codesOf M S, y ∈ Z := fun y hy => hS y (by split <;> simp [hy])
     have ih := countEqT_same hI hx S hS'
-    have e : (countEqT eq x ((f, t, ()) :: S)).raw =
-        Term.add (Term.ite (Term.and f.raw (eq x t).raw) (.int 1) (.int 0)) (countEqT eq x S).raw := rfl
+    have e : countEqT eq x ((f, t, ()) :: S) =
+        TTerm.add (TTerm.ite (TTerm.and f (eq x t)) (.int 1) (.int 0)) (countEqT eq x S) := rfl
     rw [e]
-    simp only [Term.denote]
+    simp only [TTerm.denote]
     rw [ih]
-    by_cases hb : (f.raw.denote M).toBool = true
-    · have ht : t.raw.denote M ∈ Z := hS _ (by simp [hb])
+    by_cases hb : (f.denote M).toBool = true
+    · have ht : t.denote M ∈ Z := hS _ (by simp [hb])
       simp only [hb, ↓reduceIte, Bool.true_and, countBy_cons, hI x t hx ht]
-      cases same (x.raw.denote M) (t.raw.denote M) <;> simp [Val.toBool, Val.toInt]
+      cases same (x.denote M) (t.denote M) <;> simp [Val.toBool, Val.toInt]
     · simp only [hb, Bool.false_eq_true, ↓reduceIte]
       simp only [Bool.not_eq_true] at hb
       simp only [Bool.false_and]
@@ -306,9 +306,9 @@ theorem int_beq_int {n i : Nat} : (Val.int n == Val.int i) = (n == i) := by
 
 /-- Where the index `j` names an occupied slot of `S`, whose first slot has index `i`, `indexHit` holds and `indexItem`
 reads that slot's item. -/
-theorem indexHit_of {j : TTerm .int} {n : Nat} (hj : j.raw.denote M = .int n) : (i : Nat) → (S : List (Slot [s])) →
+theorem indexHit_of {j : TTerm .int} {n : Nat} (hj : j.denote M = .int n) : (i : Nat) → (S : List (Slot [s])) →
     (sl : Slot [s]) → i ≤ n → S[n - i]? = some sl → Holds M sl.1 →
-    Holds M (indexHit j i S) ∧ ∀ d, (indexItem j d i S).raw.denote M = sl.2.1.raw.denote M
+    Holds M (indexHit j i S) ∧ ∀ d, (indexItem j d i S).denote M = sl.2.1.denote M
   | _, [], _, _, h, _ => by simp at h
   | i, s :: S, sl, hi, h, hf => by
     by_cases e : n = i
@@ -318,37 +318,37 @@ theorem indexHit_of {j : TTerm .int} {n : Nat} (hj : j.raw.denote M = .int n) : 
       have hq : Holds M (.and s.1 (.eq j (.int n))) := by
         rw [holds_and]
         refine ⟨hf, ?_⟩
-        simp [Holds, Term.denote, hj, Val.toBool, int_beq_int]
+        simp [Holds, TTerm.denote, hj, Val.toBool, int_beq_int]
       refine ⟨(holds_or _ _).2 (.inl hq), fun d => ?_⟩
-      have hq' : ((Term.and s.1.raw (.eq j.raw (.int n))).denote M).toBool = true := hq
-      simp only [indexItem, TTerm.raw, Term.denote] at hq' ⊢
+      have hq' : ((TTerm.and s.1 (.eq j (.int n))).denote M).toBool = true := hq
+      simp only [indexItem, TTerm.denote] at hq' ⊢
       simp [hq']
     · have h' : S[n - (i + 1)]? = some sl := by
         rw [show n - i = (n - (i + 1)) + 1 by omega] at h
         simpa using h
       obtain ⟨h1, h2⟩ := indexHit_of hj (i + 1) S sl (by omega) h' hf
       refine ⟨(holds_or _ _).2 (.inr h1), fun d => ?_⟩
-      have hq : ((Term.and s.1.raw (.eq j.raw (.int i))).denote M).toBool = false := by
-        simp [Term.denote, hj, Val.toBool, int_beq_int, e]
-      simp only [indexItem, TTerm.raw, Term.denote] at hq ⊢
+      have hq : ((TTerm.and s.1 (.eq j (.int i))).denote M).toBool = false := by
+        simp [TTerm.denote, hj, Val.toBool, int_beq_int, e]
+      simp only [indexItem, TTerm.denote] at hq ⊢
       simp only [hq, Bool.false_eq_true, ↓reduceIte]
       exact h2 d
 
 /-- An occupied slot's item is among the slots' items. -/
 theorem item_mem_codesOf {S : List (Slot [s])} {sl : Slot [s]} (hs : sl ∈ S) (hf : Holds M sl.1) :
-    sl.2.1.raw.denote M ∈ codesOf M S :=
-  List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.raw.denote M).toBool = true from hf]⟩
+    sl.2.1.denote M ∈ codesOf M S :=
+  List.mem_filterMap.2 ⟨sl, hs, by simp [show (sl.1.denote M).toBool = true from hf]⟩
 
 theorem codesOf_append (A B : List (Slot [s])) : codesOf M (A ++ B) = codesOf M A ++ codesOf M B := by
-  simp [codesOf, TTerm.denote, List.filterMap_append]
+  simp [codesOf, List.filterMap_append]
 
 /-- Where the comparison holds at an index naming an occupied slot, and its item equality reads the items' codes as
 `same` does, that slot's item occurs as often among `left`'s occupied slots as among `right`'s, by `same`. -/
-theorem witT_holds {j : TTerm .int} {n : Nat} (hj : j.raw.denote M = .int n) {b : CmpBag}
+theorem witT_holds {j : TTerm .int} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
     (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right))) (h : Holds M (witT j b))
     {sl : Slot [b.s]} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
-    countBy b.same (sl.2.1.raw.denote M) (codesOf M b.left) = countBy b.same (sl.2.1.raw.denote M) (codesOf M b.right) := by
-  have hmem : sl.2.1.raw.denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
+    countBy b.same (sl.2.1.denote M) (codesOf M b.left) = countBy b.same (sl.2.1.denote M) (codesOf M b.right) := by
+  have hmem : sl.2.1.denote M ∈ codesOf M (b.left ++ b.right) := item_mem_codesOf (List.mem_of_getElem? hs) hf
   have hsub : ∀ {S}, S = b.left ∨ S = b.right → ∀ y ∈ codesOf M S, y ∈ codesOf M (b.left ++ b.right) := by
     rintro S (rfl | rfl) y hy <;> rw [codesOf_append] <;> simp [hy]
   unfold witT at h
@@ -359,20 +359,20 @@ theorem witT_holds {j : TTerm .int} {n : Nat} (hj : j.raw.denote M = .int n) {b 
     obtain ⟨hh, hp⟩ := indexHit_of hj 0 (s0 :: S) sl (Nat.zero_le _) (by simpa using hs) hf
     simp only [holds_or, holds_not] at h
     have h := h.resolve_left fun h' => h' hh
-    have hx : (indexItem j s0.2.1 0 (s0 :: S)).share.raw.denote M ∈ codesOf M (b.left ++ b.right) := by
-      rw [TTerm.raw_share, Term.denote_share, hp]; exact hmem
-    simp only [Holds, TTerm.raw, Term.denote, countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), Val.toBool] at h
-    simp only [TTerm.raw_share, Term.denote_share, hp] at h
+    have hx : (indexItem j s0.2.1 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
+      rw [TTerm.denote_share, hp]; exact hmem
+    simp only [Holds, TTerm.denote, countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), Val.toBool] at h
+    simp only [TTerm.denote_share, hp] at h
     have h' : Val.beq (.int _) (.int _) = true := h
     simpa [Val.beq, natCast_beq] using h'
 
 /-- An item of an occupied slot is the item of the slot at some index. -/
 theorem mem_codesOf {S : List (Slot [s])} {y : Val} (h : y ∈ codesOf M S) :
-    ∃ (n : Nat) (sl : Slot [s]), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2.1.raw.denote M = y := by
+    ∃ (n : Nat) (sl : Slot [s]), S[n]? = some sl ∧ Holds M sl.1 ∧ sl.2.1.denote M = y := by
   obtain ⟨sl, hm, hy⟩ := List.mem_filterMap.1 h
   obtain ⟨n, hn, e⟩ := List.getElem_of_mem hm
   refine ⟨n, sl, by rw [List.getElem?_eq_getElem hn, e], ?_⟩
-  by_cases hb : (sl.1.raw.denote M).toBool = true
+  by_cases hb : (sl.1.denote M).toBool = true
   · simp only [hb, ↓reduceIte, Option.some.injEq] at hy; exact ⟨hb, hy⟩
   · simp [hb] at hy
 
@@ -381,7 +381,7 @@ both lists', whose item does. -/
 theorem mismatch_of {A B : List (Slot [s])} {same : Val → Val → Bool}
     (h : ¬ ∀ y ∈ codesOf M A ++ codesOf M B, countBy same y (codesOf M A) = countBy same y (codesOf M B)) :
     ∃ (n : Nat) (sl : Slot [s]), (A ++ B)[n]? = some sl ∧ Holds M sl.1 ∧
-      countBy same (sl.2.1.raw.denote M) (codesOf M A) ≠ countBy same (sl.2.1.raw.denote M) (codesOf M B) := by
+      countBy same (sl.2.1.denote M) (codesOf M A) ≠ countBy same (sl.2.1.denote M) (codesOf M B) := by
   simp only [Classical.not_forall] at h
   obtain ⟨y, hy, hne⟩ := h
   rw [← codesOf_append] at hy
@@ -411,6 +411,10 @@ theorem perm_keys {β : Type} [DecidableEq β] (g : Val → β) {ys zs : List Va
         List.count_eq_zero_of_not_mem fun hc' => by
           obtain ⟨y, hy, e⟩ := List.mem_map.1 hc'; exact hm y (.inr hy) e]
 
+theorem TTerm.denote_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {s : SmtSort}
+    (t : TTerm s) (h : t.raw.varBound ≤ k) : t.denote { M with vars := f } = t.denote M := by
+  rw [← TTerm.raw_denote, ← TTerm.raw_denote, Term.denote_vars M hf _ h]
+
 /-- The items of occupied slots that read only variables below `k` are the same in two models that differ only in
 the variables from `k` on. -/
 theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n) {S : List (Slot [s])}
@@ -422,8 +426,8 @@ theorem codesOf_vars {f : Nat → Val} {k : Nat} (hf : ∀ n < k, f n = M.vars n
     have h2 : sl.2.1.raw.varBound ≤ k := hS ⟨_, sl.2.1⟩ (by simp [slotParts])
     have ih := ih fun t ht => hS t (by
       simp only [slotParts, List.flatMap_cons, List.mem_append] at ht ⊢; exact .inr ht)
-    simp only [codesOf, TTerm.denote, List.filterMap_cons] at ih ⊢
-    rw [Term.denote_vars M hf _ h1, Term.denote_vars M hf _ h2, ih]
+    simp only [codesOf, List.filterMap_cons] at ih ⊢
+    rw [TTerm.denote_vars M hf _ h1, TTerm.denote_vars M hf _ h2, ih]
 
 /-- Slots whose terms denote these flags and items hold these occupied items in order. -/
 theorem codesOf_eq : {S : List (Slot [s])} → {sv : List (Bool × List Val)} → {ys : List Val} → SlotsDen M S sv →
@@ -431,17 +435,16 @@ theorem codesOf_eq : {S : List (Slot [s])} → {sv : List (Bool × List Val)} �
   | [], [], [], _, _ => rfl
   | [], [], _ :: _, _, h => h.elim
   | (f, t, ()) :: S, (b, vs) :: sv, ys, ⟨hf, hx, h⟩, hh => by
-    change f.raw.denote M = .bool b at hf
-    change Term.denotes M [t.raw] = vs at hx
-    simp only [Term.denotes] at hx
+    change f.denote M = .bool b at hf
+    change [t.denote M] = vs at hx
     cases b
     · simp only [Holds2, occupied, List.filterMap_cons, Bool.false_eq_true, ↓reduceIte] at hh
-      simp only [codesOf, TTerm.denote, List.filterMap_cons, hf, Val.toBool, Bool.false_eq_true, ↓reduceIte]
+      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, Bool.false_eq_true, ↓reduceIte]
       exact codesOf_eq h hh
     · obtain ⟨y, ys'⟩ := ys
       · simp [Holds2, occupied, Forall2] at hh
       simp only [Holds2, occupied, List.filterMap_cons, ↓reduceIte, Forall2] at hh
-      simp only [codesOf, TTerm.denote, List.filterMap_cons, hf, Val.toBool, ↓reduceIte]
+      simp only [codesOf, List.filterMap_cons, hf, Val.toBool, ↓reduceIte]
       rw [← hx] at hh
       obtain ⟨e, hh⟩ := hh
       simp only [List.cons.injEq, and_true] at e
@@ -514,7 +517,7 @@ theorem events_multi {v : ServiceV} (hc : v.event.comparable = true) {S S' : Lis
 
 /-- Two stored values whose terms Gleam's `==` finds equal are the same value, read as `==` reads it. -/
 theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : TTerm (L.sort t)}
-    (hx : RelV L t (Ty.up t hd x) (a.raw.denote M)) (hy : RelV L t (Ty.up t hd y) (b.raw.denote M))
+    (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
     {f : EqT (L.sort t)} (hf : eqFn L t = .ok f) (he : Holds M (f a b)) : Ty.rel0 ValRen.refl t x y := by
   have h := eqFn_ok t hf _ _ a b hx hy
   simp only [Holds, h, Val.toBool] at he
@@ -758,9 +761,9 @@ theorem ownKey_codes {e : Ty} {d d' k k' : Nat} {key key' : OwnKey} {t1 t2 t1' t
 which are `EqsOk` where the variants' builders are. -/
 theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (List Ty)) → (fss : EqFnss L vs) → EqssOk M L vs fss →
     (a b : TTerm (.dt d)) → (i i' : Nat) → (va vb : List Val) → {ts : List Ty} → vs[i]? = some ts →
-    a.raw.denote M = .ctor d (k + i) va → b.raw.denote M = .ctor d (k + i') vb →
-    ∃ fs : EqFns L ts, EqsOk M L ts fs ∧ (altsEqT L d k vs fss a b).raw.denote M =
-      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts fs a b).raw.denote M).toBool)
+    a.denote M = .ctor d (k + i) va → b.denote M = .ctor d (k + i') vb →
+    ∃ fs : EqFns L ts, EqsOk M L ts fs ∧ (altsEqT L d k vs fss a b).denote M =
+      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts fs a b).denote M).toBool)
   | _, [], _, _, _, _, _, _, _, _, _, hts, _, _ => by simp at hts
   | k, ts0 :: vs, (fs0, fss), ⟨hfs0, _⟩, a, b, 0, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_zero, Option.some.injEq] at hts
@@ -769,8 +772,8 @@ theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (List Ty)) → (fss : 
     have e := altsEqT_early (M := M) d (k + 1) vs fss a b (.inl ⟨k + 0, va, ha, by omega⟩)
     simp only [Nat.add_zero] at ha ⊢
     cases i' with
-    | zero => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
-    | succ j => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
+    | zero => simp [altsEqT, TTerm.denote, ha, hb, e, Val.toBool]
+    | succ j => simp [altsEqT, TTerm.denote, ha, hb, e, Val.toBool]
   | k, ts0 :: vs, (fs0, fss), ⟨_, hfss⟩, a, b, i + 1, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_succ] at hts
     cases i' with
@@ -779,14 +782,14 @@ theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (List Ty)) → (fss : 
       obtain ⟨fs, hfs, -⟩ := altsEqT_ctor (k + 1) vs fss hfss a a i i va va hts (by rw [ha]; congr 1; omega)
         (by rw [ha]; congr 1; omega)
       refine ⟨fs, hfs, ?_⟩
-      simp [altsEqT, Term.denote, ha, e, Val.toBool]
+      simp [altsEqT, TTerm.denote, ha, e, Val.toBool]
     | succ j =>
       obtain ⟨fs, hfs, ih⟩ := altsEqT_ctor (k + 1) vs fss hfss a b i j va vb hts (by rw [ha]; congr 1; omega)
         (by rw [hb]; congr 1; omega)
       refine ⟨fs, hfs, ?_⟩
       have hki : k + 1 + i = k + (i + 1) := by omega
       rw [hki] at ih
-      simp [altsEqT, Term.denote, ha, ih, Val.toBool]
+      simp [altsEqT, TTerm.denote, ha, ih, Val.toBool]
 
 theorem eqable_of_eqables : {ts : List Ty} → Ty.eqables ts = true → ∀ t ∈ ts, t.eqable = true
   | [], _, _, h => by simp at h
@@ -842,7 +845,7 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
     cases pure_ok.1 h
     have he1 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [hf])
     have he2 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [hf])
-    simp only [TTerm.raw, Term.denote]
+    simp only [TTerm.denote]
     rw [hza, hzc, ownKey_codes hk hk' hf hf']
     show Val.bool (Val.beq _ _) = _
     by_cases hkk : k = k'
@@ -880,15 +883,15 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
       simp only [List.cons.injEq, and_true] at hf'
       obtain ⟨rfl, rfl⟩ := hf'
       obtain ⟨s1, s2⟩ := same hY1 hY2
-      have sel {z : TTerm (.dt d)} {u w : Val} (hz : z.raw.denote M = .ctor d ((L.effectsOf e).length + k) [u, w]) :
-          (TTerm.sel (s := L.sort t1) d ((L.effectsOf e).length + k) 0 z.share).raw.denote M = u ∧
-            (TTerm.sel (s := L.sort t2) d ((L.effectsOf e).length + k) 1 z.share).raw.denote M = w := by
-        simp [Term.denote, hz]
+      have sel {z : TTerm (.dt d)} {u w : Val} (hz : z.denote M = .ctor d ((L.effectsOf e).length + k) [u, w]) :
+          (TTerm.sel (s := L.sort t1) d ((L.effectsOf e).length + k) 0 z.share).denote M = u ∧
+            (TTerm.sel (s := L.sort t2) d ((L.effectsOf e).length + k) 1 z.share).denote M = w := by
+        simp [TTerm.denote, hz]
       obtain ⟨a1, a2⟩ := sel (z := (Found.view ⟨d, n0, hfind⟩ a)) (by simpa using hza)
       obtain ⟨c1, c2⟩ := sel (z := (Found.view ⟨d, n0, hfind⟩ c)) (by simpa using hzc)
       have e1 := hf1 X1 Y1 _ _ (a1 ▸ hX1) (c1 ▸ hY1)
       have e2 := hf2 X2 Y2 _ _ (a2 ▸ hX2) (c2 ▸ hY2)
-      simp only [fieldsEqT, TTerm.raw, Term.denote, e1, e2, s1, s2, Val.toBool, decide_true, Bool.true_and, Bool.and_true]
+      simp only [fieldsEqT, TTerm.denote, e1, e2, s1, s2, Val.toBool, decide_true, Bool.true_and, Bool.and_true]
     · simp [hkk]
 
 theorem own_entries {e : Ty} {zs : List (EffectV e × Nat)} {sv sv' : List (Bool × List Val)}

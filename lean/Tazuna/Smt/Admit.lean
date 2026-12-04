@@ -69,7 +69,7 @@ theorem Term.denotes_getElem (M : Model) : (ts : List Term) → {j : Nat} → {x
   | t :: ts, 0, _, h => by simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h; rfl
   | _ :: ts, j + 1, _, h => by
     simp only [List.getElem?_cons_succ] at h
-    simpa [Term.denotes] using Term.denotes_getElem M ts h
+    simpa [Term.denotes, TTerm.denotes] using Term.denotes_getElem M ts h
 
 theorem Term.field_denote (M : Model) (d k j : Nat) : (a : Term) → {x : {x : Term // sizeOf x < sizeOf a}} →
     Term.field d k j a = some x → (Term.sel d k j a).denote M = x.1.denote M
@@ -87,7 +87,7 @@ theorem Term.field_denote (M : Model) (d k j : Nat) : (a : Term) → {x : {x : T
   | .shared _ hh b, x, h => by
     simp only [Term.field] at h
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
-    simpa [Term.denote] using Term.field_denote M d k j b hy
+    simpa [Term.denote, TTerm.denote] using Term.field_denote M d k j b hy
   | .sel d2 k2 j2 b, x, h => by
     simp only [Term.field] at h
     split at h
@@ -254,6 +254,9 @@ decreasing_by
 
 /-- The value of the term's erasure in every model (`Term.const?`). -/
 @[reducible] noncomputable def const? {s : SmtSort} (t : TTerm s) : Option Val := t.raw.const?
+
+theorem const?_denote (M : Model) {s : SmtSort} {t : TTerm s} {w : Val} (h : t.const? = some w) : t.denote M = w := by
+  rw [← raw_denote]; exact Tazuna.Smt.Term.const?_denote M _ h
 
 end TTerm
 
@@ -580,12 +583,12 @@ theorem litRules_broken (M : Model) : (raw : List (TTerm .str × TTerm .bool)) �
     · rename_i ht
       cases pure_ok.1 h
       obtain ⟨w, hw, hwt⟩ := Option.map_eq_some_iff.1 ht
-      simp only [termsBroken, TTerm.denote, List.filterMap_cons, Term.const?_denote M _ hw, hwt, ite_true] at ih ⊢
+      simp only [termsBroken, List.filterMap_cons, TTerm.const?_denote M hw, hwt, ite_true] at ih ⊢
       exact ih
     · split at h
       · rename_i s hs
         cases pure_ok.1 h
-        simp only [brokenIn, termsBroken, TTerm.denote, List.filterMap_cons, Term.const?_denote M _ hs, Val.toStr] at ih ⊢
+        simp only [brokenIn, termsBroken, List.filterMap_cons, TTerm.const?_denote M hs, Val.toStr] at ih ⊢
         rw [ih]
       · cases h
 
@@ -593,28 +596,28 @@ section
 variable {M : Model} {L : Layout}
 
 theorem brokenIn_nil (rules : List (String × TTerm .bool)) :
-    brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.raw.denote M).toBool) = true := by
+    brokenIn M rules = [] ↔ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := by
   induction rules with
-  | nil => simp [brokenIn, TTerm.denote]
+  | nil => simp [brokenIn]
   | cons p rules ih =>
     obtain ⟨n, b⟩ := p
-    simp only [brokenIn, TTerm.denote, List.filterMap_cons, List.map_cons, List.all_cons, Bool.and_eq_true] at ih ⊢
+    simp only [brokenIn, List.filterMap_cons, List.map_cons, List.all_cons, Bool.and_eq_true] at ih ⊢
     split <;> simp_all
 
 /-- The rules' conjunction holds exactly when none is broken. -/
 theorem allT_rules (rules : List (String × TTerm .bool)) :
-    (allT (rules.map (·.2))).raw.denote M = .bool (brokenIn M rules).isEmpty := by
+    (allT (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
   rw [allT_denote]
   congr 1
   cases h : brokenIn M rules with
   | nil => exact (brokenIn_nil rules).1 h
   | cons n ns =>
-    have : ¬ (rules.map (·.2)).all (fun t => (t.raw.denote M).toBool) = true := fun h' => by
+    have : ¬ (rules.map (·.2)).all (fun t => (t.denote M).toBool) = true := fun h' => by
       rw [(brokenIn_nil rules).2 h'] at h; cases h
     simpa using this
 
 theorem toBool_allT_rules (rules : List (String × TTerm .bool)) :
-    ((allT (rules.map (·.2))).raw.denote M).toBool = decide (brokenIn M rules = []) := by
+    ((allT (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
   rw [allT_rules]; cases brokenIn M rules <;> rfl
 
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
@@ -622,7 +625,7 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List (TTerm (L.sort c))) →
     callerTerms L hc callers = some ks → (eqs : List (TTerm .bool)) →
     ks.mapM (fun k => eqCode L c cc (Code.ofSorted c k ht)) = .ok eqs →
-    (anyT eqs).raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
+    (anyT eqs).denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
   | [], ks, hk, eqs, he => by
     simp only [callerTerms, List.mapM_nil, Option.pure_def, Option.some.injEq] at hk; subst hk
     simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at he; subst he; rfl
@@ -639,7 +642,7 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     have heq := eqCode_rel hcc hxk he1
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc ht hcc xs ks' hks es he2
-    simp only [anyT, TTerm.raw, Term.denote, heq, ih, Val.toBool, List.any_cons]
+    simp only [anyT, TTerm.denote, heq, ih, Val.toBool, List.any_cons]
 
 theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) :
     (S : List (Slot [.dt d])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
@@ -657,21 +660,21 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
       have ih := rules_broken_map hdm S sv hS xs (by simpa [Holds2, occupied] using hx)
       simp only [termsBroken, TTerm.denote, List.map_cons, List.filterMap_cons] at ih ⊢
       rw [← ih]
-      simp [TTerm.raw, Term.denote, hf, Val.toBool]
+      simp [hf, Val.toBool]
     | true =>
       match xs, hx with
       | (n, bb, ()) :: xs, ⟨⟨z, hz, hxt⟩, hxs⟩ =>
         subst hz
-        have hy0 : y0.raw.denote M = z := by simpa [Term.denotes] using hys
+        have hy0 : y0.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hys
         have ih := rules_broken_map hdm S sv hS xs hxs
         obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
         rw [hdm] at hf'; cases hf'
         obtain ⟨vn, vs, rfl, hn, vb, vs', rfl, hb, rfl⟩ := hrel
         simp only [RelWith] at hn hb
-        simp only [termsBroken, TTerm.denote, Step.broken] at ih
+        simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, TTerm.denote, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
-        simp only [TTerm.raw, Term.denote, hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
+        simp only [hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
         cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
@@ -737,8 +740,8 @@ theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found
 
 /-- The origin term of a request line denotes `Outside` of the caller its term denotes. -/
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
-    {x : c.den0} {sc : TTerm (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.raw.denote M)) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).raw.denote M) := by
+    {x : c.den0} {sc : TTerm (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) :
+    RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).denote M) := by
   have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [⟨_, sc⟩]) (Ty.up c hc x, ())
     ⟨_, _, rfl, hsc, rfl⟩
   rw [up_outside hc h]; exact hr
@@ -752,7 +755,7 @@ theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
 
 /-- The origin term of an own effect denotes `Own`. -/
 theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c)) :
-    RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).raw.denote M) := by
+    RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).denote M) := by
   have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
   rw [up_own h]; exact hr
 
@@ -769,10 +772,10 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
     (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List (TTerm (L.sort (Ty.origin v.caller)))}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
     {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     {a : AdmitOut} {c1 : TTerm .bool} {R : RulesD L}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L R hit rfl ac ks sc si = .ok (a, c1)) :
-    a.callerOk.raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
+    a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
       (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
@@ -790,9 +793,9 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
-    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.raw.denote M))
-    (hnow : now.raw.denote M = .int s.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat s.fresh))
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
+    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
+    (hnow : now.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     (C : Found L (Ty.commandContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
@@ -801,17 +804,17 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
   rw [← up_ctx hr hi hc hctx] at hctxT
-  erw [Found.raw_term] at hctxT
+  erw [Found.denote_term] at hctxT
   refine (rel_ofSorted _).2 ?_
-  erw [Found.raw_term, TTerm.raw_share, Term.denote_share]
+  erw [Found.denote_term, TTerm.denote_share]
   exact hctxT
 
 /-- A query's context code denotes the query context at the state the terms denote. -/
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : TTerm (L.sort v.records)} {now : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
-    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.raw.denote M)) (hnow : now.raw.denote M = .int s.now)
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
+    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.denote M = .int s.now)
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     (C : Found L (Ty.queryContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
@@ -819,9 +822,9 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) 
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT
-  erw [Found.raw_term] at hctxT
+  erw [Found.denote_term] at hctxT
   refine (rel_ofSorted _).2 ?_
-  erw [Found.raw_term, TTerm.raw_share, Term.denote_share]
+  erw [Found.denote_term, TTerm.denote_share]
   exact hctxT
 
 end
@@ -851,7 +854,7 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
     {ac : Code L (Ty.fn [i] Ty.rules)} {ca : TTerm .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
-    {ks : List (TTerm (L.sort c))} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
+    {ks : List (TTerm (L.sort c))} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     {a : AdmitOut} {c1 : TTerm .bool} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc

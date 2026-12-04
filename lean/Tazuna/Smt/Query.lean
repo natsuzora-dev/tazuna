@@ -123,7 +123,7 @@ end
 def QueryOut.Rel (M : Model) (L : Layout) {output : Ty} (hout : output.isData = true) {out : Ty} (o : QueryOut L out) : Outcome → Prop
   | .halted (.invalid w) => o.invalid M = some w
   | .halted (.answered ⟨t, y⟩) =>
-    o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.raw.denote M)
+    o.invalid M = none ∧ ∃ h : t = output, RelV L output (Ty.up _ hout (h ▸ y)) (o.output.denote M)
   | _ => False
 
 section
@@ -145,8 +145,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : TTerm .bool}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
     (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
-    (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.raw.denote M))
-    (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.raw.denote M))
+    (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
+    (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
     {o : QueryOut L (v.queries.get i).output} {cond : TTerm .bool} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
@@ -174,7 +174,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
   have e2 : Holds M c2 ↔
       (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.records (Step.outside caller) input, ()) :=
     (v.queries.get i).resolve.app_exact g2 hca2 (by simp [Ty.queryContext, Ty.isFn]) _ _ (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) h8
-  have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).raw.denote M).toBool =
+  have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
       decide (Step.broken ((v.queries.get i).accepts.fn (input, ())) = []) := fun hc1 => by
     rw [toBool_allT_rules, hbr hc1]
   by_cases hin : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true
@@ -198,7 +198,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
       | cons n ns =>
-        simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done, Step.base]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done, Step.base]
       | nil =>
         rw [hb] at hbroken
         have hc2' : Holds M c2 := by
@@ -207,15 +207,15 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
           simpa using this
         have hres := hq.resolve _ (_, ()) (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) out c2 h8 hc2'
         erw [Ty.up_fn _ _ _ ((v.queries.get i).data).contextArgs ((v.queries.get i).data).output] at hres
-        simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.base]
-        exact ⟨trivial, trivial, Code.sorted_raw ▸ (rel_term Code.term?_eq _).1 hres⟩
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.base]
+        exact ⟨trivial, trivial, (rel_sorted _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩
     refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done T s i caller input; rw [hs], ?_⟩
     simp only [step, Step.begin, Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
-    simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote, hok, hin', Val.toBool]
+    simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]
     rfl
 
 end

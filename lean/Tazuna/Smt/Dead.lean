@@ -98,13 +98,13 @@ theorem silent_step {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.c
     (hx : inp.decode M L hc = some x) (s : State v) : (step T v s x).events = [] ∧ (step T v s x).out = [] := by
   cases inp with
   | query k caller input =>
-    simp only [SymInput.decode, TTerm.denote, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
+    simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
     obtain ⟨_, -, hs⟩ := Step.query_done T s k _ _
     rw [hs]; exact ⟨rfl, rfl⟩
   | command k caller input =>
     simp only [SymInput.silent, Bool.not_eq_true'] at h
-    simp only [SymInput.decode, TTerm.denote, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
+    simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
     obtain ⟨c, -, y, -, rfl⟩ := hx
     have hno : ∀ x, (v.commands.get k).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside x)) =
         false := fun _ => Bool.eq_false_iff.2 fun ha => absurd (hasOutside_of_any ha) (by rw [h]; nofun)
@@ -193,7 +193,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
     | none => simp [hw] at hk
     | some w =>
       simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
-      simp only [Holds, Term.const?_denote M _ hw, hk] at hh
+      simp only [Holds, TTerm.const?_denote M hw, hk] at hh
       cases hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 
