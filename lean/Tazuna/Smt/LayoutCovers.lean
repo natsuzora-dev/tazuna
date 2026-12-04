@@ -267,105 +267,6 @@ theorem handleOk_of_named {s : SpecV} {v : ServiceV} (hv : v ∈ s.services) {H 
 /-! Every site of the program is covered: its captured values' types, its body's node types, sites and handles are
 the program's, over the definitions before its global. -/
 
-section
-variable {G : List Ty}
-
-theorem ExprsAt.tys_types : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ u ∈ ts, u ∈ ExprsAt.tys es
-  | _, _, .nil, _, h => nomatch h
-  | _, _, .cons e es, u, h => by
-    rcases List.mem_cons.1 h with rfl | h
-    · simp [ExprsAt.tys, ExprAt.tys_head e]
-    · simp [ExprsAt.tys, ExprsAt.tys_types es u h]
-
-variable (D : Defs G)
-
-mutual
-/-- The types a site an expression writes captures and computes with are among the expression's node types. -/
-theorem ExprAt.tys_inside : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ c ∈ ExprAt.sites D e, ∀ u ∈ c.tys,
-    u ∈ ExprAt.tys e
-  | _, _, .int _, _, h, _, _ | _, _, .str _, _, h, _, _ | _, _, .var _, _, h, _, _ | _, _, .global _, _, h, _, _
-  | _, _, .prim .., _, h, _, _ => by simp [ExprAt.sites] at h
-  | _, _, .ctor _ es, c, h, u, hu => by simp [ExprAt.tys, ExprsAt.tys_inside es c h u hu]
-  | _, _, .tuple es, c, h, u, hu => by simp [ExprAt.tys, ExprsAt.tys_inside es c h u hu]
-  | _, _, .field _ _ _ e, c, h, u, hu => by simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-  | _, _, .index e _, c, h, u, hu => by simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-  | _, _, .not e, c, h, u, hu => by simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-  | _, _, .neg e, c, h, u, hu => by simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-  | _, _, .lam e, c, h, u, hu => by simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-  | _, _, .list items, c, h, u, hu => by simp [ExprAt.tys, ItemsAt.tys_inside items c h u hu]
-  | _, _, .update e p, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [ExprAt.tys, PatchAt.tys_inside p c h u hu]
-  | _, _, .let_ e body, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [ExprAt.tys, ExprAt.tys_inside body c h u hu]
-  | _, _, .bin _ l r, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprAt.tys, ExprAt.tys_inside l c h u hu]
-    · simp [ExprAt.tys, ExprAt.tys_inside r c h u hu]
-  | _, _, .case e cs _, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [ExprAt.tys, ClausesAt.tys_inside cs c h u hu]
-  | _, _, .call f args, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprAt.tys, ExprAt.tys_inside f c h u hu]
-    · simp [ExprAt.tys, ExprsAt.tys_inside args c h u hu]
-  | _, _, .close _ env _ _ _ body, c, h, u, hu => by
-    simp only [ExprAt.collect, sitesV, List.mem_append, List.mem_singleton] at h
-    rcases h with (rfl | h) | h
-    · rcases List.mem_append.1 hu with hu | hu
-      · simp [ExprAt.tys, ExprsAt.tys_types env u hu]
-      · simp [ExprAt.tys, hu]
-    · simp [ExprAt.tys, ExprsAt.tys_inside env c h u hu]
-    · simp [ExprAt.tys, ExprAt.tys_inside body c h u hu]
-  | _, _, .closeEffect _ env _ _ _ _ body, c, h, u, hu => by
-    simp only [ExprAt.collect, sitesV, List.mem_append, List.mem_singleton] at h
-    rcases h with (rfl | h) | h
-    · rcases List.mem_append.1 hu with hu | hu
-      · simp [ExprAt.tys, ExprsAt.tys_types env u hu]
-      · simp [ExprAt.tys, hu]
-    · simp [ExprAt.tys, ExprsAt.tys_inside env c h u hu]
-    · simp [ExprAt.tys, ExprAt.tys_inside body c h u hu]
-theorem ExprsAt.tys_inside : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ c ∈ ExprsAt.sites D es, ∀ u ∈ c.tys,
-    u ∈ ExprsAt.tys es
-  | _, _, .nil, _, h, _, _ => nomatch h
-  | _, _, .cons e es, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ExprsAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [ExprsAt.tys, ExprsAt.tys_inside es c h u hu]
-theorem ItemsAt.tys_inside : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ c ∈ ItemsAt.sites D es, ∀ u ∈ c.tys,
-    u ∈ ItemsAt.tys es
-  | _, _, .nil, _, h, _, _ => nomatch h
-  | _, _, .cons e es, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ItemsAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [ItemsAt.tys, ItemsAt.tys_inside es c h u hu]
-theorem PatchAt.tys_inside : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ c ∈ PatchAt.sites D p, ∀ u ∈ c.tys,
-    u ∈ PatchAt.tys p
-  | _, _, .nil, _, h, _, _ => nomatch h
-  | _, _, .keep rest, c, h, u, hu => by simpa [PatchAt.tys] using PatchAt.tys_inside rest c h u hu
-  | _, _, .set e rest, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [PatchAt.tys, ExprAt.tys_inside e c h u hu]
-    · simp [PatchAt.tys, PatchAt.tys_inside rest c h u hu]
-theorem ClausesAt.tys_inside : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} →
-    (cs : Clauses G Γ t r sh ne) → ∀ c ∈ ClausesAt.sites D cs, ∀ u ∈ c.tys, u ∈ ClausesAt.tys cs
-  | _, _, _, _, _, .nil, _, h, _, _ => nomatch h
-  | _, _, _, _, _, .cons _ body rest, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    · simp [ClausesAt.tys, ExprAt.tys_inside body c h u hu]
-    · simp [ClausesAt.tys, ClausesAt.tys_inside rest c h u hu]
-  | _, _, _, _, _, .guarded _ g body rest, c, h, u, hu => by
-    rcases List.mem_append.1 h with h | h
-    rcases List.mem_append.1 h with h | h
-    · simp [ClausesAt.tys, ExprAt.tys_inside g c h u hu]
-    · simp [ClausesAt.tys, ExprAt.tys_inside body c h u hu]
-    · simp [ClausesAt.tys, ClausesAt.tys_inside rest c h u hu]
-end
-end
 
 end Tazuna.Smt
 
@@ -461,10 +362,11 @@ theorem defsOk_init {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0
 /-- A source of the last global of covered definitions is covered. -/
 theorem siteOk_last {G : List Ty} {defs : Defs G} {u0 : Ty} {body : Expr G [] u0}
     (h : DefsOk P ds H (defs.snoc u0 body)) {s : AnySite} (hs : s ∈ ExprAt.sites defs body) : SiteOk P ds H s := by
-  have hin := ExprAt.inside defs body s hs
-  obtain ⟨hbs, hbh, -, hG, hD⟩ := hin
+  obtain ⟨hG, hD⟩ := inside_defs hs
+  have hbs := nested_sites defs body s hs
+  have hbh := nested_handles defs body s hs
   obtain ⟨Γ, t, ⟨_, G', D', _, b⟩⟩ := s
-  simp only at hG hD hbs hbh ⊢
+  simp only [sitesC, handlesC] at hG hD hbs hbh ⊢
   subst hG
   obtain rfl := eq_of_heq hD
   exact ⟨fun x hx => h.1 x (by simp [Defs.sites, Defs.collect, sitesC, hbs x hx]),
@@ -480,7 +382,8 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk P ds H defs →
     · exact siteOk_last hd h
 
 /-- A site's node types are among those of the expression that writes it. -/
-theorem nested_tys : Nested tysC := fun D e s hs y hy => ExprAt.tys_inside D e s hs y (List.mem_append_right _ hy)
+theorem nested_tys : Nested tysC := fun D e s hs y hy =>
+  (ExprAt.inside D (Visit.deep_of_head (V := fun _ => tysV) fun _ _ _ => rfl) e s hs).2.2 y hy
 
 /-- The captured values' codes have no layout gap where the layout holds their types and gives each collection type
 at least the slots of the longest among `caps`, which lists every collection inside them: only a captured value of

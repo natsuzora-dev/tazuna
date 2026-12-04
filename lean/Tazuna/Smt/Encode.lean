@@ -1497,9 +1497,6 @@ abbrev tysV : Visit G Ty where
 
 abbrev ExprAt.tys (e : Expr G Γ t) : List Ty := e.collect tysV
 abbrev ExprsAt.tys (es : Exprs G Γ ts) : List Ty := es.collect tysV
-abbrev ItemsAt.tys (es : Items G Γ t) : List Ty := es.collect tysV
-abbrev PatchAt.tys (p : Patch G Γ ts) : List Ty := p.collect tysV
-abbrev ClausesAt.tys (cs : Clauses G Γ t r sh ne) : List Ty := cs.collect tysV
 
 end
 
