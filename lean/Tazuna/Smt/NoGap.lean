@@ -591,15 +591,6 @@ theorem encodeBin_sound (hL : SortedLayout L) {a b c : Ty} (op : BinOp a b c) (x
 
 end
 
-theorem optSame_self {α : Type} {f : α → α → Bool} (hf : ∀ a, f a a = true) : (a : Option α) → optSame f a a = true
-  | none => rfl
-  | some a => hf a
-
-theorem EffectKey.same_self (a : EffectKey) : a.same a = true := by
-  have h1 := optSame_self (f := fun x y => (Ty.same x y).isSome) (fun t => Ty_same_self t) a.rejection
-  have h2 := optSame_self SiteKey.same_self a.ensures.get?
-  simp [EffectKey.same, Ty_same_self, SiteKey.same_self, h1, h2]
-
 theorem sitesOf_mono {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S') {t : Ty} {x : (Γ : List Ty) × DataSite Γ t}
     (hx : x ∈ sitesOf S t) : x ∈ sitesOf S' t :=
   mem_sitesOf.2 (h _ (mem_sitesOf.1 hx))
@@ -683,11 +674,11 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
     | true =>
       obtain ⟨h1, h2⟩ := lacksKind_gap hg
       have hm : key ∈ L.effectsOf key.event := List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩
-      have : ((L.effectsOf key.event).findIdx? (·.same key)).isSome = true := by
-        simpa [List.findIdx?_isSome, List.any_eq_true] using ⟨key, hm, EffectKey.same_self key⟩
+      have : ((L.effectsOf key.event).findIdx? (· == key)).isSome = true := by
+        simpa [List.findIdx?_isSome, List.any_eq_true] using hm
       simp [hn] at this
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
-    obtain rfl := EffectKey.eq_of_same hxs
+    obtain rfl := eq_of_beq hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
       hasWithss_mem hd.1.1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
     obtain ⟨de, hde⟩ := tupleD_of_find hf.2.1.2
@@ -707,11 +698,11 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort ke
     | true =>
       obtain ⟨h1, h2⟩ := lacksKind_gap hg
       have hm : key ∈ L.ownsOf key.event := List.mem_filter.2 ⟨hk h1 h2, by simp [Ty_same_self]⟩
-      have : ((L.ownsOf key.event).findIdx? (·.same key)).isSome = true := by
-        simpa [List.findIdx?_isSome, List.any_eq_true] using ⟨key, hm, OwnKey.same_self key⟩
+      have : ((L.ownsOf key.event).findIdx? (· == key)).isSome = true := by
+        simpa [List.findIdx?_isSome, List.any_eq_true] using hm
       simp [hn] at this
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
-    obtain rfl := OwnKey.eq_of_same hxs
+    obtain rfl := eq_of_beq hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
       hasWithss_mem hd.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
     have ha : (L.find? (.tuple x.answer.Γ)).isSome = true := by

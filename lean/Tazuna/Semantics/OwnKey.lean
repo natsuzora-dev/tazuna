@@ -8,6 +8,7 @@ namespace Tazuna.Ir
 structure SiteKey where
   site : SiteId
   Γ : List Ty
+deriving DecidableEq
 
 /-- One kind of effect that runs a command or query of the service's own: its name, the types of its caller and
 input, its rejection (a command) or output (a query), and the site of its `on_answer`, from the event type `event`.
@@ -16,6 +17,7 @@ are the input and the values the site captured (the origin is always `Own`). -/
 inductive OwnKey where
   | command (event : Ty) (name : String) (caller input rejection : Ty) (answer : SiteKey)
   | query (event : Ty) (name : String) (caller input output : Ty) (answer : SiteKey)
+deriving DecidableEq
 
 def OwnKey.event : OwnKey → Ty
   | .command e .. | .query e .. => e
@@ -29,20 +31,6 @@ def OwnKey.answer : OwnKey → SiteKey
 /-- The types of what varies among the effects of a kind. -/
 def OwnKey.fields : OwnKey → List Ty
   | .command _ _ _ i _ a | .query _ _ _ i _ a => [i, .tuple a.Γ]
-
-def SiteKey.same (a b : SiteKey) : Bool := a.site == b.site && (Ty.sames a.Γ b.Γ).isSome
-
-def OwnKey.same : OwnKey → OwnKey → Bool
-  | .command e n c i j a, .command e' n' c' i' j' a' | .query e n c i j a, .query e' n' c' i' j' a' =>
-    (Ty.same e e').isSome && n == n' && (Ty.same c c').isSome && (Ty.same i i').isSome && (Ty.same j j').isSome &&
-      a.same a'
-  | _, _ => false
-
-theorem SiteKey.same_self (a : SiteKey) : a.same a = true := by
-  simp [SiteKey.same, Ty_sames_self]
-
-theorem OwnKey.same_self (a : OwnKey) : a.same a = true := by
-  cases a <;> simp [OwnKey.same, Ty_same_self, SiteKey.same_self]
 
 /-- The type of an own kind's `on_answer`: it takes the command's result or the query's output. -/
 def OwnKey.answerFn (e : Ty) : OwnKey → Ty

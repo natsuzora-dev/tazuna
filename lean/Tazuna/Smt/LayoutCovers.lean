@@ -100,12 +100,6 @@ theorem allSorted_addTys (slots : Ty → Nat) (L : Layout) (hL : AllSorted L L)
 
 end Layout
 
-theorem effectKey_same_iff (a b : EffectKey) : a.same b = true ↔ a = b :=
-  ⟨EffectKey.eq_of_same, fun h => h ▸ EffectKey.same_self a⟩
-
-theorem ownKey_same_iff (a b : OwnKey) : a.same b = true ↔ a = b :=
-  ⟨OwnKey.eq_of_same, fun h => h ▸ OwnKey.same_self a⟩
-
 theorem ty_same_iff (a b : Ty) : (Ty.same a b).isSome = true ↔ a = b :=
   ⟨eq_of_same, fun h => h ▸ Ty_same_self a⟩
 
@@ -141,10 +135,10 @@ theorem kindsOf_fields (v : ServiceV) :
       ∀ k ∈ (Layout.kindsOf v).owns, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true := by
   refine ⟨fun k hk => ?_, fun k hk => ?_⟩
   · simp only [Layout.kindsOf] at hk
-    rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
+    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
     exact hk.2
   · simp only [Layout.kindsOf] at hk
-    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true] at hk
+    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true] at hk
     exact hk.2
 
 /-- The service's layout keeps its kinds, and its datatypes have sorts. -/
@@ -228,7 +222,7 @@ theorem covers_uses (v : ServiceV) {bnd : BoundsV v.records} {S : List AnySite}
   have hsh := requestShapesAt_mono hP hsh
   rw [hE]
   simp only [Layout.kindsOf]
-  rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter, Bool.and_eq_true]
+  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
   exact ⟨List.mem_flatMap.2 ⟨e, mem_eventTys (requestShapesAt_site hsh), List.mem_map_of_mem hsh⟩, hs, hd⟩
 
 /-- Every send one function of the step can run is covered for any of that function's sites and handles: the layout has
@@ -241,14 +235,14 @@ theorem sends_covered (v : ServiceV) {bnd : BoundsV v.records} {r : AnyClosure} 
   refine ⟨fun n rt e c i j hh s hs hso hd => ?_, fun n rt e c i o hh s hs hso hd => ?_⟩
   · rw [hW]
     simp only [Layout.kindsOf]
-    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
+    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
     refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
       hso, hd⟩
     simp only [ownKeys]
     exact List.mem_map.2 ⟨s, sitesOf_mono (sitesIn_mono hS) hs, rfl⟩
   · rw [hW]
     simp only [Layout.kindsOf]
-    rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter, Bool.and_eq_true]
+    rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter, Bool.and_eq_true]
     refine ⟨List.mem_flatMap.2 ⟨r, hr, List.mem_flatMap.2 ⟨w, hw, List.mem_flatMap.2 ⟨_, handlesIn_mono hH _ hh, ?_⟩⟩⟩,
       hso, hd⟩
     simp only [ownKeys]

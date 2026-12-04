@@ -64,6 +64,10 @@ structure Encoded (α : Type) where
 of these types, from the event type `event`, whose `on_answer` and (for a query) `ensures` are written at these
 sites. An effect of the kind is coded by its variant of the effect datatype, whose fields are what varies: the input
 and the values each site captured. -/
+instance {i o : Ty} {j : Option Ty} : DecidableEq (Ensures (fun _ => SiteKey) i o j)
+  | .command, .command => isTrue rfl
+  | .query a, .query b => if h : a = b then isTrue (h ▸ rfl) else isFalse fun e => by cases e; exact h rfl
+
 structure EffectKey where
   event : Ty
   name : String
@@ -72,6 +76,7 @@ structure EffectKey where
   rejection : Option Ty
   ensures : Ensures (fun _ => SiteKey) input output rejection
   answer : SiteKey
+deriving DecidableEq
 
 /-- The types of the values a query's `ensures` site captured; none for a command, which has no `ensures`. -/
 def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → List Ty
@@ -108,17 +113,6 @@ def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => 
 /-- The fields of every variant of the effect datatype of the event type `e`. -/
 def Layout.effectFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.effectsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
-
-def optSame {α : Type} (f : α → α → Bool) : Option α → Option α → Bool
-  | none, none => true
-  | some a, some b => f a b
-  | _, _ => false
-
-/-- Whether two kinds of effect are the same kind. -/
-def EffectKey.same (a b : EffectKey) : Bool :=
-  (Ty.same a.event b.event).isSome && a.name == b.name && (Ty.same a.input b.input).isSome &&
-    (Ty.same a.output b.output).isSome && optSame (fun x y => (Ty.same x y).isSome) a.rejection b.rejection &&
-    optSame SiteKey.same a.ensures.get? b.ensures.get? && a.answer.same b.answer
 
 /-- The datatype index and slot count of the first type of `ts` the same as `t`, counting indices from `d`. -/
 def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
@@ -1016,7 +1010,7 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
 def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
-  let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
+  let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (· == key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 answer⟩]))
@@ -1026,7 +1020,7 @@ the terms of the values the `on_answer` site captured. -/
 def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
-  let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (·.same key))
+  let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (· == key))
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
 

@@ -383,7 +383,7 @@ def unsentSvc : ServiceV := { cascSvc 1 with declares := [.command { twiceC with
 
 def ownKindsCheck : IO Bool := do
   let owns := (svcLayout unsentSvc 2).owns
-  if owns.length == 1 && owns.all (·.same onceKey) then return true
+  if owns.length == 1 && owns.all (· == onceKey) then return true
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
 
@@ -426,7 +426,7 @@ def perSendCheck : IO Bool := do
   let owns := (svcLayout bothSvc 2).owns
   let dbl : OwnKey := .command .int "dbl" .str .int .str ⟨⟨⟨"m.f34", 1⟩, ""⟩, []⟩
   let inc : OwnKey := .command .int "inc" .str .int .str ⟨⟨⟨"m.f35", 1⟩, ""⟩, []⟩
-  if owns.length == 2 && owns.any (·.same dbl) && owns.any (·.same inc) then return true
+  if owns.length == 2 && owns.any (· == dbl) && owns.any (· == inc) then return true
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
 

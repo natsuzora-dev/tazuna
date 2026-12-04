@@ -251,26 +251,6 @@ theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
 theorem Ty.eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
-theorem _root_.Tazuna.Ir.SiteKey.eq_of_same {a b : SiteKey} (h : a.same b = true) : a = b := by
-  obtain ⟨s, Γ⟩ := a; obtain ⟨s', Γ'⟩ := b
-  simp only [SiteKey.same, Bool.and_eq_true, beq_iff_eq] at h
-  rw [h.1, Ty.eq_of_sames h.2]
-
-theorem optSame_eq {α : Type} {f : α → α → Bool} (hf : ∀ a b, f a b = true → a = b) :
-    {a b : Option α} → optSame f a b = true → a = b
-  | none, none, _ => rfl
-  | some _, some _, h => by rw [hf _ _ h]
-  | none, some _, h | some _, none, h => by simp [optSame] at h
-
-theorem EffectKey.eq_of_same {a b : EffectKey} (h : a.same b = true) : a = b := by
-  obtain ⟨e, n, i, o, j, en, an⟩ := a; obtain ⟨e', n', i', o', j', en', an'⟩ := b
-  simp only [EffectKey.same, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨he, hn⟩, hi⟩, ho⟩, hj⟩, hen⟩, han⟩ := h
-  obtain rfl := Ty.eq_of_same he; obtain rfl := Ty.eq_of_same hi; obtain rfl := Ty.eq_of_same ho
-  obtain rfl := optSame_eq (fun _ _ => Ty.eq_of_same) hj; obtain rfl := SiteKey.eq_of_same han; subst hn
-  have hen := optSame_eq (fun _ _ => SiteKey.eq_of_same) hen
-  cases en <;> cases en' <;> cases hen <;> rfl
-
 /-- An effect's code is its kind's variant, with the input and the captured values' tuples as its fields. -/
 theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
     (h : effectT L key it ens ans = .ok t) :
@@ -286,14 +266,7 @@ theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : L
   cases pure_ok.1 h
   obtain ⟨hk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (need_ok.1 h2)
   refine ⟨d, n, k, de, da, h1, ?_, tupleD_ok h3, tupleD_ok h4, h1, rfl⟩
-  rw [List.getElem?_eq_getElem hk, EffectKey.eq_of_same hsame]
-
-theorem _root_.Tazuna.Ir.OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true → a = b
-  | .command .., .command .., h | .query .., .query .., h => by
-    simp only [OwnKey.same, Bool.and_eq_true, beq_iff_eq] at h
-    obtain ⟨⟨⟨⟨⟨he, hn⟩, hc⟩, hi⟩, hj⟩, ha⟩ := h
-    rw [Ty.eq_of_same he, hn, Ty.eq_of_same hc, Ty.eq_of_same hi, Ty.eq_of_same hj, SiteKey.eq_of_same ha]
-  | .command .., .query .., h | .query .., .command .., h => by simp [OwnKey.same] at h
+  rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
 /-- An own effect's code is its kind's variant after the request kinds', with the input and the captured values'
 tuple as its fields. -/
@@ -310,7 +283,7 @@ theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s,
   cases pure_ok.1 h
   obtain ⟨hk, hsame, -⟩ := List.findIdx?_eq_some_iff_getElem.1 (need_ok.1 h2)
   refine ⟨d, n, k, da, h1, ?_, tupleD_ok h3, h1, rfl⟩
-  rw [List.getElem?_eq_getElem hk, OwnKey.eq_of_same hsame]
+  rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
 theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
     (h : primCode L p args hp = .ok s) : Rel M L (p.ty.inst args) (p.den args hp) s := by

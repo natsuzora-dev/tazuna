@@ -954,7 +954,7 @@ theorem ownersOk_ofService (v : ServiceV) {bnd : BoundsV v.records} :
   obtain ⟨hk, hev⟩ := hk
   rw [(allSorted_ofService v).2.1] at hk
   simp only [Layout.kindsOf] at hk
-  rw [mem_byName, mem_dedupBy effectKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨e, -, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨rs, hrs, rfl⟩ := List.mem_map.1 hk
   obtain rfl : e = v.event := eq_of_same hev
@@ -1234,7 +1234,7 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : Lis
     ∃ r ∈ rootFuns v, site.any ∈ r.2.uses sitesC := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
-  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, -, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, -, hk⟩ := List.mem_flatMap.1 hk
@@ -1260,7 +1260,7 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
     ownShape v P key ≠ none := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
-  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk
@@ -1291,7 +1291,7 @@ theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
     (hk : OwnKey.command e n cc i j a ∈ (Layout.kindsOf v).owns) : ∃ x ∈ v.commands, j = x.rejection := by
   have chk := c.checked v hv
   simp only [Layout.kindsOf] at hk
-  rw [mem_byName, mem_dedupBy ownKey_same_iff, List.mem_filter] at hk
+  rw [mem_byName, mem_dedupBy (fun _ _ => beq_iff_eq), List.mem_filter] at hk
   obtain ⟨r, hr, hk⟩ := List.mem_flatMap.1 hk.1
   obtain ⟨w, hw, hk⟩ := List.mem_flatMap.1 hk
   obtain ⟨h, hh, hk⟩ := List.mem_flatMap.1 hk

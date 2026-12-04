@@ -523,7 +523,7 @@ theorem ownsOf_nodup (v : ServiceV) (bnd : BoundsV v.records) (e : Ty) : ((Layou
   rw [hW]
   simp only [Layout.kindsOf, byName]
   refine (List.mergeSort_perm _ _).nodup_iff.2 ?_
-  exact (dedupBy_pairwise _ _).imp fun {a _} hab e => by subst e; rw [OwnKey.same_self] at hab; cases hab
+  exact (dedupBy_pairwise _ _).imp fun {a _} hab e => by subst e; simp at hab
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}

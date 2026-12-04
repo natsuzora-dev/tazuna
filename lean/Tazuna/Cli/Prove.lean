@@ -478,7 +478,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
-      if exact.any (OwnKey.same k) then none else some (ownName info owns k)
+      if exact.any (· == k) then none else some (ownName info owns k)
     let g := Target.commute (ownName info owns key1) (ownName info owns key2)
     -- Kinds of one content share their names, so their pairs are one target.
     unless commutes.contains g do commutes := commutes ++ [g]

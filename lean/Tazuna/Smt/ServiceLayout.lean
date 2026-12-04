@@ -133,9 +133,9 @@ fields are data with sorts, so every datatype of the layout has one. An own kind
 the step makes: the handle it names with the `on_answer` site it writes (`SendSite`), so a reaction that sends two
 commands, each with its own `on_answer`, has two kinds, not four; a handle no step function sends has none. -/
 def Layout.kindsOf (v : ServiceV) : Layout :=
-  { effects := byName EffectKey.order (dedupBy EffectKey.same (((eventTys v).flatMap fun e =>
+  { effects := byName EffectKey.order (dedupBy (· == ·) (((eventTys v).flatMap fun e =>
       (requestShapesAt v.declared e (reachSites v)).map (·.key)).filter fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)),
-    owns := byName OwnKey.order (dedupBy OwnKey.same (((rootFuns v).flatMap fun r =>
+    owns := byName OwnKey.order (dedupBy (· == ·) (((rootFuns v).flatMap fun r =>
         let ss := r.2.uses sitesC
         let hs := r.2.uses handlesC
         (rootSends r).flatMap (SendSite.keys (eventTys v) ss hs)).filter

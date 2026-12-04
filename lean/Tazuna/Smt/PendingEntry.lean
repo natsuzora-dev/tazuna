@@ -123,7 +123,7 @@ def _root_.Tazuna.Ir.PendingShape.fits (sh : PendingShape e) (snd : (ks : List T
     (x : String) : Bool :=
   requesterSame sh.requester snd.2 &&
   sh.external == x && sh.name == key.name && (Ty.same sh.input key.input).isSome &&
-  (Ty.same sh.output key.output).isSome && optSame (fun a b => (Ty.same a b).isSome) sh.rejection key.rejection &&
+  (Ty.same sh.output key.output).isSome && sh.rejection == key.rejection &&
   (match sh.ensures.get?, key.ensures.get? with
     | none, none => true
     | some ⟨_, s⟩, some k => siteMatch s k
@@ -168,10 +168,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
   cases requesterSame_eq snd sd hsnd
   · obtain rfl := eq_of_same hin
     obtain rfl := eq_of_same hout
-    have hrj : rej = rrej := by
-      cases rej <;> cases rrej <;> simp only [optSame, reduceCtorEq] at hrej ⊢
-      exact congrArg some (eq_of_same hrej)
-    subst hrj
+    subst hrej
     subst h5 h6 hans1
     obtain rfl := eq_of_sames hans2
     dsimp only at hvi hva hens hreach
@@ -321,8 +318,7 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Requ
   dsimp only at h1 h2 h3 h4 h5 h6 hens hsnd
   subst h1 h2 h3 h4
   simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, requesterSame_of_requester _ _ _ _ hsnd, siteMatch, true_and]
-  refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
-  · cases rej <;> simp [optSame, Ty_same_self]
+  refine ⟨?_, ?_, ?_⟩
   · revert hens
     cases ens with
     | command => cases kens; simp [Ensures.fn, Ensures.get?]
