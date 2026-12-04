@@ -2,12 +2,18 @@
 # Runs search on a bench spec as a user runs it and keeps its answers in <out directory>: stdout in search.jsonl, the
 # exit code in exit, and the written traces in traces/. After the answers are kept, the script fails (exit 1) when
 # search exits 3, 4 or 5 (it did not run as asked, hit an engine bug, or stopped unfinished), so a run that judged
-# nothing cannot pass, and as test/bench/check-budgets fails.
-# Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory>
+# nothing cannot pass, and as test/bench/check-budgets fails. With --against, it also fails unless the answers are byte
+# for byte those kept in <answers directory>, as another platform's run kept them: a line depends on no platform.
+# Usage: test/bench/search-answers <spec directory, e.g. shop> <engine> <out directory> [--against <answers directory>]
 # Needs the launcher built (gleam build) and z3 on PATH.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
+against=
+if [ $# -eq 5 ] && [ "$4" = --against ]; then against=$5; elif [ $# -ne 3 ]; then
+  echo "usage: test/bench/search-answers <spec directory> <engine> <out directory> [--against <answers directory>]"
+  exit 3
+fi
 engine=$2
 out=$3
 work=$(mktemp -d)
@@ -26,4 +32,10 @@ case $code in 3 | 4 | 5)
   exit 1
   ;;
 esac
+if [ -n "$against" ]; then
+  for f in exit search.jsonl; do
+    cmp "$against/$f" "$out/$f" || { echo "search-answers: $f differs from $against/$f"; exit 1; }
+  done
+  diff -r "$against/traces" "$out/traces" || { echo "search-answers: the traces differ from $against/traces"; exit 1; }
+fi
 "$here/check-budgets" "$here/$1/src/m.gleam" "$work/search.jsonl" explored

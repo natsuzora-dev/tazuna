@@ -150,9 +150,8 @@ jobs:
           path: ${{ runner.temp }}/linux-answers
       - name: The shop bench's search, byte for byte with Linux
         run: |
-          test/bench/search-answers shop "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" "$RUNNER_TEMP/answers"
-          for f in exit search.jsonl; do cmp "$RUNNER_TEMP/linux-answers/$f" "$RUNNER_TEMP/answers/$f"; done
-          diff -r "$RUNNER_TEMP/linux-answers/traces" "$RUNNER_TEMP/answers/traces"
+          test/bench/search-answers shop "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" "$RUNNER_TEMP/answers" \
+            --against "$RUNNER_TEMP/linux-answers"
 
   release:
     needs: [build, linux-answers, windows-answers]
