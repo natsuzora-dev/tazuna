@@ -797,11 +797,11 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
   List.flatMap_eq_nil_iff.1 h r hr
 
 /-- Whether the entry is an input kind of the service: a command or query it declares, a source it subscribes to, or an
-external command or query whose answers it may receive. -/
+external command or query whose answers it may receive. A command or query compares by its key, types included, so
+another service's command or query of the same name is none of the service's. -/
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
-  | .command x => v.commands.any (·.name == x.name)
-  | .query x => v.queries.any (·.name == x.name)
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
+  | d@(.command _) | d@(.query _) => v.declares.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
 /-- A declaration an input kind comes from as lines and messages name it: its kind, and its name after its owner's
