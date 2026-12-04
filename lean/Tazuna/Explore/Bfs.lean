@@ -1,6 +1,7 @@
 import Tazuna.Explore.Key
 import Tazuna.Semantics.Bounded
 import Tazuna.Explore.Boundary
+import Tazuna.Explore.Times
 import Tazuna.Ir.Literal
 import Tazuna.Explore.CommuteCheck
 import Tazuna.Semantics.InputKind
