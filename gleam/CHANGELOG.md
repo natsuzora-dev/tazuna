@@ -1,0 +1,51 @@
+# Changelog
+
+This file lists the changes a user of tazuna can see, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Before 1.0, a minor version may break the DSL.
+
+## [0.7.0] - Unreleased
+
+### Changed
+
+- tazuna is rebuilt on Gleam, Lean 4 and Z3. A spec is a Gleam project that depends on the Hex package `tazuna`, and `gleam run -m tazuna -- <command> <module>` runs a command on it.
+- Lean alone defines what a spec means. The converter turns the spec into an IR, and the engine, written and proved in Lean, loads it and asks Z3.
+- On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version, and refuses a file whose SHA-256 differs from the one the package pins. `TAZUNA_ENGINE` runs another engine instead.
+- A release ships a platform only if that platform's own answers passed: the shop bench's search byte for byte with Linux's, and on macOS arm64 and Windows every e2e golden.
+
+### Removed
+
+- The TypeScript DSL and the npm package `@natsuzora-dev/tazuna`. The last TypeScript release is 0.6.1, at the tag `v0.6.1`.
+
+### Added
+
+#### Commands
+
+- `check`, `test`, `prove`, `explore`, `search`, `verify` and `explain`. `prove` proves what holds in every state within the model's bounds by induction over one step, `explore` runs a breadth-first search over concrete states, and `search` asks the solver for runs up to a length. Each stage takes only the targets the stages before it left open.
+- `explore` and `search` write test inputs that aim at every kind of output the spec can give, and `verify` compares an implementation's log of those runs with the spec.
+
+#### DSL
+
+- `tazuna.spec`, `service`, `command`, `query`, `machine`, `reaction`, `external`, `source` and `response` define a spec. A machine's `effect` and a reaction's `react` return a list of effects, and its timers fire with `late_by_at_most(bound:)` or `no_bound()`.
+- `tazuna.model(resource_limit:, budgets:, scopes:)` holds the scope `prove`, `explore` and `search` check in, apart from the spec. `resource_limit` is Z3's deterministic resource limit per question.
+- `tazuna.scope(service:, collections_at_most:, bounds:, steps:, explore:)` bounds every bag, list and table, each machine's instances and the pending requests at `collections_at_most` items. `tazuna.bound(of:, at_most:)` gives one collection its own bound, named by `table_field`, `bag_field`, `list_field` or `machine_instances`.
+- `tazuna.explore(depth:, states:, waits:, values:)` says what `explore` covers. `tazuna.values(of:, try:)` gives an input kind's fields values to try, by `command_input`, `query_input`, `source_input`, `external_command_input` or `external_query_input`, with `ints`, `strings`, `dates` and `outside_ids`. `explore` adds the values on both sides of each literal the spec compares a field with.
+- Budgets `questions`, `script_bytes`, `largest_script_bytes`, `states`, `transitions` and `undecided` fail a run that spends more. They count no wall time, so a run over a budget fails the same way on every machine.
+- `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
+
+#### Output
+
+- Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal, 5 unfinished.
+- `explain <kind>` prints what a kind of line means, its exit code, and in `backedBy` the Lean theorems it rests on.
+- A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
+- A line whose verdict rests on the model names it and prints the scope as written, under `collectionsAtMost` and `bounds`.
+- Each entry of `assumes` is an object with its `kind`, the fields it is about, and `checkedBy`: `verify`, `semantics` or `none`.
+
+### Known limits
+
+- Each service is checked alone. A subscribed event may hold any value of its source's type, and no line checks what one service publishes against what another expects.
+- `explore` covers the times one step can tell apart. A service that keeps an instant from one step to a later one lists it under the scope's `uncoveredTimes`, and `explore` then prints `Explore.inconclusive` where it finds no run.
+- `explore` reads a field's boundaries only from a comparison of the field with a literal. List other values in `tazuna.values`.
+- `verify` makes at most 100,000 tries to bind a trace's names to the spec's ids, and no model sets the number.
+- The full list, with what is planned for each, is in the Limits section of `docs/guarantees.md`.
+
+[0.7.0]: https://github.com/natsuzora-dev/tazuna/releases/tag/v0.7.0
