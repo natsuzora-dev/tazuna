@@ -343,11 +343,7 @@ structure Acc (v : ServiceV) where
 types. -/
 def requestDeclaredBy (name : String) (input output : Ty) (rejection : Option Ty) (xd : String × ExternalDeclaredV) :
     Bool :=
-  let same (a b : Ty) := (Ty.same a b).isSome
-  match xd.2, rejection with
-  | .externalCommand n i o j, some j' => n == name && same i input && same o output && same j j'
-  | .externalQuery n i o _, none => n == name && same i input && same o output
-  | _, _ => false
+  xd.2.key.same ⟨if rejection.isSome then .externalCommand else .externalQuery, name, [input, output] ++ rejection.toList⟩
 
 /-- The external that lists the command or query of the name and types. -/
 def requestOwner (name : String) (input output : Ty) (rejection : Option Ty) (ds : List (String × ExternalDeclaredV)) :

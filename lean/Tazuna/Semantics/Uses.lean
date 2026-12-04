@@ -720,18 +720,6 @@ def ServiceV.definiteSends (v : ServiceV) : List HandleSite :=
     | some [h] => some h
     | _ => none
 
-/-- Whether a handle names the command, by the name and types an own effect of it carries. -/
-def _root_.Tazuna.Ir.CommandV.namedBy {r e c : Ty} (x : CommandV r e c) (h : HandleSite) : Bool :=
-  match h with
-  | .command n _ _ _ i j => n == some x.name && (Ty.same i x.input).isSome && (Ty.same j x.rejection).isSome
-  | _ => false
-
-/-- Whether a handle names the query, by the name and types an own effect of it carries. -/
-def _root_.Tazuna.Ir.QueryV.namedBy {r c : Ty} (x : QueryV r c) (h : HandleSite) : Bool :=
-  match h with
-  | .query n _ _ i o => n == some x.name && (Ty.same i x.input).isSome && (Ty.same o x.output).isSome
-  | _ => false
-
 /-- The findings of `Illegal.callers` for a service: `Own` listed exactly when one of its sends may name the request,
 read on `sentHandles` (every handle a send may name, so a request it lacks is never sent) and `definiteSends` (the
 handles a send names for certain). -/
@@ -745,7 +733,7 @@ def ServiceV.callerRules (v : ServiceV) : List Finding :=
     else if !own && v.definiteSends.any named then
       [(Finding.of .callers s!"{v.name} sends the {kind} {name}, whose callers lack Own; add Own to its callers")]
     else []
-  v.commands.flatMap (fun x => rule "command" x.name x.callers x.namedBy) ++
-    v.queries.flatMap fun q => rule "query" q.name q.callers q.namedBy
+  v.commands.flatMap (fun x => rule "command" x.name x.callers (·.names (.command x))) ++
+    v.queries.flatMap fun q => rule "query" q.name q.callers (·.names (.query (e := v.event) q))
 
 end Tazuna.Ir

@@ -19,9 +19,6 @@ theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDecl
   obtain ⟨⟨x', d⟩, hf, rfl⟩ := h
   exact ⟨d, List.mem_of_find?_eq_some hf, List.find?_some hf⟩
 
-theorem same_eq {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
-  obtain ⟨⟨e⟩, -⟩ := Option.isSome_iff_exists.1 h; exact e
-
 /-- A request of a shape of the service's, with its requester's key and its fields, is of the service's shapes. -/
 theorem atShapes_of {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) (hv : v.Reach P0) {P : List AnySite}
     {ks : List Ty} {sd : RequesterShape ks}
@@ -46,18 +43,16 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
   obtain ⟨d, hd, hpred⟩ := ownerIn_mem hx
   obtain ⟨hA, hE, hin⟩ := hr
   obtain ⟨name, input, output, rej, value, ens, onA⟩ := r
-  simp only [RequestV.declaredBy, Step.requestDeclaredBy] at hpred
+  simp only [RequestV.declaredBy, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key] at hpred
   dsimp only at hA hE hin hpred
   cases d with
   | externalCommand n i o j =>
     cases rej with
-    | none => simp at hpred
+    | none => simp [DeclaredV.kind] at hpred
     | some j' =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-      obtain ⟨⟨⟨rfl, hi⟩, ho⟩, hj⟩ := hpred
-      obtain rfl := same_eq hi
-      obtain rfl := same_eq ho
-      obtain rfl := same_eq hj
+      simp only [DeclaredV.name, DeclaredV.types, Option.toList_some, List.cons_append, List.nil_append,
+        List.cons.injEq, and_true] at hpred
+      obtain ⟨-, rfl, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | command =>
         have hf : (Ty.tuple [i, .tuple [], .tuple onA.Γ]).isData = true := by
@@ -76,12 +71,11 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
         exact e ▸ h
   | externalQuery n i o _ =>
     cases rej with
-    | some _ => simp at hpred
+    | some _ => simp [DeclaredV.kind] at hpred
     | none =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-      obtain ⟨⟨rfl, hi⟩, ho⟩ := hpred
-      obtain rfl := same_eq hi
-      obtain rfl := same_eq ho
+      simp only [DeclaredV.name, DeclaredV.types, Option.toList_none, List.append_nil, List.cons.injEq,
+        and_true] at hpred
+      obtain ⟨-, rfl, rfl, rfl⟩ := hpred
       cases ens with
       | query f =>
         have hf : (Ty.tuple [i, .tuple f.Γ, .tuple onA.Γ]).isData = true := by
@@ -100,7 +94,7 @@ theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) 
             ⟨id, sd.requester kv, x, ⟨n, i, o, none, value, .query f, onA⟩⟩ := by
           simp only [PendingShape.pending]; erw [Ty.down_up]; rfl
         exact e ▸ h
-  | _ => cases rej <;> simp at hpred
+  | _ => cases rej <;> simp [DeclaredV.kind] at hpred
 
 namespace Step
 

@@ -210,9 +210,32 @@ def DeclaredV.wireTypes : DeclaredV r e c → List Ty
   | .query x => [x.input, x.output]
   | d => d.types
 
-/-- Whether two entries, of owners of any types, are one handle. -/
-def DeclaredV.same {r' e' c' : Ty} (a : DeclaredV r e c) (b : DeclaredV r' e' c') : Bool :=
+/-- What names a handle: its kind, its name, and the types that make it that handle. -/
+structure HandleKey where
+  kind : DeclKind
+  name : String
+  types : List Ty
+
+/-- Whether two keys name one handle. -/
+def HandleKey.same (a b : HandleKey) : Bool :=
   a.kind == b.kind && a.name == b.name && (Ty.sames a.types b.types).isSome
+
+theorem HandleKey.same_iff {a b : HandleKey} :
+    a.same b = true ↔ a.kind = b.kind ∧ a.name = b.name ∧ a.types = b.types := by
+  simp only [HandleKey.same, Bool.and_eq_true, beq_iff_eq]
+  constructor
+  · rintro ⟨⟨hk, hn⟩, ht⟩
+    obtain ⟨⟨h⟩, -⟩ := Option.isSome_iff_exists.1 ht
+    exact ⟨hk, hn, h⟩
+  · rintro ⟨hk, hn, ht⟩
+    exact ⟨⟨hk, hn⟩, ht ▸ Ty_sames_self _⟩
+
+/-- The entry's key among the entries of owners of any types. -/
+def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.types⟩
+
+/-- The entry's key as an own effect or a scenario step names it within its service: by the types that cross the
+wire. -/
+def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.wireTypes⟩
 
 end
 
@@ -326,9 +349,32 @@ def types : HandleSite → List Ty
   | .externalCommand _ i o j => [i, o, j]
   | .externalQuery _ i o => [i, o]
 
+/-- The types that cross the wire when the handle is used, as `DeclaredV.wireTypes` lists them. -/
+def wireTypes : HandleSite → List Ty
+  | .command _ _ _ _ i j => [i, j]
+  | .query _ _ _ i o => [i, o]
+  | h => h.types
+
 /-- Whether the entry declares the handle named `n`: the same kind, name and types. -/
 def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) : Bool :=
-  d.kind == h.kind && d.name == n && (Ty.sames d.types h.types).isSome
+  d.key.same ⟨h.kind, n, h.types⟩
+
+/-- Whether the handle names the entry, by the name and the types an own effect of it carries. -/
+def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
+  match h.name with
+  | some n => d.wireKey.same ⟨h.kind, n, h.wireTypes⟩
+  | none => false
+
+theorem names_command {n : String} {r e c i j r' e' c' : Ty} {x : CommandV r' e' c'} :
+    (HandleSite.command (some n) r e c i j).names (.command x) = true ↔
+      x.name = n ∧ x.input = i ∧ x.rejection = j := by
+  simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
+    DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
+
+theorem names_query {n : String} {r c i o r' e' c' : Ty} {x : QueryV r' c'} :
+    (HandleSite.query (some n) r c i o).names (.query (e := e') x) = true ↔ x.name = n ∧ x.input = i ∧ x.output = o := by
+  simp [names, HandleSite.name, DeclaredV.wireKey, HandleKey.same_iff, DeclaredV.kind, HandleSite.kind,
+    DeclaredV.name, DeclaredV.wireTypes, HandleSite.wireTypes]
 
 end HandleSite
 
@@ -545,11 +591,9 @@ def ServiceV.eventNames (v : ServiceV) : List String := v.subscribes.map v.event
 /-- Whether a service lists the command or query an own handle names, by the name and the types an own effect of it
 carries, as `Step.runOwn` looks it up. Other handles name nothing of the service. -/
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
-  let same (a b : Ty) := (Ty.same a b).isSome
   match h with
-  | .command (some n) _ _ c i j =>
-    same c v.caller && v.commands.any fun x => x.name == n && same i x.input && same j x.rejection
-  | .query (some n) _ c i o => same c v.caller && v.queries.any fun x => x.name == n && same i x.input && same o x.output
+  | .command (some _) _ _ c _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
+  | .query (some _) _ c _ _ => (Ty.same c v.caller).isSome && v.queries.any fun x => h.names (.query (e := v.event) x)
   | _ => true
 
 def Least.findings (rows : List Least) : List Finding :=
@@ -636,11 +680,12 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
       let unlisted (kind n : String) := some (Finding.of .scenario s!"{here}: step {k + 1} sends the {kind} {n}, which {v.name} does not declare")
       match st with
       | .command x _ _ _ =>
-        if v.commands.any fun c => c.name == x.name && (Ty.same c.input x.input).isSome &&
-          (Ty.same c.rejection x.rejection).isSome then none else unlisted "command" x.name
+        if v.commands.any fun c => (DeclaredV.command c).wireKey.same (DeclaredV.command x).wireKey then none
+        else unlisted "command" x.name
       | .query x _ _ =>
-        if v.queries.any fun q => q.name == x.name && (Ty.same q.input x.input).isSome &&
-          (Ty.same q.output x.output).isSome then none else unlisted "query" x.name
+        if v.queries.any fun q => (DeclaredV.query (e := v.event) q).wireKey.same (DeclaredV.query (e := v.event) x).wireKey then
+          none
+        else unlisted "query" x.name
       | _ => none
     fileName ++ empty ++ steps
   let tableKeys := (wireList ++ stateList ++ v.machines.map fun m => (m.name ++ " key", m.key)).filterMap
@@ -713,13 +758,12 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
   let names := s.services.map (·.name) ++ s.externals.map (·.name)
   let topNames := (duplicates names).map fun n => (Finding.of .wireName s!"{n} names more than one service or external")
   -- Each entry as its owner, kind, name and types: the entries of services and externals are typed apart.
-  let entries : List (String × DeclKind × String × List Ty) :=
-    s.services.flatMap (fun v => v.declares.map fun d => (v.name, d.kind, d.name, d.types)) ++
-      s.externals.flatMap fun x => x.declares.map fun d => (x.name, d.kind, d.name, d.types)
-  let sharedOwners := (entries.zipIdx.filterMap fun ((o, kd, n, ts), k) =>
-    match (entries.take k).find? fun (o', kd', n', ts') =>
-      o' != o && kd == kd' && n == n' && (Ty.sames ts ts').isSome with
-    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {kd.text} {n}")
+  let entries : List (String × HandleKey) :=
+    s.services.flatMap (fun v => v.declares.map fun d => (v.name, d.key)) ++
+      s.externals.flatMap fun x => x.declares.map fun d => (x.name, d.key)
+  let sharedOwners := (entries.zipIdx.filterMap fun ((o, key), k) =>
+    match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
+    | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name}")
     | none => none)
   let perService := s.services.flatMap fun v => (v.findings T).all
   let perExternal := s.externals.flatMap (·.findings.all)
@@ -758,7 +802,7 @@ def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
   | .command x => v.commands.any (·.name == x.name)
   | .query x => v.queries.any (·.name == x.name)
   | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
-  | d => v.declared.any fun (_, d') => d'.same d
+  | d => v.declared.any fun (_, d') => d'.key.same d.key
 
 /-- A declaration an input kind comes from as lines and messages name it: its kind, and its name after its owner's
 where a service or external other than the one checked declares it, as `event orders.Placed` names a source. -/
@@ -773,7 +817,7 @@ the types tell the owner. -/
 def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
   match vs.input with
   | .source n t => (v.subscribes.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
-  | d => (v.declared.find? fun (_, d') => d'.same d).map (·.1)
+  | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
 /-- The input kind the value set is of, as lines and messages name it (`DeclKind.named`). -/
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name

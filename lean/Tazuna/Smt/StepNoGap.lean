@@ -930,7 +930,8 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
       | none =>
         simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, Ty_same_self])
+        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
+          DeclaredV.name, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | externalQuery n i o f =>
@@ -942,7 +943,8 @@ theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event
       | none =>
         simp only [EffectKey.owner, Step.requestOwner] at hown
         rw [Option.map_eq_none_iff, List.find?_eq_none] at hown
-        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, Ty_same_self])
+        exact absurd (hown _ hd0) (by simp [RequestShape.key, Step.requestDeclaredBy, HandleKey.same_iff, DeclaredV.key, DeclaredV.kind,
+          DeclaredV.name, DeclaredV.types])
       | some x1 => exact ⟨x1, rfl⟩
     · cases hrs
   | command _ | query _ | source _ _ => simp at hrs
@@ -1271,7 +1273,8 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
     obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
-    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome hl.2)
+    obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
+    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownCommand_isSome ⟨x0, hx0, HandleSite.names_command.1 hp⟩)
     unfold ownShape
     simp only [ec, ex]
     split <;> simp
@@ -1280,7 +1283,8 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
     obtain ⟨s', -, rfl⟩ := List.mem_map.1 hk
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨⟨hc⟩, ec⟩ := Option.isSome_iff_exists.1 hl.1
-    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome hl.2)
+    obtain ⟨x0, hx0, hp⟩ := List.any_eq_true.1 hl.2
+    obtain ⟨⟨x, hx⟩, ex⟩ := Option.isSome_iff_exists.1 (ownQuery_isSome ⟨x0, hx0, HandleSite.names_query.1 hp⟩)
     unfold ownShape
     simp only [ec, ex]
     split <;> simp
@@ -1302,9 +1306,7 @@ theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
     cases he
     simp only [ServiceV.lists, Bool.and_eq_true] at hl
     obtain ⟨x, hx, hp⟩ := List.any_eq_true.1 hl.2
-    simp only [Bool.and_eq_true] at hp
-    obtain ⟨⟨hj⟩, -⟩ := Option.isSome_iff_exists.1 hp.2
-    exact ⟨x, hx, hj⟩
+    exact ⟨x, hx, (HandleSite.names_command.1 hp).2.2.symm⟩
   · obtain ⟨_, -, hk⟩ := List.mem_flatMap.1 hk
     obtain ⟨_, -, he⟩ := List.mem_map.1 hk
     cases he

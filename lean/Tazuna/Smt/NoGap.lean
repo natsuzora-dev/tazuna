@@ -720,11 +720,10 @@ theorem declared_command {n : String} {i o j : Ty} (hd : Declares ds (.externalC
   obtain ⟨n', hn, hany⟩ := hd
   obtain rfl : n = n' := Option.some.inj hn
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
-  simp only [HandleSite.declaredBy, Bool.and_eq_true, beq_iff_eq] at hp
-  obtain ⟨⟨hk, hn⟩, ht⟩ := hp
+  simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
+  obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
   simp only [DeclaredV.name] at hn; subst hn
-  have he := eq_of_sames ht
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl, rfl⟩ := he
   exact ⟨x, hxd⟩
@@ -734,12 +733,11 @@ theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery
   obtain ⟨n', hn, hany⟩ := hd
   obtain rfl : n = n' := Option.some.inj hn
   obtain ⟨⟨x, d⟩, hxd, hp⟩ := List.any_eq_true.1 hany
-  simp only [HandleSite.declaredBy, Bool.and_eq_true, beq_iff_eq] at hp
-  obtain ⟨⟨hk, hn⟩, ht⟩ := hp
+  simp only [HandleSite.declaredBy, HandleKey.same_iff, DeclaredV.key] at hp
+  obtain ⟨hk, hn, he⟩ := hp
   cases d <;> simp [DeclaredV.kind, HandleSite.kind] at hk
   rename_i n0 i' o' f
   simp only [DeclaredV.name] at hn; subst hn
-  have he := eq_of_sames ht
   simp only [DeclaredV.types, HandleSite.types, List.cons.injEq, and_true] at he
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨x, f, hxd⟩
