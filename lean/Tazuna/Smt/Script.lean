@@ -17,11 +17,15 @@ def SmtSort.text : SmtSort → String
   | .str => "String"
   | .dt i => s!"D{i}"
 
-def Datatype.text (i : Nat) (d : Datatype) : String :=
-  let ctor (k : Nat) (fs : List SmtSort) : String :=
-    let fields := fs.zipIdx.map fun (f, j) => s!" ({(Name.sel i k j).text} {f.text})"
-    s!"({(Name.ctor i k).text}{String.join fields})"
-  s!"(declare-datatypes ((D{i} 0)) (({" ".intercalate (d.ctors.zipIdx.map fun (fs, k) => ctor k fs)})))"
+/-- Declarations are S-expressions printed by `SExp.print`, the printer `SExp.parse_print` speaks of. -/
+def SmtSort.sexp (s : SmtSort) : SExp := .sym s.text
+
+def Datatype.sexp (i : Nat) (d : Datatype) : SExp :=
+  .list [.sym "declare-datatypes", .list [.list [(SmtSort.dt i).sexp, .num 0]],
+    .list [.list (d.ctors.zipIdx.map fun (fs, k) =>
+      .list (.sym (Name.ctor i k).text :: fs.zipIdx.map fun (f, j) => .list [.sym (Name.sel i k j).text, f.sexp]))]]
+
+def Datatype.text (i : Nat) (d : Datatype) : String := (d.sexp i).print
 
 /-- The datatypes a script declares and the number each has in its text: those its text reads, through fields too,
 numbered in the order a depth-first walk of the text finishes them (the variables' sorts, then each definition and
@@ -129,7 +133,8 @@ def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, T
   | nm, _, [] => ([], nm)
   | nm, i, ((⟨srt, _⟩, b)) :: ds =>
     let nm' := (nm.reachSort dts srt).reach dts b
-    let line := s!"(define-fun {(Name.def_ i).text} () {(srt.rename nm'.name).text} {(b.rename nm'.name).print})"
+    let line := (SExp.list [.sym "define-fun", .sym (Name.def_ i).text, .list [], (srt.rename nm'.name).sexp,
+      (b.rename nm'.name).toSExp]).print
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
     (nm'.linesFrom dts nm.back.size ++ line :: rest, nm'')
 
@@ -168,8 +173,10 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
   let parts : TextParts :=
     { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
         nm.linesFrom s.datatypes 0 ++
-        s.funs.zipIdx.map (fun (n, f) => s!"(declare-fun {(Name.fn f).text} ({" ".intercalate (List.replicate n "Int")}) Int)") ++
-        s.vars.zipIdx.map (fun (srt, n) => s!"(declare-const {(Name.var n).text} {(srt.rename nm.name).text})"))
+        s.funs.zipIdx.map (fun (n, f) => (SExp.list [.sym "declare-fun", .sym (Name.fn f).text,
+          .list (List.replicate n SmtSort.int.sexp), SmtSort.int.sexp]).print) ++
+        s.vars.zipIdx.map (fun (srt, n) => (SExp.list [.sym "declare-const", .sym (Name.var n).text,
+          (srt.rename nm.name).sexp]).print))
       body := ""
       tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
