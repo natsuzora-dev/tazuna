@@ -1337,219 +1337,193 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
         exact h1
   · cases hsp
 
+/-- What the encoder needs of a term, where `c` gives what a walk collects of it: its node types available, its kept
+functions sites of `P`, its handles ones check accepted, its sends covered, and its globals with codes. -/
+structure NodesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
+    {G : List Ty} (D : Defs G) (gs : Encs L G) (c : {α : Type} → Visit G α → List α) : Prop where
+  tys : ∀ u ∈ c tysV, Avail L u
+  sites : ∀ s ∈ c (sitesV D), s ∈ P
+  handles : ∀ h ∈ c handlesV, HandleOk ds H h
+  sends : ∀ x ∈ c (sendsV D), x.Covered L P H
+  globs : GlobsOk L P ds H D gs (c globalsV)
+
+/-- A part of a term that every walk collects no more of than of the term needs no more. -/
+theorem NodesOk.mono {D : Defs G} {gs : Encs L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk L P ds H D gs c)
+    (hs : ∀ {α : Type} (v : Visit G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk L P ds H D gs c' :=
+  ⟨fun u hu => h.tys u (hs _ u hu), fun x hx => h.sites x (hs _ x hx), fun x hx => h.handles x (hs _ x hx),
+    fun x hx => h.sends x (hs _ x hx), fun w hw => h.globs w (hs _ _ hw)⟩
+
 mutual
 /-- The expression encoder meets no layout gap: in a layout that covers the program, an expression whose node types
 are available, whose kept functions are the program's sites and whose handles check accepted has a code with no gap
 behind it. -/
 theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → (σ : Codes L Γ) → CodesOk L P ds H Γ σ →
-    (∀ u ∈ ExprAt.tys e, Avail L u) → (∀ s ∈ ExprAt.sites D e, s ∈ P) → (∀ h ∈ e.handles, HandleOk ds H h) →
-    (∀ x ∈ ExprAt.sends D e, x.Covered L P H) → GlobsOk L P ds H D gs e.globals →
-    Sound (fun p => CodeOk L P ds H t p.1) (encode L gs e σ)
-  | _, _, .int _, _, _, _, _, _, _, _ => avail_int
-  | _, _, .str s, _, _, _, _, _, _, _ => avail_str
-  | _, _, .bool _, _, _, _, _, _, _, _ => avail_bool
-  | _, _, .var v, σ, hσ, _, _, _, _, _ => codeOk_var v σ hσ
-  | _, _, .global v, _, _, _, _, _, _, hg =>
-    have h := hg v (by simp [ExprAt.globals])
+    NodesOk L P ds H D gs (ExprAt.collect · e) → Sound (fun p => CodeOk L P ds H t p.1) (encode L gs e σ)
+  | _, _, .int _, _, _, _ => avail_int
+  | _, _, .str s, _, _, _ => avail_str
+  | _, _, .bool _, _, _, _ => avail_bool
+  | _, _, .var v, σ, hσ, _ => codeOk_var v σ hσ
+  | _, _, .global v, _, _, hU =>
+    have h := hU.globs v (by simp)
     h.2.2 H (fun _ hx => hx) fun x hx => (h.1 x hx).1
-  | _, _, .ctor v es, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, .ctor v es, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encodes_sound hC es σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
-    exact sound_bind (adtCtor_sound (ht _ (by simp [ExprAt.tys])) _ _) fun _ _ => ht _ (by simp [ExprAt.tys])
-  | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e, σ, hσ, ht, hs, hh, hR, hg => by
+    exact sound_bind (adtCtor_sound (hU.tys _ (by simp)) _ _) fun _ _ => hU.tys _ (by simp)
+  | _, _, @ExprAt.field _ _ _ i args vs ft _ k _ e, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     simp only
     split
     · exact sound_bind sound_need_unencodable fun _ hc =>
-        codeOk_ofSorted? (hc) (ht _ (by simp [ExprAt.tys]))
+        codeOk_ofSorted? (hc) (hU.tys _ (by simp))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
-  | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ => sound_bind sound_need_unencodable fun _ hc =>
-      codeOk_ofSorted? (hc) (ht _ (by simp [ExprAt.tys]))
-  | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, ht, hs, hh, hR, hg => by
+      codeOk_ofSorted? (hc) (hU.tys _ (by simp))
+  | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+    refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
     simp only
     split
-    · exact sound_bind (encodePatch_sound hC p σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-        (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))
-        _ _ 0) fun _ _ => ht _ (by simp [ExprAt.tys])
+    · exact sound_bind (encodePatch_sound hC p σ hσ (hU.mono fun _ _ hx => by simp [hx])
+        _ _ 0) fun _ _ => hU.tys _ (by simp)
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
-  | _, r, .call f args, σ, hσ, ht, hs, hh, hR, hg => by
-    have hargs := encodes_sound hC args σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h]))
-      (fun h hm => hh h (by simp [hm]))
-      (fun x hx => hR x (by simp [hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))
+  | _, r, .call f args, σ, hσ, hU => by
+    have hargs := encodes_sound hC args σ hσ (hU.mono fun _ _ hx => by simp [hx])
     cases hha : handleAt f args with
     | some h =>
-      exact handleCall_sound gs σ f args hha (hh h (by simp [ExprAt.handles, hha])) hargs
+      exact handleCall_sound gs σ f args hha (hU.handles h (by simp [hha])) hargs
     | none =>
       cases hsa : sendAt D f args with
       | some w =>
-        exact sendCall_sound D gs hC σ f args hsa (hR w (by simp [ExprAt.sends, hsa]))
-          (fun w hw => hg w (by simp [ExprAt.globals, hw])) (fun u hu => ht u (by simp [ExprAt.tys, hu])) hargs
-          (ht r (by simp [ExprAt.tys]))
+        exact sendCall_sound D gs hC σ f args hsa (hU.sends w (by simp [hsa]))
+          (fun w hw => hU.globs w (by simp [hw])) (fun u hu => hU.tys u (by simp [hu])) hargs
+          (hU.tys r (by simp))
       | none =>
         simp only [encode]
-        refine sound_bind (encode_sound hC f σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-          (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hha, hm]))
-          (fun x hx => hR x (by simp [ExprAt.sends, hsa, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+        refine sound_bind (encode_sound hC f σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
+          fun s h => hU.sites s (by simp [h]), fun h hm => hU.handles h (by simp [hha, hm]),
+          fun x hx => hU.sends x (by simp [hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩)
           fun ⟨sf, c1⟩ hf => sound_bind hargs fun ⟨ss, c2⟩ hss => ?_
-        exact sound_bind (hf _ (codesOk_share _ _ hss) (ht r (by simp [ExprAt.tys]))) fun _ hr => hr
-  | _, _, .lam body, σ, hσ, ht, hs, hh, hR, hg => by
+        exact sound_bind (hf _ (codesOk_share _ _ hss) (hU.tys r (by simp))) fun _ hr => hr
+  | _, _, .lam body, σ, hσ, hU => by
     simp only [encode]
     intro xs hxs _
-    exact encode_sound hC body _ (codesOk_append xs σ hxs hσ) (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw))
-  | _, _, .let_ e body, σ, hσ, ht, hs, hh, hR, hg => by
+    exact encode_sound hC body _ (codesOk_append xs σ hxs hσ) (hU.mono fun _ _ hx => by simp [hx])
+  | _, _, .let_ e body, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+    refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
-    exact sound_bind (encode_sound hC body _ ⟨codeOk_share _ _ hx, hσ⟩ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))) fun _ hr => hr
-  | _, _, .case e cs _, σ, hσ, ht, hs, hh, hR, hg => by
+    exact sound_bind (encode_sound hC body _ ⟨codeOk_share _ _ hx, hσ⟩ (hU.mono fun _ _ hx => by simp [hx])) fun _ hr => hr
+  | _, _, .case e cs _, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+    refine sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨x, c⟩ hx => ?_
-    have hcs := encodeClauses_sound hC cs σ hσ _ (codeOk_share _ _ hx) (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw]))
+    have hcs := encodeClauses_sound hC cs σ hσ _ (codeOk_share _ _ hx) (hU.mono fun _ _ hx => by simp [hx])
     rw [encodeClauses_case (cs := cs) (h := rfl)] at hcs
     exact sound_bind (sound_of_some hcs) fun ⟨_, _⟩ hr => hr
-  | _, _, .list items, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, .list items, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encodeItems_sound hC items σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    refine sound_bind (encodeItems_sound hC items σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨ss, c⟩ _ => sound_bind (sound_mapM ss fun _ _ => sound_mono sound_sortedE fun _ _ => trivial) fun _ _ => ?_
-    exact sound_bind (listOf_sound hC.sorted _ (ht _ (by simp [ExprAt.tys]))) fun _ _ => ht _ (by simp [ExprAt.tys])
-  | _, _, .tuple es, σ, hσ, ht, hs, hh, hR, hg => by
+    exact sound_bind (listOf_sound hC.sorted _ (hU.tys _ (by simp))) fun _ _ => hU.tys _ (by simp)
+  | _, _, .tuple es, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encodes_sound hC es σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    refine sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
-    exact sound_bind (foundOf_sound hC.sorted (ht _ (by simp [ExprAt.tys])) fun h => h.2) fun _ _ =>
-      ht _ (by simp [ExprAt.tys])
-  | _, _, .bin op l r, σ, hσ, ht, hs, hh, hR, hg => by
+    exact sound_bind (foundOf_sound hC.sorted (hU.tys _ (by simp)) fun h => h.2) fun _ _ =>
+      hU.tys _ (by simp)
+  | _, _, .bin op l r, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encode_sound hC l σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
-      fun ⟨x, _⟩ hx => sound_bind (encode_sound hC r σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-        (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+    refine sound_bind (encode_sound hC l σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      fun ⟨x, _⟩ hx => sound_bind (encode_sound hC r σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨y, _⟩ _ => ?_
-    exact sound_bind (encodeBin_sound hC.sorted op x y hx (ht _ (by simp [ExprAt.tys]))) fun _ hr => hr
-  | _, _, .not e, σ, hσ, ht, hs, hh, hR, hg => by
+    exact sound_bind (encodeBin_sound hC.sorted op x y hx (hU.tys _ (by simp))) fun _ hr => hr
+  | _, _, .not e, σ, hσ, hU => by
     simp only [encode]
-    exact sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => avail_bool
-  | _, _, .neg e, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, .neg e, σ, hσ, hU => by
     simp only [encode]
-    exact sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
+    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => avail_int
-  | _, _, .prim p args hp, _, _, _, _, hh, hR, hg => by
+  | _, _, .prim p args hp, _, _, hU => by
     simp only [encode]
     have hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H := fun hp' =>
-      hR _ (by simp [ExprAt.sends, hp'])
+      hU.sends _ (by simp [hp'])
     have hnone : handleOf p args none = none := by
       cases hx : handleOf p args none with
       | none => rfl
       | some x =>
-        have := (hh x (by simp [ExprAt.handles, hx])).2.1
+        have := (hU.handles x (by simp [hx])).2.1
         simp [handleOf_name hx] at this
     exact sound_bind (primCode_sound hC p args hp hnone hany) fun _ hc => hc
-  | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, ht, hs, hh, hR, hg => by
+  | _, _, @ExprAt.close _ _ _ Γ' t' site env hΓ' hF ht' body, σ, hσ, hU => by
     simp only [encode]
-    refine sound_bind (encodes_sound hC env σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprAt.sites, h])) (fun h hm => hh h (by simp [ExprAt.handles, hm])) (fun x hx => hR x (by simp [ExprAt.sends, hx])) (fun w hw => hg w (by simp [ExprAt.globals, hw])))
+    refine sound_bind (encodes_sound hC env σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind sound_need_unencodable fun _ _ => ?_
-    exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hs _ (by simp [ExprAt.sites])), rfl, rfl⟩
-  | _, _, .closeEffect .., _, _, _, _, _, _, _ => rfl
+    exact ⟨⟨_, ⟨⟨site, G, D, hΓ', hF, body⟩, ht'⟩⟩, mem_sitesOf.2 (hU.sites _ (by simp)), rfl, rfl⟩
+  | _, _, .closeEffect .., _, _, _ => rfl
 theorem encodes_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (es : Exprs G Γ ts) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → (∀ u ∈ ExprsAt.tys es, Avail L u) → (∀ s ∈ ExprsAt.sites D es, s ∈ P) →
-    (∀ h ∈ es.handles, HandleOk ds H h) → (∀ x ∈ ExprsAt.sends D es, x.Covered L P H) →
-    GlobsOk L P ds H D gs es.globals → Sound (fun p => CodesOk L P ds H ts p.1) (encodes L gs es σ)
-  | _, _, .nil, _, _, _, _, _, _, _ => trivial
-  | _, _, .cons e es, σ, hσ, ht, hs, hh, hR, hg => by
+    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (ExprsAt.collect · es) → Sound (fun p => CodesOk L P ds H ts p.1) (encodes L gs es σ)
+  | _, _, .nil, _, _, _ => trivial
+  | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodes]
-    exact sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprsAt.tys, hu]))
-      (fun s h => hs s (by simp [ExprsAt.sites, h])) (fun h hm => hh h (by simp [ExprsAt.handles, hm])) (fun x hx => hR x (by simp [ExprsAt.sends, hx])) (fun w hw => hg w (by simp [ExprsAt.globals, hw])))
-      fun _ h1 => sound_bind (encodes_sound hC es σ hσ (fun u hu => ht u (by simp [ExprsAt.tys, hu]))
-        (fun s h => hs s (by simp [ExprsAt.sites, h])) (fun h hm => hh h (by simp [ExprsAt.handles, hm])) (fun x hx => hR x (by simp [ExprsAt.sends, hx])) (fun w hw => hg w (by simp [ExprsAt.globals, hw])))
+    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      fun _ h1 => sound_bind (encodes_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ h2 => ⟨h1, h2⟩
 theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → (∀ u ∈ ItemsAt.tys es, Avail L u) → (∀ s ∈ ItemsAt.sites D es, s ∈ P) →
-    (∀ h ∈ es.handles, HandleOk ds H h) → (∀ x ∈ ItemsAt.sends D es, x.Covered L P H) →
-    GlobsOk L P ds H D gs es.globals → Sound (fun _ => True) (encodeItems L gs es σ)
-  | _, _, .nil, _, _, _, _, _, _, _ => trivial
-  | _, _, .cons e es, σ, hσ, ht, hs, hh, hR, hg => by
+    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (ItemsAt.collect · es) → Sound (fun _ => True) (encodeItems L gs es σ)
+  | _, _, .nil, _, _, _ => trivial
+  | _, _, .cons e es, σ, hσ, hU => by
     simp only [encodeItems]
-    exact sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ItemsAt.tys, hu]))
-      (fun s h => hs s (by simp [ItemsAt.sites, h])) (fun h hm => hh h (by simp [ItemsAt.handles, hm])) (fun x hx => hR x (by simp [ItemsAt.sends, hx])) (fun w hw => hg w (by simp [ItemsAt.globals, hw])))
-      fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (fun u hu => ht u (by simp [ItemsAt.tys, hu]))
-        (fun s h => hs s (by simp [ItemsAt.sites, h])) (fun h hm => hh h (by simp [ItemsAt.handles, hm])) (fun x hx => hR x (by simp [ItemsAt.sends, hx])) (fun w hw => hg w (by simp [ItemsAt.globals, hw])))
+    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
+      fun _ _ => sound_bind (encodeItems_sound hC es σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => trivial
 theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
-    CodesOk L P ds H Γ σ → (∀ u ∈ PatchAt.tys p, Avail L u) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
-    (∀ h ∈ p.handles, HandleOk ds H h) → (∀ x ∈ PatchAt.sends D p, x.Covered L P H) →
-    GlobsOk L P ds H D gs p.globals → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
+    CodesOk L P ds H Γ σ → NodesOk L P ds H D gs (PatchAt.collect · p) → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
     Sound (fun _ => True) (encodePatch L gs p σ d x j)
-  | _, _, .nil, _, _, _, _, _, _, _, _, _, _ => trivial
-  | _, _, .keep rest, σ, hσ, ht, hs, hh, hR, hg, d, x, j => by
+  | _, _, .nil, _, _, _, _, _, _ => trivial
+  | _, _, .keep rest, σ, hσ, hU, d, x, j => by
     simp only [encodePatch]
-    exact sound_bind (encodePatch_sound hC rest σ hσ (fun u hu => ht u (by simpa [PatchAt.tys] using hu))
-      (fun s h => hs s (by simpa [PatchAt.sites] using h)) (fun h hm => hh h (by simpa [PatchAt.handles] using hm)) (fun x hx => hR x (by simpa [PatchAt.sends] using hx)) (fun w hw => hg w (by simpa [PatchAt.globals] using hw)) d x _)
+    exact sound_bind (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)
       fun _ _ => trivial
-  | _, _, .set e rest, σ, hσ, ht, hs, hh, hR, hg, d, x, j => by
+  | _, _, .set e rest, σ, hσ, hU, d, x, j => by
     simp only [encodePatch]
-    exact sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [PatchAt.tys, hu]))
-      (fun s h => hs s (by simp [PatchAt.sites, h])) (fun h hm => hh h (by simp [PatchAt.handles, hm])) (fun x hx => hR x (by simp [PatchAt.sends, hx])) (fun w hw => hg w (by simp [PatchAt.globals, hw])))
+    exact sound_bind (encode_sound hC e σ hσ (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => sound_bind sound_sortedE fun _ _ =>
-        sound_bind (encodePatch_sound hC rest σ hσ (fun u hu => ht u (by simp [PatchAt.tys, hu]))
-          (fun s h => hs s (by simp [PatchAt.sites, h])) (fun h hm => hh h (by simp [PatchAt.handles, hm])) (fun x hx => hR x (by simp [PatchAt.sends, hx])) (fun w hw => hg w (by simp [PatchAt.globals, hw])) d x _)
+        sound_bind (encodePatch_sound hC rest σ hσ (hU.mono fun _ _ hx => by simp [hx]) d x _)
         fun _ _ => trivial
 theorem encodeClauses_sound (hC : Covers L P ds) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    (σ : Codes L Γ) → CodesOk L P ds H Γ σ → (s : Code L t) → CodeOk L P ds H t s → (∀ u ∈ ClausesAt.tys cs, Avail L u) →
-    (∀ x ∈ ClausesAt.sites D cs, x ∈ P) → (∀ h ∈ cs.handles, HandleOk ds H h) →
-    (∀ x ∈ ClausesAt.sends D cs, x.Covered L P H) → GlobsOk L P ds H D gs cs.globals →
-    Sound (fun o => ∀ p, o = some p → CodeOk L P ds H r p.1) (encodeClauses L gs cs σ s)
-  | _, _, _, _, _, .nil, _, _, _, _, _, _, _, _, _ => fun _ h => nomatch h
-  | _, _, _, _, _, .cons p body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
+    (σ : Codes L Γ) → CodesOk L P ds H Γ σ → (s : Code L t) → CodeOk L P ds H t s →
+    NodesOk L P ds H D gs (ClausesAt.collect · cs) → Sound (fun o => ∀ p, o = some p → CodeOk L P ds H r p.1) (encodeClauses L gs cs σ s)
+  | _, _, _, _, _, .nil, _, _, _, _, _ => fun _ h => nomatch h
+  | _, _, _, _, _, .cons p body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (fun u hu => ht u (by simp [ClausesAt.tys, hu]))
-      (fun x h => hs x (by simp [ClausesAt.sites, h])) (fun h hm => hh h (by simp [ClausesAt.handles, hm])) (fun x hx => hR x (by simp [ClausesAt.sends, hx])) (fun w hw => hg w (by simp [ClausesAt.globals, hw])))
+    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨vb, cb⟩ hb => ?_
-    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (fun u hu => ht u (by simp [ClausesAt.tys, hu]))
-      (fun x h => hs x (by simp [ClausesAt.sites, h])) (fun h hm => hh h (by simp [ClausesAt.handles, hm])) (fun x hx => hR x (by simp [ClausesAt.sends, hx])) (fun w hw => hg w (by simp [ClausesAt.globals, hw])))
+    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
       fun o _ => ?_
     cases o with
     | none => intro p hp; cases hp; exact hb
     | some q =>
       exact sound_bind sound_need_unencodable fun c hc => fun p hp => by cases hp; exact codeOk_ite hc hb
-  | _, _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, ht, hs, hh, hR, hg => by
+  | _, _, _, _, _, .guarded p g body rest, σ, hσ, s, hs0, hU => by
     simp only [encodeClauses]
     refine sound_bind (encodePat_sound hC.sorted p s hs0) fun ⟨m, δ⟩ hδ => ?_
-    refine sound_bind (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (fun u hu => ht u (by simp [ClausesAt.tys, hu]))
-      (fun x h => hs x (by simp [ClausesAt.sites, h])) (fun h hm => hh h (by simp [ClausesAt.handles, hm])) (fun x hx => hR x (by simp [ClausesAt.sends, hx])) (fun w hw => hg w (by simp [ClausesAt.globals, hw])))
+    refine sound_bind (encode_sound hC g _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
       fun _ _ => ?_
-    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (fun u hu => ht u (by simp [ClausesAt.tys, hu]))
-      (fun x h => hs x (by simp [ClausesAt.sites, h])) (fun h hm => hh h (by simp [ClausesAt.handles, hm])) (fun x hx => hR x (by simp [ClausesAt.sends, hx])) (fun w hw => hg w (by simp [ClausesAt.globals, hw])))
+    refine sound_bind (encode_sound hC body _ (codesOk_append _ σ hδ hσ) (hU.mono fun _ _ hx => by simp [hx]))
       fun ⟨vb, cb⟩ hb => ?_
-    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (fun u hu => ht u (by simp [ClausesAt.tys, hu]))
-      (fun x h => hs x (by simp [ClausesAt.sites, h])) (fun h hm => hh h (by simp [ClausesAt.handles, hm])) (fun x hx => hR x (by simp [ClausesAt.sends, hx])) (fun w hw => hg w (by simp [ClausesAt.globals, hw])))
+    refine sound_bind (encodeClauses_sound hC rest σ hσ s hs0 (hU.mono fun _ _ hx => by simp [hx]))
       fun o _ => ?_
     cases o with
     | none => intro p hp; cases hp; exact hb
@@ -1578,16 +1552,16 @@ theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs 
     · rfl
     rename_i hm
     exact Tazuna.Smt.encode_sound defs (defs.encode L) hC body () trivial
-      (fun u hu => ht u (List.mem_append_left _ hu))
-      (fun s h => hs s (List.mem_append_left _ h)) (fun h hm => hh h (List.mem_append_left _ hm))
-      (fun x hx => hw x (List.mem_append_left _ hx))
-      (fun w hi => ⟨fun h hm => hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
+      ⟨fun u hu => ht u (List.mem_append_left _ hu),
+      fun s h => hs s (List.mem_append_left _ h), fun h hm => hh h (List.mem_append_left _ hm),
+      fun x hx => hw x (List.mem_append_left _ hx),
+      fun w hi => ⟨fun h hm => hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩)),
         fun x hx => hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩)),
         fun _ hsub hin => Defs.encode_sound hC defs w
           (fun u h => ht u (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun s h => hs s (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, h⟩)))
           (fun h hm => ⟨hin h hm, (hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)
-          (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩))) (fun _ h => h) hsub)⟩)
+          (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩))) (fun _ h => h) hsub)⟩⟩
   | _ :: _, .snoc defs _ _, _, _, .there v, ht, hs, hh, hw => by
     simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at ht hs hh hw
     exact Defs.encode_sound hC defs v ht hs hh hw

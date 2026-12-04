@@ -205,10 +205,6 @@ abbrev sendsV (D : Defs G) : Visit G SendSite where
   head f args := (sendAt D f args).isNone
 
 abbrev ExprAt.sends (D : Defs G) (e : Expr G Γ t) : List SendSite := e.collect (sendsV D)
-abbrev ExprsAt.sends (D : Defs G) (es : Exprs G Γ ts) : List SendSite := es.collect (sendsV D)
-abbrev ItemsAt.sends (D : Defs G) (es : Items G Γ t) : List SendSite := es.collect (sendsV D)
-abbrev PatchAt.sends (D : Defs G) (p : Patch G Γ ts) : List SendSite := p.collect (sendsV D)
-abbrev ClausesAt.sends (D : Defs G) (cs : Clauses G Γ t r sh ne) : List SendSite := cs.collect (sendsV D)
 
 end
 

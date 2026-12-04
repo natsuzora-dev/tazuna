@@ -519,9 +519,9 @@ theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : T
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)
     (hw : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x.Covered L P H) (σ : Codes L s.1)
     (hσ : CodesOk L P ds H s.1 σ) : Sound (fun p => CodeOk L P ds H s.t p.1) (s.source.code L σ) :=
-  encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ (fun u h => hu.1 u (List.mem_append_left _ h))
-    (fun x h => hu.2.1 x (List.mem_append_left _ h)) (fun h hm => hu.2.2 h (List.mem_append_left _ hm))
-    (fun x hx => hw x (List.mem_append_left _ hx)) (globs_of_uses hC hu hw)
+  encode_sound s.source.defs (s.source.defs.encode L) hC s.source.body σ hσ ⟨fun u h => hu.1 u (List.mem_append_left _ h),
+    fun x h => hu.2.1 x (List.mem_append_left _ h), fun h hm => hu.2.2 h (List.mem_append_left _ hm),
+    fun x hx => hw x (List.mem_append_left _ hx), globs_of_uses hC hu hw⟩
 
 /-- The kept functions an expression of covered definitions and the globals it reads write are `P`'s. -/
 theorem usesSites_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} (hD : DefsOk P ds H D)
