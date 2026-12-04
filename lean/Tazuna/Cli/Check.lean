@@ -1,4 +1,4 @@
-import Tazuna.Cli.Kind
+import Tazuna.Cli.Explanation
 import Tazuna.Ir.Load
 import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Equivariance
@@ -18,8 +18,25 @@ structure Printed where
 
 abbrev CliM := ReaderT (IO.Ref Printed) IO
 
+/-- A line's text: its kind, then its fields; or why it is no line of its kind: a field its kind does not explain
+(`Kind.explanation`), or two fields with one key. -/
+def _root_.Tazuna.Kind.line (kind : Kind) (fields : List (LineField × Json)) : Except String String :=
+  let explained := kind.explanation.fields
+  let keys := LineField.keys fields
+  if let some (f, _) := fields.find? fun (f, _) => !explained.any fun e => e.key == f.key && e.holds == f.holds then
+    .error s!"a {kind.name} line has the field {f.key}, which its kind does not explain"
+  else if (keys.map (·.1)).eraseDups.length != keys.length then
+    .error s!"a {kind.name} line has two fields with one key"
+  else .ok (Json.mkObj (("kind", Json.str kind.name) :: keys)).compress
+
+/-- Prints a line built by `Kind.line`, or, where it is no line of its kind, the engine's bug. -/
 def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := do
-  IO.println (Json.mkObj (("kind", Json.str kind.name) :: LineField.keys fields)).compress
+  let (kind, text) : Kind × String := match kind.line fields with
+    | .ok text => (kind, text)
+    | .error m =>
+      let bug : Kind := .internal .engine
+      (bug, (Json.mkObj [("kind", Json.str bug.name), (LineField.message.key, Json.str m)]).compress)
+  IO.println text
   let undecided := match kind with
     | .undecided _ => 1
     | _ => 0

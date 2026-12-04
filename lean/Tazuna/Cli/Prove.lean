@@ -855,10 +855,10 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     let mut printed : Std.HashSet String := {}
     for r in rs do
       if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
-        let line := (Json.mkObj (("kind", Json.str kind.name) :: LineField.keys fields)).compress
-        unless printed.contains line do
+        if let .ok line := kind.line fields then
+          if printed.contains line then continue
           printed := printed.insert line
-          printLine kind fields
+        printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
   -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
