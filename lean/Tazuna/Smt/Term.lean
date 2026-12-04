@@ -193,8 +193,8 @@ def UFn.num {n : Nat} : UFn n → Nat
   | .cat => 0
   | .len => 1
 
-/-- The number of arguments of each function, by its number. -/
-def UFn.arities : List Nat := [2, 1]
+/-- Every function, in the order of its number. -/
+def UFn.all : List (Σ n, UFn n) := [⟨2, .cat⟩, ⟨1, .len⟩]
 
 mutual
 /-- A term the encoding builds, with the sort it has in its type, so no term of the wrong sort can be built where an

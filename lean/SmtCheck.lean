@@ -337,7 +337,7 @@ def termCheck (solver : Solver) : IO Bool := do
   for k in Term.ctorNames do
     unless (asserts.flatMap (kindsIn ·)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
-    { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := UFn.arities, asserts, shows := List.range termRows.length }
+    { datatypes := rowDatatypes, vars := termRows.map (·.2.1), abstract := true, asserts, shows := List.range termRows.length }
   match ← solver.run script with
   | .sat vs =>
     for ((name, t), i) in termRows.zipIdx do

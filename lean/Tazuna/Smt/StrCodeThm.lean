@@ -673,7 +673,7 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
 
 theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith lits = some s') :
     ∃ ps, (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
-      s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities,
+      s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true,
         ps ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
   unfold Script.absWith at h
   rcases hp : s.absParts lits with _ | ⟨ps, cache⟩

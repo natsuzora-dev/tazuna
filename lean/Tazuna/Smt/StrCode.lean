@@ -179,13 +179,13 @@ def litOrder (lits : List String) (base : Nat) : List (Term .bool) :=
 /-- The declarations of the abstract variant of `s` with the literals `lits`: the script's own, with strings as
 codes, then a variable for each literal. -/
 def Script.absBase (s : Script) (lits : List String) : Script :=
-  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities, [],
+  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true, [],
     List.range (s.vars.length + lits.length)⟩
 
 /-- The script's assertions with strings as codes (`Term.scode`), and the cache they were coded with; none where the
-script holds no strings, declares functions, or an assertion has no variant (a literal not among `lits` has none). -/
+script holds no strings, is an abstract variant already, or an assertion has no variant (a literal not among `lits` has none). -/
 def Script.absParts (lits : List String) (s : Script) : Option (List (Term .bool) × SCodeCache) := do
-  guard s.funs.isEmpty
+  guard !s.abstract
   guard (s.hasStrings lits)
   let (ps, cache) := Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}
   pure (← ps, cache)
@@ -199,16 +199,16 @@ def Script.absWith (lits : List String) (s : Script) : Option Script := do
   pure { s.absBase lits with asserts := ps ++ litOrder lits s.vars.length }
 
 theorem Script.absParts_some {lits : List String} {s : Script} {ps : List (Term .bool)} {cache : SCodeCache}
-    (h : s.absParts lits = some (ps, cache)) : s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
+    (h : s.absParts lits = some (ps, cache)) : s.abstract = false ∧ s.hasStrings lits = true ∧
       Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} = (some ps, cache) := by
   unfold Script.absParts at h
-  by_cases h1 : s.funs.isEmpty = true
+  by_cases h1 : s.abstract = false
   case neg => simp [h1, guard, show (failure : Option Unit) = none from rfl] at h
   by_cases h2 : s.hasStrings lits = true
   case neg => simp [h1, h2, guard, show (failure : Option Unit) = none from rfl] at h
   rcases hp : Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps', cache'⟩
   · simp [h1, h2, guard, hp] at h
-  simp only [h1, h2, guard, hp, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq,
+  simp only [h1, h2, guard, hp, Bool.not_false, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq,
     Prod.mk.injEq] at h
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨h1, h2, rfl⟩

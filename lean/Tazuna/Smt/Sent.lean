@@ -130,7 +130,7 @@ theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (Term .bool)} {a :
 
 theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbstractPrefix}
     (h : s.absPrefix header lits = some a) :
-    ∃ ps, s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
+    ∃ ps, s.abstract = false ∧ s.hasStrings lits = true ∧
       (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
       a.pre = ((s.absBase lits).start header).extend ps ∧
       a.cache = (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).2 ∧
@@ -160,9 +160,8 @@ theorem abs_text {s : Script} {header lits : List String} {goals : List (Term .b
   rw [hd, hv, hcache, hlits] at hp2
   refine ⟨{ s.absBase lits with asserts := (ps1 ++ ps2) ++ litOrder lits s.vars.length }, ?_, ?_⟩
   · unfold Script.absWith Script.absParts
-    simp only [guard, h1, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
-    rw [show ({ s with asserts := s.asserts ++ goals } : Script).hasStrings lits = s.hasStrings lits from rfl, h2]
-    simp only [ite_true, Option.bind_some]
+    rw [show ({ s with asserts := s.asserts ++ goals } : Script).hasStrings lits = s.hasStrings lits from rfl]
+    simp only [guard, h1, h2, Bool.not_false, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
     rw [Term.scodeAsserts_append, hp1, hp2]
     simp [Script.absBase]
   · simp only [ScriptPrefix.keyed, hpre, horder, ← ScriptPrefix.extend_append, Script.text, Script.written, ShareCommon.shareCommon', List.append_assoc]

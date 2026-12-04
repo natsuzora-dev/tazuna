@@ -121,8 +121,8 @@ structure Script where
   datatypes : List Datatype := []
   /-- The sort of each variable `v<n>`, by `n`. -/
   vars : List SmtSort := []
-  /-- The number of arguments of each function `u<f>`, by `f`; each takes Ints and gives an Int. -/
-  funs : List Nat := []
+  /-- Whether it is an abstract variant, which declares every function (`UFn.all`). -/
+  abstract : Bool := false
   asserts : List (Term .bool) := []
   /-- The variables whose values a sat answer reports. -/
   shows : List Nat := []
@@ -173,8 +173,8 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
   let parts : TextParts :=
     { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
         nm.linesFrom s.datatypes 0 ++
-        s.funs.zipIdx.map (fun (n, f) => (SExp.list [.sym "declare-fun", .sym (Name.fn f).text,
-          .list (List.replicate n SmtSort.int.sexp), SmtSort.int.sexp]).print) ++
+        (if s.abstract then UFn.all else []).map (fun ⟨n, f⟩ => (SExp.list [.sym "declare-fun",
+          .sym (Name.fn f.num).text, .list (List.replicate n SmtSort.int.sexp), SmtSort.int.sexp]).print) ++
         s.vars.zipIdx.map (fun (srt, n) => (SExp.list [.sym "declare-const", .sym (Name.var n).text,
           (srt.rename nm.name).sexp]).print))
       body := ""
