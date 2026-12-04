@@ -225,13 +225,13 @@ abbrev Question.script {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
 
 /-- The types of the state's terms, in the order of `SymState.vars`. -/
 def stateTys (v : ServiceV) (shs : List (PendingShape v.event)) : List Ty :=
-  [v.records, .int, .int, .int, pendingTable shs] ++ v.machines.map (·.table)
+  StateField.all.map (StateField.ty v shs) ++ v.machines.map (·.table)
 
 /-- How many variables the state takes: an input's variables, and a commute question's effects, come after them. -/
 def stateWidth (v : ServiceV) : Nat := (stateTys v (shapes v)).length
 
-theorem stateWidth_eq (v : ServiceV) : stateWidth v = 5 + v.machines.length := by
-  simp [stateWidth, stateTys]; omega
+theorem stateWidth_eq (v : ServiceV) : stateWidth v = StateField.all.length + v.machines.length := by
+  simp [stateWidth, stateTys]
 
 /-- The gap of a lookup that needs a value term of the type `t` (its well-formedness, its names): the limit that
 it has none where `t` holds a function, a type variable or a structure value, or a table whose key is no plain value;

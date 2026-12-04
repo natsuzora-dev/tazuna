@@ -37,10 +37,41 @@ def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachi
   | _, .nil => []
   | _, .cons x xs => ⟨_, x⟩ :: tableTerms xs
 
-/-- The symbolic state held by the constants from `v<b>` on: the pending table at `v<b + 4>` and the machines'
-instance tables from `v<b + 5>` on. -/
+/-- The state's data before the machines' instance tables, in the order of its constants (`SymState.vars`), its
+types (`stateTys`) and its values (`embedState`). -/
+inductive StateField where
+  | records | now | fresh | nextId | pending
+
+enum_list StateField
+
+/-- Its constant's offset from the state's first. -/
+def StateField.index (f : StateField) : Nat := f.ctorIdx
+
+/-- Its type, at the pending shapes `shs`. -/
+def StateField.ty (v : ServiceV) (shs : List (PendingShape v.event)) : StateField → Ty
+  | .records => v.records
+  | .now | .fresh | .nextId => .int
+  | .pending => pendingTable shs
+
+theorem StateField.index_lt (f : StateField) : f.index < StateField.all.length := by
+  cases f <;> decide
+
+/-- The item at a field's index of a list of the fields' items followed by others. -/
+theorem StateField.getElem?_index {α : Type} (g : StateField → α) (rest : List α) (f : StateField) :
+    (StateField.all.map g ++ rest)[f.index]? = some (g f) := by
+  cases f <;> rfl
+
+/-- The item past the fields' of a list of the fields' items followed by others. -/
+theorem StateField.getElem?_rest {α : Type} (g : StateField → α) (rest : List α) (j : Nat) :
+    (StateField.all.map g ++ rest)[StateField.all.length + j]? = rest[j]? := by
+  rw [List.getElem?_append_right (by simp)]; simp
+
+/-- The symbolic state held by the constants from `v<b>` on: each field's at `v<b + f.index>` and the machines'
+instance tables after them. -/
 def SymState.vars {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (b : Nat) : SymState L v shs :=
-  ⟨.var b, .var (b + 1), .var (b + 2), .var (b + 3), .var (b + 4), machineVars (L := L) v.machines (b + 5)⟩
+  ⟨.var (b + StateField.records.index), .var (b + StateField.now.index), .var (b + StateField.fresh.index),
+    .var (b + StateField.nextId.index), .var (b + StateField.pending.index),
+    machineVars (L := L) v.machines (b + StateField.all.length)⟩
 
 def intOf : Val → Option Int
   | .int n => some n
@@ -162,11 +193,18 @@ def SymState.wf {shs : List (PendingShape v.event)} (S : SymState L v shs) : Opt
     (atomsMachinesT L .wf v.machines S.machines).map fun cm =>
     .and c (.and (.and (.le (.int 0) S.fresh) (.le (.int 0) S.nextId)) (.and cp cm))
 
+/-- A field's value in the state `s`, with the records' value `r` and the pending table's `p`. -/
+def StateField.val (s : State v) (r p : Val) : StateField → Val
+  | .records => r
+  | .now => .int s.now
+  | .fresh => .int (Int.ofNat s.fresh)
+  | .nextId => .int (Int.ofNat s.nextId)
+  | .pending => p
+
 /-- The values of the state's data, in the order of `SymState.vars`, with the pending requests as `pv`. -/
 def embedState {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs) : Option (List Val) :=
   (embedV L v.records (Ty.up _ v.records_data s.records)).bind fun r => (embedPending L shs pv).bind fun p =>
-  (embedMachines L s.machines).map fun ms =>
-  [r, .int s.now, .int (Int.ofNat s.fresh), .int (Int.ofNat s.nextId), p] ++ ms
+  (embedMachines L s.machines).map fun ms => StateField.all.map (StateField.val s r p) ++ ms
 
 /-- An input as terms, at the pending shapes `shs` and a pending table of `slots` slots. Which command, query or
 subscription an input names is fixed, so each has its own script; the values it carries are terms. An answer's script
@@ -348,24 +386,26 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-  have h0 := hM 0 (by simp)
-  have h1 := hM 1 (by simp)
-  have h2 := hM 2 (by simp)
-  have h3 := hM 3 (by simp)
-  have h4 := hM 4 (by simp)
-  simp only [List.cons_append, List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1 h2 h3 h4
+  have hM? : ∀ j, (StateField.all.map (StateField.val s r p) ++ ws)[j]? = some (M.vars (b + j)) ∨
+      (StateField.all.map (StateField.val s r p) ++ ws)[j]? = none := fun j => by
+    by_cases hj : j < (StateField.all.map (StateField.val s r p) ++ ws).length
+    · exact .inl (by rw [List.getElem?_eq_getElem hj, hM j hj])
+    · exact .inr (List.getElem?_eq_none (by omega))
+  have hf : ∀ f : StateField, M.vars (b + f.index) = f.val s r p := fun f => by
+    have := hM? f.index
+    rw [StateField.getElem?_index] at this
+    simpa [eq_comm] using this
   have hlen : ws.length = v.machines.length := embedMachines_length s.machines ws hws
-  have hx : (tableTerms (machineVars (L := L) v.machines (b + 5))).map (·.2.denote M) = ws := by
+  have hx : (tableTerms (machineVars (L := L) v.machines (b + StateField.all.length))).map (·.2.denote M) = ws := by
     rw [machineVars_denotes]
     apply List.ext_getElem (by simp [hlen])
     intro j h1 h2
-    have := hM (5 + j) (by simp at h2 ⊢; omega)
-    simp only [List.cons_append] at this
-    simp only [List.getElem_map, List.getElem_range]
-    rw [show b + 5 + j = b + (5 + j) by omega, this]
-    simp [List.getElem_cons_succ, show 5 + j = j + 1 + 1 + 1 + 1 + 1 by omega]
-  have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + 5)) ws hws hx
-  simp only [SymState.decode, SymState.vars, Term.denote, h0, h1, h2, h3, h4, decode_embed _ _ _ hrec, Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm, Ty.down_up]
+    have := hM? (StateField.all.length + j)
+    rw [StateField.getElem?_rest, List.getElem?_eq_getElem (by simpa using h2)] at this
+    simp only [List.getElem_map, List.getElem_range, Nat.add_assoc]
+    simpa [eq_comm] using this
+  have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + StateField.all.length)) ws hws hx
+  simp only [SymState.decode, SymState.vars, Term.denote, hf, StateField.val, decode_embed _ _ _ hrec, Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm, Ty.down_up]
   have hpv' : pendingList shs pv = s.pending := hpv
   simp only [hpv']
   exact dite_eq_left_of_eq_true (eq_true s.pending_lt)

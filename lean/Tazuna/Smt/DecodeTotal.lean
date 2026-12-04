@@ -79,22 +79,25 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
     (hbH : Holds M cb)
     (hs : ∀ n (h : n < (stateTys v shs).length), Sorted L (stateTys v shs)[n] (M.vars (b + n))) :
     ∃ s, (SymState.vars (L := L) (v := v) (shs := shs) b).decode M L T = some s := by
-  have h0 := hs 0 (by simp [stateTys])
-  have h1 := hs 1 (by simp [stateTys])
-  have h2 := hs 2 (by simp [stateTys])
-  have h3 := hs 3 (by simp [stateTys])
-  have h4 := hs 4 (by simp [stateTys])
-  have hm : ∀ i (h : i < v.machines.length), Sorted L v.machines[i].table (M.vars (b + 5 + i)) := fun i h => by
-    have := hs (5 + i) (by simp [stateTys]; omega)
-    simp only [stateTys] at this
-    rw [List.getElem_append_right (by simp)] at this
-    simpa [Nat.add_assoc] using this
-  simp only [stateTys] at h0 h1 h2 h3 h4
-  rw [List.getElem_append_left (by simp)] at h0 h1 h2 h3 h4
-  simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero, Sorted] at h0 h1 h2 h3 h4
+  have hf : ∀ f : StateField, Sorted L (f.ty v shs) (M.vars (b + f.index)) := fun f => by
+    have e := StateField.getElem?_index (StateField.ty v shs) (v.machines.map (·.table)) f
+    obtain ⟨h, he⟩ := List.getElem?_eq_some_iff.1 e
+    simpa [stateTys, he] using hs f.index (by simpa [stateTys] using h)
+  have hm : ∀ i (h : i < v.machines.length), Sorted L v.machines[i].table (M.vars (b + StateField.all.length + i)) :=
+    fun i h => by
+      have e := StateField.getElem?_rest (StateField.ty v shs) (v.machines.map (·.table)) i
+      rw [List.getElem?_map, List.getElem?_eq_getElem h] at e
+      obtain ⟨h', he⟩ := List.getElem?_eq_some_iff.1 e
+      simpa [stateTys, he, Nat.add_assoc] using hs (StateField.all.length + i) (by simpa [stateTys] using h')
+  have h0 := hf .records
+  have h1 := hf .now
+  have h2 := hf .fresh
+  have h3 := hf .nextId
+  have h4 := hf .pending
+  simp only [StateField.ty, Sorted] at h0 h1 h2 h3 h4
   exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, Term.denote] using h0)
     (by simpa [PendingSorted, SymState.vars, Term.denote] using h4)
-    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, Term.denote] using h1)
+    (machinesSorted_vars v.machines (b + StateField.all.length) hm) (by simpa [SymState.vars, Term.denote] using h1)
     (by simpa [SymState.vars, Term.denote] using h2) (by simpa [SymState.vars, Term.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 

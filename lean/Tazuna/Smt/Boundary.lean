@@ -668,13 +668,14 @@ end
 theorem stateTys_avail (v : ServiceV) {bnd : BoundsV v.records} :
     ∀ t ∈ stateTys v (shapes v), Avail (Layout.ofService v bnd) t := by
   intro t ht
-  simp only [stateTys, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at ht
-  rcases ht with (rfl | rfl | rfl | rfl | rfl) | ⟨m, hm, rfl⟩
-  · exact avail_stepTy v (by simp [stepTys])
-  · exact avail_int
-  · exact avail_int
-  · exact avail_int
-  · exact avail_stepTy v (by simp [stepTys])
+  simp only [stateTys, List.mem_append, List.mem_map] at ht
+  rcases ht with ⟨f, -, rfl⟩ | ⟨m, hm, rfl⟩
+  · cases f
+    · exact avail_stepTy v (by simp [stepTys, StateField.ty])
+    · exact avail_int
+    · exact avail_int
+    · exact avail_int
+    · exact avail_stepTy v (by simp [stepTys, StateField.ty])
   · exact avail_stepTy v (table_mem_stepTys hm)
 
 section

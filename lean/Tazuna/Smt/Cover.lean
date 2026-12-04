@@ -204,13 +204,14 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
 /-- The state's types are data. -/
 theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData = true := by
   intro t ht
-  simp only [stateTys, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil, or_false] at ht
-  rcases ht with (rfl | rfl | rfl | rfl | rfl) | ⟨m, -, rfl⟩
-  · exact v.records_data
-  · rfl
-  · rfl
-  · rfl
-  · simp [pendingTable, Ty.isData, pendingEntry_data]
+  simp only [stateTys, List.mem_append, List.mem_map] at ht
+  rcases ht with ⟨f, -, rfl⟩ | ⟨m, -, rfl⟩
+  · cases f
+    · exact v.records_data
+    · rfl
+    · rfl
+    · rfl
+    · simp [StateField.ty, pendingTable, Ty.isData, pendingEntry_data]
   · exact m.table_data
 
 /-- The types of the inputs a step question asks about are data: the answer shapes are those whose answers are. -/
@@ -484,7 +485,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     obtain ⟨_, -, h⟩ := bind_some.1 hvals
     obtain ⟨_, -, h⟩ := bind_some.1 h
     obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-    rw [stateWidth_eq]; simp [embedMachines_length _ ws hws]; omega
+    rw [stateWidth_eq]; simp [embedMachines_length _ ws hws]
   let M := coverModel L ((vals ++ ivs) ++ ws)
   have hst : ∀ j (hj : j < vals.length), M.vars (0 + j) = vals[j] := fun j hj =>
     coverModel_vars (by rw [Nat.zero_add, List.getElem?_append_left (by simp; omega), List.getElem?_append_left hj,
@@ -627,7 +628,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
                 obtain ⟨ms, -, hv3⟩ := map_some.1 hv2
                 have hden : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).pending.denote M = pw := by
                   subst hv3
-                  have := hst 4 (by simp)
+                  have := hst StateField.pending.index (by simpa using Nat.lt_add_right _ (StateField.index_lt .pending))
                   simp only [SymState.vars, Term.denote, Nat.zero_add] at this ⊢
                   rw [this]; rfl
                 obtain ⟨k, j, hj, ⟨fx, hfx⟩, hhit⟩ :=
