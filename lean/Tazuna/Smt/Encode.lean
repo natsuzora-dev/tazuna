@@ -277,20 +277,11 @@ def Encs (L : Layout) : List Ty → Type
   | t :: ts => Enc (Code L t) × Encs L ts
 
 /-- Conjunction, leaving out a `true`. -/
-def andTRaw : Term → Term → Term
-  | .bool true, b => b
-  | a, .bool true => a
-  | a, b => .and a b
-
-/-- Conjunction, leaving out a `true`. -/
 def andT (a b : TTerm .bool) : TTerm .bool :=
   match a.raw, b.raw with
   | .bool true, _ => b
   | _, .bool true => a
   | _, _ => .and a b
-
-@[simp] theorem andT_raw (a b : TTerm .bool) : (andT a b).raw = andTRaw a.raw b.raw := by
-  unfold andT andTRaw; split <;> simp_all
 
 def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none

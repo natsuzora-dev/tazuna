@@ -790,7 +790,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
       rw [(List.getElem?_eq_some_iff.1 hk0).2, Nat.add_zero] at h0'
       rw [selectsT, holds_andT, encodeStep_answer_case ht]
       refine ⟨hpickEq _ rfl, ?_⟩
-      simpa [Holds, HoldsRaw, Found.view, Term.denote, h0'] using hhit
+      simpa [Holds, Found.view, Term.denote, h0'] using hhit
   obtain ⟨inp0, hi0, hpe0, hpk0⟩ := hfound
   obtain ⟨y0, hu0, hy0⟩ := hall inp0 (hfil ▸ List.mem_filter.2 ⟨hi0, by rw [hpe0]; exact hf⟩)
   obtain ⟨t0, _, _, ht0, _, _, hy0e⟩ := unrollKind_ok senv hu0

@@ -226,7 +226,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
             have hy := rels_ofTerms hof y (hfields y hp)
             obtain ⟨h1, h2⟩ := encodePats_agrees ps y _ hy m' δ' hr
             refine ⟨?_, fun δ hδ => h2 δ (by simpa using hδ)⟩
-            rw [andT_raw, denote_andT _ _ _ _ hm0 h1]
+            rw [denote_andT _ _ _ _ hm0 h1]
             simp
   | .as p, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
@@ -261,7 +261,7 @@ theorem encodePats_agrees {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → 
         obtain ⟨a1, b1⟩ := encodePat_agrees p x s hx m1 δ1 hr1
         obtain ⟨a2, b2⟩ := encodePats_agrees ps xs ss hxs m2 δ2 hr2
         refine ⟨?_, fun δ hδ => ?_⟩
-        · rw [andT_raw, denote_andT _ _ _ _ a1 a2]
+        · rw [denote_andT _ _ _ _ a1 a2]
           simp only [Pats.match]
           cases p.match x <;> cases ps.match xs <;> rfl
         · simp only [Pats.match, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hδ

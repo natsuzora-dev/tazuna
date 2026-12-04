@@ -2,7 +2,7 @@ import Tazuna.Smt.Encode
 
 /-! The relations `encode_agrees` is stated with: a Lean value and an SMT value (`RelV`, and `RelD` for stored
 data), and a value and its code (`Rel`). The lemmas here are the ones every case of the proof reads: moving data up
-and down, terms and shared terms, and `HoldsRaw`. -/
+and down, terms and shared terms, and `Holds`. -/
 
 namespace Tazuna.Smt
 
@@ -10,9 +10,6 @@ open Tazuna.Ir
 
 section
 variable (M : Model) (L : Layout)
-
-/-- A condition holds in the model. -/
-def HoldsRaw (c : Term) : Prop := (c.denote M).toBool = true
 
 /-- A condition holds in the model. -/
 def Holds (c : TTerm .bool) : Prop := (c.raw.denote M).toBool = true
@@ -344,11 +341,6 @@ theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) �
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
 
-theorem holds_andRaw (a b : Term) : HoldsRaw M (.and a b) ↔ HoldsRaw M a ∧ HoldsRaw M b := by
-  simp [HoldsRaw, Term.denote, Val.toBool]
-
-theorem holds_ttRaw : HoldsRaw M ttRaw := rfl
-
 theorem holds_and (a b : TTerm .bool) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
   simp [Holds, Term.denote, Val.toBool]
 
@@ -361,13 +353,10 @@ theorem holds_tt : Holds M tt := rfl
 theorem holds_ite (c a b : TTerm .bool) : Holds M (.ite c a b) ↔ if (c.raw.denote M).toBool then Holds M a else Holds M b := by
   simp only [Holds, TTerm.ite, Term.denote]; split <;> simp
 
-theorem denote_andT (a b : Term) (x y : Bool) (ha : a.denote M = .bool x) (hb : b.denote M = .bool y) :
-    (andTRaw a b).denote M = .bool (x && y) := by
-  unfold andTRaw
-  split
-  · simp only [Term.denote] at ha; cases ha; simpa using hb
-  · simp only [Term.denote] at hb; cases hb; simpa using ha
-  · simp [Term.denote, ha, hb, Val.toBool]
+theorem denote_andT (a b : TTerm .bool) (x y : Bool) (ha : a.raw.denote M = .bool x) (hb : b.raw.denote M = .bool y) :
+    (andT a b).raw.denote M = .bool (x && y) := by
+  unfold andT
+  split <;> simp_all [Term.denote, Val.toBool]
 
 theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
     (hx : Rel M L t x (if (c.raw.denote M).toBool then a else b)) : Rel M L t x r := by

@@ -58,8 +58,6 @@ def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : 
 /-- A slot's occupied flag and its item terms. -/
 abbrev Slot (ss : List SmtSort) := TTerm .bool × SlotItems ss
 
-def ttRaw : Term := .bool true
-
 /-- The condition that always holds. -/
 def tt : TTerm .bool := .bool true
 
@@ -74,18 +72,6 @@ def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) : List (Slot 
 def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : TTerm (.dt d) :=
   TTerm.share (.ctor d 0 (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)))
 
-def sumTRaw : List Term → Term
-  | [] => .int 0
-  | a :: r => .add a (sumTRaw r)
-
-def anyTRaw : List Term → Term
-  | [] => .bool false
-  | a :: r => .or a (anyTRaw r)
-
-def allTRaw : List Term → Term
-  | [] => ttRaw
-  | a :: r => .and a (allTRaw r)
-
 @[simp] def sumT : List (TTerm .int) → TTerm .int
   | [] => .int 0
   | a :: r => .add a (sumT r)
@@ -97,10 +83,6 @@ def allTRaw : List Term → Term
 @[simp] def allT : List (TTerm .bool) → TTerm .bool
   | [] => .bool true
   | a :: r => .and a (allT r)
-
-theorem anyT_raw : (ts : List (TTerm .bool)) → (anyT ts).raw = anyTRaw (ts.map TTerm.raw)
-  | [] => rfl
-  | a :: r => by simp only [anyT, TTerm.or, List.map_cons, anyTRaw, anyT_raw r]
 
 /-- The slots with `x` in the first free one, after the pending flag `p` (whether `x` still waits for a slot); the
 second result is whether it still waits after the last slot. The flags are shared: each slot's flag holds every
@@ -401,10 +383,6 @@ theorem aligned_of {α : Type} {s : SmtSort} {E : α → List Val → Prop} {V :
       aligned_of G hG h he.2 hR hg.2⟩
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _, _ => by
     simp [Holds2, occupied, Forall2] at he
-
-theorem anyTRaw_denote : (ts : List Term) → (anyTRaw ts).denote M = .bool (ts.any fun t => (t.denote M).toBool)
-  | [] => rfl
-  | t :: ts => by simp [anyTRaw, Term.denote, anyTRaw_denote ts, Val.toBool]
 
 theorem anyT_denote : (ts : List (TTerm .bool)) →
     (anyT ts).raw.denote M = .bool (ts.any fun t => (t.raw.denote M).toBool)

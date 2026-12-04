@@ -99,13 +99,13 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
     (isOwnT L e (L.effectsOf e).length (L.ownsOf e).length t).raw.denote M = .bool (!x.isRequest) := by
   obtain ⟨d, n, hd, h⟩ := h
   obtain rfl : dE = d := find_det hE hd
-  rw [isOwnT, anyT_raw, List.map_map]
-  simp only [Function.comp_def, TTerm.is, Layout.dtOf_eq hE]
+  rw [isOwnT, anyT_denote]
+  simp only [List.any_map, Function.comp_def, TTerm.is, Layout.dtOf_eq hE]
   cases x with
   | request =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.effectsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [anyTRaw_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+    simp only [Term.denote, hz, Val.toBool,
       EffectV.isRequest, Bool.not_true]
     congr 1
     rw [List.any_eq_false]
@@ -115,7 +115,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   | own =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [anyTRaw_denote, List.any_map, Function.comp_def, Term.denote, hz, Val.toBool,
+    simp only [Term.denote, hz, Val.toBool,
       EffectV.isRequest, Bool.not_false]
     congr 1
     rw [List.any_eq_true]
