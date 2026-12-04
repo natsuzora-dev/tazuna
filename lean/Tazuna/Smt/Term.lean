@@ -19,7 +19,7 @@ deriving DecidableEq, Repr, Inhabited
 
 /-- A datatype: its constructors, each with the sorts of its fields. A datatype refers only to datatypes declared
 before it, so none is recursive. Names are generated: a datatype is `D<l>` by its number `l` in the script
-(`DtNames`), its constructor `k` is `D<l>_<k>`, and that constructor's field `j` is selected by `D<l>_<k>_<j>`. -/
+(`DatatypeNames`), its constructor `k` is `D<l>_<k>`, and that constructor's field `j` is selected by `D<l>_<k>_<j>`. -/
 structure Datatype where
   ctors : List (List SmtSort)
 deriving DecidableEq, Repr, Inhabited
@@ -99,14 +99,14 @@ def fieldSort? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.
 /-- A selector applied to a value of another constructor gives a value of its field's sort, wherever that sort holds
 one: SMT-LIB 2.6 leaves the value open but keeps it in the sort (Definition 8 and Remark 11), and a solver accepts only
 datatypes whose sorts hold values (Section 4.2.3), so every field sort of a script it answers does. -/
-def SelSorted (dts : List Datatype) (M : Model) : Prop :=
+def SelectorSorted (dts : List Datatype) (M : Model) : Prop :=
   ∀ d k j s v, fieldSort? dts d k j = some s → (∃ w, Val.InSort dts s w) → Val.InSort dts s (M.selOther d k j v)
 
 /-- The model's values are those of an SMT-LIB structure for the datatypes `dts` and the variables' sorts `vars`: each
 variable holds a value of its sort, the items of a collection's free slots included, and each selector on another
-constructor gives one of its field's sort (`SelSorted`). `Unsat` lists the model's other values. -/
+constructor gives one of its field's sort (`SelectorSorted`). `Unsat` lists the model's other values. -/
 def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : Model) : Prop :=
-  (∀ n σ, vars[n]? = some σ → Val.InSort dts σ (M.vars n)) ∧ SelSorted dts M
+  (∀ n σ, vars[n]? = some σ → Val.InSort dts σ (M.vars n)) ∧ SelectorSorted dts M
 
 /-- A term as a script writes it: a term the encoding built (`Term`) with each shared term replaced by a reference to
 its definition (`Term.extract`), or a value a solver's model reads back. -/

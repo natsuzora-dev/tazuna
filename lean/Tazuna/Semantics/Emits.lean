@@ -598,13 +598,13 @@ namespace Step
 variable (T : List TypeDecl) {v : ServiceV} {i : Nat} {okV : Nat → Prop}
 
 /-- An effect whose `on_answer` returns only allowed events. -/
-abbrev EffOk (i : Nat) (okV : Nat → Prop) (eff : EffectV v.event) : Prop := Ok i okV (.dsl .effect [v.event]) eff
+abbrev EffectOk (i : Nat) (okV : Nat → Prop) (eff : EffectV v.event) : Prop := Ok i okV (.dsl .effect [v.event]) eff
 
 /-- What a step in progress keeps: every event it applied is allowed, every own effect waiting returns only allowed
 events, and (where `b`) no out line goes out before an event. -/
 structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
   events : ∀ ev ∈ a.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)
-  own : ∀ o ∈ a.own, EffOk i okV (EffectV.own o)
+  own : ∀ o ∈ a.own, EffectOk i okV (EffectV.own o)
   out : b = true → a.out = [] ∨ a.events ≠ []
 
 theorem accOk_start (b : Bool) (s : State v) : AccOk i okV b ({ state := s } : Acc v) :=
@@ -631,7 +631,7 @@ theorem start_events (a : Acc v) (effs : List (Requester × EffectV v.event)) {a
       | own => intro h1; cases h1; rfl
 
 theorem start_ok {b : Bool} (a : Acc v) (effs : List (Requester × EffectV v.event)) (ha : AccOk i okV b a)
-    (he : ∀ x ∈ effs, EffOk i okV x.2) (hb : b = true → a.events ≠ []) {a' : Acc v} (h : start a effs = .ok a') :
+    (he : ∀ x ∈ effs, EffectOk i okV x.2) (hb : b = true → a.events ≠ []) {a' : Acc v} (h : start a effs = .ok a') :
     AccOk i okV b a' := by
   have hev := start_events a effs h
   induction effs generalizing a with
@@ -652,7 +652,7 @@ theorem start_ok {b : Bool} (a : Acc v) (effs : List (Requester × EffectV v.eve
           · intro h1; cases h1; rfl
         | own => intro h1; cases h1; rfl
       refine ih a1 ?_ (fun y hy => he y (by simp [hy])) (fun hb' => h1e ▸ hb hb') h (by rw [hev, h1e])
-      have hx : EffOk i okV eff := he (snd, eff) (by simp)
+      have hx : EffectOk i okV eff := he (snd, eff) (by simp)
       revert h1
       cases eff with
       | request r =>
@@ -674,7 +674,7 @@ variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV 
 include hi hq hc
 
 theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, EffOk i okV x.2 := by
+    (key : m.key.den0) (st : m.state.den0) : ∀ x ∈ (enter m records now key st).2, EffectOk i okV x.2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
@@ -688,7 +688,7 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
 
 theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
     (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) (records : v.records.den0) (now : Int) :
-    ∀ eff ∈ x.effectsAt ev records now, EffOk i okV eff := by
+    ∀ eff ∈ x.effectsAt ev records now, EffectOk i okV eff := by
   have hf := x.react.ok_eval (okV := okV) hi (fun k hk' => hc k (by
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inr ⟨x, hx, hk'⟩))) (oks_free _ (hq.reactions x hx) _)
@@ -698,7 +698,7 @@ theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (
 
 theorem react_ok (s : State v) (ev : v.event.den0)
     (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) :
-    ∀ x ∈ (react T s ev).2, EffOk i okV x.2 := by
+    ∀ x ∈ (react T s ev).2, EffectOk i okV x.2 := by
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   have hm := mem_reactMachines_effs T records s.now ev s.machines
   intro x hx
@@ -827,7 +827,7 @@ variable (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV 
 include hi hq hc
 
 theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : AccOk i okV b a' := by
+    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : AccOk i okV b a' := by
   replace h := runOwn_cases T h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
@@ -857,7 +857,7 @@ theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀
         exact ⟨h.events, h.out⟩
 
 theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Requester × EffectV v.event)} :
-    fire s t = some r → ∀ x ∈ r.2, EffOk i okV x.2 := fun h x hx => by
+    fire s t = some r → ∀ x ∈ r.2, EffectOk i okV x.2 := fun h x hx => by
   obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
   exact enter_ok hi hq hc (PerMachine.fst_mem hms) _ _ _ _ x hx
 
@@ -1385,7 +1385,7 @@ set_option linter.unusedSectionVars false
 theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) (hst : clock = false → ∀ j ns, m.enters = some (j, ns) →
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
-    EffsReach P' (enter m records now key st).2 := by
+    EffectsReach P' (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
@@ -1401,7 +1401,7 @@ theorem enter_live {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
     exact MachineV.reach_effectAt P' m hin key st records now eff heff
 
 theorem react_live (s : State v) (ev : v.event.den0)
-    (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) : EffsReach P' (react T s ev).2 := by
+    (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) : EffectsReach P' (react T s ev).2 := by
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   have hm := mem_reactMachines_effs T records s.now ev s.machines
   intro x hx
@@ -1471,7 +1471,7 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
 
 /-- An internal step keeps the waiting own effects' sites in `P'`. -/
 theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
+    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
   replace h := runOwn_cases T h
   rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
   · have hrej := (hq.commands x hmem).2.1
@@ -1506,11 +1506,11 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
 theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
-    (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : LiveOk i okV P' a' :=
+    (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : LiveOk i okV P' a' :=
   ⟨runOwn_ok T hi hq hc a ha.1 eff he h, runOwn_live T hi hq hc hv hok hP' a ha.2 eff he h⟩
 
 theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
-    {r : State v × List (Requester × EffectV v.event)} : fire s t = some r → EffsReach P' r.2 := fun h x hx => by
+    {r : State v × List (Requester × EffectV v.event)} : fire s t = some r → EffectsReach P' r.2 := fun h x hx => by
   obtain ⟨ms, hms, k, st, hx⟩ := mem_fire_eff h x hx
   exact enter_live hi hq hc hv hok hP' (PerMachine.fst_mem hms) _ _ _ _
     (fun h => absurd (hcl.symm.trans h) (by decide)) x hx

@@ -1,6 +1,6 @@
 import Tazuna.Explore.Link
 import Tazuna.Trace.ReplayOk
-import Tazuna.Trace.WriteOk
+import Tazuna.Trace.Write
 
 /-! Related nodes move alike: from nodes `Link` relates, each input explore tries from the first has a related one it
 tries from the second, and the two transitions show the same classes, fault and broken responses and reach related
@@ -355,7 +355,7 @@ theorem domainOf_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc :
   ⟨rfl, rfl, rfl, ids_rel hmo h sc _, ht, rfl⟩
 
 theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
-    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records i).map (·.1))
       (l'.toSigma.flatMap fun ⟨_, insts⟩ => insts.1.filterMap fun i => (timerOf records' i).map (·.1))
@@ -375,7 +375,7 @@ theorem timers_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.r
     | some hxy => exact .some hxy.1
 
 theorem bounds_rel {records records' : v.records.den0} (hrec : Ty.rel0 R.ctr v.records records records') :
-    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
+    {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Forall2 (R.ctr.point .ms)
       (l.toSigma.flatMap fun ⟨m, insts⟩ => match m.bound with
         | some b => insts.1.filterMap fun i => (timerOf records i).map (·.1 + b)
@@ -480,11 +480,11 @@ theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
   | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparables, Ty.comparabless, ho, hj j rfl]
 
 theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
-    Machines.Renaming R l l' → (j : Fin ms.length) → Insts.Renaming R (l.get j) (l'.get j)
+    Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
   | _ :: _, .cons _ _, .cons _ _, h, ⟨0, _⟩ => h.1
   | _ :: _, .cons _ _, .cons _ _, h, ⟨j + 1, hj⟩ => machinesGet_ren h.2 ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
-theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {i i' : Instance m}
     (hi : Instance.Rel R i i') : dueAt records now i = dueAt records' now' i' := by
   have ht := timerAt_rel hm hrec hi.1 hi.2

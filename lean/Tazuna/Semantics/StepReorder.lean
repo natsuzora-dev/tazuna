@@ -286,12 +286,12 @@ def Instance.Rel (R : ValRen) {m : MachineV r e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
 /-- A machine's instances related by `R`, as multisets: the canonical key order changes when keys are renamed. -/
-def Insts.Rel (R : ValRen) {m : MachineV r e} (l l' : Instances m) : Prop :=
+def Instances.Rel (R : ValRen) {m : MachineV r e} (l l' : Instances m) : Prop :=
   Multi (Instance.Rel R) l.1 l'.1
 
 def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
-  | _, .cons l rest, .cons l' rest' => Insts.Rel R l l' ∧ Machines.Rel R rest rest'
+  | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
 /-- Started effects related by `R`, with their requesters. -/
 def Started.Rel (R : ValRen) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
@@ -560,11 +560,11 @@ section Machine
 variable {r e : Ty}
 
 /-- A machine whose functions respect every renaming of counters, with a comparable key type. -/
-structure _root_.Tazuna.Ir.MachineV.Equi (m : MachineV r e) : Prop where
+structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV r e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
 
-theorem _root_.Tazuna.Ir.MachineV.Equi.effect {m : MachineV r e} (hm : m.Equi) (R : ValRen) {xs ys}
+theorem _root_.Tazuna.Ir.MachineV.Equivariant.effect {m : MachineV r e} (hm : m.Equivariant) (R : ValRen) {xs ys}
     (h : Ty.rel0 R (.tuple [Ty.machineContext r m.key m.state]) xs ys) :
     Ty.relV R (.list (.dsl .effect [e])) (m.effect.apply xs) (m.effect.apply ys) :=
   EffectFun.apply_rel m.effect (hm.self R).effect h
@@ -592,7 +592,7 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
   | .inr _, .inr _, _ => exact .none
 
 /-- Related keys, states and records wait for timers with related deadlines and related states. -/
-theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt records k st)
       (m.timerAt records' k' st') := by
@@ -602,7 +602,7 @@ theorem timerAt_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
   | none => exact .none
   | some t => exact timerVal_rel ((hself t ht).fn _ _ ⟨⟨hrec, hk, hst, trivial⟩, trivial⟩)
 
-theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem enter_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Instance.Rel R (enter m records now k st).1 (enter m records' now' k' st').1 ∧
@@ -612,7 +612,7 @@ theorem enter_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0} (
   refine ⟨⟨hk, hst⟩, ?_⟩
   exact forall2_map2 (fun _ _ h => ⟨.machine _ (.mk hk), h⟩) (hm.effect R hctx)
 
-theorem find_rel {m : MachineV r e} (hm : m.Equi) {l l' : Instances m} (hl : Insts.Rel R l l')
+theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (hl : Instances.Rel R l l')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Option.Rel (Instance.Rel R) (l.1.find? (m.key.deq0 k ·.key)) (l'.1.find? (m.key.deq0 k' ·.key)) := by
   obtain ⟨zs, h, hz⟩ := hl
@@ -635,7 +635,7 @@ def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Reque
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
 /-- Related instances react to related events alike once the instances their keys find relate. -/
-theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)}
+theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
     (hf : Option.Rel (Instance.Rel R) (insts.find? (m.key.deq0 k ·.key)) (insts'.find? (m.key.deq0 k' ·.key))) :
@@ -659,14 +659,14 @@ theorem reactKey_of_find {m : MachineV r e} (hm : m.Equi) {insts insts' : List (
     | .inr (.inl (s, ())), .inr (.inl (s', ())), ⟨hs, _⟩ => exact enter_rel hm hrec hnow hk hs
     | .inl (), .inl (), _ => exact ⟨⟨hk, hi.2⟩, trivial⟩
 
-theorem reactKey_rel {m : MachineV r e} (hm : m.Equi) {insts insts' : Instances m} (hl : Insts.Rel R insts insts')
+theorem reactKey_rel {m : MachineV r e} (hm : m.Equivariant) {insts insts' : Instances m} (hl : Instances.Rel R insts insts')
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts.1 records now ev k) (reactKey m insts'.1 records' now' ev' k') :=
   reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
 
 /-- Related records give related keys of instances, as a multiset once duplicates go. -/
-theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') :
     Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
       (dedupBy m.key.deq0 (m.instances.fn (records', ()))) := by
@@ -675,10 +675,10 @@ theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equi) {records records' : r.
     (fun _ _ _ _ => Ty.rel0_deq m.key hm.key) h)).comp
     (dedupBy_perm_multi (Ty.canon_iff m.key hm.key) hz)).imp fun _ _ ⟨_, h1, h2⟩ => Ty.rel0_deq_right hm.key h1 h2
 
-theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
-    (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Insts.Rel R insts insts') :
-    Insts.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
+    (hev : Ty.rel0 R e ev ev') {insts insts' : Instances m} (hl : Instances.Rel R insts insts') :
+    Instances.Rel R (machineStep T records now ev m insts).1 (machineStep T records' now' ev' m insts').1 ∧
       Multi (Started.Rel R) (machineStep T records now ev m insts).2 (machineStep T records' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hrec
   have hs : Multi (Ty.rel0 R m.key) (Ty.sortBy T m.key (dedupBy m.key.deq0 (m.instances.fn (records, ()))))
@@ -689,7 +689,7 @@ theorem machineStep_rel (T : List TypeDecl) {m : MachineV r e} (hm : m.Equi) {re
 
 theorem reactMachines_rel (T : List TypeDecl) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') :
-    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi) → {l l' : Machines ms} → Machines.Rel R l l' →
+    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant) → {l l' : Machines ms} → Machines.Rel R l l' →
     Machines.Rel R (reactMachines T records now ev l).1 (reactMachines T records' now' ev' l').1 ∧
       Multi (Started.Rel R) (reactMachines T records now ev l).2 (reactMachines T records' now' ev' l').2
   | [], _, .nil, .nil, _ => ⟨trivial, Multi.nil⟩
@@ -713,7 +713,7 @@ structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV) : Prop where
   states : ∀ m ∈ v.machines, m.state.comparable = true
   self : ∀ R, v.Self R
 
-theorem _root_.Tazuna.Ir.ServiceV.Equivariant.machines (hv : v.Equivariant) : ∀ m ∈ v.machines, m.Equi :=
+theorem _root_.Tazuna.Ir.ServiceV.Equivariant.machines (hv : v.Equivariant) : ∀ m ∈ v.machines, m.Equivariant :=
   fun m hm => ⟨hv.keys m hm, fun R => (hv.self R).machines m hm⟩
 
 theorem react_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {s s' : State v} (hs : StateRel R s s')

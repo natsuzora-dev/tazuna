@@ -554,7 +554,7 @@ def Node.ctrs (n : Node v) : List Nat :=
     n.shown.flatMap (leavesIn ctrLeaf .id)
 
 /-- How the node's key renames counters. -/
-def Node.ctrRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.state.fresh) n.state.fresh
+def Node.counterRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.state.fresh) n.state.fresh
 
 /-- How the node's key renames wire ids. -/
 def Node.wireRen (n : Node v) : Nat → Nat :=
@@ -564,7 +564,7 @@ def Node.wireRen (n : Node v) : Nat → Nat :=
 (`renameBelow`) and instants read relative to the state's time. -/
 def Node.key (n : Node v) : ErlangTerm :=
   let s := n.state
-  let σ := n.ctrRen
+  let σ := n.counterRen
   let ω := n.wireRen
   let δ := -s.now
   .tuple [.int (belowOf n.ctrs s.fresh).size, .int (belowOf (s.pending.map (·.id)) s.nextId).size,

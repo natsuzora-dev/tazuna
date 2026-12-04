@@ -160,11 +160,11 @@ theorem sorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : SortedLayout
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
 /-- A layout that holds the rules' list has its rules' lookups. -/
-theorem rulesD_of_has {L : Layout} (h : L.Has Ty.rules) : ∃ R, RulesD.of L = .ok R := by
+theorem rulesD_of_has {L : Layout} (h : L.Has Ty.rules) : ∃ R, RulesLayout.of L = .ok R := by
   obtain ⟨⟨dl, n, dt⟩, hl⟩ := collD_of_has_list h
   obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 h.1.2
   have hl' := FoundColl.of_eq (t := Ty.rules) hl
-  exact ⟨⟨⟨dl, n, dt, hl⟩, ⟨d, m, hd⟩⟩, by simp [RulesD.of, hl', Found.of_eq hd, bind, Except.bind, pure, Except.pure]⟩
+  exact ⟨⟨⟨dl, n, dt, hl⟩, ⟨d, m, hd⟩⟩, by simp [RulesLayout.of, hl', Found.of_eq hd, bind, Except.bind, pure, Except.pure]⟩
 
 /-- The service's layout holds every datatype a step script looks up once, so its step environment is found. -/
 theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}

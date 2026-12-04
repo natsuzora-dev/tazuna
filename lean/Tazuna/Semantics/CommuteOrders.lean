@@ -178,11 +178,11 @@ keeps: each counter renaming of one side gives a term some counter renaming of t
 variable {f n0 : Nat}
 
 /-- A counter renaming the comparison tries: the two counters two effects use kept or swapped. -/
-def CtrRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
+def CounterRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
 
 /-- Each counter renaming of `b` gives a term that one of `a` gives. -/
 def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
-  ∀ σ, CtrRen f σ → ∃ σ', CtrRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
+  ∀ σ, CounterRen f σ → ∃ σ', CounterRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
 theorem instTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
     {r e : Ty} {m : MachineV r e} {i j : Instance m} (h : Instance.Rel P i j) :
@@ -195,7 +195,7 @@ theorem machinesTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : �
     {ms : List (MachineV r e)} → (x y : Machines ms) → Machines.Rel P x y → machinesTerm σ' x = machinesTerm σ y
   | [], .nil, .nil, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, h => by
-    have h' : Insts.Rel P _ _ ∧ Machines.Rel P _ _ := h
+    have h' : Instances.Rel P _ _ ∧ Machines.Rel P _ _ := h
     simp only [machinesTerm, Multi.sort_map (fun _ _ hij => instTerm_rel hσ hij) h'.1,
       machinesTerm_rel hσ _ _ h'.2]
 
@@ -247,7 +247,7 @@ theorem accTerm_rel {P W : PartialBijection} {σ σ' τ τ' : Nat → Nat} (hσ 
 
 /-- A counter renaming that fixes every counter but `f` and `f + 1` agrees with keeping or swapping the two. -/
 theorem ctr_choice {R : PartialBijection} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
-    ∃ ρ, CtrRen f ρ ∧ ∀ {c c'}, R.rel c c' → ρ c = c' := by
+    ∃ ρ, CounterRen f ρ ∧ ∀ {c c'}, R.rel c c' → ρ c = c' := by
   have out : ∀ {c c'}, R.rel c c' → (c < f ∨ f + 2 ≤ c ∨ c' < f ∨ f + 2 ≤ c') → c = c' := by
     intro c c' h hc
     rcases hc with hc | hc | hc | hc
@@ -276,7 +276,7 @@ theorem ctr_choice {R : PartialBijection} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n)
       have : ¬ (c = f + 1 ∧ c' = f) := fun ⟨e, e'⟩ => hs (.inr (by subst e; subst e'; exact h))
       omega
 
-theorem CtrRen.comp {σ ρ : Nat → Nat} (hσ : CtrRen f σ) (hρ : CtrRen f ρ) : CtrRen f (σ ∘ ρ) := by
+theorem CounterRen.comp {σ ρ : Nat → Nat} (hσ : CounterRen f σ) (hρ : CounterRen f ρ) : CounterRen f (σ ∘ ρ) := by
   rcases hσ with rfl | rfl <;> rcases hρ with rfl | rfl
   · exact .inl rfl
   · exact .inr rfl

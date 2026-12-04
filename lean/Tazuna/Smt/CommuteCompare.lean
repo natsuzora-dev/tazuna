@@ -150,7 +150,7 @@ def indexHit (j : Term .int) : Nat → List (Slot [s]) → Term .bool
 
 /-- A multiset comparison of two runs' slots: the item equality `eq` the question counts by, and the relation `same` on
 codes it reads (`ItemsEq`). -/
-structure CmpBag where
+structure ComparedBag where
   s : SmtSort
   left : List (Slot [s])
   right : List (Slot [s])
@@ -159,8 +159,8 @@ structure CmpBag where
 
 /-- The multiset comparison at the index `j`: where the slot at index `j` among `left` then `right` is occupied, its
 item occurs as often among `left`'s occupied slots as among `right`'s, by `eq`. Under every index this is multiset
-equality of the items by `same` (`WitsOk`). -/
-def witT (j : Term .int) (b : CmpBag) : Term .bool :=
+equality of the items by `same` (`WitnessesOk`). -/
+def witT (j : Term .int) (b : ComparedBag) : Term .bool :=
   match b.left ++ b.right with
   | [] => tt
   | s0 :: S =>
@@ -360,7 +360,7 @@ theorem codesOf_append (A B : List (Slot [s])) : codesOf M (A ++ B) = codesOf M 
 
 /-- Where the comparison holds at an index naming an occupied slot, and its item equality reads the items' codes as
 `same` does, that slot's item occurs as often among `left`'s occupied slots as among `right`'s, by `same`. -/
-theorem witT_holds {j : Term .int} {n : Nat} (hj : j.denote M = .int n) {b : CmpBag}
+theorem witT_holds {j : Term .int} {n : Nat} (hj : j.denote M = .int n) {b : ComparedBag}
     (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right))) (h : Holds M (witT j b))
     {sl : Slot [b.s]} (hs : (b.left ++ b.right)[n]? = some sl) (hf : Holds M sl.1) :
     countBy b.same (sl.2.1.denote M) (codesOf M b.left) = countBy b.same (sl.2.1.denote M) (codesOf M b.right) := by
@@ -538,7 +538,7 @@ theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) 
 
 /-- Related instance tables hold related instances. -/
 theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : ValRen} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
-    Step.Insts.Rel R (instancesIn T m t) (instancesIn T m t') := by
+    Step.Instances.Rel R (instancesIn T m t) (instancesIn T m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
     Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
   exact (hm.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm
@@ -700,10 +700,10 @@ theorem wire_match {e : Ty} {n0 : Nat} {xs ys : List (Step.Pending e)} (h : Mult
       (pq.1.id, pq.2.id)) hm), ha⟩) (forall2_zip_mem hz)
 
 /-- Data values whose codes read alike are the same value. -/
-theorem relD_of_key {t : Ty} (hc : t.comparable = true) {x y : t.den0} {za zb : Val} (hx : RelD L t x za)
-    (hy : RelD L t y zb) (he : dataKey L t za = dataKey L t zb) : Ty.rel0 ValRen.refl t x y := by
+theorem relData_of_key {t : Ty} (hc : t.comparable = true) {x y : t.den0} {za zb : Val} (hx : RelData L t x za)
+    (hy : RelData L t y zb) (he : dataKey L t za = dataKey L t zb) : Ty.rel0 ValRen.refl t x y := by
   have hd := Ty.isData_of_comparable t hc
-  have h := Ty.rel0_down hd (relV_of_key hc (relD_up t hd x za hx) (relD_up t hd y zb hy) he)
+  have h := Ty.rel0_down hd (relV_of_key hc (relData_up t hd x za hx) (relData_up t hd y zb hy) he)
   simpa only [Ty.down_up] using h
 
 /-- Kept functions written at one site of the unique sites `P`, whose captured values' codes read alike, relate. -/
@@ -718,7 +718,7 @@ theorem fun_key {P : List AnySite} (hP : SitesUnique P) {t : Ty} {f g : Fun t} (
   subst e
   rw [hgf]
   rw [hgf] at hzg
-  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (relD_of_key hc hzf hzg hk)
+  exact DataSite.fn_rel ⟨⟨site, G, defs, hΓ, hF, body⟩, ht⟩ (relData_of_key hc hzf hzg hk)
 
 /-- An own effect's code: its own kind's variant, after the request kinds', with its input and captured values. -/
 theorem own_code {e : Ty} (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {x : EffectV e} {z : Val}
@@ -728,7 +728,7 @@ theorem own_code {e : Ty} (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.
       (∃ X : t1.den, RelV L t1 X vi) ∧ (∃ X : t2.den, RelV L t2 X va) := by
   obtain _ | x := x
   · simp [EffectV.isRequest] at hown
-  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) z)
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffectRel L (EffectV.own x) z)
   have hcf := hc key (List.mem_of_getElem? hk)
   cases key with
   | command ev name c i j a =>
@@ -736,20 +736,20 @@ theorem own_code {e : Ty} (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.
     | command =>
       obtain ⟨rfl, rfl, rfl, rfl, -, hΓ, vi, va, rfl, hv, ha⟩ := hh
       have hi := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_self ..))
-      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelD L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
+      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelData L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
       obtain ⟨y, hy⟩ := ha'
       have hT := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
-      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relD_up _ hi _ _ hv⟩, ⟨_, relD_up _ hT _ _ hy⟩⟩
+      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relData_up _ hi _ _ hv⟩, ⟨_, relData_up _ hT _ _ hy⟩⟩
     | _ => exact hh.elim
   | query ev name c i o a =>
     cases x with
     | query =>
       obtain ⟨rfl, rfl, rfl, rfl, -, hΓ, vi, va, rfl, hv, ha⟩ := hh
       have hi := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_self ..))
-      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelD L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
+      have ha' : ∃ y : (Ty.tuple a.Γ).den0, RelData L (.tuple a.Γ) y va := by rw [← hΓ]; exact ⟨_, ha⟩
       obtain ⟨y, hy⟩ := ha'
       have hT := Ty.isData_of_comparable _ (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)))
-      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relD_up _ hi _ _ hv⟩, ⟨_, relD_up _ hT _ _ hy⟩⟩
+      exact ⟨d, n, k, _, _, _, vi, va, hd, hk, rfl, rfl, ⟨_, relData_up _ hi _ _ hv⟩, ⟨_, relData_up _ hT _ _ hy⟩⟩
     | _ => exact hh.elim
 
 /-- Two codes of own effects read alike exactly where they are one variant whose fields read alike. -/
@@ -922,8 +922,8 @@ theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
     (hrx : x.Reach P) (hry : y.Reach P) (hown : x.isRequest = false) : EffectV.Rel ValRen.refl x y := by
   obtain _ | x := x
   · simp [EffectV.isRequest] at hown
-  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) za)
-  obtain ⟨d', n', hd', hy⟩ := (hy : EffRel L y zc)
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffectRel L (EffectV.own x) za)
+  obtain ⟨d', n', hd', hy⟩ := (hy : EffectRel L y zc)
   rw [hd] at hd'
   cases hd'
   have hka : ownKey L e (.ctor d ((L.effectsOf e).length + k) vals) =
@@ -954,7 +954,7 @@ theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
         obtain ⟨h1, h2, h3, h4, hs', -, vi', va', rfl, hv', ha'⟩ := hh'
         subst h1 h2 h3 h4
         simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
-        exact .command _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
+        exact .command _ _ _ _ (relData_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
           (fun_key hP hrx.1 hry.1 (hs.trans hs'.symm)
             (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
             (by rw [hΓ]; exact hz.2))
@@ -969,7 +969,7 @@ theorem eff_key {P : List AnySite} (hP : SitesUnique P) {e : Ty}
         obtain ⟨h1, h2, h3, h4, hs', -, vi', va', rfl, hv', ha'⟩ := hh'
         subst h1 h2 h3 h4
         simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, List.cons.injEq, and_true] at hz
-        exact .query _ _ _ _ (relD_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
+        exact .query _ _ _ _ (relData_of_key (hcf _ (List.mem_cons_self ..)) hv hv' hz.1)
           (fun_key hP hrx.1 hry.1 (hs.trans hs'.symm)
             (by rw [hΓ]; exact hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) ha ha'
             (by rw [hΓ]; exact hz.2))

@@ -184,14 +184,14 @@ def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
   | none => L.types.length
 
 /-- The built-in sort that codes values of a type, for a type that needs no datatype. -/
-@[reducible] def _root_.Tazuna.Ir.Ty.primSrt? : Ty → Option SmtSort
+@[reducible] def _root_.Tazuna.Ir.Ty.primSort? : Ty → Option SmtSort
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str
   | .bool => some .bool
   | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id | .dsl .. => none
 
-theorem _root_.Tazuna.Ir.Ty.primSrt?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str)
-    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : t.primSrt? = none := by
+theorem _root_.Tazuna.Ir.Ty.primSort?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str)
+    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : t.primSort? = none := by
   match t with
   | .int => exact absurd rfl hi
   | .point u => exact absurd rfl (hdt u)
@@ -203,7 +203,7 @@ theorem _root_.Tazuna.Ir.Ty.primSrt?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀ 
 
 /-- The sort that codes values of a type: its built-in sort, or else its datatype (`Layout.dtOf`). -/
 @[reducible] def Layout.sort (L : Layout) (t : Ty) : SmtSort :=
-  match t.primSrt? with
+  match t.primSort? with
   | some s => s
   | none => .dt (L.dtOf t)
 
@@ -274,9 +274,9 @@ def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
 scoped notation:max "Enc " α:max => Except EncodeGap (α × Term SmtSort.bool)
 
 /-- Each global's code. -/
-def Encs (L : Layout) : List Ty → Type
+def GlobalEncodings (L : Layout) : List Ty → Type
   | [] => Unit
-  | t :: ts => Enc (Code L t) × Encs L ts
+  | t :: ts => Enc (Code L t) × GlobalEncodings L ts
 
 /-- Conjunction, leaving out a `true`. -/
 def andT (a b : Term .bool) : Term .bool :=
@@ -420,7 +420,7 @@ def _root_.Tazuna.Ir.Var.code : {Γ : List Ty} → {t : Ty} → Var Γ t → Cod
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.code ss
 
-def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Encs L Γ → Enc (Code L t)
+def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → GlobalEncodings L Γ → Enc (Code L t)
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.enc ss
 
@@ -1150,7 +1150,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | p@.fromMachine, _, _ | p@.fromReaction, _, _ | p@.stepCommandThen, _, _
     => .error (.unencodable (.builtin p.sig.name))
 
-variable {G : List Ty} (gs : Encs L G)
+variable {G : List Ty} (gs : GlobalEncodings L G)
 
 mutual
 /-- The code of an expression whose variables have the codes `σ`, with its condition. -/
@@ -1304,7 +1304,7 @@ theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Boo
 end
 
 /-- Each global's code, from the ones before it. -/
-def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → Encs L G
+def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → GlobalEncodings L G
   | [], .nil => ()
   -- A model's value or a scenario has no sort, and no service's step reads one.
   | _ :: _, .snoc defs t body =>
@@ -1363,7 +1363,7 @@ end
 
 /-- The sort that codes values of a first-order type. -/
 def srt? (L : Layout) (t : Ty) : Option SmtSort :=
-  match t.primSrt? with
+  match t.primSort? with
   | some s => some s
   | none => (L.find? t).map fun (d, _) => .dt d
 

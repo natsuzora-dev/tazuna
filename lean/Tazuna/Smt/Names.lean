@@ -3,7 +3,7 @@ import Tazuna.Smt.CodeInjective
 import Tazuna.Semantics.Run
 
 /-! Which names a stored value holds, as a term: every fresh id it holds was made before the counter `n`, and so was
-every counter it holds (`atomsT` of `AtomCheck.names`). A state on valid inputs holds no other names (`Step.StateSupp`), which the
+every counter it holds (`atomsT` of `AtomCheck.names`). A state on valid inputs holds no other names (`Step.StateBelowCounter`), which the
 semantics says as "the value relates to itself under the renaming that keeps exactly the counters below `n`", so the
 term is exact against that relation (`names_iff`). The step and commute questions assume it of their symbolic state's
 records and instance tables (`namesStateT`), as the step questions assume the wire-id invariant. -/
@@ -267,7 +267,7 @@ theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.
 
 /-- A table whose instances keep their names below `N` keeps them itself. -/
 theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    (tbl : m.table.den0) (h : Step.Insts.Rel (PartialBijection.below N) (instancesIn T m tbl) (instancesIn T m tbl)) :
+    (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn T m tbl) (instancesIn T m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h
   refine Multi.of_forall2 (forall2_refl_of fun e he => ?_)
@@ -302,8 +302,8 @@ end
 
 /-- A state whose names are below its counter, as every state on valid inputs is, makes the symbolic state's names
 term hold. -/
-theorem stateSupp_names {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)}
-    {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateSupp s)
+theorem stateBelowCounter_names {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)}
+    {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateBelowCounter s)
     (hrc : v.records.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)
     {c : Term .bool} (h : namesStateT L S = some c) : Holds M c := by

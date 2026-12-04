@@ -175,7 +175,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hshow : ∀ q, showsAsk L T g P inp a = some q → ∃ c ∈ q.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)

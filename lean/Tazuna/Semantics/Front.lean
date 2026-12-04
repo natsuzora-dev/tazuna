@@ -146,7 +146,7 @@ theorem begins_front {s : State v} {x : Input v} : begins T (s.front x) x = begi
 theorem front_inv {P : List AnySite} {s : State v} (h : PendingInv P s) (x : Input v) : PendingInv P (s.front x) := by
   exact ⟨fun q hq => h.reach q (front_mem hq), fun q hq => h.shaped q (front_mem hq)⟩
 
-theorem front_supp {s : State v} (h : StateSupp s) (x : Input v) : StateSupp (s.front x) := by
+theorem front_supp {s : State v} (h : StateBelowCounter s) (x : Input v) : StateBelowCounter (s.front x) := by
   obtain ⟨h1, h2, -, h4, -⟩ := front_fields s x
   exact h.sub h1 h2 (fun _ hq => front_mem hq) (by rw [h4]; exact Nat.le_refl _)
 

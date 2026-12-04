@@ -19,7 +19,7 @@ variable {L : Layout} {v : ServiceV}
 /-- A cascade a step on a valid input starts keeps what a commute question assumes of its state, where the state the step
 starts from keeps the run's invariants. -/
 theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v} (hinv : Step.PendingInv c.P s)
-    (hs : Step.StateSupp s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
+    (hs : Step.StateBelowCounter s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
     (h : Step.begins c.T s x = some a) : CascadeKeeps c.T c.P a := by
   have hr := (c.checked v hv).reach
   have hP := (c.checked v hv).sites
@@ -29,7 +29,7 @@ theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v
 /-- The state a run on valid inputs reaches from the initial state keeps the run's invariants. -/
 theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Input v)}
     (hxs : Step.ValidRun c.T (Step.State.init v) xs) :
-    Step.PendingInv c.P (run c.T v (Step.State.init v) xs).1 ∧ Step.StateSupp (run c.T v (Step.State.init v) xs).1 ∧
+    Step.PendingInv c.P (run c.T v (Step.State.init v) xs).1 ∧ Step.StateBelowCounter (run c.T v (Step.State.init v) xs).1 ∧
       Step.KeysOk c.T (run c.T v (Step.State.init v) xs).1 := by
   have he := c.equivariant v hv
   have hr := (c.checked v hv).reach
@@ -46,7 +46,7 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       BoundLine L T P v senv coded (StepFits L T P v s x) inp)
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) (hxb : L.written.input x = true)
     {a : Step.Acc v} (hb : Step.begins T s x = some a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
@@ -65,33 +65,33 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
       exact E.2.2 (E.1.2 hfit.2.2.2.2.2) _ hb
   · simp [h.2.1] at hb
 
-/-- The cascade a step starts begins as its input's kind reads (`SymInput.co`). -/
-theorem begins_coJ {M : Model} {T : List TypeDecl} {P : List AnySite} (hv : v.Reach P)
+/-- The cascade a step starts begins as its input's kind reads (`SymInput.ownSites`). -/
+theorem begins_keepsQueue {M : Model} {T : List TypeDecl} {P : List AnySite} (hv : v.Reach P)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput L v shs n} {hc}
-    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.CoJ P a := by
+    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.KeepsQueue P a := by
   cases inp with
   | event k sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
-    exact coJ_event T hv k _ value (Step.begins_inv T hb)
+    exact keepsQueue_event T hv k _ value (Step.begins_inv T hb)
   | clock st tm =>
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
     obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv T hb
-    exact coJ_clock _ _ hf h
+    exact keepsQueue_clock _ _ hf h
   | _ =>
     intro c hc
-    obtain ⟨_, _, _, _, _, he⟩ := co_some hc
+    obtain ⟨_, _, _, _, _, he⟩ := ownSites_some hc
     rcases he with ⟨_, _, he, -⟩ | ⟨_, _, he, -⟩ <;> cases he
 
 /-- The cascade a step of a run starts has its own effects among those the input's kind can queue
-(`begins_liveJ`), and as the kind reads them together (`begins_coJ`). -/
+(`begins_liveJ`), and as the kind reads them together (`begins_keepsQueue`). -/
 theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.PendingInv P s) (hkeys : Step.KeysOk T s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.begins T s x = some a) :
-    ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.CoJ P a := by
+    ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.KeepsQueue P a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
-  · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_coJ chk.reach hxd hb⟩
+  · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_keepsQueue chk.reach hxd hb⟩
   · simp [h.2.1] at hb
 
 /-- Commute targets for runs, scoped to the slots: in a checked spec's service whose initial state keeps its invariants, and a layout

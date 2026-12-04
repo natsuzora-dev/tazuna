@@ -199,7 +199,7 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
     (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .effect [e])) effs sv → (∀ x ∈ effs, x.Reach P) →
     (∀ x ∈ effs, ShapedFrom shs ds snd x) → (∀ x ∈ effs, x.isRequest = true) →
-    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
+    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M)))) →
     {n : Term .int} → {n0 : Nat} →
     n.denote M = .int n0 →
     (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).2.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
@@ -328,7 +328,7 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
     (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
-    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
+    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {n q : Term .int} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
     let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
     let R := requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n

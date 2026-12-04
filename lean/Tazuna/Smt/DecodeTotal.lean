@@ -215,7 +215,7 @@ theorem isDatas_mem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, 
 /-- A model's effect of a kind the program builds, of its sort, at the kind's variant, with well-formed fields,
 decodes. -/
 theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
-    {k : OwnPlace L v.event} {i : Nat} (hz : EffSorted L v.event (M.vars i))
+    {k : OwnPlace L v.event} {i : Nat} (hz : EffectSorted L v.event (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term .bool} (hw : ownAtoms L v.event d .wf k (.var i) = some c)
     (hH : Holds M c) (hf : ownFound P L v.event k = true) : ∃ x, decodeOwn L P v k (M.vars i) = some x := by
   obtain ⟨d', n', kc, vals, hE', hzv, hfs⟩ := hz
@@ -311,7 +311,7 @@ theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) 
   have hst := sorted_append_left hM (stateTys_data v)
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx (stateContext coded).wf (by simp))
     (stateContext_ok coded).2.1 (hctx (stateContext coded).below (by simp)) hst
-  have heff : ∀ j (hj : j < 2), EffSorted L v.event (M.vars (commuteVar v + j)) := by
+  have heff : ∀ j (hj : j < 2), EffectSorted L v.event (M.vars (commuteVar v + j)) := by
     intro j hj
     have := hM (commuteVar v + j) (by simp [commuteTys, commuteVar, stateWidth]; omega)
     simp only [commuteTys, commuteVar, stateWidth] at this ⊢

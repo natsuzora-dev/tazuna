@@ -120,10 +120,10 @@ theorem init_inv : PendingInv P (State.init v) :=
   ⟨by simp [State.init], by simp [State.init]⟩
 
 /-- Effects whose kept functions are records of `P`. -/
-def EffsReach (P : List AnySite) {e : Ty} (effs : List (Requester × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
+def EffectsReach (P : List AnySite) {e : Ty} (effs : List (Requester × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
 
 /-- Effects from requesters the service names, holding sites their requesters reach. -/
-def EffsFrom (v : ServiceV) (effs : List (Requester × EffectV v.event)) : Prop := ∀ x ∈ effs, FromRequester v x
+def EffectsFrom (v : ServiceV) (effs : List (Requester × EffectV v.event)) : Prop := ∀ x ∈ effs, FromRequester v x
 
 theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
     {eff : EffectV v.event} (he : eff.Reach (m.effect.uses sitesC)) : FromRequester v (.machine m.name ⟨m.key, k⟩, eff) := by
@@ -142,8 +142,8 @@ theorem reaction_from {x : ReactionV v.records v.event} (hx : x ∈ v.reactions)
   exact .inr ⟨x, hx, rfl⟩
 
 theorem start_inv (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (effs : List (Requester × EffectV v.event))
-    (ha : PendingInv P a.state) (he : EffsReach P effs)
-    (hf : EffsFrom v effs) {a' : Acc v} (h : start a effs = .ok a') : PendingInv P a'.state := by
+    (ha : PendingInv P a.state) (he : EffectsReach P effs)
+    (hf : EffectsFrom v effs) {a' : Acc v} (h : start a effs = .ok a') : PendingInv P a'.state := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
   | cons x effs ih =>
@@ -176,14 +176,14 @@ theorem start_inv (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (effs : List
       | own => intro h1; cases h1; exact ha
 
 theorem enter_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (records : r.den0) (now : Int)
-    (key : m.key.den0) (st : m.state.den0) : EffsReach P (enter m records now key st).2 := by
+    (key : m.key.den0) (st : m.state.den0) : EffectsReach P (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
   exact MachineV.reach_effectAt P m hm.effect.used key st records now eff heff
 
 theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : List (Instance m))
-    (records : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : EffsReach P (reactKey m insts records now ev k).2 := by
+    (records : r.den0) (now : Int) (ev : e.den0) (k : m.key.den0) : EffectsReach P (reactKey m insts records now ev k).2 := by
   unfold reactKey
   split
   · split
@@ -192,7 +192,7 @@ theorem reactKey_reach {r e : Ty} (m : MachineV r e) (hm : m.Reach P) (insts : L
   · exact enter_reach m hm _ _ _ _
 
 theorem machineStep_reach {r e : Ty} (T : List TypeDecl) (records : r.den0) (now : Int) (ev : e.den0)
-    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : EffsReach P (machineStep T records now ev m insts).2 := by
+    (m : MachineV r e) (insts : Instances m) (hm : m.Reach P) : EffectsReach P (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
@@ -215,7 +215,7 @@ theorem mem_reactMachines_effs {r e : Ty} (T : List TypeDecl) (records : r.den0)
   simp [(reactMachines_toSigma T records now ev xs).2]
 
 theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (records : v.records.den0)
-    (now : Int) (key : m.key.den0) (st : m.state.den0) : EffsFrom v (enter m records now key st).2 := by
+    (now : Int) (key : m.key.den0) (st : m.state.den0) : EffectsFrom v (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
@@ -223,7 +223,7 @@ theorem enter_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (rec
 
 theorem machineStep_from (T : List TypeDecl) (records : v.records.den0) (now : Int) (ev : v.event.den0)
     (m : MachineV v.records v.event) (insts : Instances m) (hm : m ∈ v.machines) :
-    EffsFrom v (machineStep T records now ev m insts).2 := by
+    EffectsFrom v (machineStep T records now ev m insts).2 := by
   intro x hx
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
@@ -236,7 +236,7 @@ theorem machineStep_from (T : List TypeDecl) (records : v.records.den0) (now : I
   · exact enter_from hm _ _ _ _ x
 
 theorem react_inv (T : List TypeDecl) (hv : v.Reach P) (s : State v) (ev : v.event.den0) (hs : PendingInv P s) :
-    PendingInv P (react T s ev).1 ∧ EffsReach P (react T s ev).2 ∧ EffsFrom v (react T s ev).2 := by
+    PendingInv P (react T s ev).1 ∧ EffectsReach P (react T s ev).2 ∧ EffectsFrom v (react T s ev).2 := by
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
   have hm := mem_reactMachines_effs T records s.now ev s.machines
   refine ⟨⟨hs.reach, hs.shaped⟩, fun x hx => ?_, fun x hx => ?_⟩ <;>
@@ -342,7 +342,7 @@ each at the site its `on_answer` names. -/
 def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.Reach P
 
 theorem start_queue (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a')
-    (ha : QueueOk P a) (he : EffsReach P effs) : QueueOk P a' := by
+    (ha : QueueOk P a) (he : EffectsReach P effs) : QueueOk P a' := by
   induction effs generalizing a with
   | nil => simp only [start, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h; exact h ▸ ha
   | cons x effs ih =>
@@ -414,7 +414,7 @@ theorem runOwn_queue (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (
 
 theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : PendingInv P s) (t : Option (TimerRef v))
     {r : State v × List (Requester × EffectV v.event)} :
-    fire s t = some r → PendingInv P r.1 ∧ EffsReach P r.2 ∧ EffsFrom v r.2 := by
+    fire s t = some r → PendingInv P r.1 ∧ EffectsReach P r.2 ∧ EffectsFrom v r.2 := by
   intro h
   have hfx := mem_fire_eff h
   obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 (fire_eq s t ▸ h)

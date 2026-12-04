@@ -17,7 +17,7 @@ structure Keyed where
   /-- Printed only when the answer is not kept. -/
   text : Unit → String
   /-- The datatypes' numbers in the text, to read the answer back (`Answer.named`). -/
-  names : DtNames
+  names : DatatypeNames
   /-- The variables whose values the text asks for (`Script.shows`), which a sat answer must name. -/
   shows : List Nat
   utf8Bytes : Nat
@@ -32,7 +32,7 @@ def Script.keyed (s : Script) (header : List String) : Keyed := (s.written heade
 /-- The abstract variant's prefix of a script, for scripts that add goals to it: the variant's prefix written without
 the literals' order, which follows the goals as in `Script.absWith`, the cache its terms were coded with, so a goal's
 shared terms code to the prefix's objects, and the literals and their order. -/
-structure AbsPrefix where
+structure AbstractPrefix where
   pre : ScriptPrefix
   cache : SCodeCache
   lits : List String
@@ -40,7 +40,7 @@ structure AbsPrefix where
 
 /-- The abstract variant's prefix of `s` with the literals `lits`, as `Script.absWith lits` builds the variant of `s`
 with goals added. -/
-def Script.absPrefix (s : Script) (header lits : List String) : Option AbsPrefix := do
+def Script.absPrefix (s : Script) (header lits : List String) : Option AbstractPrefix := do
   let (ps, cache) ← s.absParts lits
   pure ⟨((s.absBase lits).start header).extend ps, cache, lits, litOrder lits s.vars.length⟩
 
@@ -54,7 +54,7 @@ def Script.shared (s : Script) : Script := { s with asserts := ShareCommon.share
 variant's prefix (`Script.absPrefix`). -/
 structure SentPrefix where
   exact : Thunk ScriptPrefix
-  abs : Thunk (Option AbsPrefix)
+  abs : Thunk (Option AbstractPrefix)
 
 /-- The prefix of what the solver reads for `s` and goals added to it, `lits` the literals of its abstract variant. -/
 def Script.sentPrefix (s : Script) (header lits : List String) : SentPrefix :=
@@ -70,7 +70,7 @@ def SentPrefix.fixedAsk (p : SentPrefix) (goals fixes : List (Term .bool)) : Key
 
 /-- The abstract variant of what the solver reads exactly, with its prefix, keyed; none where the prefix has none or
 a goal has no variant (a literal not among the prefix's has none). -/
-def SentPrefix.absAsk (p : SentPrefix) (goals : List (Term .bool)) : Option (AbsPrefix × Keyed) := do
+def SentPrefix.absAsk (p : SentPrefix) (goals : List (Term .bool)) : Option (AbstractPrefix × Keyed) := do
   let q := p.exact.get
   let a ← p.abs.get
   let ps ← (Term.scodeAsserts q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) goals a.cache).1
@@ -112,7 +112,7 @@ theorem exact_text (s : Script) (header lits : List String) (goals : List (Term 
     ((s.sentPrefix header lits).exactAsk goals).text () = Script.text { s with asserts := s.asserts ++ goals } header :=
   (start_extend_append s header s.asserts goals).symm
 
-theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (Term .bool)} {a : AbsPrefix} {k : Keyed}
+theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (Term .bool)} {a : AbstractPrefix} {k : Keyed}
     (h : p.absAsk goals = some (a, k)) :
     ∃ ps, p.abs.get = some a ∧
       (Term.scodeAsserts p.exact.get.script.datatypes p.exact.get.script.vars
@@ -128,7 +128,7 @@ theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (Term .bool)} {a :
   obtain ⟨rfl, rfl⟩ := h
   exact ⟨ps, rfl, hp, rfl⟩
 
-theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsPrefix}
+theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbstractPrefix}
     (h : s.absPrefix header lits = some a) :
     ∃ ps, s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
       (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
@@ -145,7 +145,7 @@ theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsP
 
 /-- What the solver reads first for a script with goals added (`SentPrefix.absAsk`) is the text of the abstract
 variant, with the prefix's literals, of the whole script. -/
-theorem abs_text {s : Script} {header lits : List String} {goals : List (Term .bool)} {a : AbsPrefix}
+theorem abs_text {s : Script} {header lits : List String} {goals : List (Term .bool)} {a : AbstractPrefix}
     {k : Keyed} (h : (s.sentPrefix header lits).absAsk goals = some (a, k)) :
     ∃ v, ({ s with asserts := s.asserts ++ goals } : Script).absWith lits = some v ∧
       k.text () = Script.text v header := by
@@ -174,7 +174,7 @@ theorem whole_exact_text (e : Script) (header lits : List String) :
   exact_text _ header lits e.asserts
 
 /-- A whole script's abstract variant, sent as the empty prefix with all its assertions, is sent as its text. -/
-theorem whole_abs_text {e : Script} {header lits : List String} {a : AbsPrefix} {k : Keyed}
+theorem whole_abs_text {e : Script} {header lits : List String} {a : AbstractPrefix} {k : Keyed}
     (h : (({ e with asserts := [] } : Script).sentPrefix header lits).absAsk e.asserts = some (a, k)) :
     ∃ v, e.absWith lits = some v ∧ k.text () = Script.text v header := abs_text h
 

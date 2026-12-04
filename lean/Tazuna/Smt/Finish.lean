@@ -16,7 +16,7 @@ section
 variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
-def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
+def encodeInvariants {r : Ty} (R : RulesLayout L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
     (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) := do
   let (invs, c) ← inv (Code.ofSorted r records hr, ())
   let rules ← ruleTerms L R invs
@@ -44,7 +44,7 @@ variable {L : Layout} {M : Model}
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
+    {R : RulesLayout L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', h3, henc⟩ := bind_ok.1 henc
@@ -82,7 +82,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
     {records : Term (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
+    {R : RulesLayout L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
@@ -102,7 +102,7 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   events : List (Slot [L.sort v.event])
   news : List (PendingSlot L shs)
   invariants : List (String × Term .bool)
-  checks : PerMachine (fun _ => InstChecks) v.machines
+  checks : PerMachine (fun _ => InstanceChecks) v.machines
 
 section
 variable (L : Layout) (T : List TypeDecl)

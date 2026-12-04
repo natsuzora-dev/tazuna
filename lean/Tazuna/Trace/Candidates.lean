@@ -1,7 +1,7 @@
 import Tazuna.Trace.Pairs
 
 /-! The bindings verify still holds possible, one name space at a time: blocks of keys and names, where a block's keys
-are its names in some one to one way (`Cands.Has`). A block of one key is a decided binding. Verify narrows the blocks
+are its names in some one to one way (`SpaceCandidates.Has`). A block of one key is a decided binding. Verify narrows the blocks
 as lines tell keys apart (`refineBy`, exact by `refineBy_has`) and splits a key off when it must choose (`narrow`, exact
 by `narrow_has`), so it never enumerates the bindings of alike ids a window shows; a later line that names one of them
 decides it then. Ids and wire ids are two spaces (`Candidates`), so no block mixes them; a window's keys and names,
@@ -52,27 +52,27 @@ theorem perm_of_subset {α : Type} {a b : List α} (ha : a.Nodup) (hb : b.Nodup)
 abbrev Block (κ ν : Type) := List κ × List ν
 
 /-- The bindings verify still holds possible in one space, whose keys are `κ` and names `ν`. -/
-structure Cands (κ ν : Type) where
+structure SpaceCandidates (κ ν : Type) where
   blocks : List (Block κ ν) := []
 
-namespace Cands
+namespace SpaceCandidates
 
 variable {κ ν : Type}
 
-def keys (C : Cands κ ν) : List κ := C.blocks.flatMap (·.1)
+def keys (C : SpaceCandidates κ ν) : List κ := C.blocks.flatMap (·.1)
 
-def names (C : Cands κ ν) : List ν := C.blocks.flatMap (·.2)
+def names (C : SpaceCandidates κ ν) : List ν := C.blocks.flatMap (·.2)
 
 /-- No key or name lies in two blocks or twice in one, and a block has as many keys as names. -/
-structure Ok (C : Cands κ ν) : Prop where
+structure Ok (C : SpaceCandidates κ ν) : Prop where
   keys : C.keys.Nodup
   names : C.names.Nodup
   len : ∀ b ∈ C.blocks, b.1.length = b.2.length
 
 /-- The binding `f` is one the blocks hold possible: each block's keys are its names. -/
-def Has (f : κ → ν) (C : Cands κ ν) : Prop := ∀ b ∈ C.blocks, (b.1.map f).Perm b.2
+def Has (f : κ → ν) (C : SpaceCandidates κ ν) : Prop := ∀ b ∈ C.blocks, (b.1.map f).Perm b.2
 
-variable {C : Cands κ ν} {f : κ → ν}
+variable {C : SpaceCandidates κ ν} {f : κ → ν}
 
 theorem perm_flatMap {bs : List (Block κ ν)} (h : ∀ b ∈ bs, (b.1.map f).Perm b.2) :
     ((bs.flatMap (·.1)).map f).Perm (bs.flatMap (·.2)) := by
@@ -93,7 +93,7 @@ theorem Has.mem (h : C.Has f) {k : κ} (hk : k ∈ C.keys) : f k ∈ C.names :=
 theorem Has.congr {g : κ → ν} (hfg : ∀ k ∈ C.keys, f k = g k) (h : C.Has f) : C.Has g := fun b hb => by
   rw [← List.map_congr_left fun k hk => hfg k (List.mem_flatMap.2 ⟨b, hb, hk⟩)]; exact h b hb
 
-end Cands
+end SpaceCandidates
 
 theorem mem_flatMap_unique {α γ : Type} {f : α → List γ} : {bs : List α} → (bs.flatMap f).Nodup →
     ∀ {b b' : α}, b ∈ bs → b' ∈ bs → ∀ {x : γ}, x ∈ f b → x ∈ f b' → b = b'
@@ -109,9 +109,9 @@ theorem mem_flatMap_unique {α γ : Type} {f : α → List γ} : {bs : List α} 
     · exact mem_flatMap_unique h2 ((List.mem_cons.1 hb).resolve_left hbc) ((List.mem_cons.1 hb').resolve_left hbc')
         hx hx'
 
-namespace Cands
+namespace SpaceCandidates
 
-variable {κ ν : Type} {C : Cands κ ν} {f : κ → ν}
+variable {κ ν : Type} {C : SpaceCandidates κ ν} {f : κ → ν}
 
 theorem Ok.block_unique (hC : C.Ok) {b b' : Block κ ν} (hb : b ∈ C.blocks) (hb' : b' ∈ C.blocks) {k : κ}
     (hk : k ∈ b.1) (hk' : k ∈ b'.1) : b = b' :=
@@ -126,7 +126,7 @@ theorem mem_names {b : Block κ ν} (hb : b ∈ C.blocks) {s : ν} (hs : s ∈ b
 variable [DecidableEq κ] [DecidableEq ν]
 
 /-- The blocks with key `k` bound to name `s`: the block that holds them splits into the pair and the rest. -/
-def narrow (C : Cands κ ν) (k : κ) (s : ν) : Cands κ ν :=
+def narrow (C : SpaceCandidates κ ν) (k : κ) (s : ν) : SpaceCandidates κ ν :=
   ⟨C.blocks.flatMap fun b =>
     if b.1.contains k then ([k], [s]) :: if (b.1.erase k).isEmpty then [] else [(b.1.erase k, b.2.erase s)]
     else [b]⟩
@@ -186,10 +186,10 @@ def splitBy (K : List κ) (N : List ν) (b : Block κ ν) : Option (List (Block 
   else none
 
 /-- The blocks narrowed by one window fact; none if it contradicts them. -/
-def refine1 (C : Cands κ ν) (c : List κ × List ν) : Option (Cands κ ν) :=
+def refine1 (C : SpaceCandidates κ ν) (c : List κ × List ν) : Option (SpaceCandidates κ ν) :=
   (C.blocks.mapM (splitBy c.1 c.2)).map fun bss => ⟨bss.flatten⟩
 
-end Cands
+end SpaceCandidates
 
 theorem nodup_of_mem_flatMap {α γ : Type} {f : α → List γ} : {bs : List α} → (bs.flatMap f).Nodup →
     ∀ {b : α}, b ∈ bs → (f b).Nodup
@@ -205,9 +205,9 @@ theorem flatMap_flatten {α γ : Type} (f : α → List γ) : (xss : List (List 
   | [] => rfl
   | xs :: xss => by simp [List.flatMap_append, flatMap_flatten f xss]
 
-namespace Cands
+namespace SpaceCandidates
 
-variable {κ ν : Type} {C : Cands κ ν} {f : κ → ν}
+variable {κ ν : Type} {C : SpaceCandidates κ ν} {f : κ → ν}
 
 theorem Ok.nodup_block (hC : C.Ok) {b : Block κ ν} (hb : b ∈ C.blocks) : b.1.Nodup ∧ b.2.Nodup :=
   ⟨nodup_of_mem_flatMap hC.keys hb, nodup_of_mem_flatMap hC.names hb⟩
@@ -259,7 +259,7 @@ theorem splitBy_flat {K : List κ} {N : List ν} {b : Block κ ν} {ps : List (B
 /-- One window fact narrows the blocks exactly: the bindings left are those the blocks held possible that bind the
 fact's keys to its names. -/
 theorem refine1_has (hC : C.Ok) {K : List κ} {N : List ν} (hK : K.Nodup) (hN : N.Nodup) (hKs : K ⊆ C.keys)
-    (hKN : K.length = N.length) {C' : Cands κ ν} (h : C.refine1 (K, N) = some C') :
+    (hKN : K.length = N.length) {C' : SpaceCandidates κ ν} (h : C.refine1 (K, N) = some C') :
     C'.Ok ∧ C'.keys.Perm C.keys ∧ C'.names.Perm C.names ∧ (C'.Has f ↔ C.Has f ∧ (K.map f).Perm N) := by
   unfold refine1 at h
   simp only [Option.map_eq_some_iff] at h
@@ -285,7 +285,7 @@ theorem refine1_has (hC : C.Ok) {K : List κ} {N : List ν} (hK : K.Nodup) (hN :
       obtain ⟨ps', hps', h', -⟩ := forall2_mem_left hf b hb
       rw [h] at h'; cases h'
       exact ⟨ps, hps', hp⟩
-  have hok : (⟨bss.flatten⟩ : Cands κ ν).Ok := by
+  have hok : (⟨bss.flatten⟩ : SpaceCandidates κ ν).Ok := by
     refine ⟨hkeys.nodup_iff.2 hC.keys, hnames.nodup_iff.2 hC.names, fun p hp => ?_⟩
     obtain ⟨b, hb, ps, h, hp⟩ := (hmem p).1 hp
     obtain ⟨hps, -, -, hin, hout⟩ := splitBy_spec h (hC.len b hb)
@@ -357,30 +357,30 @@ theorem refine1_has (hC : C.Ok) {K : List κ} {N : List ν} (hK : K.Nodup) (hN :
         subst this
         simp [hk'] at hk2
 
-def blockOf (C : Cands κ ν) (k : κ) : Option (Block κ ν) := C.blocks.find? (·.1.contains k)
+def blockOf (C : SpaceCandidates κ ν) (k : κ) : Option (Block κ ν) := C.blocks.find? (·.1.contains k)
 
-def blockOfName (C : Cands κ ν) (s : ν) : Option (Block κ ν) := C.blocks.find? (·.2.contains s)
+def blockOfName (C : SpaceCandidates κ ν) (s : ν) : Option (Block κ ν) := C.blocks.find? (·.2.contains s)
 
 /-- A key's skeleton label: its block's first key, the same for every key and name of the block. -/
-def lab (C : Cands κ ν) (k : κ) : Option κ := (C.blockOf k).bind (·.1.head?)
+def lab (C : SpaceCandidates κ ν) (k : κ) : Option κ := (C.blockOf k).bind (·.1.head?)
 
-def labName (C : Cands κ ν) (s : ν) : Option κ := (C.blockOfName s).bind (·.1.head?)
+def labName (C : SpaceCandidates κ ν) (s : ν) : Option κ := (C.blockOfName s).bind (·.1.head?)
 
 /-- Whether a label's block is undecided: two or more keys. -/
-def undecided (C : Cands κ ν) : Option κ → Bool
+def undecided (C : SpaceCandidates κ ν) : Option κ → Bool
   | some k => (C.blockOf k).any (2 ≤ ·.1.length)
   | none => false
 
 /-- The names of an undecided key's block, which verify decides the key by. -/
-def choices (C : Cands κ ν) (k : κ) : Option (List ν) :=
+def choices (C : SpaceCandidates κ ν) (k : κ) : Option (List ν) :=
   (C.blockOf k).bind fun b => if 2 ≤ b.1.length then some b.2 else none
 
 /-- The keys of an undecided name's block, which verify decides the name by. -/
-def undecidedOf (C : Cands κ ν) (s : ν) : Option (List κ) :=
+def undecidedOf (C : SpaceCandidates κ ν) (s : ν) : Option (List κ) :=
   (C.blockOfName s).bind fun b => if 2 ≤ b.1.length then some b.1 else none
 
 /-- `k` is a key of an undecided block and `s` one of the block's names. -/
-def Choice (C : Cands κ ν) (k : κ) (s : ν) : Prop := ∃ b ∈ C.blocks, k ∈ b.1 ∧ s ∈ b.2 ∧ 2 ≤ b.1.length
+def Choice (C : SpaceCandidates κ ν) (k : κ) (s : ν) : Prop := ∃ b ∈ C.blocks, k ∈ b.1 ∧ s ∈ b.2 ∧ 2 ≤ b.1.length
 
 omit [DecidableEq κ] [DecidableEq ν] in
 theorem Ok.block_unique_name (hC : C.Ok) {b b' : Block κ ν} (hb : b ∈ C.blocks) (hb' : b' ∈ C.blocks) {s : ν}
@@ -425,14 +425,14 @@ theorem lab_some (hC : C.Ok) {k : κ} (hk : k ∈ C.keys) : ∃ k0, C.lab k = so
 /-- A binding the blocks hold possible keeps each key in its block. -/
 theorem Has.lab (hC : C.Ok) (h : C.Has f) {k : κ} (hk : k ∈ C.keys) : C.labName (f k) = C.lab k := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
-  simp only [Cands.lab, labName, blockOf_eq hC hb hkb, blockOfName_eq hC hb ((h b hb).mem_iff.1 (List.mem_map_of_mem hkb))]
+  simp only [SpaceCandidates.lab, labName, blockOf_eq hC hb hkb, blockOfName_eq hC hb ((h b hb).mem_iff.1 (List.mem_map_of_mem hkb))]
 
 /-- A binding the blocks hold possible binds a decided block's key to its name. -/
 theorem Has.decided (hC : C.Ok) (h : C.Has f) {k : κ} {s : ν} (hk : k ∈ C.keys) (hs : s ∈ C.names)
     (hl : C.lab k = C.labName s) (hu : C.undecided (C.lab k) = false) : f k = s := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
   obtain ⟨b', hb', hsb⟩ := List.mem_flatMap.1 hs
-  simp only [Cands.lab, labName, blockOf_eq hC hb hkb, blockOfName_eq hC hb' hsb, Option.bind_some] at hl hu
+  simp only [SpaceCandidates.lab, labName, blockOf_eq hC hb hkb, blockOfName_eq hC hb' hsb, Option.bind_some] at hl hu
   obtain ⟨k0, hk0⟩ := head_some hkb
   rw [hk0] at hl hu
   have h0 : k0 ∈ b.1 := List.mem_of_mem_head? hk0
@@ -461,7 +461,7 @@ theorem choices_of_undecided (hC : C.Ok) (h : C.Has f) {k : κ} (hk : k ∈ C.ke
     (hu : C.undecided (C.lab k) = true) : ∃ ns, C.choices k = some ns ∧ f k ∈ ns := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
   obtain ⟨k0, hk0⟩ := head_some hkb
-  simp only [Cands.lab, blockOf_eq hC hb hkb, Option.bind_some, hk0, undecided,
+  simp only [SpaceCandidates.lab, blockOf_eq hC hb hkb, Option.bind_some, hk0, undecided,
     blockOf_eq hC hb (List.mem_of_mem_head? hk0), Option.any_some, decide_eq_true_eq] at hu
   exact ⟨b.2, by simp [choices, blockOf_eq hC hb hkb, hu], (h b hb).mem_iff.1 (List.mem_map_of_mem hkb)⟩
 
@@ -532,7 +532,7 @@ theorem parts_perm (hC : C.Ok) (h : C.Has f) {K : List κ} {N : List ν} (hKs : 
     have : ¬ f k ∈ N := by simpa using hs2
     exact List.mem_map_of_mem (List.mem_filter.2 ⟨hk, by simpa [inK_iff k hk] using this⟩)
 
-end Cands
+end SpaceCandidates
 
 theorem sum_le {α : Type} {f g : α → Nat} : (l : List α) → (∀ x ∈ l, g x ≤ f x) → (l.map g).sum ≤ (l.map f).sum
   | [], _ => by simp
@@ -607,12 +607,12 @@ theorem map_fst_zip {α γ : Type} : (as : List α) → (cs : List γ) → as.le
     obtain ⟨h1, h2⟩ := map_fst_zip as cs (by simpa using h); simp [h1, h2]
   | [], _ :: _, h | _ :: _, [], h => by simp at h
 
-namespace Cands
+namespace SpaceCandidates
 
-variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C : Cands κ ν} {f : κ → ν}
+variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C : SpaceCandidates κ ν} {f : κ → ν}
 
 /-- How undecided the blocks are: the keys of blocks with two or more. Deciding a key lowers it. -/
-def weight (C : Cands κ ν) : Nat := (C.blocks.map fun b => if 2 ≤ b.1.length then b.1.length else 0).sum
+def weight (C : SpaceCandidates κ ν) : Nat := (C.blocks.map fun b => if 2 ≤ b.1.length then b.1.length else 0).sum
 
 /-- Deciding a key of an undecided block lowers the weight. -/
 theorem narrow_lt {k : κ} {s : ν} (hc : C.Choice k s) : (C.narrow k s).weight < C.weight := by
@@ -647,14 +647,14 @@ theorem narrow_lt {k : κ} {s : ν} (hc : C.Choice k s) : (C.narrow k s).weight 
   rw [e]
   exact sum_lt _ (fun x _ => (hT x).1) ⟨b, hb, (hT b).2 hk h2⟩
 
-def newKeys (C : Cands κ ν) (ks : List κ) : List κ := nub (ks.filter (!C.keys.contains ·))
+def newKeys (C : SpaceCandidates κ ν) (ks : List κ) : List κ := nub (ks.filter (!C.keys.contains ·))
 
-def newNames (C : Cands κ ν) (ns : List ν) : List ν := nub (ns.filter (!C.names.contains ·))
+def newNames (C : SpaceCandidates κ ν) (ns : List ν) : List ν := nub (ns.filter (!C.names.contains ·))
 
 /-- The blocks with a block of a window's new keys and new names: keys the window shows that no block holds, and names
 its trace lines hold that no block holds. None if the counts differ, as no one-to-one binding can then read the
 window. -/
-def addNew (C : Cands κ ν) (ks : List κ) (ns : List ν) : Option (Cands κ ν) :=
+def addNew (C : SpaceCandidates κ ν) (ks : List κ) (ns : List ν) : Option (SpaceCandidates κ ν) :=
   if (C.newKeys ks).length = (C.newNames ns).length then
     some ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩
   else none
@@ -667,7 +667,7 @@ omit [DecidableEq κ] in
 theorem mem_newNames {ns : List ν} {s : ν} : s ∈ C.newNames ns ↔ s ∈ ns ∧ s ∉ C.names := by
   simp [newNames, mem_nub]
 
-theorem addNew_ok (hC : C.Ok) {ks : List κ} {ns : List ν} {C' : Cands κ ν} (h : C.addNew ks ns = some C') :
+theorem addNew_ok (hC : C.Ok) {ks : List κ} {ns : List ν} {C' : SpaceCandidates κ ν} (h : C.addNew ks ns = some C') :
     C'.Ok ∧ (∀ k, k ∈ C'.keys ↔ k ∈ C.keys ∨ k ∈ ks) ∧
       (∀ s, s ∈ C'.names ↔ s ∈ C.names ∨ s ∈ ns) ∧ (C'.Has f → C.Has f) := by
   unfold addNew at h
@@ -676,12 +676,12 @@ theorem addNew_ok (hC : C.Ok) {ks : List κ} {ns : List ν} {C' : Cands κ ν} (
     cases h
     have e : (C.newKeys ks).isEmpty = true → C.newKeys ks = [] ∧ C.newNames ns = [] := fun he => by
       have := List.isEmpty_iff.1 he; rw [this] at hl; exact ⟨this, List.eq_nil_of_length_eq_zero hl.symm⟩
-    have hkeys : Cands.keys ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩ =
+    have hkeys : SpaceCandidates.keys ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩ =
         C.keys ++ C.newKeys ks := by
       cases he : (C.newKeys ks).isEmpty
       · simp [keys]
       · simp [keys, (e he).1]
-    have hnames : Cands.names ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩ =
+    have hnames : SpaceCandidates.names ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩ =
         C.names ++ C.newNames ns := by
       cases he : (C.newKeys ks).isEmpty
       · simp [names]
@@ -802,12 +802,12 @@ theorem Ok.exists_has [Inhabited ν] (hC : C.Ok) : ∃ f : κ → ν, C.Has f :=
     simp only [Function.comp, g, lookup_of_mem (hL ▸ hC.keys) (show (p.1, p.2) ∈ L from hpL)]
   rw [this, h2]
 
-end Cands
+end SpaceCandidates
 
 /-- The bindings verify still holds possible: the ids' blocks and the wire ids' blocks. -/
 structure Candidates where
-  ids : Cands IdV String := {}
-  wires : Cands Nat String := {}
+  ids : SpaceCandidates IdV String := {}
+  wires : SpaceCandidates Nat String := {}
 
 theorem Binding.ids_name (β : Binding) (K : List Key) : Name.ids (K.map β.name) = (Key.ids K).map β.ids := by
   induction K with
@@ -889,25 +889,25 @@ theorem narrow_has (hC : C.Ok) : ∀ {k : Key} {s : String}, C.Choice k s →
     ((C.narrow k s).Has β ↔ C.Has β ∧ β.str k = s)
   | .id _, _, hc => by
     obtain ⟨_, hb, hk, hs, -⟩ := hc
-    simp only [Has, narrow, Cands.narrow_has hC.ids hb hk hs, Binding.str, and_right_comm]
+    simp only [Has, narrow, SpaceCandidates.narrow_has hC.ids hb hk hs, Binding.str, and_right_comm]
   | .wire _, _, hc => by
     obtain ⟨_, hb, hk, hs, -⟩ := hc
-    simp only [Has, narrow, Cands.narrow_has hC.wires hb hk hs, Binding.str, and_assoc]
+    simp only [Has, narrow, SpaceCandidates.narrow_has hC.wires hb hk hs, Binding.str, and_assoc]
 
 theorem narrow_ok (hC : C.Ok) : ∀ {k : Key} {s : String}, C.Choice k s →
     (C.narrow k s).Ok ∧ (C.narrow k s).keys.Perm C.keys ∧ (C.narrow k s).names.Perm C.names
   | .id _, _, hc => by
-    obtain ⟨a, b, c⟩ := Cands.narrow_ok hC.ids hc
+    obtain ⟨a, b, c⟩ := SpaceCandidates.narrow_ok hC.ids hc
     exact ⟨⟨a, hC.wires⟩, keys_perm b (.refl _), names_perm c (.refl _)⟩
   | .wire _, _, hc => by
-    obtain ⟨a, b, c⟩ := Cands.narrow_ok hC.wires hc
+    obtain ⟨a, b, c⟩ := SpaceCandidates.narrow_ok hC.wires hc
     exact ⟨⟨hC.ids, a⟩, keys_perm (.refl _) b, names_perm (.refl _) c⟩
 
 def weight (C : Candidates) : Nat := C.ids.weight + C.wires.weight
 
 theorem narrow_lt : ∀ {k : Key} {s : String}, C.Choice k s → (C.narrow k s).weight < C.weight
-  | .id _, _, hc => by have := Cands.narrow_lt hc; simp only [weight, narrow]; omega
-  | .wire _, _, hc => by have := Cands.narrow_lt hc; simp only [weight, narrow]; omega
+  | .id _, _, hc => by have := SpaceCandidates.narrow_lt hc; simp only [weight, narrow]; omega
+  | .wire _, _, hc => by have := SpaceCandidates.narrow_lt hc; simp only [weight, narrow]; omega
 
 /-- The blocks narrowed by one window fact, its keys and names split by space; none if it contradicts them. -/
 def refine1 (C : Candidates) (c : List Key × List Name) : Option Candidates :=
@@ -926,11 +926,11 @@ theorem refine1_has (hC : C.Ok) {K : List Key} {N : List Name} (hK : K.Nodup) (h
   · rename_i hl
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨I, hI, W, hW, rfl⟩ := h
-    obtain ⟨i1, i2, i3, i4⟩ := Cands.refine1_has (f := β.ids) hC.ids
+    obtain ⟨i1, i2, i3, i4⟩ := SpaceCandidates.refine1_has (f := β.ids) hC.ids
       (List.Pairwise.filterMap _ (fun a a' hne _ ha _ ha' e => hne (by cases a <;> cases a' <;> simp_all)) hK)
       (List.Pairwise.filterMap _ (fun a a' hne _ ha _ ha' e => hne (by cases a <;> cases a' <;> simp_all)) hN)
       (fun x hx => by simpa using hKs (Key.mem_ids.1 hx)) hl.1 hI
-    obtain ⟨w1, w2, w3, w4⟩ := Cands.refine1_has (f := β.wires) hC.wires
+    obtain ⟨w1, w2, w3, w4⟩ := SpaceCandidates.refine1_has (f := β.wires) hC.wires
       (List.Pairwise.filterMap _ (fun a a' hne _ ha _ ha' e => hne (by cases a <;> cases a' <;> simp_all)) hK)
       (List.Pairwise.filterMap _ (fun a a' hne _ ha _ ha' e => hne (by cases a <;> cases a' <;> simp_all)) hN)
       (fun x hx => by simpa using hKs (Key.mem_wires.1 hx)) hl.2 hW
@@ -968,16 +968,16 @@ theorem refineBy_some : (cs : Cons) → {C : Candidates} → C.Ok →
   | c :: cs, C, hC, hcs, h, hp => by
     obtain ⟨hn1, hn2, hs⟩ := hcs c (by simp)
     obtain ⟨hpi, hpw⟩ := (β.perm_iff c.1 c.2).1 (hp c (by simp))
-    have some1 : ∀ {κ : Type} [DecidableEq κ] {D : Cands κ String} {g : κ → String} {K : List κ} {N : List String},
+    have some1 : ∀ {κ : Type} [DecidableEq κ] {D : SpaceCandidates κ String} {g : κ → String} {K : List κ} {N : List String},
         D.Ok → D.Has g → K ⊆ D.keys → (K.map g).Perm N → ∃ D', D.refine1 (K, N) = some D' := by
       intro κ _ D g K N hD hg hKs hp
-      obtain ⟨bss, hbss⟩ := Option.isSome_iff_exists.1 ((mapM_isSome_iff (Cands.splitBy K N) D.blocks).2 fun b hb => by
-        have := Cands.parts_perm hD hg hKs hp hb
-        have hl' : (Cands.inK K b).length = (Cands.inN N b).length := by simpa using this.1.length_eq
-        unfold Cands.splitBy; split
+      obtain ⟨bss, hbss⟩ := Option.isSome_iff_exists.1 ((mapM_isSome_iff (SpaceCandidates.splitBy K N) D.blocks).2 fun b hb => by
+        have := SpaceCandidates.parts_perm hD hg hKs hp hb
+        have hl' : (SpaceCandidates.inK K b).length = (SpaceCandidates.inN N b).length := by simpa using this.1.length_eq
+        unfold SpaceCandidates.splitBy; split
         · rfl
         · contradiction)
-      exact ⟨⟨bss.flatten⟩, by simp only [Cands.refine1, hbss, Option.map_some]⟩
+      exact ⟨⟨bss.flatten⟩, by simp only [SpaceCandidates.refine1, hbss, Option.map_some]⟩
     obtain ⟨I, hI⟩ := some1 hC.ids h.1 (fun x hx => by simpa using hs (Key.mem_ids.1 hx)) hpi
     obtain ⟨W, hW⟩ := some1 hC.wires h.2 (fun x hx => by simpa using hs (Key.mem_wires.1 hx)) hpw
     have h1 : C.refine1 c = some ⟨I, W⟩ := by
@@ -1051,17 +1051,17 @@ theorem resp (hC : C.Ok) (h : C.Has β) : Resp C.lab C.labName C.undecided β.na
         cases e : C.ids.labName t <;> simp [e] at hl
 
 theorem choices_some : ∀ {k : Key} {ns : List String}, C.choices k = some ns → ∀ s ∈ ns, C.Choice k s
-  | .id _, _, h => Cands.choices_some h
-  | .wire _, _, h => Cands.choices_some h
+  | .id _, _, h => SpaceCandidates.choices_some h
+  | .wire _, _, h => SpaceCandidates.choices_some h
 
 theorem choices_of_undecided (hC : C.Ok) (h : C.Has β) : ∀ {k : Key}, k ∈ C.keys →
     C.undecided (C.lab k) = true → ∃ ns, C.choices k = some ns ∧ β.str k ∈ ns
   | .id _, hk, hu => by
     rw [lab, undecided_map_id] at hu
-    exact Cands.choices_of_undecided hC.ids h.1 (by simpa using hk) hu
+    exact SpaceCandidates.choices_of_undecided hC.ids h.1 (by simpa using hk) hu
   | .wire _, hk, hu => by
     rw [lab, undecided_map_wire] at hu
-    exact Cands.choices_of_undecided hC.wires h.2 (by simpa using hk) hu
+    exact SpaceCandidates.choices_of_undecided hC.wires h.2 (by simpa using hk) hu
 
 theorem undecidedIn_some {ns : List Name} {ks : List Key} {s : String} (h : C.undecidedIn ns = some (ks, s)) :
     ∀ k ∈ ks, C.Choice k s := by
@@ -1072,13 +1072,13 @@ theorem undecidedIn_some {ns : List Name} {ks : List Key} {s : String} (h : C.un
     obtain ⟨ks', hu, rfl, rfl⟩ := h'
     intro k hk
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
-    exact Cands.undecidedOf_some hu x hx
+    exact SpaceCandidates.undecidedOf_some hu x hx
   | wire t =>
     simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h'
     obtain ⟨ks', hu, rfl, rfl⟩ := h'
     intro k hk
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hk
-    exact Cands.undecidedOf_some hu x hx
+    exact SpaceCandidates.undecidedOf_some hu x hx
 
 theorem undecidedIn_has (h : C.Has β) {ns : List Name} {ks : List Key} {s : String}
     (hu : C.undecidedIn ns = some (ks, s)) : ∃ k ∈ ks, β.str k = s := by
@@ -1088,12 +1088,12 @@ theorem undecidedIn_has (h : C.Has β) {ns : List Name} {ks : List Key} {s : Str
   | id t =>
     simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h'
     obtain ⟨ks', hu', rfl, rfl⟩ := h'
-    obtain ⟨x, hx, he⟩ := Cands.undecidedOf_has h.1 hu'
+    obtain ⟨x, hx, he⟩ := SpaceCandidates.undecidedOf_has h.1 hu'
     exact ⟨.id x, List.mem_map_of_mem hx, he⟩
   | wire t =>
     simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h'
     obtain ⟨ks', hu', rfl, rfl⟩ := h'
-    obtain ⟨x, hx, he⟩ := Cands.undecidedOf_has h.2 hu'
+    obtain ⟨x, hx, he⟩ := SpaceCandidates.undecidedOf_has h.2 hu'
     exact ⟨.wire x, List.mem_map_of_mem hx, he⟩
 
 theorem undecidedIn_id {ns : List Name} (h : C.undecidedIn ns = none) {s : String} (hs : Name.id s ∈ ns) :
@@ -1113,8 +1113,8 @@ theorem addNew_ok (hC : C.Ok) {ks : List Key} {ns : List Name} {C' : Candidates}
       (∀ s, s ∈ C'.names ↔ s ∈ C.names ∨ s ∈ ns) ∧ (C'.Has β → C.Has β) := by
   simp only [addNew, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
   obtain ⟨I, hI, W, hW, rfl⟩ := h
-  obtain ⟨i1, i2, i3, i4⟩ := Cands.addNew_ok (f := β.ids) hC.ids hI
-  obtain ⟨w1, w2, w3, w4⟩ := Cands.addNew_ok (f := β.wires) hC.wires hW
+  obtain ⟨i1, i2, i3, i4⟩ := SpaceCandidates.addNew_ok (f := β.ids) hC.ids hI
+  obtain ⟨w1, w2, w3, w4⟩ := SpaceCandidates.addNew_ok (f := β.wires) hC.wires hW
   refine ⟨⟨i1, w1⟩, fun k => ?_, fun s => ?_, fun h => ⟨i4 h.1, w4 h.2⟩⟩
   · cases k with
     | id x => simpa using i2 x
@@ -1129,7 +1129,7 @@ theorem addNew_complete (h : C.Has β) {ks : List Key} {ns : List Name}
     (hinj : ∀ a ∈ C.keys ++ ks, ∀ b ∈ C.keys ++ ks, β.name a = β.name b → a = b) (hks : ∀ k ∈ ks, β.name k ∈ ns)
     (hns : ∀ s ∈ ns, ∃ k ∈ C.keys ++ ks, β.name k = s) :
     ∃ C', C.addNew ks ns = some C' ∧ C'.Has β := by
-  obtain ⟨I, hI, hIh⟩ := Cands.addNew_complete h.1 (ks := Key.ids ks) (ns := Name.ids ns)
+  obtain ⟨I, hI, hIh⟩ := SpaceCandidates.addNew_complete h.1 (ks := Key.ids ks) (ns := Name.ids ns)
     (fun a ha b hb he => by
       have := hinj (.id a) (by simpa using ha) (.id b) (by simpa using hb) (by simp [Binding.name, he])
       simpa using this)
@@ -1139,7 +1139,7 @@ theorem addNew_complete (h : C.Has β) {ks : List Key} {ns : List Name}
       cases k with
       | id x => exact ⟨x, by simpa using hk, by simpa [Binding.name] using he⟩
       | wire _ => simp [Binding.name] at he)
-  obtain ⟨W, hW, hWh⟩ := Cands.addNew_complete h.2 (ks := Key.wires ks) (ns := Name.wires ns)
+  obtain ⟨W, hW, hWh⟩ := SpaceCandidates.addNew_complete h.2 (ks := Key.wires ks) (ns := Name.wires ns)
     (fun a ha b hb he => by
       have := hinj (.wire a) (by simpa using ha) (.wire b) (by simpa using hb) (by simp [Binding.name, he])
       simpa using this)

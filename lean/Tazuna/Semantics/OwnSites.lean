@@ -6,7 +6,7 @@ written in place holds each of its items once. So two own effects the run starts
 answered at a pair of sites one path writes (`OwnSites.pairs`), and an own effect is answered at a site the path writes, with
 an input whose constructors and integer literals the `send_command` or `send_query` writes (`OwnSites.items`, `SPat`). Where
 the code is any other expression, the run can start any number of effects of any site the expression writes, with any
-input (`OwnSites.any`, read off `ExprAt.reach_live`). `ExprAt.co_ok` proves the reading for the variables of a run, which hold
+input (`OwnSites.any`, read off `ExprAt.reach_live`). `ExprAt.ownSites_ok` proves the reading for the variables of a run, which hold
 data. -/
 
 namespace Tazuna.Ir
@@ -164,7 +164,7 @@ def Rel (c : OwnSites) (s1 s2 : SiteId) : Prop := (s1, s2) ∈ c.pairs ∨ (s2, 
 end OwnSites
 
 /-- The own effects of `xs` are as an item of `c` says, and two of them at different places at a pair of `c`. -/
-def CoOk {e : Ty} (c : OwnSites) (xs : List (EffectV e)) : Prop :=
+def OwnSitesOk {e : Ty} (c : OwnSites) (xs : List (EffectV e)) : Prop :=
   (∀ x ∈ xs, ∀ o, x.own? = some o → ∃ p, (o.site, p) ∈ c.items ∧ o.Fits p) ∧
     xs.Pairwise fun x y => ∀ o1 o2, x.own? = some o1 → y.own? = some o2 → c.Rel o1.site o2.site
 
@@ -174,22 +174,22 @@ variable {e : Ty}
 theorem OwnSites.mem_sites {c : OwnSites} {s : SiteId} {p : SPat} (h : (s, p) ∈ c.items) : s ∈ c.sites :=
   List.mem_map.2 ⟨_, h, rfl⟩
 
-theorem CoOk.any {ss : List AnySite} {xs : List (EffectV e)}
-    (h : ∀ x ∈ xs, ∀ o, x.own? = some o → o.site ∈ ss.map (·.source.site)) : CoOk (OwnSites.any ss) xs := by
+theorem OwnSitesOk.any {ss : List AnySite} {xs : List (EffectV e)}
+    (h : ∀ x ∈ xs, ∀ o, x.own? = some o → o.site ∈ ss.map (·.source.site)) : OwnSitesOk (OwnSites.any ss) xs := by
   refine ⟨fun x hx o ho => ⟨.any, List.mem_map.2 ⟨_, h x hx o ho, rfl⟩, o.fits_any⟩,
     List.pairwise_of_forall_mem_list fun x hx y hy o1 o2 h1 h2 => .inl ?_⟩
   exact List.mem_flatMap.2 ⟨_, h x hx o1 h1, List.mem_map.2 ⟨_, h y hy o2 h2, rfl⟩⟩
 
-theorem CoOk.union_l {a b : OwnSites} {xs : List (EffectV e)} (h : CoOk a xs) : CoOk (a.union b) xs :=
+theorem OwnSitesOk.union_l {a b : OwnSites} {xs : List (EffectV e)} (h : OwnSitesOk a xs) : OwnSitesOk (a.union b) xs :=
   ⟨fun x hx o ho => (h.1 x hx o ho).imp fun _ h => ⟨List.mem_append_left _ h.1, h.2⟩,
     h.2.imp fun hr o1 o2 h1 h2 => (hr o1 o2 h1 h2).imp (List.mem_append_left _) (List.mem_append_left _)⟩
 
-theorem CoOk.union_r {a b : OwnSites} {xs : List (EffectV e)} (h : CoOk b xs) : CoOk (a.union b) xs :=
+theorem OwnSitesOk.union_r {a b : OwnSites} {xs : List (EffectV e)} (h : OwnSitesOk b xs) : OwnSitesOk (a.union b) xs :=
   ⟨fun x hx o ho => (h.1 x hx o ho).imp fun _ h => ⟨List.mem_append_right _ h.1, h.2⟩,
     h.2.imp fun hr o1 o2 h1 h2 => (hr o1 o2 h1 h2).imp (List.mem_append_right _) (List.mem_append_right _)⟩
 
-theorem CoOk.append {a b : OwnSites} {xs ys : List (EffectV e)} (ha : CoOk a xs) (hb : CoOk b ys) :
-    CoOk (a.append b) (xs ++ ys) := by
+theorem OwnSitesOk.append {a b : OwnSites} {xs ys : List (EffectV e)} (ha : OwnSitesOk a xs) (hb : OwnSitesOk b ys) :
+    OwnSitesOk (a.append b) (xs ++ ys) := by
   refine ⟨fun x hx o ho => ?_, List.pairwise_append.2 ⟨?_, ?_, ?_⟩⟩
   · rcases List.mem_append.1 hx with hx | hx
     · exact (ha.1 x hx o ho).imp fun _ h => ⟨List.mem_append_left _ h.1, h.2⟩
@@ -206,46 +206,46 @@ theorem CoOk.append {a b : OwnSites} {xs ys : List (EffectV e)} (ha : CoOk a xs)
     exact .inl (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, OwnSites.mem_sites hp1,
       List.mem_map.2 ⟨_, OwnSites.mem_sites hp2, rfl⟩⟩))
 
-theorem CoOk.one {ss : List SiteId} {x : EffectV e} (h : ∀ o, x.own? = some o → o.site ∈ ss) :
-    CoOk (OwnSites.one ss) [x] :=
+theorem OwnSitesOk.one {ss : List SiteId} {x : EffectV e} (h : ∀ o, x.own? = some o → o.site ∈ ss) :
+    OwnSitesOk (OwnSites.one ss) [x] :=
   ⟨fun y hy o ho => by
     rw [List.mem_singleton.1 hy] at ho
     exact ⟨.any, List.mem_map.2 ⟨_, h o ho, rfl⟩, o.fits_any⟩, List.pairwise_singleton _ _⟩
 
-theorem CoOk.send {s : SiteId} {p : SPat} {x : EffectV e} (h : ∀ o, x.own? = some o → o.site = s ∧ o.Fits p) :
-    CoOk ⟨[(s, p)], []⟩ [x] :=
+theorem OwnSitesOk.send {s : SiteId} {p : SPat} {x : EffectV e} (h : ∀ o, x.own? = some o → o.site = s ∧ o.Fits p) :
+    OwnSitesOk ⟨[(s, p)], []⟩ [x] :=
   ⟨fun y hy o ho => by
     rw [List.mem_singleton.1 hy] at ho
     exact ⟨p, by rw [(h o ho).1]; exact List.mem_singleton_self _, (h o ho).2⟩, List.pairwise_singleton _ _⟩
 
-theorem CoOk.empty : CoOk (e := e) OwnSites.empty [] := ⟨fun _ h => (by cases h), List.Pairwise.nil⟩
+theorem OwnSitesOk.empty : OwnSitesOk (e := e) OwnSites.empty [] := ⟨fun _ h => (by cases h), List.Pairwise.nil⟩
 
-/-- `CoOk` where the items are effects; nothing for items of another type. -/
-def CoOkL (c : OwnSites) (t : Ty) (xs : List t.den) : Prop :=
-  ∀ e (h : t = .dsl .effect [e]), CoOk c (cast (congrArg (fun t => List t.den) h) xs)
+/-- `OwnSitesOk` where the items are effects; nothing for items of another type. -/
+def OwnSitesOkList (c : OwnSites) (t : Ty) (xs : List t.den) : Prop :=
+  ∀ e (h : t = .dsl .effect [e]), OwnSitesOk c (cast (congrArg (fun t => List t.den) h) xs)
 
-/-- `CoOk` where the value is a list of effects, or an optional effect; nothing for a value of another type. -/
-def CoOkT (c : OwnSites) (t : Ty) (x : t.den) : Prop :=
-  (∀ u (h : t = .list u), CoOkL c u (cast (congrArg Ty.den h) x)) ∧
-    ∀ u (h : t = Ty.option u), CoOkL c u (Ty.toOption (cast (congrArg Ty.den h) x)).toList
+/-- `OwnSitesOk` where the value is a list of effects, or an optional effect; nothing for a value of another type. -/
+def OwnSitesOkValue (c : OwnSites) (t : Ty) (x : t.den) : Prop :=
+  (∀ u (h : t = .list u), OwnSitesOkList c u (cast (congrArg Ty.den h) x)) ∧
+    ∀ u (h : t = Ty.option u), OwnSitesOkList c u (Ty.toOption (cast (congrArg Ty.den h) x)).toList
 
-theorem CoOkL.union_l {a b : OwnSites} {t : Ty} {xs : List t.den} (h : CoOkL a t xs) : CoOkL (a.union b) t xs := by
-  intro e he; subst he; exact CoOk.union_l (h e rfl)
+theorem OwnSitesOkList.union_l {a b : OwnSites} {t : Ty} {xs : List t.den} (h : OwnSitesOkList a t xs) : OwnSitesOkList (a.union b) t xs := by
+  intro e he; subst he; exact OwnSitesOk.union_l (h e rfl)
 
-theorem CoOkL.union_r {a b : OwnSites} {t : Ty} {xs : List t.den} (h : CoOkL b t xs) : CoOkL (a.union b) t xs := by
-  intro e he; subst he; exact CoOk.union_r (h e rfl)
+theorem OwnSitesOkList.union_r {a b : OwnSites} {t : Ty} {xs : List t.den} (h : OwnSitesOkList b t xs) : OwnSitesOkList (a.union b) t xs := by
+  intro e he; subst he; exact OwnSitesOk.union_r (h e rfl)
 
-theorem CoOkT.union_l {a b : OwnSites} {t : Ty} {x : t.den} (h : CoOkT a t x) : CoOkT (a.union b) t x :=
-  ⟨fun u hu => by subst hu; exact CoOkL.union_l (h.1 u rfl), fun u hu => by subst hu; exact CoOkL.union_l (h.2 u rfl)⟩
+theorem OwnSitesOkValue.union_l {a b : OwnSites} {t : Ty} {x : t.den} (h : OwnSitesOkValue a t x) : OwnSitesOkValue (a.union b) t x :=
+  ⟨fun u hu => by subst hu; exact OwnSitesOkList.union_l (h.1 u rfl), fun u hu => by subst hu; exact OwnSitesOkList.union_l (h.2 u rfl)⟩
 
-theorem CoOkT.union_r {a b : OwnSites} {t : Ty} {x : t.den} (h : CoOkT b t x) : CoOkT (a.union b) t x :=
-  ⟨fun u hu => by subst hu; exact CoOkL.union_r (h.1 u rfl), fun u hu => by subst hu; exact CoOkL.union_r (h.2 u rfl)⟩
+theorem OwnSitesOkValue.union_r {a b : OwnSites} {t : Ty} {x : t.den} (h : OwnSitesOkValue b t x) : OwnSitesOkValue (a.union b) t x :=
+  ⟨fun u hu => by subst hu; exact OwnSitesOkList.union_r (h.1 u rfl), fun u hu => by subst hu; exact OwnSitesOkList.union_r (h.2 u rfl)⟩
 
-theorem CoOkL.append {a b : OwnSites} {t : Ty} {xs ys : List t.den} (ha : CoOkL a t xs) (hb : CoOkL b t ys) :
-    CoOkL (a.append b) t (xs ++ ys) := by
-  intro e he; subst he; exact CoOk.append (ha e rfl) (hb e rfl)
+theorem OwnSitesOkList.append {a b : OwnSites} {t : Ty} {xs ys : List t.den} (ha : OwnSitesOkList a t xs) (hb : OwnSitesOkList b t ys) :
+    OwnSitesOkList (a.append b) t (xs ++ ys) := by
+  intro e he; subst he; exact OwnSitesOk.append (ha e rfl) (hb e rfl)
 
-theorem CoOkL.empty {t : Ty} : CoOkL OwnSites.empty t [] := fun _ h => by subst h; exact CoOk.empty
+theorem OwnSitesOkList.empty {t : Ty} : OwnSitesOkList OwnSites.empty t [] := fun _ h => by subst h; exact OwnSitesOk.empty
 
 /-- An effect that reaches `P` is answered at a site of `P`. -/
 theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
@@ -265,13 +265,13 @@ theorem toOption_reach {ss : List AnySite} {t : Ty} {x : (Ty.option t).den}
   · intro w hw
     simp [Ty.toOption] at hw
 
-theorem CoOkT.any {ss : List AnySite} {t : Ty} {x : t.den} (h : Reach ss t x) :
-    CoOkT (OwnSites.any ss) t x := by
+theorem OwnSitesOkValue.any {ss : List AnySite} {t : Ty} {x : t.den} (h : Reach ss t x) :
+    OwnSitesOkValue (OwnSites.any ss) t x := by
   refine ⟨fun u hu => ?_, fun u hu => ?_⟩
   · subst hu; intro e he; subst he
-    exact CoOk.any fun y hy => own_site_of_reach (h y hy)
+    exact OwnSitesOk.any fun y hy => own_site_of_reach (h y hy)
   · subst hu; intro e he; subst he
-    exact CoOk.any fun y hy => own_site_of_reach (toOption_reach h y hy)
+    exact OwnSitesOk.any fun y hy => own_site_of_reach (toOption_reach h y hy)
 end
 
 section
@@ -280,7 +280,7 @@ variable {G : List Ty} (i : Nat) (ok : Nat → Bool) (D : Defs G)
 /-- What an effect an expression returns can be: answered at the site of a `send_command` or `send_query` whose
 `on_answer` is written in place, with an input its second argument builds; else answered at any site the expression
 writes. -/
-def ExprAt.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
+def ExprAt.oneOwnSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
   match e with
   | .call f args => if sendPrim f then
       match args.closeSiteAt? 2 with
@@ -290,30 +290,30 @@ def ExprAt.oneCo {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
   | e => OwnSites.one ((e.liveSites i ok D).map (·.source.site))
 
 /-- What the fields an expression builds hold, each one effect. -/
-def ExprsAt.oneCos {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → OwnSites
+def ExprsAt.oneOwnSitess {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → OwnSites
   | _, .nil => OwnSites.empty
-  | _, .cons x xs => (x.oneCo i ok D).append (ExprsAt.oneCos xs)
+  | _, .cons x xs => (x.oneOwnSites i ok D).append (ExprsAt.oneOwnSitess xs)
 
 mutual
 /-- What the list of effects, or the optional effect, an expression returns can hold of own effects: a list or
 constructor written in place holds each item or field once, a `case` or `let` over data that builds only allowed
 constructors (`ExprAt.okIn`) holds what one live clause or its body holds, and anything else any effects of the sites it
 writes. -/
-def ExprAt.co {Γ : List Ty} {t : Ty} : Expr G Γ t → OwnSites
-  | .list items => ItemsAt.co items
-  | .ctor _ es => ExprsAt.oneCos i ok D es
+def ExprAt.ownSites {Γ : List Ty} {t : Ty} : Expr G Γ t → OwnSites
+  | .list items => ItemsAt.ownSites items
+  | .ctor _ es => ExprsAt.oneOwnSitess i ok D es
   | @ExprAt.case _ _ _ u _ _ x cs hc =>
-    if x.okIn i ok D && u.isData then ClausesAt.co cs else OwnSites.any (ExprAt.liveSites i ok D (.case x cs hc))
+    if x.okIn i ok D && u.isData then ClausesAt.ownSites cs else OwnSites.any (ExprAt.liveSites i ok D (.case x cs hc))
   | @ExprAt.let_ _ _ _ u _ x body =>
-    if x.okIn i ok D && u.isData then ExprAt.co body else OwnSites.any (ExprAt.liveSites i ok D (.let_ x body))
+    if x.okIn i ok D && u.isData then ExprAt.ownSites body else OwnSites.any (ExprAt.liveSites i ok D (.let_ x body))
   | e => OwnSites.any (e.liveSites i ok D)
-def ItemsAt.co {Γ : List Ty} {t : Ty} : Items G Γ t → OwnSites
+def ItemsAt.ownSites {Γ : List Ty} {t : Ty} : Items G Γ t → OwnSites
   | .nil => OwnSites.empty
-  | .cons x xs => (x.oneCo i ok D).append (ItemsAt.co xs)
-def ClausesAt.co {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → OwnSites
+  | .cons x xs => (x.oneOwnSites i ok D).append (ItemsAt.ownSites xs)
+def ClausesAt.ownSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → OwnSites
   | .nil => OwnSites.empty
-  | .cons p body rest => (if p.live i ok then ExprAt.co body else OwnSites.empty).union (ClausesAt.co rest)
-  | .guarded p _ body rest => (if p.live i ok then ExprAt.co body else OwnSites.empty).union (ClausesAt.co rest)
+  | .cons p body rest => (if p.live i ok then ExprAt.ownSites body else OwnSites.empty).union (ClausesAt.ownSites rest)
+  | .guarded p _ body rest => (if p.live i ok then ExprAt.ownSites body else OwnSites.empty).union (ClausesAt.ownSites rest)
 end
 
 end
@@ -365,104 +365,104 @@ theorem ExprAt.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
     Reach (e.liveSites i ok D) t (e.eval D D.eval ρ) :=
   ExprAt.reach_live (P := e.liveSites i ok D) (fun v h => Defs.reach _ D v h) hi hok e (fun _ h => h) ρ (hρ _) hoρ
 
-theorem ExprAt.oneCo_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
+theorem ExprAt.oneOwnSites_ok {Γ : List Ty} {u : Ty} (e : Expr G Γ u)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
-    CoOkL (e.oneCo i ok D) u [e.eval D D.eval ρ] := by
+    OwnSitesOkList (e.oneOwnSites i ok D) u [e.eval D D.eval ρ] := by
   have hr := ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ
   intro ev hu
   subst hu
-  have hdf : CoOk (OwnSites.one ((e.liveSites i ok D).map (·.source.site))) [e.eval D D.eval ρ] :=
-    CoOk.one (own_site_of_reach hr)
-  unfold ExprAt.oneCo
+  have hdf : OwnSitesOk (OwnSites.one ((e.liveSites i ok D).map (·.source.site))) [e.eval D D.eval ρ] :=
+    OwnSitesOk.one (own_site_of_reach hr)
+  unfold ExprAt.oneOwnSites
   split
   · rename_i f args
     split
     · rename_i hs
       split
       · rename_i s hc
-        exact CoOk.send (send_fits D f args hs hc ρ)
+        exact OwnSitesOk.send (send_fits D f args hs hc ρ)
       · exact hdf
     · exact hdf
   · exact hdf
 
 theorem ExprAt.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
-    CoOkT (OwnSites.any (e.liveSites i ok D)) t (e.eval D D.eval ρ) :=
-  CoOkT.any (ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
+    OwnSitesOkValue (OwnSites.any (e.liveSites i ok D)) t (e.eval D D.eval ρ) :=
+  OwnSitesOkValue.any (ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
 
 mutual
 /-- Where its variables hold data built with allowed constructors, the list of effects an expression returns holds
-what `ExprAt.co` reads off it. -/
-theorem ExprAt.co_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
+what `ExprAt.ownSites` reads off it. -/
+theorem ExprAt.ownSites_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
-    CoOkT (e.co i ok D) t (e.eval D D.eval ρ)
+    OwnSitesOkValue (e.ownSites i ok D) t (e.eval D D.eval ρ)
   | .list items, ρ, hρ, hoρ => ⟨fun u hu => by
       cases hu
-      exact ItemsAt.co_ok items ρ hρ hoρ, fun u hu => by cases hu⟩
+      exact ItemsAt.ownSites_ok items ρ hρ hoρ, fun u hu => by cases hu⟩
   | @ExprAt.ctor _ _ _ j args vs v es, ρ, hρ, hoρ => by
     refine ⟨fun u hu => (by cases hu), fun u hu => ?_⟩
     cases hu
-    simp only [ExprAt.co]
+    simp only [ExprAt.ownSites]
     match v, es with
     | ⟨0, _⟩, .cons x .nil =>
-      exact CoOkL.append (ExprAt.oneCo_ok hi hok x ρ hρ hoρ) CoOkL.empty
-    | ⟨1, _⟩, .nil => exact CoOkL.empty
+      exact OwnSitesOkList.append (ExprAt.oneOwnSites_ok hi hok x ρ hρ hoρ) OwnSitesOkList.empty
+    | ⟨1, _⟩, .nil => exact OwnSitesOkList.empty
   | @ExprAt.case _ _ _ u _ _ x cs hc, ρ, hρ, hoρ => by
-    simp only [ExprAt.co]
+    simp only [ExprAt.ownSites]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
       have hox := ExprAt.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
-      exact ClausesAt.co_ok cs ρ hρ hoρ _ hk.2 hox _
+      exact ClausesAt.ownSites_ok cs ρ hρ hoρ _ hk.2 hox _
     · exact ExprAt.coAny_ok hi hok _ ρ hρ hoρ
   | @ExprAt.let_ _ _ _ u _ x body, ρ, hρ, hoρ => by
-    simp only [ExprAt.co]
+    simp only [ExprAt.ownSites]
     split
     · rename_i hk
       simp only [Bool.and_eq_true] at hk
       have hox := ExprAt.okIn_ok (P := []) (fun v h => Defs.reach _ D v h) hi hok x hk.1 ρ hoρ
-      exact ExprAt.co_ok body _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
+      exact ExprAt.ownSites_ok body _ (fun P => ⟨reach_data P u hk.2 _, hρ P⟩) ⟨hox, hoρ⟩
     · exact ExprAt.coAny_ok hi hok _ ρ hρ hoρ
   | .int _, ρ, hρ, hoρ | .str _, ρ, hρ, hoρ | .var _, ρ, hρ, hoρ | .global _, ρ, hρ, hoρ
   | .field .., ρ, hρ, hoρ | .index .., ρ, hρ, hoρ | .update .., ρ, hρ, hoρ
   | .call .., ρ, hρ, hoρ | .lam _, ρ, hρ, hoρ | .tuple _, ρ, hρ, hoρ | .bin .., ρ, hρ, hoρ
   | .not _, ρ, hρ, hoρ | .neg _, ρ, hρ, hoρ | .prim .., ρ, hρ, hoρ | .close .., ρ, hρ, hoρ
   | .closeEffect .., ρ, hρ, hoρ | .bool _, ρ, hρ, hoρ => ExprAt.coAny_ok hi hok _ ρ hρ hoρ
-theorem ItemsAt.co_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
+theorem ItemsAt.ownSites_ok {Γ : List Ty} {u : Ty} : (items : Items G Γ u) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
-    CoOkL (ItemsAt.co i ok D items) u (ItemsAt.eval D D.eval items ρ)
-  | .nil, _, _, _ => fun _ h => by subst h; exact CoOk.empty
+    OwnSitesOkList (ItemsAt.ownSites i ok D items) u (ItemsAt.eval D D.eval items ρ)
+  | .nil, _, _, _ => fun _ h => by subst h; exact OwnSitesOk.empty
   | .cons x xs, ρ, hρ, hoρ => by
-    exact CoOkL.append (ExprAt.oneCo_ok hi hok x ρ hρ hoρ) (ItemsAt.co_ok xs ρ hρ hoρ)
-theorem ClausesAt.co_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+    exact OwnSitesOkList.append (ExprAt.oneOwnSites_ok hi hok x ρ hρ hoρ) (ItemsAt.ownSites_ok xs ρ hρ hoρ)
+theorem ClausesAt.ownSites_ok {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ → (x : t.den) → t.isData = true → Ok i okV t x →
-    (h : ∃ s ∈ sh, Shape.Matches t s x) → CoOkT (ClausesAt.co i ok D cs) r (ClausesAt.eval D D.eval cs ρ x h)
+    (h : ∃ s ∈ sh, Shape.Matches t s x) → OwnSitesOkValue (ClausesAt.ownSites i ok D cs) r (ClausesAt.eval D D.eval cs ρ x h)
   | .nil, _, _, _, _, _, _, h => False.elim (by simp at h)
   | .cons p body rest, ρ, hρ, hoρ, x, hd, hox, h => by
     simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
-      simp only [ClausesAt.co, hl, ite_true]
-      exact CoOkT.union_l (ExprAt.co_ok body _
+      simp only [ClausesAt.ownSites, hl, ite_true]
+      exact OwnSitesOkValue.union_l (ExprAt.ownSites_ok body _
         (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
         (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
-    · simp only [ClausesAt.co]
-      exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox _)
+    · simp only [ClausesAt.ownSites]
+      exact OwnSitesOkValue.union_r (ClausesAt.ownSites_ok rest ρ hρ hoρ x hd hox _)
   | .guarded p guard body rest, ρ, hρ, hoρ, x, hd, hox, h => by
     simp only [ClausesAt.eval]
     split
     · rename_i δ hm
       have hl := Pat.live_of_match (fun k => (hok k).1) p x hm hox
       split
-      · simp only [ClausesAt.co, hl, ite_true]
-        exact CoOkT.union_l (ExprAt.co_ok body _
+      · simp only [ClausesAt.ownSites, hl, ite_true]
+        exact OwnSitesOkValue.union_l (ExprAt.ownSites_ok body _
           (fun P => Dens.reach_append P δ ρ (Pat.reach_match P p x hm (reach_data P _ hd x)) (hρ P))
           (Dens.ok_append δ ρ (Pat.ok_match p x hm hox) hoρ))
-      · simp only [ClausesAt.co]
-        exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox h)
-    · simp only [ClausesAt.co]
-      exact CoOkT.union_r (ClausesAt.co_ok rest ρ hρ hoρ x hd hox h)
+      · simp only [ClausesAt.ownSites]
+        exact OwnSitesOkValue.union_r (ClausesAt.ownSites_ok rest ρ hρ hoρ x hd hox h)
+    · simp only [ClausesAt.ownSites]
+      exact OwnSitesOkValue.union_r (ClausesAt.ownSites_ok rest ρ hρ hoρ x hd hox h)
 end
 
 end
@@ -511,44 +511,44 @@ end
 
 end
 
-/-- What a function that returns effects starts for allowed arguments (`ExprAt.co` of a function written in place). -/
-def EffectFun.co (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : OwnSites :=
+/-- What a function that returns effects starts for allowed arguments (`ExprAt.ownSites` of a function written in place). -/
+def EffectFun.ownSites (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : OwnSites :=
   match f.source.body with
-  | .lam body => body.co i ok f.source.defs
+  | .lam body => body.ownSites i ok f.source.defs
   | body => OwnSites.any (body.uses sitesC f.source.defs)
 
-/-- A function that returns effects starts, for allowed arguments, what `EffectFun.co` reads off it, where the values
+/-- A function that returns effects starts, for allowed arguments, what `EffectFun.ownSites` reads off it, where the values
 it captured are allowed. -/
-theorem EffectFun.co_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
+theorem EffectFun.ownSites_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {ps : List Ty} {r : Ty}
     (f : EffectFun ps r) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env))
-    (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) : CoOkT (f.co i ok) r (f.apply xs) := by
+    (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) : OwnSitesOkValue (f.ownSites i ok) r (f.apply xs) := by
   have hρ : ∀ P', Reaches P' f.Γ (Ty.up _ f.source.hΓ f.env) := fun P' => reach_data P' (.tuple f.Γ) f.source.hΓ _
   have hps : ∀ P', Reaches P' ps (Ty.up _ f.hps xs) := fun P' => reach_data P' (.tuple ps) f.hps _
-  unfold EffectFun.co EffectFun.apply Closure.eval
+  unfold EffectFun.ownSites EffectFun.apply Closure.eval
   generalize f.source.body = body
   split
-  · exact ExprAt.co_ok hi hok _ _
+  · exact ExprAt.ownSites_ok hi hok _ _
       (fun P' => Dens.reach_append P' _ _ (hps P') (hρ P')) (Dens.ok_append _ _ hxs henv)
-  · refine CoOkT.any ?_
+  · refine OwnSitesOkValue.any ?_
     have h : ∀ s ∈ body.uses sitesC f.source.defs, s ∈ body.uses sitesC f.source.defs := fun _ h => h
     simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at h
     exact ExprAt.reach _ f.source.defs f.source.defs.eval (fun v h => Defs.reach _ f.source.defs v h)
       body (sub_l h) (fun j hj s hs => sub_r h s (List.mem_flatMap.2 ⟨j, hj, hs⟩)) _ (hρ _) _
       (hps _)
 
-/-- What the reactions `ys` start for one event: each reaction's own effects (`EffectFun.co`), and any effect of one
+/-- What the reactions `ys` start for one event: each reaction's own effects (`EffectFun.ownSites`), and any effect of one
 reaction with any effect of a later one. -/
-def reactionsCo (i : Nat) (ok : Nat → Bool) {r e : Ty} : List (ReactionV r e) → OwnSites
+def reactionsOwnSites (i : Nat) (ok : Nat → Bool) {r e : Ty} : List (ReactionV r e) → OwnSites
   | [] => OwnSites.empty
-  | y :: ys => (y.react.co i ok).append (reactionsCo i ok ys)
+  | y :: ys => (y.react.ownSites i ok).append (reactionsOwnSites i ok ys)
 
 namespace Step
 
 /-- The waiting own effects of a step in progress: each answered at a site of `C` (whose effects a step may start any
 number of, with any input) or as an item of `c` says, and two of them, where neither is answered at a site of `C`, at
 a pair `c` allows. -/
-def QueueCo {v : ServiceV} (C : List SiteId) (c : OwnSites) (a : Acc v) : Prop :=
+def QueueOwnSites {v : ServiceV} (C : List SiteId) (c : OwnSites) (a : Acc v) : Prop :=
   (∀ o ∈ a.own, o.site ∈ C ∨ ∃ p, (o.site, p) ∈ c.items ∧ o.Fits p) ∧
     a.own.Pairwise fun o1 o2 => o1.site ∈ C ∨ o2.site ∈ C ∨ c.Rel o1.site o2.site
 
@@ -590,7 +590,7 @@ a clock line (`MachineV.liveSites`). -/
 theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) (hst : ∀ j ns, m.enters = some (j, ns) →
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
-    EffsReach (m.liveSites false) (enter m records now key st).2 := by
+    EffectsReach (m.liveSites false) (enter m records now key st).2 := by
   intro x hx
   simp only [enter, List.mem_map] at hx
   obtain ⟨eff, heff, rfl⟩ := hx
@@ -603,33 +603,33 @@ theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0
     simp only [MachineV.liveSites, hen]
     exact MachineV.reach_live_effectAt m hen (fun _ h => h) key st records now (hst j ns hen) eff heff
 
-/-- One event's reactions start, together, what `reactionsCo` reads off them. -/
-theorem reactions_co (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
+/-- One event's reactions start, together, what `reactionsOwnSites` reads off them. -/
+theorem reactions_ownSites (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
     (records : v.records.den0) (now : Int) : (ys : List (ReactionV v.records v.event)) → (∀ y ∈ ys, y ∈ v.reactions) →
-    CoOk (reactionsCo i ok ys) (ys.flatMap fun y => y.effectsAt ev records now)
-  | [], _ => CoOk.empty
+    OwnSitesOk (reactionsOwnSites i ok ys) (ys.flatMap fun y => y.effectsAt ev records now)
+  | [], _ => OwnSitesOk.empty
   | y :: ys, hys => by
     have hy := hys y List.mem_cons_self
-    refine CoOk.append ?_ (reactions_co ev hev records now ys fun z hz => hys z (List.mem_cons_of_mem _ hz))
-    exact (EffectFun.co_ok hi hok y.react (oks_free _ (hq.reactions y hy) _)
+    refine OwnSitesOk.append ?_ (reactions_ownSites ev hev records now ys fun z hz => hys z (List.mem_cons_of_mem _ hz))
+    exact (EffectFun.ownSites_ok hi hok y.react (oks_free _ (hq.reactions y hy) _)
       (.inl (records, now, ()), ev, ())
       (oks_up_cons _ _ _ (fun _ => ok_free _ (by
         simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))).1 _ rfl _ rfl
 
 /-- The cascade of one event, from a step in progress with nothing waiting, starts with own effects a machine's
-`effect` writes (`C` holds their sites) or that the reactions start together (`reactionsCo`). -/
-theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
+`effect` writes (`C` holds their sites) or that the reactions start together (`reactionsOwnSites`). -/
+theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
     (s : State v) (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
     {a : Acc v} (h : applyEvents T { state := s } [ev] = .ok a) :
-    QueueCo C (reactionsCo i ok v.reactions) a := by
+    QueueOwnSites C (reactionsOwnSites i ok v.reactions) a := by
   simp only [applyEvents, List.foldlM_cons, List.foldlM_nil, bind, Except.bind] at h
   split at h
   · cases h
   · rename_i a1 h1
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
-    rw [QueueCo, start_own_eq _ _ h1, List.nil_append]
+    rw [QueueOwnSites, start_own_eq _ _ h1, List.nil_append]
     let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
     have hm := mem_reactMachines_effs T records s.now ev s.machines
     have hmach : ∀ x ∈ (reactMachines T records s.now ev s.machines).2, ∀ o, x.2.own? = some o → o.site ∈ C := by
@@ -652,7 +652,7 @@ theorem event_queueCo {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.
           exact key _ _ fun _ _ hen hs => MachineV.on_enters hen _ hon hs
         · intro h; cases h
       · exact key _ _ fun _ _ hen hs => (MachineV.enters_some hen).2.1 hs
-    have hre := reactions_co hi hq hv hok ev hev records s.now v.reactions (fun _ h => h)
+    have hre := reactions_ownSites hi hq hv hok ev hev records s.now v.reactions (fun _ h => h)
     have hsplit : (react T s ev).2 = (reactMachines T records s.now ev s.machines).2 ++
         v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (.reaction y.name, ·) := rfl
     have hl : (v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (Requester.reaction y.name, ·)).map
@@ -676,34 +676,34 @@ end
 
 /-- What a clock line's timer starts: the effects of one run of one machine's `effect`, in any state, as that
 function's code builds it. -/
-def _root_.Tazuna.Ir.machinesCo {r e : Ty} (ms : List (MachineV r e)) : OwnSites :=
-  ⟨ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).items,
-    ms.flatMap fun m => (m.effect.co prelude.length (fun _ => true)).pairs⟩
+def _root_.Tazuna.Ir.machinesOwnSites {r e : Ty} (ms : List (MachineV r e)) : OwnSites :=
+  ⟨ms.flatMap fun m => (m.effect.ownSites prelude.length (fun _ => true)).items,
+    ms.flatMap fun m => (m.effect.ownSites prelude.length (fun _ => true)).pairs⟩
 
 /-- An instance entering a state starts what its machine's `effect` reads off its code. -/
-theorem effectAt_co {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
+theorem effectAt_ownSites {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
     (records : v.records.den0) (now : Int) :
-    CoOk (m.effect.co prelude.length (fun _ => true)) (m.effectAt key st records now) :=
-  (EffectFun.co_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
+    OwnSitesOk (m.effect.ownSites prelude.length (fun _ => true)) (m.effectAt key st records now) :=
+  (EffectFun.ownSites_ok (i := prelude.length) (okV := fun _ => True) (ok := fun _ => true) (by decide)
     (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (oks_true _ _)
     (.inl (records, key, st, now, ()), ()) (oks_true _ _)).1 _ rfl _ rfl
 
-/-- The cascade of a clock line starts with effects as `machinesCo` reads them: those of one instance entering a
+/-- The cascade of a clock line starts with effects as `machinesOwnSites` reads them: those of one instance entering a
 state. -/
-theorem clock_queueCo {C : List SiteId}
+theorem clock_queueOwnSites {C : List SiteId}
     (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Requester × EffectV v.event)}
     (hf : fire s t = some (s', effs)) {a : Acc v} (h : start { state := s' } effs = .ok a) :
-    QueueCo C (machinesCo v.machines) a := by
+    QueueOwnSites C (machinesOwnSites v.machines) a := by
   have hown : a.own = effs.filterMap (·.2.own?) := by rw [start_own_eq _ _ h, List.nil_append]
   rcases mem_fire_effs hf with h0 | ⟨sm, hsm, k, st, he⟩
   · simp only at h0
-    unfold QueueCo
+    unfold QueueOwnSites
     rw [hown, h0]
     exact ⟨fun o ho => (by cases ho), .nil⟩
-  have hco := effectAt_co (m := sm.1) k st s.records s.now
+  have hco := effectAt_ownSites (m := sm.1) k st s.records s.now
   have hm := PerMachine.fst_mem hsm
   simp only [enter] at he
-  unfold QueueCo
+  unfold QueueOwnSites
   rw [hown, he, List.filterMap_map]
   refine ⟨fun o ho => .inr ?_, ?_⟩
   · obtain ⟨x, hx, ho⟩ := List.mem_filterMap.1 ho
@@ -722,12 +722,12 @@ include hi hq hv hok
 
 set_option linter.unusedSectionVars false
 
-/-- An internal step of the cascade keeps `QueueCo`: the effects it starts are answered at sites the cascade's
+/-- An internal step of the cascade keeps `QueueOwnSites`: the effects it starts are answered at sites the cascade's
 functions write for the events it can apply (`C` holds their sites), however many. -/
-theorem queueCo_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : OwnSites}
-    (hC : ∀ s ∈ v.liveSites i ok false, s.source.site ∈ C) {a : Acc v} (ha : QueueCo C c a) {j : Nat}
-    (hj : j < a.own.length) (he : EffOk i okV (EffectV.own a.own[j])) {a' : Acc v}
-    (h : runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueCo C c a' := by
+theorem queueOwnSites_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : OwnSites}
+    (hC : ∀ s ∈ v.liveSites i ok false, s.source.site ∈ C) {a : Acc v} (ha : QueueOwnSites C c a) {j : Nat}
+    (hj : j < a.own.length) (he : EffectOk i okV (EffectV.own a.own[j])) {a' : Acc v}
+    (h : runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueOwnSites C c a' := by
   have hfr : ({ a with own := a.own.eraseIdx j } : Acc v) = Acc.ownFront (a.own.eraseIdx j) { a with own := [] } := by
     simp [Acc.ownFront]
   rw [hfr, runOwn_own] at h
@@ -741,7 +741,7 @@ theorem queueCo_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c
     have hin : ∀ o ∈ b.own, o.site ∈ C := fun o ho => by
       obtain ⟨z, hz, hzs⟩ := List.mem_map.1 (OwnEffectV.site_of_reach (hq' o ho))
       exact hzs ▸ hC z hz
-    simp only [QueueCo, Acc.ownFront]
+    simp only [QueueOwnSites, Acc.ownFront]
     refine ⟨fun o ho => ?_, List.pairwise_append.2 ⟨ha.2.sublist (List.eraseIdx_sublist _ _),
       List.pairwise_of_forall_mem_list fun o1 h1 _ _ => .inl (hin o1 h1), fun _ _ o2 h2 => .inr (.inl (hin o2 h2))⟩⟩
     rcases List.mem_append.1 ho with ho | ho
@@ -758,10 +758,10 @@ def _root_.Tazuna.Ir.answerSites (P : List AnySite) (e : Ty) : List AnySite :=
 
 /-- An effect whose `on_answer` is written at an answer site that captures no value of the declaration `i` and
 builds only allowed constructors returns only allowed events. -/
-theorem effOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
+theorem effectOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
     (hP : ∀ s ∈ answerSites P v.event, (Ty.tuple s.1).mentions i = false ∧
       ∀ k ∈ s.source.body.evs i (s.source.defs.evs i), okV k)
-    {eff : OwnEffectV v.event} (h : eff.Reach P) : EffOk i okV (EffectV.own eff) := by
+    {eff : OwnEffectV v.event} (h : eff.Reach P) : EffectOk i okV (EffectV.own eff) := by
   have key : ∀ {u : Ty} (f : Fun (Ty.fn [u] (.list v.event))), f.asSite ∈ P → u.mentions i = false →
       ∀ y, ∀ z ∈ Ty.listItems ((f.eval : (Ty.fn [u] (.list v.event)).den) y), Ok i okV v.event z := by
     intro u f hf hu y z hz

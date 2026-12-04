@@ -1,6 +1,6 @@
 import Tazuna.Smt.Encode
 
-/-! The relations `encode_exact` is stated with: a Lean value and an SMT value (`RelV`, and `RelD` for stored
+/-! The relations `encode_exact` is stated with: a Lean value and an SMT value (`RelV`, and `RelData` for stored
 data), and a value and its code (`Rel`). The lemmas here are the ones every case of the proof reads: moving data up
 and down, terms and shared terms, and `Holds`. -/
 
@@ -60,21 +60,21 @@ def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → P
 
 /-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
 value holds, such as an effect's input and the values its kept functions captured. -/
-abbrev RelD : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
-abbrev RelDs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
-abbrev RelDAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
+abbrev RelData : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
+abbrev RelDatas : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
+abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
 /-- The captured values of a kept function: a tuple of their codes. -/
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
-  ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDs L f.Γ f.env vals
+  ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
 
 /-- A request of the kind `key` and its variant's fields: the same request, with its input and each kept function's
 captured values coded by the fields, and its kept functions written at the kind's sites. -/
 def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
   r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
     r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
-    ∃ vi ve va, vals = [vi, ve, va] ∧ RelD L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
+    ∃ vi ve va, vals = [vi, ve, va] ∧ RelData L r.input r.value vi ∧ CapRel L r.onAnswer va ∧
     match r.ensures.get?, key.ensures.get? with
     | none, none => ∃ d n, L.find? (.tuple []) = some (d, n) ∧ ve = .ctor d 0 []
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
@@ -85,15 +85,15 @@ def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
+      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onAnswer va
   | .query _ name c i o a, .query name' c' i' o' value onAnswer, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ o' = o ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
-      ∃ vi va, vals = [vi, va] ∧ RelD L i' value vi ∧ CapRel L onAnswer va
+      ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onAnswer va
   | _, _, _ => False
 
 /-- An effect and the SMT value that codes it: in the effect datatype of its event type, a request is the variant of
 its request kind and an own effect the variant of its own kind, after the request kinds. -/
-def EffRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
+def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
   ∃ d n, L.find? (.dsl .effect [e]) = some (d, n) ∧
     match eff with
     | .request r => ∃ k key vals, (L.effectsOf e)[k]? = some key ∧ v = .ctor d k vals ∧ key.Holds L r vals
@@ -103,7 +103,7 @@ def EffRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
 /-- Among values a fresh-id source is the step's counter and an effect is its kind's variant. -/
 def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
-  | .effect, [_], x, v => EffRel L x v
+  | .effect, [_], x, v => EffectRel L x v
   | _, _, _, _ => False
 
 /-- A value of a first-order type and the SMT value that codes it. -/
@@ -115,7 +115,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs �
 /-- A kept function and its closure code: written at the code's site, with the captured values the code's terms
 denote. -/
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
-  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDs L f.Γ f.env ((c.env).map (·.2.denote M))
+  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDatas L f.Γ f.env ((c.env).map (·.2.denote M))
 
 /-- A structure value and its code: a kept function by its closure code, a handle by its name (and a query's
 `ensures`), anything else by the term that denotes it. -/
@@ -182,9 +182,9 @@ theorem map_down_up (t : Ty) (ht : t.isData = true) (xs : List t.den0) :
   simp [List.map_map, Function.comp_def, Ty.down_up]
 
 mutual
-/-- On data, `RelV` at a value read at the structure level is `RelD` at the value. -/
+/-- On data, `RelV` at a value read at the structure level is `RelData` at the value. -/
 theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
-    RelD L t y v
+    RelData L t y v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relAlts_up d i a 0 vs h y v hr⟩
@@ -202,7 +202,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
     rw [Ty.up_list t h ht] at hh
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ?_⟩
     have := forall2_map (R := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z)
-      (R' := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (Ty.down t ht)
+      (R' := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (Ty.down t ht)
       (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relV_up t ht _ z (by rw [Ty.up_down]; exact hyz)⟩) hh
     erw [map_down_up t ht] at this
     exact this
@@ -230,7 +230,7 @@ theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv => by simp [RelV, RelWith, RelDsl.val] at hv
 theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
-    (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelDs L ts y vals
+    (vals : List Val) → RelVs L ts (Ty.up (.tuple ts) h y) vals → RelDatas L ts y vals
   | [], _, _, _, hv => hv
   | t :: ts, h, y, vals, hv => by
     have h' := h
@@ -242,7 +242,7 @@ theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y :
     exact ⟨v, vs, e, relV_up t ht y.1 v h1, relVs_up ts hts y.2 vs h2⟩
 theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty)) → (h : (Ty.adt i a vs).isData = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelAlts L d k vs (Ty.up (.adt i a vs) h y) v →
-    RelDAlts L d k vs y v
+    RelDataAlts L d k vs y v
   | _, [], _, y, _, _ => nomatch y
   | k, fs :: vs, h, .inl x, v, hv => by
     have h' := h

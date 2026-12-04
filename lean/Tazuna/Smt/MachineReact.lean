@@ -14,9 +14,9 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 hold it, and the picked entry is the first such entry's. -/
 theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) (dflt : Term (L.sort m.state)) :
-    (So : List (InstSlot L m)) → (sv : List (Bool × List Val)) →
+    (So : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) →
     (hits : List (Term .bool × Term .bool × Term (L.sort m.state))) →
-    (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstSlot.slot) sv →
+    (ys : List (m.key.den × m.state.den)) → SlotsDen M (So.map InstanceSlot.slot) sv →
     Forall2 (fun sl h => hitAt L m hkT kc sl = .ok h) So hits → Forall2 (ETab L m.key m.state) ys (occupied sv) →
     (anyT (hits.map fun (g, h, _) => .and g h)).denote M = .bool (ys.any fun y => Ty.deq m.key y.1 k) ∧
       ∀ y, ys.find? (fun y => Ty.deq m.key y.1 k) = some y →
@@ -331,9 +331,9 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
-    (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
+    (tbl : m.table.den0) {So : List (InstanceSlot L m)} {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
+    (hS : SlotsDen M (So.map InstanceSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv) (N : Found L (Ty.next m.state))
     {init : Term (L.sort m.state)} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M))
     (dflt : Term (L.sort m.state))
@@ -342,7 +342,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     {f first : Term .bool} {kt : Term (L.sort m.key)} {zk : Val} (hf : f.denote M = .bool true)
     (hxs : [kt.denote M] = [zk])
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
-    {sl : InstSlot L m} {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool}
+    {sl : InstanceSlot L m} {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool}
     {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     (Holds M cj → ∃ et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
@@ -459,9 +459,9 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
       | .inr y => nomatch y
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
-    {So : List (InstSlot L m)} {init dflt : Term (L.sort m.state)}
+    {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
     {noneT : Term (L.sort (.list (.dsl .effect [e])))} {records : Term (L.sort r)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
-    {kt : Term (L.sort m.key)} {sl : InstSlot L m}
+    {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
     {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt noneT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     ∃ et, sl = ⟨first, kt, et⟩ := by
@@ -550,9 +550,9 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
-    (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
+    (tbl : m.table.den0) {So : List (InstanceSlot L m)} {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
+    (hS : SlotsDen M (So.map InstanceSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
     (hh : Holds2 (ETab L m.key m.state) ys sv) (N : Found L (Ty.next m.state))
     {init : Term (L.sort m.state)} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M))
     (dflt : Term (L.sort m.state))
@@ -561,14 +561,14 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
     (SB : List (Slot [L.sort m.key])) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) →
     (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
     {firsts : List (Term .bool)} →
-    {outs : List ((InstSlot L m × Term (L.sort (.list (.dsl .effect [e])))) × Term .bool)} →
+    {outs : List ((InstanceSlot L m × Term (L.sort (.list (.dsl .effect [e])))) × Term .bool)} →
     SlotsDen M SB svB → Holds2 (EBag L m.key) ysB svB →
     SlotsDen M prevS svP → Holds2 (EBag L m.key) ysP svP →
     firstSlots L m.key hkT prevS SB = .ok firsts →
     Forall2 (fun p o => reactAt L m hkT rc N So init dflt nilT records now evc p = .ok o) (SB.zip firsts)
       outs →
     (∀ o ∈ outs, Holds M o.2) →
-    ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
+    ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstanceSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
       dedupBy (Ty.semWith Dsl.base m.key).2 ((ysP ++ ysB).map (Ty.down _ m.key_data)) =
         dedupBy (Ty.semWith Dsl.base m.key).2 (ysP.map (Ty.down _ m.key_data)) ++ E ∧
       Holds2 (ETab L m.key m.state) (E.map (entryUp m (instancesOf T m tbl) recs tnow ev)) svN ∧
@@ -653,7 +653,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
         obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := (react_at (T := T) m hpl rc hon recs tnow ev hrec hnow hev tbl hS
           hp hh N hinit dflt hfx hnil hf (by simp [hxs]) _ hk ho1).1
           (hc ((⟨Term.share (.and f (allT (eqs.map .not))), kt, et⟩, fx), cj) (by simp))
-        simp only [InstSlot.mk.injEq, true_and] at hsl
+        simp only [InstanceSlot.mk.injEq, true_and] at hsl
         subst hsl
         have hf1 : (Term.share (.and f (allT (eqs.map .not)))).denote M = .bool true := by
           rw [hfirst, hb]; rfl

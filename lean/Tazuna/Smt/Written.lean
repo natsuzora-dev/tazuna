@@ -211,7 +211,7 @@ theorem two_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {zk zv : Val} (h :
   simpa [Term.denotes] using h
 
 theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) →
-    RelDAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals
+    RelDataAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals
   | k, _ :: _, .inl _, _, ⟨vals, hv, _⟩ => ⟨k, vals, Nat.le_refl k, hv⟩
   | k, _ :: vs, .inr y, v, h => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y v h
@@ -224,7 +224,7 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
 
 mutual
 /-- `capT` holds exactly when the value its term codes is within the bound (`Ty.atMost`). -/
-theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
     (Holds M (capT L n t x) ↔ Ty.atMost n t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
@@ -267,7 +267,7 @@ theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : 
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ | .id, _, _, _
   | .dsl .., _, _, _ | .fn .., _, _, _ | .param _, _, _, _ => by simp [capT, Ty.atMost, holds_tt]
 theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDatas L ts y (vals.drop j) →
     (Holds M (capFields L n d k ts x j) ↔ Ty.atMosts n ts y = true)
   | [], _, _, _, _, _, _ => by simp [capFields, Ty.atMosts, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
@@ -278,7 +278,7 @@ theorem capFields_iff (n : Option Nat) (d k : Nat) : (ts : List Ty) → (x : Ter
     simp only [capFields, Ty.atMosts, holds_andT, Bool.and_eq_true]
     rw [capT_iff n t _ y (hsel ▸ hw), capFields_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
 theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDataAlts L d k vs y (x.denote M) →
     (Holds M (capAlts L n d k vs x) ↔ Ty.atMostAlts n vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
@@ -292,7 +292,7 @@ theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (List 
     exact capAlts_iff n d (k + 1) vs x y hr
 end
 
-theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
     (Holds M (namedT L n m t x) ↔ Ty.named n m t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
@@ -327,7 +327,7 @@ theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t
   | .tuple _, x, y, h | .adt .., x, y, h | .int, x, y, h | .str, x, y, h | .point _, x, y, h | .span, x, y, h
   | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h | .param _, x, y, h => capT_iff n _ x y h
 
-theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (y : t.den0) (h : RelD L t y (x.denote M)) :
+theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (y : t.den0) (h : RelData L t y (x.denote M)) :
     Holds M (fieldBoundT L w j t x) ↔ w.field j t y = true := by
   unfold fieldBoundT Written.field
   cases w.fields.lookup j with
@@ -335,7 +335,7 @@ theorem fieldBoundT_iff (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) (
   | none => exact capT_iff w.atMost t x y h
 
 theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vals : List Val) →
-    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDs L ts y (vals.drop j) →
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semsWith Dsl.base ts).1) → RelDatas L ts y (vals.drop j) →
     (Holds M (fieldsRT L w d k ts x j) ↔ w.fieldsFrom j ts y = true)
   | [], _, _, _, _, _, _ => by simp [fieldsRT, Written.fieldsFrom, holds_tt]
   | t :: ts, x, vals, hx, j, (y, ys), ⟨v, vs, hd, hv, hvs⟩ => by
@@ -347,7 +347,7 @@ theorem fieldsRT_iff (w : Written) (d k : Nat) : (ts : List Ty) → (x : Term (.
     rw [fieldBoundT_iff w j t _ y (hsel ▸ hv), fieldsRT_iff w d k ts x vals hx (j + 1) ys (hj1 ▸ hvs)]
 
 theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term (.dt d)) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDAlts L d k vs y (x.denote M) →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → RelDataAlts L d k vs y (x.denote M) →
     (Holds M (altsRT L w d k vs x) ↔ w.alts vs y = true)
   | _, [], _, y, _ => nomatch y
   | k, fs :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
@@ -360,7 +360,7 @@ theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (List Ty))
     simp only [altsRT, Written.alts, holds_iteT, hc]
     exact altsRT_iff w d (k + 1) vs x y hr
 
-theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelD L t y (x.denote M) →
+theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
     (Holds M (recordsT L w t x) ↔ w.records t y = true)
   | .adt i a vs, x, y, ⟨d, k, hf, hr⟩ => by
     simp only [recordsT, hf, Written.records]
@@ -392,7 +392,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
   | [], .nil, .nil, _ => by simp [instancesT, Written.instances, holds_tt]
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
     subst hi
-    have hD : RelD L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_data tbl _ hrel
+    have hD : RelData L (.table m.key m.state) tbl (x.denote M) := relV_up _ m.table_data tbl _ hrel
     obtain ⟨d, k, dt, sv, hc, hl, hv, hw, ys, hp, hh⟩ := hD
     have e := Layout.dtOf_eq (Layout.coll?_eq.1 hc).1
     subst e

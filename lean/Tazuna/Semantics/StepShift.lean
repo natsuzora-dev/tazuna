@@ -69,25 +69,25 @@ section Machine
 variable {r e : Ty} {R : ValRen}
 
 /-- Instances related by `R`, item by item. -/
-abbrev Insts.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
+abbrev Instances.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
   Forall2 (Instance.Rel R)
 
 def Machines.Renaming (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → Machines ms → Prop
   | _, .nil, .nil => True
-  | _, .cons l rest, .cons l' rest' => Insts.Renaming R l.1 l'.1 ∧ Machines.Renaming R rest rest'
+  | _, .cons l rest, .cons l' rest' => Instances.Renaming R l.1 l'.1 ∧ Machines.Renaming R rest rest'
 
-theorem reactKey_ren {m : MachineV r e} (hm : m.Equi) {insts insts' : List (Instance m)}
-    (hl : Insts.Renaming R insts insts') {records records' : r.den0} (hrec : Ty.rel0 R r records records')
+theorem reactKey_ren {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
+    (hl : Instances.Renaming R insts insts') {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {now now' : Int} (hnow : R.point .ms now now') {ev ev' : e.den0}
     (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') :
     Reacted.Rel R (reactKey m insts records now ev k) (reactKey m insts' records' now' ev' k') :=
   reactKey_of_find hm hrec hnow hev hk (forall2_find? (fun _ _ hab => Ty.rel0_deq m.key hm.key hk hab.1) hl)
 
-theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (hm : m.Equi) (ho : m.key.ordered T = true)
+theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (hm : m.Equivariant) (ho : m.key.ordered T = true)
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int}
     (hnow : R.point .ms now now') {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev')
-    {insts insts' : Instances m} (hl : Insts.Renaming R insts.1 insts'.1) :
-    Insts.Renaming R (machineStep T records now ev m insts).1.1 (machineStep T records' now' ev' m insts').1.1 ∧
+    {insts insts' : Instances m} (hl : Instances.Renaming R insts.1 insts'.1) :
+    Instances.Renaming R (machineStep T records now ev m insts).1.1 (machineStep T records' now' ev' m insts').1.1 ∧
       Forall2 (Started.Rel R) (machineStep T records now ev m insts).2
         (machineStep T records' now' ev' m insts').2 := by
   have hd := instanceKeys_rel hm hrec
@@ -98,7 +98,7 @@ theorem machineStep_ren (T : List TypeDecl) (hmo : R.Mono) {m : MachineV r e} (h
 theorem reactMachines_ren (T : List TypeDecl) (hmo : R.Mono) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') : {ms : List (MachineV r e)} →
-    (∀ m ∈ ms, m.Equi ∧ m.key.ordered T = true) → {l l' : Machines ms} → Machines.Renaming R l l' →
+    (∀ m ∈ ms, m.Equivariant ∧ m.key.ordered T = true) → {l l' : Machines ms} → Machines.Renaming R l l' →
     Machines.Renaming R (reactMachines T records now ev l).1 (reactMachines T records' now' ev' l').1 ∧
       Forall2 (Started.Rel R) (reactMachines T records now ev l).2
         (reactMachines T records' now' ev' l').2
@@ -349,7 +349,7 @@ theorem settle_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a
 
 theorem machineInvariants_ren {records records' : v.records.den0}
     (hrec : Ty.rel0 R.ctr v.records records records') {now now' : Int}
-    (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equi) →
+    (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) →
     {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.1.flatMap fun i =>
         broken (m.invariants.fn (.inl (records, i.key, i.state, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
@@ -412,10 +412,10 @@ theorem finish_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s0 s0' : State v} (hs0
 section Fire
 variable {r e : Ty}
 
-theorem fireKey_ren {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
+theorem fireKey_ren {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
     (hrec : Ty.rel0 R.ctr r records records') {now now' : Int} (hnow : R.ctr.point .ms now now')
-    {k k' : m.key.den0} (hk : Ty.rel0 R.ctr m.key k k') : {l l' : List (Instance m)} → Insts.Renaming R.ctr l l' →
-    Option.Rel (fun x y => Insts.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
+    {k k' : m.key.den0} (hk : Ty.rel0 R.ctr m.key k k') : {l l' : List (Instance m)} → Instances.Renaming R.ctr l l' →
+    Option.Rel (fun x y => Instances.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
       (fireKey m records now k l) (fireKey m records' now' k' l')
   | [], [], _ => .none
   | i :: is, i' :: is', ⟨hi, h⟩ => by
@@ -456,7 +456,7 @@ theorem fireKey_ren {m : MachineV r e} (hm : m.Equi) {records records' : r.den0}
 
 theorem fireAt_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records records')
     {now now' : Int} (hnow : R.ctr.point .ms now now') :
-    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
+    {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant) → (j : Fin ms.length) → {k k' : (ms.get j).key.den0} →
     Ty.rel0 R.ctr _ k k' → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     Option.Rel (fun x y => Machines.Renaming R.ctr x.1 y.1 ∧ Forall2 (Started.Rel R.ctr) x.2 y.2)
       (fireAt records now j k l) (fireAt records' now' j k' l')
@@ -522,7 +522,7 @@ theorem fire_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t
 theorem timely_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s') {t t' : Int}
     (ht : R.ctr.point .ms t t') : timely s t = timely s' t' := by
   unfold timely
-  have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equi) → ∀ {l l' : Machines ms},
+  have key : ∀ {ms : List (MachineV v.records v.event)}, (∀ m ∈ ms, m.Equivariant) → ∀ {l l' : Machines ms},
       Machines.Renaming R.ctr l l' →
       (l.toSigma.all fun ⟨m, insts⟩ => match m.bound with
         | some b => insts.1.all fun i => match timerOf s.records i with

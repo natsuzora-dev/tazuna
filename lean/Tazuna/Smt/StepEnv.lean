@@ -28,7 +28,7 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   hdflt : effectDefault L e = some dflt
   pdflt : Term (L.sort (pendingEntry shs))
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
-  rules : RulesD L
+  rules : RulesLayout L
   optMs : Found L (Ty.option (.point .ms))
 
 /-- The step environment of the layout at the pending shapes `shs`. -/
@@ -37,7 +37,7 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Enco
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
-    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← RulesD.of L, ← Found.of L (Ty.option (.point .ms))⟩
+    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← RulesLayout.of L, ← Found.of L (Ty.option (.point .ms))⟩
   | none, _, _, _, _ => .error (lacks (.dsl .effect [e]))
   | _, none, _, _, _ => .error (lacks (pendingEntry shs))
   | _, _, .error r, _, _ => .error r

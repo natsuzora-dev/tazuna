@@ -43,7 +43,7 @@ theorem holds2_same {α : Type} {E : α → List Val → Prop} {r : α → α �
   forall2_imp (fun _ _ ⟨_, h1, h2⟩ => h _ _ _ h1 h2) (forall2_comp hx (forall2_flip hy))
 
 theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    {w : Val} → RelDAlts L d k vs x w → ∃ j vals, w = .ctor d j vals ∧ k ≤ j
+    {w : Val} → RelDataAlts L d k vs x w → ∃ j vals, w = .ctor d j vals ∧ k ≤ j
   | k, _ :: _, .inl _, _, ⟨vals, e, _⟩ => ⟨k, vals, e, Nat.le_refl k⟩
   | k, _ :: vs, .inr y, _, h => by
     obtain ⟨j, vals, e, hj⟩ := relDAlts_index d (k + 1) vs y h
@@ -52,19 +52,19 @@ theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : 
 mutual
 /-- Two values as a step holds them with one code relate with every id renamed to itself: they are the same value,
 bags and tables read as multisets. A type that is not data has no code, so no value of it relates to one. -/
-theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z → RelD L t y z → Ty.rel0 ValRen.refl t x y
+theorem relData_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelData L t x z → RelData L t y z → Ty.rel0 ValRen.refl t x y
   | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy | .bool, _, _, _, hx, hy => by
-    simp only [RelD, RelWith] at hx hy
+    simp only [RelData, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     rfl
   | .point _, _, _, _, hx, hy => by
-    simp only [RelD, RelWith] at hx hy
+    simp only [RelData, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     exact PartialBijection.point_of_eq rfl
   | .str, ⟨_, _⟩, ⟨_, _⟩, _, hx, hy => by
-    simp only [RelD, RelWith] at hx hy
+    simp only [RelData, RelWith] at hx hy
     rw [hx] at hy
     cases hy
     rfl
@@ -80,7 +80,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     obtain rfl := find_det hf hf'
     rw [hx] at hy
     cases hy
-    exact relDs_same ts hvs hvs'
+    exact relDatas_same ts hvs hvs'
   | .bag t, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, ys, hp, hh⟩,
       ⟨d', _, dt', sv', hc', _, hy, _, ys', hp', hh'⟩ => by
     obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
@@ -88,7 +88,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     obtain rfl := slotsVal_inj hy
     have hs : Forall2 (Ty.rel0 ValRen.refl t) ys ys' := holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by
       rw [e1, List.cons.injEq] at e2
-      exact relD_same t h1 (e2.1 ▸ h2)) hh hh'
+      exact relData_same t h1 (e2.1 ▸ h2)) hh hh'
     exact ((Multi.of_forall2 hs).perm_left hp).perm_right hp'
   | .table k w, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, ys, hp, hh⟩,
       ⟨d', _, dt', sv', hc', _, hy, _, ys', hp', hh'⟩ => by
@@ -98,7 +98,7 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     have hs : Forall2 (fun e e' => Ty.rel0 ValRen.refl k e.1 e'.1 ∧ Ty.rel0 ValRen.refl w e.2 e'.2) ys ys' :=
       holds2_same (fun _ _ _ ⟨_, _, e1, hk1, hw1⟩ ⟨_, _, e2, hk2, hw2⟩ => by
         rw [e1, List.cons.injEq, List.cons.injEq] at e2
-        exact ⟨relD_same k hk1 (e2.1 ▸ hk2), relD_same w hw1 (e2.2.1 ▸ hw2)⟩) hh hh'
+        exact ⟨relData_same k hk1 (e2.1 ▸ hk2), relData_same w hw1 (e2.2.1 ▸ hw2)⟩) hh hh'
     exact ((Multi.of_forall2 hs).perm_left hp).perm_right hp'
   | .list t, _, _, _, ⟨d, _, dt, sv, hc, _, hx, _, hh⟩, ⟨d', _, dt', sv', hc', _, hy, _, hh'⟩ => by
     obtain ⟨rfl, -, rfl⟩ := Layout.coll?_det hc hc'
@@ -106,28 +106,28 @@ theorem relD_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelD L t x z �
     obtain rfl := slotsVal_inj hy
     exact holds2_same (fun _ _ _ ⟨_, e1, h1⟩ ⟨_, e2, h2⟩ => by
       rw [e1, List.cons.injEq] at e2
-      exact relD_same t h1 (e2.1 ▸ h2)) hh hh'
+      exact relData_same t h1 (e2.1 ▸ h2)) hh hh'
   | .dsl k _, x, y, _, hx, hy => by
-    cases k <;> simp only [RelD, RelWith, RelDsl.base] at hx
+    cases k <;> simp only [RelData, RelWith, RelDsl.base] at hx
     change _ = Val.int (Int.ofNat y) at hy
     rw [hx] at hy
     cases hy
     rfl
   | .fn .., _, _, _, hx, _ | .param _, _, _, _, hx, _ => hx.elim
-theorem relDs_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} → {vals : List Val} → RelDs L ts x vals →
-    RelDs L ts y vals → Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x y
+theorem relDatas_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} → {vals : List Val} → RelDatas L ts x vals →
+    RelDatas L ts y vals → Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x y
   | [], _, _, _, _, _ => trivial
   | t :: ts, _, _, _, ⟨_, _, e, h, hs⟩, ⟨_, _, e', h', hs'⟩ => by
     rw [e, List.cons.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    exact ⟨relD_same t h h', relDs_same ts hs hs'⟩
+    exact ⟨relData_same t h h', relDatas_same ts hs hs'⟩
 theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
-    {z : Val} → RelDAlts L d k vs x z → RelDAlts L d k vs y z →
+    {z : Val} → RelDataAlts L d k vs x z → RelDataAlts L d k vs y z →
     Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y
   | k, fs :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
     rw [e, Val.ctor.injEq] at e'
     obtain ⟨-, -, rfl⟩ := e'
-    exact relDs_same fs h h'
+    exact relDatas_same fs h h'
   | k, _ :: vs, .inr _, .inr _, _, h, h' => relDAlts_same d (k + 1) vs h h'
   | k, _ :: vs, .inl _, .inr y, _, ⟨_, e, _⟩, h' => by
     obtain ⟨j, _, e', hj⟩ := relDAlts_index d (k + 1) vs y h'
@@ -142,9 +142,9 @@ end
 /-- Two stored data values whose codes are one value are the same, bags and tables read as multisets. -/
 theorem rel0_same {t : Ty} (hd : t.isData = true) {x y : t.den0} {z : Val} (hx : RelV L t (Ty.up t hd x) z)
     (hy : RelV L t (Ty.up t hd y) z) : Ty.rel0 ValRen.refl t x y :=
-  relD_same t (relV_up t hd _ _ hx) (relV_up t hd _ _ hy)
+  relData_same t (relV_up t hd _ _ hx) (relV_up t hd _ _ hy)
 
-/-- `relD_same` for data values as an expression holds them. -/
+/-- `relData_same` for data values as an expression holds them. -/
 theorem relV_same (t : Ty) (hd : t.isData = true) {x y : t.den} {z : Val} (hx : RelV L t x z) (hy : RelV L t y z) :
     Ty.relV ValRen.refl t x y := by
   rw [← Ty.up_down t hd x] at hx

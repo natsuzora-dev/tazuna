@@ -50,13 +50,13 @@ noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
 -- The model reads only the variables a script declares; the others' value is never asked.
 set_option linter.tazuna.silentDefault false in
 /-- A model whose variables hold the values `ws` in order, and whose selectors on other constructors give values of
-their fields' sorts (`selSorted_coverModel`). -/
+their fields' sorts (`selectorSorted_coverModel`). -/
 noncomputable def coverModel (L : Layout) (ws : List Val) : Model :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun d k j _ => layoutField L d k j, defs := fun _ => .bool false, funs := fun _ _ => 0 }
 
-theorem selSorted_coverModel (L : Layout) (ws : List Val) {dts : List Datatype} (hd : L.datatypes? = some dts) :
-    SelSorted dts (coverModel L ws) := by
+theorem selectorSorted_coverModel (L : Layout) (ws : List Val) {dts : List Datatype} (hd : L.datatypes? = some dts) :
+    SelectorSorted dts (coverModel L ws) := by
   intro e k j s v hf hinh
   have h : ∃ s w, fieldSort? dts e k j = some s ∧ Val.InSort dts s w := ⟨s, hinh.choose, hf, hinh.choose_spec⟩
   simp only [coverModel, layoutField, hd, h, dite_true]
@@ -91,7 +91,7 @@ theorem coverModel_vars {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w
 
 /-- A model is an SMT-LIB structure for the layout's questions over `tys` where its selectors on other constructors
 are and each variable holds a value of its type's sort. -/
-theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts → SelSorted dts M)
+theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts → SelectorSorted dts M)
     (hv : ∀ n t, tys[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ → Val.InSort dts σ (M.vars n)) :
     LayoutSorted L tys M := by
   intro dts vars hd hvars
@@ -103,7 +103,7 @@ theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts �
 
 theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (InTypeSort L) tys ws)
     (hd : ∀ t ∈ tys, t.isData = true) : LayoutSorted L tys (coverModel L ws) :=
-  layoutSorted_of (fun _ h => selSorted_coverModel L ws h) fun n t ht dts σ hD hs => by
+  layoutSorted_of (fun _ h => selectorSorted_coverModel L ws h) fun n t ht dts σ hD hs => by
     obtain ⟨w, hw, hsw⟩ := forall2_getElem? h ht
     rw [coverModel_vars hw]
     exact hsw (hd t (List.mem_of_getElem? ht)) dts σ hD hs
@@ -735,7 +735,7 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   input : inp.decode M L caller = some x
   case : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case
   inv : Step.PendingInv P s
-  supp : Step.StateSupp s
+  supp : Step.StateBelowCounter s
   keys : Step.KeysOk T s
   held : Step.invariants s = []
   bounded : L.written.state s = true
@@ -754,7 +754,7 @@ theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : S
 with the request it names moved first (`covered_front`), which keeps those facts (`ReachedAt`); or it leaves the state
 as it is and faults nowhere. -/
 theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
     (hxb : L.written.input x = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ M, ReachedAt L T P v senv inp M (s.front x) x) ∨
@@ -781,7 +781,7 @@ def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
 the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
 are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
-    (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
+    (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk T s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
     (inp : SymInput L v (shapes v) senv.nT)
     (hq : FaultLine L T P v senv coded g (StepFits L T P v s x) inp) (hcov : Covered L T P v senv inp (s.front x) x) :
@@ -808,7 +808,7 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
 names are below its counter, its instances are at their keys and its invariants hold. -/
 theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
-    Step.PendingInv P (run T v (Step.State.init v) is).1 ∧ Step.StateSupp (run T v (Step.State.init v) is).1 ∧
+    Step.PendingInv P (run T v (Step.State.init v) is).1 ∧ Step.StateBelowCounter (run T v (Step.State.init v) is).1 ∧
       Step.KeysOk T (run T v (Step.State.init v) is).1 ∧ Step.invariants (run T v (Step.State.init v) is).1 = [] := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   exact ⟨run_inv T chk.sites chk.reach _ Step.init_inv is,

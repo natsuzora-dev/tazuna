@@ -7,7 +7,7 @@ import Tazuna.Smt.LayoutCovers
 /-! Every sort a script declares holds a value, so `Unsat`'s premise is never free: a sort with no value would make
 every question over it unsat whatever it asked. A script declares its variables at `Layout.srt?` of their types and
 its datatypes from `Layout.datatypes?`; where both are found, every data
-type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's a value of `EffSorted`
+type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's a value of `EffectSorted`
 (`varSorted_exists`): a constructor whose fields' sorts are found too, or a collection whose slots are all free.
 `fixV` makes such a value one of its SMT sort too, so some SMT-LIB structure for the declarations exists.
 `sorts_inhabited` gives the `sorts` field of `Unsat` for the scripts of each question family: an input kind's step and
@@ -34,7 +34,7 @@ theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t
 theorem srt_found {t : Ty} (h : (L.srt? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
     (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp) :
     ∃ x, L.find? t = some x := by
-  simp only [Layout.srt?, Ty.primSrt?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
+  simp only [Layout.srt?, Ty.primSort?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
   exact Option.isSome_iff_exists.1 h
 
 theorem slotsView_free (dt : Nat) (zs : List Val) : (n : Nat) →
@@ -167,7 +167,7 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
       ∀ dts' σ, L.datatypes? = some dts' → L.srt? tys[n] = some σ → Val.InSort dts' σ w := fun n h =>
     varSorted_exists hL hd (hs _ (List.getElem_mem h)) (ht _ (List.getElem_mem h))
   refine ⟨{ coverModel L [] with vars := fun n => if h : n < tys.length then (hw n h).choose else .bool false },
-    fun n h => ?_, layoutSorted_of (fun _ h => selSorted_coverModel L [] h) fun n t hn dts' σ hd' hσ => ?_⟩
+    fun n h => ?_, layoutSorted_of (fun _ h => selectorSorted_coverModel L [] h) fun n t hn dts' σ hd' hσ => ?_⟩
   · simp only [h, dite_true]
     exact (hw n h).choose_spec.1
   · obtain ⟨h, rfl⟩ := List.getElem?_eq_some_iff.1 hn

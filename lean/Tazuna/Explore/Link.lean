@@ -214,14 +214,14 @@ theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   have hcb := belowOf_sorted b.ctrs b.state.fresh
   have hwa := belowOf_sorted (a.state.pending.map (·.id)) a.state.nextId
   have hwb := belowOf_sorted (b.state.pending.map (·.id)) b.state.nextId
-  let R : Renaming := ⟨{ keyRen a.ctrRen b.ctrRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
+  let R : Renaming := ⟨{ keyRen a.counterRen b.counterRen (InRename (belowOf a.ctrs a.state.fresh) a.state.fresh)
       (InRename (belowOf b.ctrs b.state.fresh) b.state.fresh) (fun _ _ => renameBelow_compare hca)
       (fun _ _ => renameBelow_compare hcb) with shift := -a.state.now - -b.state.now },
     keyRen a.wireRen b.wireRen (InRename (belowOf (a.state.pending.map (·.id)) a.state.nextId) a.state.nextId)
       (InRename (belowOf (b.state.pending.map (·.id)) b.state.nextId) b.state.nextId)
       (fun _ _ => renameBelow_compare hwa) (fun _ _ => renameBelow_compare hwb)⟩
   have hR : ∀ c c', InRename (belowOf a.ctrs a.state.fresh) a.state.fresh c →
-      InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c' → a.ctrRen c = b.ctrRen c' → R.ctr.rel c c' :=
+      InRename (belowOf b.ctrs b.state.fresh) b.state.fresh c' → a.counterRen c = b.counterRen c' → R.ctr.rel c c' :=
     fun _ _ h1 h2 e => ⟨h1, h2, e⟩
   have hW : ∀ w w', InRename (belowOf (a.state.pending.map (·.id)) a.state.nextId) a.state.nextId w →
       InRename (belowOf (b.state.pending.map (·.id)) b.state.nextId) b.state.nextId w' → a.wireRen w = b.wireRen w' →

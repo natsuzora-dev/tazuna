@@ -649,8 +649,8 @@ section
 variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String}
 
 /-- The model with strings as codes gives values of their fields' sorts on other constructors where the model does. -/
-theorem selSorted_scoded {M : Model} (hM : SelSorted dts M) :
-    SelSorted (dts.map Datatype.code) (scodedModel dts vars litAt S M) := by
+theorem selectorSorted_scoded {M : Model} (hM : SelectorSorted dts M) :
+    SelectorSorted (dts.map Datatype.code) (scodedModel dts vars litAt S M) := by
   intro e k j s v hf hinh
   rw [fieldSort_code] at hf
   obtain ⟨f, hf', rfl⟩ := Option.map_eq_some_iff.1 hf
@@ -712,7 +712,7 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
       scodeV s.datatypes (codeOf S) σ (M.vars n) := fun n σ hn => by simp [scodedModel, hn]
   have hi : ∀ n, s.vars.length ≤ n → ∃ i, (scodedModel s.datatypes s.vars litAt S M).vars n = .int i :=
     fun n hn => by simp [scodedModel, List.getElem?_eq_none hn]
-  refine ⟨scodedModel s.datatypes s.vars litAt S M, codeOf S, hv, hi, ⟨fun n σ hn => ?_, selSorted_scoded hS.2⟩, ?_⟩
+  refine ⟨scodedModel s.datatypes s.vars litAt S M, codeOf S, hv, hi, ⟨fun n σ hn => ?_, selectorSorted_scoded hS.2⟩, ?_⟩
   · by_cases hlt : n < s.vars.length
     · rw [List.getElem?_append_left (by simpa using hlt), List.getElem?_map] at hn
       obtain ⟨σ₀, h₀, rfl⟩ := Option.map_eq_some_iff.1 hn

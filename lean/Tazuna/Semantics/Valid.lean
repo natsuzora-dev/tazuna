@@ -3,7 +3,7 @@ import Tazuna.Semantics.PendingInv
 
 /-! Valid inputs keep every name of a state below its counter, so every cascade a run starts is one `run_lines` speaks about
 (`BelowCounter`). An input is valid when every id it carries is a counter below the state's or a name from outside
-(`Input.Valid`). A state keeps its names below its counter (`StateSupp`): its records and instances relate to themselves
+(`Input.Valid`). A state keeps its names below its counter (`StateBelowCounter`): its records and instances relate to themselves
 under each renaming that keeps those counters, and so does each pending request on its own, as `BelowCounter` reads a step in
 progress (`Acc.Self`). -/
 
@@ -19,7 +19,7 @@ def State.Self (P : ValRen) (s : State v) : Prop :=
     ∀ p ∈ s.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
 
 /-- A state whose names are below its counter. -/
-abbrev StateSupp (s : State v) : Prop := Below State.Self s.fresh s
+abbrev StateBelowCounter (s : State v) : Prop := Below State.Self s.fresh s
 
 theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s) : Acc.Self P ({ state := s } : Acc v) :=
   ⟨⟨⟨h.1, h.2.1, Multi.of_forall2 (forall2_refl_of h.2.2), PartialBijection.point_of_eq rfl⟩, Multi.nil, Multi.nil, Multi.nil⟩,
@@ -29,9 +29,9 @@ theorem Acc.Self.state {P : ValRen} {a : Acc v} (h : Acc.Self P a) : State.Self 
   ⟨h.1.1.1, h.1.1.2.1, h.2.1⟩
 
 /-- The same records and instances, a subset of the pending requests, and a counter no lower. -/
-theorem StateSupp.sub {s s' : State v} (h : StateSupp s) (hr : s'.records = s.records)
+theorem StateBelowCounter.sub {s s' : State v} (h : StateBelowCounter s) (hr : s'.records = s.records)
     (hm : s'.machines = s.machines) (hp : ∀ p ∈ s'.pending, p ∈ s.pending) (hf : s.fresh ≤ s'.fresh) :
-    StateSupp s' := fun P hP => by
+    StateBelowCounter s' := fun P hP => by
   obtain ⟨h1, h2, h3⟩ := h P (hP.mono hf)
   exact ⟨hr ▸ h1, hm ▸ h2, fun p hp' => h3 p (hp p hp')⟩
 
@@ -51,7 +51,7 @@ theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : R
   cases h; assumption
 
 /-- An accepted command's step in progress, before its cascade, has its names below its counter. -/
-theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
+theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.input.den0}
     (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.input i i)
     {a : Acc v} (h : execCommand T { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
@@ -91,7 +91,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
     | .inr (.inl (j, ())), _ => cases h
 
 /-- An answer's step in progress, before its cascade, has its names below its counter. -/
-theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
+theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
@@ -99,7 +99,7 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
       (p.request.onAnswer.fn (h ▸ value, ())) = .ok a) : BelowCounter a := by
   subst h
   let s' : State v := s.filterPending (·.id != to)
-  have hs' : StateSupp s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
+  have hs' : StateBelowCounter s' := hs.sub rfl rfl (fun q hq => (List.mem_filter.1 hq).1) (Nat.le_refl _)
   have ha0 : Below Acc.Self s.fresh ({ state := s' } : Acc v) := fun P hP =>
     (hs' P hP).acc
   have hevs : ∀ ev ∈ (show List v.event.den0 from p.request.onAnswer.fn (value, ())), ∀ P : PartialBijection, P.Fixes s.fresh →
@@ -110,7 +110,7 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
   rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
 
 /-- An event's step in progress, before its cascade, has its names below its counter. -/
-theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateSupp s)
+theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     (i : Fin v.subscribes.length) {value : (v.subscribes.get i).event.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value) {a : Acc v}
     (happ : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a) :
@@ -130,7 +130,7 @@ variable {r e : Ty} {n : Nat}
 counters below `n`: under the renaming that keeps exactly those counters each instance's data relates to something,
 so its names are below `n`. -/
 theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
-    {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l) :
+    {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l) :
     ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
   intro i hi P hP
   obtain ⟨j, -, hk', hs'⟩ := (hl _ (PartialBijection.below_fixes n)).mem_left hi
@@ -138,10 +138,10 @@ theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.st
 
 theorem insts_rel {m : MachineV r e} {l : Instances m}
     (h : ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
-    ∀ P : PartialBijection, P.Fixes n → Insts.Rel P l l :=
+    ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l :=
   fun P hP => Multi.of_forall2 (forall2_refl_of fun i hi => h i hi P hP)
 
-theorem fired_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
+theorem fired_self {m : MachineV r e} (hm : m.Equivariant) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {i : Instance m}
     (hi : ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) :
     (∀ P : PartialBijection, P.Fixes n → Instance.Rel P (fired m records now i).1 (fired m records now i).1) ∧
@@ -158,7 +158,7 @@ theorem fired_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
       fun x hx P hP => forall2_self (enter_rel hm (hrec P hP) (PartialBijection.point_of_eq (rfl : now = now)) (hi P hP).1 (htg P hP)).2 x hx⟩
   · exact ⟨hi, fun _ hx => nomatch hx⟩
 
-theorem fireKey_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
+theorem fireKey_self {m : MachineV r e} (hm : m.Equivariant) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) (k : m.key.den0) :
     (l : List (Instance m)) → (∀ i ∈ l, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i) →
     ∀ {x}, fireKey m records now k l = some x →
@@ -191,7 +191,7 @@ theorem fireKey_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
       · exact ih.1 j hj
 
 theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records)
-    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equi ∧ m.state.comparable = true) → (j : Fin ms.length) →
+    (now : Int) : {ms : List (MachineV r e)} → (∀ m ∈ ms, m.Equivariant ∧ m.state.comparable = true) → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ {x}, fireAt records now j k l = some x →
     (∀ P : PartialBijection, P.Fixes n → Machines.Rel P x.1 x.1) ∧ ∀ y ∈ x.2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P y y
@@ -211,7 +211,7 @@ theorem fireAt_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes
       (fun P hP => (hl P hP).2) hb
     exact ⟨fun P hP => ⟨(hl P hP).1, ih.1 P hP⟩, ih.2⟩
 
-theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equi ∧ m.state.comparable = true) (t : Option (TimerRef v))
+theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equivariant ∧ m.state.comparable = true) (t : Option (TimerRef v))
     (s : State v) (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records)
     (hl : ∀ P : PartialBijection, P.Fixes n → Machines.Rel P s.machines s.machines) {s' : State v}
     {effs : List (Requester × EffectV v.event)} (h : fire s t = some (s', effs)) :
@@ -232,7 +232,7 @@ end Fire
 
 /-- A clock line's step in progress, before its cascade, has its names below its counter. -/
 theorem clock_begin (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
+    (hs : StateBelowCounter s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
     {effs : List (Requester × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
     (h : start { state := s' } effs = .ok a) : BelowCounter a := by
   obtain ⟨hm', he, hr, hp, hfr, hn⟩ := fire_self (n := s.fresh) (fun m hm => ⟨hv.machines m hm, hv.states m hm⟩) t
@@ -245,8 +245,8 @@ theorem clock_begin (hv : v.Equivariant) {s : State v}
     (by rw [hp] at hp'; exact hp')⟩)
     (fun x hx => he x hx P hP) h
 
-theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateSupp s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → BelowCounter a) : StateSupp (finish T s0 x).state := by
+theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateBelowCounter s0) (x : Except Fault (Acc v))
+    (hx : ∀ a, x = .ok a → BelowCounter a) : StateBelowCounter (finish T s0 x).state := by
   unfold finish ended
   split
   · exact hs0
@@ -281,13 +281,13 @@ theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) �
   | [] => trivial
   | _ :: ms => ⟨Multi.nil, machines_empty P ms⟩
 
-theorem init_supp (hv : v.Equivariant) : StateSupp (State.init v) :=
+theorem init_supp (hv : v.Equivariant) : StateBelowCounter (State.init v) :=
   fun P _ => ⟨(hv.self P).init, machines_empty P v.machines, fun _ h => nomatch h⟩
 
 /-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one `run_lines` speaks
 about. -/
 theorem begins_supp (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) {x : Input v} (hx : x.Valid s) {a : Acc v}
+    (hs : StateBelowCounter s) {x : Input v} (hx : x.Valid s) {a : Acc v}
     (h : begins T s x = some a) : BelowCounter a := by
   have hi := begins_inv T h
   cases x with
@@ -307,9 +307,9 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
 
 /-- A step on a valid input keeps the state's names below its counter. -/
 theorem step_supp (hv : v.Equivariant) {s : State v}
-    (hs : StateSupp s) (x : Input v) (hx : x.Valid s) :
-    StateSupp (step T v s x).state :=
-  step_keeps T StateSupp hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
+    (hs : StateBelowCounter s) (x : Input v) (hx : x.Valid s) :
+    StateBelowCounter (step T v s x).state :=
+  step_keeps T StateBelowCounter hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
     finish_supp T hv h0 a fun _ ha => begins_supp T hv hs hx (begins_of_cascade T (ha ▸ hbg))
 end Step
 

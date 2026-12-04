@@ -261,7 +261,7 @@ questions it is. -/
 def directKey (inputs name : List String) : String := Sha256.hex (frame [frame inputs, frame name]).toUTF8
 
 /-- A direct key's entry: the text key of the script whose answer decided, then the datatype each of its datatype
-numbers stands for (`DtNames.back`) and the variables it asks values of (`Keyed.shows`), to read the answer back
+numbers stands for (`DatatypeNames.back`) and the variables it asks values of (`Keyed.shows`), to read the answer back
 without building the script, then what asking it sent the solver (`Tally`), which a run that reads the entry tallies
 as sent. -/
 def entryText (q : Keyed) (t : Tally) : String :=

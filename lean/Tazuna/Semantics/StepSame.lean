@@ -31,8 +31,8 @@ section Machine
 variable {r e : Ty}
 
 /-- Instances the same up to order and a time shift, item by item. -/
-abbrev Insts.Shift (d : Int) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
-  Insts.Renaming (ValRen.shifted d)
+abbrev Instances.Shift (d : Int) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
+  Instances.Renaming (ValRen.shifted d)
 
 abbrev Machines.Shift (d : Int) {ms : List (MachineV r e)} : Machines ms → Machines ms → Prop :=
   Machines.Renaming (ValRen.shifted d)

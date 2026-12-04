@@ -5,9 +5,9 @@ import Tazuna.Sha256
 /-! A script is one question to the solver in standard SMT-LIB 2.6: declarations, definitions of its shared terms,
 assertions, a plain `(check-sat)`, the solver's reason where it answers unknown, and, for a sat answer, the values of
 the variables it asks for. The answer names each value by its variable, so a caller reads values by name, never by
-position. A script declares only the datatypes it reads, numbered by first use in its text (`DtNames`), so its text
+position. A script declares only the datatypes it reads, numbered by first use in its text (`DatatypeNames`), so its text
 does not change when the spec adds, drops or reorders a type the script does not read; the answer's values are read
-back to the encoder's numbers (`Answer.named` with `DtNames.back`). -/
+back to the encoder's numbers (`Answer.named` with `DatatypeNames.back`). -/
 
 namespace Tazuna.Smt
 
@@ -27,27 +27,27 @@ def Datatype.text (i : Nat) (d : Datatype) : String :=
 numbered in the order a depth-first walk of the text finishes them (the variables' sorts, then each definition and
 assertion in turn), so a datatype comes after the datatypes of its fields and is declared before its first use, and
 the numbers depend on what the script reads, never on where the encoder's list put a datatype. -/
-structure DtNames where
+structure DatatypeNames where
   /-- `D<l>` in the text is datatype `back[l]` of the encoder's list. -/
   back : Array Nat
   /-- The number in the text of each datatype of the encoder's list the script reaches. -/
   num : Array (Option Nat)
 
 /-- The names after the walk reaches the sort, `fuel` bounding its depth (datatypes refer only to earlier ones). -/
-def DtNames.visit (dts : List Datatype) : Nat → DtNames → SmtSort → DtNames
+def DatatypeNames.visit (dts : List Datatype) : Nat → DatatypeNames → SmtSort → DatatypeNames
   | fuel + 1, nm, .dt g =>
     match nm.num[g]?.join, dts[g]? with
     | none, some d =>
-      let nm := d.ctors.flatten.foldl (DtNames.visit dts fuel) nm
+      let nm := d.ctors.flatten.foldl (DatatypeNames.visit dts fuel) nm
       if (nm.num[g]?.join).isSome then nm else ⟨nm.back.push g, nm.num.set! g (some nm.back.size)⟩
     | _, _ => nm
   | _, nm, _ => nm
 
 /-- The names after the walk reaches the sort. -/
-def DtNames.reachSort (dts : List Datatype) (nm : DtNames) (s : SmtSort) : DtNames := nm.visit dts (dts.length + 1) s
+def DatatypeNames.reachSort (dts : List Datatype) (nm : DatatypeNames) (s : SmtSort) : DatatypeNames := nm.visit dts (dts.length + 1) s
 
 /-- The names after the walk reaches the term's datatypes, in the order the term is printed. -/
-def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
+def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → DatatypeNames
   | nm, .not a | nm, .len a => nm.reach dts a
   | nm, .and a b | nm, .or a b | nm, .eq a b | nm, .lt a b | nm, .le a b | nm, .add a b | nm, .sub a b
   | nm, .mul a b | nm, .div a b | nm, .mod a b | nm, .cat a b | nm, .slt a b => (nm.reach dts a).reach dts b
@@ -58,14 +58,14 @@ def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
   | nm, _ => nm
 
 /-- The names of a script's variables' sorts. -/
-def DtNames.of (dts : List Datatype) (vars : List SmtSort) : DtNames :=
-  vars.foldl (DtNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
+def DatatypeNames.of (dts : List Datatype) (vars : List SmtSort) : DatatypeNames :=
+  vars.foldl (DatatypeNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
 
 set_option linter.tazuna.silentDefault false in
 /-- The number of datatype `g` in the text. The walk names every datatype of the encoder's list the text reads, so
 the default, a number the script does not declare, is read only for an index the list does not have; the solver then
 rejects the script (`Answer.failed`, an engine fault) rather than answer for another datatype. -/
-def DtNames.name (nm : DtNames) (g : Nat) : Nat := (nm.num[g]?.join).getD (nm.back.size + g)
+def DatatypeNames.name (nm : DatatypeNames) (g : Nat) : Nat := (nm.num[g]?.join).getD (nm.back.size + g)
 
 def SmtSort.rename (f : Nat → Nat) : SmtSort → SmtSort
   | .dt i => .dt (f i)
@@ -108,7 +108,7 @@ def Val.renames (f : Nat → Nat) : List Val → List Val
 end
 
 /-- The declaration lines of the datatypes the names number from `k` on, in their numbers' order. -/
-def DtNames.linesFrom (nm : DtNames) (dts : List Datatype) (k : Nat) : List String :=
+def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat) : List String :=
   (nm.back.toList.zipIdx.drop k).filterMap fun (g, l) =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
@@ -125,7 +125,7 @@ structure Script where
 
 /-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts, each after the declarations of the
 datatypes it reads first, with the names after them. -/
-def defineLines (dts : List Datatype) : DtNames → Nat → List ((Σ s, Term s) × STerm) → List String × DtNames
+def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, Term s) × STerm) → List String × DatatypeNames
   | nm, _, [] => ([], nm)
   | nm, i, ((⟨srt, _⟩, b)) :: ds =>
     let nm' := (nm.reachSort dts srt).reach dts b
@@ -157,14 +157,14 @@ identity on values), with whatever builds the goals added later, so finding a go
 equal objects. -/
 structure ScriptPrefix where
   script : Script
-  names : DtNames
+  names : DatatypeNames
   defs : Defs
   parts : TextParts
   digest : String
 
 /-- The script's declarations and the solver's header lines, before any assertion. -/
 def Script.start (s : Script) (header : List String) : ScriptPrefix :=
-  let nm := DtNames.of s.datatypes s.vars
+  let nm := DatatypeNames.of s.datatypes s.vars
   let parts : TextParts :=
     { head := linesText (header ++ ["(set-option :produce-models true)", "(set-logic ALL)"] ++
         nm.linesFrom s.datatypes 0 ++
@@ -251,7 +251,7 @@ deriving Repr
 
 -- The solver names only the datatypes the script declares, so the default is never read.
 set_option linter.tazuna.silentDefault false in
-/-- The answer with each datatype's number in the script's text read as the encoder's (`DtNames`). -/
+/-- The answer with each datatype's number in the script's text read as the encoder's (`DatatypeNames`). -/
 def Answer.named (back : Array Nat) : Answer → Answer
   | .sat vs => .sat (vs.map fun (n, v) => (n, v.rename fun l => back[l]?.getD l))
   | a => a

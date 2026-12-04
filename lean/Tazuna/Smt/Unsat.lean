@@ -14,13 +14,13 @@ open Tazuna.Ir
 /-- A value of an effect type's datatype: one of its variants, request kinds then own kinds, with fields of their
 sorts, or the one constructor the datatype gets when no kind exists. `Sorted` holds of no effect value: only a commute
 question has variables of an effect type. -/
-def EffSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
+def EffectSorted (L : Layout) (e : Ty) (w : Val) : Prop :=
   ∃ d n k vals, L.find? (.dsl .effect [e]) = some (d, n) ∧ w = .ctor d k vals ∧
     ((∃ fs, (L.effectFields e)[k]? = some fs ∧ SortedVs L fs vals) ∨ (L.effectFields e = [] ∧ k = 0 ∧ vals = []))
 
 /-- A value of the sort a script declares a variable of the type at. -/
 def VarSorted (L : Layout) : Ty → Val → Prop
-  | .dsl .effect [e], w => EffSorted L e w
+  | .dsl .effect [e], w => EffectSorted L e w
   | t, w => Sorted L t w
 
 theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) : VarSorted L t w := by
@@ -48,7 +48,7 @@ def VarsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
 /-- The model's variables hold, by one coding `c` of strings, the values of a model with sorted variables
 (`VarsSorted`) with strings as codes, each by the sort the script declares it at (`scodeV`); the literals' variables
 the variant adds hold Ints. -/
-def AbsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
+def AbstractSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
   ∃ M₀ c, VarsSorted L q M₀ ∧
     (∀ n σ, q.script.vars[n]? = some σ → n < q.tys.length → M.vars n = scodeV q.script.datatypes c σ (M₀.vars n)) ∧
     ∀ n, q.script.vars.length ≤ n → ∃ i, M.vars n = .int i
@@ -70,11 +70,11 @@ theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Mo
 /-- The solver found no model of a script it read for the question: of its script, no model whose variables hold
 values of the sorts of the question's types (`VarsSorted`); or of the abstract variant it reads
 first (`Script.absWith`, with strings as codes too, for whatever literals it names), no model whose variables hold
-such values with strings as codes (`AbsSorted`). This says no
+such values with strings as codes (`AbstractSorted`). This says no
 more than an unsat answer, because each value a model holds is one an SMT-LIB structure for the script holds:
 - `vars`: each declared variable holds a value of its sort, its fields and its free slots' items included
   (`WellSorted`). The script reads no other variable.
-- `selOther`: a selector on another constructor gives a value of its field's sort (`SelSorted`). A solver rejects a
+- `selOther`: a selector on another constructor gives a value of its field's sort (`SelectorSorted`). A solver rejects a
   datatype whose field sort holds no value.
 - `divZero`, `modZero`, `funs`: Ints of Ints by their types, as SMT-LIB leaves division by 0 and the declared
   functions `u0` and `u1`.
@@ -92,7 +92,7 @@ response's (`resp_sorts`) and a search's cubes (`cube_sorts`). -/
 structure Unsat (L : Layout) (q : TypedScript) : Prop where
   sorts : SortsInhabited L q.tys
   answered : NoModel q.script (VarsSorted L q) ∨
-    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbsSorted L q)
+    ∃ lits s, q.script.absWith lits = some s ∧ NoModel s (AbstractSorted L q)
 
 /-- A question's script is its context's with its assertions added. -/
 theorem TypedScript.script_split (q : TypedScript) :
@@ -107,7 +107,7 @@ theorem TypedScript.exact_text (q : TypedScript) (header lits : List String) :
 
 /-- What search sends first for a question is the text of an abstract variant of what the solver reads for it, the
 script `Unsat` names, with the literals the prefix names. -/
-theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbsPrefix} {k : Keyed}
+theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbstractPrefix} {k : Keyed}
     (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
     ∃ s, q.script.absWith lits = some s ∧ k.text () = s.text header := by
   rw [TypedScript.script_split]
@@ -182,13 +182,13 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-theorem mem_instBroken {cs : InstChecks} {n : String} (h : n ∈ instBroken M cs) :
+theorem mem_instBroken {cs : InstanceChecks} {n : String} (h : n ∈ instBroken M cs) :
     ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by
   simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
   obtain ⟨c, ⟨hc, ho⟩, hn⟩ := h
   exact ⟨c, hc, ho, hn⟩
 
-theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
+theorem instBroken_nil {cs : InstanceChecks} (h : instBroken M cs = []) :
     ∀ c ∈ cs.slots, Holds M c.occupied → brokenIn M c.rules = [] := by
   intro c hc ho
   apply List.eq_nil_iff_forall_not_mem.2
@@ -200,7 +200,7 @@ theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
   cases this
 
 /-- Where no instance's rule is broken, every instance's rules hold. -/
-theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
+theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     checksBroken M ms checks = [] → Holds M (allT (checks.toList.map instHoldT))
   | [], .nil, _ => holds_tt
   | m :: ms, .cons cs rest, h => by
@@ -219,7 +219,7 @@ theorem instHold_of_nil : (ms : List (MachineV r e)) → (checks : PerMachine (f
     · exact .inl ho
 
 /-- Where every instance's rules hold, no instance's rule is broken. -/
-theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
+theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     Holds M (allT (checks.toList.map instHoldT)) → checksBroken M ms checks = []
   | [], .nil, _ => rfl
   | m :: ms, .cons cs rest, h => by
@@ -236,7 +236,7 @@ theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (f
     · rw [hnil] at hn; cases hn
 
 /-- An instance rule broken at a step's end makes the question of its machine and name true. -/
-theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
+theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstanceChecks) ms) →
     {b : InvariantRule} → b ∈ checksBroken M ms checks →
     ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧
       b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule [mc.2])

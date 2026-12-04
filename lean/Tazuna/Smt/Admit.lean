@@ -436,17 +436,17 @@ def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option
   callers.mapM fun x => embedT L c (Ty.up c hc x)
 
 /-- Where the layout holds the rules' list and its `(name, holds)` items. -/
-structure RulesD where
+structure RulesLayout where
   list : FoundColl L Ty.rules [.tuple [.str, Ty.bool]]
   item : Found L (.tuple [.str, Ty.bool])
 
 /-- The rules' list in the layout. -/
-def RulesD.of : Except EncodeGap (RulesD L) := do
+def RulesLayout.of : Except EncodeGap (RulesLayout L) := do
   pure ⟨← FoundColl.of L Ty.rules [.tuple [.str, Ty.bool]], ← Found.of L (.tuple [.str, Ty.bool])⟩
 
 /-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
 holds, so it is never broken. -/
-def slotRules (R : RulesD L) (rs : Term (L.sort Ty.rules)) : List (Term .str × Term .bool) :=
+def slotRules (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : List (Term .str × Term .bool) :=
   (slotsOf (L.dtOf Ty.rules) R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
     (.sel R.item.d 0 0 sl.2.1, .or (.not sl.1) (Term.sel (s := .bool) R.item.d 0 1 sl.2.1))
 
@@ -463,7 +463,7 @@ def litRules : List (Term .str × Term .bool) → Except EncodeGap (List (String
       | _ => throw (.unencodable .dynamicName)
 
 /-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
-def ruleTerms (R : RulesD L) (rs : Term (L.sort Ty.rules)) : Except EncodeGap (List (String × Term .bool)) :=
+def ruleTerms (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : Except EncodeGap (List (String × Term .bool)) :=
   litRules (slotRules L R rs)
 
 /-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
@@ -489,7 +489,7 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
 
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
-def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.termCoded = true)
+def encodeAdmit {i c : Ty} (R : RulesLayout L) (hi : i.termCoded = true) (hc : c.termCoded = true)
     (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc
@@ -642,7 +642,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
-theorem rules_broken {R : RulesD L} {rs : Term (L.sort Ty.rules)} {rules : List (String × Term .bool)} (hr : ruleTerms L R rs = .ok rules)
+theorem rules_broken {R : RulesLayout L} {rs : Term (L.sort Ty.rules)} {rules : List (String × Term .bool)} (hr : ruleTerms L R rs = .ok rules)
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
   rw [litRules_broken M _ hr]
@@ -736,7 +736,7 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
     {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} {R : RulesD L}
+    {a : AdmitOut} {c1 : Term .bool} {R : RulesLayout L}
     (henc : encodeAdmit (c := (Ty.origin v.caller)) L R hit rfl ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
       (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
@@ -818,7 +818,7 @@ theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
     {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List (Term (L.sort c))} (input : i.den0) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term .bool} {R : RulesLayout L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc

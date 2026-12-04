@@ -32,7 +32,7 @@ theorem occupied_mem {sv : List (Bool × List Val)} {p : Bool × List Val} (hp :
 
 mutual
 /-- A value that codes data has its type's sort. -/
-theorem sorted_of_relD : (t : Ty) → (x : t.den0) → (z : Val) → RelD L t x z → Sorted L t z
+theorem sorted_of_relData : (t : Ty) → (x : t.den0) → (z : Val) → RelData L t x z → Sorted L t z
   | .int, x, _, h | .point _, x, _, h | .span, x, _, h | .bool, x, _, h => ⟨x, h⟩
   | .str, x, _, h => ⟨(x : Str), h⟩
   | .dsl .fresh _, x, _, h => ⟨_, h⟩
@@ -41,51 +41,51 @@ theorem sorted_of_relD : (t : Ty) → (x : t.den0) → (z : Val) → RelD L t x 
     cases x with
     | fresh s i => exact ⟨d, n, hf, .inl ⟨s, i, rfl⟩⟩
     | named s => exact ⟨d, n, hf, .inr ⟨s, rfl⟩⟩
-  | .adt i a vs, x, z, ⟨d, n, hf, h⟩ => ⟨d, n, hf, sortedAlts_of_relD d 0 vs x z h⟩
-  | .tuple ts, x, z, ⟨d, n, vals, hf, hz, h⟩ => ⟨d, n, vals, hf, hz, sortedVs_of_relDs ts x vals h⟩
+  | .adt i a vs, x, z, ⟨d, n, hf, h⟩ => ⟨d, n, hf, sortedAlts_of_relData d 0 vs x z h⟩
+  | .tuple ts, x, z, ⟨d, n, vals, hf, hz, h⟩ => ⟨d, n, vals, hf, hz, sortedVs_of_relDatas ts x vals h⟩
   | .bag t, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, _, _, hh⟩ => by
     subst h3 h4
     refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb z hz => ?_⟩
     obtain ⟨y, -, z', hz', hr⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'
-    exact sorted_of_relD t y _ hr
+    exact sorted_of_relData t y _ hr
   | .list t, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     subst h3 h4
     refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb z hz => ?_⟩
     obtain ⟨y, -, z', hz', hr⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'
-    exact sorted_of_relD t y _ hr
+    exact sorted_of_relData t y _ hr
   | .table k w, _, _, ⟨d, n, dt, sv, h1, h3, h4, h5, _, _, hh⟩ => by
     subst h3 h4
     refine ⟨d, sv.length, dt, sv, h1, collView_slots sv h5, fun p hp hb zk zv hz => ?_⟩
     obtain ⟨y, -, zk', zv', hz', hk, hw⟩ := forall2_mem_right hh p.2 (occupied_mem hp hb)
     rw [hz] at hz'
     cases hz'
-    exact ⟨sorted_of_relD k y.1 _ hk, sorted_of_relD w y.2 _ hw⟩
-theorem sortedVs_of_relDs : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (zs : List Val) → RelDs L ts x zs →
+    exact ⟨sorted_of_relData k y.1 _ hk, sorted_of_relData w y.2 _ hw⟩
+theorem sortedVs_of_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (zs : List Val) → RelDatas L ts x zs →
     SortedVs L ts zs
   | [], _, _, h => by subst h; trivial
   | t :: ts, (x, xs), _, ⟨z, zs, h, hz, hzs⟩ => by
     subst h
-    exact ⟨sorted_of_relD t x z hz, sortedVs_of_relDs ts xs zs hzs⟩
-theorem sortedAlts_of_relD (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (z : Val) → RelDAlts L d k vs x z → SortedAlts L d k vs z
-  | k, fs :: _, .inl x, _, ⟨vals, h, hr⟩ => ⟨k, vals, h, .inl ⟨rfl, sortedVs_of_relDs fs x vals hr⟩⟩
+    exact ⟨sorted_of_relData t x z hz, sortedVs_of_relDatas ts xs zs hzs⟩
+theorem sortedAlts_of_relData (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+    (z : Val) → RelDataAlts L d k vs x z → SortedAlts L d k vs z
+  | k, fs :: _, .inl x, _, ⟨vals, h, hr⟩ => ⟨k, vals, h, .inl ⟨rfl, sortedVs_of_relDatas fs x vals hr⟩⟩
   | k, _ :: vs, .inr y, z, h => by
-    have hs := sortedAlts_of_relD d (k + 1) vs y z h
+    have hs := sortedAlts_of_relData d (k + 1) vs y z h
     obtain ⟨k', vals, hz, hle⟩ := sortedAlts_ge (k + 1) vs hs
     exact ⟨k', vals, hz, .inr ⟨by omega, hs⟩⟩
 end
 
 theorem sorted_capRel {t : Ty} {f : Fun t} {z : Val} (h : CapRel L f z) : Sorted L (.tuple f.Γ) z := by
   obtain ⟨d, n, vals, hf, hz, hr⟩ := h
-  exact ⟨d, n, vals, hf, hz, sortedVs_of_relDs f.Γ f.env vals hr⟩
+  exact ⟨d, n, vals, hf, hz, sortedVs_of_relDatas f.Γ f.env vals hr⟩
 
 /-- A value that codes an own effect has the effect datatype's sort. -/
-theorem effSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
-    (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) : EffSorted L e z := by
+theorem effectSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
+    (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) : EffectSorted L e z := by
   obtain ⟨d, n, hf, hr⟩ := h
   obtain ⟨k, key, vals, hk, hz, hh⟩ := hr
   refine ⟨d, n, _, vals, hf, hz, .inl ⟨key.fields, ?_, ?_⟩⟩
@@ -97,13 +97,13 @@ theorem effSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
       | query => exact hh.elim
       | command name' c' i' j' value onAnswer =>
         obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-        exact ⟨sorted_of_relD _ _ _ hi, hΓ ▸ sorted_capRel hcap, trivial⟩
+        exact ⟨sorted_of_relData _ _ _ hi, hΓ ▸ sorted_capRel hcap, trivial⟩
     | query e' name c i o a =>
       cases x with
       | command => exact hh.elim
       | query name' c' i' o' value onAnswer =>
         obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-        exact ⟨sorted_of_relD _ _ _ hi, hΓ ▸ sorted_capRel hcap, trivial⟩
+        exact ⟨sorted_of_relData _ _ _ hi, hΓ ▸ sorted_capRel hcap, trivial⟩
 
 /-- An own effect some value codes is coded by one of its effect datatype's sort: its fields fixed (`fixV`), which
 keeps them related. -/
@@ -123,14 +123,14 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
       | query => exact hh.elim
       | command name' c' i' j' value onAnswer =>
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
-        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relD _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDs _ _ _ hrs⟩
+        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relData _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDatas _ _ _ hrs⟩
         simp [fixV, ← h6, hfg, Val.args]
     | query e' name c i o a =>
       cases x with
       | command => exact hh.elim
       | query name' c' i' o' value onAnswer =>
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
-        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relD _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDs _ _ _ hrs⟩
+        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relData _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDatas _ _ _ hrs⟩
         simp [fixV, ← h6, hfg, Val.args]
   · obtain ⟨d', n', hf', rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'
@@ -177,8 +177,8 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
   obtain ⟨vals, hvals⟩ := Option.isSome_iff_exists.1 hsome
   obtain ⟨z1, hz1, hi1⟩ := effFix hL he1.choose_spec
   obtain ⟨z2, hz2, hi2⟩ := effFix hL he2.choose_spec
-  have hs1 := effSorted_of_rel hz1
-  have hs2 := effSorted_of_rel hz2
+  have hs1 := effectSorted_of_rel hz1
+  have hs2 := effectSorted_of_rel hz2
   have hsorted := embedState_sorted hvals
   have hsrt := embedState_inTypeSort hvals
   have hlen : vals.length = (stateTys v (shapes v)).length := (forall2_length hsorted).symm
@@ -277,7 +277,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
       obtain ⟨i, hi⟩ := hints w ws n (by omega) hn
       rw [hi]
       exact varSorted_of_sorted ⟨_, rfl⟩
-  · refine layoutSorted_of (fun _ h => selSorted_coverModel L _ h) fun n t ht dts σ hD hs => ?_
+  · refine layoutSorted_of (fun _ h => selectorSorted_coverModel L _ h) fun n t ht dts σ hD hs => ?_
     have hn : n < (commuteQTys v w).length := (List.getElem?_eq_some_iff.1 ht).1
     by_cases hlt : n < commuteVar v + 2
     · have h' : n < (commuteTys v).length := by simp [hpl, commuteVar, stateWidth] at hlt ⊢; omega
@@ -304,7 +304,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (CommuteFits L.count T a0 x1 x2) p)
     (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
-    (hsupp : Step.StateSupp a0.state) (hqk : Step.QueueOk P a0)
+    (hsupp : Step.StateBelowCounter a0.state) (hqk : Step.QueueOk P a0)
     (hsa : Step.BelowCounter a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
     (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z)

@@ -21,12 +21,12 @@ def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L
   pure (.not (allT (eqs.map .not)))
 
 /-- An instance table slot is empty or its key is in the bag. -/
-def inBagAt (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstSlot L m) :
+def inBagAt (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstanceSlot L m) :
     Except EncodeGap (Term .bool) := do
   pure (.or (.not sl.flag) (← bagHasT L m hk SB (Code.ofSorted m.key sl.key hk)))
 
 /-- A bag slot is empty or its item is the key of an occupied instance table slot. -/
-def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstSlot L m)) (sl : Slot [L.sort m.key]) :
+def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstanceSlot L m)) (sl : Slot [L.sort m.key]) :
     Except EncodeGap (Term .bool) := do
   let hits ← So.mapM (hitAt L m hk (Code.ofSorted m.key sl.2.1 hk))
   pure (.or (.not sl.1) (anyT (hits.map fun (f, h, _) => .and f h)))
@@ -90,8 +90,8 @@ theorem holds_or_of {a b : Term .bool} (h : (b.denote M).toBool = true) : Holds 
 theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List (Slot [L.sort m.key])}
     {svB : List (Bool × List Val)} {ysB : List m.key.den}
     (hSB : SlotsDen M SB svB) (hyB : Holds2 (EBag L m.key) ysB svB) :
-    (So : List (InstSlot L m)) → (sv : List (Bool × List Val)) → (ys : List (m.key.den × m.state.den)) →
-    SlotsDen M (So.map InstSlot.slot) sv → Holds2 (ETab L m.key m.state) ys sv →
+    (So : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) → (ys : List (m.key.den × m.state.den)) →
+    SlotsDen M (So.map InstanceSlot.slot) sv → Holds2 (ETab L m.key m.state) ys sv →
     (∀ y ∈ ys, ysB.any (fun b => Ty.deq m.key b y.1) = true) → {ts : List (Term .bool)} →
     So.mapM (inBagAt L m hkT SB) = .ok ts → ∀ t ∈ ts, Holds M t
   | [], [], ys, _, _, _, ts, h => by
@@ -131,9 +131,9 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
 /-- Every bag slot's term holds where every item is a key of the table. -/
-theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : List (InstSlot L m)}
+theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : List (InstanceSlot L m)}
     {sv : List (Bool × List Val)}
-    {ys : List (m.key.den × m.state.den)} (hS : SlotsDen M (So.map InstSlot.slot) sv)
+    {ys : List (m.key.den × m.state.den)} (hS : SlotsDen M (So.map InstanceSlot.slot) sv)
     (hh : Holds2 (ETab L m.key m.state) ys sv) :
     (SB : List (Slot [L.sort m.key])) → (svB : List (Bool × List Val)) → (ysB : List m.key.den) → SlotsDen M SB svB →
     Holds2 (EBag L m.key) ysB svB → (∀ b ∈ ysB, ys.any (fun y => Ty.deq m.key y.1 b) = true) → {ts : List (Term .bool)} →

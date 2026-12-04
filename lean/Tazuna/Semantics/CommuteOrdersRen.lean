@@ -244,8 +244,8 @@ theorem machinesTerm_transport {r e : Ty} : {ms : List (MachineV r e)} → {x x'
     machinesTerm σ1' x' = machinesTerm σ2' y'
   | [], .nil, .nil, .nil, .nil, _, _, _ => rfl
   | _ :: _, .cons _ _, .cons _ _, .cons _ _, .cons _ _, hx, hy, h => by
-    obtain ⟨hx, hxs⟩ := (hx : Insts.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
-    obtain ⟨hy, hys⟩ := (hy : Insts.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
+    obtain ⟨hx, hxs⟩ := (hx : Instances.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
+    obtain ⟨hy, hys⟩ := (hy : Instances.Renaming _ _ _ ∧ Machines.Renaming _ _ _)
     simp only [machinesTerm, List.cons.injEq, ErlangTerm.list.injEq] at h ⊢
     refine ⟨sort_transport (r := Instance.Rel R.ctr) (fun _ _ _ _ ha hb e => ?_) (Multi.of_forall2 hx)
       (Multi.of_forall2 hy) h.1, machinesTerm_transport hxs hys h.2⟩

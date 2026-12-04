@@ -82,7 +82,7 @@ variable (L : Layout) {v : ServiceV}
 
 /-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
 condition; a command's answers keep none. -/
-def ensuresTerms {e : Ty} (R : RulesD L) (sh : PendingShape e) (hi : sh.input.termCoded = true)
+def ensuresTerms {e : Ty} (R : RulesLayout L) (sh : PendingShape e) (hi : sh.input.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
     (vc : Code L (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
   match sh.ensures.get? with

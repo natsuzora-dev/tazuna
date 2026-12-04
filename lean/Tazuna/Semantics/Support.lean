@@ -132,10 +132,10 @@ variable {r e : Ty} {n : Nat}
 
 /-- Every effect a machine starts on an event relates to itself under each renaming that keeps the counters below `n`,
 when the records, the event and the instances do. -/
-theorem machineStep_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
+theorem machineStep_self {m : MachineV r e} (hm : m.Equivariant) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {ev : e.den0}
     (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : Instances m}
-    (hl : ∀ P : PartialBijection, P.Fixes n → Insts.Rel P insts insts) :
+    (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P insts insts) :
     ∀ x ∈ (machineStep T records now ev m insts).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x := by
   intro x hx P hP
   simp only [machineStep, List.mem_flatMap, List.mem_map] at hx
@@ -151,7 +151,7 @@ theorem machineStep_self {m : MachineV r e} (hm : m.Equi) {records : r.den0}
 
 theorem reactMachines_self {records : r.den0} (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int)
     {ev : e.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) : {ms : List (MachineV r e)} →
-    (∀ m ∈ ms, m.Equi) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
+    (∀ m ∈ ms, m.Equivariant) → (l : Machines ms) → (∀ P : PartialBijection, P.Fixes n → Machines.Rel P l l) →
     ∀ x ∈ (reactMachines T records now ev l).2, ∀ P : PartialBijection, P.Fixes n → Started.Rel P x x
   | [], _, .nil, _, x, hx => by simp [reactMachines] at hx
   | _ :: _, hms, .cons insts rest, hl, x, hx => by

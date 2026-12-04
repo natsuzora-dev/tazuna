@@ -136,7 +136,7 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
 question is built (`stepAsk`): the question's terms say what the step is. -/
 theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
-    {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
+    {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
@@ -157,7 +157,7 @@ theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceE
     (hvalid : Step.ValidRun T (Step.State.init v) ys) (hin : RunIn L T P v chk.callerData (Step.State.init v) ys) :
     Within L (shapes v) (run T v (Step.State.init v) ys).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateSupp s →
+  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s →
       Step.invariants s = [] → Step.KeysOk T s → Step.ValidRun T s xs → RunIn L T P v chk.callerData s xs →
       Within L (shapes v) s → Within L (shapes v) (run T v s xs).1 from
     h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) hvalid hin (within_init h0)

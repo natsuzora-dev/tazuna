@@ -50,7 +50,7 @@ theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Mach
       (machineIds_self h.2)
 
 /-- Every id a state whose names are below its counter holds is kept by each renaming that keeps those counters. -/
-theorem stateIds_self {s : State v} (hs : StateSupp s) {a : IdV} (ha : a ∈ stateLeaves idLeaf s) :
+theorem stateIds_self {s : State v} (hs : StateBelowCounter s) {a : IdV} (ha : a ∈ stateLeaves idLeaf s) :
     Below (fun P a => IdV.Rel P a a) s.fresh a := by
   obtain ⟨h1, h2, h3⟩ := hs _ (PartialBijection.below_fixes s.fresh)
   have hr : Multi (IdV.Rel (PartialBijection.below s.fresh)) (stateLeaves idLeaf s) (stateLeaves idLeaf s) :=
@@ -68,7 +68,7 @@ theorem mem_sortIds {xs : List IdV} {a : IdV} (h : a ∈ sortIds xs) : a ∈ xs 
 /-- Every input explore tries from a node whose state's names are below its counter and whose shown ids its state
 holds is valid: an id it carries is a shown one, below the counter, or from outside. -/
 theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} (hi : PendingInv P n.state)
-    (hs : StateSupp n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
+    (hs : StateBelowCounter n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
     x.Valid n.state := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
   have hself : ∀ R : PartialBijection, R.Fixes n.state.fresh → ∀ (d : Domain), (∃ count, d.ids = n.ids sc count) →
@@ -113,7 +113,7 @@ theorem move_next_shown {n n' : Node v} {x : Input v} (h : (move T w n x).next =
 
 /-- Every node explore reaches has its names below its counter and holds the ids it shows, as its inputs are valid. -/
 theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) {k : Nat}
-    {n : Node v} (h : Reach T w sc k n) : StateSupp n.state ∧ ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state := by
+    {n : Node v} (h : Reach T w sc k n) : StateBelowCounter n.state ∧ ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state := by
   induction h with
   | init _ => exact ⟨init_supp hv, by simp [Node.init]⟩
   | @step _ n n' x hn hx hm ih =>
@@ -431,14 +431,14 @@ section Sim
 variable {P : List AnySite}
 
 /-- Linked nodes of states with the step invariant. -/
-def Lk (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ PendingInv P a.state ∧ PendingInv P b.state
+def LinkInv (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ PendingInv P a.state ∧ PendingInv P b.state
 
 /-- Nodes a chain of links relates: no run tells them apart. -/
 inductive Sim (P : List AnySite) : Node v → Node v → Prop
   | refl (a : Node v) : Sim P a a
-  | tail {a b c : Node v} : Sim P a b → Lk P b c → Sim P a c
+  | tail {a b c : Node v} : Sim P a b → LinkInv P b c → Sim P a c
 
-theorem Lk.symm {a b : Node v} (h : Lk P a b) : Lk P b a := ⟨h.1.symm, h.2.2, h.2.1⟩
+theorem LinkInv.symm {a b : Node v} (h : LinkInv P a b) : LinkInv P b a := ⟨h.1.symm, h.2.2, h.2.1⟩
 
 theorem Sim.trans {a b c : Node v} (h1 : Sim P a b) (h2 : Sim P b c) : Sim P a c := by
   induction h2 with

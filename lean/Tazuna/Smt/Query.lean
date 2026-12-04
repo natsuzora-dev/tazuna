@@ -109,7 +109,7 @@ variable (L : Layout)
 /-- A query step's outcome terms and its condition, from the query step's environment and the terms of the records,
 the time, the outside caller and the input. The condition asks only for what the step computes: the rules when the
 origin is listed, the output when the rules hold too. -/
-def encodeQuery {c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV v.records c)
+def encodeQuery {c : Ty} {v : ServiceV} (R : RulesLayout L) (O : Found L (Ty.origin c)) (q : QueryV v.records c)
     (C : Found L (Ty.queryContext v.records c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
     (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (input : Term (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × Term .bool) := do
   let origin := outsideT L O caller
@@ -147,7 +147,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     (hR : StateRel M L T shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
-    {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
+    {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {R : RulesLayout L} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
     (henc : encodeQuery L R O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :

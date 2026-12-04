@@ -59,14 +59,14 @@ def ownFound (P : List AnySite) (L : Layout) (e : Ty) (k : OwnPlace L e) : Bool 
   (siteFor P ((L.ownsOf e)[k].answerFn e) (L.ownsOf e)[k].answer).isSome
 
 /-- An own effect's code is the variant of an own kind. -/
-theorem own_variant {L : Layout} {e : Ty} {x : OwnEffectV e} {z : Val} (hx : EffRel L (EffectV.own x) z) :
+theorem own_variant {L : Layout} {e : Ty} {x : OwnEffectV e} {z : Val} (hx : EffectRel L (EffectV.own x) z) :
     ∃ d n, ∃ k : OwnPlace L e, ∃ vals, L.find? (.dsl .effect [e]) = some (d, n) ∧ z = .ctor d (L.ownCtor e k) vals := by
   obtain ⟨d, n, hd, k, key, vals, hk, rfl, -⟩ := hx
   exact ⟨d, n, ⟨k, (List.getElem?_eq_some_iff.1 hk).1⟩, vals, hd, rfl⟩
 
 /-- `commutePlaces_complete`: any two own effects a model codes are effects of a listed commute target, in their order. -/
-theorem commutePlaces_complete {L : Layout} {e : Ty} {x1 x2 : OwnEffectV e} {z1 z2 : Val} (h1 : EffRel L (EffectV.own x1) z1)
-    (h2 : EffRel L (EffectV.own x2) z2) :
+theorem commutePlaces_complete {L : Layout} {e : Ty} {x1 x2 : OwnEffectV e} {z1 z2 : Val} (h1 : EffectRel L (EffectV.own x1) z1)
+    (h2 : EffectRel L (EffectV.own x2) z2) :
     ∃ p ∈ L.commutePlaces e, ∃ d n vals1 vals2, L.find? (.dsl .effect [e]) = some (d, n) ∧
       z1 = .ctor d (L.ownCtor e p.1) vals1 ∧ z2 = .ctor d (L.ownCtor e p.2) vals2 := by
   obtain ⟨d, n, k1, vals1, hd, rfl⟩ := own_variant h1
@@ -93,7 +93,7 @@ structure CommuteOut where
   cond : Term .bool
   codes : Term .bool
   /-- The multiset comparisons, the `i`-th at the `i`-th index variable. -/
-  bags : List CmpBag
+  bags : List ComparedBag
   /-- The first index variable. -/
   w : Nat
 
@@ -109,14 +109,14 @@ def EventsOut.join {v : ServiceV} (o1 o2 : EventsOut L v (shapes v)) : EventsOut
 by `eqE`, Gleam's `==` on the event type, requests without their wire ids by `eqN`, `==` on pending entries, and own
 effects without their places in the queue by `eqO`, `==` on own effects (`ownEqT`). -/
 def EventsOut.bags {v : ServiceV} (eqE : EqT (L.sort v.event)) (eqN : EqT (L.sort (pendingEntry (shapes v))))
-    (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : List CmpBag :=
+    (eqO : EqT (L.sort (.dsl .effect [v.event]))) (o o' : EventsOut L v (shapes v)) : List ComparedBag :=
   [⟨_, shareSlots o.events, shareSlots o'.events, eqE, sameData L v.event⟩,
     ⟨_, shareSlots (seconds (o.news.map PendingSlot.slot)), shareSlots (seconds (o'.news.map PendingSlot.slot)), eqN,
       sameData L (pendingEntry (shapes v))⟩,
     ⟨_, shareSlots (seconds (o.owns.map OwnSlot.slot)), shareSlots (seconds (o'.owns.map OwnSlot.slot)), eqO, sameOwn L v.event⟩]
 
 /-- The multiset comparisons, the `i`-th at the index variable `w + i`. -/
-def witsT (w : Nat) (bags : List CmpBag) : List (Term .bool) :=
+def witsT (w : Nat) (bags : List ComparedBag) : List (Term .bool) :=
   bags.zipIdx.map fun (b, i) => witT (.var (w + i)) b
 
 /-- Whether two runs from one state end the same with every counter kept: records and instance tables by Gleam's
@@ -228,7 +228,7 @@ def ownPat (k : OwnPlace L v.event) (n : Nat) : List (Term .bool) :=
   else []
 
 /-- A commute target's two questions, over a well-formed state within the written bounds whose names, its pending
-requests' included, are below its counter (`Step.StateSupp`, on which the actual other order stands for the canonical one
+requests' included, are below its counter (`Step.StateBelowCounter`, on which the actual other order stands for the canonical one
 with the two counters swapped, `Step.actual_canon`) and pending ids below its next id, and well-formed effects of the two kinds whose names are below the counter too: the
 bound question, whether the codes' condition or a step reached leaves the slots or a written bound; and the target
 question, whether the two orders do not commute where everything fits and each effect has an input its site sends
@@ -389,14 +389,14 @@ theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S
 
 /-- The fields of an own kind's variant that codes an own effect code data of the kind's field types. -/
 theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (hh : key.Holds L x vals) :
-    Forall2 (fun t z => ∃ y, RelD L t y z) key.fields vals := by
+    Forall2 (fun t z => ∃ y, RelData L t y z) key.fields vals := by
   cases key with
   | command e' name c i j a =>
     cases x with
     | query => exact hh.elim
     | command name' c' i' j' value onAnswer =>
       obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va := ⟨_, hcap⟩
+      have hv : ∃ y, RelData L (.tuple onAnswer.Γ) y va := ⟨_, hcap⟩
       rw [hΓ] at hv
       exact ⟨⟨_, hi⟩, hv, trivial⟩
   | query e' name c i o a =>
@@ -404,7 +404,7 @@ theorem ownFields_rel {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Va
     | command => exact hh.elim
     | query name' c' i' o' value onAnswer =>
       obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va := ⟨_, hcap⟩
+      have hv : ∃ y, RelData L (.tuple onAnswer.Γ) y va := ⟨_, hcap⟩
       rw [hΓ] at hv
       exact ⟨⟨_, hi⟩, hv, trivial⟩
 
@@ -437,14 +437,14 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
   have hden : (Term.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
     simp [Term.denote, hz, hzj, Layout.ownCtor]
-  obtain ⟨y', hy', -⟩ := decode_of_relV htc (relD_up t (Ty.isData_of_comparable t htc) y z hy)
+  obtain ⟨y', hy', -⟩ := decode_of_relV htc (relData_up t (Ty.isData_of_comparable t htc) y z hy)
   exact wfT_of_decodeV hcj (by rw [hden]; exact hy')
 
 /-- The fields of an own kind's variant that codes an own effect related to itself by `P` code data related to itself
 by `P`. -/
 theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} {P : ValRen}
     (hh : key.Holds L x vals) (hb : OwnEffectV.Rel P x x) :
-    Forall2 (fun t z => ∃ y, RelD L t y z ∧ Ty.rel0 P t y y) key.fields vals := by
+    Forall2 (fun t z => ∃ y, RelData L t y z ∧ Ty.rel0 P t y y) key.fields vals := by
   cases key with
   | command e' name c i j a =>
     cases x with
@@ -453,7 +453,7 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
       have hself : Ty.rel0 P i' value value ∧ Fun.Rel P onAnswer onAnswer := by
         cases hb with | command _ _ _ _ h1 h2 => exact ⟨h1, h2⟩
       obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
+      have hv : ∃ y, RelData L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
         ⟨_, hcap, hself.2.self_env⟩
       rw [hΓ] at hv
       exact ⟨⟨_, hi, hself.1⟩, hv, trivial⟩
@@ -464,7 +464,7 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
       have hself : Ty.rel0 P i' value value ∧ Fun.Rel P onAnswer onAnswer := by
         cases hb with | query _ _ _ _ h1 h2 => exact ⟨h1, h2⟩
       obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
-      have hv : ∃ y, RelD L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
+      have hv : ∃ y, RelData L (.tuple onAnswer.Γ) y va ∧ Ty.rel0 P (.tuple onAnswer.Γ) y y :=
         ⟨_, hcap, hself.2.self_env⟩
       rw [hΓ] at hv
       exact ⟨⟨_, hi, hself.1⟩, hv, trivial⟩
@@ -498,7 +498,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
   have hden : (Term.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
     simp [Term.denote, hz, hzj, Layout.ownCtor]
-  exact (names_rel0 hN htc hcj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
+  exact (names_rel0 hN htc hcj (by rw [hden]; exact relData_up t (Ty.isData_of_comparable t htc) y z hy)).2 hyy
 
 /-- An effect that reaches `P` and is coded at an own kind's variant has a kind the program builds. -/
 theorem ownFound_of_reach {P : List AnySite} {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
@@ -528,7 +528,7 @@ theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z :
     (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) z) {k : OwnPlace L v.event} {t : Term (.dt senv.dE)}
     (ht : Holds M (.is senv.dE (L.ownCtor v.event k) t)) (hz : t.denote M = z) :
     ∃ vals, z = .ctor senv.dE (L.ownCtor v.event k) vals ∧ (L.ownsOf v.event)[k].Holds L x vals := by
-  have hx' : EffRel L (EffectV.own x) z := hx
+  have hx' : EffectRel L (EffectV.own x) z := hx
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
   obtain ⟨k', key', vals, hk', rfl, hh⟩ := hx'
@@ -567,22 +567,22 @@ theorem fault_true {t : Term .bool} {o : Option Fault} (h : t.denote M = .bool o
 /-- What the multiset comparisons at the index variables from `w` on say of the slots they read, at a model whose
 index values the proof picked (`commute_sound`): where each comparison holds and its item equality reads the items'
 codes as its `same` does, every item occurs as often in one run as in the other, by `same`. -/
-def WitsOk (M : Model) (w : Nat) (bags : List CmpBag) : Prop :=
+def WitnessesOk (M : Model) (w : Nat) (bags : List ComparedBag) : Prop :=
   ∀ i b, bags[i]? = some b → ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)) →
     Holds M (witT (.var (w + i)) b) → ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)
 
-theorem WitsOk.left {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (B ++ C)) :
-    WitsOk M w B := fun i b hb hI hh =>
+theorem WitnessesOk.left {M : Model} {w : Nat} {B C : List ComparedBag} (h : WitnessesOk M w (B ++ C)) :
+    WitnessesOk M w B := fun i b hb hI hh =>
   h i b (by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 hb).1]; exact hb) hI hh
 
-theorem WitsOk.right {M : Model} {w : Nat} {B C : List CmpBag} (h : WitsOk M w (B ++ C)) :
-    WitsOk M (w + B.length) C := fun i b hb hI hh =>
+theorem WitnessesOk.right {M : Model} {w : Nat} {B C : List ComparedBag} (h : WitnessesOk M w (B ++ C)) :
+    WitnessesOk M (w + B.length) C := fun i b hb hI hh =>
   h (B.length + i) b (by rw [List.getElem?_append_right (by omega)]; simpa using hb) hI
     (by rw [← Nat.add_assoc]; exact hh)
 
 /-- Two runs from `a0` whose results `sameT` finds the same, where its multiset comparisons say what they compare
-(`WitsOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
+(`WitnessesOk`), end related with every counter kept and the wire ids they sent matched one to one, every wire id below
 `a0`'s next one kept. -/
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
@@ -590,7 +590,7 @@ theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc 
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term .bool}
-    (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : Holds M c) (hw : WitsOk M w (oA.bags L eqE eqN eqO oX))
+    (hc : sameT L v w eqE eqN eqO oA oX = .ok c) (hs : Holds M c) (hw : WitnessesOk M w (oA.bags L eqE eqN eqO oX))
     (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
     ∃ W : PartialBijection, (∀ i < a0.state.nextId, W.rel i i) ∧ Step.Acc.Rel ⟨ValRen.refl, W⟩ A X ∧
       A.state.nextId = X.state.nextId ∧ a0.state.nextId ≤ A.state.nextId := by
@@ -685,7 +685,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
-    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitsOk M o.w o.bags) :
+    (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitnessesOk M o.w o.bags) :
     Step.Commutes T a0 x1 x2 := by
   have hac := (Step.actual_canon T hv hsa hb1 hb2).2
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
@@ -1064,18 +1064,18 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
       cases x with
       | command name' c' i' j' value f =>
         obtain ⟨-, -, rfl, -, -, -, vi, va, hv, hrd, -⟩ := hh
-        exact patT_holds _ _ _ _ (by rw [hsel vi va hv]; exact relD_up i' hc.2 value vi hrd) (hf hc.2)
+        exact patT_holds _ _ _ _ (by rw [hsel vi va hv]; exact relData_up i' hc.2 value vi hrd) (hf hc.2)
       | query => exact hh.elim
     | query ev name c i o an =>
       cases x with
       | query name' c' i' o' value f =>
         obtain ⟨-, -, rfl, -, -, -, vi, va, hv, hrd, -⟩ := hh
-        exact patT_holds _ _ _ _ (by rw [hsel vi va hv]; exact relD_up i' hc.2 value vi hrd) (hf hc.2)
+        exact patT_holds _ _ _ _ (by rw [hsel vi va hv]; exact relData_up i' hc.2 value vi hrd) (hf hc.2)
       | command => exact hh.elim
   · cases ha
 
 /-- The pending names term holds exactly when every pending request relates to itself under every renaming that keeps
-the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
+the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateBelowCounter`). -/
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {c : Term .bool} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
     Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
@@ -1108,7 +1108,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
     (hsel : LayoutSorted L bq.tys M) {s : State v}
     (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
-    (hsupp : Step.StateSupp s) (hsb : L.written.state s = true)
+    (hsupp : Step.StateBelowCounter s) (hsb : L.written.state s = true)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
     (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
     (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M.vars (commuteVar v + 1)))
@@ -1225,7 +1225,7 @@ fit the slots, the two effects of the target's kinds commute from every step in 
 within the written bounds, with its pending ids below its next id and its names below its counter, and which relates to itself under every
 renaming keeping its counters. The models differ only in the question's index variables (`WitFamily`); at the one
 whose index values name, for each multiset comparison, a slot whose item the two runs hold a different number of
-times, where one exists, each comparison that holds compares as multisets (`WitsOk`), so an unsat target question
+times, where one exists, each comparison that holds compares as multisets (`WitnessesOk`), so an unsat target question
 leaves only orders that agree. -/
 theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
@@ -1237,7 +1237,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hM : ∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n))
     (hsel : ∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws))
     (hS : ∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L T = some a0.state)
-    (hsupp : Step.StateSupp a0.state)
+    (hsupp : Step.StateBelowCounter a0.state)
     (hsb : L.written.state a0.state = true) (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
@@ -1275,13 +1275,13 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.2.varBound ≤ o.w) →
       codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws _ S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
-  let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
+  let Mis (i n : Nat) : Prop := ∃ (b : ComparedBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
     (b.left ++ b.right)[n]? = some sl ∧ Holds (Mo fun _ => 0) sl.1 ∧
     countBy b.same (sl.2.1.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.left) ≠
       countBy b.same (sl.2.1.denote (Mo fun _ => 0)) (codesOf (Mo fun _ => 0) b.right)
   classical
   let pick (i : Nat) : Nat := if h : ∃ n, Mis i n then h.choose else 0
-  have hW : WitsOk (Mo pick) o.w o.bags := by
+  have hW : WitnessesOk (Mo pick) o.w o.bags := by
     intro i b hb hI hh
     have hbm : b ∈ o.bags := List.mem_of_getElem? hb
     rw [hcodes _ _ fun t ht => hlt b hbm t (List.mem_append_left _ ht),

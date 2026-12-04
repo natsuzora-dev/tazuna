@@ -24,16 +24,16 @@ def brokenT (sel : String) (rules : List (String × Term .bool)) : Term .bool :=
   anyT (rules.filterMap fun r => if r.1 = sel then some (.not r.2) else none)
 
 /-- Whether an instance's rule of the name `sel` is broken. -/
-def instBrokenT (sel : String) (checks : List InstChecks) : Term .bool :=
+def instBrokenT (sel : String) (checks : List InstanceChecks) : Term .bool :=
   anyT (checks.flatMap fun cs => cs.slots.map fun c => .and c.occupied (brokenT sel c.rules))
 
 /-- Whether every instance's rules hold. -/
-def instHoldT (checks : InstChecks) : Term .bool :=
+def instHoldT (checks : InstanceChecks) : Term .bool :=
   allT (checks.slots.map fun c => .or (.not c.occupied) (allT (c.rules.map (·.2))))
 
 /-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
 the end, not from the state before, since a rule broken there is what the step's fault names. -/
-def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (checks : PerMachine (fun _ => InstChecks) v.machines) :
+def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
@@ -111,8 +111,8 @@ def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.even
   | _ => none
 
 /-- The rules of the machine `name` the checks of a step's end read. -/
-def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => InstChecks) v.machines) :
-    List InstChecks :=
+def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
+    List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
@@ -301,12 +301,12 @@ theorem stateContext_ok (coded : StateCoded L v) :
 /-- The state's context holds wherever the symbolic state decodes to a state whose names are below its counter. -/
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
-    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateSupp s) :
+    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateBelowCounter s) :
     Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
   exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 s.pending_lt,
-    stateSupp_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
+    stateBelowCounter_names hR hsupp chk.recordsComparable chk.machinesComparable hn⟩
 
 end
 

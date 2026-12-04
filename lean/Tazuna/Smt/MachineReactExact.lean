@@ -92,9 +92,9 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
 theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
-    {So : List (InstSlot L m)} {init dflt : Term (L.sort m.state)}
+    {So : List (InstanceSlot L m)} {init dflt : Term (L.sort m.state)}
     {nilT : Term (L.sort (.list (.dsl .effect [e])))} {records : Term (L.sort r)} {now : Term .int} {evc : Code L e} {f first : Term .bool}
-    {kt : Term (L.sort m.key)} {sl : InstSlot L m}
+    {kt : Term (L.sort m.key)} {sl : InstanceSlot L m}
     {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     ∃ X, cj = .ite f X tt := by

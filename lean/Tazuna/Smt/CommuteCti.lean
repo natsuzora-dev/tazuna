@@ -29,7 +29,7 @@ theorem indexHit_inv {j : Term .int} {s : SmtSort} : (i : Nat) → (S : List (Sl
       exact ⟨n, sl', by omega, by rw [show n - i = (n - (i + 1)) + 1 by omega]; simpa using hs, hf, hj⟩
 
 /-- A multiset comparison whose items occur as often in one run as in the other, by `same`, holds at every index. -/
-theorem witT_of_counts (j : Term .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
+theorem witT_of_counts (j : Term .int) {b : ComparedBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
     (hc : ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)) :
     Holds M (witT j b) := by
@@ -185,7 +185,7 @@ theorem siteKey_eq {a a' : SiteKey} {s s' : SiteId} {Γ Γ' : List Ty} (hs : s =
 theorem dataKey_cap {t : Ty} {f : Fun t} {z : Val} (hc : (Ty.tuple f.Γ).comparable = true) (h : CapRel L f z) :
     dataKey L (.tuple f.Γ) z = some (Ty.canon (.tuple f.Γ) f.env) := by
   have hd := Ty.isData_of_comparable _ hc
-  rw [dataKey_of hc (relD_up _ hd _ _ h), Ty.down_up]
+  rw [dataKey_of hc (relData_up _ hd _ _ h), Ty.down_up]
 
 /-- Codes of captured values of one canonical term read alike. -/
 theorem capKey_eq {t t' : Ty} {f : Fun t} {f' : Fun t'} {Γ : List Ty} {z z' : Val} (hc : (Ty.tuple Γ).comparable = true)
@@ -198,10 +198,10 @@ theorem capKey_eq {t t' : Ty} {f : Fun t} {f' : Fun t'} {Γ : List Ty} {z z' : V
   rw [dataKey_cap (hΓ' ▸ hc) ha']
   exact congrArg some h
 
-theorem dataKey_relD {t : Ty} {x : t.den0} {z : Val} (hc : t.comparable = true) (h : RelD L t x z) :
+theorem dataKey_relData {t : Ty} {x : t.den0} {z : Val} (hc : t.comparable = true) (h : RelData L t x z) :
     dataKey L t z = some (Ty.canon t x) := by
   have hd := Ty.isData_of_comparable _ hc
-  rw [dataKey_of hc (relD_up _ hd _ _ h), Ty.down_up]
+  rw [dataKey_of hc (relData_up _ hd _ _ h), Ty.down_up]
 
 /-- Codes of own effects of one term read alike, where no own kind is listed twice. -/
 theorem ownKey_of_terms {e : Ty} (hnd : (L.ownsOf e).Nodup)
@@ -209,8 +209,8 @@ theorem ownKey_of_terms {e : Ty} (hnd : (L.ownsOf e).Nodup)
     (hx : RelV L (.dsl .effect [e]) (EffectV.own x) zx) (hy : RelV L (.dsl .effect [e]) (EffectV.own y) zy)
     (h : ownTerm _root_.id (funTerm _root_.id) x = ownTerm _root_.id (funTerm _root_.id) y) :
     ownKey L e zx = ownKey L e zy := by
-  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffRel L (EffectV.own x) zx)
-  obtain ⟨d', n', hd', k', key', vals', hk', rfl, hh'⟩ := (hy : EffRel L (EffectV.own y) zy)
+  obtain ⟨d, n, hd, k, key, vals, hk, rfl, hh⟩ := (hx : EffectRel L (EffectV.own x) zx)
+  obtain ⟨d', n', hd', k', key', vals', hk', rfl, hh'⟩ := (hy : EffectRel L (EffectV.own y) zy)
   rw [hd] at hd'
   cases hd'
   have hka : ownKey L e (.ctor d ((L.effectsOf e).length + k) vals) =
@@ -243,7 +243,7 @@ theorem ownKey_of_terms {e : Ty} (hnd : (L.ownsOf e).Nodup)
     simp only [Ty.tuple.injEq] at hG'
     obtain rfl := siteKey_eq hs hs' hΓ hΓ' hsite hG'
     obtain rfl := same rfl
-    simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, dataKey_relD (hcf _ (List.mem_cons_self ..)) hv, dataKey_relD (hcf _ (List.mem_cons_self ..)) hv', hval, capKey_eq (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) hΓ hΓ' ha ha' henv]
+    simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, dataKey_relData (hcf _ (List.mem_cons_self ..)) hv, dataKey_relData (hcf _ (List.mem_cons_self ..)) hv', hval, capKey_eq (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) hΓ hΓ' ha ha' henv]
 
 end
 
@@ -530,7 +530,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- The data a model's value reads as is the data it codes. -/
-theorem readData_rel {t : Ty} {z : Val} {x : t.den0} (h : readData L t z = some x) : RelD L t x z := by
+theorem readData_rel {t : Ty} {z : Val} {x : t.den0} (h : readData L t z = some x) : RelData L t x z := by
   unfold readData at h
   split at h
   · rename_i hd
@@ -591,7 +591,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
   rw [holds_allT] at hc
-  have hf : ∀ (j : Nat) (t : Ty), key.fields[j]? = some t → ∀ (y : t.den0) (z : Val), vals[j]? = some z → RelD L t y z →
+  have hf : ∀ (j : Nat) (t : Ty), key.fields[j]? = some t → ∀ (y : t.den0) (z : Val), vals[j]? = some z → RelData L t y z →
       Ty.rel0 (PartialBijection.below N) t y y := by
     intro j t hj y z hzj hy
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? (mapM_forall2 hcs) (i := j) (a := (t, j))
@@ -599,7 +599,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
     have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
     have hden : (Term.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
       simp [Term.denote, hz, hzj, Layout.ownCtor]
-    exact (names_rel0 hN htc hwj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).1
+    exact (names_rel0 hN htc hwj (by rw [hden]; exact relData_up t (Ty.isData_of_comparable t htc) y z hy)).1
       (hc cj (List.mem_of_getElem? hcj))
   intro Q hQ
   cases key with

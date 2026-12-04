@@ -2,7 +2,7 @@ import Tazuna.Smt.EventMachines
 import Tazuna.Semantics.PendingInv
 
 /-! Writing an effect into the pending table. An effect value is coded by its kind's variant of the effect datatype
-(`EffRel`); a pending request by its shape's variant of the pending entry (`PendingShape`). The shape of a request a
+(`EffectRel`); a pending request by its shape's variant of the pending entry (`PendingShape`). The shape of a request a
 requester starts is fixed by the requester and the effect's kind: the kind names the request's types and the site ids of its
 `on_answer` and `ensures`, and the external that lists the request (`RequestV.ownerIn`) depends only on the types. So
 the encoder maps each kind to its shape statically (`shapeFor`), and the entry's fields are the effect variant's fields
@@ -17,23 +17,23 @@ section
 variable {L : Layout}
 
 mutual
-/-- On data, `RelD` at a value is `RelV` at the value read at the structure level. -/
-theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelD L t y v →
+/-- On data, `RelData` at a value is `RelV` at the value read at the structure level. -/
+theorem relData_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelData L t y v →
     RelV L t (Ty.up t h y) v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
   | .bool, _, _, _, hv => hv
   | .adt i a vs, h, y, v, ⟨d, n, hf, hr⟩ => ⟨d, n, hf, relDAlts_up d i a 0 vs h y v hr⟩
-  | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relDs_up ts h y vals hr⟩
+  | .tuple ts, h, y, v, ⟨d, n, vals, hf, hv, hr⟩ => ⟨d, n, vals, hf, hv, relDatas_up ts h y vals hr⟩
   | .bag t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_bag t h ht]
     exact ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map (Ty.up t ht), hp.map _,
-      forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relD_up t ht _ z hyz⟩) hh⟩
+      forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relData_up t ht _ z hyz⟩) hh⟩
   | .list t, h, xs, v, ⟨d, n, dt, sv, h1, h3, h4, h5, hh⟩ => by
     have ht : t.isData = true := by simpa [Ty.isData] using h
     rw [Ty.up_list t h ht]
     exact ⟨d, n, dt, sv, h1, h3, h4, h5,
-      forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relD_up t ht _ z hyz⟩) hh⟩
+      forall2_map _ (fun y vs ⟨z, hz, hyz⟩ => ⟨z, hz, relData_up t ht _ z hyz⟩) hh⟩
   | .table k w, h, x, v, ⟨d, n, dt, sv, h1, h3, h4, h5, ys, hp, hh⟩ => by
     have h' := h
     simp only [Ty.isData, Bool.and_eq_true] at h'
@@ -43,7 +43,7 @@ theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
     refine ⟨d, n, dt, sv, h1, h3, h4, h5, ys.map up, ?_, ?_⟩
     · rw [Ty.up_table k w h hk hw]; exact hp.map _
     · exact forall2_map up (fun e vs ⟨zk, zv, hz, h1, h2⟩ =>
-        ⟨zk, zv, hz, relD_up k hk _ zk h1, relD_up w hw _ zv h2⟩) hh
+        ⟨zk, zv, hz, relData_up k hk _ zk h1, relData_up w hw _ zv h2⟩) hh
   | .fn .., _, _, _, hv | .param _, _, _, _, hv => hv.elim
   | .dsl .effect _, h, _, _, _ => by simp [Ty.isData] at h
   | .dsl .spec _, _, _, _, hv | .dsl .service _, _, _, _, hv | .dsl .command _, _, _, _, hv
@@ -52,9 +52,9 @@ theorem relD_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : V
   | .dsl .source _, _, _, _, hv | .dsl .declared _, _, _, _, hv | .dsl .inputKind _, _, _, _, hv | .dsl .explore _, _, _, _, hv | .dsl .subscription _, _, _, _, hv
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .collection _, _, _, _, hv | .dsl .response _, _, _, _, hv
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
-  | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelD, RelWith, RelDsl.base] at hv
-theorem relDs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
-    (vals : List Val) → RelDs L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
+  | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelData, RelWith, RelDsl.base] at hv
+theorem relDatas_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
+    (vals : List Val) → RelDatas L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
   | [], _, _, _, hv => hv
   | t :: ts, h, y, vals, hv => by
     have h' := h
@@ -63,9 +63,9 @@ theorem relDs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y :
     have hts : (Ty.tuple ts).isData = true := by simpa [Ty.isData] using h'.2
     erw [Ty.up_tuple t ts h ht hts]
     obtain ⟨v, vs, e, h1, h2⟩ := hv
-    exact ⟨v, vs, e, relD_up t ht y.1 v h1, relDs_up ts hts y.2 vs h2⟩
+    exact ⟨v, vs, e, relData_up t ht y.1 v h1, relDatas_up ts hts y.2 vs h2⟩
 theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty)) → (h : (Ty.adt i a vs).isData = true) →
-    (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelDAlts L d k vs y v →
+    (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelDataAlts L d k vs y v →
     RelAlts L d k vs (Ty.up (.adt i a vs) h y) v
   | _, [], _, y, _, _ => nomatch y
   | k, fs :: vs, h, .inl x, v, hv => by
@@ -74,7 +74,7 @@ theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List T
     have hfs : (Ty.tuple fs).isData = true := by simpa [Ty.isData] using h'.1
     erw [Ty.up_inl i a fs vs h hfs x]
     obtain ⟨vals, e, hr⟩ := hv
-    exact ⟨vals, e, relDs_up fs hfs x vals hr⟩
+    exact ⟨vals, e, relDatas_up fs hfs x vals hr⟩
   | k, fs :: vs, h, .inr y, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
@@ -145,7 +145,7 @@ theorem owner_eq {key : EffectKey} {r : RequestV e} {vals : List Val} (h : key.H
 /-- A machine's key as its requester's key tuple. -/
 theorem machineKey_rel {r e : Ty} (m : MachineV r e) (k : m.key.den0) {zk : Val}
     (hzk : RelV L m.key (Ty.up _ m.key_data k) zk) {dk nk : Nat} (hdk : L.find? (.tuple [m.key]) = some (dk, nk)) :
-    RelD L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
+    RelData L (.tuple [m.key]) (k, ()) (.ctor dk 0 [zk]) :=
   ⟨dk, nk, [zk], hdk, rfl, zk, [], rfl, relV_up _ _ _ _ hzk, rfl⟩
 
 theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : PendingShape e}
@@ -153,7 +153,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
     (hfit : sh.fits ⟨ks, sd⟩ key x = true)
     {req : RequestV e} (hreach : (EffectV.request req).Reach P) {vals : List Val}
     (hh : key.Holds L req vals) (kv : (Ty.tuple ks).den0) {zkv : Val}
-    (hK : RelD L (.tuple ks) kv zkv) (id : Nat) :
+    (hK : RelData L (.tuple ks) kv zkv) (id : Nat) :
     ∃ fx : Ty.dens sh.fields, RelVs L sh.fields fx (zkv :: vals) ∧
       sh.pending id fx = ⟨id, sd.requester kv, x, req⟩ := by
   obtain ⟨⟨ext, name, input, output, rej, ens, aΓ, onA, hf⟩, ks0, snd, hks⟩ := sh
@@ -182,7 +182,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
       | command =>
         obtain ⟨d0, n0, hd0, rfl⟩ := hens
         refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, (), renv, ()),
-          relDs_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, ⟨d0, n0, [], hd0, rfl, rfl⟩, _, _, rfl, hva, rfl⟩,
+          relDatas_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, ⟨d0, n0, [], hd0, rfl, rfl⟩, _, _, rfl, hva, rfl⟩,
           ?_⟩
         simp only [PendingShape.pending]
         erw [Ty.down_up]
@@ -203,7 +203,7 @@ theorem fits_pending {P : List AnySite} (hP : SitesUnique P) {e : Ty} {sh : Pend
           obtain rfl := eq_of_sames hesΓ
           obtain ⟨⟨⟩, hE⟩ := Fun.eq_siteFn hP _ es (hrE _ rfl) (hsE ⟨eΓ, es⟩ rfl) hes.symm
           refine ⟨Ty.up (.tuple _) (PendingShape.hdata _) (kv, rvalue, fenv, renv, ()),
-            relDs_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, hve, _, _, rfl, hva, rfl⟩, ?_⟩
+            relDatas_up _ _ _ _ ⟨_, _, rfl, hK, _, _, rfl, hvi, _, _, rfl, hve, _, _, rfl, hva, rfl⟩, ?_⟩
           simp only [PendingShape.pending]
           erw [Ty.down_up]
           dsimp only at hA hE
@@ -355,7 +355,7 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
     (kv : (Ty.tuple ks).den0) {keyT : List (Σ s, Term s)}
-    (hK : RelD L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
+    (hK : RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {eff : EffectV e} (hr : eff.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) eff) (hreq : eff.isRequest = true)
     {effT : Term (.dt dE)}
     (heff : RelV L (.dsl .effect [e]) eff (effT.denote M)) (id : Nat) (dflt : Term (.dt dP)) :

@@ -53,7 +53,7 @@ preconditions with the rest of the queue as the step in progress. -/
 theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha : CascadeKeeps T P a) {i j : Nat}
     (hi : i < a.own.length) (hj : j < a.own.length) :
     Step.KeysOk T { a with own := Step.dropTwo a.own i j }.state ∧
-      Step.StateSupp { a with own := Step.dropTwo a.own i j }.state ∧
+      Step.StateBelowCounter { a with own := Step.dropTwo a.own i j }.state ∧
       Step.QueueOk P { a with own := Step.dropTwo a.own i j } ∧
       Step.BelowCounter { a with own := Step.dropTwo a.own i j } ∧
       a.own[i].Reach P ∧ a.own[j].Reach P :=
@@ -73,11 +73,11 @@ codes fit and the cascade fits (`CascadeFits`), every order of a cascade from a 
 own effects are coded and are among those an input kind can queue (`SymInput.LiveJ`), ends as `settle` does, up to
 renaming the names the cascade made, or both fault, wherever every step in progress the cascade reaches in any order
 fits the slots. The effects it queues stay coded (`coded_preserved`), among the kind's (`liveJ_pick`) and as the kind
-reads them together (`coJ_pick`), so two effects of kinds no input kind can have waiting together (`Layout.alone`)
+reads them together (`keepsQueue_pick`), so two effects of kinds no input kind can have waiting together (`Layout.alone`)
 never wait. -/
 theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (ha : CascadeKeeps c.T c.P a) (hcoded : QueueCoded L a)
-    (hlive : ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.CoJ c.P a)
+    (hlive : ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.KeepsQueue c.P a)
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv coded (CascadeFits L c.T a) p)
     (hfit : ∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) :
     ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
@@ -88,14 +88,14 @@ theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : Sorte
   intro fuel r hr
   refine Step.cascade_agrees c.T he
     (J := fun _ b => Diamond.Reach (Step.ownSys c.T v) a b ∧ CascadeKeeps c.T c.P b ∧ QueueCoded L b ∧
-      inp.LiveJ c.P b ∧ inp.CoJ c.P b)
+      inp.LiveJ c.P b ∧ inp.KeepsQueue c.P b)
     (fun _ b ⟨i, hi⟩ d hb hd => ⟨.step _ hb.1 hd, keeps_preserved he chk.sites chk.reach b _ d hb.2.1 hd,
       coded_preserved chk hL senv hb.2.1 (hfit b hb.1) hb.2.2.1 hi
         (fun p hp => (hall p hp).mono fun h => (h b hb.1).1 i hi) hd,
       by simp only [Step.ownSys, Fin.getElem_fin] at hd; exact liveJ_pick c.T chk.reach hb.2.2.2.1 hi hd,
       by
         simp only [Step.ownSys, Fin.getElem_fin] at hd
-        exact coJ_pick c.T chk.reach hb.2.2.2.2 hb.2.1.queue hi hd⟩)
+        exact keepsQueue_pick c.T chk.reach hb.2.2.2.2 hb.2.1.queue hi hd⟩)
     (fun _ b hsb hb i j hi hj hij => ?_) fuel a ha.supp ⟨.refl, ha, hcoded, hlive, hco⟩ hr
   obtain ⟨hk, hs, hq, hsa, hr1, hr2⟩ := commute_pre hb.2.1 hi hj
   exact commutes_at chk he hL senv (fun p hp => (hall p hp).mono fun h => (h b hb.1).2 i j hi hj hij) hk (hfit b hb.1)

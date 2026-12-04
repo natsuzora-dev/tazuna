@@ -88,7 +88,7 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
 /-- The sort of a found type: the datatype it is declared as. -/
 theorem srt_dt {t : Ty} {σ : SmtSort} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
     (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
-  simp only [Layout.srt?, Ty.primSrt?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
+  simp only [Layout.srt?, Ty.primSort?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
   obtain ⟨⟨d, n⟩, hf, rfl⟩ := hs
   exact ⟨d, n, hf, rfl⟩
 
@@ -383,7 +383,7 @@ end
 theorem embedV_inTypeSort {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
   fun hx _ σ hd hs => embedV_inSort hd t hx x w h σ hs
 
-/-! `fixV` keeps what the encoding reads of a value: a related value stays related (`fixV_relD`) and a value of the
+/-! `fixV` keeps what the encoding reads of a value: a related value stays related (`fixV_relData`) and a value of the
 type's shape keeps it (`fixV_sorted`); only free slots' items and parts outside the sort change. -/
 
 theorem fixSlots_map (fix : List Val → List Val) (dt : Nat) : (sv : List (Bool × List Val)) →
@@ -412,10 +412,10 @@ theorem fixV_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool
 -- The fixed items of a slot are read from its first fields, as `fixV` reads them.
 set_option linter.tazuna.silentDefault false in
 mutual
-theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w → RelD L t x (fixV L t w)
+theorem fixV_relData : (t : Ty) → (x : t.den0) → (w : Val) → RelData L t x w → RelData L t x (fixV L t w)
   | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
   | .bool, _, _, h => by subst h; rfl
-  | .str, x, _, h => by subst h; simp [fixV, RelD, RelWith]
+  | .str, x, _, h => by subst h; simp [fixV, RelData, RelWith]
   | .id, x, _, ⟨d, n, hf, h⟩ => by
     subst h
     refine ⟨d, n, hf, ?_⟩
@@ -428,42 +428,42 @@ theorem fixV_relD : (t : Ty) → (x : t.den0) → (w : Val) → RelD L t x w →
     simp only [fixV, hf, Nat.sub_zero] at h' ⊢
     simp only [Nat.zero_add] at hk
     simp only [hk, ite_true]; exact h'
-  | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_relDs ts x vals h⟩
+  | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_relDatas ts x vals h⟩
   | .bag t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
     refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (f := fun vs => [fixV L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relD t y z hz⟩) h2
+    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [fixV L t (vs.headD default)])
+        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relData t y z hz⟩) h2
   | .list t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, h2⟩ => by
     refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelD L t y z) (f := fun vs => [fixV L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relD t y z hz⟩) h2
+    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [fixV L t (vs.headD default)])
+        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relData t y z hz⟩) h2
   | .table k v, x, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
     refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelD L k e.1 zk ∧ RelD L v e.2 zv)
+    · exact holds2_fix (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelData L k e.1 zk ∧ RelData L v e.2 zv)
         (f := fun vs => [fixV L k (vs.headD default), fixV L v (vs.tail.headD default)]) (fun e vs ⟨zk, zv, he, hk, hv⟩ =>
-        ⟨_, _, by subst he; rfl, fixV_relD k e.1 zk hk, fixV_relD v e.2 zv hv⟩) h2
+        ⟨_, _, by subst he; rfl, fixV_relData k e.1 zk hk, fixV_relData v e.2 zv hv⟩) h2
   | .dsl k a, x, w, h => by
-    cases k <;> simp only [RelD, RelWith, RelDsl.base] at h
+    cases k <;> simp only [RelData, RelWith, RelDsl.base] at h
     subst h; rfl
   | .fn .., _, _, h | .param _, _, _, h => h.elim
-theorem fixVs_relDs : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDs L ts x vals →
-    RelDs L ts x (fixVs L ts vals)
+theorem fixVs_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDatas L ts x vals →
+    RelDatas L ts x (fixVs L ts vals)
   | [], _, _, h => by cases h; rfl
-  | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, fixV_relD t x w hw, fixVs_relDs ts xs ws hws⟩
+  | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, fixV_relData t x w hw, fixVs_relDatas ts xs ws hws⟩
 theorem fixAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (w : Val) → RelDAlts L d j vs x w →
+    (w : Val) → RelDataAlts L d j vs x w →
     ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
-      RelDAlts L d j vs x (.ctor d k (fixAlts L vs (k - j) vals))
+      RelDataAlts L d j vs x (.ctor d k (fixAlts L vs (k - j) vals))
   | j, fs :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
     refine ⟨j, vals, rfl, Nat.le_refl j, by simp, ?_⟩
     simp only [Nat.sub_self, fixAlts]
-    exact ⟨_, rfl, fixVs_relDs fs x vals h⟩
+    exact ⟨_, rfl, fixVs_relDatas fs x vals h⟩
   | j, _ :: vs, .inr y, w, h => by
     obtain ⟨k, vals, rfl, hj, hk, h'⟩ := fixAlts_relDAlts d (j + 1) vs y w h
     refine ⟨k, vals, rfl, by omega, by simp only [List.length_cons]; omega, ?_⟩

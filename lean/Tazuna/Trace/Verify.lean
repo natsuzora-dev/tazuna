@@ -243,7 +243,7 @@ def Line.inNames : Line → List Name
   | _ => []
 
 /-- The bindings a space's blocks decide, as verify reads an in line with them. -/
-def Cands.bind {κ : Type} (C : Cands κ String) : Bind1 κ :=
+def SpaceCandidates.bind {κ : Type} (C : SpaceCandidates κ String) : Bind1 κ :=
   C.blocks.filterMap fun
     | ([k], [s]) => some (k, s)
     | _ => none

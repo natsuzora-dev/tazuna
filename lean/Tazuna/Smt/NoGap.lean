@@ -93,7 +93,7 @@ section
 variable (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
 
 /-- The program writes a kept function of type `t` at the code's site, capturing values of the code's types. -/
-def ClosOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
+def ClosureOk (t : Ty) (c : ClosureCode) : Prop := ∃ s ∈ sitesOf P t, s.2.site = c.key.site ∧ s.1 = c.key.Γ
 
 /-- Some external lists the handle in `ds`: its kind, a literal name and its types, as check compares them. -/
 def Declares (h : HandleSite) : Prop :=
@@ -102,11 +102,11 @@ def Declares (h : HandleSite) : Prop :=
 /-- What a structure value's code must say: a kept function's names a site of its type, a handle's what an external
 declares or a handle the program makes, any other's is a term whose type is available. -/
 def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
-  | .closure, [t], c => ClosOk P t c
+  | .closure, [t], c => ClosureOk P t c
   | .closure, _, _ => True
   | .externalCommand, [i, o, j], n => Declares ds (.externalCommand (some n) i o j)
   | .externalCommand, _, _ => True
-  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosOk P (.fn [i, o] Ty.rules) c
+  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] Ty.rules) c
   | .externalQuery, _, _ => True
   | .command, [r, e, c, i, j], n => .command (some n) r e c i j ∈ H
   | .command, _, _ => True
@@ -746,7 +746,7 @@ theorem declared_query {n : String} {i o : Ty} (hd : Declares ds (.externalQuery
 
 /-- A request to a declared external command with an `on_answer` the program writes is one of the request shapes. -/
 theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
-    (hd : Declares ds (.externalCommand (some n) i o j)) (ho : ClosOk P (.fn [Ty.result o j] (.list e)) oa)
+    (hd : Declares ds (.externalCommand (some n) i o j)) (ho : ClosureOk P (.fn [Ty.result o j] (.list e)) oa)
     (hdata : (Ty.tuple [i, .tuple [], .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, some j, .command, oa.key⟩ := by
   obtain ⟨x, hx⟩ := declared_command hd
@@ -763,8 +763,8 @@ theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
 /-- A request to a declared external query with an `ensures` and an `on_answer` the program writes is one of the
 request shapes. -/
 theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
-    (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosOk P (.fn [i, o] Ty.rules) ens)
-    (ho : ClosOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
+    (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosureOk P (.fn [i, o] Ty.rules) ens)
+    (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, hx⟩ := declared_query hd
   obtain ⟨⟨site, Γ⟩, env⟩ := oa
@@ -1042,7 +1042,7 @@ theorem lit?_eq {G Γ : List Ty} {t : Ty} {e : Expr G Γ t} {n : String} (h : e.
   subst h; exact ⟨rfl, _, rfl, rfl⟩
 
 /-- A call that makes a handle with a literal name, which check found declared or listed, codes it by that name. -/
-theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : Encs L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
+theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G) (σ : Codes L Γ) (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) {h : HandleSite} (hh : handleAt f args = some h) (hok : HandleOk ds H h)
     (hargs : Sound (fun p => CodesOk L P ds H ps p.1) (encodes L gs args σ)) :
     Sound (fun p => CodeOk L P ds H r p.1) (encode L gs (.call f args) σ) := by
@@ -1152,13 +1152,13 @@ theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf 
   unfold handleOf at hh
   split at hh <;> simp only [Option.some.injEq, reduceCtorEq] at hh <;> subst hh <;> rfl
 
-variable {G : List Ty} (D : Defs G) (gs : Encs L G)
+variable {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G)
 
 /-- The globals of `D` at the positions `is` make handles check accepted and covered sends, and have codes with no gap
 behind them for the handles `H` and for any fewer that still hold the handles each makes: a send that names a
 global's handle names one that global makes. -/
 def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
-    (D : Defs G) (gs : Encs L G) (is : List Nat) : Prop :=
+    (D : Defs G) (gs : GlobalEncodings L G) (is : List Nat) : Prop :=
   ∀ {u : Ty} (w : Var G u), w.idx ∈ is →
     (∀ h ∈ D.usesAt handlesC w.idx, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w.idx, x.Covered L P H) ∧
     ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w.idx, h ∈ H') →
@@ -1331,7 +1331,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
 /-- What the encoder needs of a term, where `c` gives what a walk collects of it: its node types available, its kept
 functions sites of `P`, its handles ones check accepted, its sends covered, and its globals with codes. -/
 structure NodesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
-    {G : List Ty} (D : Defs G) (gs : Encs L G) (c : {α : Type} → Visit G α → List α) : Prop where
+    {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G) (c : {α : Type} → Visit G α → List α) : Prop where
   tys : ∀ u ∈ c tysV, Avail L u
   sites : ∀ s ∈ c (sitesV D), s ∈ P
   handles : ∀ h ∈ c handlesV, HandleOk ds H h
@@ -1339,7 +1339,7 @@ structure NodesOk (L : Layout) (P : List AnySite) (ds : List (String × External
   globs : GlobsOk L P ds H D gs (c globalsV)
 
 /-- A part of a term that every walk collects no more of than of the term needs no more. -/
-theorem NodesOk.mono {D : Defs G} {gs : Encs L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk L P ds H D gs c)
+theorem NodesOk.mono {D : Defs G} {gs : GlobalEncodings L G} {c c' : {α : Type} → Visit G α → List α} (h : NodesOk L P ds H D gs c)
     (hs : ∀ {α : Type} (v : Visit G α), ∀ x ∈ c' v, x ∈ c v) : NodesOk L P ds H D gs c' :=
   ⟨fun u hu => h.tys u (hs _ u hu), fun x hx => h.sites x (hs _ x hx), fun x hx => h.handles x (hs _ x hx),
     fun x hx => h.sends x (hs _ x hx), fun w hw => h.globs w (hs _ _ hw)⟩

@@ -421,7 +421,7 @@ the bounds, on any input, leaves a state within them. -/
 theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
-    {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
+    {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     Within L (shapes v) (step T v s x).state := by
   rcases inputs_fit chk hin hW x hxb with hx | hu
@@ -448,7 +448,7 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 := by
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
-  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateSupp s → Step.invariants s = [] →
+  suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s → Step.invariants s = [] →
       Step.KeysOk T s → Step.ValidRun T s xs → (∀ y ∈ xs, L.written.input y = true) → Within L (shapes v) s →
       Within L (shapes v) (run T v s xs).1 from
     h is _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) hvalid hib (within_init h0)

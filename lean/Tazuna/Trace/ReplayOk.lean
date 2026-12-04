@@ -1,6 +1,6 @@
 import Std.Data.String.ToNat
 import Tazuna.Trace.VerifyThm
-import Tazuna.Trace.WriteOk
+import Tazuna.Trace.Write
 import Tazuna.Semantics.StepSame
 
 /-! A trace the writer writes for a run reads as the spec (`traceOf_reads`), so verify replays it as passed unless it
