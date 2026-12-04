@@ -75,7 +75,7 @@ inductive SearchResult (α : Type) where
   | found (steps : Nat) (a : α)
   /-- No model at any depth up to `steps`, as a certificate the checker read says (`certOk`). -/
   | noModel (steps : Nat)
-  | undecided (kind : Kind) (fields : List (String × Json))
+  | undecided (kind : Kind) (fields : List (LineField × Json))
 
 /-- What a cube's question gave. -/
 inductive CubeAnswer (α : Type) where
@@ -83,7 +83,7 @@ inductive CubeAnswer (α : Type) where
   | found (a : α)
   | unsat
   /-- No answer: the kind and fields of its undecided line. -/
-  | open (kind : Kind) (fields : List (String × Json))
+  | open (kind : Kind) (fields : List (LineField × Json))
   /-- Not asked: its abstract variant decided nothing, and a cube with a step left to fix splits instead. -/
   | split
 
@@ -117,7 +117,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
   let undecided (step : Option String) (r : Unencodable) : Except String (SearchResult α) :=
     let (kind, fields) := gapLine c.T s.L r
-    .ok (.undecided kind (step.toList.map (("step", Json.str ·)) ++ fields))
+    .ok (.undecided kind (step.toList.map ((.step, Json.str ·)) ++ fields))
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
@@ -160,11 +160,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .answered a _ => pure a
         | .notAsked => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
-        .open (.undecided .unencodable) [("gap", Json.str s!"a solver model of {d} steps {why}")]
+        .open (.undecided .unencodable) [(.gap, Json.str s!"a solver model of {d} steps {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
-        return .ok (.open (.undecided .unknown) [("depth", Lean.toJson d), ("cause", Json.str cause.name)])
+        return .ok (.open (.undecided .unknown) [(.depth, Lean.toJson d), (.cause, Json.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
@@ -181,7 +181,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     let mut todo := splits []
     -- What the certificate records of each cube: an unsat answer (true) or a split (false).
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
-    let mut open? : Option (Kind × List (String × Json)) := none
+    let mut open? : Option (Kind × List (LineField × Json)) := none
     while !todo.isEmpty do
       -- The next `cubeChunk` cubes in order that need the solver.
       let mut chunk := []
@@ -335,7 +335,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do
-    let common := [("service", Json.str job.service), targetField c.spec job.service job.target]
+    let common := [(.service, Json.str job.service), targetField c.spec job.service job.target]
     let res ← match ← job.result.get with
       | none =>
         -- A target the run's deadline cut off has no file in a full run, and keeps whatever file it had with
@@ -350,7 +350,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     | .reach (.found d tr) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
-      printLine (.search .reached) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d)])
+      printLine (.search .reached) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d)])
     -- `reachCert_sound`: no run of at most `k` inputs, within the bounds, shows the target at any step.
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
@@ -360,8 +360,8 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
     | .brk (.found d (tr, f)) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
-      printLine (.search .violated) (common ++ [("file", Json.str job.file), ("steps", Lean.toJson d),
-        ("outcome", (Halt.fault f).json)])
+      printLine (.search .violated) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d),
+        (.outcome, (Halt.fault f).json)])
     -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
     -- the last take place, breaks the target at its last step.
     | .brk (.noModel k) =>

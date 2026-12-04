@@ -16,9 +16,9 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
   unless unfinished.isEmpty do
     match ← runStop.stoppedBy with
     | some cause =>
-      printLine .runUnfinished [("cause", Json.str cause.name),
-        ("targets", Json.arr (unfinished.eraseDups.map fun (s, t) =>
-          Json.mkObj [("service", Json.str s), targetField spec s t]).toArray)]
+      printLine .runUnfinished [(.cause, Json.str cause.name),
+        (.targets, Json.arr (unfinished.eraseDups.map fun (s, t) =>
+          Json.mkObj (LineField.keys [(.service, Json.str s), targetField spec s t])).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
   if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
@@ -53,7 +53,7 @@ def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (Stri
       if !opts.keeps s pr.target none || unfinished.contains (s, pr.target) then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
       if let some k := finalKind mine pr.verdict then
-        printLine .targetFinal [("service", Json.str s), targetField spec s pr.target, ("verdict", Json.str k.name)]
+        printLine .targetFinal [(.service, Json.str s), targetField spec s pr.target, (.verdict, Json.str k.name)]
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (unfinished : List (String × Target)) : CliM Unit := do
@@ -71,8 +71,8 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       | .undecided => some undecided
     let some v := spent | continue
     printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
-      [("model", Json.str name), ("measure", Json.str measure.name), ("value", Lean.toJson v),
-        ("atMost", Lean.toJson b.atMost)]
+      [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
+        (.atMost, Lean.toJson b.atMost)]
 
 def startRun (root path : String) (opts : Options) :
     CliM (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do

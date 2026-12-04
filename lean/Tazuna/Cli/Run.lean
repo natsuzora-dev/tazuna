@@ -160,8 +160,8 @@ def runScope (left fits : Bool) (scope : List (String × Json)) : Option (List (
   if left || !fits then some scope else none
 
 /-- A builder's gap as a line. -/
-def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (String × Json) :=
-  (.undecided .unencodable, [("gap", Json.str (l.text (typeName T L.declared)))])
+def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (LineField × Json) :=
+  (.undecided .unencodable, [(.gap, Json.str (l.text (typeName T L.declared)))])
 
 /-- The options of `prove`, `explore` and `search`: the model `--model` names, if any, the prefix `--only` keeps lines
 by, how many solvers run at once, the cache directory, and the wall-clock limit of the run in seconds, if any. -/
@@ -194,11 +194,11 @@ structure RunModel where
   model : ModelV
 
 /-- The `scope` field of a line whose verdict rests on the model: its name and the values of it the verdict reads. -/
-def RunModel.field (m : RunModel) (values : List (String × Json)) : String × Json :=
-  ("scope", Json.mkObj (("model", Json.str m.name) :: values))
+def RunModel.field (m : RunModel) (values : List (String × Json)) : LineField × Json :=
+  (.scope, Json.mkObj (("model", Json.str m.name) :: values))
 
 /-- An undecided line with the resource limit it ran out of, where it is an unknown answer, which that limit decides. -/
-def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (String × Json)) : List (String × Json) :=
+def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
   match k with
   | .undecided .unknown => fields ++ [m.field [("resourceLimit", Json.num m.model.resourceLimit)]]
   | _ => fields
@@ -388,10 +388,10 @@ def Assumed.json (a : Assumed) : Json :=
 
 /-- A line's `assumes` field: each assumption once, sorted (`Assumed.key`), so the field depends on no order of
 the run. -/
-def assumesField (as : List Assumed) : String × Json :=
+def assumesField (as : List Assumed) : LineField × Json :=
   let le (a b : Assumed) : Bool := match a.key, b.key with
     | (i, m, r), (j, n, q) => i < j || (i == j && (m < n || (m == n && r ≤ q)))
-  ("assumes", Json.arr (((as.mergeSort le).map Assumed.json).eraseDups).toArray)
+  (.assumes, Json.arr (((as.mergeSort le).map Assumed.json).eraseDups).toArray)
 
 /-- How late each machine with timers fires them, as `assumes` entries: the step refuses a clock line that breaks a
 bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a timer with no bound is named too, so a
@@ -447,8 +447,8 @@ def Target.json : Target → Json
 
 /-- A line's `target` field, from the spec. A response's names its time limit as well (`within`, in milliseconds as
 the wire writes a duration), since its name says nothing of the time it was checked against. -/
-def targetField (spec : SpecV) (s : String) (t : Target) : String × Json :=
-  ("target", match t with
+def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
+  (.target, match t with
     | .response n =>
       let within := (spec.services.find? (·.name == s)).bind fun (v : ServiceV) =>
         (v.responses.map fun r => (r.name, r.within)).lookup n

@@ -8,7 +8,7 @@ open Tazuna.Cli in
 [...] --ir <path>`, with the user's arguments as given and the IR it converted from them; `explain [<kind>]` alone, as
 it reads no spec; and no arguments for the version. -/
 def commandOf : List String → Option (CliM Unit)
-  | [] => some (printLine .engineVersion [("version", Lean.Json.str Tazuna.version)])
+  | [] => some (printLine .engineVersion [(.version, Lean.Json.str Tazuna.version)])
   | ["check", root, "--ir", path] => some (check root path)
   | ["test", root, "--ir", path] => some (test root path false)
   | ["test", root, "--update", "--ir", path] => some (test root path true)
@@ -23,7 +23,7 @@ def commandOf : List String → Option (CliM Unit)
 def main (args : List String) : IO UInt32 :=
   Tazuna.Cli.CliM.exitCode <| match commandOf args with
     | some c => c
-    | none => Tazuna.Cli.printLine (.usage .arguments) [("message", Lean.Json.str
+    | none => Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str
         ("usage: check <root> | test <root> [--update] | verify <root> <traces-dir> | " ++
           "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
           "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++

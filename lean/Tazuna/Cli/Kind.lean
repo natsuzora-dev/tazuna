@@ -1,6 +1,7 @@
 import Tazuna.Semantics.Step
 import Tazuna.Enum
 import Tazuna.Ir.Restricted
+import Tazuna.Cli.LineField
 
 /-- A step that cannot happen in a correct spec, by kind (`Tazuna.Ir.Fault` without its details). -/
 inductive Tazuna.FaultKind : Type
@@ -278,34 +279,34 @@ def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json := match b.machine with
 def namesJson (ns : List String) : Json := Json.arr ((nameSet ns).map Json.str).toArray
 
 /-- Why a request is Invalid, as fields: `cause` and, for rules, `rules`. -/
-def Ir.Inadmissible.fields : Ir.Inadmissible → List (String × Json)
-  | .callers => [("cause", Json.str "callers")]
-  | .rules rs => [("cause", Json.str "rules"), ("rules", namesJson rs)]
+def Ir.Inadmissible.fields : Ir.Inadmissible → List (LineField × Json)
+  | .callers => [(.cause, Json.str "callers")]
+  | .rules rs => [(.cause, Json.str "rules"), (.rules, namesJson rs)]
 
 /-- Why a step refuses an input, as fields: `cause` and, for an answer that breaks its query's ensures, `rules`. -/
-def Ir.NotEnabled.fields : Ir.NotEnabled → List (String × Json)
-  | .unmatched => [("cause", Json.str "unmatched")]
-  | .answerBreaks rs => [("cause", Json.str "answerBreaks"), ("rules", namesJson rs)]
-  | .clockBackwards => [("cause", Json.str "clockBackwards")]
-  | .timerNotDue => [("cause", Json.str "timerNotDue")]
-  | .timerLate => [("cause", Json.str "timerLate")]
+def Ir.NotEnabled.fields : Ir.NotEnabled → List (LineField × Json)
+  | .unmatched => [(.cause, Json.str "unmatched")]
+  | .answerBreaks rs => [(.cause, Json.str "answerBreaks"), (.rules, namesJson rs)]
+  | .clockBackwards => [(.cause, Json.str "clockBackwards")]
+  | .timerNotDue => [(.cause, Json.str "timerNotDue")]
+  | .timerLate => [(.cause, Json.str "timerLate")]
 
 /-- What a fault names, as fields beside its kind. -/
-def Ir.Fault.fields : Ir.Fault → List (String × Json)
-  | .invariant bs => [("rules", Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
-  | .ensures c rs => [("command", Json.str c), ("rules", namesJson rs)]
+def Ir.Fault.fields : Ir.Fault → List (LineField × Json)
+  | .invariant bs => [(.rules, Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
+  | .ensures c rs => [(.command, Json.str c), (.rules, namesJson rs)]
   | .cascadeLimit => []
-  | .invalidEffect n (.inadmissible w) => [("request", Json.str n)] ++ w.fields
-  | .invalidEffect n .unlisted => [("request", Json.str n), ("cause", Json.str "unlisted")]
-  | .invalidEffect n .undeclared => [("request", Json.str n), ("cause", Json.str "undeclared")]
+  | .invalidEffect n (.inadmissible w) => [(.request, Json.str n)] ++ w.fields
+  | .invalidEffect n .unlisted => [(.request, Json.str n), (.cause, Json.str "unlisted")]
+  | .invalidEffect n .undeclared => [(.request, Json.str n), (.cause, Json.str "undeclared")]
 
 /-- A step's outcome as an output line shows it: a tag and its fields. An answer's value shows on its out line. -/
 def Ir.Halt.json : Ir.Halt → Json
   | .answered _ => .mkObj [("tag", Json.str "answered")]
   | .rejected _ => .mkObj [("tag", Json.str "rejected")]
-  | .invalid w => .mkObj ([("tag", Json.str "invalid")] ++ w.fields)
-  | .refused w => .mkObj ([("tag", Json.str "refused")] ++ w.fields)
-  | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ f.fields)
+  | .invalid w => .mkObj ([("tag", Json.str "invalid")] ++ LineField.keys w.fields)
+  | .refused w => .mkObj ([("tag", Json.str "refused")] ++ LineField.keys w.fields)
+  | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ LineField.keys f.fields)
 
 def Ir.Outcome.json : Ir.Outcome → Json
   | .accepted => .mkObj [("tag", Json.str "accepted")]

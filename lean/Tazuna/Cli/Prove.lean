@@ -124,8 +124,8 @@ def LineQuestion.target? : LineQuestion → Option Target
 verdict, the solver's or a gap of the encoding. -/
 inductive LineAnswer where
   | unsat
-  | model (fields : List (String × Json))
-  | undecided (kind : Kind) (fields : List (String × Json))
+  | model (fields : List (LineField × Json))
+  | undecided (kind : Kind) (fields : List (LineField × Json))
 
 /-- One line of the report, with what decides the verdicts of the targets it is about. -/
 structure Report where
@@ -210,8 +210,8 @@ def initReports (targets : List Target) : List Report :=
     | .fault (.invariant none r) =>
       if broken.contains r then
         let st := (stateWire c.T s).run' {}
-        some ⟨v.name, .init, .target g, .model [("from", Json.str "init"), ("state", st.toJson),
-          ("violated", Json.arr ((nameSet broken).map Json.str).toArray)]⟩
+        some ⟨v.name, .init, .target g, .model [(.fromField, Json.str "init"), (.state, st.toJson),
+          (.violated, Json.arr ((nameSet broken).map Json.str).toArray)]⟩
       else some ⟨v.name, .init, .target g, .unsat⟩
     | _ => none
 
@@ -222,9 +222,9 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
   | .unsat => .ok ⟨service, step, question, .unsat⟩
   | .sat vs => (⟨service, step, question, ·⟩) <$> sat vs
   | .satNoLeanValue => .ok ⟨service, step, question,
-      .undecided (.undecided .unencodable) [("gap", Json.str s!"a solver model {noLeanValue}")]⟩
+      .undecided (.undecided .unencodable) [(.gap, Json.str s!"a solver model {noLeanValue}")]⟩
   | .solverUnknown cause =>
-    .ok ⟨service, step, question, .undecided (.undecided .unknown) [("cause", Json.str cause.name)]⟩
+    .ok ⟨service, step, question, .undecided (.undecided .unknown) [(.cause, Json.str cause.name)]⟩
   | .failed out => .error (solverFailed out)
 
 -- A step that does not reach its end shows no state after it.
@@ -232,7 +232,7 @@ set_option linter.tazuna.silentDefault false in
 /-- A step's fields in a line: the state, the input, the state after it, its outcome and its out lines. A state a
 model decodes to keeps the step invariant (`decode_inv`), so its out lines have wire forms. -/
 def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
-    Show (List (String × Json)) := do
+    Show (List (LineField × Json)) := do
   let r := step c.T v s x
   let st ← stateWire c.T s
   let inp ← inputWire c.T x
@@ -241,8 +241,8 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
     | none => pure Json.null
   let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
-  pure [("from", Json.str "validState"), ("state", st.toJson), ("input", inp.toJson), ("after", aft),
-    ("outcome", r.outcome.json), ("out", Json.arr (outs.map (·.toWire.toJson)).toArray)]
+  pure [(.fromField, Json.str "validState"), (.state, st.toJson), (.input, inp.toJson), (.after, aft),
+    (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
 -- A step that does not reach its invariant check shows no rules broken there.
 set_option linter.tazuna.silentDefault false in
@@ -255,7 +255,7 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
     | some s, some x =>
       let r := step c.T v s x
       let after := Step.settled c.T s x
-      let fields : List (String × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
+      let fields : List (LineField × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
       | none => .ok (.model [])
       | some g =>
@@ -264,7 +264,7 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
           | _, .halted (.fault (.ensures _ ns)) => ns
           | _, .halted (.fault (.invalidEffect _ (.inadmissible (.rules rs)))) => rs
           | _, _ => []
-        .ok (.model (fields ++ [("violated", Json.arr ((nameSet violated).map Json.str).toArray)]))
+        .ok (.model (fields ++ [(.violated, Json.arr ((nameSet violated).map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
@@ -297,11 +297,11 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
-      let shown : Show (List (String × Json) × (String × Json)) := do
+      let shown : Show (List (LineField × Json) × (LineField × Json)) := do
         let fields ← stepFields c v chk s (decode_inv chk.reach hS) x
         let trw ← wireOf c.T v.event tr
-        pure (fields, ("trigger", trw.toJson))
-      let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
+        pure (fields, (.trigger, trw.toJson))
+      let (fields, trigger) : List (LineField × Json) × (LineField × Json) := shown.run' {}
       match resp.breaks c.T s x tr with
       -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
       | [] => .error s!"a model of {name} breaks no part of the response"
@@ -309,7 +309,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
         -- The trigger is the waiting one the second and third parts read; the first part's trigger is in `out`.
         let shownTrigger := if bs == [.opensLate] then [] else [trigger]
         .ok (.model (fields ++ shownTrigger ++
-          [("violated", Json.arr (bs.map (Json.str ·.text)).toArray)]))
+          [(.violated, Json.arr (bs.map (Json.str ·.text)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
 /-- An own kind's digest: SHA-256 of its request and the content of its send (`SiteId.digest`), so kinds of one
@@ -383,15 +383,15 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
       let why := commuteViolated v c.T a0 e1 e2
-      let shown : List (String × Json) := (do
+      let shown : List (LineField × Json) := (do
         let st ← stateWire c.T s
         let w1 ← effectWire c.T (EffectV.own e1)
         let w2 ← effectWire c.T (EffectV.own e2)
         let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
         let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
-        pure [("from", Json.str "validState"), ("state", st.toJson), ("first", w1.toJson), ("second", w2.toJson),
-          ("firstThenSecond", o1), ("secondThenFirst", o2)] : Show _).run' {}
-      .ok (.model (shown ++ [("violated", Json.arr (why.map Json.str).toArray)]))
+        pure [(.fromField, Json.str "validState"), (.state, st.toJson), (.first, w1.toJson), (.second, w2.toJson),
+          (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
+      .ok (.model (shown ++ [(.violated, Json.arr (why.map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
@@ -546,12 +546,12 @@ or within the bounds, and a response's whether its lines do. A commute line says
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (String × Json)))
     (whole : List (String × Json))
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
-    Report → Option (Kind × List (String × Json))
+    Report → Option (Kind × List (LineField × Json))
   | ⟨s, .init, .target g, .unsat⟩ =>
-    some (.prove .notViolated, [("service", Json.str s), targetField spec s g, ("step", Json.str LineStep.init.text),
+    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.init.text),
       assumes .init g])
   | ⟨s, step, .target g, .unsat⟩ =>
-    let common := [("service", Json.str s), targetField spec s g, ("step", Json.str step.text), assumes step g] ++
+    let common := [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text), assumes step g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
@@ -567,21 +567,21 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     let kind : ProveKind := match step with
       | .init => .violated
       | _ => .unproved
-    some (.prove kind, [("service", Json.str s), targetField spec s g, ("step", Json.str step.text)] ++ fields ++
+    some (.prove kind, [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text)] ++ fields ++
       [assumes step g] ++ widenedField g)
   | ⟨s, step, q, .undecided k fields⟩ =>
-    some (k, m.undecided k ([("service", Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
-      [("step", Json.str step.text)] ++ fields ++ q.target?.toList.flatMap widenedField))
+    some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
+      [(.step, Json.str step.text)] ++ fields ++ q.target?.toList.flatMap widenedField))
 where
   /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
-  widenedField (g : Target) : List (String × Json) :=
-    (widened.find? (·.1 == g)).toList.map fun (_, ws) => ("widened", Json.arr (ws.map (·.json)).toArray)
+  widenedField (g : Target) : List (LineField × Json) :=
+    (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
   /-- What a line's question assumes: for a step's, ids shown before use (`Step.Assumption.idsShownBeforeUse`), which
   keep every name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing
   bounds, which the step keeps, and the invariants on the state before the step; for the initial state's, nothing, as
   Lean evaluates the rule there; for a commute line's, ids shown before use, which `run_lines` rests on, and no
   invariant. -/
-  assumes (step : LineStep) (g : Target) : String × Json :=
+  assumes (step : LineStep) (g : Target) : LineField × Json :=
     assumesField <| match g, step with
       | .commute .., _ => [.run .idsShownBeforeUse]
       | .response _, _ => [.run .idsShownBeforeUse] ++ firing ++ unproved.filterMap (·.invariantTaken?)
@@ -681,7 +681,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
       let such := match names with
         | n :: _ => s!", such as {n}"
         | [] => ""
-      printLine (.usage .arguments) [("message", Json.str s!"--only {kept} keeps no target, so the run would judge \
+      printLine (.usage .arguments) [(.message, Json.str s!"--only {kept} keeps no target, so the run would judge \
         nothing: a target reads as <service>/<target>{such}")]
       return none
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
@@ -856,7 +856,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     let mut printed : Std.HashSet String := {}
     for r in rs do
       if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
-        let line := (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
+        let line := (Json.mkObj (("kind", Json.str kind.name) :: LineField.keys fields)).compress
         unless printed.contains line do
           printed := printed.insert line
           printLine kind fields
@@ -875,7 +875,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     -- Unknown whether the steps stay within the bounds: the target is open, as where a question of its family has a
     -- model or no answer.
     if isDead && !boundOpen then
-      let fields := [("service", Json.str s), targetField c.spec s (.behavior g),
+      let fields := [(.service, Json.str s), targetField c.spec s (.behavior g),
         assumesField (Step.Assumption.ofRuns.map .run ++ sc.firing)]
       match reach false with
       | none =>

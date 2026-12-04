@@ -18,8 +18,8 @@ structure Printed where
 
 abbrev CliM := ReaderT (IO.Ref Printed) IO
 
-def printLine (kind : Kind) (fields : List (String × Json)) : CliM Unit := do
-  IO.println (Json.mkObj (("kind", Json.str kind.name) :: fields)).compress
+def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := do
+  IO.println (Json.mkObj (("kind", Json.str kind.name) :: LineField.keys fields)).compress
   let undecided := match kind with
     | .undecided _ => 1
     | _ => 0
@@ -30,20 +30,20 @@ start) is a Usage.system line: none of the engine's own checks throws. -/
 def CliM.exitCode (c : CliM Unit) : IO UInt32 := do
   let printed ← IO.mkRef ({} : Printed)
   try c.run printed
-  catch e => (printLine (.usage .system) [("message", Json.str (toString e))]).run printed
+  catch e => (printLine (.usage .system) [(.message, Json.str (toString e))]).run printed
   return (← printed.get).worst.code
 
 /-- Prints the engine's bug: a state its proofs rule out. The command stops after it. -/
-def internal (message : String) : CliM Unit := printLine (.internal .engine) [("message", Json.str message)]
+def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.message, Json.str message)]
 
 -- An error without a position has no line or column fields.
 set_option linter.tazuna.silentDefault false in
 /-- Prints why the IR did not load: the spec-subset rule the spec breaks, else the converter's bug. -/
 def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
   printLine (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr)
-    ((e.file.map fun f => ("file", Json.str f)).toList ++
-      (e.pos.map fun p => [("line", Json.num p.line), ("col", Json.num p.col)]).getD [] ++
-      [("message", Json.str e.message)])
+    ((e.file.map fun f => (.file, Json.str f)).toList ++
+      (e.pos.map fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]).getD [] ++
+      [(.message, Json.str e.message)])
 
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
 It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
@@ -99,9 +99,9 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             | none, at_ => at_
             | some n, "" => s!"model {n}()"
             | some n, at_ => s!"model {n}(): {at_}"
-          [("where", Json.str place), ("name", Json.str r.name), ("value", Json.num r.value),
-            ("least", Json.num r.least)]
-      printLine (.illegal f.kind) (("message", Json.str (context ++ f.message)) :: row)
+          [(.place, Json.str place), (.numberName, Json.str r.name), (.numberValue, Json.num r.value),
+            (.least, Json.num r.least)]
+      printLine (.illegal f.kind) ((.message, Json.str (context ++ f.message)) :: row)
   if hP : Ir.SitesUnique p.defs.sites then
     -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
     -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
@@ -196,7 +196,7 @@ def loadModel (root path : String) (name? : Option String) : CliM (Option (Check
       invalidIr e
       return none
   let usage (message : String) : CliM (Option (CheckedModel × String)) := do
-    printLine (.usage .arguments) [("message", Json.str message)]
+    printLine (.usage .arguments) [(.message, Json.str message)]
     return none
   let name ← match name?, models with
     | some n, _ =>
@@ -220,6 +220,6 @@ def check (root path : String) : CliM Unit := do
     for name in models do
       if (← loadNamedModel j name).isNone then ok := false
     if ok then
-      c.spec.services.forM fun v => printLine .checkPassed [("service", Json.str v.name)]
+      c.spec.services.forM fun v => printLine .checkPassed [(.service, Json.str v.name)]
 
 end Tazuna.Cli
