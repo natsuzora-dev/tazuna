@@ -623,6 +623,16 @@ structure Proved extends Aimed where
   leaves : Leaves
   verdict : Option Kind
 
+/-- One run of `prove`, `explore` or `search`: its checked model and the model's name, its options, and its solver,
+which holds the run's stop and tally. -/
+structure Run where
+  cm : CheckedModel
+  name : String
+  opts : Options
+  solver : Solver
+
+def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
+
 /-- What a stage after prove gives the run's end: the targets the deadline left it, and the kind of each line it
 printed about a target. -/
 structure StageOut where
@@ -651,12 +661,10 @@ def Report.status (r : Report) : Status :=
 /-- The prove stage: its lines, and what they leave of each target. A run whose `--only` keeps no question and no
 target the run's stages judge (a pair of input kinds only where `explores`) stops before asking anything, since its
 lines would judge nothing. -/
-def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally)
-    (explores : Bool) : CliM (Option Proven) := do
+def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
+  let { cm, opts, solver, .. } := r
   let c := cm.checked
-  let model := cm.model
-  let rm : RunModel := ⟨name, model⟩
-  let solver := { (← Solver.find runStop tally) with resourceLimit := model.resourceLimitNat }
+  let rm := r.rm
   -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest

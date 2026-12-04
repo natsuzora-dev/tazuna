@@ -74,43 +74,44 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
         (.atMost, Lean.toJson b.atMost)]
 
-def startRun (root path : String) (opts : Options) :
-    CliM (Option (CheckedModel × String × RunStop × IO.Ref Tally)) := do
+/-- Starts a run: loads the model and finds the solver, which the run's `--timeout` deadline stops. -/
+def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let start ← IO.monoMsNow
   let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
   let tally ← IO.mkRef ({} : Tally)
-  return (← loadModel root path opts.model).map fun (cm, name) => (cm, name, runStop, tally)
+  let some (cm, name) ← loadModel root path opts.model | return none
+  let solver ← Solver.find runStop tally
+  return some { cm, name, opts, solver := { solver with resourceLimit := cm.model.resourceLimitNat } }
 
 /-- Ends a run after its stages: the budget lines, a final line per target, and the line naming what was left. -/
-def endRun (cm : CheckedModel) (name : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally) (p : Proven)
-    (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
+def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let unfinished := p.unfinished ++ later.flatMap (·.unfinished)
-  printBudgets name cm.model tally spent unfinished
-  printFinals cm.checked.spec opts p (later.flatMap (·.verdicts)) unfinished
-  finish cm.checked.spec runStop unfinished
+  printBudgets r.name r.cm.model r.solver.tally spent unfinished
+  printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts)) unfinished
+  finish r.cm.checked.spec r.solver.stop unfinished
 
 /-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : CliM Unit := do
-  let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally false | return
-  endRun cm name opts runStop tally p none []
+  let some r ← startRun root path opts | return
+  let some p ← proveStage r false | return
+  endRun r p none []
 
 /-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : CliM Unit := do
-  let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally true | return
+  let some r ← startRun root path opts | return
+  let some p ← proveStage r true | return
   if opts.only.isNone then clearTraces dir
-  let some e ← exploreStage cm name dir opts runStop p false | return
-  endRun cm name opts runStop tally p (some e.spent) [e.out]
+  let some e ← exploreStage r dir p false | return
+  endRun r p (some e.spent) [e.out]
 
 /-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
 targets explore left. -/
 def search (root dir path : String) (opts : Options) : CliM Unit := do
-  let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally true | return
+  let some r ← startRun root path opts | return
+  let some p ← proveStage r true | return
   if opts.only.isNone then clearTraces dir
-  let some e ← exploreStage cm name dir opts runStop p true | return
-  let some s ← searchStage cm name dir opts runStop tally p e | return
-  endRun cm name opts runStop tally p (some e.spent) [e.out, s]
+  let some e ← exploreStage r dir p true | return
+  let some s ← searchStage r dir p e | return
+  endRun r p (some e.spent) [e.out, s]
 
 end Tazuna.Cli

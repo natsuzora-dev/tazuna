@@ -251,15 +251,14 @@ structure TargetJob where
 
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
 reaches or breaks it, and one line per target; the targets the deadline left. -/
-def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (tally : IO.Ref Tally)
-    (p : Proven) (e : Explored) : CliM (Option StageOut) := do
+def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Option StageOut) := do
+  let { cm, opts, .. } := r
   let c := cm.checked
-  let model := cm.model
-  let rm : RunModel := ⟨name, model⟩
+  let rm := r.rm
   -- At most `jobs` solvers run at once, and at most `jobs` depth builds; a search builds its cubes' scripts while
   -- others' solvers run.
   let gate ← Std.Semaphore.new opts.jobs
-  let solver := { (← Solver.find runStop tally) with gate := some gate, resourceLimit := model.resourceLimitNat }
+  let solver := { r.solver with gate := some gate }
   let pool ← Std.Semaphore.new opts.jobs
   let cache := p.cache
   let inputs := p.inputs

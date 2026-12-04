@@ -205,8 +205,9 @@ per such target. A target whose route ends at prove (`Target.route`) gets no lin
 reaches or breaks ends here; one it does not gets `Explore.inconclusive` where an unmet line would not judge it
 (`judgesUnmet`), and ends here unless its route goes on to search and `searches` says search runs next, which then owns
 its trace. -/
-def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runStop : RunStop) (p : Proven)
-    (searches : Bool) : CliM (Option Explored) := do
+def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM (Option Explored) := do
+  let { cm, name, opts, .. } := r
+  let runStop := r.solver.stop
   let c := cm.checked
   let mut unfinished : Array (String × Target) := #[]
   let mut left : Array (String × Target) := #[]
