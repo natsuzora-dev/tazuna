@@ -3,6 +3,7 @@ import Tazuna.Smt.Slots
 import Tazuna.Semantics.OwnKey
 import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Bounded
+import Tazuna.Smt.TyPredicates
 
 /-! The encoding of typed IR expressions as SMT terms. It follows `eval` clause by clause: a value of a first-order
 type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
@@ -439,86 +440,6 @@ end
 
 end Tazuna.Smt
 
-namespace Tazuna.Ir
-
-mutual
-/-- Whether the type has an SMT sort: data with no function or type variable inside, an effect
-of such an event type, or a fresh-id source. The program's types include those of the spec's structure (lists of declarations, services);
-those values are never coded, so they get no datatype. -/
-def Ty.sorted : Ty → Bool
-  | .int | .str | .point _ | .id | .span | .bool => true
-  | .param _ | .fn .. => false
-  | .list t | .bag t => Ty.sorted t
-  | .tuple ts => Ty.sorteds ts
-  | .adt _ _ vs => Ty.sortedss vs
-  | .table k v => Ty.sorted k && Ty.sorted v
-  | .dsl .effect [e] => Ty.sorted e
-  | .dsl k _ => k == .fresh
-def Ty.sorteds : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.sorted t && Ty.sorteds ts
-def Ty.sortedss : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.sorteds ts && Ty.sortedss vs
-end
-
-mutual
-/-- Whether every datatype of the type has an SMT sort: a function's parameters and result have theirs, any other
-type has a sort. A function is coded by a Lean function, so it needs no sort of its own. -/
-def Ty.sortable : Ty → Bool
-  | .fn ps r => Ty.sortables ps && Ty.sortable r
-  | t => t.sorted
-def Ty.sortables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.sortable t && Ty.sortables ts
-end
-
-
-mutual
-/-- Whether SMT-LIB's `=` on codes is Gleam's `==`: the code of a value is unique, so no bag or table (whose slots
-can hold the same items in another order), no list (whose free slots can sit anywhere and hold anything) and nothing
-without a term. -/
-def Ty.eqable : Ty → Bool
-  | .int | .str | .point _ | .id | .dsl .fresh _ | .span | .bool => true
-  | .tuple ts => Ty.eqables ts
-  | .adt _ _ vs => Ty.eqabless vs
-  | .list _ | .fn .. | .param _ | .bag _ | .table .. | .dsl _ _ => false
-def Ty.eqables : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.eqable t && Ty.eqables ts
-def Ty.eqabless : List (List Ty) → Bool
-  | [] => true
-  | ts :: vs => Ty.eqables ts && Ty.eqabless vs
-end
-
-mutual
-/-- Data with a sort is comparable: a sort rules out functions and type variables, data rules out structure values. -/
-theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.comparable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .fn .., h, _ => by simp [Ty.sorted] at h
-  | .list t, h, hd | .bag t, h, hd =>
-    Ty.comparable_of_sorted t (by simpa [Ty.sorted] using h) (by simpa [Ty.isData] using hd)
-  | .table k v, h, hd => by
-    simp only [Ty.sorted, Ty.isData, Bool.and_eq_true] at h hd
-    simp [Ty.comparable, Ty.comparable_of_sorted k h.1 hd.1, Ty.comparable_of_sorted v h.2 hd.2]
-  | .tuple ts, h, hd => Ty.comparables_of_sorteds ts h hd
-  | .adt _ _ vs, h, hd => Ty.comparabless_of_sortedss vs h hd
-  | .dsl k _, _, hd => by simpa [Ty.comparable, Ty.isData] using hd
-theorem Ty.comparables_of_sorteds : (ts : List Ty) → Ty.sorteds ts = true → Ty.isDatas ts = true →
-    Ty.comparables ts = true
-  | [], _, _ => rfl
-  | t :: ts, h, hd => by
-    simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at h hd
-    simp [Ty.comparables, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparables_of_sorteds ts h.2 hd.2]
-theorem Ty.comparabless_of_sortedss : (vs : List (List Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
-    Ty.comparabless vs = true
-  | [], _, _ => rfl
-  | ts :: vs, h, hd => by
-    simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at h hd
-    simp [Ty.comparabless, Ty.comparables_of_sorteds ts h.1 hd.1, Ty.comparabless_of_sortedss vs h.2 hd.2]
-end
-
-end Tazuna.Ir
 
 namespace Tazuna.Smt
 

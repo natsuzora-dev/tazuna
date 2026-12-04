@@ -271,28 +271,6 @@ theorem addTys_has (slots : Ty → Nat) (L : Layout) (ts : List Ty) : HasWiths (
 
 end Layout
 
-mutual
-/-- A plain type with an SMT value compares by SMT-LIB's `=`. -/
-theorem eqable_of_plain : (t : Ty) → t.embeddable = true → t.plain = true → t.eqable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .tuple ts, he, hp => by
-    simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqables_of_plains ts he hp
-  | .adt _ _ vs, he, hp => by
-    simp only [Ty.embeddable, Ty.plain, Ty.eqable] at he hp ⊢; exact eqabless_of_plainss vs he hp
-  | .list _, _, hp | .bag _, _, hp | .table .., _, hp | .fn .., _, hp | .param _, _, hp | .dsl .., _, hp => by
-    simp [Ty.plain] at hp
-theorem eqables_of_plains : (ts : List Ty) → Ty.embeddables ts = true → Ty.plains ts = true → Ty.eqables ts = true
-  | [], _, _ => rfl
-  | t :: ts, he, hp => by
-    simp only [Ty.embeddables, Ty.plains, Ty.eqables, Bool.and_eq_true] at he hp ⊢
-    exact ⟨eqable_of_plain t he.1 hp.1, eqables_of_plains ts he.2 hp.2⟩
-theorem eqabless_of_plainss : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.plainss vs = true →
-    Ty.eqabless vs = true
-  | [], _, _ => rfl
-  | ts :: vs, he, hp => by
-    simp only [Ty.embeddabless, Ty.plainss, Ty.eqabless, Bool.and_eq_true] at he hp ⊢
-    exact ⟨eqables_of_plains ts he.1 hp.1, eqabless_of_plainss vs he.2 hp.2⟩
-end
 
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck}

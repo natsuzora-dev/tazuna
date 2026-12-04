@@ -13,29 +13,6 @@ namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-mutual
-theorem comparable_of_data : (t : Ty) → t.isData = true → t.holdsFn = false → t.comparable = true
-  | .int, _, _ | .str, _, _ | .bool, _, _ | .param _, _, _ | .point _, _, _ | .span, _, _ | .id, _, _ => rfl
-  | .list t, hd, hf | .bag t, hd, hf => comparable_of_data t hd hf
-  | .table k w, hd, hf => by
-    simp only [Ty.isData, Ty.holdsFn, Bool.and_eq_true, Bool.or_eq_false_iff] at hd hf
-    simp only [Ty.comparable, comparable_of_data k hd.1 hf.1, comparable_of_data w hd.2 hf.2, Bool.and_self]
-  | .tuple ts, hd, hf => comparables_of_data ts hd hf
-  | .adt _ _ vs, hd, hf => comparabless_of_data vs hd hf
-  | .fn .., _, hf => by simp [Ty.holdsFn] at hf
-  | .dsl k _, hd, _ => by simpa [Ty.isData, Ty.comparable] using hd
-theorem comparables_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.holdsFns ts = false → Ty.comparables ts = true
-  | [], _, _ => rfl
-  | t :: ts, hd, hf => by
-    simp only [Ty.isDatas, Ty.holdsFns, Bool.and_eq_true, Bool.or_eq_false_iff] at hd hf
-    simp only [Ty.comparables, comparable_of_data t hd.1 hf.1, comparables_of_data ts hd.2 hf.2, Bool.and_self]
-theorem comparabless_of_data : (vs : List (List Ty)) → Ty.isDatass vs = true → Ty.holdsFnss vs = false →
-    Ty.comparabless vs = true
-  | [], _, _ => rfl
-  | ts :: vs, hd, hf => by
-    simp only [Ty.isDatass, Ty.holdsFnss, Bool.and_eq_true, Bool.or_eq_false_iff] at hd hf
-    simp only [Ty.comparabless, comparables_of_data ts hd.1 hf.1, comparabless_of_data vs hd.2 hf.2, Bool.and_self]
-end
 
 /-- A kept function's captured values are comparable: they are data and hold no function. -/
 theorem Fun.comparable {t : Ty} (f : Fun t) : (Ty.tuple f.Γ).comparable = true :=

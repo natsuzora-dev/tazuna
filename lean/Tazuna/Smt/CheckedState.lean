@@ -37,62 +37,6 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
 
-mutual
-theorem sorted_of_embeddable : (t : Ty) → t.embeddable = true → t.sorted = true
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
-  | .dsl k _, h => by simp only [Ty.embeddable, beq_iff_eq] at h; subst h; rfl
-  | .adt _ _ vs, h => sortedss_of_embeddabless vs h
-  | .tuple ts, h => sorteds_of_embeddables ts h
-  | .list t, h | .bag t, h => sorted_of_embeddable t h
-  | .table k w, h => by
-    simp only [Ty.embeddable, Bool.and_eq_true] at h
-    simp [Ty.sorted, sorted_of_embeddable k h.1, sorted_of_embeddable w h.2]
-  | .fn .., h | .param _, h => by simp [Ty.embeddable] at h
-theorem sorteds_of_embeddables : (ts : List Ty) → Ty.embeddables ts = true → Ty.sorteds ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.embeddables, Bool.and_eq_true] at h
-    simp [Ty.sorteds, sorted_of_embeddable t h.1, sorteds_of_embeddables ts h.2]
-theorem sortedss_of_embeddabless : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.sortedss vs = true
-  | [], _ => rfl
-  | ts :: vs, h => by
-    simp only [Ty.embeddabless, Bool.and_eq_true] at h
-    simp [Ty.sortedss, sorteds_of_embeddables ts h.1, sortedss_of_embeddabless vs h.2]
-end
-
-mutual
-/-- Data with a sort holds no function, type variable or effect, so it embeds. -/
-theorem embeddable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.embeddable = true
-  | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
-  | .dsl k _, _, h => by simpa [Ty.isData, Ty.embeddable] using h
-  | .adt _ _ vs, hs, h => embeddabless_of_sorted vs hs h
-  | .tuple ts, hs, h => embeddables_of_sorted ts hs h
-  | .list t, hs, h | .bag t, hs, h => embeddable_of_sorted t hs h
-  | .table k w, hs, h => by
-    simp only [Ty.sorted, Ty.isData, Bool.and_eq_true] at hs h
-    simp [Ty.embeddable, embeddable_of_sorted k hs.1 h.1, embeddable_of_sorted w hs.2 h.2]
-  | .fn .., hs, _ | .param _, hs, _ => by simp [Ty.sorted] at hs
-theorem embeddables_of_sorted : (ts : List Ty) → Ty.sorteds ts = true → Ty.isDatas ts = true → Ty.embeddables ts = true
-  | [], _, _ => rfl
-  | t :: ts, hs, h => by
-    simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at hs h
-    simp [Ty.embeddables, embeddable_of_sorted t hs.1 h.1, embeddables_of_sorted ts hs.2 h.2]
-theorem embeddabless_of_sorted : (vs : List (List Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
-    Ty.embeddabless vs = true
-  | [], _, _ => rfl
-  | ts :: vs, hs, h => by
-    simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at hs h
-    simp [Ty.embeddabless, embeddables_of_sorted ts hs.1 h.1, embeddabless_of_sorted vs hs.2 h.2]
-end
-
-theorem sortable_of_sorted : (t : Ty) → t.sorted = true → t.sortable = true
-  | .fn .., h => by simp [Ty.sorted] at h
-  | .int, h | .str, h | .point _, h | .id, h | .param _, h | .list _, h | .bag _, h | .tuple _, h | .adt .., h
-  | .table .., h | .dsl .., h | .span, h | .bool, h => by simpa [Ty.sortable] using h
-
-theorem sortable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sortable = true :=
-  sortable_of_sorted t (sorted_of_embeddable t h)
-
 /-- Every step type of a checked service has a sort, so its datatypes are in the service's layout. -/
 theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk

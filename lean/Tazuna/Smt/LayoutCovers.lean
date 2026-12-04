@@ -264,21 +264,6 @@ the program's, over the definitions before its global. -/
 
 end Tazuna.Smt
 
-namespace Tazuna.Ir
-
-mutual
-/-- Whether a code's no-gap fact at the type reads no sites or handles: no kept function, handle of the program's or
-function over those inside. -/
-def Ty.phFree : Ty → Bool
-  | .fn ps r => Ty.phFrees ps && Ty.phFree r
-  | .dsl .closure _ | .dsl .externalQuery _ | .dsl .command _ | .dsl .query _ => false
-  | _ => true
-def Ty.phFrees : List Ty → Bool
-  | [] => true
-  | t :: ts => Ty.phFree t && Ty.phFrees ts
-end
-
-end Tazuna.Ir
 
 namespace Tazuna.Smt
 
@@ -312,22 +297,6 @@ theorem codesOk_free : (ts : List Ty) → Ty.phFrees ts = true → (cs : Codes L
     exact and_congr (codeOk_free t h.1 c) (codesOk_free ts h.2 cs)
 end
 
-mutual
-theorem phFree_of_data : (t : Ty) → t.isData = true → t.phFree = true
-  | .fn ps r, h => by
-    simp only [Ty.isData, Bool.and_eq_true] at h
-    simp [Ty.phFree, phFrees_of_data ps h.1, phFree_of_data r h.2]
-  | .dsl k _, h => by
-    obtain rfl := sorted_dsl_data h
-    rfl
-  | .int, _ | .str, _ | .point _, _ | .id, _ | .param _, _ | .list _, _ | .bag _, _ | .tuple _, _ | .adt .., _
-  | .table .., _ | .span, _ | .bool, _ => rfl
-theorem phFrees_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.phFrees ts = true
-  | [], _ => rfl
-  | t :: ts, h => by
-    simp only [Ty.isDatas, Bool.and_eq_true] at h
-    simp [Ty.phFrees, phFree_of_data t h.1, phFrees_of_data ts h.2]
-end
 
 theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code L t × Term .bool)}
     (hx : Sound (fun p => CodeOk L P ds H t p.1) x) : Sound (fun p => CodeOk L P' ds H' t p.1) x :=
