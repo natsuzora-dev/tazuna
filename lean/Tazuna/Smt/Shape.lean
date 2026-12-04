@@ -163,7 +163,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
           simp only [SlotItems.denotes, List.cons.injEq, and_true] at hxs
           have hkt : Smt.Rel M L m.key y (Code.ofSorted m.key t0 hkT) := by
             exact (rel_ofSorted _).2 (hxs ▸ hyz)
-          have hl := (lookup_slots m hkt default So sv hits ys hS (mapM_ok _ _ _ hhits) hh).1
+          have hl := (lookup_slots m hkt (.var 0) So sv hits ys hS (mapM_ok _ _ _ hhits) hh).1
           have ha := hall y (List.mem_cons_self ..)
           exact holds_or_of ((congrArg Val.toBool hl).trans (by simpa [Val.toBool] using ha))
         · exact inTable_holds m hS hh SB svB ysB hSB hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'

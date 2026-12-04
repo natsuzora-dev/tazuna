@@ -243,7 +243,6 @@ inductive IntArgs : Nat → Type where
   | cons {n : Nat} (a : Term .int) (as : IntArgs n) : IntArgs (n + 1)
 end
 
-instance {s : SmtSort} : Inhabited (Term s) := ⟨.var 0⟩
 
 namespace Term
 
