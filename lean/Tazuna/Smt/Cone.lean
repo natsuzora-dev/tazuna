@@ -187,7 +187,7 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
     split at h
     · rename_i hq
       cases h
-      simp only [SymInput.decode, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
+      simp only [SymInput.decode, TTerm.denote, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hx
       obtain ⟨c, -, y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk,
         .inr fun k hk => List.mem_append_left _ hk, rfl⟩
@@ -205,7 +205,7 @@ theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
     split at h
     · rename_i hq
       cases h
-      simp only [SymInput.decode, Option.map_eq_some_iff] at hx
+      simp only [SymInput.decode, TTerm.denote, Option.map_eq_some_iff] at hx
       obtain ⟨y, -, rfl⟩ := hx
       exact ⟨quiet_facts hq, fun k hk => List.mem_append_right _ hk, fun k hk => List.mem_append_left _ hk, rfl⟩
     · cases h

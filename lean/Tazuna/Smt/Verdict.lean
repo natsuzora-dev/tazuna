@@ -57,14 +57,14 @@ def AbsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
 /-- No model of the script satisfying `P` that is an SMT-LIB structure for the script's declarations (`WellSorted`)
 and gives each shared definition its body's value, as `define-fun` does (`Defs.Sat`), satisfies every assertion. -/
 def NoModel (s : Script) (P : Model → Prop) : Prop :=
-  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map TTerm.raw) {}).2.Sat M →
+  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (TTerm.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
     ∃ a ∈ s.asserts, ¬ Holds M a
 
 /-- A script with no model whatever its definitions: its assertions, terms the encoding built, read none, and every
 model has a variant that differs only in the definitions and satisfies them (`shared_conservative`). -/
 theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Model)
     (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
-  obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map TTerm.raw) M
+  obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
   exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a.raw] using hh)⟩
 
@@ -154,7 +154,7 @@ theorem holds_allT_rules (rules : List (String × TTerm .bool)) : Holds M (allT 
 /-- A name `brokenIn` reports is a rule of that name whose holds term is false. -/
 theorem mem_brokenIn {rules : List (String × TTerm .bool)} {n : String} (h : n ∈ brokenIn M rules) :
     ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ rule.1 = n := by
-  simp only [brokenIn, List.mem_filterMap] at h
+  simp only [brokenIn, TTerm.denote, List.mem_filterMap] at h
   obtain ⟨⟨a, b⟩, hm, h⟩ := h
   split at h
   · cases h
@@ -185,7 +185,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 theorem mem_instBroken {cs : InstChecks} {n : String} (h : n ∈ instBroken M cs) :
     ∃ c ∈ cs.slots, Holds M c.occupied ∧ n ∈ brokenIn M c.rules := by
-  simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
+  simp only [instBroken, TTerm.denote, List.mem_flatMap, List.mem_mergeSort, List.mem_filter] at h
   obtain ⟨c, ⟨hc, ho⟩, hn⟩ := h
   exact ⟨c, hc, ho, hn⟩
 
@@ -195,7 +195,7 @@ theorem instBroken_nil {cs : InstChecks} (h : instBroken M cs = []) :
   apply List.eq_nil_iff_forall_not_mem.2
   intro n hn
   have : n ∈ instBroken M cs := by
-    simp only [instBroken, List.mem_flatMap, List.mem_mergeSort, List.mem_filter]
+    simp only [instBroken, TTerm.denote, List.mem_flatMap, List.mem_mergeSort, List.mem_filter]
     exact ⟨c, ⟨hc, ho⟩, hn⟩
   rw [h] at this
   cases this
@@ -289,7 +289,7 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
 theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
     BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
-    simp only [OwnKindOut.fault?] at h
+    simp only [OwnKindOut.fault?, TTerm.denote] at h
     split at h
     · rename_i hcall
       split at h
@@ -317,7 +317,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
       simp only [OwnKindOut.breaks, ite_true, holds_or, holds_not]
       exact .inl (by simpa [Holds] using hcall)
   | .query name o, h => by
-    simp only [OwnKindOut.fault?] at h
+    simp only [OwnKindOut.fault?, TTerm.denote] at h
     split at h
     · split at h
       · rename_i n ns hl
@@ -609,8 +609,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
   have hR := decode_state hS
   have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
-  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil,
-    or_false] at hc'
+  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hc'
   rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨rfl | rfl, -⟩
   rotate_left 6
   · exact (boundsT_state hR).2 hsb

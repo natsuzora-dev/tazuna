@@ -17,13 +17,13 @@ def andAll : List (TTerm .bool) → TTerm .bool
 
 /-- `c` where the slot whose flag is `f` is occupied: `tt` where `c` is. -/
 def guardT (f c : TTerm .bool) : TTerm .bool :=
-  match c.raw with
+  match c with
   | .bool true => tt
   | _ => .or (.not f) c
 
 /-- `a` where `c` holds, else `b`: `tt` where both are. -/
 def iteT (c a b : TTerm .bool) : TTerm .bool :=
-  match a.raw, b.raw with
+  match a, b with
   | .bool true, .bool true => tt
   | _, _ => .ite c a b
 
@@ -36,7 +36,7 @@ def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) (S : List (Slot ss)) 
 
 /-- The terms that ask something: a context leaves out each `tt`, so a script whose bounds are its slots is as it
 was. -/
-def asking (cs : List (TTerm .bool)) : List (TTerm .bool) := cs.filter fun c => match c.raw with | .bool true => false | _ => true
+def asking (cs : List (TTerm .bool)) : List (TTerm .bool) := cs.filter fun c => match c with | .bool true => false | _ => true
 
 /-- A collection of `k` slots `S` within `top`, and `item` of each occupied slot's items. -/
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) (S : List (Slot ss)) (item : SlotItems ss → TTerm .bool) :
@@ -144,17 +144,13 @@ theorem holds_guardT (f c : TTerm .bool) (b : Bool) (hf : f.raw.denote M = .bool
     Holds M (guardT f c) ↔ (b = true → Holds M c) := by
   unfold guardT
   split
-  · next h => exact iff_of_true rfl fun _ => by unfold Holds; rw [h]; rfl
+  · exact iff_of_true rfl fun _ => rfl
   · cases b <;> simp [Holds, Term.denote, hf, Val.toBool]
 
 theorem holds_iteT (c a b : TTerm .bool) : Holds M (iteT c a b) ↔ if (c.raw.denote M).toBool then Holds M a else Holds M b := by
   unfold iteT
   split
-  · next h1 h2 =>
-    have ha : Holds M a := by unfold Holds; rw [h1]; rfl
-    have hb : Holds M b := by unfold Holds; rw [h2]; rfl
-    show Holds M tt ↔ _
-    split <;> simp [ha, hb, holds_tt]
+  · split <;> exact iff_of_true rfl rfl
   · exact holds_ite c a b
 
 theorem holds_sizeLeT {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv)
@@ -166,7 +162,7 @@ theorem holds_sizeLeT {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool 
   | some n =>
     simp only [sizeLeT, Written.le, decide_eq_true_eq]
     split
-    · simp only [Holds, TTerm.le, TTerm.int, Term.denote, sizeT_den hS, Val.toBool, Val.toInt, decide_eq_true_eq]
+    · simp only [Holds, TTerm.raw, Term.denote, sizeT_den hS, Val.toBool, Val.toInt, decide_eq_true_eq]
       omega
     · simp only [holds_tt, true_iff]; omega
 

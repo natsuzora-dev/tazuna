@@ -159,7 +159,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   have hsort := forall2_mergeSort (le := keyLEIn M order) (le' := keyLE T m) hQ' (by
     intro a b i j ⟨ha, _⟩ ⟨hb, _⟩
     have ho := ordOf_rel L T m.key a.key b.key order (need_ok.1 h4) m.key_data i.key j.key ha hb
-    simp only [keyLEIn, keyLE, ho.2, Val.toBool])
+    simp only [keyLEIn, TTerm.denote, keyLE, ho.2, Val.toBool])
   unfold instBroken
   rw [forall2_flatMap (fun c i h => h.2) hsort]
   congr 1

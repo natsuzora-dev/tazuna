@@ -28,8 +28,8 @@ elab "enum_table " t:ident : command => do
     `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (`_root_ ++ c)):ident => $(Syntax.mkStrLit c.getString!))
   elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `name)) : $(mkIdent (`_root_ ++ n)) → String $alts:matchAlt*))
 
-/-- `ctor_names T` defines, for an inductive type `T`, `T.ctorNames`, its constructors' names in declaration order, and
-`T.ctorName`, the name of a value's constructor. -/
+/-- `ctor_names T` defines, for an inductive type `T` with at most one index, `T.ctorNames`, its constructors' names in
+declaration order, and `T.ctorName`, the name of a value's constructor. -/
 elab "ctor_names " t:ident : command => do
   let n ← liftCoreM <| realizeGlobalConstNoOverload t
   let some (.inductInfo i) := (← getEnv).find? n | throwError "{n} is no inductive type"
@@ -37,4 +37,8 @@ elab "ctor_names " t:ident : command => do
   elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `ctorNames)) : List String := [$names,*]))
   let alts ← i.ctors.toArray.mapM fun c =>
     `(Lean.Parser.Term.matchAltExpr| | $(mkIdent (`_root_ ++ c)):ident .. => $(Syntax.mkStrLit c.getString!))
-  elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `ctorName)) : $(mkIdent (`_root_ ++ n)) → String $alts:matchAlt*))
+  if i.numIndices == 0 then
+    elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `ctorName)) : $(mkIdent (`_root_ ++ n)) → String $alts:matchAlt*))
+  else if i.numIndices == 1 then
+    elabCommand (← `(def $(mkIdent (`_root_ ++ n ++ `ctorName)) {ix : _} : $(mkIdent (`_root_ ++ n)) ix → String $alts:matchAlt*))
+  else throwError "{n} has more than one index"

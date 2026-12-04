@@ -81,7 +81,7 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
   obtain ⟨tbl, htbl, hlist⟩ := hpend
   have h3' := pendingSlot_at L shs (d := L.dtOf (pendingTable shs)) (dt := senv.dtT) j.2 pending
   generalize pendingSlotAt L shs (L.dtOf (pendingTable shs)) senv.dtT j pending = sl at h3' hhit
-  obtain ⟨⟨f⟩, ⟨tk⟩, ⟨te⟩⟩ := sl
+  obtain ⟨f, tkT, teT⟩ := sl
   obtain ⟨hhf, hhrest⟩ := (holds_and _ _).1 hhit
   obtain ⟨hheq, hhis⟩ := (holds_and _ _).1 hhrest
   obtain ⟨sv, ys, hS, -, -, hperm, hh⟩ := table_view (M := M) htbl senv.hT
@@ -103,7 +103,9 @@ theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {p
   obtain ⟨j', sh', fx, vals, hj', hzv', -, hpo⟩ := relAlts_pending (L := L) to shs 0 y.2 zv hra
   have hjk : j' = k := by
     have := hhis
-    simp only [Holds, TTerm.is, Found.view, TTerm.cast, Term.denote, hte, hzv', Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at this
+    simp only [Holds, TTerm.raw] at this
+    erw [Found.raw_view] at this
+    simp only [Term.denote, hte, hzv', Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at this
     omega
   subst j'
   rw [List.getElem?_eq_getElem k.2] at hj'
@@ -166,7 +168,7 @@ theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
 
 theorem pick_of_eq {b : Nat} {m n : Nat} (h : Holds M (.eq (.var b) (.int (n : Int)))) (hb : M.vars b = .int (m : Int)) :
     m = n := by
-  have e := Val.eq_of_beq _ _ (by simp only [Holds, TTerm.eq, TTerm.var, TTerm.int, Term.denote, Val.toBool] at h; exact h)
+  have e := Val.eq_of_beq _ _ (by simp only [Holds, TTerm.raw, Term.denote, Val.toBool] at h; exact h)
   rw [hb] at e
   exact Int.ofNat.inj (Val.int.inj e)
 
@@ -260,7 +262,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
       have h0 := hvars 0 (by simp)
       have h1 := hvars 1 (by simp)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp [SymInput.decode, Term.denote, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
+      simp [SymInput.decode, TTerm.denote, Term.denote, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
       exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
     | _ => simp [SymInput.isOf] at hi
   · cases x with
@@ -272,7 +274,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
       have h0 := hvars 0 (by simp)
       have h1 := hvars 1 (by simp)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-      simp [SymInput.decode, Term.denote, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
+      simp [SymInput.decode, TTerm.denote, Term.denote, h0, h1, decode_embed _ _ _ hwc, Ty.down_up]
       exact ⟨_, decode_embed _ _ _ hwa, Ty.down_up _ _ _⟩
     | _ => simp [SymInput.isOf] at hi
   · split at hp
@@ -291,7 +293,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
           have h0 := hvars 0 (by simp)
           have h1 := hvars 1 (by simp)
           simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          simp [SymInput.decode, decodeAnswer, Term.denote, h0, h1, natOf]
+          simp [SymInput.decode, TTerm.denote, decodeAnswer, Term.denote, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
         · cases hv
       | _ => simp [SymInput.isOf] at hi
@@ -303,7 +305,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
       obtain ⟨w, hw, rfl⟩ := map_some.1 hv
       have h0 := hvars 0 (by simp)
       simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-      simp [SymInput.decode, Term.denote, h0]
+      simp [SymInput.decode, TTerm.denote, Term.denote, h0]
       exact ⟨_, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     | _ => simp [SymInput.isOf] at hi
   · rcases hp with rfl | ⟨j, -, rfl⟩
@@ -314,7 +316,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
           cases hv
           have h0 := hvars 0 (by simp)
           simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-          simp [SymInput.decode, Term.denote, h0, intOf]
+          simp [SymInput.decode, TTerm.denote, Term.denote, h0, intOf]
         | some t => simp [SymInput.isOf] at hi
       | _ => simp [SymInput.isOf] at hi
     · cases x with
@@ -329,7 +331,7 @@ theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v 
           have h0 := hvars 0 (by simp)
           have h1 := hvars 1 (by simp)
           simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
-          simp [SymInput.decode, Term.denote, h0, h1, intOf]
+          simp [SymInput.decode, TTerm.denote, Term.denote, h0, h1, intOf]
           exact ⟨_, decode_embed _ _ _ hw, by erw [Ty.down_up]⟩
       | _ => simp [SymInput.isOf] at hi
 
@@ -677,15 +679,15 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
     obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
     refine ⟨inp, (List.mem_filter.1 (hfil ▸ hi)).1, ?_⟩
     cases hu : unrollKind L T P v senv goal S shown (.var b) inp with
-    | error _ => simp [-TTerm.var, hu] at hro
-    | ok x0 => simp [-TTerm.var, hu] at hro; rw [hro]
+    | error _ => simp [hu] at hro
+    | ok x0 => simp [hu] at hro; rw [hro]
   have hall : ∀ inp ∈ kept, ∃ y, unrollKind L T P v senv goal S shown (.var b) inp = .ok y ∧ y ∈ oks := fun inp hi => by
     cases hu : unrollKind L T P v senv goal S shown (.var b) inp with
     | error r =>
       have := (List.filterMap_eq_nil_iff.1 hnr) _ (List.mem_map_of_mem (f := fun inp =>
         unrollKind L T P v senv goal S shown (.var b) inp) hi)
-      simp [-TTerm.var, hu] at this
-    | ok y => exact ⟨y, rfl, hoks ▸ List.mem_filterMap.2 ⟨_, List.mem_map_of_mem hi, by simp [-TTerm.var, hu]⟩⟩
+      simp [hu] at this
+    | ok y => exact ⟨y, rfl, hoks ▸ List.mem_filterMap.2 ⟨_, List.mem_map_of_mem hi, by simp [hu]⟩⟩
   have hpicked : ∀ inp ∈ inps, ∀ t, encodeStep L T P v senv S inp = .ok t →
       Holds M (selectsT (.var b) ⟨inp, t⟩) → inp.decode M L hc = some x := by
     intro inp hi t ht hpk
@@ -716,7 +718,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
   have hpickEq : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind →
       Holds M (.eq (.var b) (.int inp.kind.pick)) :=
     fun inp he => by
-      simp only [Holds, TTerm.eq, TTerm.var, TTerm.int, Term.denote, hb, he, Val.toBool]
+      simp only [Holds, TTerm.raw, Term.denote, hb, he, Val.toBool]
       show Val.beq (.int _) (.int _) = true
       simp [Val.beq]
   have hfound : ∃ inp ∈ inps, inp.kind = x.kind ∧ ∀ t, encodeStep L T P v senv S inp = .ok t →
@@ -802,7 +804,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
     rcases ha with ⟨y, hy, rfl⟩ | rfl
     · exact hassert y hy
     · exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem hy0, hpick0⟩
-  · simp only [UnrollStep.decode, UnrollStep.taken, UnrollStep.picks, Option.bind_eq_bind]
+  · simp only [UnrollStep.decode, UnrollStep.taken, TTerm.denote, UnrollStep.picks, Option.bind_eq_bind]
     obtain ⟨k', hk'⟩ : ∃ k', (oks.map (·.kind)).find? (fun k =>
         ((selectsT (.var b) k).raw.denote M).toBool) = some k' :=
       Option.isSome_iff_exists.1 (List.find?_isSome.2 ⟨_, List.mem_map_of_mem hy0, hpick1⟩)

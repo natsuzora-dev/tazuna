@@ -125,9 +125,9 @@ structure Script where
 
 /-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts, each after the declarations of the
 datatypes it reads first, with the names after them. -/
-def defineLines (dts : List Datatype) : DtNames → Nat → List ((Term × STerm) × SmtSort) → List String × DtNames
+def defineLines (dts : List Datatype) : DtNames → Nat → List ((Σ s, TTerm s) × STerm) → List String × DtNames
   | nm, _, [] => ([], nm)
-  | nm, i, ((_, b), srt) :: ds =>
+  | nm, i, ((⟨srt, _⟩, b)) :: ds =>
     let nm' := (nm.reachSrt dts srt).reach dts b
     let line := s!"(define-fun {(Name.def_ i).text} () {(srt.rename nm'.name).text} {(b.rename nm'.name).print})"
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
@@ -177,14 +177,14 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
 
 /-- The prefix with `goal` as its next assertion: its shared terms not yet defined, defined after the prefix's
 definitions at the sorts they were built at, each after the declarations of the datatypes it reads first, and the goal
-asserted after the prefix's assertions, with shared terms as references (`Term.extract`), after the declarations of the
+asserted after the prefix's assertions, with shared terms as references (`TTerm.extract`), after the declarations of the
 datatypes it reads first. The digest covers the prefix's digest and the two new pieces, so it names the whole text
 without hashing the prefix's again. -/
 def ScriptPrefix.add (p : ScriptPrefix) (goal : TTerm .bool) : ScriptPrefix :=
-  let (g, D) := goal.raw.extract p.defs
+  let (g, D) := goal.extract p.defs
   let n := p.defs.entries.size
   let dts := p.script.datatypes
-  let (lines, nm) := defineLines dts p.names n ((D.entries.toList.drop n).zip (D.sorts.toList.drop n))
+  let (lines, nm) := defineLines dts p.names n (D.entries.toList.drop n)
   let nm' := nm.reach dts g
   let defs := linesText (lines ++ nm'.linesFrom dts nm.back.size)
   let asserts := s!"(assert {(g.rename nm'.name).print})\n"
@@ -197,7 +197,7 @@ def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (TTerm .bool)) : Script
 
 /-- The script written in full: its declarations extended by its assertions, merged into one object per equal subterm
 first (`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and
-`Term.same` answers at once, wherever and however often the encoder built them. -/
+`TTerm.same` answers at once, wherever and however often the encoder built them. -/
 def Script.written (s : Script) (header : List String) : ScriptPrefix :=
   (s.start header).extend (ShareCommon.shareCommon' s.asserts)
 

@@ -142,13 +142,13 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
     cases b with
     | false =>
       have ih := count_sum m κ F W cnt ws sv E hS (by simpa [Holds2, occupied] using hE) hc'
-      simp only [List.map_cons, sumT, TTerm.add, Term.denote, (hc w List.mem_cons_self).1 hf, ih, Val.toInt]
+      simp only [List.map_cons, sumT, TTerm.raw, Term.denote, (hc w List.mem_cons_self).1 hf, ih, Val.toInt]
       simp
     | true =>
       match E, hE with
       | a :: E, ⟨ha, hE⟩ =>
         have ih := count_sum m κ F W cnt ws sv E hS hE hc'
-        simp only [List.map_cons, sumT, TTerm.add, Term.denote, (hc w List.mem_cons_self).2 a hf
+        simp only [List.map_cons, sumT, TTerm.raw, Term.denote, (hc w List.mem_cons_self).2 a hf
           (by rw [show Term.denotes M [w.key.raw, w.effects.raw] = vs from hvs]; exact ha), ih,
           Val.toInt, List.sum_cons]
         simp
@@ -174,9 +174,9 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
     cases b with
     | false =>
       have ih := rank_sum m κ F W cnt hord hk0 ws sv E hS (by simpa [Holds2, occupied] using hE) hc'
-      rw [List.map_cons, sumT, TTerm.add]
-      simp only [Term.denote, ih]
-      simp only [TTerm.ite, TTerm.int, Term.denote, (hc w List.mem_cons_self).1 hf, ite_self, Val.toInt]
+      rw [List.map_cons, sumT]
+      simp only [TTerm.raw, Term.denote, ih]
+      simp only [(hc w List.mem_cons_self).1 hf, ite_self, Val.toInt]
       simp
     | true =>
       match E, hE with
@@ -188,9 +188,9 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
         have hlt := ordOf_rel (M := M) L T m.key w.key key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
-        rw [List.map_cons, sumT, TTerm.add]
-        simp only [Term.denote, ih]
-        simp only [TTerm.ite, TTerm.int, Term.denote, hlt.1, hca, Val.toBool, Val.toInt]
+        rw [List.map_cons, sumT]
+        simp only [TTerm.raw, Term.denote, ih]
+        simp only [hlt.1, hca, Val.toBool, Val.toInt]
         by_cases hc : Ty.cmp T m.key (κ a) k0 = .lt
         · simp [hc]
         · have : (Ty.cmp T m.key (κ a) k0 == .lt) = false := by simpa using hc

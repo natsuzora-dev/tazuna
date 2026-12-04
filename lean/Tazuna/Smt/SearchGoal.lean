@@ -45,7 +45,7 @@ variable {M : Model} {L : Layout} (st : UnrollStep L v n)
 
 theorem holds_takenT (h : KindStep L v n → TTerm .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
-  simp only [UnrollStep.takenT, UnrollStep.taken]
+  simp only [UnrollStep.takenT, UnrollStep.taken, TTerm.denote]
   induction st.kinds with
   | nil => simp [UnrollStep.pickedT, ff, Holds, Term.denote, Val.toBool]
   | cons k ks ih =>
@@ -292,7 +292,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
         cases o with
         | invalid w =>
           rw [hro] at hq hcm
-          simp only [QueryOut.Rel, AdmitOut.invalid] at hq
+          simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote] at hq
           split at hq
           · rename_i hcall
             split at hq
@@ -319,7 +319,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
           subst hcm
           cases hcov
           simp only [beq_self_eq_true, ite_true, holds_andT]
-          simp only [AdmitOut.invalid] at hnone
+          simp only [AdmitOut.invalid, TTerm.denote] at hnone
           split at hnone
           · rename_i hcall
             split at hnone
@@ -568,7 +568,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
   simp only [shapeIsT, hf]
   refine (holds_anyT _).2 ⟨.is (L.dtOf (pendingEntry (shapes v))) j b, List.mem_filterMap.2 ⟨j, List.mem_range.2 (List.getElem?_eq_some_iff.1 hj).1,
     by simp [hj, PendingShape.pending]⟩, ?_⟩
-  simp [Holds, Term.denote, hzv', Val.toBool, Layout.dtOf_eq hf]
+  simp only [Holds, TTerm.raw, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/

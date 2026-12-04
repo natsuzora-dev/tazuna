@@ -25,7 +25,7 @@ structure Datatype where
 deriving DecidableEq, Repr, Inhabited
 
 /-- A term the encoding builds. Variable `n` is the constant `v<n>` a script declares. An Int literal below zero is
-written `(- n)`; negation is `(- 0 a)`. A script holds these terms only through `Term.extract`, which turns each shared
+written `(- n)`; negation is `(- 0 a)`. A script holds these terms only through `TTerm.extract`, which turns each shared
 term into a reference to its definition (`STerm`). -/
 inductive Term where
   | var (n : Nat)
@@ -142,54 +142,6 @@ theorem Term.eq_of_beqs : (as bs : List Term) → Term.beqs as bs = true → as 
     simp only [Term.beqs, Bool.and_eq_true] at h; rw [Term.eq_of_beq a b h.1, Term.eq_of_beqs as bs h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [Term.beqs] at h
 end
-
-mutual
-/-- `Term.beq` that answers at once wherever two shared terms below are the same object in memory, with its
-equality to `Term.beq` carried along. Encodings build equal shared terms as separate objects, and comparing them as
-trees costs time exponential in how deeply shared terms nest. -/
-def Term.beqS : (a b : Term) → {r : Bool // r = a.beq b}
-  | .shared s h a, .shared s' h' b => ⟨s == s' && h == h' && withPtrEq a b (fun _ => (Term.beqS a b).1)
-      (fun e => by subst e; rw [(Term.beqS a a).2]; exact Term.beq_refl a),
-    by simp [Term.beq, withPtrEq, (Term.beqS a b).2]⟩
-  | .not a, .not b => ⟨(Term.beqS a b).1, by simp [Term.beq, (Term.beqS a b).2]⟩
-  | .len a, .len b => ⟨(Term.beqS a b).1, by simp [Term.beq, (Term.beqS a b).2]⟩
-  | .and a b, .and c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .or a b, .or c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .eq a b, .eq c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .lt a b, .lt c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .le a b, .le c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .add a b, .add c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .sub a b, .sub c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .mul a b, .mul c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .div a b, .div c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .mod a b, .mod c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .cat a b, .cat c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .slt a b, .slt c d => ⟨(Term.beqS a c).1 && (Term.beqS b d).1, by simp [Term.beq, (Term.beqS a c).2, (Term.beqS b d).2]⟩
-  | .ite a b c, .ite a' b' c' => ⟨(Term.beqS a a').1 && (Term.beqS b b').1 && (Term.beqS c c').1,
-    by simp [Term.beq, (Term.beqS a a').2, (Term.beqS b b').2, (Term.beqS c c').2]⟩
-  | .ctor d k as, .ctor d' k' bs => ⟨d == d' && k == k' && (Term.beqsS as bs).1,
-    by simp [Term.beq, (Term.beqsS as bs).2]⟩
-  | .app f as, .app f' bs => ⟨f == f' && (Term.beqsS as bs).1, by simp [Term.beq, (Term.beqsS as bs).2]⟩
-  | .is d k a, .is d' k' b => ⟨d == d' && k == k' && (Term.beqS a b).1, by simp [Term.beq, (Term.beqS a b).2]⟩
-  | .sel d k j a, .sel d' k' j' b => ⟨d == d' && k == k' && j == j' && (Term.beqS a b).1,
-    by simp [Term.beq, (Term.beqS a b).2]⟩
-  | a, b => ⟨a.beq b, rfl⟩
-def Term.beqsS : (as bs : List Term) → {r : Bool // r = Term.beqs as bs}
-  | a :: as, b :: bs => ⟨(Term.beqS a b).1 && (Term.beqsS as bs).1, by simp [Term.beqs, (Term.beqS a b).2, (Term.beqsS as bs).2]⟩
-  | as, bs => ⟨Term.beqs as bs, rfl⟩
-end
-
-def Term.beqFast (a b : Term) : Bool := (Term.beqS a b).1
-
-/-- Compiled code compares terms with `beqFast` (`csimp`, as the printer's `print_eq_printFast`). -/
-@[csimp] theorem Term.beq_eq_beqFast : @Term.beq = @Term.beqFast := by
-  funext a b; exact (Term.beqS a b).2.symm
-
-/-- Equality of terms that answers at once when both are the same object in memory, as a repeated shared term
-is. -/
-def Term.same (a b : Term) : Bool := withPtrEq a b (fun _ => a.beq b) (fun h => h ▸ Term.beq_refl a)
-
-theorem Term.eq_of_same {a b : Term} (h : a.same b = true) : a = b := Term.eq_of_beq a b h
 
 mutual
 /-- A hash of the term that reads a shared term's stored hash instead of its body, so it costs the term's size up to
@@ -359,7 +311,7 @@ def Term.denotes (M : Model) : List Term → List Val
 end
 
 /-- A term as a script writes it: a term the encoding built (`Term`) with each shared term replaced by a reference to
-its definition (`Term.extract`), or a value a solver's model reads back. -/
+its definition (`TTerm.extract`), or a value a solver's model reads back. -/
 inductive STerm where
   | var (n : Nat)
   | int (n : Int)
@@ -444,43 +396,330 @@ def Term.scale (t : Term) (k : Int) : Term := match t with
     (t.scale k).denote M = .int ((t.denote M).toInt * k) := by
   unfold Term.scale; split <;> simp [Term.denote, Val.toInt]
 
-/-! Evaluation with sharing. `Term.denote` follows the tree, so a term whose shared parts nest (an unrolled run's
-states, each read by the next step) costs time exponential in the nesting. `Term.evalC` gives each shared term its
-value once, kept by the stored hash and confirmed by `Term.same`, as extraction does; `evalC_ok` proves it is
-`Term.denote`, and `denote_eq_denoteFast` makes compiled code use it (`csimp`, as the printer's `print_eq_printFast`). -/
+/-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
+its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
+inductive UFn : Nat → Type
+  | cat : UFn 2
+  | len : UFn 1
 
-/-- What is kept of shared terms, by the shared term's hash, each entry confirmed by `Term.same`: the caches of
+/-- The function's number `f` in a script, which names it `u<f>`. -/
+def UFn.num {n : Nat} : UFn n → Nat
+  | .cat => 0
+  | .len => 1
+
+/-- The number of arguments of each function, by its number. -/
+def UFn.arities : List Nat := [2, 1]
+
+mutual
+/-- A term with the sort it has in its type, so no term of the wrong sort can be built where an operation takes one. -/
+inductive TTerm : SmtSort → Type where
+  | var {s : SmtSort} (n : Nat) : TTerm s
+  | int (n : Int) : TTerm .int
+  | str (x : Str) : TTerm .str
+  | bool (b : Bool) : TTerm .bool
+  | not (a : TTerm .bool) : TTerm .bool
+  | and (a b : TTerm .bool) : TTerm .bool
+  | or (a b : TTerm .bool) : TTerm .bool
+  | ite {s : SmtSort} (c : TTerm .bool) (a b : TTerm s) : TTerm s
+  | eq {s : SmtSort} (a b : TTerm s) : TTerm .bool
+  | lt (a b : TTerm .int) : TTerm .bool
+  | le (a b : TTerm .int) : TTerm .bool
+  | add (a b : TTerm .int) : TTerm .int
+  | sub (a b : TTerm .int) : TTerm .int
+  | mul (a b : TTerm .int) : TTerm .int
+  | div (a b : TTerm .int) : TTerm .int
+  | mod (a b : TTerm .int) : TTerm .int
+  | len (a : TTerm .str) : TTerm .int
+  | cat (a b : TTerm .str) : TTerm .str
+  | slt (a b : TTerm .str) : TTerm .bool
+  | ctor (d k : Nat) (args : List (Σ s, TTerm s)) : TTerm (.dt d)
+  | is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool
+  | sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s
+  | app {n : Nat} (f : UFn n) (args : IntArgs n) : TTerm .int
+  | shared {s : SmtSort} (h : UInt64) (t : TTerm s) : TTerm s
+/-- The `n` Int arguments of an uninterpreted function. -/
+inductive IntArgs : Nat → Type where
+  | nil : IntArgs 0
+  | cons {n : Nat} (a : TTerm .int) (as : IntArgs n) : IntArgs (n + 1)
+end
+
+instance {s : SmtSort} : Inhabited (TTerm s) := ⟨.var 0⟩
+
+mutual
+/-- The untyped term: the sort erased. The theorems state meaning on it (`Term.denote`); compiled code never erases
+(it is noncomputable), as erasing repeats a shared term at every occurrence, in time exponential in how deeply shared
+terms nest. -/
+@[simp] noncomputable def TTerm.raw {s : SmtSort} : TTerm s → Term
+  | .var n => .var n
+  | .int n => .int n
+  | .str x => .str x
+  | .bool b => .bool b
+  | .not a => .not a.raw
+  | .and a b => .and a.raw b.raw
+  | .or a b => .or a.raw b.raw
+  | .ite c a b => .ite c.raw a.raw b.raw
+  | .eq a b => .eq a.raw b.raw
+  | .lt a b => .lt a.raw b.raw
+  | .le a b => .le a.raw b.raw
+  | .add a b => .add a.raw b.raw
+  | .sub a b => .sub a.raw b.raw
+  | .mul a b => .mul a.raw b.raw
+  | .div a b => .div a.raw b.raw
+  | .mod a b => .mod a.raw b.raw
+  | .len a => .len a.raw
+  | .cat a b => .cat a.raw b.raw
+  | .slt a b => .slt a.raw b.raw
+  | .ctor d k args => .ctor d k (TTerm.raws args)
+  | .is d k a => .is d k a.raw
+  | .sel d k j a => .sel d k j a.raw
+  | .app f args => .app f.num args.raws
+  | @TTerm.shared s h t => .shared s h t.raw
+noncomputable def TTerm.raws : List (Σ s, TTerm s) → List Term
+  | [] => []
+  | ⟨_, t⟩ :: ts => t.raw :: TTerm.raws ts
+noncomputable def IntArgs.raws {n : Nat} : IntArgs n → List Term
+  | .nil => []
+  | .cons a as => a.raw :: as.raws
+end
+
+namespace TTerm
+
+@[simp] theorem raws_eq : (ts : List (Σ s, TTerm s)) → TTerm.raws ts = ts.map (·.2.raw)
+  | [] => rfl
+  | ⟨_, t⟩ :: ts => by simp only [TTerm.raws, raws_eq ts, List.map_cons]
+
+/-- The term at a sort equal to its own. -/
+def cast {s s' : SmtSort} (h : s = s') (t : TTerm s) : TTerm s' := h ▸ t
+
+@[simp] theorem raw_cast {s s' : SmtSort} (h : s = s') (t : TTerm s) : (t.cast h).raw = t.raw := by
+  subst h; rfl
+
+/-- `t` times `k`, as one literal when `t` is one. -/
+def scale (t : TTerm .int) (k : Int) : TTerm .int := match t with
+  | .int n => .int (n * k)
+  | t => .mul t (.int k)
+
+@[simp] theorem raw_scale (t : TTerm .int) (k : Int) : (t.scale k).raw = t.raw.scale k := by
+  cases t <;> rfl
+
+
+mutual
+/-- `Term.hash0` of the erasure, read off the typed term: a shared term's stored hash ends it. -/
+def hash0 {s : SmtSort} : TTerm s → UInt64
+  | .var n => mixHash 1 (hash n)
+  | .int n => mixHash 2 (hash n)
+  | .str x => mixHash 3 (hash x.1)
+  | .bool b => mixHash 4 (hash b)
+  | .not a => mixHash 5 a.hash0
+  | .len a => mixHash 17 a.hash0
+  | .and a b => mixHash 6 (mixHash a.hash0 b.hash0)
+  | .or a b => mixHash 7 (mixHash a.hash0 b.hash0)
+  | .eq a b => mixHash 9 (mixHash a.hash0 b.hash0)
+  | .lt a b => mixHash 10 (mixHash a.hash0 b.hash0)
+  | .le a b => mixHash 11 (mixHash a.hash0 b.hash0)
+  | .add a b => mixHash 12 (mixHash a.hash0 b.hash0)
+  | .sub a b => mixHash 13 (mixHash a.hash0 b.hash0)
+  | .mul a b => mixHash 14 (mixHash a.hash0 b.hash0)
+  | .div a b => mixHash 15 (mixHash a.hash0 b.hash0)
+  | .mod a b => mixHash 16 (mixHash a.hash0 b.hash0)
+  | .cat a b => mixHash 18 (mixHash a.hash0 b.hash0)
+  | .slt a b => mixHash 23 (mixHash a.hash0 b.hash0)
+  | .ite c a b => mixHash 8 (mixHash c.hash0 (mixHash a.hash0 b.hash0))
+  | .ctor d k args => mixHash 19 (mixHash (hash (d, k)) (TTerm.hash0s args))
+  | .is d k a => mixHash 20 (mixHash (hash (d, k)) a.hash0)
+  | .sel d k j a => mixHash 21 (mixHash (hash (d, k, j)) a.hash0)
+  | .shared h _ => h
+  | .app f args => mixHash 24 (mixHash (hash f.num) args.hash0s)
+def hash0s : List (Σ s, TTerm s) → UInt64
+  | [] => 23
+  | ⟨_, t⟩ :: ts => mixHash t.hash0 (TTerm.hash0s ts)
+def _root_.Tazuna.Smt.IntArgs.hash0s {n : Nat} : IntArgs n → UInt64
+  | .nil => 23
+  | .cons a as => mixHash a.hash0 as.hash0s
+end
+
+mutual
+theorem hash0_eq {s : SmtSort} : (t : TTerm s) → t.hash0 = t.raw.hash0
+  | .var _ | .int _ | .str _ | .bool _ | .shared _ _ => rfl
+  | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq a]
+  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b | .cat a b | .slt a b => by
+    simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq a, hash0_eq b]
+  | .ite c a b => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq c, hash0_eq a, hash0_eq b]
+  | .ctor _ _ args => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0s_eq args]
+  | .app _ args => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, IntArgs.hash0s_eq args]
+theorem hash0s_eq : (ts : List (Σ s, TTerm s)) → TTerm.hash0s ts = Term.hash0s (TTerm.raws ts)
+  | [] => rfl
+  | ⟨_, t⟩ :: ts => by simp only [TTerm.hash0s, TTerm.raws, Term.hash0s, hash0_eq t, hash0s_eq ts]
+theorem _root_.Tazuna.Smt.IntArgs.hash0s_eq {n : Nat} : (as : IntArgs n) → as.hash0s = Term.hash0s as.raws
+  | .nil => rfl
+  | .cons a as => by simp only [IntArgs.hash0s, IntArgs.raws, Term.hash0s, hash0_eq a, IntArgs.hash0s_eq as]
+end
+
+/-- `Term.share` of the term: sharing keeps its sort. -/
+def share {s : SmtSort} : TTerm s → TTerm s
+  | .var n => .var n
+  | .int n => .int n
+  | .str x => .str x
+  | .bool b => .bool b
+  | .shared h t => .shared h t
+  | t => .shared t.hash0 t
+
+@[simp] theorem raw_share {s : SmtSort} (t : TTerm s) : t.share.raw = t.raw.share s := by
+  cases t <;> simp only [share, TTerm.raw, Term.share, hash0_eq]
+
+
+mutual
+/-- Equality of the erasures (`beq_eq`), read off the typed terms: sorts are compared only where the erasure keeps
+them, at shared terms. -/
+def beq {s s' : SmtSort} : TTerm s → TTerm s' → Bool
+  | .var a, .var b => a == b
+  | .int a, .int b => a == b
+  | .str a, .str b => a == b
+  | .bool a, .bool b => a == b
+  | .not a, .not b | .len a, .len b => a.beq b
+  | .and a b, .and c d | .or a b, .or c d | .lt a b, .lt c d | .le a b, .le c d
+  | .add a b, .add c d | .sub a b, .sub c d | .mul a b, .mul c d | .div a b, .div c d | .mod a b, .mod c d
+  | .cat a b, .cat c d | .slt a b, .slt c d => a.beq c && b.beq d
+  | .eq a b, .eq c d => a.beq c && b.beq d
+  | .ite a b c, .ite a' b' c' => a.beq a' && b.beq b' && c.beq c'
+  | .ctor d k as, .ctor d' k' bs => d == d' && k == k' && TTerm.beqs as bs
+  | .app f as, .app f' bs => f.num == f'.num && as.beqs bs
+  | .is d k a, .is d' k' b => d == d' && k == k' && a.beq b
+  | .sel d k j a, .sel d' k' j' b => d == d' && k == k' && j == j' && a.beq b
+  | @TTerm.shared s h a, @TTerm.shared s' h' b => s == s' && h == h' && a.beq b
+  | _, _ => false
+def beqs : List (Σ s, TTerm s) → List (Σ s, TTerm s) → Bool
+  | [], [] => true
+  | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs => a.beq b && TTerm.beqs as bs
+  | _, _ => false
+def _root_.Tazuna.Smt.IntArgs.beqs {n m : Nat} : IntArgs n → IntArgs m → Bool
+  | .nil, .nil => true
+  | .cons a as, .cons b bs => a.beq b && as.beqs bs
+  | _, _ => false
+end
+
+mutual
+theorem beq_eq {s s' : SmtSort} : (a : TTerm s) → (b : TTerm s') → a.beq b = a.raw.beq b.raw
+  | .var _, b | .int _, b | .str _, b | .bool _, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq]
+  | .not a, b | .len a, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a]
+  | .and a c, b | .or a c, b | .lt a c, b | .le a c, b | .add a c, b | .sub a c, b | .mul a c, b | .div a c, b
+  | .mod a c, b | .cat a c, b | .slt a c, b | .eq a c, b => by
+    cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a, beq_eq c]
+  | .ite x a c, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq x, beq_eq a, beq_eq c]
+  | .ctor _ _ as, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beqs_eq as]
+  | .app _ as, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, IntArgs.beqs_eq as]
+  | .is _ _ a, b | .sel _ _ _ a, b | .shared _ a, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a]
+theorem beqs_eq : (as bs : List (Σ s, TTerm s)) → TTerm.beqs as bs = Term.beqs (TTerm.raws as) (TTerm.raws bs)
+  | [], [] => rfl
+  | [], _ :: _ => rfl
+  | _ :: _, [] => rfl
+  | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs => by simp only [TTerm.beqs, TTerm.raws, Term.beqs, beq_eq a b, beqs_eq as bs]
+theorem _root_.Tazuna.Smt.IntArgs.beqs_eq {n m : Nat} : (as : IntArgs n) → (bs : IntArgs m) → as.beqs bs = Term.beqs as.raws bs.raws
+  | .nil, .nil => rfl
+  | .nil, .cons _ _ => rfl
+  | .cons _ _, .nil => rfl
+  | .cons a as, .cons b bs => by simp only [IntArgs.beqs, IntArgs.raws, Term.beqs, beq_eq a b, IntArgs.beqs_eq as bs]
+end
+
+theorem beq_refl {s : SmtSort} (a : TTerm s) : a.beq a = true := by rw [beq_eq]; exact Term.beq_refl _
+
+mutual
+/-- `TTerm.beq` that answers at once wherever two shared terms below are the same object in memory, with its
+equality to `TTerm.beq` carried along. Encodings build equal shared terms as separate objects, and comparing them as
+trees costs time exponential in how deeply shared terms nest. -/
+def beqS {s s' : SmtSort} : (a : TTerm s) → (b : TTerm s') → {r : Bool // r = a.beq b}
+  | @TTerm.shared s h a, @TTerm.shared s' h' b => ⟨s == s' && h == h' &&
+      (if e : s = s' then withPtrEq (e ▸ a) b (fun _ => (beqS a b).1)
+        (fun p => by subst e; subst p; rw [(beqS a a).2]; exact beq_refl a) else false),
+    by by_cases e : s = s' <;> simp [TTerm.beq, withPtrEq, (beqS a b).2, e]⟩
+  | .not a, .not b => ⟨(beqS a b).1, by simp [TTerm.beq, (beqS a b).2]⟩
+  | .len a, .len b => ⟨(beqS a b).1, by simp [TTerm.beq, (beqS a b).2]⟩
+  | .and a b, .and c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .or a b, .or c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .eq a b, .eq c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .lt a b, .lt c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .le a b, .le c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .add a b, .add c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .sub a b, .sub c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .mul a b, .mul c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .div a b, .div c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .mod a b, .mod c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .cat a b, .cat c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .slt a b, .slt c d => ⟨(beqS a c).1 && (beqS b d).1, by simp [TTerm.beq, (beqS a c).2, (beqS b d).2]⟩
+  | .ite a b c, .ite a' b' c' => ⟨(beqS a a').1 && (beqS b b').1 && (beqS c c').1,
+    by simp [TTerm.beq, (beqS a a').2, (beqS b b').2, (beqS c c').2]⟩
+  | .ctor d k as, .ctor d' k' bs => ⟨d == d' && k == k' && (beqsS as bs).1, by simp [TTerm.beq, (beqsS as bs).2]⟩
+  | .app f as, .app f' bs => ⟨f.num == f'.num && (as.beqsS bs).1, by simp [TTerm.beq, (as.beqsS bs).2]⟩
+  | .is d k a, .is d' k' b => ⟨d == d' && k == k' && (beqS a b).1, by simp [TTerm.beq, (beqS a b).2]⟩
+  | .sel d k j a, .sel d' k' j' b => ⟨d == d' && k == k' && j == j' && (beqS a b).1,
+    by simp [TTerm.beq, (beqS a b).2]⟩
+  | a, b => ⟨a.beq b, rfl⟩
+def beqsS : (as bs : List (Σ s, TTerm s)) → {r : Bool // r = TTerm.beqs as bs}
+  | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs => ⟨(beqS a b).1 && (beqsS as bs).1, by simp [TTerm.beqs, (beqS a b).2, (beqsS as bs).2]⟩
+  | as, bs => ⟨TTerm.beqs as bs, rfl⟩
+def _root_.Tazuna.Smt.IntArgs.beqsS {n m : Nat} : (as : IntArgs n) → (bs : IntArgs m) → {r : Bool // r = as.beqs bs}
+  | .cons a as, .cons b bs => ⟨(beqS a b).1 && (as.beqsS bs).1, by simp [IntArgs.beqs, (beqS a b).2, (as.beqsS bs).2]⟩
+  | as, bs => ⟨as.beqs bs, rfl⟩
+end
+
+def beqFast {s s' : SmtSort} (a : TTerm s) (b : TTerm s') : Bool := (beqS a b).1
+
+/-- Compiled code compares terms with `beqFast` (`csimp`, as the printer's `print_eq_printFast`). -/
+@[csimp] theorem beq_eq_beqFast : @TTerm.beq = @TTerm.beqFast := by
+  funext s s' a b; exact (beqS a b).2.symm
+
+/-- Equality of the erasures that answers at once when both are the same object in memory, as a repeated shared term
+is. -/
+def same {s s' : SmtSort} (a : TTerm s) (b : TTerm s') : Bool :=
+  if e : s = s' then withPtrEq (e ▸ a) b (fun _ => a.beq b) (fun p => by subst e; subst p; exact beq_refl a)
+  else a.beq b
+
+theorem raw_eq_of_same {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.same b = true) : a.raw = b.raw := by
+  have e : a.same b = a.beq b := by unfold same; split <;> rfl
+  exact Term.eq_of_beq _ _ ((beq_eq a b) ▸ e ▸ h)
+
+end TTerm
+
+/-! Reading terms with sharing. `Term.denote` follows the tree, so a term whose shared parts nest (an unrolled run's
+states, each read by the next step) costs time exponential in the nesting. `TTerm.evalC` gives each shared term its
+value once, kept by the stored hash and confirmed by `TTerm.same`, as extraction does; `evalC_ok` proves it is
+`Term.denote` of the erasure, and `denote_eq_denoteFast` makes compiled code use it (`csimp`, as the printer's
+`print_eq_printFast`). -/
+
+/-- What is kept of shared terms, by the shared term's hash, each entry confirmed by `TTerm.same`: the caches of
 evaluating, coding and abstracting terms with sharing. -/
-abbrev SharedMap (α : Type) := Std.HashMap UInt64 (List (Term × α))
+abbrev SharedMap (α : Type) := Std.HashMap UInt64 (List ((Σ s, TTerm s) × α))
 
-/-- Every entry of the map is a shared term with what `P` says it keeps. -/
+/-- Every entry of the map is a shared term with what `P` says it keeps of its erasure. -/
 def SharedMap.Ok {α : Type} (P : Term → α → Prop) (c : SharedMap α) : Prop :=
-  ∀ (h : UInt64) (l : List (Term × α)), c[h]? = some l → ∀ p ∈ l, P p.1 p.2
+  ∀ (h : UInt64) (l : List ((Σ s, TTerm s) × α)), c[h]? = some l → ∀ p ∈ l, P p.1.2.raw p.2
 
-def SharedMap.find? {α : Type} (c : SharedMap α) (h : UInt64) (t : Term) : Option α :=
+def SharedMap.find? {α : Type} {s : SmtSort} (c : SharedMap α) (h : UInt64) (t : TTerm s) : Option α :=
   match c[h]? with
-  | some l => (l.find? fun p => p.1.same t).map (·.2)
+  | some l => (l.find? fun p => p.1.2.same t).map (·.2)
   | none => none
 
-def SharedMap.add {α : Type} (c : SharedMap α) (h : UInt64) (t : Term) (a : α) : SharedMap α :=
+def SharedMap.add {α : Type} {s : SmtSort} (c : SharedMap α) (h : UInt64) (t : TTerm s) (a : α) : SharedMap α :=
   match c[h]? with
-  | some l => c.insert h ((t, a) :: l)
-  | none => c.insert h [(t, a)]
+  | some l => c.insert h ((⟨s, t⟩, a) :: l)
+  | none => c.insert h [(⟨s, t⟩, a)]
 
 section
 variable {α : Type} {P : Term → α → Prop} {c : SharedMap α}
 
-theorem SharedMap.find?_ok (hc : c.Ok P) {h : UInt64} {t : Term} {a : α} (hf : c.find? h t = some a) : P t a := by
+theorem SharedMap.find?_ok (hc : c.Ok P) {h : UInt64} {s : SmtSort} {t : TTerm s} {a : α} (hf : c.find? h t = some a) :
+    P t.raw a := by
   unfold SharedMap.find? at hf
   split at hf
   · rename_i l hl
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
-    have hs : p.1.same t = true := by simpa using List.find?_some hp
-    rw [← Term.eq_of_same hs]
+    have hs : p.1.2.same t = true := by simpa using List.find?_some hp
+    rw [← TTerm.raw_eq_of_same hs]
     exact hc h l hl p (List.mem_of_find?_eq_some hp)
   · cases hf
 
-theorem SharedMap.add_ok (hc : c.Ok P) (h : UInt64) {t : Term} {a : α} (ht : P t a) : (c.add h t a).Ok P := by
+theorem SharedMap.add_ok (hc : c.Ok P) (h : UInt64) {s : SmtSort} {t : TTerm s} {a : α} (ht : P t.raw a) :
+    (c.add h t a).Ok P := by
   intro h' l hl p hp
   unfold SharedMap.add at hl
   by_cases hh : h = h'
@@ -510,13 +749,15 @@ abbrev EvalCache := SharedMap Val
 /-- Every value in the cache is its term's in the model. -/
 abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.denote M) c
 
+namespace TTerm
+
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value, as
 -- in `Term.denote`.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The term's value, as `Term.denote` gives it, with each shared term evaluated once. -/
-def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
-  | .shared _ h t, c => match c.find? h t with
+/-- The term's value, as `Term.denote` gives its erasure, with each shared term evaluated once. -/
+def evalC (M : Model) {s : SmtSort} : TTerm s → EvalCache → Val × EvalCache
+  | .shared h t, c => match c.find? h t with
     | some w => (w, c)
     | none => let (w, c) := t.evalC M c; (w, c.add h t w)
   | .var n, c => (M.vars n, c)
@@ -546,124 +787,83 @@ def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
   | .cat a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.str (x.toStr ++ y.toStr), c)
   | .slt a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (decide (x.toStr.1 < y.toStr.1)), c)
   | .ite a b e, c => let (x, c) := a.evalC M c; if x.toBool then b.evalC M c else e.evalC M c
-  | .ctor d k args, c => let (xs, c) := Term.evalsC M args c; (.ctor d k xs, c)
-  | .app f args, c => let (xs, c) := Term.evalsC M args c; (.int (M.funs f (xs.map Val.toInt)), c)
-def Term.evalsC (M : Model) : List Term → EvalCache → List Val × EvalCache
+  | .ctor d k args, c => let (xs, c) := TTerm.evalsC M args c; (.ctor d k xs, c)
+  | .app f args, c => let (xs, c) := args.evalsC M c; (.int (M.funs f.num (xs.map Val.toInt)), c)
+def evalsC (M : Model) : List (Σ s, TTerm s) → EvalCache → List Val × EvalCache
   | [], c => ([], c)
-  | t :: ts, c => let (x, c) := t.evalC M c; let (xs, c) := Term.evalsC M ts c; (x :: xs, c)
+  | ⟨_, t⟩ :: ts, c => let (x, c) := t.evalC M c; let (xs, c) := TTerm.evalsC M ts c; (x :: xs, c)
+def _root_.Tazuna.Smt.IntArgs.evalsC (M : Model) {n : Nat} : IntArgs n → EvalCache → List Val × EvalCache
+  | .nil, c => ([], c)
+  | .cons t ts, c => let (x, c) := t.evalC M c; let (xs, c) := ts.evalsC M c; (x :: xs, c)
 end
 
 mutual
-theorem Term.evalC_ok (M : Model) : (t : Term) → (c : EvalCache) → c.Ok M →
-    (t.evalC M c).1 = t.denote M ∧ (t.evalC M c).2.Ok M
-  | .shared _ h t, c, hc => by
-    unfold Term.evalC
+theorem evalC_ok (M : Model) {s : SmtSort} : (t : TTerm s) → (c : EvalCache) → c.Ok M →
+    (t.evalC M c).1 = t.raw.denote M ∧ (t.evalC M c).2.Ok M
+  | .shared h t, c, hc => by
+    unfold TTerm.evalC
     split
     · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans rfl, hc⟩
-    · have ih := Term.evalC_ok M t c hc
-      refine ⟨by simp [Term.denote, ih.1], ?_⟩
+    · have ih := evalC_ok M t c hc
+      refine ⟨by simp [TTerm.raw, Term.denote, ih.1], ?_⟩
       simp only
       rw [ih.1]
       exact SharedMap.add_ok ih.2 h rfl
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
-    have ih := Term.evalC_ok M a c hc
-    simp only [Term.evalC, Term.denote, ih.1]
+    have ih := evalC_ok M a c hc
+    simp only [TTerm.evalC, TTerm.raw, Term.denote, ih.1]
     exact ⟨by first | rfl | trivial, ih.2⟩
   | .and a b, c, hc | .or a b, c, hc | .eq a b, c, hc | .lt a b, c, hc | .le a b, c, hc | .add a b, c, hc
   | .sub a b, c, hc | .mul a b, c, hc | .div a b, c, hc | .mod a b, c, hc | .cat a b, c, hc
   | .slt a b, c, hc => by
-    have ha := Term.evalC_ok M a c hc
-    have hb := Term.evalC_ok M b _ ha.2
-    simp only [Term.evalC, Term.denote, ha.1, hb.1]
+    have ha := evalC_ok M a c hc
+    have hb := evalC_ok M b _ ha.2
+    simp only [TTerm.evalC, TTerm.raw, Term.denote, ha.1, hb.1]
     exact ⟨by first | rfl | trivial, hb.2⟩
   | .ite a b e, c, hc => by
-    have ha := Term.evalC_ok M a c hc
-    simp only [Term.evalC, Term.denote, ha.1]
+    have ha := evalC_ok M a c hc
+    simp only [TTerm.evalC, TTerm.raw, Term.denote, ha.1]
     split
-    · exact Term.evalC_ok M b _ ha.2
-    · exact Term.evalC_ok M e _ ha.2
+    · exact evalC_ok M b _ ha.2
+    · exact evalC_ok M e _ ha.2
   | .ctor d k args, c, hc => by
-    have h := Term.evalsC_ok M args c hc
-    simp only [Term.evalC, Term.denote, h.1]
+    have h := evalsC_ok M args c hc
+    simp only [TTerm.evalC, TTerm.raw, Term.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
   | .app f args, c, hc => by
-    have h := Term.evalsC_ok M args c hc
-    simp only [Term.evalC, Term.denote, h.1]
+    have h := IntArgs.evalsC_ok M args c hc
+    simp only [TTerm.evalC, TTerm.raw, Term.denote, h.1]
     exact ⟨by first | rfl | trivial, h.2⟩
-theorem Term.evalsC_ok (M : Model) : (ts : List Term) → (c : EvalCache) → c.Ok M →
-    (Term.evalsC M ts c).1 = Term.denotes M ts ∧ (Term.evalsC M ts c).2.Ok M
+theorem evalsC_ok (M : Model) : (ts : List (Σ s, TTerm s)) → (c : EvalCache) → c.Ok M →
+    (TTerm.evalsC M ts c).1 = Term.denotes M (TTerm.raws ts) ∧ (TTerm.evalsC M ts c).2.Ok M
   | [], c, hc => ⟨rfl, hc⟩
-  | t :: ts, c, hc => by
-    have ht := Term.evalC_ok M t c hc
-    have hs := Term.evalsC_ok M ts _ ht.2
-    simp only [Term.evalsC, Term.denotes, ht.1, hs.1]
+  | ⟨_, t⟩ :: ts, c, hc => by
+    have ht := evalC_ok M t c hc
+    have hs := evalsC_ok M ts _ ht.2
+    simp only [TTerm.evalsC, TTerm.raws, Term.denotes, ht.1, hs.1]
+    exact ⟨by first | rfl | trivial, hs.2⟩
+theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : Model) {n : Nat} : (ts : IntArgs n) → (c : EvalCache) → c.Ok M →
+    (ts.evalsC M c).1 = Term.denotes M ts.raws ∧ (ts.evalsC M c).2.Ok M
+  | .nil, c, hc => ⟨rfl, hc⟩
+  | .cons t ts, c, hc => by
+    have ht := evalC_ok M t c hc
+    have hs := IntArgs.evalsC_ok M ts _ ht.2
+    simp only [IntArgs.evalsC, IntArgs.raws, Term.denotes, ht.1, hs.1]
     exact ⟨by first | rfl | trivial, hs.2⟩
 end
 
+/-- The term's value in the model: its erasure's (`Term.denote`). -/
+@[reducible] noncomputable def denote (M : Model) {s : SmtSort} (t : TTerm s) : Val := t.raw.denote M
+
 /-- The term's value, each shared term in it evaluated once. -/
-def Term.denoteFast (M : Model) (t : Term) : Val := (t.evalC M {}).1
+def denoteFast (M : Model) {s : SmtSort} (t : TTerm s) : Val := (t.evalC M {}).1
 
 /-- Compiled code evaluates terms with sharing: a model read off an unrolled run's states costs their size as
-definitions, not as trees. The theorems are about `Term.denote`, which this makes the code compute. -/
-@[csimp] theorem Term.denote_eq_denoteFast : @Term.denote = @Term.denoteFast := by
-  funext M t
-  exact (Term.evalC_ok M t {} SharedMap.ok_empty).1.symm
-
-/-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
-its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
-inductive UFn : Nat → Type
-  | cat : UFn 2
-  | len : UFn 1
-
-/-- The function's number `f` in a script, which names it `u<f>`. -/
-def UFn.num {n : Nat} : UFn n → Nat
-  | .cat => 0
-  | .len => 1
-
-/-- The number of arguments of each function, by its number. -/
-def UFn.arities : List Nat := [2, 1]
-
-/-- A term with the sort it has in its type. -/
-structure TTerm (s : SmtSort) where
-  raw : Term
-deriving Inhabited
-
-namespace TTerm
-
--- Each builder's `raw` is the term it names, by `simp`, so proofs about `Term.denote` read through it.
-@[simp] def var {s : SmtSort} (n : Nat) : TTerm s := ⟨.var n⟩
-@[simp] def int (n : Int) : TTerm .int := ⟨.int n⟩
-@[simp] def str (x : Str) : TTerm .str := ⟨.str x⟩
-@[simp] def bool (b : Bool) : TTerm .bool := ⟨.bool b⟩
-@[simp] def not (a : TTerm .bool) : TTerm .bool := ⟨.not a.raw⟩
-@[simp] def and (a b : TTerm .bool) : TTerm .bool := ⟨.and a.raw b.raw⟩
-@[simp] def or (a b : TTerm .bool) : TTerm .bool := ⟨.or a.raw b.raw⟩
-@[simp] def ite {s : SmtSort} (c : TTerm .bool) (a b : TTerm s) : TTerm s := ⟨.ite c.raw a.raw b.raw⟩
-@[simp] def eq {s : SmtSort} (a b : TTerm s) : TTerm .bool := ⟨.eq a.raw b.raw⟩
-@[simp] def lt (a b : TTerm .int) : TTerm .bool := ⟨.lt a.raw b.raw⟩
-@[simp] def le (a b : TTerm .int) : TTerm .bool := ⟨.le a.raw b.raw⟩
-@[simp] def add (a b : TTerm .int) : TTerm .int := ⟨.add a.raw b.raw⟩
-@[simp] def sub (a b : TTerm .int) : TTerm .int := ⟨.sub a.raw b.raw⟩
-@[simp] def mul (a b : TTerm .int) : TTerm .int := ⟨.mul a.raw b.raw⟩
-@[simp] def div (a b : TTerm .int) : TTerm .int := ⟨.div a.raw b.raw⟩
-@[simp] def mod (a b : TTerm .int) : TTerm .int := ⟨.mod a.raw b.raw⟩
-@[simp] def len (a : TTerm .str) : TTerm .int := ⟨.len a.raw⟩
-@[simp] def cat (a b : TTerm .str) : TTerm .str := ⟨.cat a.raw b.raw⟩
-@[simp] def slt (a b : TTerm .str) : TTerm .bool := ⟨.slt a.raw b.raw⟩
-@[simp] def is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool := ⟨.is d k a.raw⟩
-@[simp] def sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s := ⟨.sel d k j a.raw⟩
-@[simp] def ctor (d k : Nat) (args : List (Σ s, TTerm s)) : TTerm (.dt d) := ⟨.ctor d k (args.map (·.2.raw))⟩
-@[simp] def app {n : Nat} (f : UFn n) (args : Vector (TTerm .int) n) : TTerm .int := ⟨.app f.num (args.toList.map raw)⟩
-
-/-- The term at a sort equal to its own. -/
-@[simp] def cast {s s' : SmtSort} (_ : s = s') (t : TTerm s) : TTerm s' := ⟨t.raw⟩
-
-/-- `Term.scale` of the term. -/
-@[simp] def scale (t : TTerm .int) (k : Int) : TTerm .int := ⟨t.raw.scale k⟩
-
-/-- `Term.share` of the term: sharing keeps its sort. -/
-@[simp] def share {s : SmtSort} (t : TTerm s) : TTerm s := ⟨t.raw.share s⟩
+definitions, not as trees. The theorems are about `TTerm.denote`, which this makes the code compute. -/
+@[csimp] theorem denote_eq_denoteFast : @TTerm.denote = @TTerm.denoteFast := by
+  funext M s t
+  exact (evalC_ok M t {} SharedMap.ok_empty).1.symm
 
 end TTerm
 

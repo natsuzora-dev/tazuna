@@ -127,7 +127,7 @@ theorem tupleCodes_rels {d : Nat} {x : TTerm (.dt d)} : (Γ : List Ty) → (hd :
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
     refine ⟨(rel_ofSorted? Code.ofSorted?_some _).2 ?_, ?_⟩
-    · simp only [TTerm.sel]; rw [sel_ctor _ hx]; simpa using hw
+    · simp only [TTerm.raw]; rw [sel_ctor _ hx]; simpa using hw
     · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this
 

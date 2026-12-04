@@ -287,12 +287,12 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v 
   | .list _, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
   | .table .., _, s, h | .id, _, s, h
   | .bool, _, s, h | .int, _, s, h | .point _, _, s, h | .span, _, s, h | .str, _, s, h => by
-    simp only [Code.share, Rel, TTerm.share] at h ⊢; rw [Term.denote_share M _ s.raw]; exact h
+    simp only [Code.share, Rel, TTerm.raw_share] at h ⊢; rw [Term.denote_share M _ s.raw]; exact h
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h
-      | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel, TTerm.share] at h ⊢
-         rw [Term.denote_share M _ (TTerm.raw s)]; exact h)
+      | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢
+         rw [TTerm.raw_share s, Term.denote_share]; exact h)
 
 theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)
@@ -350,7 +350,7 @@ theorem holds_andT (a b : TTerm .bool) : Holds M (andT a b) ↔ Holds M a ∧ Ho
 theorem holds_tt : Holds M tt := rfl
 
 theorem holds_ite (c a b : TTerm .bool) : Holds M (.ite c a b) ↔ if (c.raw.denote M).toBool then Holds M a else Holds M b := by
-  simp only [Holds, TTerm.ite, Term.denote]; split <;> simp
+  simp only [Holds, TTerm.raw, Term.denote]; split <;> simp
 
 theorem denote_andT (a b : TTerm .bool) (x y : Bool) (ha : a.raw.denote M = .bool x) (hb : b.raw.denote M = .bool y) :
     (andT a b).raw.denote M = .bool (x && y) := by
@@ -368,7 +368,7 @@ theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t 
     | some tb =>
       simp only [hta, htb, bind, Option.bind] at h
       rw [rel_ofSorted? h]
-      simp only [TTerm.ite, Term.denote]
+      simp only [TTerm.raw, Term.denote]
       split
       · rename_i hc; simp only [hc, ite_true] at hx; exact (rel_term (Code.sorted?_raw hta) x).1 hx
       · rename_i hc; simp only [hc] at hx; exact (rel_term (Code.sorted?_raw htb) x).1 hx

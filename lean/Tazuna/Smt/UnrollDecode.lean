@@ -62,7 +62,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown T seen s := by
   cases inp with
   | command i ci ii =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨c, hcd, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, hxd, rfl⟩ := Option.map_eq_some_iff.1 hdec
     simp only [SymInput.validT] at hvt
@@ -78,7 +78,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     · exact known_ids hs T hc hK1 hcd i hi
     · exact known_ids hs T _ hK2 hxd i hi
   | query i ci ii =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨c, hcd, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, hxd, rfl⟩ := Option.map_eq_some_iff.1 hdec
     obtain ⟨hK1, hK2⟩ := (holds_andT _ _).1 hK
@@ -87,7 +87,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     · exact known_ids hs T hc hK1 hcd i hi
     · exact known_ids hs T _ hK2 hxd i hi
   | answer k j to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+    simp only [SymInput.decode, TTerm.denote, decodeAnswer] at hdec
     split at hdec
     · rename_i htd
       obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
@@ -98,7 +98,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     · cases hdec
   | unmatched t a b => exact absurd rfl (hnu t a b)
   | event i value =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
     simp only [SymInput.validT] at hvt
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
@@ -106,12 +106,12 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
   | clock time tm =>
     cases tm with
     | none =>
-      simp only [SymInput.decode] at hdec
+      simp only [SymInput.decode, TTerm.denote] at hdec
       obtain ⟨t, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
       exact ⟨trivial, nofun⟩
     | some p =>
       obtain ⟨j, k⟩ := p
-      simp only [SymInput.decode] at hdec
+      simp only [SymInput.decode, TTerm.denote] at hdec
       obtain ⟨t, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
       exact ⟨trivial, known_ids hs T (v.machines.get j).key_data hK hyd⟩
@@ -168,7 +168,7 @@ theorem machinesRel_ite_pos {c : TTerm .bool} (h : Holds M c) : (ms : List (Mach
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [TTerm.ite, denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
+    exact ⟨by simpa only [TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
 
 theorem machinesRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) : (ms : List (MachineV v.records v.event)) →
     (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms b sms →
@@ -176,27 +176,27 @@ theorem machinesRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) : (ms : List (M
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [TTerm.ite, denote_ite_neg h] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
+    exact ⟨by simpa only [TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
 
 variable {shs : List (PendingShape v.event)}
 
 /-- Where `c` holds, the state whose components are `a`'s where `c` holds denotes what `a` denotes. -/
 theorem stateRel_ite_pos {c : TTerm .bool} (h : Holds M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
     (hR : StateRel M L T shs a s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.records
-  now := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.now
-  fresh := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.fresh
-  nextId := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.nextId
-  pending := by simpa only [SymState.ite, TTerm.ite, denote_ite_pos h] using hR.pending
+  records := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using hR.records
+  now := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using hR.now
+  fresh := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using hR.fresh
+  nextId := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using hR.nextId
+  pending := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h] using hR.pending
   machines := machinesRel_ite_pos h _ _ _ _ hR.machines
 
 theorem stateRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) (a : SymState L v shs) {b : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs b s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.records
-  now := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.now
-  fresh := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.fresh
-  nextId := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.nextId
-  pending := by simpa only [SymState.ite, TTerm.ite, denote_ite_neg h] using hR.pending
+  records := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using hR.records
+  now := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using hR.now
+  fresh := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using hR.fresh
+  nextId := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using hR.nextId
+  pending := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h] using hR.pending
   machines := machinesRel_ite_neg h _ _ _ _ hR.machines
 
 /-- A step that takes a counter and leaves the rest. -/
@@ -204,7 +204,7 @@ theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L T 
     StateRel M L T shs { S with fresh := .add S.fresh (.int 1) } { s with fresh := s.fresh + 1 } where
   records := hR.records
   now := hR.now
-  fresh := by simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt]; rfl
+  fresh := by simp only [TTerm.raw, Term.denote, hR.fresh, Val.toInt]; rfl
   nextId := hR.nextId
   pending := hR.pending
   machines := hR.machines
@@ -417,8 +417,7 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.s
         cases h
         refine ⟨d, n, dt, (xs.map fun x => (true, Term.denotes M x.raws)) ++
           List.replicate (n - xs.length) (false, Term.denotes M dflt.raws), rfl, by simp; omega, ?_, ?_, ?_⟩
-        · simp only [TTerm.cast, slotsTerm, slotTerm, List.map_cons, SlotItems.raws_sigmas, TTerm.share, TTerm.ctor, Layout.dtOf_eq (Layout.coll?_eq.1 h1).1, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append,
-            List.map_map, List.map_replicate]
+        · simp only [TTerm.raw_cast, slotsTerm, slotTerm, List.map_cons, SlotItems.raws_sigmas, TTerm.raw_share, TTerm.raw, TTerm.raws_eq, Layout.dtOf_eq (Layout.coll?_eq.1 h1).1, Term.denote_share, Term.denote, slotsVal, denotes_eq_map, List.map_append, List.map_map, List.map_replicate]
           congr 2
           · exact List.map_congr_left fun x _ => by simp [slotTerm, Term.denote, denotes_eq_map]
         · intro p hp
@@ -450,15 +449,15 @@ theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : P
   | [], .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ sms, h => by
     obtain ⟨h1, h2⟩ := h
-    exact ⟨by simpa only [TTerm.share, Term.denote_share] using h1, machinesRel_share ms xs sms h2⟩
+    exact ⟨by simpa only [TTerm.raw_share, Term.denote_share] using h1, machinesRel_share ms xs sms h2⟩
 
 theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs S s) : StateRel M L T shs S.share s where
-  records := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.records
-  now := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.now
-  fresh := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.fresh
-  nextId := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.nextId
-  pending := by simpa only [SymState.share, TTerm.share, Term.denote_share] using hR.pending
+  records := by simpa only [SymState.share, TTerm.raw_share, Term.denote_share] using hR.records
+  now := by simpa only [SymState.share, TTerm.raw_share, Term.denote_share] using hR.now
+  fresh := by simpa only [SymState.share, TTerm.raw_share, Term.denote_share] using hR.fresh
+  nextId := by simpa only [SymState.share, TTerm.raw_share, Term.denote_share] using hR.nextId
+  pending := by simpa only [SymState.share, TTerm.raw_share, Term.denote_share] using hR.pending
   machines := machinesRel_share _ _ _ hR.machines
 
 /-- A chain of states chosen by conditions denotes the state of the first condition that holds. -/
@@ -519,8 +518,8 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     obtain ⟨inp, hi, rfl⟩ := List.mem_map.1 hrm
     refine ⟨inp, (List.mem_filter.1 hi).1, ?_⟩
     cases hu : unrollKind L T P v senv .taken S shown (.var b) inp with
-    | error _ => simp [-TTerm.var, hu] at hro
-    | ok x0 => simp [-TTerm.var, hu] at hro; rw [hro]
+    | error _ => simp [hu] at hro
+    | ok x0 => simp [hu] at hro; rw [hro]
   have hpick : ∀ y ∈ oks, y.picks = selectsT (.var b) y.kind := fun y hy => by
     obtain ⟨inp, -, hu⟩ := hok y hy
     obtain ⟨t, -, -, -, -, -, rfl⟩ := unrollKind_ok senv hu
@@ -528,7 +527,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
   simp only [UnrollStep.decode, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
   obtain ⟨⟨inp, t⟩, hy, hdec⟩ := hx
   have htaken := hy
-  simp only [UnrollStep.taken, UnrollStep.picks] at hy
+  simp only [UnrollStep.taken, TTerm.denote, UnrollStep.picks] at hy
   rw [List.find?_map] at hy
   obtain ⟨y, hyf, hyeq⟩ := Option.map_eq_some_iff.1 hy
   have hym := List.mem_of_find?_eq_some hyf

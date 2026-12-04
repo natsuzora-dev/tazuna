@@ -175,8 +175,7 @@ theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     ⟨sv, by rw [encodeEvents_events S henc]; exact hS, hev⟩⟩
   rw [hr ps hps]
   have hl := forall2_zipIdx_length _ _ hps
-  simp only [Step.Acc.wrote, Step.Acc.queued, Step.Acc.reacted, hl, Step.reactAll_pending, Step.reactAll_now,
-    Step.reactAll_fresh]
+  simp only [Step.Acc.wrote, Step.Acc.queued, Step.Acc.reacted, hl, Step.reactAll_pending, Step.reactAll_now, Step.reactAll_fresh]
 
 theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
     {xs : List ((Requester × EffectV e) × Nat)} → {ps qs : List (Step.Pending e)} →
@@ -320,7 +319,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_term h9 _).1 hres
-    have hsh : r.raw.denote M = rest.denote M := by rw [← hrE, ← hrestE]; exact Term.denote_share M _ _
+    have hsh : r.raw.denote M = rest.denote M := by rw [← hrE, ← hrestE]; erw [TTerm.raw_share, Term.denote_share, Found.raw_view]; rfl
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]
     cases hdv : x.decide.fn (cv, ()) with
@@ -342,8 +341,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         refine ⟨by rw [holds_andT, e3]; exact iff_of_true ⟨trivial, hite⟩ trivial, fun hc => ?_⟩
         obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS1 (evs := [])
           (by simpa using hh1) hrec hms hn hq h12 ((holds_andT _ _).1 hc).1
-        simp only [Step.reactAll, Step.reqsOf, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil,
-          Nat.add_zero] at p1 p2 p3 p4 p5 p6
+        simp only [Step.reactAll, Step.reqsOf, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil, Nat.add_zero] at p1 p2 p3 p4 p5 p6
         refine ⟨hok', by simpa [Term.denote, hsh, hw] using hrv,
           a.state.records, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, p1, p2, hfresh, p3, p4,
           by simpa using p5, p6, ⟨sv1, by rw [encodeEvents_events _ h12]; exact hS1, by simpa using hh1⟩⟩

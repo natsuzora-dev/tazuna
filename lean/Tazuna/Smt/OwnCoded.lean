@@ -36,7 +36,7 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
   replace hy1 := (ownCodesT_exact hq1).1 hy1
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
-  have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
+  have hq0 : (TTerm.int 0).raw.denote M = .int ((0 : Nat) : Int) := rfl
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x1 hreach1 he1 hk1 h1 hy1
   obtain ⟨-, hA1⟩ := eA1.2 (eA1.1.2 hfit)
@@ -85,9 +85,9 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
   replace hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars (commuteVar v + 1)) := by
     rw [hbase _ (by omega)]; exact hx2
   replace ht1 : Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) := by
-    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
   replace ht2 : Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
-    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
+    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hsupp hW.2 hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim

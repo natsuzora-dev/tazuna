@@ -218,7 +218,7 @@ inductive DslCoding where
   | closure | name | nameEnsures | term
 
 /-- The code of each coding, a term of the sort `s` for terms. -/
-def DslCoding.Code (s : SmtSort) : DslCoding → Type
+@[reducible] def DslCoding.Code (s : SmtSort) : DslCoding → Type
   | .closure => ClosureCode
   | .name => String
   | .nameEnsures => String × ClosureCode
@@ -238,7 +238,7 @@ abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.s
 mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
-def Code (L : Layout) : Ty → Type
+@[reducible] def Code (L : Layout) : Ty → Type
   | .fn ps r => Codes L ps → Except EncodeGap (Code L r × TTerm .bool)
   | .dsl k a => DslCode L k a
   | .bool => TTerm .bool
@@ -254,7 +254,7 @@ section
 variable {L : Layout}
 
 /-- The term of a structure value's code, when it has one. -/
-def DslCoding.term? {s : SmtSort} : (c : DslCoding) → c.Code s → Option Term
+noncomputable def DslCoding.term? {s : SmtSort} : (c : DslCoding) → c.Code s → Option Term
   | .term, x => some x.raw
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
@@ -273,12 +273,12 @@ def Encs (L : Layout) : List Ty → Type
 
 /-- Conjunction, leaving out a `true`. -/
 def andT (a b : TTerm .bool) : TTerm .bool :=
-  match a.raw, b.raw with
+  match a, b with
   | .bool true, _ => b
   | _, .bool true => a
   | _, _ => .and a b
 
-def Code.term? : (t : Ty) → Code L t → Option Term
+noncomputable def Code.term? : (t : Ty) → Code L t → Option Term
   | .fn .., _ => none
   | .dsl k _, s => k.coding.term? s
   | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
@@ -303,7 +303,7 @@ theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) �
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
 /-- The term of a code at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
-def Code.term (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term :=
+noncomputable def Code.term (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term :=
   (Code.term? t c).get (Code.term?_isSome t h c)
 
 theorem Code.term?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
@@ -613,10 +613,18 @@ abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (h
     TTerm (L.sort t) :=
   TTerm.ofFound F.h x hs
 
+@[simp] theorem Found.raw_term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
+    (F.term x hs).raw = x.raw :=
+  TTerm.raw_cast _ _
+
 /-- A term of the type's sort as a term of the datatype the layout found for it. -/
 abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
     TTerm (.dt F.d) :=
   x.cast (by rw [hs, Layout.dtOf_eq F.h])
+
+@[simp] theorem Found.raw_view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
+    (F.view x hs).raw = x.raw :=
+  TTerm.raw_cast _ _
 
 theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
   unfold Found.of

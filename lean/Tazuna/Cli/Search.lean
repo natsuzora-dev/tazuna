@@ -307,7 +307,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
         | some (.ok (some (xs, any))) =>
           let ts ← (xs.1.zip any).mapM fun (e, a) => do
             let goal := breakT g e.inp e.ask.t.out
-            if a || goal.raw.const?.map Val.toBool == some false then return none
+            if a || goal.const?.map Val.toBool == some false then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs
                 [(["break", v.name, g.text, e.inp.place (answerName info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]

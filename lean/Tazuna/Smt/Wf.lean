@@ -25,7 +25,7 @@ end
 mutual
 theorem Val.denote_term (M : Model) : (w : Val) → w.term.raw.denote M = w
   | .int _ | .bool _ | .str _ => rfl
-  | .ctor d k args => by simp only [Val.term, TTerm.ctor, Term.denote, Val.denotes_terms M args]
+  | .ctor d k args => by simp only [Val.term, TTerm.raw, TTerm.raws_eq, Term.denote, Val.denotes_terms M args]
 theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M ((Val.terms ws).map (·.2.raw)) = ws
   | [] => rfl
   | w :: ws => by simp only [Val.terms, List.map_cons, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
@@ -88,7 +88,7 @@ theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : TTerm (L.sort t)} (
     (M : Model) : ∃ w, embedV L t x = some w ∧ y.raw.denote M = w := by
   unfold embedT at h
   split at h
-  · rename_i w hw; cases h; exact ⟨w, hw, Val.denote_term M w⟩
+  · rename_i w hw; cases h; exact ⟨w, hw, by erw [TTerm.raw_cast]; exact Val.denote_term M w⟩
   · cases h
 
 section
@@ -191,8 +191,7 @@ theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (TTerm .bool)
     (Holds M (allT cs) ↔ (occupied sv).all P = true)
   | [], [], _, _, cs, h => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp [Holds, allT, Term.denote, Val.toBool, occupied]
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, hQ, cs, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨c0, h0, cs', hcs, rfl⟩ := h
     obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.1 h0
     have ih := slots_all hg S sv hS (fun p hp => hQ p (by simp [hp])) cs' hcs
@@ -232,7 +231,7 @@ theorem distinctT_den {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → (sv : L
           have := ih' sv' hS'
           simp only [List.map_cons, allT]
           rw [holds_and, this]
-          simp only [Holds, TTerm.and, TTerm.not, TTerm.or, TTerm.eq, Term.denote, hf, hf', Val.toBool]
+          simp only [Holds, TTerm.raw, Term.denote, hf, hf', Val.toBool]
           cases b <;> cases b' <;> simp [occupied, Term.denotes]
     simp only [distinctT]
     rw [holds_and, hrow, ih]
@@ -270,18 +269,15 @@ theorem wf_iff : (t : Ty) → (x : TTerm (L.sort t)) → (c : TTerm .bool) → w
     simp only [wfT, Option.some.injEq] at h; subst h; simp [Holds, tt, Term.denote, Val.toBool, hs, decodeV]; rfl
   | .dsl .fresh _, x, c, h, ⟨n, hn⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
-    simp only [Holds, TTerm.le, TTerm.int, Term.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
+    simp only [Holds, TTerm.raw, Term.denote, hn, Val.toBool, Val.toInt, decodeV, decide_eq_true_eq]
     split <;> simp_all; rfl
-  | .id, ⟨x⟩, c, h, ⟨d, n, hf, hw⟩ => by
+  | .id, x, c, h, ⟨d, n, hf, hw⟩ => by
     simp only [wfT, hf, Option.map_some, Option.some.injEq] at h; subst h
-    simp only [TTerm.is, TTerm.le, TTerm.sel, TTerm.int] at hw ⊢
-    rw [Layout.dtOf_eq hf]
+    simp only [Holds, TTerm.raw, Layout.dtOf_eq hf]
     rcases hw with ⟨m, i, hm⟩ | ⟨s, hs⟩
-    · simp only [Holds, TTerm.or, TTerm.not, Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true,
-        Bool.and_self, Bool.not_true, ite_true, Bool.false_or, decide_eq_true_eq, and_self, List.getElem?_cons_zero,
-        Option.getD_some]
+    · simp only [Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true, Bool.and_self, Bool.not_true, ite_true, Bool.false_or, decide_eq_true_eq, and_self, List.getElem?_cons_zero, Option.getD_some]
       by_cases h0 : 0 ≤ m <;> simp [h0] <;> rfl
-    · simp [Holds, Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
+    · simp [Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
   | .bool, x, c, h, ⟨b, hb⟩ => by
     simp only [wfT, Option.some.injEq] at h; subst h
     simp [Holds, tt, Term.denote, Val.toBool, hb, decodeV, Option.isSome]

@@ -273,7 +273,7 @@ theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : 
   | [(_, some _)], _, _ + 1, _, _, _, h => by cases h
   | (_, some j') :: j'' :: js, i0, 0, he, key, j, h => by
     cases h
-    simp [entryT, TTerm.ite, TTerm.is, Term.denote, he, Val.toBool]
+    simp [entryT, TTerm.raw, Term.denote, he, Val.toBool]
   | (_, some j') :: j'' :: js, i0, i + 1, he, key, j, h => by
     have ih := entryT_den dE dP dk dflt keyT eff (j'' :: js) (i0 + 1) i (by rw [he]; congr 1; omega) key j
       (by simpa using h)
@@ -320,8 +320,7 @@ theorem fits_of_atShapes {shs : List (PendingShape e)} {ks : List Ty} {sd : Requ
   obtain ⟨h1, h2, h3, h4, h5, h6, vi, ve, va, -, -, -, hens⟩ := hh
   dsimp only at h1 h2 h3 h4 h5 h6 hens hsnd
   subst h1 h2 h3 h4
-  simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, requesterSame_of_requester _ _ _ _ hsnd,
-    siteMatch, true_and]
+  simp only [PendingShape.fits, Bool.and_eq_true, beq_iff_eq, Ty_same_self, requesterSame_of_requester _ _ _ _ hsnd, siteMatch, true_and]
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
   · cases rej <;> simp [optSame, Ty_same_self]
   · revert hens
@@ -387,7 +386,7 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
       have := relAlts_pendingInj (L := L) dP shs 0 j hsh fx hrel
       simp only [Nat.zero_add] at this
       refine ⟨dP, nP, hPE, ?_⟩
-      simp only [entryAt, TTerm.ctor, TTerm.sel, List.map_cons, List.map_nil, Term.denote, Term.denotes, hz]
+      simp only [entryAt, TTerm.raw, TTerm.raws_eq, List.map_cons, List.map_nil, Term.denote, Term.denotes, hz]
       simpa using this
     · rw [pendingOf_inj id shs j hsh fx, hpend]
 

@@ -188,7 +188,7 @@ def encodeCommute (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k
   let eqO ← ownEqT L v.event
   let bags := (a1.done.join a2.done).bags L eqE eqN eqO (b1.done.join b2.done) ++
     (a1.done.join a2.done).bags L eqE eqN eqO (d1.done.join d2.done)
-  let w := max base (Term.varBoundsC (bags.flatMap fun b => slotParts b.left ++ slotParts b.right) {}).1
+  let w := max base (TTerm.varBoundsC (bags.flatMap fun b => slotParts b.left ++ slotParts b.right) {}).1
   let sameC ← sameT L v w eqE eqN eqO (a1.done.join a2.done) (b1.done.join b2.done)
   let sameD ← sameT L v (w + 3) eqE eqN eqO (a1.done.join a2.done) (d1.done.join d2.done)
   let agree := TTerm.or (.and a2.fault b2.fault) (.and (.not a2.fault)
@@ -536,7 +536,7 @@ theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z :
   obtain ⟨d, nn, hd, hx'⟩ := hx'
   cases (Prod.mk.inj (Option.some.inj (senv.hE.symm.trans hd))).1
   obtain ⟨k', key', vals, hk', rfl, hh⟩ := hx'
-  simp only [Holds, TTerm.is, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
+  simp only [Holds, TTerm.raw, Term.denote, hz, Val.toBool, beq_self_eq_true, Bool.true_and, beq_iff_eq] at ht
   simp only [Layout.ownCtor] at ht ⊢
   have hk : k' = k := by omega
   subst hk
@@ -711,13 +711,13 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
-  have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
+  have hq0 : (TTerm.int 0).raw.denote M = .int ((0 : Nat) : Int) := rfl
   have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → S.now.raw.denote M = .int b.state.now := fun h => by
     rw [h]; exact hR.now
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x1 hreach1 he1 hk1 h1 hy1
   have hfr1 : (TTerm.add S.fresh (.int 1)).raw.denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [TTerm.raw, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2
     hk2 h3 hy2
@@ -728,7 +728,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     rw [hb] at hg; cases hg
   have hc2' : Holds M c2 := by
     rw [holds_ite] at hc2
-    simpa [Holds, Holds, show (a1.fault.raw.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
+    simpa [Holds, show (a1.fault.raw.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
   have hA1b : AccRel M L T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
@@ -755,11 +755,10 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       rw [hc] at hg; cases hg
     have hag := Classical.byContradiction fun h =>
       hv1 ((holds_or _ _).2 (.inr ((holds_and _ _).2 ⟨(holds_not _).2 hfb1, (holds_not _).2 h⟩)))
-    simp only [holds_or, holds_and, holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq] at hag
+    simp only [holds_or, holds_and, holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hag
     have hc4' : Holds M c4 := by
       rw [holds_ite] at hc4
-      simpa [Holds, Holds, show (b1.fault.raw.denote M).toBool = false by simpa [Holds] using hfb1] using hc4
+      simpa [Holds, show (b1.fault.raw.denote M).toBool = false by simpa [Holds] using hfb1] using hc4
     have hC1 := acc_of_encode eC1.2 hc3 hfb1
     have hC1c : AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c) := hc ▸ hC1
     obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
@@ -875,12 +874,12 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
   have hshs : ∀ sh ∈ shapes v, sh.InSites P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
-  have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
+  have hq0 : (TTerm.int 0).raw.denote M = .int ((0 : Nat) : Int) := rfl
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x1 hreach1 he1 hk1 h1 hy1
   have hfr1 : (TTerm.add S.fresh (.int 1)).raw.denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [TTerm.add, TTerm.int, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [TTerm.raw, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
   have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
@@ -999,8 +998,7 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
   obtain rfl := pure_ok.1 henc
   simp only [hrc, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   show Holds M ca ∧ Holds M y1 ∧ Holds M y2 ↔ _
-  simp only [(v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit,
-    List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  simp only [(v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
 
 /-- What a commute line's answers say, whichever verdict it reads: its target question is unsat or the two kinds are alone
 (`Layout.alone`), and its bound question is unsat or its codes fit and `F` holds, the fit of the steps the line's scope
@@ -1145,8 +1143,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [TTerm.bool false]) ++
       asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines], Holds M a := by
-    simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false, asking, List.mem_filter]
+    simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false, asking, List.mem_filter]
     rintro a (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | ⟨rfl, -⟩)
     · exact hc.1
     · exact hc.2.1
@@ -1212,12 +1209,13 @@ start at `base` or later. -/
 theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : TTerm (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
     (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
-    base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.varBound ≤ o.w := by
+    base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.2.raw.varBound ≤ o.w := by
   iterate 6 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   refine ⟨Nat.le_max_left _ _, rfl, fun b hb t ht => ?_⟩
-  rw [Term.varBoundsC_empty]
-  exact Nat.le_trans (Term.varBound_le_of_mem (Nat.le_refl _) (List.mem_flatMap.2 ⟨b, hb, ht⟩)) (Nat.le_max_right _ _)
+  refine Nat.le_trans ?_ (Nat.le_max_right base _)
+  rw [TTerm.varBoundsC_empty, TTerm.raws_eq]
+  exact Term.varBound_le_of_mem (Nat.le_refl _) (List.mem_map_of_mem (List.mem_flatMap.2 ⟨b, hb, ht⟩))
 
 /-- Models that differ only in a commute question's index variables, which start at `w` and hold `ws`: the models
 `commute_sound` picks the index values from. -/
@@ -1270,15 +1268,15 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mo ws).vars (commuteVar v + 1)) := fun ws => by
     rw [hbase ws _ (by omega)]; exact hx2
   have ht1w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
-    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
   have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
-    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
+    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
   have hden : ∀ ws (t : Term), t.varBound ≤ o.w → t.denote (Mo ws) = t.denote (Mo fun _ => 0) :=
     fun ws t h => by rw [hrest ws]; exact Term.denote_vars _ (hvars ws) t h
-  have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.varBound ≤ o.w) →
+  have hcodes : ∀ ws {s : SmtSort} (S : List (Slot [s])), (∀ t ∈ slotParts S, t.2.raw.varBound ≤ o.w) →
       codesOf (Mo ws) S = codesOf (Mo fun _ => 0) S := fun ws _ S h => by
     rw [hrest ws]; exact codesOf_vars (hvars ws) h
   let Mis (i n : Nat) : Prop := ∃ (b : CmpBag) (sl : Slot [b.s]), o.bags[i]? = some b ∧
@@ -1303,14 +1301,14 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     obtain ⟨b', sl', hb', hsl', hf', hne''⟩ := hex.choose_spec
     obtain rfl : b' = b := Option.some.inj (hb'.symm.trans hb)
     have hsm : sl' ∈ b'.left ++ b'.right := List.mem_of_getElem? hsl'
-    have hpart : ∀ t ∈ [sl'.1.raw, sl'.2.1.raw], t.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
+    have hpart : ∀ t ∈ ([⟨_, sl'.1⟩, ⟨_, sl'.2.1⟩] : List (Σ s, TTerm s)), t.2.raw.varBound ≤ o.w := fun t ht => hlt b' hbm t (by
       rw [slotParts, slotParts, ← List.flatMap_append]; exact List.mem_flatMap.2 ⟨sl', hsm, ht⟩)
     have hj : (Term.var (o.w + i)).denote (Mo pick) = .int (pick i : Nat) :=
       hwit pick i (hlen ▸ (List.getElem?_eq_some_iff.1 hb).1)
     rw [hp] at hj
     have heq := witT_holds hj hI hh hsl' (by
-      simpa only [Holds, hden pick _ (hpart sl'.1.raw (by simp))] using hf')
-    rw [hden pick _ (hpart sl'.2.1.raw (by simp)),
+      simpa only [Holds, hden pick _ (hpart ⟨_, sl'.1⟩ (by simp))] using hf')
+    rw [hden pick _ (hpart ⟨_, sl'.2.1⟩ (by simp)),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_left _ ht),
       hcodes _ _ fun t ht => hlt b' hbm t (List.mem_append_right _ ht)] at heq
     exact hne'' heq
@@ -1323,7 +1321,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     ⟨hcodes, (commute_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho
       hcodes).2 hf⟩
   exact commute_terms chk hv senv hR hinv hqk hsa (t1 := .var (commuteVar v)) (t2 := .var (commuteVar v + 1)) hb1 hb2
-    (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2) hW
+    (hx1w pick) (by simpa [Term.denote] using hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2) hW
 
 end
 

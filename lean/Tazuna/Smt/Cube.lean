@@ -15,29 +15,31 @@ open Tazuna.Ir
 /-- A term no model satisfies by its shape alone: false, a conjunction with such a part, or a choice whose branches
 both are. A cube whose goal is one is settled without the solver (a step whose fixed pick has no kind, or a goal no
 kind of the last step can meet). -/
-def Term.falsy : Term → Bool
+def TTerm.falsy : TTerm .bool → Bool
   | .bool false => true
   | .and a b => a.falsy || b.falsy
   | .ite _ a b => a.falsy && b.falsy
   | _ => false
 
-theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → (t.denote M).toBool ≠ true
-  | .bool false, _ => by simp [Term.denote, Val.toBool]
+theorem TTerm.not_holds_of_falsy {M : Model} : (t : TTerm .bool) → t.falsy = true → (t.raw.denote M).toBool ≠ true
+  | .bool false, _ => by simp [TTerm.raw, Term.denote, Val.toBool]
   | .and a b, h => by
-    simp only [Term.falsy, Bool.or_eq_true] at h
+    simp only [TTerm.falsy, Bool.or_eq_true] at h
     intro hab
-    simp only [Term.denote] at hab
-    change ((Term.denote M a).toBool && (Term.denote M b).toBool) = true at hab
+    simp only [TTerm.raw, Term.denote] at hab
+    change ((Term.denote M a.raw).toBool && (Term.denote M b.raw).toBool) = true at hab
     rw [Bool.and_eq_true] at hab
     rcases h with h | h
-    · exact Term.not_holds_of_falsy a h hab.1
-    · exact Term.not_holds_of_falsy b h hab.2
+    · exact TTerm.not_holds_of_falsy a h hab.1
+    · exact TTerm.not_holds_of_falsy b h hab.2
   | .ite c a b, h => by
-    simp only [Term.falsy, Bool.and_eq_true] at h
-    simp only [Term.denote]
+    simp only [TTerm.falsy, Bool.and_eq_true] at h
+    simp only [TTerm.raw, Term.denote]
     split
-    · exact Term.not_holds_of_falsy a h.1
-    · exact Term.not_holds_of_falsy b h.2
+    · exact TTerm.not_holds_of_falsy a h.1
+    · exact TTerm.not_holds_of_falsy b h.2
+  | .var _, h | .bool true, h | .not _, h | .or _ _, h | .eq _ _, h | .lt _ _, h | .le _ _, h | .slt _ _, h | .is _ _ _, h
+  | .sel _ _ _ _, h | .shared _ _, h => by simp [TTerm.falsy] at h
 
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
@@ -230,7 +232,7 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
-      (cubeGoal Bj B (searchGoal L T g B.steps)).raw.falsy = true)) ∨
+      (cubeGoal Bj B (searchGoal L T g B.steps)).falsy = true)) ∨
   ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
@@ -300,7 +302,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
           (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
         exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       · intro hh
-        exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
+        exact TTerm.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
     have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩

@@ -137,7 +137,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     ⟨_, _, rfl, hrec, _, _, rfl, htk ▸ hk, _, _, rfl, hte ▸ he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) ctx := hctx
-  have hite : Holds M (.ite f c1 tt) ↔ Holds M c1 := by simp [-TTerm.ite, holds_ite, hf, Val.toBool]
+  have hite : Holds M (.ite f c1 tt) ↔ Holds M c1 := by simp [holds_ite, hf, Val.toBool]
   rw [hite]
   exact m.invariants.app_exact hci hcic (by simp [Ty.machineContext, Ty.isFn]) _ _ (ctx_rels m hcx _) h3
 
@@ -180,7 +180,7 @@ theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
     obtain ⟨X, hX⟩ := instCheckAt_cond m hg
     refine ⟨fun hf => ?_, fun y hf hey => ?_⟩
     · simp only [InstSlot.slot] at hf
-      rw [hX]; simp [-TTerm.ite, holds_ite, hf, Val.toBool, holds_tt]
+      rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, zv, hz, hk, he⟩ := hey
       exact instCheck_exact m hci hcic recs tnow hrec hnow hf hz (Ty.down _ m.key_data y.1)
         (Ty.down _ m.state_data y.2) (by rw [Ty.up_down]; exact hk) (by rw [Ty.up_down]; exact he) hg

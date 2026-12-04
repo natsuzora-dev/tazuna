@@ -18,7 +18,7 @@ that each subterm's value has its sort. -/
 namespace Tazuna.Smt
 
 /-- A sort with strings as codes. -/
-def SmtSort.code : SmtSort → SmtSort
+@[reducible] def SmtSort.code : SmtSort → SmtSort
   | .str => .int
   | s => s
 
@@ -102,58 +102,80 @@ def Term.scodes (dts : List Datatype) (vars : List SmtSort) (lit : String → Op
   | t :: ts => scodeCons (t.scode dts vars lit) (Term.scodes dts vars lit ts)
 end
 
-/-! Coding with sharing: each shared term once, so equal shared terms come out as one
-object (`scodeC_ok`). -/
+/-! Coding with sharing: each shared term once, so equal shared terms come out as one object. The coding runs on
+typed terms and gives typed terms, a term of sort `s` one of `s.code`; `Term.scode` of the erasure is its meaning
+(`TTerm.scodeC_ok`). -/
 
-/-- Shared terms already coded. -/
-abbrev SCodeCache := SharedMap (Option (Term × SmtSort))
+/-- Shared terms already coded, each code with the sort before coding. -/
+abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, TTerm s.code))
 
 /-- Every entry of the cache is a shared term with its code. -/
 abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  SharedMap.Ok (fun t r => t.scode dts vars lit = r) c
+  SharedMap.Ok (fun t r => ∀ x, r = some x → t.scode dts vars lit = some (x.2.raw, x.1)) c
+
+namespace TTerm
 
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
 mutual
-/-- `Term.scode` with each shared term coded once. -/
-def Term.scodeC : Term → SCodeCache → Option (Term × SmtSort) × SCodeCache
-  | .shared σ h t, c => match c.find? h (.shared σ h t) with
-    | some r => (r, c)
-    | none => let (r, c) := t.scodeC c
-      let r := r.map fun (t, s) => (.shared s.code h t, s)
-      (r, c.add h (.shared σ h t) r)
-  | .not a, c => let (x, c) := a.scodeC c; (scode1 .not .bool .bool x, c)
-  | .len a, c => let (x, c) := a.scodeC c; (scode1 (fun a => .app UFn.len.num [a]) .str .int x, c)
-  | .and a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .and .bool .bool .bool x y, c)
-  | .or a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .or .bool .bool .bool x y, c)
-  | .lt a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .lt .int .int .bool x y, c)
-  | .le a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .le .int .int .bool x y, c)
-  | .add a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .add .int .int .int x y, c)
-  | .sub a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .sub .int .int .int x y, c)
-  | .mul a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .mul .int .int .int x y, c)
-  | .div a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .div .int .int .int x y, c)
-  | .mod a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .mod .int .int .int x y, c)
-  | .cat a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c
-    (scode2 (fun a b => .app UFn.cat.num [a, b]) .str .str .str x y, c)
-  | .slt a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .lt .str .str .bool x y, c)
-  | .eq a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scodeEq x y, c)
+/-- The term with strings as codes, each shared term coded once (`Term.scode`): none where a variable is used at a
+sort other than its declaration's, a constructor's arguments or a selector's result have sorts other than the
+datatype's declaration, a literal has no variable, or a function occurs. -/
+def scodeC {s : SmtSort} : TTerm s → SCodeCache → Option (TTerm s.code) × SCodeCache
+  | @TTerm.shared s h t, c => match c.find? h (TTerm.shared h t) with
+    | some r => (r.bind fun x => if e : x.1 = s then some (e ▸ x.2) else none, c)
+    | none =>
+      let r := t.scodeC c
+      let y := r.1.map (TTerm.shared h)
+      (y, r.2.add h (TTerm.shared h t) (y.map fun x => ⟨s, x⟩))
+  | .var n, c => (if vars[n]? = some s then some (.var n) else none, c)
+  | .int n, c => (some (.int n), c)
+  | .bool b, c => (some (.bool b), c)
+  | .str x, c => ((lit x).map fun i => .var i, c)
+  | .app .., c => (none, c)
+  | .not a, c => let r := a.scodeC c; (r.1.map .not, r.2)
+  | .len a, c => let r := a.scodeC c; (r.1.map fun x => .app .len (.cons x .nil), r.2)
+  | .and a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.and (← r.1) (← q.1)), q.2)
+  | .or a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.or (← r.1) (← q.1)), q.2)
+  | .lt a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
+  | .le a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.le (← r.1) (← q.1)), q.2)
+  | .add a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.add (← r.1) (← q.1)), q.2)
+  | .sub a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.sub (← r.1) (← q.1)), q.2)
+  | .mul a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.mul (← r.1) (← q.1)), q.2)
+  | .div a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.div (← r.1) (← q.1)), q.2)
+  | .mod a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.mod (← r.1) (← q.1)), q.2)
+  | .cat a b, c => let r := a.scodeC c; let q := b.scodeC r.2
+    (do pure (.app .cat (.cons (← r.1) (.cons (← q.1) .nil))), q.2)
+  | .slt a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.lt (← r.1) (← q.1)), q.2)
+  | .eq a b, c => let r := a.scodeC c; let q := b.scodeC r.2; (do pure (.eq (← r.1) (← q.1)), q.2)
   | .ite x a b, c =>
-    let (x, c) := x.scodeC c
-    let (y, c) := a.scodeC c
-    let (z, c) := b.scodeC c
-    (scodeIte x y z, c)
-  | .ctor e k args, c => let (xs, c) := Term.scodesC args c; (scodeCtor dts e k xs, c)
-  | .is e k a, c => let (x, c) := a.scodeC c; (scodeIs e k x, c)
-  | .sel e k j a, c => let (x, c) := a.scodeC c; (scodeSel dts e k j x, c)
-  | t, c => (t.scode dts vars lit, c)
-def Term.scodesC : List Term → SCodeCache → Option (List (Term × SmtSort)) × SCodeCache
+    let r := x.scodeC c
+    let q := a.scodeC r.2
+    let u := b.scodeC q.2
+    (do pure (.ite (← r.1) (← q.1) (← u.1)), u.2)
+  | .ctor e k args, c => let r := TTerm.scodesC args c
+    (r.1.bind fun ys => if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩))
+      else none, r.2)
+  | .is e k a, c => let r := a.scodeC c; (r.1.map (.is e k), r.2)
+  | @TTerm.sel s e k j a, c => let r := a.scodeC c
+    (r.1.bind fun x => if fieldSrt? dts e k j = some s then some (.sel e k j x) else none, r.2)
+/-- The terms with strings as codes, each code with the sort before coding. -/
+def scodesC : List (Σ s, TTerm s) → SCodeCache → Option (List (Σ s : SmtSort, TTerm s.code)) × SCodeCache
+  | [], c => (some [], c)
+  | ⟨s, t⟩ :: ts, c =>
+    let r := t.scodeC c
+    let q := TTerm.scodesC ts r.2
+    (do pure (⟨s, ← r.1⟩ :: (← q.1)), q.2)
+end
+
+/-- The assertions with strings as codes, each shared term coded once over all of them. -/
+def scodeAsserts : List (TTerm .bool) → SCodeCache → Option (List (TTerm .bool)) × SCodeCache
   | [], c => (some [], c)
   | t :: ts, c =>
-    let (x, c) := t.scodeC c
-    let (xs, c) := Term.scodesC ts c
-    (scodeCons x xs, c)
-end
+    let r := t.scodeC dts vars lit c
+    let q := scodeAsserts ts r.2
+    (do pure ((← r.1) :: (← q.1)), q.2)
 
 end
 
@@ -161,23 +183,30 @@ end
 script then has no abstract variant; nothing else rests on the search. -/
 
 mutual
-def Term.litsInto : Term → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
-  | .str s, (seen, acc) => (seen, acc.insert s)
-  | .shared _ h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
+def litsInto {s : SmtSort} : TTerm s → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
+  | .str x, (seen, acc) => (seen, acc.insert x)
+  | .shared h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
   | .not a, st | .len a, st | .is _ _ a, st | .sel _ _ _ a, st => a.litsInto st
-  | .and a b, st | .or a b, st | .eq a b, st | .lt a b, st | .le a b, st | .add a b, st | .sub a b, st
+  | .and a b, st | .or a b, st | .lt a b, st | .le a b, st | .add a b, st | .sub a b, st
   | .mul a b, st | .div a b, st | .mod a b, st | .cat a b, st | .slt a b, st => b.litsInto (a.litsInto st)
+  | .eq a b, st => b.litsInto (a.litsInto st)
   | .ite c a b, st => b.litsInto (a.litsInto (c.litsInto st))
-  | .ctor _ _ args, st | .app _ args, st => Term.litsIntos args st
+  | .ctor _ _ args, st => TTerm.litsIntos args st
+  | .app _ args, st => args.litsIntos st
   | .var _, st | .int _, st | .bool _, st => st
-def Term.litsIntos : List Term → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
+def litsIntos : List (Σ s, TTerm s) → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | [], st => st
-  | t :: ts, st => Term.litsIntos ts (t.litsInto st)
+  | ⟨_, t⟩ :: ts, st => TTerm.litsIntos ts (t.litsInto st)
+def _root_.Tazuna.Smt.IntArgs.litsIntos {n : Nat} : IntArgs n → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
+  | .nil, st => st
+  | .cons t ts, st => ts.litsIntos (t.litsInto st)
 end
+
+end TTerm
 
 /-- The script's string literals in their order, each once. -/
 def Script.lits (s : Script) : List String :=
-  ((Term.litsIntos (s.asserts.map TTerm.raw) ({}, {})).2.toArray.qsort (· < ·)).toList
+  ((s.asserts.foldl (fun st (t : TTerm .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
 
 /-- Whether the script holds strings: a string sort, or a literal. -/
 def Script.hasStrings (s : Script) (lits : List String) : Bool :=
@@ -191,22 +220,18 @@ def litOrder (lits : List String) (base : Nat) : List (TTerm .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- A coded assertion, of sort Bool where the coding said so (`Term.scode`), as a Bool term. -/
-def codedBool (p : Term × SmtSort) : TTerm .bool := ⟨p.1⟩
-
 /-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
 for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
-strings, declares functions, or an assertion has no variant (a literal not among `lits` has none) or is not a Bool.
+strings, declares functions, or an assertion has no variant (a literal not among `lits` has none).
 The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
 that depth reads from. -/
 def Script.absWith (lits : List String) (s : Script) : Option Script := do
   guard s.funs.isEmpty
   guard (s.hasStrings lits)
   let base := s.vars.length
-  let ps ← (Term.scodesC s.datatypes s.vars (litVar lits base) (s.asserts.map TTerm.raw) {}).1
-  guard (ps.all (·.2 == .bool))
+  let ps ← (TTerm.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}).1
   let vars := s.vars.map SmtSort.code ++ lits.map fun _ => SmtSort.int
-  let asserts := ps.map codedBool ++ litOrder lits base
+  let asserts := ps ++ litOrder lits base
   pure ⟨s.datatypes.map Datatype.code, vars, UFn.arities, asserts, List.range (base + lits.length)⟩
 
 end Tazuna.Smt

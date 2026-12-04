@@ -88,10 +88,10 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
   simp only [stateTys] at h0 h1 h2 h3 h4
   rw [List.getElem_append_left (by simp)] at h0 h1 h2 h3 h4
   simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero, Sorted] at h0 h1 h2 h3 h4
-  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, TTerm.var, Term.denote] using h0)
-    (by simpa [PendingSorted, SymState.vars, TTerm.var, Term.denote] using h4)
-    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, TTerm.var, Term.denote] using h1)
-    (by simpa [SymState.vars, TTerm.var, Term.denote] using h2) (by simpa [SymState.vars, TTerm.var, Term.denote] using h3)
+  exact Option.isSome_iff_exists.1 ((wf_decode (T := T) hw (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h0)
+    (by simpa [PendingSorted, SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h4)
+    (machinesSorted_vars v.machines (b + 5) hm) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h1)
+    (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h2) (by simpa [SymState.vars, TTerm.raw, TTerm.raws_eq, Term.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
 /-- An input whose terms hold values of their types' sorts and satisfy the input's well-formedness decodes, where
@@ -108,7 +108,7 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y, hy⟩ := decode_of_wf hcv hv hH.2
     obtain ⟨k, hk⟩ := hto
     have h0 : 0 ≤ k := by simpa [Holds, Term.denote, hk, Val.toBool, Val.toInt] using hH.1
-    exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, ht, natOf, hk, h0, hy])
+    exact Option.isSome_iff_exists.1 (by simp [decodeAnswer, TTerm.denote, ht, natOf, hk, h0, hy])
   cases inp with
   | command i caller input | query i caller input =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
@@ -117,24 +117,24 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y1, h1⟩ := decode_of_wf hc1 hs.1 hH.1
     obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
-    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, h1, h2])
   | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
   | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
   | event i value =>
     obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h
-    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
+    exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, h])
   | clock time tm =>
     cases tm with
     | none =>
       obtain ⟨k, hk⟩ := hs.1
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, hk, intOf])
     | some p =>
       obtain ⟨j, key⟩ := p
       obtain ⟨k, hk⟩ := hs.1
       obtain ⟨y, h⟩ := decode_of_wf hw hs.2.1 hH
       simp only [List.get_eq_getElem] at h
-      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf, h])
+      exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, TTerm.denote, hk, intOf, h])
 
 end
 

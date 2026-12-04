@@ -83,8 +83,7 @@ theorem slots_names {α : Type} {ss : List SmtSort} {g : SlotItems ss → Option
     | nil => simp [Holds, allT, Term.denote, Val.toBool]
     | cons => exact hy.elim
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hxs, hS⟩, ys, hy, cs, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨c0, h0, cs', hcs, rfl⟩ := h
     obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.1 h0
     simp only [allT]

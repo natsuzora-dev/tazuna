@@ -178,7 +178,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     (senv.commandContexts x hx)
   let a1 : Step.Acc v := { a with state := { a.state with fresh := a.state.fresh + 1 } }
   have hfr1 : (TTerm.add fresh (.int 1)).raw.denote M = .int (Int.ofNat a1.state.fresh) := by
-    simp only [TTerm.add, TTerm.int, Term.denote, hfresh]; rfl
+    simp only [TTerm.raw, Term.denote, hfresh]; rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv a1 ctx hcx hnow hrec hms hn hq hfr1 h2
   have hrn : (Ty.result Ty.nil x.rejection).isData = true := by
     simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection]
@@ -218,14 +218,17 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     have herr := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
     rw [← up_err hrn x.data.rejection j] at herr
-    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
+    erw [Found.raw_term] at herr
+    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.raw_cast, TTerm.raw_share, TTerm.raw, TTerm.raws_eq, Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
   have hacA : dc.ok.raw.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
     have hnil := ctorOf_rel (L := L) (M := M) (vs := [[]]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
     rw [← up_nil rfl] at hnil
+    erw [Found.raw_term] at hnil
     have hokn := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨0, by simp⟩ _ _ h17
       (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     rw [← up_okNil hrn] at hokn
-    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
+    erw [Found.raw_term] at hokn
+    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.raw_cast, TTerm.raw_share, TTerm.raw, TTerm.raws_eq, Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
   refine ⟨?_, fun hc => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0
@@ -262,7 +265,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
             obtain ⟨hokf, hrj, hacc⟩ := R (E.2 ⟨p2, trivial⟩)
             obtain ⟨r1, r2, -⟩ := hacc.ends
             rw [holds_ite, show ((TTerm.and dc.ok (.not (allT (dc.ensures.map (·.2))))).raw.denote M).toBool = false by
-              simp only [TTerm.and, TTerm.not, Term.denote, hokf, toBool_bool, Bool.false_and]]
+              simp only [TTerm.raw, Term.denote, hokf, toBool_bool, Bool.false_and]]
             exact etail a1.state _ (hacR j hrj hokf) hnow r1 r2
           exact ⟨fun ⟨⟨p2, _⟩, ht⟩ => ⟨p2, (tail p2).1 ht⟩, fun ⟨p2, pt⟩ => ⟨⟨p2, trivial⟩, (tail p2).2 pt⟩⟩
       | inl pr =>
@@ -279,7 +282,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
             rw [show sA.now = a.state.now from Step.reactAll_now T a1.state events]; exact hnow
           rw [holds_ite, show ((TTerm.and dc.ok (.not (allT (dc.ensures.map (·.2))))).raw.denote M).toBool =
               !decide (Step.broken (x.ensures.fn (ctx, sA.records, ())) = []) by
-            simp only [TTerm.and, TTerm.not, Term.denote, hokt, toBool_bool, toBool_allT_rules, hbe, Bool.true_and]; rfl,
+            simp only [TTerm.raw, Term.denote, hokt, toBool_bool, toBool_allT_rules, hbe, Bool.true_and]; rfl,
             ← etail sA _ (hacA hokt) hnA hrA hmA]
           by_cases hb : Step.broken (x.ensures.fn (ctx, sA.records, ())) = []
           · simp [hb]
@@ -298,7 +301,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT cd
         (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.ite, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -320,7 +323,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
       simp only [hokf]
       have h567 : Holds M (andT c5 (andT c6 c7)) := by
         rw [holds_ite, show ((TTerm.and dc.ok (.not (allT (dc.ensures.map (·.2))))).raw.denote M).toBool = false by
-          simp only [TTerm.and, TTerm.not, Term.denote, hokf, toBool_bool, Bool.false_and]] at hct
+          simp only [TTerm.raw, Term.denote, hokf, toBool_bool, Bool.false_and]] at hct
         exact hct
       exact AccRel.of_fresh (AccRel.bind (o2 := o2) (f2 := .add fresh (.int 1))
         (g := fun a2 => Step.applyEvents T a2 ((site.fn env).fn ⟨.inr (.inl (j, ())), ()⟩)) hacc
@@ -347,7 +350,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
         simp only
         have h567 : Holds M (andT c5 (andT c6 c7)) := by
           rw [holds_ite, show ((TTerm.and dc.ok (.not (allT (dc.ensures.map (·.2))))).raw.denote M).toBool = false by
-            simp only [TTerm.and, TTerm.not, Term.denote, hokt, toBool_bool, toBool_allT_rules, hbe]; simp [ctx, hbe']] at hct
+            simp only [TTerm.raw, Term.denote, hokt, toBool_bool, toBool_allT_rules, hbe]; simp [ctx, hbe']] at hct
           exact hct
         have H := AccRel.of_fresh (AccRel.bind (g := fun a2 => Step.applyEvents T a2 ((site.fn env).fn ⟨Step.okNil, ()⟩))
           hacc fun a2 os hra _ r1 r2 r3 r4 r6 _ => by
@@ -466,7 +469,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT c2 (andT c3 (andT c4 c5))) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.ite, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -477,7 +480,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     have hallT : (allT (adm.rules.map (·.2))).raw.denote M = .bool true := by
       rw [allT_denote]; exact congrArg Val.bool ((brokenIn_nil adm.rules).1 (hbroken.trans hb))
     obtain ⟨hc2, hc3, hc4, hc5⟩ : Holds M c2 ∧ Holds M c3 ∧ Holds M c4 ∧ Holds M c5 := by
-      have := hc'.2; simp only [Holds, TTerm.ite, tt, Term.denote, hallT, Val.toBool, ite_true] at this
+      have := hc'.2; simp only [Holds, TTerm.raw, tt, Term.denote, hallT, Val.toBool, ite_true] at this
       have h : Holds M (andT c2 (andT c3 (andT c4 c5))) := this
       rw [holds_andT, holds_andT, holds_andT] at h; exact h
     have hres := hqc.resolve _ (_, ()) (rels1 x.data.context x.data.contextArgs hcx) out c2 h8 hc2
@@ -486,7 +489,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     let evs1 : List v.event.den0 := (site.fn env).fn ⟨x.resolve.fn ⟨Step.queryContext a.state a.state.records caller input, ()⟩, ()⟩
     change Holds2 (EBag L v.event) (evs1.map (Ty.up _ v.event_data)) sv at hh
     have hfr1 : (TTerm.add fresh (.int 1)).raw.denote M = .int (Int.ofNat (a.state.fresh + 1)) := by
-      simp only [TTerm.add, TTerm.int, Term.denote, hfresh]; rfl
+      simp only [TTerm.raw, Term.denote, hfresh]; rfl
     exact AccRel.of_fresh (loop_acc (T := T) chk hshs hshp happ hca senv
       { a with state := { a.state with fresh := a.state.fresh + 1 } } hnow hS hh hrec hms hn hq hfr1 h13 hc5)
 

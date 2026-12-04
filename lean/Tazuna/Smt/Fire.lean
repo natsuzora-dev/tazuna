@@ -87,6 +87,8 @@ theorem timer_app (m : MachineV r e)
     have hnone : (Ty.adt 3 [Ty.timer m.state] [[]]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
     have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by
       simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+    show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) (Term.denote M (TTerm.raw _))
+    erw [Found.raw_term]
     show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) ((Term.ctor dopt 1 []).denote M)
     erw [Ty.up_inr 3 _ [Ty.timer m.state] [[]] m.timer_data hnone, Ty.up_inl 3 _ [] [] hnone rfl]
     exact ⟨dopt, nopt, hf, [], rfl, by simp [RelWiths]⟩
@@ -249,7 +251,7 @@ theorem fire_item (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.state))
   obtain ⟨hxk, hxe⟩ := hvs
   have hku : Ty.up _ m.key_data (instOfD m y).key = y.1 := Ty.up_down _ _ _
   have hsu : Ty.up _ m.state_data (instOfD m y).state = y.2 := Ty.up_down _ _ _
-  obtain ⟨hdue, htg⟩ := timer_terms m O.h h2 recs (instOfD m y) (tm := O.view tm) hnow htm
+  obtain ⟨hdue, htg⟩ := timer_terms m O.h h2 recs (instOfD m y) (tm := O.view tm) hnow (by erw [Found.raw_view]; exact htm)
   exact ⟨hku ▸ hxk ▸ hk, hdue, hsu ▸ hxe ▸ hv, htg⟩
 end
 
@@ -346,9 +348,9 @@ theorem fireAt_rel (m : MachineV r e)
   obtain ⟨hk, -, hent, htg⟩ := fire_item m O h2 recs hnow y sl tm hfl hE htm
   have hite : ∀ c a b : Term, (Term.ite c a b).denote M = if (c.denote M).toBool then a.denote M else b.denote M :=
     fun _ _ _ => rfl
-  simp only [Holds, TTerm.ite] at hc
+  simp only [Holds, TTerm.raw] at hc
   rw [hite, hfy] at hc
-  simp only [TTerm.ite]
+  simp only [TTerm.raw]
   rw [hite, hite, hfy]
   cases fb with
   | false =>
@@ -448,7 +450,7 @@ theorem fire_encode (m : MachineV r e) (ho : m.key.ordered T = true)
       have hor : ∀ a b : Term, (Term.or a b).denote M = .bool ((a.denote M).toBool || (b.denote M).toBool) :=
         fun _ _ => rfl
       have hnot : ∀ a : Term, (Term.not a).denote M = .bool !(a.denote M).toBool := fun _ => rfl
-      simp only [Holds, TTerm.or, TTerm.not, TTerm.ite]
+      simp only [Holds, TTerm.raw]
       rw [hor, hnot, hite, hfd y hf hE, hf]
       simp only [Val.toBool, Bool.not_true, Bool.false_or]
       obtain ⟨hk, hhy, -, htg⟩ := fire_item m me.timerOption me.timer.h recs hnow y ⟨f, tk, te⟩ tmi hf hE hti
@@ -639,12 +641,12 @@ theorem timers_encode (m : MachineV r e)
         obtain ⟨_, _, hg⟩ := bind_ok.1 hg
         cases pure_ok.1 hg
         simp only [InstSlot.slot] at hf
-        simp [-TTerm.ite, holds_ite, hf, Val.toBool, holds_tt]
+        simp [holds_ite, hf, Val.toBool, holds_tt]
       · obtain ⟨cx, a, c1, at_, hcx, g3, -, hq⟩ := hslot sl _ y hg hey
         simp only [Prod.mk.injEq] at hq
         rw [hq.2]
         have hf' : sl.flag.raw.denote M = .bool true := hf
-        rw [show Holds M (TTerm.ite sl.flag c1 tt) ↔ Holds M c1 by simp [-TTerm.ite, holds_ite, hf', Val.toBool]]
+        rw [show Holds M (TTerm.ite sl.flag c1 tt) ↔ Holds M c1 by simp [holds_ite, hf', Val.toBool]]
         exact m.timerCode_app htc hc0 _ hcx g3
   · have hall : ∀ q ∈ outs, Holds M q.2 := fun q hq => (holds_allT _).1 hc q.2 (List.mem_map.2 ⟨q, hq, rfl⟩)
     have hF := forall2_flip (forall2_and_left (forall2_flip (mapM_ok _ _ _ h2)) hall)
@@ -661,9 +663,9 @@ theorem timers_encode (m : MachineV r e)
     obtain ⟨cx, a, c1, at_, hcx, g3, g4, hq⟩ := hslot sl q y hg hey
     subst hq
     have hc1 : Holds M c1 := by
-      have := hcq; simp only at this; simpa [-TTerm.ite, holds_ite, hfl, Val.toBool] using this
+      have := hcq; simp only at this; simpa [holds_ite, hfl, Val.toBool] using this
     have ha := timer_app m htc hc0 hcx g3 hc1
-    show RelV _ _ _ (Term.denote M (Term.share _ (TTerm.raw a)))
+    dsimp only; erw [TTerm.raw_share]
     rw [Term.denote_share, show TTerm.raw a = at_ from Option.some.inj g4]
     exact (rel_term g4 _).1 ha
 

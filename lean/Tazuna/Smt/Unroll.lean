@@ -352,7 +352,7 @@ end
 kind's, and a goal reads that kind's terms. -/
 def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep L v n) :
     Option (KindStep L v n) :=
-  st.kinds.find? fun k => (st.picks k).raw.denote M |>.toBool
+  st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
 /-- The input each step of an unrolled run took in the model: the kind it takes, decoded. -/
 def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isData = true)

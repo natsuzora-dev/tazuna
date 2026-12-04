@@ -205,12 +205,12 @@ def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machine
 
 /-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms `order`. -/
 def keyLEIn {s : SmtSort} (M : Model) (order : TTerm s → TTerm s → TTerm .bool × TTerm .bool) (a b : InstCheck s) : Bool :=
-  ((order a.key b.key).2.raw.denote M).toBool
+  ((order a.key b.key).2.denote M).toBool
 
 /-- The names of the broken invariants of the instances the model's table holds, in the canonical order of their
 keys: the order the step checks them in. -/
 def instBroken (M : Model) (checks : InstChecks) : List String :=
-  ((checks.slots.filter fun c => (c.occupied.raw.denote M).toBool).mergeSort (keyLEIn M checks.order)).flatMap
+  ((checks.slots.filter fun c => (c.occupied.denote M).toBool).mergeSort (keyLEIn M checks.order)).flatMap
     (brokenIn M ·.rules)
 
 end

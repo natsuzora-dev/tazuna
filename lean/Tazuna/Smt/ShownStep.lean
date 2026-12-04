@@ -149,7 +149,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
           entryIds L (L.dtOf (pendingEntry shs)) xs.2.1 shs 0)
         (E := ETab L (.dsl .fresh []) (pendingEntry shs)) (f := f)
         (fun xs z ⟨zk, zv, hz, _, hv⟩ => by
-          obtain ⟨⟨x0⟩, x1, ⟨⟩⟩ := xs
+          obtain ⟨x0, x1, ⟨⟩⟩ := xs
           have hx1 : x1.raw.denote M = zv := by
             simp only [SlotItems.raws, Term.denotes, List.cons.injEq] at hz; exact hz.2.1
           obtain ⟨dP', nP', hf', hra⟩ := hv
@@ -219,7 +219,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
   have neg := fun (g : TTerm .bool) (h : ¬ Holds M g) (ps : List (TTerm .bool × TTerm (L.sort .id))) => IdsExact.guard_neg (M := M) (L := L) h ps
   cases inp with
   | command i ci ii =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
@@ -265,7 +265,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       exact ((neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _).append
         (neg _ (fun h => hadm ((holds_andT _ _).1 h).1) _)).congr (by simp [Result.shownIds])
   | query i ci ii =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨c, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
     obtain ⟨xi, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
@@ -284,8 +284,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       | invalid ns =>
         have hg : ¬ Holds M (qo.admitted) := fun h => by
           rw [holds_andT, holds_allT_rules] at h
-          simp only [QueryOut.Rel, AdmitOut.invalid, show (qo.callerOk.raw.denote M).toBool = true from h.1, h.2,
-            ite_true] at hrel
+          simp only [QueryOut.Rel, AdmitOut.invalid, TTerm.denote, show (qo.callerOk.raw.denote M).toBool = true from h.1, h.2, ite_true] at hrel
           cases hrel
         exact (neg _ hg _).congr fun i => by simp only [Result.shownIds]; rw [hout, hq1, hq2]; simp
       | answered w =>
@@ -293,7 +292,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         obtain ⟨hinv, ht, hy⟩ := hrel
         subst ht
         have hg : Holds M (qo.admitted) := by
-          simp only [AdmitOut.invalid] at hinv
+          simp only [AdmitOut.invalid, TTerm.denote] at hinv
           split at hinv
           · rename_i hco
             split at hinv
@@ -307,7 +306,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         exact (idsOf_up T _ _ y i).symm
       | _ => simp [QueryOut.Rel] at hrel
   | answer k j to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+    simp only [SymInput.decode, TTerm.denote, decodeAnswer] at hdec
     split at hdec
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
@@ -322,7 +321,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         exact (finish_exact hrel hnf rfl rfl).guard ((holds_allT_rules _).2 hb)
     · cases hdec
   | unmatched t to value =>
-    simp only [SymInput.decode, decodeAnswer] at hdec
+    simp only [SymInput.decode, TTerm.denote, decodeAnswer] at hdec
     split at hdec
     · obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
@@ -331,7 +330,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       rw [hrel]; constructor <;> simp [StepOut.shownT, Result.shownIds]
     · cases hdec
   | event i value =>
-    simp only [SymInput.decode] at hdec
+    simp only [SymInput.decode, TTerm.denote] at hdec
     obtain ⟨y, -, rfl⟩ := Option.map_eq_some_iff.1 hdec
     cases o
     simp only [StepOut.Rel] at hrel

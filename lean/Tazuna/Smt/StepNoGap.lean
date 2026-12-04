@@ -25,7 +25,7 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk
   hf xs hxs hr
 
 /-- Reading the rules' literal names has a gap only by the limit `dynamicName`. -/
-theorem litRules_sound : (raw : List (Term × TTerm .bool)) → Sound (fun _ => True) (litRules raw)
+theorem litRules_sound : (raw : List (TTerm .str × TTerm .bool)) → Sound (fun _ => True) (litRules raw)
   | [] => trivial
   | (n, b) :: rs => by
     unfold litRules

@@ -62,7 +62,7 @@ theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} �
     | true =>
       have hnot : Holds M (.not (insertSlots xs f T).2) ↔ (occupied tv).length < tv.length := by
         rw [occupied_lt_iff]
-        simp only [Holds, TTerm.not, Term.denote, h2, hp, Val.toBool, Bool.true_and]
+        simp only [Holds, TTerm.raw, Term.denote, h2, hp, Val.toBool, Bool.true_and]
         cases tv.all (·.1) <;> simp
       have hc : (occupied ((true, vs) :: sv)).length = (occupied sv).length + 1 := by simp [occupied]
       rw [hnot, hc]
@@ -198,13 +198,13 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         simp only [RelWiths] at e3; subst e3
         have hx0 : x0.raw.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key ((TTerm.sel dp 0 0 x0 : TTerm (L.sort k)).raw.denote M) := by
-          simp only [TTerm.sel]; rw [sel_ctor 0 (hx0.trans ev)]; exact hzk
+          simp only [TTerm.raw]; rw [sel_ctor 0 (hx0.trans ev)]; exact hzk
         have hv' : RelV L w val ((TTerm.sel dp 0 1 x0 : TTerm (L.sort w)).raw.denote M) := by
-          simp only [TTerm.sel]; rw [sel_ctor 1 (hx0.trans ev)]; exact hzv
+          simp only [TTerm.raw]; rw [sel_ctor 1 (hx0.trans ev)]; exact hzv
         have hput := put_exact hk hS hp hh key val _ (.sel dp 0 1 x0) hk'
         have hite : Holds M (.ite f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 tt) ↔
             Holds M (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
-          simp [-TTerm.ite, holds_ite, hf, Val.toBool]
+          simp [holds_ite, hf, Val.toBool]
         rw [hite, hput]
         show (_ ∧ _) ↔ (_ ∧ _)
         constructor
@@ -224,7 +224,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
       have hI := iteSlots_den hf hSp hS hlp
       simp only [Bool.false_eq_true, ite_false] at hI
       have hite : Holds M (.ite f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 tt) := by
-        simp [-TTerm.ite, holds_ite, hf, Val.toBool, holds_tt]
+        simp [holds_ite, hf, Val.toBool, holds_tt]
       rw [hT hI rfl hw hp hh (by simpa [Holds2, occupied] using hpr)]
       exact ⟨fun h => h.2, fun h => ⟨hite, h⟩⟩
   | [], _ :: _, h, _, _, _, _, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _, _, _, _, _ => h.elim
@@ -436,7 +436,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     have hv := (hfn () () () trivial trivial v c1 h1).1
     have hite : Holds M (.ite sb c1 tt) ↔ if Ty.toBool b = true then Holds M c1 else True := by
       by_cases hbt : Ty.toBool b = true
-      · simp only [Holds, TTerm.ite, tt, Term.denote, hb', hbt, Val.toBool, ite_true]
+      · simp only [Holds, TTerm.raw, tt, Term.denote, hb', hbt, Val.toBool, ite_true]
       · simp [Holds, Term.denote, hb', hbt, Val.toBool, tt]
     refine ⟨hite.trans ?_, fun _ => trivial⟩
     show _ ↔ (if Ty.toBool b = true then (φn () ()).1 else True)
@@ -749,7 +749,7 @@ theorem listOf_exact {t : Ty} {ts : List (TTerm (L.sort t))} {r : TTerm (L.sort 
   split at h
   · rename_i hle; cases pure_ok.1 h; exact ⟨fun _ => hle, fun _ => holds_tt⟩
   · rename_i hle; cases pure_ok.1 h
-    simp only [Holds, TTerm.bool, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
+    simp only [Holds, TTerm.raw, Term.denote, Val.toBool, Bool.false_eq_true, false_iff]; exact hle
 
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gs : Encs L G) (gf : GFits G)
 
@@ -1026,7 +1026,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m cb cr) ↔ Holds M cb := by simp [-TTerm.ite, holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m cb cr) ↔ Holds M cb := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans hb.1, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h4)) _ _ _⟩
     | none =>
       rw [clauses_eval_none D g p body rest ρ x hx hpm, clauses_fits_none D g gf p body rest ρ φ x fx hx hpm]
@@ -1037,7 +1037,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h4, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m cb cr) ↔ Holds M cr := by simp [-TTerm.ite, holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m cb cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs _ vr cr h3).1,
           fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h4)) _ _ _⟩
   | .guarded p guard body rest, σ, ρ, φ, hσ, hφ, s, x, fx, hs, hfs, hx, v, c, h => by
@@ -1071,7 +1071,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
         have hite : Holds M (.ite m (andT cg (.ite vg cb cr)) cr) ↔ Holds M (andT cg (.ite vg cb cr)) := by
-          simp [-TTerm.ite, holds_ite, hm, Val.toBool]
+          simp [holds_ite, hm, Val.toBool]
         refine ⟨?_, fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
         rw [hite, holds_andT]
         have hrest := (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs hx vr cr h4).1
@@ -1105,7 +1105,7 @@ theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bo
         obtain ⟨vr, cr⟩ := vc
         obtain ⟨w, h5, h⟩ := bind_ok.1 h
         cases pure_ok.1 h
-        have hite : Holds M (.ite m (andT cg (.ite vg cb cr)) cr) ↔ Holds M cr := by simp [-TTerm.ite, holds_ite, hm, Val.toBool]
+        have hite : Holds M (.ite m (andT cg (.ite vg cb cr)) cr) ↔ Holds M cr := by simp [holds_ite, hm, Val.toBool]
         exact ⟨hite.trans (encodeClauses_exact rest σ ρ φ hσ hφ s x fx hs hfs hx vr cr h4).1,
           fun _ => frel_of_notFn (ite?_notFn (need_ok.1 h5)) _ _ _⟩
 end

@@ -78,7 +78,8 @@ theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.stat
         have ht := hT (⟨f, tk, te⟩, tm) (by simp) hf y (hx ▸ hey)
         obtain ⟨his, hdl⟩ := timer_view m O.h h2 _ ht
         refine ⟨dueOf recs tnow (instOfD m y) :: os, ⟨?_, h1'⟩, ?_⟩
-        · show (Term.and f.raw (Term.and (.is O.d 0 tm.raw) (.le (.sel dtm 0 0 (.sel O.d 0 0 tm.raw)) now.raw))).denote M = _
+        · show (Term.and f.raw (Term.and (.is O.d 0 (O.view tm _).raw) (.le (.sel dtm 0 0 (.sel O.d 0 0 (O.view tm _).raw)) now.raw))).denote M = _
+          erw [Found.raw_view]
           rw [hand, hand, hf, his]
           unfold dueOf Step.timerOf MachineV.timerAt
           cases htm : Step.timerVal (m.timerFn (.inl (recs, (instOfD m y).key, (instOfD m y).state, ()), ())) with
@@ -87,8 +88,7 @@ theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.stat
             obtain ⟨dl, tg⟩ := p
             have hX := (hdl dl tg htm).1
             generalize Term.sel dtm 0 0 (Term.sel O.d 0 0 tm.raw) = X at hX ⊢
-            simp only [Term.denote, hX, hnow, Val.toBool, Val.toInt, Option.isSome_some, Bool.true_and,
-              Option.bind_some]
+            simp only [Term.denote, hX, hnow, Val.toBool, Val.toInt, Option.isSome_some, Bool.true_and, Option.bind_some]
             by_cases hle : dl ≤ tnow <;> simp [hle]
         · simp only [List.filterMap_cons, id, List.map_cons, h2']
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
@@ -254,8 +254,8 @@ theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v shs}
     cases h1 : os.filterMap id <;> cases h2 : Step.lates s.records s.machines.toSigma time <;>
       simp_all [List.Perm.eq_nil]
   have hor : ∀ a c : TTerm .bool, Holds M (.or a c) ↔ Holds M a ∨ Holds M c := fun _ _ => by
-    simp [Holds, TTerm.or, Term.denote, Val.toBool]
-  have hnot : ∀ a : TTerm .bool, Holds M (.not a) ↔ ¬ Holds M a := fun _ => by simp [Holds, TTerm.not, Term.denote, Val.toBool]
+    simp [Holds, TTerm.raw, Term.denote, Val.toBool]
+  have hnot : ∀ a : TTerm .bool, Holds M (.not a) ↔ ¬ Holds M a := fun _ => by simp [Holds, TTerm.raw, Term.denote, Val.toBool]
   rw [timelyT, hor, hnot, timely_iff_lates, holds_eq_of hst hR.now]
   simp only [Holds, hhas, hE, Val.toBool, Bool.not_eq_true', List.isEmpty_eq_false_iff, ne_eq, Decidable.not_not]
 
@@ -350,10 +350,10 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     rw [hlenR] at hsumR; rw [hlenO] at hsumO
     have hn' : (TTerm.share (.add nid (reqCount L me st))).raw.denote M =
         .int ((n0 + (Step.reqsOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
-      simp only [TTerm.share, TTerm.add, Term.denote_share, Term.denote, hn, hsumR, Val.toInt]; push_cast; rfl
+      simp only [TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, hn, hsumR, Val.toInt]; push_cast; rfl
     have hq' : (TTerm.share (.add q (ownCount L me st))).raw.denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
-      simp only [TTerm.share, TTerm.add, Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
+      simp only [TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hk, hnews2, hko, hown2⟩ := roundStarts_rel hP hshs senv ms mes sts effss hrest
       (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h])) hn' hq' h3
     have hfl : ∀ effs effs' : List (Requester × EffectV v.event),
@@ -363,8 +363,8 @@ theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (Pen
     try rw [PerMachine.toList_cons, List.flatten_cons]
     rw [(hfl _ _).1, (hfl _ _).2]
     refine ⟨?_, newsRel_append hN hnews2, ?_, ownRel_append hO hown2⟩
-    · simp only [TTerm.add, Term.denote, hsumR, hk, Val.toInt, List.length_append]; push_cast; rfl
-    · simp only [TTerm.add, Term.denote, hsumO, hko, Val.toInt, List.length_append]; push_cast; rfl
+    · simp only [TTerm.raw, Term.denote, hsumR, hk, Val.toInt, List.length_append]; push_cast; rfl
+    · simp only [TTerm.raw, Term.denote, hsumO, hko, Val.toInt, List.length_append]; push_cast; rfl
 
 end
 
@@ -628,9 +628,9 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     rw [hfl] at hcnt hnews hcntO hown
     have hnid : (TTerm.share (.add S.nextId n)).raw.denote M =
         .int ((s.nextId + (Step.reqsOf effs).length : Nat) : Int) := by
-      simp only [TTerm.share, TTerm.add, Term.denote_share, Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
+      simp only [TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, hR.nextId, hcnt, Val.toInt]; push_cast; rfl
     have hq : (TTerm.share no).raw.denote M = .int ((0 + (Step.queuedOf effs).length : Nat) : Int) := by
-      simp only [TTerm.share, Term.denote_share, hcntO]; simp
+      simp only [TTerm.raw_share, Term.denote_share, hcntO]; simp
     exact ⟨rfl, fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown, hinv', hreach, hfrom⟩
 
 /-- What a clock line's terms say of its result `r` from the state `s`, for the line to `time`. -/
@@ -685,7 +685,7 @@ theorem clock_encode {P : List AnySite} (chk : Checked P T v)
   have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
   have ET := timersAll_encode (T := T) s.records hR.records v.machines senv.machines S.machines s.machines hR.machines h0
   have hfw : (TTerm.le S.now st).raw.denote M = .bool (decide (s.now ≤ time)) := by
-    simp only [TTerm.le, Term.denote, hR.now, hst, Val.toInt]
+    simp only [TTerm.raw, Term.denote, hR.now, hst, Val.toInt]
   let s0 : State v := { s with now := time }
   have hinv0 : Step.PendingInv P s0 := hinv.congr rfl
   have fin : ∀ s' effs, Step.fire s0 t = some (s', effs) → Step.PendingInv P s' → Step.EffsReach P effs →

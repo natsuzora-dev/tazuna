@@ -45,11 +45,11 @@ theorem witT_of_counts (j : TTerm .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same
       have hmem : sl.2.1.raw.denote M ∈ codesOf M (b.left ++ b.right) :=
         item_mem_codesOf (he ▸ List.mem_of_getElem? (by simpa using hs)) hf
       have hx : (indexItem j s0.2.1 0 (s0 :: S)).share.raw.denote M ∈ codesOf M (b.left ++ b.right) := by
-        rw [TTerm.share, Term.denote_share, hp]; exact hmem
+        rw [TTerm.raw_share, Term.denote_share, hp]; exact hmem
       refine (holds_or _ _).2 (.inr ?_)
       have hcnt := hc _ (by rw [← codesOf_append]; exact hmem)
       show Val.beq _ _ = true
-      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), TTerm.share,
+      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), TTerm.raw_share,
         Term.denote_share, hp, hcnt]
       exact Val.beq_refl _
     · exact (holds_or _ _).2 (.inl ((holds_not _).2 hh))
@@ -139,7 +139,7 @@ theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
-    exact (holds_and _ _).2 ⟨eqFn_holds (a := ⟨_⟩) (b := ⟨_⟩) m.table_data htc hta htb hf (table_canon ht.1),
+    exact (holds_and _ _).2 ⟨eqFn_holds (a := _) (b := _) m.table_data htc hta htb hf (table_canon ht.1),
       tables_holds ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) ha hb hc' ht.2⟩
 
 end
@@ -244,9 +244,7 @@ theorem ownKey_of_terms {e : Ty} (hnd : (L.ownsOf e).Nodup)
     simp only [Ty.tuple.injEq] at hG'
     obtain rfl := siteKey_eq hs hs' hΓ hΓ' hsite hG'
     obtain rfl := same rfl
-    simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right,
-      dataKey_relD (hcf _ (List.mem_cons_self ..)) hv, dataKey_relD (hcf _ (List.mem_cons_self ..)) hv', hval,
-      capKey_eq (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) hΓ hΓ' ha ha' henv]
+    simp only [OwnKey.fields, List.zipWith_cons_cons, List.zipWith_nil_right, dataKey_relD (hcf _ (List.mem_cons_self ..)) hv, dataKey_relD (hcf _ (List.mem_cons_self ..)) hv', hval, capKey_eq (hcf _ (List.mem_cons_of_mem _ (List.mem_singleton_self _))) hΓ hΓ' ha ha' henv]
 
 end
 
@@ -331,10 +329,8 @@ theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q)
     cases hr with
     | mk n i o j hv he ha =>
       cases he with
-      | command => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
-          funTerm_rel hσ ha]
-      | query he => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map,
-          funTerm_rel hσ ha, funTerm_rel hσ he]
+      | command => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map, funTerm_rel hσ ha]
+      | query he => simp only [requestTerm, Ty.canonBy_rel hσ _ _ _ hv, Ensures.get?, Option.toList, List.map, funTerm_rel hσ ha, funTerm_rel hσ he]
   dsimp only at hx
   simp only [restTerm, hs', hx, hr']
 
@@ -384,8 +380,7 @@ theorem rel0_of_canon {t : Ty} (hc : t.comparable = true) {a b : t.den0} (h : Ty
 
 theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map Ty.term) = .list (j'.toList.map Ty.term)) :
     j = j' := by
-  cases j <;> cases j' <;> simp only [Option.toList, List.map, ErlangTerm.list.injEq, List.cons.injEq, and_true,
-    List.nil_eq, List.cons_ne_nil] at h ⊢
+  cases j <;> cases j' <;> simp only [Option.toList, List.map, ErlangTerm.list.injEq, List.cons.injEq, and_true, List.nil_eq, List.cons_ne_nil] at h ⊢
   exact congrArg some (Ty.term_inj _ h)
 
 /-- Requesters of one term are of one requester shape, with keys of one canonical term. -/
@@ -394,14 +389,12 @@ theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) →
     requesterTerm _root_.id (rq.requester yk) = requesterTerm _root_.id (rq'.requester yk') →
     ∃ h : ks = ks', HEq rq rq' ∧ Ty.canon (.tuple ks) yk = Ty.canon (.tuple ks) (h ▸ yk')
   | _, _, .machine n k, .machine n' k', (y, ()), (y', ()), h => by
-    simp only [RequesterShape.requester, requesterTerm, wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq,
-      ErlangTerm.bin.injEq, and_true] at h
+    simp only [RequesterShape.requester, requesterTerm, wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     obtain ⟨rfl, hT, hk⟩ := h
     obtain rfl := Ty.term_inj _ hT
     exact ⟨rfl, HEq.rfl, by simp only [Ty.canon, Ty.canonBy, Ty.canonsBy, hk]⟩
   | _, _, .reaction n, .reaction n', (), (), h => by
-    simp only [RequesterShape.requester, requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq,
-      ErlangTerm.bin.injEq, and_true] at h
+    simp only [RequesterShape.requester, requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
     subst h
     exact ⟨rfl, HEq.rfl, rfl⟩
   | _, _, .machine .., .reaction .., (_, ()), (), h => by
@@ -456,8 +449,7 @@ theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a
       | query s' =>
         obtain ⟨Γ, s⟩ := s
         obtain ⟨Γ', s'⟩ := s'
-        simp only [Ensures.fn, Ensures.get?, Option.toList, List.map, DataSite.fn, ErlangTerm.list.injEq,
-          List.cons.injEq, ErlangTerm.tuple.injEq, and_true] at hens
+        simp only [Ensures.fn, Ensures.get?, Option.toList, List.map, DataSite.fn, ErlangTerm.list.injEq, List.cons.injEq, ErlangTerm.tuple.injEq, and_true] at hens
         obtain ⟨hs1, hG1, hv1⟩ := hens
         have hG1' := Ty.term_inj _ hG1
         simp only [Ty.tuple.injEq] at hG1'
@@ -734,7 +726,7 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
 end
 
 theorem ctor_of_is {M : Model} {d k : Nat} {t : TTerm (.dt d)} (h : Holds M (.is d k t)) : ∃ vals, t.raw.denote M = .ctor d k vals := by
-  simp only [Holds, TTerm.is, Term.denote] at h
+  simp only [Holds, TTerm.raw, Term.denote] at h
   split at h
   · rename_i d' k' vs he
     simp only [Val.toBool, Bool.and_eq_true, beq_iff_eq] at h
@@ -787,7 +779,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := hH _ (by simp)
   obtain ⟨vs1, hz1⟩ := ctor_of_is ht1
   obtain ⟨vs2, hz2⟩ := ctor_of_is ht2
-  simp only [TTerm.var, Term.denote] at hz1 hz2
+  simp only [TTerm.raw, Term.denote] at hz1 hz2
   obtain ⟨hx1, hreach1⟩ := decodeOwn_rel hL senv.hE (hz1 ▸ hd1)
   obtain ⟨hx2, hreach2⟩ := decodeOwn_rel hL senv.hE (hz2 ▸ hd2)
   rw [← hz1] at hx1
@@ -831,18 +823,18 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hshs : ∀ sh ∈ shapes v, sh.InSites c.P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
-  have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
+  have hq0 : (TTerm.int 0).raw.denote M = .int ((0 : Nat) : Int) := rfl
   have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now.raw.denote M = .int b.state.now :=
     fun h => by rw [h]; exact hR.now
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh
     hR.nextId hq0 hR.machines (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h1 hy1
-  have hfr1 : (Term.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).fresh.raw (.int 1)).denote M =
+  have hfr1 : (TTerm.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).fresh (.int 1)).raw.denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [TTerm.raw, Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca
-    senv hR.records hR.now hfr1 hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 he2 hk2 h3 hy2
+    senv hR.records hR.now hfr1 hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)).raw = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h3 hy2
   have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh
-    hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 he2 hk2 h5 hy2
+    hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)).raw = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h5 hy2
   simp only [holds_and, holds_not, holds_or] at hviol
   obtain ⟨hfa1, hrest⟩ := hviol
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
@@ -851,9 +843,9 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
   have hc2' : Holds M c2 := by
     rw [holds_ite] at hc2
-    simpa [Holds, Holds, show (a1.fault.raw.denote M).toBool = false by simpa [Holds, Holds] using hfa1] using hc2
+    simpa [Holds, show (a1.fault.raw.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
   have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq
-    hbm (eff := .var (commuteVar v + 1)) x2 hreach2 he2 hk2 h2 hy2
+    hbm (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)).raw = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h2 hy2
   have hqb := Step.runOwn_queue c.T chk.sites chk.reach a0 hinv hqk x1 hb
   have hinvb := Step.runOwn_inv c.T chk.sites chk.reach a0 hinv x1 hb
   have hfb := Step.runOwn_fresh c.T hb
@@ -878,9 +870,8 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h4 hy1
   have hc4' : Holds M c4 := by
     rw [holds_ite] at hc4
-    simpa [Holds, Holds, show (b1.fault.raw.denote M).toBool = false by simpa [Holds, Holds] using hnb1] using hc4
-  simp only [holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq, not_or, not_and] at hnagree
+    simpa [Holds, show (b1.fault.raw.denote M).toBool = false by simpa [Holds] using hnb1] using hc4
+  simp only [holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, not_or, not_and] at hnagree
   obtain ⟨hnboth, hnrest⟩ := hnagree
   have hcanon : ¬ Holds M b2.fault → ∃ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr ∧
       AccRel M L c.T (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) := fun hb2 => by
@@ -950,7 +941,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       hdq hdm (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h6 hy1
     have hc6' : Holds M c6 := by
       rw [holds_ite] at hc6
-      simpa [Holds, Holds, show (d1.fault.raw.denote M).toBool = false by simpa [Holds, Holds] using hfd1] using hc6
+      simpa [Holds, show (d1.fault.raw.denote M).toBool = false by simpa [Holds] using hfd1] using hc6
     have hfd2 : ¬ Holds M d2.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eD2.2 hc6').1 h
       rw [hD] at hg; cases hg
@@ -986,8 +977,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       | error => rw [hD, hCan Cr hCr] at h; exact h.elim
       | ok D => exact hnoD d D hd hD ((swap_meets c.T hev hsa hb1 hb2' hd hD (hCan Cr hCr)).trans heq)
     · rw [hCan Cr hCr] at hf; exact hf.elim
-  simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, beq_eq_false_iff_ne.2 hsC',
-    beq_eq_false_iff_ne.2 hsw, Bool.false_or]
+  simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, beq_eq_false_iff_ne.2 hsC', beq_eq_false_iff_ne.2 hsw, Bool.false_or]
   cases hd : Step.runOwn c.T a0 x2 with
   | error => rfl
   | ok d =>

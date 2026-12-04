@@ -100,13 +100,12 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   obtain ⟨d, n, hd, h⟩ := h
   obtain rfl : dE = d := find_det hE hd
   rw [isOwnT, anyT_denote]
-  simp only [List.any_map, Function.comp_def, TTerm.is, Layout.dtOf_eq hE]
+  simp only [List.any_map, Function.comp_def, TTerm.raw, Layout.dtOf_eq hE]
   cases x with
   | request =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.effectsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [Term.denote, hz, Val.toBool,
-      EffectV.isRequest, Bool.not_true]
+    simp only [Term.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_true]
     congr 1
     rw [List.any_eq_false]
     intro j _
@@ -115,8 +114,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   | own =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [Term.denote, hz, Val.toBool,
-      EffectV.isRequest, Bool.not_false]
+    simp only [Term.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_false]
     congr 1
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
@@ -216,21 +214,21 @@ theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int
     cases zs with
     | nil => exact ⟨rfl, fun z h => by simp at h⟩
     | cons _ _ => exact hh.elim
-  | ⟨⟨f⟩, ⟨a⟩, ⟨c⟩⟩ :: S, (b, vs) :: sv, zs, ⟨hf, hx, hS⟩, hh => by
-    change f.denote M = .bool b at hf
-    change Term.denotes M [a, c] = vs at hx
-    have hand : ∀ h : Term, (Term.and f h).denote M = .bool (b && (h.denote M).toBool) := fun h => by
-      show Val.bool ((f.denote M).toBool && (h.denote M).toBool) = _
+  | ⟨f, a, c⟩ :: S, (b, vs) :: sv, zs, ⟨hf, hx, hS⟩, hh => by
+    change f.raw.denote M = .bool b at hf
+    change Term.denotes M [a.raw, c.raw] = vs at hx
+    have hand : ∀ h : Term, (Term.and f.raw h).denote M = .bool (b && (h.denote M).toBool) := fun h => by
+      show Val.bool ((f.raw.denote M).toBool && (h.denote M).toBool) = _
       rw [hf]; rfl
-    have hpick : ∀ h r rest, (TTerm.pickT dflt ((⟨f⟩, h, r) :: rest)).raw.denote M =
+    have hpick : ∀ h r rest, (TTerm.pickT dflt ((f, h, r) :: rest)).raw.denote M =
         if b && (h.raw.denote M).toBool then r.raw.denote M else (TTerm.pickT dflt rest).raw.denote M := fun h r rest => by
-      show (if ((Term.and f h.raw).denote M).toBool then _ else _) = _
+      show (if ((Term.and f.raw h.raw).denote M).toBool then _ else _) = _
       rw [hand]; rfl
     cases b with
     | false =>
       obtain ⟨h1, h2⟩ := queueAt_slots dflt hk S sv zs hS (by simpa [Holds2, occupied] using hh)
       refine ⟨?_, fun z hz => ?_⟩
-      · simp only [List.map_cons, List.any_cons, TTerm.and, TTerm.eq, hand, Val.toBool, Bool.false_and, Bool.false_or]
+      · simp only [List.map_cons, List.any_cons, TTerm.raw, hand, Val.toBool, Bool.false_and, Bool.false_or]
         exact h1
       · simp only [List.map_cons, hpick, Bool.false_and]
         exact h2 z hz
@@ -241,12 +239,12 @@ theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int
         rw [← hx] at hz
         simp only [Term.denotes, List.cons.injEq, and_true] at hz
         obtain ⟨ha, hc⟩ := hz
-        have hhit : (TTerm.eq (⟨a⟩ : TTerm .int) k).raw.denote M = .bool ((z.2 : Int) == K) := by
-          show Val.bool (a.denote M == k.raw.denote M) = _
+        have hhit : (TTerm.eq a k).raw.denote M = .bool ((z.2 : Int) == K) := by
+          show Val.bool (a.raw.denote M == k.raw.denote M) = _
           rw [ha, hk]; rfl
         refine ⟨?_, fun z' hz' => ?_⟩
-        · have hhit' : (Term.eq a k.raw).denote M = .bool ((z.2 : Int) == K) := hhit
-          simp only [List.map_cons, List.any_cons, TTerm.and, TTerm.eq, hand, hhit', Val.toBool, Bool.true_and]
+        · have hhit' : (Term.eq a.raw k.raw).denote M = .bool ((z.2 : Int) == K) := hhit
+          simp only [List.map_cons, List.any_cons, TTerm.raw, hand, hhit', Val.toBool, Bool.true_and]
           congr 1
         · simp only [List.map_cons, hpick, hhit, Val.toBool, Bool.true_and]
           cases hq : ((z.2 : Int) == K)

@@ -76,7 +76,7 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
     extendBase L T P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
     (breakAfter L T P v senv B k g).gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv B k g).asserts)) ∨
-      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).raw.falsy = true)
+      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).falsy = true)
 
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
@@ -254,7 +254,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rcases ha with ha | rfl
       · exact hA a (hBa ▸ List.mem_append_left _ ha)
       · exact hgoal
-    · exact Term.not_holds_of_falsy _ hfal hgoal
+    · exact TTerm.not_holds_of_falsy _ hfal hgoal
   | @dead ps k hk hd =>
     obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx

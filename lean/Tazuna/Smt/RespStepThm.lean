@@ -292,10 +292,11 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDatas]
   have hb := resp.deadline.code_fn hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc
   erw [Ty.up_fn _ (Ty.option (.point .ms)) _ hargs hod] at hb
-  have hot : RelV L _ _ ((O.view o).raw.denote M) := (rel_term (Code.term?_eq (h := rfl)) _).1 hb
+  have hot : RelV L (Ty.point .ms).option ((Ty.point TimeUnit.ms).option.up hod (resp.deadline.fn (recs, tr, ()))) ((O.view o).raw.denote M) := by
+    erw [Found.raw_view]; exact (rel_term (Code.term?_eq (h := rfl)) _).1 hb
   obtain ⟨his, hsel⟩ := optionInt_view O.h hod _ hot
   refine ⟨?_, fun dl hdl => hsel dl hdl⟩
-  simp only [Holds, TTerm.is, his, Val.toBool, ResponseV.deadlineAt]
+  simp only [Holds, TTerm.raw, his, Val.toBool, ResponseV.deadlineAt]
 
 /-- An accepted step reaches its end, from a step in progress at the time after the step. -/
 theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
@@ -621,8 +622,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
   have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
     have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
-    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script,
-      List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
+    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
     · exact hna (wfT_of_decodeV (need_ok.1 htwf) (by simpa [Term.denote] using htr))
@@ -745,8 +745,7 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
       ((a.script X).addVar v.event srt twf).tys.mapM L.srt? = some ((a.script X).addVar v.event srt twf).vars := by
     intro X
     refine ⟨by simp [TypedScript.addVar, StepAsk.script, (stepAsk_ok ha).tys], (stepAsk_ok ha).dts, ?_⟩
-    simp only [TypedScript.addVar, StepAsk.script, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons,
-      List.mapM_nil, need_ok.1 hsrt]
+    simp only [TypedScript.addVar, StepAsk.script, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons, List.mapM_nil, need_ok.1 hsrt]
     rfl
   intro q hq'
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hq'

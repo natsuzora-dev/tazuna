@@ -234,13 +234,13 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
         obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
         obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
           (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := (TTerm.share t).cast (by rw [← Layout.dtOf_eq hE]))
-          (by rw [TTerm.cast, TTerm.share, Term.denote_share, ht]; exact hxz) n0 (dflt.cast (by rw [← Layout.dtOf_eq hPE]; rfl))
+          (by rw [TTerm.raw_cast, TTerm.raw_share, Term.denote_share, ht]; exact hxz) n0 (dflt.cast (by rw [← Layout.dtOf_eq hPE]; rfl))
         refine ⟨by show (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S _).2.raw.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
-          ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, TTerm.share, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
+          ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, TTerm.raw_share, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
           ((sd.requester kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
           exact ⟨hl, hw⟩
-        · simp only [pendingSlot, TTerm.cast, TTerm.share, Term.denote_share]
+        · simp only [pendingSlot, TTerm.raw_cast, TTerm.raw_share, Term.denote_share]
           exact hyrel
         · simp only [List.map_cons, List.zipIdx_cons]
           exact hp.cons _
@@ -493,8 +493,7 @@ end
 theorem sumT_zero : (ts : List (TTerm .int)) → (∀ t ∈ ts, t.raw.denote M = .int 0) → (sumT ts).raw.denote M = .int 0
   | [], _ => rfl
   | t :: ts, h => by
-    simp only [sumT, TTerm.add, Term.denote, h t List.mem_cons_self, sumT_zero ts fun u hu => h u (List.mem_cons_of_mem _ hu),
-      Val.toInt]
+    simp only [sumT, TTerm.raw, Term.denote, h t List.mem_cons_self, sumT_zero ts fun u hu => h u (List.mem_cons_of_mem _ hu), Val.toInt]
     rfl
 
 /-- A machine's count terms count the requests and the own effects of the items its start slots hold. -/
@@ -581,7 +580,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     have hcR : ∀ w ∈ st, CountOk M L m κ F (fun a => (H a).length) w (cR w) :=
       fun w _ => (start_counts senv m me κ F w).1
     have hcO : ∀ w ∈ st, CountOk M L m κ F (fun a => (Q a).length) w (cO w) :=
-      fun w _ => by simpa [Q, cO, TTerm.share] using (start_counts senv m me κ F w).2
+      fun w _ => by simpa [Q, cO, TTerm.raw_share] using (start_counts senv m me κ F w).2
     have hmemE : ∀ a ∈ E, a ∈ items := fun a ha => hEp.mem_iff.1 ha
     have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
       intro a ha x hx
@@ -600,8 +599,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.raw.denote M) := hz.1 ▸ hk
       have s1 := rank_sum (T := T) m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
       have s2 := rank_sum (T := T) m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
-      simp only [rankBase, TTerm.share, TTerm.add, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2,
-        Val.toInt]
+      simp only [rankBase, TTerm.raw_share, TTerm.raw, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]
       push_cast; exact ⟨rfl, rfl⟩
     obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F _ _ _ _ st svX E hX hh hsent hbase
     have hN := newsAt_perm hnews (ranked_perm (T := T) m κ hEp hks H n0)
@@ -618,7 +616,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       simp
     have hn' : (TTerm.add n (reqCount L me st)).raw.denote M =
         .int ((n0 + (Step.reqsOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
-      simp only [TTerm.add, Term.denote, hn, hsumR, hlenR, Val.toInt]; push_cast; rfl
+      simp only [TTerm.raw, Term.denote, hn, hsumR, hlenR, Val.toInt]; push_cast; rfl
     have hq1 : (if (L.ownsOf e).isEmpty then q else TTerm.add q (ownCount L me st)).raw.denote M =
         .int ((q0 + (Step.queuedOf (items.flatMap (sentList m κ F))).length : Nat) : Int) := by
       rw [hlenO] at hsumO
@@ -628,7 +626,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
         have h0 : (Step.queuedOf (items.flatMap (sentList m κ F))).length = 0 := by
           injection hsumO with h; omega
         rw [h0]; simpa using hq
-      · simp only [TTerm.add, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
+      · simp only [TTerm.raw, Term.denote, hq, hsumO, Val.toInt]; push_cast; rfl
     obtain ⟨hn2, hnews2, hq2, ho2⟩ :=
       starts_rel hP hshs senv ms mes sts effss hrest (fun x h => hreach x (by simp [h])) (fun x h => hshaped x (by simp [h]))
         hn' hq1 h4
@@ -788,8 +786,7 @@ theorem belowT_iff {e : Ty} {shs : List (PendingShape e)} {w : Ty} {n : TTerm .i
         have ha : a.raw.denote M = zk := by
           have := hx.trans hvs; simp only [Term.denotes, List.cons.injEq] at this; exact this.1
         change zk = .int (Int.ofNat y.1) at hk
-        simp only [Holds, TTerm.or, TTerm.not, TTerm.lt, Term.denote, hf, ha, hk, hn, Val.toBool, Val.toInt, List.mem_cons,
-          forall_eq_or_imp]
+        simp only [Holds, TTerm.raw, Term.denote, hf, ha, hk, hn, Val.toBool, Val.toInt, List.mem_cons, forall_eq_or_imp]
         simp only [Bool.not_true, Bool.false_or, decide_eq_true_eq]
         exact and_congr_left' Int.ofNat_lt
 

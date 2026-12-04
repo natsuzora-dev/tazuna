@@ -80,7 +80,7 @@ theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.k
       exact ⟨hinj h.1, ih h.2⟩
 
 theorem holds_or_unflagged {f b : TTerm .bool} (h : f.raw.denote M = .bool false) : Holds M (.or (.not f) b) := by
-  simp [Holds, TTerm.or, TTerm.not, Term.denote, h, Val.toBool]
+  simp [Holds, TTerm.raw, Term.denote, h, Val.toBool]
 
 theorem holds_or_of {a b : TTerm .bool} (h : (b.raw.denote M).toBool = true) : Holds M (.or a b) := by
   show ((a.raw.denote M).toBool || (b.raw.denote M).toBool) = true

@@ -52,7 +52,7 @@ def SymInput.tys : SymInput L v shs n → List Ty
   | .clock _ (some ⟨j, _⟩) => [.int, (v.machines.get j).key]
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
-def SymInput.terms : SymInput L v shs n → List Term
+noncomputable def SymInput.terms : SymInput L v shs n → List Term
   | .command _ caller input | .query _ caller input => [caller.raw, input.raw]
   | .answer _ _ to value | .unmatched _ to value => [to.raw, value.raw]
   | .event _ value => [value.raw]
@@ -496,7 +496,7 @@ def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
-    ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).raw.const?.map Val.toBool == some false⟩)
+    ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
 
 /-- A decided question has no model: its goal is false in every one. -/
 theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}

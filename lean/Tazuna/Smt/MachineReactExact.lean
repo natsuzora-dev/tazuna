@@ -83,7 +83,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
   cases pure_ok.1 hg
   generalize hfn : anyT (hits.map fun (g, h, _) => TTerm.and g h) = found at *
   generalize hold' : TTerm.pickT dflt hits = old at *
-  have hot0 : (N.view o).raw = Code.term (Ty.next m.state) o := rfl
+  have hot0 : (N.view o).raw = Code.term (Ty.next m.state) o := by erw [TTerm.raw_cast]; rfl
   generalize N.view o = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.raw.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
@@ -95,7 +95,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
   have hcj : Holds M (TTerm.ite f (andT (.ite found c1 tt)
       (.ite (TTerm.or (.not found) (.is N.d 1 ot)) c3 tt)) tt) ↔
       Holds M (andT (.ite found c1 tt) (.ite (TTerm.or (.not found) (.is N.d 1 ot)) c3 tt)) := by
-    simp [-TTerm.ite, holds_ite, hf, Val.toBool]
+    simp [holds_ite, hf, Val.toBool]
   rw [hcj, holds_andT]
   unfold keyFits
   cases hfind : (instancesOf T m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
@@ -103,13 +103,13 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     rw [hfind] at hfound
     have hfd : found.raw.denote M = .bool false := hfound
     have hst : (TTerm.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).raw.denote M = init.raw.denote M := by
-      simp only [TTerm.ite, Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
+      simp only [TTerm.raw, Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.raw.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
     have e1 : Holds M (.ite found c1 tt) := by
-      simp [-TTerm.ite, holds_ite, hfd, Val.toBool, holds_tt]
+      simp [holds_ite, hfd, Val.toBool, holds_tt]
     have e2 : Holds M (.ite (TTerm.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-      simp [-TTerm.ite, holds_ite, Term.denote, hfd, Val.toBool]
+      simp [holds_ite, Term.denote, hfd, Val.toBool]
     simp only
     rw [e2, hx.effect _ _ hcx xo c3 h12]
     exact ⟨fun h => h.2, fun h => ⟨e1, h⟩⟩
@@ -123,7 +123,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     have hold := hpick _ (by rw [hlook]; rfl)
     have hocx := ctx_rel m hkr hold hrec hnow h3
     have e1 : Holds M (.ite found c1 tt) ↔ Holds M c1 := by
-      simp [-TTerm.ite, holds_ite, hfd, Val.toBool]
+      simp [holds_ite, hfd, Val.toBool]
     simp only
     rw [e1]
     constructor
@@ -141,7 +141,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
             simp [Term.denote, hfd, hvs, Val.toBool]
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
           have e2 : Holds M (.ite (TTerm.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-            simp [-TTerm.ite, holds_ite, Term.denote, hfd, hvs, Val.toBool]
+            simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
           rw [e2, hx.effect _ _ hcx xo c3 h12] at hrest
           exact hrest
         | .inr y => nomatch y
@@ -154,7 +154,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
       | inl u =>
         rw [hon'] at hot
         have hnext : ot.raw.denote M = .ctor N.d 0 [] := next_rel m N.h _ _ hot
-        simp [-TTerm.ite, holds_ite, Term.denote, hfd, hnext, Val.toBool, holds_tt]
+        simp [holds_ite, Term.denote, hfd, hnext, Val.toBool, holds_tt]
       | inr x => match x with
         | .inl (s', ()) =>
           rw [hon'] at hot hrest
@@ -163,7 +163,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
             simp [Term.denote, hfd, hvs, Val.toBool]
           have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
           have e2 : Holds M (.ite (TTerm.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-            simp [-TTerm.ite, holds_ite, Term.denote, hfd, hvs, Val.toBool]
+            simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
           rw [e2, hx.effect _ _ hcx xo c3 h12]
           exact hrest
         | .inr y => nomatch y
@@ -316,7 +316,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     obtain ⟨X, hX⟩ := reactAt_cond m hg
     refine ⟨fun hf => ?_, fun y hf hey => ?_⟩
     · simp only at hf
-      rw [hX]; simp [-TTerm.ite, holds_ite, hf, Val.toBool, holds_tt]
+      rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
       exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh me.next

@@ -265,16 +265,27 @@ def overflows : List (String × (t : Ty) × E t) :=
     ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
       (.cons (tableOf [(1, str! "a")]) (.cons (.int 3) (.cons (.str (str! "d")) .nil))))⟩) ]
 
-ctor_names Term
+ctor_names TTerm
 
-partial def kindsIn (t : Term) : List String :=
+mutual
+partial def kindsIn {s : SmtSort} (t : TTerm s) : List String :=
   t.ctorName :: match t with
-    | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ _ a => kindsIn a
-    | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
+    | .not a => kindsIn a
+    | .len a => kindsIn a
+    | .is _ _ a => kindsIn a
+    | .sel _ _ _ a => kindsIn a
+    | .shared _ a => kindsIn a
+    | .and a b | .or a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b => kindsIn a ++ kindsIn b
     | .cat a b | .slt a b => kindsIn a ++ kindsIn b
+    | .eq a b => kindsIn a ++ kindsIn b
     | .ite c a b => kindsIn c ++ kindsIn a ++ kindsIn b
-    | .ctor _ _ args | .app _ args => args.flatMap kindsIn
+    | .ctor _ _ args => args.flatMap fun a => kindsIn a.2
+    | .app _ args => kindsInArgs args
     | .var _ | .int _ | .str _ | .bool _ => []
+partial def kindsInArgs {n : Nat} : IntArgs n → List String
+  | .nil => []
+  | .cons a as => kindsIn a ++ kindsInArgs as
+end
 
 /-- `D0 = A(Int, String) | B`, `D1 = C(D0)`, `D2 = E(Int × 10)`, `D3 = F(D2, D2)`. -/
 def rowDatatypes : List Datatype :=
@@ -313,24 +324,24 @@ def termRows : List (String × Σ s, TTerm s) :=
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
     ("a shared term", ⟨.int, .add (TTerm.add (.int 20) (.int 1)).share (TTerm.add (.int 20) (.int 1)).share⟩),
-    ("an uninterpreted function", ⟨.int, .add (TTerm.app .len #v[.int 1]) (.int 1)⟩) ]
+    ("an uninterpreted function", ⟨.int, .add (TTerm.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]
 
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
 /-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
-`Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
+`TTerm.denote` gives, and the script uses every kind of term (`TTerm.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
   let asserts : List (TTerm .bool) :=
-    .eq (TTerm.app .len #v[.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
+    .eq (TTerm.app .len (.cons (.int 1) .nil)) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
   let mut ok := true
-  for k in Term.ctorNames do
-    unless (asserts.flatMap (kindsIn ·.raw)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
+  for k in TTerm.ctorNames do
+    unless (asserts.flatMap (kindsIn ·)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
     { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := UFn.arities, asserts, shows := List.range termRows.length }
   match ← solver.run script with
   | .sat vs =>
     for ((name, t), i) in termRows.zipIdx do
-      unless vs.lookup i == some (t.2.raw.denote rowModel) do
+      unless vs.lookup i == some (t.2.denote rowModel) do
         IO.println s!"smt-check: terms, {name}: the solver says {repr (vs.lookup i)}"; ok := false
   | a => IO.println s!"smt-check: terms: {repr a}"; ok := false
   return ok
@@ -358,7 +369,7 @@ def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) {} [.id]
-  match encode L (G := []) () (freshOf index) (⟨Term.var 1⟩, ()), L.srt? .id, L.datatypes? with
+  match encode L (G := []) () (freshOf index) (.var 1, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
                shows := [0] })

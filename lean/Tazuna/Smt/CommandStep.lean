@@ -159,7 +159,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
   let s1 : State v := { s with fresh := s.fresh + 1 }
   have hinv1 : Step.PendingInv P s1 := hsinv.congr rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv { state := s1 } ctx hcx hR.now hR.records hR.machines
-    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [TTerm.add, TTerm.int, Term.denote, hR.fresh, s1, Val.toInt])
+    hR.nextId (q := .int 0) (q0 := 0) rfl (fresh := .add S.fresh (.int 1)) (by simp [TTerm.raw, Term.denote, hR.fresh, s1, Val.toInt])
     h2
   have hfin := fun events (hdv : x.decide.fn (ctx, ()) = .inl (events, ()))
       (hacc : AccRel M L T shs { state := s1 } dc.after (.add S.fresh (.int 1)) 0
@@ -196,7 +196,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
           simp only [decidedFits]
           refine ⟨fun h => h.1, fun h => ⟨h, ?_⟩⟩
           obtain ⟨hokf, -, -⟩ := R (E.2 h)
-          rw [holds_ite_tt (b := false) (by simp only [TTerm.and, Term.denote, toBool_bool, hokf, Bool.false_and])]
+          rw [holds_ite_tt (b := false) (by simp only [TTerm.raw, Term.denote, toBool_bool, hokf, Bool.false_and])]
           simp
         | .inr e, _ => exact e.elim
       | inl p =>
@@ -209,7 +209,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
                 finishFits L.count L.written T shs (Step.applyEvents T { state := s1 } events))) := fun h => by
           obtain ⟨hokt, hbe, hacc, -⟩ := R (E.2 h)
           rw [holds_ite_tt (b := decide (Step.broken (x.ensures.fn (ctx, (Step.reactAll T s1 events).1.records, ())) = []))
-            (by simp only [TTerm.and, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]
+            (by simp only [TTerm.raw, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]
           exact imp_congr_right fun _ => (hfin events hdv hacc).1
         exact ⟨fun ⟨⟨p2, pd⟩, ht⟩ => ⟨p2, pd, (tail ⟨p2, pd⟩).1 ht⟩,
           fun ⟨p2, pd, pt⟩ => ⟨⟨p2, pd⟩, (tail ⟨p2, pd⟩).2 pt⟩⟩
@@ -225,7 +225,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.ite, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -264,7 +264,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
           simp only
           have hcf : Holds M cf := (holds_ite_tt (b := true)
             (by
-              simp only [TTerm.and, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
+              simp only [TTerm.raw, Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]
               exact decide_eq_true (by rw [← hr]; exact hbe'))).1 hct rfl
           rw [happly] at hacc
           exact (finish_encode chk hshs hshp happ hca hinv hci senv s1 { state := s1 } rfl hR.now hR.pending hacc
@@ -284,7 +284,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       | cons r rs => rw [Step.admit, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.ite, Term.denote, hok, hin, Val.toBool, ite_true] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, hok, hin, Val.toBool, ite_true] using hc
     rw [holds_andT] at hc'
     have hallT : ((allT (adm.rules.map (·.2))).raw.denote M).toBool = true := by
       rw [toBool_allT_rules, hbr hc'.1, hb]; rfl

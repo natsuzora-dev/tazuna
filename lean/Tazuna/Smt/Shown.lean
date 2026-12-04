@@ -331,7 +331,7 @@ theorem knownT_iff {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : Li
       · rintro ⟨_, hm, hh⟩
         obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hm
         obtain ⟨h1, h2⟩ := (holds_andT _ _).1 hh
-        exact ⟨q, hq, h1, Val.eq_of_beq _ _ (by simp only [Holds, TTerm.eq, Term.denote, Val.toBool] at h2; exact h2)⟩
+        exact ⟨q, hq, h1, Val.eq_of_beq _ _ (by simp only [Holds, TTerm.raw, Term.denote, Val.toBool] at h2; exact h2)⟩
       · rintro ⟨q, hq, h1, h2⟩
         refine ⟨_, List.mem_map_of_mem hq, (holds_andT _ _).2 ⟨h1, ?_⟩⟩
         show Val.beq _ _ = true; rw [h2]; exact Val.beq_refl _

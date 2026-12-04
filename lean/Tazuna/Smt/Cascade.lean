@@ -20,9 +20,9 @@ structure SettleOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
 /-- The fault the model names: the first running internal step that faults, else the bound when a place past it is
 occupied. -/
 def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) (o : SettleOut L v shs) : Option Fault :=
-  match o.steps.find? fun s => (s.1.raw.denote M).toBool && (s.2.terms.fault.raw.denote M).toBool with
+  match o.steps.find? fun s => (s.1.denote M).toBool && (s.2.terms.fault.denote M).toBool with
   | some s => s.2.fault? M
-  | none => if (o.over.raw.denote M).toBool then some .cascadeLimit else none
+  | none => if (o.over.denote M).toBool then some .cascadeLimit else none
 
 /-- Whether the cascade faults: an internal step it runs faults, or a place past the bound is occupied. -/
 def SettleOut.faultT {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : TTerm .bool := .or o.terms.fault o.over
@@ -66,7 +66,7 @@ theorem settleFrom_none (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) :
 theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : TTerm .bool} {o : OwnStepOut L v shs} {steps : List (TTerm .bool × OwnStepOut L v shs)} {over : TTerm .bool}
     {t t' : StepTerms L v shs} (h : ((act.raw.denote M).toBool && (o.terms.fault.raw.denote M).toBool) = false) :
     SettleOut.fault? M ⟨(act, o) :: steps, over, t⟩ = SettleOut.fault? M ⟨steps, over, t'⟩ := by
-  simp only [SettleOut.fault?, List.find?_cons, h]
+  simp only [SettleOut.fault?, TTerm.denote, List.find?_cons, h]
 
 /-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
@@ -87,7 +87,7 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     generalize TTerm.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
     have h1 : (pickTerms act o1.terms
         ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩).fault.raw.denote M = .bool true := by
-      simp only [pickTerms, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]; exact htf
+      simp only [pickTerms, TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]; exact htf
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
     exact h3
 
@@ -118,7 +118,7 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
     generalize TTerm.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
     rw [holds_andT]
     refine ⟨by rw [holds_ite, hact]; exact holds_tt, settle_cond_fault f (k + 1) _ _ ?_ h2⟩
-    simp only [pickTerms, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
+    simp only [pickTerms, TTerm.raw_share, TTerm.raw, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
     exact htf
 
 /-- The cascade: where, if an internal step may run, every own kind's functions fit, the condition holds exactly when every internal step the cascade
@@ -151,8 +151,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
     refine ⟨?_, ?_⟩
     · by_cases hlt : k < a.own.length <;>
-        simp [SettleOut.faultT, SettleOut.fault?, Term.denote, htf, hk.1, toBool_bool, hlt]
-    simp only [SettleOut.fault?, List.find?_nil, TTerm.and, TTerm.not, Term.denote, htf, hk.1, toBool_bool, Bool.not_false, Bool.true_and]
+        simp [SettleOut.faultT, SettleOut.fault?, TTerm.denote, Term.denote, htf, hk.1, toBool_bool, hlt]
+    simp only [SettleOut.fault?, TTerm.denote, List.find?_nil, TTerm.raw, Term.denote, htf, hk.1, toBool_bool, Bool.not_false, Bool.true_and]
     by_cases hlt : k < a.own.length
     · simp only [hlt, decide_true, ite_true]
       unfold Step.settleFrom
@@ -199,7 +199,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           | some f' =>
             intro hrun
             refine iff_of_true (settle_cond_fault f (k + 1) _ _ ?_ h2) (fun a' h => by rw [hrun] at h; cases h)
-            simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick, hfault, hof]; rfl
+            simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick, hfault, hof]; rfl
           | none =>
             intro hdone
             have hA1 := AccRel.pick (b := ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩) hact' ⟨rfl, rfl, rfl⟩ hdone
@@ -209,7 +209,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
               (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
               (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
               (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
-              (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
+              (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
               (by rw [r5, hown1, List.length_append]) h2 hcx2).1]
             constructor
             · intro h a' ha'
@@ -235,12 +235,12 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))
           simpa using this
         have e2 := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
-          hnow (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact htf)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
+          hnow (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact htf)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hfr)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hn)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hq)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hfr)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hn)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hq)
           h2 hcx2).1
         have hf2 : settleFits L.count T f (k + 1) a := by
           cases f with
@@ -270,11 +270,10 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           intro hrun
           have hft : (o1.terms.fault.raw.denote M).toBool = true := by rw [hfault, hof]; rfl
           have hst := settle_fault_stays (L := L) (T := T) (M := M) f (k + 1) _ _
-            (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick, hfault, hof]; rfl) h2
+            (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick, hfault, hof]; rfl) h2
           refine ⟨?_, ?_⟩
-          · simp [SettleOut.faultT, SettleOut.fault?, hact', toBool_bool, hft, hof, Term.denote, hst]
-          simp only [SettleOut.fault?, List.find?_cons, hact', toBool_bool, hft, Bool.and_self, hof, hrun, bind,
-            Except.bind]
+          · simp [SettleOut.faultT, SettleOut.fault?, TTerm.denote, hact', toBool_bool, hft, hof, Term.denote, hst]
+          simp only [SettleOut.fault?, TTerm.denote, List.find?_cons, hact', toBool_bool, hft, Bool.and_self, hof, hrun, bind, Except.bind]
         | none =>
           intro hdone
           have hff : (o1.terms.fault.raw.denote M).toBool = false := by rw [hfault, hof]; rfl
@@ -286,7 +285,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
             (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
             (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
-            (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
+            (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
             (by rw [r5, hown1, List.length_append]) h2 hcx2).2 hc2
           refine ⟨by simpa [SettleOut.faultT] using IHF, ?_⟩
           revert IH
@@ -312,12 +311,12 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             (S := o1.terms.done.owns) (0 + a.own.length)) (ownRel_nil _))
           simpa using this
         have IH := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _ hinv hqok hJ hS1
-          hnow (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact htf)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hrec)
+          hnow (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact htf)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hrec)
           (by simp only [pickTerms]; exact machinesRel_congr _ _ _ _ (pick_tables_false hact' _ _).symm hms)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hfr)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hn)
-          (by simp only [pickTerms, TTerm.share, TTerm.ite]; rw [hpick]; exact hq)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hfr)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hn)
+          (by simp only [pickTerms, TTerm.raw_share, TTerm.raw]; rw [hpick]; exact hq)
           h2 hcx2).2 hc2
         rw [settleFrom_none f (k + 1) a hnone1] at IH
         obtain ⟨IHF, IH⟩ := IH
