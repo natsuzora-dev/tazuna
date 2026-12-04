@@ -65,7 +65,7 @@ variable (L : Layout)
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput L v (shapes v) n → Except EncodeGap (TTerm .bool)
   | .clock time _ => do
-    let (tmss, ct) ← timersAll L v.machines mes S.machines S.records.raw
+    let (tmss, ct) ← timersAll L v.machines mes S.machines S.records
     pure (andT ct (timelyT S.now time (lateAll L v.machines mes tmss time)))
   | _ => pure tt
 

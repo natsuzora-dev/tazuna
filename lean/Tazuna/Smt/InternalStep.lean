@@ -44,7 +44,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (records : TTerm (L.sort v.records)) (now : TTerm .int) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl cc.accepts callers caller
     input
-  let cx := encodeContext L (senv.commandContexts x hx) records.raw now fresh.raw caller.raw input.raw
+  let cx := encodeContext L (senv.commandContexts x hx) records now fresh caller input
   let (dc, cd) ← encodeDecide L T v shs senv x hx cc apply cx now records xs n q
   let okNil : TTerm (.dt R.d) := .ctor R.d 0 [.ctor N.d 0 []]
   let err : TTerm (.dt R.d) := .ctor R.d 1 [dc.rejection.raw]
@@ -67,7 +67,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
     (records : TTerm (L.sort v.records)) (now : TTerm .int) (n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.queries x hx).1 rfl qc.accepts callers caller
     input
-  let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) records.raw now caller.raw input.raw, ())
+  let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) records now caller input, ())
   let (evs, c3, c4) ← encodeOnAnswer L senv.events site σ out
   let (o, c5) ← encodeEvents L T v shs senv apply now evs records xs n q
   pure (⟨a, o⟩, a.gate c1 (andT c2 (andT c3 (andT c4 c5))))

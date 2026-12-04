@@ -109,12 +109,12 @@ variable (L : Layout)
 /-- A query step's outcome terms and its condition, from the query step's environment and the terms of the records,
 the time, the outside caller and the input. The condition asks only for what the step computes: the rules when the
 origin is listed, the output when the rules hold too. -/
-def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV r c)
-    (C : Found L (Ty.queryContext r c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
+def encodeQuery {c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV v.records c)
+    (C : Found L (Ty.queryContext v.records c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
     (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × TTerm .bool) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now origin.raw input.raw, ())
+  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin input, ())
   pure (⟨a, Code.sorted q.output o hq.2⟩, a.gate c1 c2)
 
 end

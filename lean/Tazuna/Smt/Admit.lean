@@ -461,14 +461,14 @@ def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : TTerm (L.sort (Ty.origin c
 
 /-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
 fresh counter. -/
-def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : Term) (now : TTerm .int) (fresh caller input : Term) :
+def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : TTerm (L.sort r)) (now : TTerm .int) (fresh : TTerm .int) (caller : TTerm (L.sort (Ty.origin c))) (input : TTerm (L.sort i)) :
     Code L (Ty.commandContext r c i) :=
-  Code.ofSorted (Ty.commandContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records, caller, input, now.raw, fresh])))
+  Code.ofSorted (Ty.commandContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records.raw, caller.raw, input.raw, now.raw, fresh.raw])))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
-def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : Term) (now : TTerm .int) (caller input : Term) :
+def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : TTerm (L.sort r)) (now : TTerm .int) (caller : TTerm (L.sort (Ty.origin c))) (input : TTerm (L.sort i)) :
     Code L (Ty.queryContext r c i) :=
-  Code.ofSorted (Ty.queryContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records, caller, input, now.raw])))
+  Code.ofSorted (Ty.queryContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records.raw, caller.raw, input.raw, now.raw])))
 
 end
 
@@ -710,14 +710,14 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
 /-- A command's context code denotes the context at the state the terms denote. -/
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term} {now : TTerm .int} {fresh sc si : Term}
-    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M))
-    (hnow : now.raw.denote M = .int s.now) (hfresh : fresh.denote M = .int (Int.ofNat s.fresh))
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
+    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.raw.denote M))
+    (hnow : now.raw.denote M = .int s.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat s.fresh))
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
     (C : Found L (Ty.commandContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
-    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records, sc, si, now.raw, fresh])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records.raw, sc.raw, si.raw, now.raw, fresh.raw])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
@@ -727,13 +727,13 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
 /-- A query's context code denotes the query context at the state the terms denote. -/
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
-    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term} {now : TTerm .int} {sc si : Term}
-    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.denote M)) (hnow : now.raw.denote M = .int s.now)
-    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
+    (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : TTerm (L.sort v.records)} {now : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
+    (hrec : RelV L v.records (Ty.up _ hr s.records) (records.raw.denote M)) (hnow : now.raw.denote M = .int s.now)
+    (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
     (C : Found L (Ty.queryContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
-    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records, sc, si, now.raw])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records.raw, sc.raw, si.raw, now.raw])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT

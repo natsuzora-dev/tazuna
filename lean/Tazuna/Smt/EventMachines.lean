@@ -35,7 +35,7 @@ def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
 def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
-    (records : Term) → (now : TTerm .int) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × TTerm .bool)
+    (records : TTerm (L.sort r)) → (now : TTerm .int) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × TTerm .bool)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
@@ -108,7 +108,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records : Term} {now : TTerm .int} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
+    {records : TTerm (L.sort r)} {now : TTerm .int} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
@@ -117,8 +117,8 @@ theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineCont
 /-- One occupied slot's instance invariant check: its condition holds exactly when the invariants fit at that
 instance. -/
 theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : TTerm .bool}
-    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records : Term} {now : TTerm .int}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
+    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records : TTerm (L.sort r)} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
     (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
@@ -145,7 +145,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
 instance the table holds. -/
 theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {ci : TTerm .bool} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int)
-    {records : Term} {now : TTerm .int} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
+    {records : TTerm (L.sort r)} {now : TTerm .int} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M))
     (hnow : now.raw.denote M = .int tnow) {x : TTerm (L.sort m.table)} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : TTerm .bool}
@@ -267,8 +267,8 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
 
 /-- The instance checks: the condition holds exactly when every machine's invariants fit at its instances, and
 wherever it holds the checks name the broken invariants of the machines the tables denote. -/
-theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records : Term} {now : TTerm .int}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow) :
+theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records : TTerm (L.sort v.records)} {now : TTerm .int}
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : TTerm .bool} →
@@ -285,7 +285,7 @@ theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records : Term} 
     obtain ⟨⟨rest, c2⟩, h3, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     subst hsm
-    have hrec' : RelV L v.records (Ty.up _ m.records_data recs) (records.denote M) := hrec
+    have hrec' : RelV L v.records (Ty.up _ m.records_data recs) (records.raw.denote M) := hrec
     have e0 := (m.invariants.code_exact (M := M) h1).1
     have IH := instChecks_encode recs tnow hrec hnow ms mes xs sms hrest (fun m' hm => hord m' (by simp [hm])) h3
     refine ⟨?_, fun hc => ?_⟩

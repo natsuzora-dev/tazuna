@@ -405,7 +405,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records t.service.invariants S.records
-  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines S.machines S.records.raw S.now
+  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines S.machines S.records S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
@@ -452,7 +452,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =
       .ok (rules, ci) ∧
-    encodeInstChecks L T senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records.raw
+    encodeInstChecks L T senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now = .ok (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))

@@ -58,8 +58,8 @@ structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
 step applies to `k` fit. -/
 theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) (hx : ReactExact (M := M) (L := L) m rc)
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term} {now : TTerm .int}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
+    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : TTerm (L.sort r)} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)}
@@ -236,7 +236,7 @@ theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → 
 
 theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
     {So : List (InstSlot L m)} {init dflt : TTerm (L.sort m.state)}
-    {nilT : TTerm (L.sort (.list (.dsl .effect [e])))} {records : Term} {now : TTerm .int} {evc : Code L e} {f first : TTerm .bool}
+    {nilT : TTerm (L.sort (.list (.dsl .effect [e])))} {records : TTerm (L.sort r)} {now : TTerm .int} {evc : Code L e} {f first : TTerm .bool}
     {kt : TTerm (L.sort m.key)} {sl : InstSlot L m}
     {fx : TTerm (L.sort (.list (.dsl .effect [e])))} {cj : TTerm .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :

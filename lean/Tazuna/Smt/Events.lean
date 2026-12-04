@@ -44,12 +44,12 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   | [], records, xs, n, q => pure (⟨records, xs, n, [], [], q, []⟩, tt)
   | (f, y, ()) :: S, records, xs, n, q => do
     let ev := TTerm.share y
-    let rc := Code.ofSorted (Ty.applyContext v.records) (← applyContextT (r := v.records) L records.raw now)
+    let rc := Code.ofSorted (Ty.applyContext v.records) (← applyContextT (r := v.records) L records now)
     let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := TTerm.share (Code.sorted v.records r' senv.tys.records)
     let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
     let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
-    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt.raw now ev
+    let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt now ev
       nT qT
     let (o, c) ← encodeEvents v shs senv apply now S (TTerm.share (.ite f rt records))
       (PerMachine.zipWith (fun a x => TTerm.share (.ite f a x)) (outs.map (·.table)) xs) (TTerm.share (.ite f nR n)) (TTerm.share (.ite f qR q))
