@@ -318,36 +318,10 @@ theorem runQuery_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (
 
 theorem runOwn_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (a : Acc v) (ha : PendingInv P a.state) (eff : OwnEffectV v.event)
     {a' : Acc v} (h : runOwn T a eff = .ok a') : PendingInv P a'.state := by
-  revert h
-  cases eff with
-  | command name c i j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      generalize ownCommand (v := v) name i j = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, hj⟩ := x
-        exact fun h => runCommand_inv T hP hv a ha x _ _ _ h
-  | query name c i o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      generalize ownQuery (v := v) name i o = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, ho⟩ := x
-        exact fun h => runQuery_inv T hP hv a ha x _ _ _ h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  · exact runCommand_inv T hP hv a ha x _ _ _ h
+  · exact runQuery_inv T hP hv a ha x _ _ _ h
 
 theorem finish_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (s0 : State v) (hs : PendingInv P s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → PendingInv P a.state) : PendingInv P (finish T s0 x).state := by
@@ -433,36 +407,10 @@ theorem runOwn_queue (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (
     split at h
     · cases h
     · exact applyEvents_queue T hP hv _ { a with state := { a.state with fresh := a.state.fresh + 1 } } h ⟨ha.1, ha.2⟩ hq
-  revert h
-  cases eff with
-  | command name c i j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, hj⟩ := x
-        exact hcmd _ _ _ _
-  | query name c i o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, ho⟩ := x
-        exact hqry _ _ _ _
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, _, _, _, _, rfl, h⟩ | ⟨x, _, _, _, _, rfl, h⟩
+  · exact hcmd _ _ _ _ h
+  · exact hqry _ _ _ _ h
 
 theorem fire_inv (hm : ∀ m ∈ v.machines, m.Reach P) (s : State v) (hs : PendingInv P s) (t : Option (TimerRef v))
     {r : State v × List (Requester × EffectV v.event)} :

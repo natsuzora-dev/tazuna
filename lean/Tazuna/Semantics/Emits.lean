@@ -828,43 +828,16 @@ include hi hq hc
 
 theorem runOwn_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (eff : OwnEffectV v.event)
     (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : AccOk i okV b a' := by
-  revert h
-  cases eff with
-  | command name c i' j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc' =>
-      generalize ownCommand (v := v) name i' j = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨x, hmem, hi', hj⟩ := x
-        subst hj
-        intro h
-        have hrej := (hq.commands x hmem).2.1
-        cases hown : v.ownRuns x with
-        | false => exact (runCommand_notOwn T a x hown _ _ h).elim
-        | true =>
-          refine runCommand_ok T hi hq hc a ha x hmem (fun k hk => hc k ?_) _ _ _ (he hrej) h
-          simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
-          exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩
-  | query name c i' o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc' =>
-      generalize ownQuery (v := v) name i' o = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨x, hmem, hi', ho⟩ := x
-        subst ho
-        exact fun h => runQuery_ok T hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · have hrej := (hq.commands x hmem).2.1
+    cases hown : v.ownRuns x with
+    | false => exact (runCommand_notOwn T a x hown _ _ h).elim
+    | true =>
+      refine runCommand_ok T hi hq hc a ha x hmem (fun k hk => hc k ?_) _ _ _ (he hrej) h
+      simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
+      exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩
+  · exact runQuery_ok T hi hq hc a ha x _ _ _ (he (hq.queries x hmem)) h
 
 theorem finish_ok {b : Bool} (s0 : State v) (x : Except Fault (Acc v)) (hx : ∀ a, x = .ok a → AccOk i okV b a) :
     (∀ ev ∈ (finish T s0 x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
@@ -1499,62 +1472,34 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
 /-- An internal step keeps the waiting own effects' sites in `P'`. -/
 theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     (he : EffOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
-  revert h
-  cases eff with
-  | command name c i' j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc' =>
-      generalize ownCommand (v := v) name i' j = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨x, hmem, hi', hj⟩ := x
-        subst hj
-        intro h
-        have hrej := (hq.commands x hmem).2.1
-        cases hown : v.ownRuns x with
-        | false => exact (runCommand_notOwn T a x hown _ _ h).elim
-        | true =>
-          have hd : ∀ k ∈ x.decide.evs i, okV k := fun k hk => hc k (by
-            simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
-            exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩)
-          have hps : (Ty.tuple [Ty.result Ty.nil x.rejection]).isData = true := by
-            have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-          simp only [runCommand, bind, Except.bind] at h
-          split at h
-          · cases h
-          · rename_i r hr
-            have hl := execCommand_live T hi hq hc hv hok hP' a hqa x hmem hd _ _ hr
-            split at h
-            · cases h
-            · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inl rfl)) h
-            · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _
-                (hl _ (.inr ⟨_, rfl⟩)) h
-  | query name c i' o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc' =>
-      generalize ownQuery (v := v) name i' o = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨x, hmem, hi', ho⟩ := x
-        subst ho
-        intro h
-        have hps : (Ty.tuple [x.output]).isData = true := by
-          have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
-        simp only [runQuery] at h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · have hrej := (hq.commands x hmem).2.1
+    cases hown : v.ownRuns x with
+    | false => exact (runCommand_notOwn T a x hown _ _ h).elim
+    | true =>
+      have hd : ∀ k ∈ x.decide.evs i, okV k := fun k hk => hc k (by
+        simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap, List.mem_filter]
+        exact .inr ⟨x, ⟨hmem, hown⟩, hk⟩)
+      have hps : (Ty.tuple [Ty.result Ty.nil x.rejection]).isData = true := by
+        have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+      simp only [runCommand, bind, Except.bind] at h
+      split at h
+      · cases h
+      · rename_i r hr
+        have hl := execCommand_live T hi hq hc hv hok hP' a hqa x hmem hd _ _ hr
         split at h
         · cases h
-        · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
-            { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h
+        · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _ (hl _ (.inl rfl)) h
+        · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he hrej _)) _
+            (hl _ (.inr ⟨_, rfl⟩)) h
+  · have hps : (Ty.tuple [x.output]).isData = true := by
+      have := onAnswer.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    simp only [runQuery] at h
+    split at h
+    · cases h
+    · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
+        { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h
 
 /-- What the cascade keeps of a step in progress: the events and own effects allowed, the own effects' sites in
 `P'`. -/

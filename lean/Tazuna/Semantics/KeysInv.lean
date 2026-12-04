@@ -151,36 +151,10 @@ theorem runOwn_keys (a : Acc v) (ha : KeysOk T a.state) (eff : OwnEffectV v.even
     split at h
     · cases h
     · exact applyEvents_keys T _ { a with state := { a.state with fresh := a.state.fresh + 1 } } ha h
-  revert h
-  cases eff with
-  | command name c i j value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      generalize ownCommand (v := v) name i j = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, hj⟩ := x
-        exact fun h => hcmd x _ _ _ h
-  | query name c i o value onAnswer =>
-    unfold runOwn
-    dsimp only
-    generalize Ty.same c v.caller = oc
-    cases oc with
-    | none => intro h; cases h
-    | some hc =>
-      generalize ownQuery (v := v) name i o = ox
-      cases ox with
-      | none => intro h; cases h
-      | some x =>
-        obtain ⟨hc⟩ := hc
-        obtain ⟨x, -, hi, ho⟩ := x
-        exact fun h => hqry x _ _ _ h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · exact hcmd x _ _ _ h
+  · exact hqry x _ _ _ h
 
 theorem finish_keys (s0 : State v) (hs : KeysOk T s0) (x : Except Fault (Acc v))
     (hx : ∀ a, x = .ok a → KeysOk T a.state) : KeysOk T (finish T s0 x).state := by

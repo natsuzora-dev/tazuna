@@ -362,44 +362,13 @@ theorem runCommand_fresh {a b : Acc v} {x : CommandV v.records v.event v.caller}
 /-- An own command or query that runs takes one counter. -/
 theorem runOwn_fresh {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn T a e = .ok b) :
     b.state.fresh = a.state.fresh + 1 := by
-  cases e with
-  | command name c i j value onAnswer =>
-    dsimp only [runOwn] at h
-    revert h
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro h; change Except.error _ = _ at h; cases h
-    | some hcp =>
-      cases ox with
-      | none => intro h; change Except.error _ = _ at h; cases h
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, -, hi, hj⟩ := x
-        subst hcp hi hj
-        intro h
-        change runCommand T a x _ _ _ = _ at h
-        exact runCommand_fresh T h
-  | query name c i o value onAnswer =>
-    dsimp only [runOwn] at h
-    revert h
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro h; change Except.error _ = _ at h; cases h
-    | some hcp =>
-      cases ox with
-      | none => intro h; change Except.error _ = _ at h; cases h
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, -, hi, ho⟩ := x
-        subst hcp hi ho
-        intro h
-        change runQuery T a x _ _ _ = _ at h
-        unfold runQuery at h
-        split at h
-        · cases h
-        · exact applyEvents_fresh T _ _ h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · exact runCommand_fresh T h
+  · unfold runQuery at h
+    split at h
+    · cases h
+    · exact applyEvents_fresh T _ _ h
 
 theorem OwnEffectV.rel_command_inv {P : ValRen} {e : Ty} {n : String} {c i j : Ty} {x x' : i.den0}
     {f f' : Fun (Ty.fn [Ty.result Ty.nil j] (.list e))}
@@ -418,43 +387,12 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
     (he : ∀ P : PartialBijection, P.Fixes (a.state.fresh + 1) → OwnEffectV.Rel P e e) :
     ∀ b, runOwn T a e = .ok b → Below Acc.Self (a.state.fresh + 1) b := by
   intro b h
-  cases e with
-  | command name c i j value onAnswer =>
-    dsimp only [runOwn] at h
-    revert h
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro h; change Except.error _ = _ at h; cases h
-    | some hcp =>
-      cases ox with
-      | none => intro h; change Except.error _ = _ at h; cases h
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hmem, hi, hj⟩ := x
-        subst hcp hi hj
-        intro h
-        change runCommand T a x _ _ _ = _ at h
-        exact runCommand_self T hv ha hmem (fun _ _ => rel0_own)
-          (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).2) b h
-  | query name c i o value onAnswer =>
-    dsimp only [runOwn] at h
-    revert h
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro h; change Except.error _ = _ at h; cases h
-    | some hcp =>
-      cases ox with
-      | none => intro h; change Except.error _ = _ at h; cases h
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, hmem, hi, ho⟩ := x
-        subst hcp hi ho
-        intro h
-        change runQuery T a x _ _ _ = _ at h
-        exact runQuery_self T hv ha hmem (fun _ _ => rel0_own)
-          (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
+  replace h := runOwn_cases T h
+  rcases h with ⟨x, hmem, _, _, onAnswer, rfl, h⟩ | ⟨x, hmem, _, _, onAnswer, rfl, h⟩
+  · exact runCommand_self T hv ha hmem (fun _ _ => rel0_own)
+      (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_command_inv (he P hP)).2) b h
+  · exact runQuery_self T hv ha hmem (fun _ _ => rel0_own)
+      (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
 
 /-- A step in progress whose names are all below its counter. The own cascade keeps it (`ownSys_preserved`). -/
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a

@@ -921,6 +921,47 @@ theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s)
   have hb : P (base s x) := by cases x <;> assumption
   exact step_cases (motive := fun r => P r.state) T (fun _ _ => hb) (fun a h => hfin _ a hb h)
 
+/-- An own effect that ran is a listed command or query of the service, called by the service itself, with the
+effect's input and answer function. -/
+theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn T a eff = .ok b) :
+    (∃ x ∈ v.commands, ∃ name value onAnswer, eff = .command name v.caller x.input x.rejection value onAnswer ∧
+      runCommand T a x own value onAnswer = .ok b) ∨
+    ∃ x ∈ v.queries, ∃ name value onAnswer, eff = .query name v.caller x.input x.output value onAnswer ∧
+      runQuery T a x own value onAnswer = .ok b := by
+  cases eff with
+  | command name c i j value onAnswer =>
+    revert h
+    unfold runOwn
+    dsimp only
+    generalize Ty.same c v.caller = oc
+    generalize ownCommand (v := v) name i j = ox
+    cases oc with
+    | none => intro h; cases h
+    | some hc =>
+      cases ox with
+      | none => intro h; cases h
+      | some x =>
+        obtain ⟨hc⟩ := hc
+        obtain ⟨x, hmem, hi, hj⟩ := x
+        subst hc hi hj
+        exact fun h => .inl ⟨x, hmem, name, value, onAnswer, rfl, h⟩
+  | query name c i o value onAnswer =>
+    revert h
+    unfold runOwn
+    dsimp only
+    generalize Ty.same c v.caller = oc
+    generalize ownQuery (v := v) name i o = ox
+    cases oc with
+    | none => intro h; cases h
+    | some hc =>
+      cases ox with
+      | none => intro h; cases h
+      | some x =>
+        obtain ⟨hc⟩ := hc
+        obtain ⟨x, hmem, hi, ho⟩ := x
+        subst hc hi ho
+        exact fun h => .inr ⟨x, hmem, name, value, onAnswer, rfl, h⟩
+
 end Step
 
 /-- Runs the inputs in order from `s`: the final state and every step's result. -/

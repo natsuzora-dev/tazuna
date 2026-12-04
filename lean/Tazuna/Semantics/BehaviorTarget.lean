@@ -516,45 +516,14 @@ theorem runCommand_sent {base : List (Pending v.event)} {outs : List OutLine} {a
 theorem runOwn_sent {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnEffectV v.event)
     (h : Sent base outs a) : ∀ b, runOwn T a e = .ok b → Sent base outs b := by
   intro b hb
-  cases e with
-  | command name c i j value onAnswer =>
-    dsimp only [runOwn] at hb
-    revert hb
-    generalize Ty.same c v.caller = oc
-    generalize ownCommand (v := v) name i j = ox
-    cases oc with
-    | none => intro hb; change Except.error _ = _ at hb; cases hb
-    | some hcp =>
-      cases ox with
-      | none => intro hb; change Except.error _ = _ at hb; cases hb
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, -, hi, hj⟩ := x
-        subst hcp hi hj
-        intro hb
-        change runCommand T a x _ _ _ = _ at hb
-        exact runCommand_sent T h hb
-  | query name c i o value onAnswer =>
-    dsimp only [runOwn] at hb
-    revert hb
-    generalize Ty.same c v.caller = oc
-    generalize ownQuery (v := v) name i o = ox
-    cases oc with
-    | none => intro hb; change Except.error _ = _ at hb; cases hb
-    | some hcp =>
-      cases ox with
-      | none => intro hb; change Except.error _ = _ at hb; cases hb
-      | some x =>
-        obtain ⟨hcp⟩ := hcp
-        obtain ⟨x, -, hi, ho⟩ := x
-        subst hcp hi ho
-        intro hb
-        change runQuery T a x _ _ _ = _ at hb
-        unfold runQuery at hb
-        split at hb
-        · cases hb
-        · refine applyEvents_sent T _ _ ?_ b hb
-          exact h
+  replace hb := runOwn_cases T hb
+  rcases hb with ⟨x, _, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
+  · exact runCommand_sent T h hb
+  · unfold runQuery at hb
+    split at hb
+    · cases hb
+    · refine applyEvents_sent T _ _ ?_ b hb
+      exact h
 
 theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pending v.event)}
     (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base [] a) :
