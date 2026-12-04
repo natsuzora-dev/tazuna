@@ -204,15 +204,6 @@ termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
-/-- A formula false in every model by `const?`, so a question asserting it is settled without the solver. -/
-def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
-
-theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
-  unfold isFalse at h
-  cases hw : t.const? with
-  | none => simp [hw] at h
-  | some w => simp_all [const?_denote M t hw]
-
 end Term
 
 /-! Reading constants with sharing. `Term.const?` follows the tree, so a term whose shared parts nest costs time
@@ -358,6 +349,16 @@ def constFast {s : SmtSort} (t : Term s) : Option Val := (t.constC {}).1
 @[csimp] theorem const?_eq_constFast : @Term.const? = @Term.constFast := by
   funext s t
   exact (constC_ok t {} SharedMap.ok_empty).1.symm
+
+/-- A formula false in every model by `const?`, so a question asserting it is settled without the solver. It sits
+after `const?_eq_constFast` so its compiled code reads shared terms once. -/
+def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
+
+theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
+  unfold isFalse at h
+  cases hw : t.const? with
+  | none => simp [hw] at h
+  | some w => simp_all [const?_denote M t hw]
 
 end Term
 
