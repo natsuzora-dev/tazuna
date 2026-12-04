@@ -1130,7 +1130,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
   obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf (by simp [StepAsk.script, hcx]))
     (stateContext_ok coded).2.1 (hctx' (stateContext coded).below (by simp [StepAsk.script, hcx])) hst
   obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
-    (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
+    (forall2_vars inp.tys inp.terms (stateTys v (shapes v)).length (stepInputs_terms hmem) hip)
   have hev : v.event.isData = true := v.event_data
   have hsrt : Sorted L v.event (M.vars (trigVar inp)) := by
     have hlt : trigVar inp < (stateTys v (shapes v) ++ inp.tys ++ [v.event]).length := by simp [trigVar, stateWidth]

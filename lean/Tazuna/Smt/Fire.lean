@@ -610,8 +610,8 @@ theorem timers_encode (m : MachineV r e)
     rfl
   have hslot : ∀ (sl : InstSlot L m) (q : (InstSlot L m × TTerm (L.sort (Ty.option (Ty.timer m.state)))) × TTerm .bool) (y : m.key.den × m.state.den),
       timerSlot L m tc records sl = .ok q → ETab L m.key m.state y (SlotItems.denotes M sl.slot.2) →
-      ∃ (cx : Code L _) (a : Code L (Ty.option (Ty.timer m.state))) (c1 : TTerm .bool) (at_ : Term), Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, (instOfD m y).key, (instOfD m y).state, ())))
-        cx ∧ tc (cx, ()) = .ok (a, c1) ∧ Code.term? (Ty.option (Ty.timer m.state)) a = some at_ ∧
+      ∃ (cx : Code L _) (a : Code L (Ty.option (Ty.timer m.state))) (c1 : TTerm .bool), Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, (instOfD m y).key, (instOfD m y).state, ())))
+        cx ∧ tc (cx, ()) = .ok (a, c1) ∧
         q = ((sl, TTerm.share a), TTerm.ite sl.flag c1 tt) := by
     rintro ⟨f, key, st⟩ q y hq ⟨zk, zv, hvs, hk, hv⟩
     simp only [InstSlot.slot, SlotItems.denotes, List.cons.injEq, and_true] at hvs
@@ -619,7 +619,7 @@ theorem timers_encode (m : MachineV r e)
     obtain ⟨ctxT, g1, hq⟩ := bind_ok.1 hq
     obtain ⟨⟨a, c1⟩, g3, hq⟩ := bind_ok.1 hq
     cases pure_ok.1 hq
-    refine ⟨_, a, c1, _, ?_, g3, Code.term?_eq (h := rfl), rfl⟩
+    refine ⟨_, a, c1, ?_, g3, rfl⟩
     have hku : Ty.up _ m.key_data (instOfD m y).key = y.1 := Ty.up_down _ _ _
     have hsu : Ty.up _ m.state_data (instOfD m y).state = y.2 := Ty.up_down _ _ _
     exact tctx_rel m (hku ▸ hxk ▸ hk) (hsu ▸ hxs ▸ hv) hrec' g1
@@ -643,7 +643,7 @@ theorem timers_encode (m : MachineV r e)
         cases pure_ok.1 hg
         simp only [InstSlot.slot] at hf
         simp [holds_ite, hf, Val.toBool, holds_tt]
-      · obtain ⟨cx, a, c1, at_, hcx, g3, -, hq⟩ := hslot sl _ y hg hey
+      · obtain ⟨cx, a, c1, hcx, g3, hq⟩ := hslot sl _ y hg hey
         simp only [Prod.mk.injEq] at hq
         rw [hq.2]
         have hf' : sl.flag.denote M = .bool true := hf
@@ -661,13 +661,13 @@ theorem timers_encode (m : MachineV r e)
     show TimerOk M L m recs q.1.1 q.1.2
     rw [hsl sl q hg]
     intro hfl y hey
-    obtain ⟨cx, a, c1, at_, hcx, g3, g4, hq⟩ := hslot sl q y hg hey
+    obtain ⟨cx, a, c1, hcx, g3, hq⟩ := hslot sl q y hg hey
     subst hq
     have hc1 : Holds M c1 := by
       have := hcq; simp only at this; simpa [holds_ite, hfl, Val.toBool] using this
     have ha := timer_app m htc hc0 hcx g3 hc1
-    dsimp only; erw [TTerm.denote_share, ← TTerm.raw_denote, show TTerm.raw a = at_ from Option.some.inj g4]
-    exact (rel_term g4 _).1 ha
+    dsimp only; erw [TTerm.denote_share]
+    exact (rel_sorted (h := rfl) _).1 ha
 
 end
 

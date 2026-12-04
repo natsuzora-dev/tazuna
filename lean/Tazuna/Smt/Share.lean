@@ -1,7 +1,7 @@
 import Tazuna.Smt.Term
 import Std.Data.HashMap
 
-/-! Sharing in scripts. The encoding marks with `Term.share` each value it may use more than once; as a tree such a
+/-! Sharing in scripts. The encoding marks with `TTerm.share` each value it may use more than once; as a tree such a
 term repeats wherever it is used, so chained operations on one collection would grow the tree exponentially. A
 script instead defines each distinct shared term once, `(define-fun s<i> () S body)`, and refers to it as `s<i>`
 (hash-consing, as solvers keep terms internally). `TTerm.extract` finds repeats by the stored hash and confirms each

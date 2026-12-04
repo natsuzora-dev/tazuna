@@ -52,12 +52,12 @@ def SymInput.tys : SymInput L v shs n → List Ty
   | .clock _ (some ⟨j, _⟩) => [.int, (v.machines.get j).key]
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
-noncomputable def SymInput.terms : SymInput L v shs n → List Term
-  | .command _ caller input | .query _ caller input => [caller.raw, input.raw]
-  | .answer _ _ to value | .unmatched _ to value => [to.raw, value.raw]
-  | .event _ value => [value.raw]
-  | .clock time none => [time.raw]
-  | .clock time (some ⟨_, k⟩) => [time.raw, k.raw]
+def SymInput.terms : SymInput L v shs n → List (Σ s, TTerm s)
+  | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
+  | .answer _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
+  | .event _ value => [⟨_, value⟩]
+  | .clock time none => [⟨_, time⟩]
+  | .clock time (some ⟨_, k⟩) => [⟨_, time⟩, ⟨_, k⟩]
 
 /-- The clock lines with their terms the constants from `v<b>` on: one that names no timer, and one per machine with a
 timer that names one of its instances, by its key. -/

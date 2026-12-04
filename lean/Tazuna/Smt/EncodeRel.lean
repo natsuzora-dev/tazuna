@@ -259,27 +259,18 @@ theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty
     exact relAlts_up d i a (k + 1) vs hvs y v hv
 end
 
-theorem rel_term : {t : Ty} → {s : Code L t} → {x : Term} → Code.term? t s = some x → (v : t.den) →
+theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : TTerm (L.sort t)} → Code.sorted? t s = some x → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
-    cases k <;> simp only [Code.term?, Dsl.coding, DslCoding.term?, reduceCtorEq] at h <;> cases h <;> exact (TTerm.raw_denote M _).symm ▸ Iff.rfl
+    cases k <;> simp only [Code.sorted?, Dsl.coding, DslCoding.sorted?, reduceCtorEq] at h <;> cases h <;> exact Iff.rfl
   | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
-    cases h; exact (TTerm.raw_denote M _).symm ▸ Iff.rfl
-
-theorem rel_term_raw {t : Ty} {s : Code L t} {x : TTerm (L.sort t)} (h : Code.term? t s = some x.raw) (v : t.den) :
-    Rel M L t v s ↔ RelV L t v (x.denote M) := by
-  have e := rel_term (M := M) h v; rwa [TTerm.raw_denote] at e
-
-theorem rel_sorted? {t : Ty} {s : Code L t} {x : TTerm (L.sort t)} (h : Code.sorted? t s = some x) (v : t.den) :
-    Rel M L t v s ↔ RelV L t v (x.denote M) := by
-  have e := rel_term (M := M) (Code.sorted?_raw h) v; rwa [TTerm.raw_denote] at e
+    cases h; exact Iff.rfl
 
 theorem rel_sorted {t : Ty} {s : Code L t} {h : t.termCoded = true} (v : t.den) :
-    Rel M L t v s ↔ RelV L t v ((Code.sorted t s h).denote M) := by
-  have e := rel_term (M := M) (Code.term?_eq (c := s) (h := h)) v
-  rwa [← Code.sorted_raw, TTerm.raw_denote] at e
+    Rel M L t v s ↔ RelV L t v ((Code.sorted t s h).denote M) :=
+  rel_sorted? Code.sorted?_eq v
 
 theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))

@@ -109,9 +109,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
       · obtain ⟨vals, ev, hv⟩ := hr
         have hl := relVs_length _ _ hv
         have hp := hpa d _ 0 ys c2 h2 hc2 y (by
-          rw [← SlotItems.raws_denotes, selItems_raws]
-          have := denotes_sels M d 0 (TTerm.raw x) vals ((TTerm.raw_denote M x).trans ev)
-          rw [hl] at this; simpa using this ▸ hv)
+          rw [selItems_denotes_all M ((TTerm.denote_cast M _ x).trans ev) hl.symm]; exact hv)
         simp only [TTerm.ofFound, TTerm.denote, TTerm.denote_cast, TTerm.denotes_eq_map]
         exact relAlts_inj d 0 (vs := [fs]) ⟨0, by simp⟩ _ _ hp
       · exact nomatch e'

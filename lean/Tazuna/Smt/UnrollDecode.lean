@@ -449,15 +449,15 @@ theorem machinesRel_share : (ms : List (MachineV v.records v.event)) → (xs : P
   | [], .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ sms, h => by
     obtain ⟨h1, h2⟩ := h
-    exact ⟨by simpa only [TTerm.raw_share, TTerm.denote_share] using h1, machinesRel_share ms xs sms h2⟩
+    exact ⟨by simpa only [TTerm.denote_share] using h1, machinesRel_share ms xs sms h2⟩
 
 theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs S s) : StateRel M L T shs S.share s where
-  records := by simpa only [SymState.share, TTerm.raw_share, TTerm.denote_share] using hR.records
-  now := by simpa only [SymState.share, TTerm.raw_share, TTerm.denote_share] using hR.now
-  fresh := by simpa only [SymState.share, TTerm.raw_share, TTerm.denote_share] using hR.fresh
-  nextId := by simpa only [SymState.share, TTerm.raw_share, TTerm.denote_share] using hR.nextId
-  pending := by simpa only [SymState.share, TTerm.raw_share, TTerm.denote_share] using hR.pending
+  records := by simpa only [SymState.share, TTerm.denote_share] using hR.records
+  now := by simpa only [SymState.share, TTerm.denote_share] using hR.now
+  fresh := by simpa only [SymState.share, TTerm.denote_share] using hR.fresh
+  nextId := by simpa only [SymState.share, TTerm.denote_share] using hR.nextId
+  pending := by simpa only [SymState.share, TTerm.denote_share] using hR.pending
   machines := machinesRel_share _ _ _ hR.machines
 
 /-- A chain of states chosen by conditions denotes the state of the first condition that holds. -/

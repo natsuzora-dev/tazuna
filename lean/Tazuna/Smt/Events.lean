@@ -272,8 +272,8 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have h1 : Code.ofSorted? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofSorted?_some (t := Ty.applyContext v.records)
     have h2 : Code.ofSorted? (L := L) v.event (TTerm.share yT) = some ec := by
       rw [← hecE]; exact Code.ofSorted?_some
-    have h4 : Code.term? v.records r' = some rtT.raw := by
-      rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
+    have h4 : Code.sorted? v.records r' = some rtT := by
+      rw [← hrtE]; exact Code.sorted?_eq
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
     · rw [holds_andT]
       cases b with
@@ -309,7 +309,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') (rtT.share.denote M) := fun hca => by
             have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
-            rw [TTerm.denote_share]; exact (rel_term_raw h4 _).1 hr'
+            rw [TTerm.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
             fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
@@ -373,7 +373,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
           have hrt : RelV L v.records (Ty.up _ v.records_data recs') (rtT.share.denote M) := by
-            rw [TTerm.denote_share]; exact (rel_term_raw h4 _).1 hr'
+            rw [TTerm.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
           obtain ⟨effss, hstarts, hfls⟩ := machines_starts (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs

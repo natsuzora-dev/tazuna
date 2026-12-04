@@ -340,7 +340,8 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
   cases pure_ok.1 hg
   generalize hfn : anyT (hits.map fun (g, h, _) => TTerm.and g h) = found at *
   generalize hold' : TTerm.pickT dflt hits = old at *
-  have hot0 : (N.view o).raw = Code.term (Ty.next m.state) o := by erw [TTerm.raw_cast]; rfl
+  have hot0 : ∀ v, Smt.Rel M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
+    erw [Found.denote_view]; exact rel_sorted (h := rfl) v
   generalize N.view o = ot at *
   refine ⟨_, rfl, hxs, ?_⟩
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
@@ -387,8 +388,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     have hold := hpick _ (by rw [hlook]; rfl)
     have hocx := ctx_rel m hkr hold hrec hnow h3
     have hoo := on_app m hon hocx hev h5 hc1
-    have hot := (rel_term (hot0 ▸ Code.term?_eq) _).1 hoo
-    rw [TTerm.raw_denote] at hot
+    have hot := (hot0 _).1 hoo
     unfold Step.reactKey startedOf
     rw [hfind]
     simp only

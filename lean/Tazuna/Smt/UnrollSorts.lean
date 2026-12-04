@@ -16,7 +16,7 @@ variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Na
 and data types. -/
 theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) :
-    (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) ∧
+    (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) ∧
       ∀ t ∈ (p.2 c).tys, t.isData = true := by
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
@@ -55,10 +55,10 @@ theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat ×
 /-- Placing kinds takes the constants their types list, in order: each placed input's terms are the constants at its
 place in that list, and the constant after the last is past them all. -/
 theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
-    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i))) →
+    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
     (placeKinds ks b).2 = b + ((placeKinds ks b).1.flatMap SymInput.tys).length ∧
     ∀ x ∈ (placeKinds ks b).1, (∃ p ∈ ks, ∃ c, x = p.2 c) ∧ ∃ j,
-      x.terms = (List.range x.tys.length).map (fun i => .var (b + j + i)) ∧
+      x.terms.map (·.2.varNum?) = (List.range x.tys.length).map (fun i => some (b + j + i)) ∧
       ∀ i (h : i < x.tys.length), ((placeKinds ks b).1.flatMap SymInput.tys)[j + i]? = some x.tys[i]
   | [], b, _ => ⟨rfl, fun _ h => by cases h⟩
   | (w, f) :: ks, b, hk => by
@@ -83,7 +83,7 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Se
 
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
-      (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i)) := by
+      (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
   intro p hp c
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp

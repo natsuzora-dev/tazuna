@@ -460,12 +460,12 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
       exact H
 
 theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
-    (sms : Step.Machines ms) → Term.denotes M (tableTerms xs) = Term.denotes M (tableTerms ys) →
+    (sms : Step.Machines ms) → (tableTerms xs).map (·.2.denote M) = (tableTerms ys).map (·.2.denote M) →
     MachinesRel M L T ms xs sms → MachinesRel M L T ms ys sms
   | [], .nil, .nil, .nil, _, h => h
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, he, h => by
     obtain ⟨⟨tbl, ht, hs⟩, h⟩ := h
-    simp only [tableTerms, Term.denotes, List.cons.injEq, TTerm.raw_denote] at he
+    simp only [tableTerms, List.map_cons, List.cons.injEq] at he
     exact ⟨⟨tbl, he.1 ▸ ht, hs⟩, machinesRel_congr ms xs ys sms he.2 h⟩
 
 /-- Two step terms say the same in the model: the same values, and slots holding the same news, own effects and
@@ -482,7 +482,7 @@ structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.e
   events : ∀ evs : List v.event.den0, EventsRel M L b.done.events evs → EventsRel M L a.done.events evs
 
 theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v shs} (hab : Agrees M L v.event a b)
-    (ht : Term.denotes M (tableTerms a.done.tables) = Term.denotes M (tableTerms b.done.tables))
+    (ht : (tableTerms a.done.tables).map (·.2.denote M) = (tableTerms b.done.tables).map (·.2.denote M))
     {acc : Step.Acc v} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc b.done b.fresh q0 r) :
     AccRel M L T shs acc a.done a.fresh q0 r := by
@@ -492,16 +492,16 @@ theorem AccRel.congr {shs : List (PendingShape v.event)} {a b : StepTerms L v sh
 
 theorem pick_tables {r e : Ty} {c : TTerm .bool} {bc : Bool} (hc : c.denote M = .bool bc) : {ms : List (MachineV r e)} →
     (A B : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
-    Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c x y)) A B)) =
-      Term.denotes M (tableTerms (if bc then A else B))
+    (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c x y)) A B)).map (·.2.denote M) =
+      (tableTerms (if bc then A else B)).map (·.2.denote M)
   | _, .nil, .nil => by cases bc <;> rfl
   | _, .cons x A, .cons y B => by
     have ih := pick_tables hc A B
-    cases bc <;> simp_all [PerMachine.zipWith, tableTerms, TTerm.raw_share, TTerm.raw, Term.denotes, Term.denote, toBool_bool]
+    cases bc <;> simp_all [PerMachine.zipWith, tableTerms, TTerm.denote, toBool_bool]
 
 theorem pick_tables_false {r e : Ty} {c : TTerm .bool} (hc : c.denote M = .bool false) {ms : List (MachineV r e)}
     (A B : PerMachine (fun m => TTerm (L.sort m.table)) ms) :
-    Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c x y)) A B)) = Term.denotes M (tableTerms B) := by
+    (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c x y)) A B)).map (·.2.denote M) = (tableTerms B).map (·.2.denote M) := by
   simpa using pick_tables hc A B
 
 /-- The terms picked where the flag holds, over terms that write nothing, say of a run what the picked terms say. -/
@@ -530,7 +530,7 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
     t.fault.denote M = base.fault.denote M ∧ t.fresh.denote M = base.fresh.denote M ∧
       t.done.records.denote M = base.done.records.denote M ∧ t.done.nextId.denote M = base.done.nextId.denote M ∧
       t.done.queued.denote M = base.done.queued.denote M ∧
-      Term.denotes M (tableTerms t.done.tables) = Term.denotes M (tableTerms base.done.tables) ∧
+      (tableTerms t.done.tables).map (·.2.denote M) = (tableTerms base.done.tables).map (·.2.denote M) ∧
       (∀ ds n0, NewsRel M L shs ds t.done.news [] n0) ∧
       (∀ q0, OwnRel M L t.done.owns ([] : List (OwnEffectV v.event)) q0) ∧
         EventsRel M L t.done.events ([] : List v.event.den0)
@@ -558,7 +558,7 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     (∀ (i : Nat) (kk : TTerm .bool × StepTerms L v shs), ks[i]? = some kk → kk.1.denote M = .bool (decide (i = k))) →
     let t := ks.foldr (fun k t => pickTerms k.1 k.2 t) base
     Agrees M L e t st ∧
-      Term.denotes M (tableTerms t.done.tables) = Term.denotes M (tableTerms st.done.tables)
+      (tableTerms t.done.tables).map (·.2.denote M) = (tableTerms st.done.tables).map (·.2.denote M)
   | [], _, _, _, h, _ => by simp at h
   | (c', a) :: ks, 0, c, st, hk, ht => by
     simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hk
@@ -583,8 +583,8 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     · have := eventsRel_append (eventsRel_gate hc h) i9
       rw [List.append_nil] at this
       exact this
-    · show Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c' x y)) a.done.tables
-        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)) = _
+    · show (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c' x y)) a.done.tables
+        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)).map (·.2.denote M) = _
       rw [pick_tables hc]
       rfl
   | (c', a) :: ks, j + 1, c, st, hk, ht => by
@@ -599,8 +599,8 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     · exact newsRel_append (newsRel_gate_false (L := L) (shs := shs) (ds := ds) hc n0) (h1.news ds effs n0 h)
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (h1.owns os q0 h)
     · exact eventsRel_append (eventsRel_gate_false hc _) (h1.events evs h)
-    · show Term.denotes M (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c' x y)) a.done.tables
-        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)) = _
+    · show (tableTerms (PerMachine.zipWith (fun x y => TTerm.share (.ite c' x y)) a.done.tables
+        (List.foldr (fun k t => pickTerms k.1 k.2 t) base ks).done.tables)).map (·.2.denote M) = _
       rw [pick_tables_false hc]
       exact h2
 

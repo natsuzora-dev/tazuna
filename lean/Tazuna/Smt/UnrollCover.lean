@@ -122,7 +122,7 @@ variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Na
 
 /-- Each placed kind sits between the kinds placed before and after it, its terms the constants after theirs. -/
 theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
-    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms = (List.range p.1).map (fun i => .var (c + i))) →
+    (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
     ∀ x ∈ (placeKinds ks b).1, ∃ pre post c, (placeKinds ks b).1 = pre ++ x :: post ∧
       c = b + (pre.flatMap SymInput.tys).length ∧ (∃ p ∈ ks, x = p.2 c)
   | [], b, _ => fun _ h => by cases h
@@ -783,7 +783,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
         rw [← heq'] at hl ht'
         simp only [SymInput.tys, List.length_cons, List.length_nil] at hl
         rw [← hl] at ht'
-        simpa [SymInput.terms, List.range_succ] using ht'
+        simpa [SymInput.terms, TTerm.varNum?, List.range_succ] using ht'
       subst hcc
       have hk0 := kindVals_answer (k := k) (j := j) (toT := .var c) (valT := .var (c + 1)) hc hvs
       rw [heq'] at hk0

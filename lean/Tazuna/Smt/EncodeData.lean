@@ -74,17 +74,6 @@ theorem relVs_get : {ts : List Ty} → (y : Ty.dens ts) → (vals : List Val) �
   | _ :: _, (_, _), _, ⟨_, _, e, _, h2⟩, ⟨k + 1, hk⟩ => by
     subst e; exact relVs_get _ _ h2 ⟨k, Nat.lt_of_succ_lt_succ hk⟩
 
-theorem denotes_sels (M : Model) (d k : Nat) (x : Term) (vals : List Val) (hx : x.denote M = .ctor d k vals) :
-    Term.denotes M ((List.range vals.length).map fun j => .sel d k j x) = vals := by
-  have : ∀ (ts : List Term), Term.denotes M ts = ts.map (Term.denote M) := by
-    intro ts; induction ts with
-    | nil => rfl
-    | cons t ts ih => simp [Term.denotes, ih]
-  rw [this, List.map_map]
-  apply List.ext_getElem (by simp)
-  intro j h1 h2
-  simp [Term.denote, hx, h2]
-
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
 theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : TTerm (.dt d)) (i : Nat) (vals : List Val)
@@ -124,7 +113,7 @@ theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs
     (s : TTerm (L.sort (.adt i args vs))) (x : Ty.alts vs) (hx : RelV L (.adt i args vs) x (s.denote M)) :
     (TTerm.is F.d v (F.view s)).denote M = .bool (Alts.proj x v).isSome ∧
       ∀ y, Alts.proj x v = some y →
-        RelVs L (vs.get v) y (Term.denotes M ((List.range (vs.get v).length).map fun j => .sel F.d v j s.raw)) := by
+        RelVs L (vs.get v) y (SlotItems.denotes M (selItems (L := L) F.d v (F.view s) (vs.get v) 0)) := by
   obtain ⟨d, n, hf, hr⟩ := hx
   obtain ⟨d', n', hF⟩ := F
   obtain ⟨rfl, rfl⟩ : d = d' ∧ n = n' := by simpa using hf.symm.trans hF
@@ -143,7 +132,7 @@ theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs
     subst hj
     have hl := relVs_length _ _ (hv y hy)
     have : (vs.get v).length = vals.length := hl.symm
-    rw [this, denotes_sels M d v.val (TTerm.raw s) vals ((TTerm.raw_denote M s).trans e)]
+    rw [selItems_denotes_all M ((TTerm.denote_cast M _ s).trans e) this]
     exact hv y hy
 
 theorem denote_andT_false (a b : TTerm .bool) (ha : a.denote M = .bool false) : (andT a b).denote M = .bool false := by
@@ -195,8 +184,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     · rename_i fs hfs
       have hl := relVs_length _ _ hv
       refine encodePats_agrees ps x fs (rels_ofItems (need_ok.1 hfs) x ?_) m δs h
-      simp only [← SlotItems.raws_denotes, selItems_raws, Found.view, TTerm.raw_cast, Nat.zero_add]
-      rw [← hl, denotes_sels M d 0 (TTerm.raw s) vals ((TTerm.raw_denote M s).trans e)]; exact hv
+      rw [selItems_denotes_all M ((TTerm.denote_cast M _ s).trans e) hl.symm]; exact hv
   | @Pat.ctor i args vs _ v ps, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
     split at h
@@ -221,7 +209,7 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
           | some y =>
             rw [hp] at hm0
             have hy := rels_ofItems hof y (by
-              simpa only [← SlotItems.raws_denotes, selItems_raws, Found.view, TTerm.raw_cast, Nat.zero_add, TTerm.denote_cast] using hfields y hp)
+              exact hfields y hp)
             obtain ⟨h1, h2⟩ := encodePats_agrees ps y _ hy m' δ' hr
             refine ⟨?_, fun δ hδ => h2 δ (by simpa using hδ)⟩
             rw [denote_andT _ _ _ _ hm0 h1]

@@ -83,7 +83,8 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
   cases pure_ok.1 hg
   generalize hfn : anyT (hits.map fun (g, h, _) => TTerm.and g h) = found at *
   generalize hold' : TTerm.pickT dflt hits = old at *
-  have hot0 : (N.view o).raw = Code.term (Ty.next m.state) o := by erw [TTerm.raw_cast]; rfl
+  have hot0 : ∀ v, Smt.Rel M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
+    erw [Found.denote_view]; exact rel_sorted (h := rfl) v
   generalize N.view o = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
@@ -130,8 +131,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
     · rintro ⟨hc1, hrest⟩
       refine ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc1, ?_⟩
       have hoo := on_app m hon hocx hev h5 hc1
-      have hot := (rel_term (hot0 ▸ Code.term?_eq) _).1 hoo
-      rw [TTerm.raw_denote] at hot
+      have hot := (hot0 _).1 hoo
       cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
       | inl u => trivial
       | inr x => match x with
@@ -150,8 +150,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
       have hc1 := (hx.on _ _ _ _ hocx hev o c1 h5).2 p1
       refine ⟨hc1, ?_⟩
       have hoo := on_app m hon hocx hev h5 hc1
-      have hot := (rel_term (hot0 ▸ Code.term?_eq) _).1 hoo
-      rw [TTerm.raw_denote] at hot
+      have hot := (hot0 _).1 hoo
       cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
       | inl u =>
         rw [hon'] at hot

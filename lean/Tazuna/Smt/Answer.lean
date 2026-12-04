@@ -383,9 +383,10 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     exact find_pending (sh0 :: rest) tbl.1 tbl.2 y (hperm.mem_iff.1 hy)
   obtain ⟨f0, f1, f2, f3, ⟨⟩⟩ := fx
   obtain ⟨v0, vs0, rfl, -, v1, vs1, rfl, hv1, v2, vs2, rfl, hv2, v3, vs3, rfl, hv3, rfl⟩ := hfx
-  have hsel (i : Nat) (w : Val) (hw : [v0, v1, v2, v3][i]? = some w) : (Term.sel de k i teT.raw).denote M = w := by
+  have hsel (i : Nat) (w : Val) (hw : [v0, v1, v2, v3][i]? = some w) {s : SmtSort} :
+      (TTerm.sel (s := s) de k i (Found.view ⟨de, nP, h2⟩ teT)).denote M = w := by
     rw [Nat.zero_add] at hzv'
-    rw [sel_ctor _ (hte.trans hzv'), hw]; rfl
+    rw [sel_ctorT (d := de) (x := Found.view ⟨de, nP, h2⟩ teT) _ ((Found.denote_view M ⟨de, nP, h2⟩ teT _).trans (hte.trans hzv')), hw]; rfl
   have hd0 : (Ty.tuple sh.ks).isData = true := sh.hks
   have hdata := sh.hfields
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at hdata
@@ -409,7 +410,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨da', na', vals3, hfa, hv3e, hrel3⟩ := hv3
   obtain rfl := find_det hfa h4
   have hσa : Rels M L sh.answerΓ f3 (tupleCodes da' sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (TTerm.sel de k 3 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
-    tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
+    tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
   generalize hvcE : Code.ofSorted (L := L) (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
   have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
   have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofSorted? h6 _).2 hval
@@ -443,17 +444,17 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       cases pure_ok.1 h9
       obtain ⟨dn', nn', vals2, hfe, hv2e, hrel2⟩ := hv2
       obtain rfl := find_det hfe hE
-      dsimp only [Found.view, TTerm.raw_cast] at g5
+      dsimp only [Found.view] at g5
       generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) hsi = ic at g5
       have g3 : Code.ofSorted? (L := L) si (.sel de k 1 (Found.view ⟨de, nP, h2⟩ teT)) = some ic := hicE ▸ Code.ofSorted?_some
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) :=
-        tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
+        tupleCodes_rels Γ _ _ [] vals2 f2 (by rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
       have hσe' : Rels M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 (Found.view ⟨de, nP, h2⟩ teT)) 0) := by
         have e : Ty.up (.tuple Γ) es.hΓ (Ty.down _ hd2 f2) = f2 := Ty.up_down _ hd2 f2
         rw [e]; exact hσe
       have hΓe := notFn_of_holdsFns es.hF
       have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
-        rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; erw [Found.raw_view]; rw [hsel 1 v1 rfl]; exact hv1)
+        rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, answerTy so none]).isData = true := by
         simp [Ty.isData, Ty.isDatas, hd1, hans]
       have hargs2 : Smt.Rels M L [si, answerTy so none]

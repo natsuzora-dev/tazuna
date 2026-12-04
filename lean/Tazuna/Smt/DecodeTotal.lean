@@ -42,19 +42,23 @@ theorem sorted_append_right {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length
   simp only [Nat.add_sub_cancel_left] at hs
   exact sorted_of_varSorted (hB _ (List.getElem_mem h)) hs
 
-/-- Constants from `v<b>` on whose values have the types' sorts, as terms. -/
-theorem forall2_vars : (tys : List Ty) → (b : Nat) → (∀ n (h : n < tys.length), Sorted L tys[n] (M.vars (b + n))) →
-    Forall2 (fun t x => Sorted L t (Term.denote M x)) tys ((List.range tys.length).map fun i => .var (b + i))
-  | [], _, _ => trivial
-  | t :: ts, b, h => by
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
+/-- Terms that are the constants from `v<b>` on, whose values have the types' sorts. -/
+theorem forall2_vars : (tys : List Ty) → (ts : List (Σ s, TTerm s)) → (b : Nat) →
+    ts.map (·.2.varNum?) = (List.range tys.length).map (fun i => some (b + i)) →
+    (∀ n (h : n < tys.length), Sorted L tys[n] (M.vars (b + n))) →
+    Forall2 (fun t x => Sorted L t (x.2.denote M)) tys ts
+  | [], [], _, _, _ => trivial
+  | [], _ :: _, _, he, _ => by simp at he
+  | _ :: _, [], _, he, _ => by simp [List.range_succ_eq_map] at he
+  | t :: tys, ⟨_, x⟩ :: ts, b, he, h => by
+    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_cons, List.map_map] at he
+    obtain ⟨e0, he⟩ := List.cons.inj he
     have h0 := h 0 (by simp)
-    simp only [List.getElem_cons_zero, Nat.add_zero] at h0
-    refine ⟨by simpa [Term.denote, TTerm.denote] using h0, ?_⟩
-    have := forall2_vars ts (b + 1) fun n hn => by
-      have := h (n + 1) (by simp; omega)
-      simpa [Nat.add_assoc, Nat.add_comm 1 n] using this
-    simpa [Function.comp_def, Nat.add_assoc, Nat.add_comm 1] using this
+    simp only [List.getElem_cons_zero, Nat.add_zero] at h0 e0
+    refine ⟨by show Sorted L t (x.denote M); rw [TTerm.varNum?_denote M e0]; exact h0, ?_⟩
+    refine forall2_vars tys ts (b + 1) (by rw [he]; apply List.map_congr_left; intro i _; simp only [Function.comp]; congr 1; omega) fun n hn => ?_
+    have := h (n + 1) (by simp; omega)
+    simpa [Nat.add_assoc, Nat.add_comm 1 n] using this
 
 theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.event)) → (k : Nat) →
     (∀ i (h : i < ms.length), Sorted L ms[i].table (M.vars (k + i))) → MachinesSorted M L ms (machineVars ms k)
@@ -98,7 +102,7 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
 its types are data. -/
 theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : TTerm .bool}
-    (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (Term.denote M x)) inp.tys inp.terms) :
+    (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
     ∃ x, inp.decode M L hc = some x := by
   have answer : ∀ {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)}, t.isData = true → (wfT L t value).map (andT (.le (.int 0) to)) = some c →
       Sorted L .int (to.denote M) → Sorted L t (value.denote M) → ∃ x : Input v, decodeAnswer M L t to value = some x := by
@@ -114,27 +118,25 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
     rw [holds_andT] at hH
-    obtain ⟨y1, h1⟩ := decode_of_wf hc1 (by simpa only [TTerm.raw_denote] using hs.1) hH.1
-    obtain ⟨y2, h2⟩ := decode_of_wf hc2 (by simpa only [TTerm.raw_denote] using hs.2.1) hH.2
+    obtain ⟨y1, h1⟩ := decode_of_wf hc1 hs.1 hH.1
+    obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
-  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw (by simpa only [TTerm.raw_denote] using hs.1) (by simpa only [TTerm.raw_denote] using hs.2.1)
-  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw (by simpa only [TTerm.raw_denote] using hs.1) (by simpa only [TTerm.raw_denote] using hs.2.1)
+  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
+  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
   | event i value =>
-    obtain ⟨y, h⟩ := decode_of_wf hw (by simpa only [TTerm.raw_denote] using hs.1) hH
+    obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h])
   | clock time tm =>
     cases tm with
     | none =>
       obtain ⟨k, hk⟩ := hs.1
-      rw [TTerm.raw_denote] at hk
       exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf])
     | some p =>
       obtain ⟨j, key⟩ := p
       obtain ⟨k, hk⟩ := hs.1
-      rw [TTerm.raw_denote] at hk
-      obtain ⟨y, h⟩ := decode_of_wf hw (by simpa only [TTerm.raw_denote] using hs.2.1) hH
+      obtain ⟨y, h⟩ := decode_of_wf hw hs.2.1 hH
       simp only [List.get_eq_getElem] at h
       exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, hk, intOf, h])
 
@@ -144,7 +146,7 @@ section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat}
 
 theorem stepInputs_terms {inp : SymInput L v shs n} (h : inp ∈ stepInputs v shs n b) :
-    inp.terms = (List.range inp.tys.length).map fun i => .var (b + i) := by
+    inp.terms.map (·.2.varNum?) = (List.range inp.tys.length).map fun i => some (b + i) := by
   simp only [stepInputs, clockInputs, List.mem_append, List.mem_map, List.mem_flatMap, List.mem_cons] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, -, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;> rfl
 
@@ -182,7 +184,7 @@ theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded 
     (stateContext_ok coded).2.1 (hctx (stateContext coded).below (by simp)) hst
   have hterms := stepInputs_terms hmem
   have hw := SymInput.decode_total hc hin hiwf (hctx iwf (by simp))
-    (hterms ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
+    (forall2_vars inp.tys inp.terms (stateTys v (shapes v)).length hterms hip)
   obtain ⟨x, hx⟩ := hw
   exact ⟨s, x, hs, hx⟩
 

@@ -148,10 +148,10 @@ theorem codeOk_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {c : Code L t
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem avail_of_term : {t : Ty} → {c : Code L t} → {x : Term} → Code.term? t c = some x → CodeOk L P ds H t c →
-    Avail L t
-  | .fn .., _, _, h, _ => by simp [Code.term?] at h
-  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.term?, Dsl.coding, DslCoding.term?, CodeOk, DslOk]
+theorem avail_of_sorted? : {t : Ty} → {c : Code L t} → {x : TTerm (L.sort t)} → Code.sorted? t c = some x →
+    CodeOk L P ds H t c → Avail L t
+  | .fn .., _, _, h, _ => by simp [Code.sorted?] at h
+  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.sorted?, Dsl.coding, DslCoding.sorted?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
@@ -1155,7 +1155,7 @@ theorem codeOk_ite {r : Ty} {m : TTerm .bool} {a b c : Code L r} (h : Code.ite? 
     | none => simp [hx, hy] at h
     | some y =>
       simp only [hx, hy, Option.bind_some] at h
-      exact codeOk_ofSorted? h (avail_of_term (Code.sorted?_raw hx) ha)
+      exact codeOk_ofSorted? h (avail_of_sorted? hx ha)
 
 theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf p ts none = some h) : h.name = none := by
   unfold handleOf at hh

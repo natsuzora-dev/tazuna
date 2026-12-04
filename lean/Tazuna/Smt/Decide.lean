@@ -294,9 +294,9 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   generalize senv.commandResults x hx = D at *
   obtain ⟨d, dn, hfd⟩ := D
   generalize hrE : TTerm.share (Found.view ⟨d, dn, hfd⟩ res) = r at *
-  generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest
+  generalize hrestE : Code.sorted (Ty.result (.list v.event) x.rejection) res rfl = rest
   generalize hrfcE : Code.ofSorted (L := L) v.records o1.records senv.tys.records = rfc at h14
-  have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
+  have h9 : Code.sorted? _ res = some rest := hrestE ▸ Code.sorted?_eq
   have h13 : Code.ofSorted? (L := L) v.records o1.records = some rfc := by rw [← hrfcE]; exact Code.ofSorted?_some
   have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
@@ -318,8 +318,8 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     intro hc2
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
-    have hres' := (rel_term h9 _).1 hres
-    have hsh : r.denote M = rest.denote M := by rw [← hrE, ← hrestE]; erw [TTerm.denote_share, Found.denote_view, ← TTerm.raw_denote]; rfl
+    have hres' := (rel_sorted? h9 _).1 hres
+    have hsh : r.denote M = rest.denote M := by rw [← hrE, ← hrestE]; erw [TTerm.denote_share, Found.denote_view]; rfl
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]
     cases hdv : x.decide.fn (cv, ()) with

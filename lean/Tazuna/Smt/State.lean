@@ -32,9 +32,10 @@ def machineVars {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → Nat →
   | _ :: ms, k => .cons (.var k) (machineVars ms (k + 1))
 
 /-- The tables' terms, machines in order. -/
-noncomputable def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachine (fun m => TTerm (L.sort m.table)) ms → List Term
+def tableTerms {L : Layout} {r e : Ty} : {ms : List (MachineV r e)} → PerMachine (fun m => TTerm (L.sort m.table)) ms →
+    List (Σ s, TTerm s)
   | _, .nil => []
-  | _, .cons x xs => x.raw :: tableTerms xs
+  | _, .cons x xs => ⟨_, x⟩ :: tableTerms xs
 
 /-- The symbolic state held by the constants from `v<b>` on: the pending table at `v<b + 4>` and the machines'
 instance tables from `v<b + 5>` on. -/
@@ -312,27 +313,28 @@ theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms
 /-- `decode_run` for the instances: decoding inverts the embedding of instances in the step's form. -/
 theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
     (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2.1) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (ws : List Val) →
-    embedMachines L sms = some ws → (tableTerms xs).map (Term.denote M) = ws → decodeMachines M L T ms xs = some sms
+    embedMachines L sms = some ws → (tableTerms xs).map (·.2.denote M) = ws → decodeMachines M L T ms xs = some sms
   | _, .nil, _, .nil, ws, h, _ => by
     simp only [embedMachines, Option.some.injEq] at h; subst h; rfl
   | m :: _, .cons insts sms, hok, .cons x xs, ws, h, hx => by
     simp only [embedMachines] at h
     obtain ⟨w, hw, h⟩ := bind_some.1 h
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-    simp only [tableTerms, List.map_cons, List.cons.injEq, TTerm.raw_denote] at hx
+    simp only [tableTerms, List.map_cons, List.cons.injEq] at hx
     have hrest := decode_embedMachines T sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
     simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
     rw [Ty.down_up, instancesOf_entries T m insts (hok ⟨m, insts⟩ (by simp))]
 
-theorem machineVars_toList {L : Layout} {r e : Ty} : (ms : List (MachineV r e)) → (k : Nat) →
-    tableTerms (machineVars (L := L) ms k) = (List.range ms.length).map fun j => Term.var (k + j)
+theorem machineVars_denotes {L : Layout} {r e : Ty} (M : Model) : (ms : List (MachineV r e)) → (k : Nat) →
+    (tableTerms (machineVars (L := L) ms k)).map (·.2.denote M) = (List.range ms.length).map fun j => M.vars (k + j)
   | [], _ => rfl
   | _ :: ms, k => by
-    simp only [machineVars, tableTerms, TTerm.raw, machineVars_toList ms (k + 1), List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, Nat.add_zero]
+    simp only [machineVars, tableTerms, List.map_cons, machineVars_denotes M ms (k + 1), List.length_cons, List.range_succ_eq_map, List.map_map, Nat.add_zero, TTerm.denote]
     congr 1
     apply List.map_congr_left
     intro j _
-    simp only [Function.comp, Term.var.injEq]
+    simp only [Function.comp]
+    congr 1
     omega
 
 /-- `decode_run` for the state: decoding inverts the embedding, in any model whose constants hold the embedded values, for a
@@ -352,13 +354,13 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
   have h4 := hM 4 (by simp)
   simp only [List.cons_append, List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1 h2 h3 h4
   have hlen : ws.length = v.machines.length := embedMachines_length s.machines ws hws
-  have hx : (tableTerms (machineVars (L := L) v.machines (b + 5))).map (Term.denote M) = ws := by
-    rw [machineVars_toList]
+  have hx : (tableTerms (machineVars (L := L) v.machines (b + 5))).map (·.2.denote M) = ws := by
+    rw [machineVars_denotes]
     apply List.ext_getElem (by simp [hlen])
     intro j h1 h2
     have := hM (5 + j) (by simp at h2 ⊢; omega)
     simp only [List.cons_append] at this
-    simp only [List.getElem_map, List.getElem_range, Term.denote]
+    simp only [List.getElem_map, List.getElem_range]
     rw [show b + 5 + j = b + (5 + j) by omega, this]
     simp [List.getElem_cons_succ, show 5 + j = j + 1 + 1 + 1 + 1 + 1 by omega]
   have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + 5)) ws hws hx

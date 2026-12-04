@@ -253,12 +253,7 @@ end
 section
 variable {L : Layout}
 
-/-- The term of a structure value's code, when it has one. -/
-noncomputable def DslCoding.term? {s : SmtSort} : (c : DslCoding) → c.Code s → Option Term
-  | .term, x => some x.raw
-  | .closure, _ | .name, _ | .nameEnsures, _ => none
-
-/-- The code shared (`Term.share`) when it is a term. -/
+/-- The code shared (`TTerm.share`) when it is a term. -/
 def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
   | .term, x => TTerm.share x
   | .closure, s | .name, s | .nameEnsures, s => s
@@ -278,15 +273,6 @@ def andT (a b : TTerm .bool) : TTerm .bool :=
   | _, .bool true => a
   | _, _ => .and a b
 
-noncomputable def Code.term? : (t : Ty) → Code L t → Option Term
-  | .fn .., _ => none
-  | .dsl k _, s => k.coding.term? s
-  | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
-    some (TTerm.raw s)
-  | .bool, s => some (TTerm.raw s)
-  | .int, s | .point _, s | .span, s => some (TTerm.raw s)
-  | .str, s => some (TTerm.raw s)
-
 /-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
 terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
 def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
@@ -295,19 +281,6 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
     | .term => true
     | .closure | .name | .nameEnsures => false
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
-
-theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.term? t c).isSome
-  | .fn .., h, _ => by simp [Ty.termCoded] at h
-  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?]
-  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
-  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
-
-/-- The term of a code at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
-noncomputable def Code.term (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term :=
-  (Code.term? t c).get (Code.term?_isSome t h c)
-
-theorem Code.term?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
-  simp [Code.term]
 
 /-- Data that holds no function, as a captured value's type, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true
@@ -323,7 +296,7 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
   | .list _, _ | .int, _ | .str, _ | .tuple _, _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
 
-/-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
+/-- The code shared (`TTerm.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
@@ -378,18 +351,30 @@ def selItems (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → SlotIt
   | [], _ => ()
   | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
 
-theorem selItems_raws (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → (j : Nat) →
-    (selItems (L := L) d k x ts j).raws = (List.range ts.length).map fun i => .sel d k (j + i) x.raw
+-- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
+set_option linter.tazuna.silentDefault false in
+theorem selItems_denotes (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals : List Val}
+    (hx : x.denote M = .ctor d k vals) : (ts : List Ty) → (j : Nat) →
+    SlotItems.denotes M (selItems (L := L) d k x ts j) = (List.range ts.length).map fun i => vals[j + i]?.getD default
   | [], _ => rfl
   | _ :: ts, j => by
-    show Term.sel d k j x.raw :: (selItems (L := L) d k x ts (j + 1)).raws = _
-    rw [selItems_raws d k x ts (j + 1), List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-    simp only [Nat.add_zero, List.cons.injEq, true_and]
+    show (TTerm.sel d k j x).denote M :: SlotItems.denotes M (selItems (L := L) d k x ts (j + 1)) = _
+    rw [sel_ctorT j hx, selItems_denotes M hx ts (j + 1), List.length_cons, List.range_succ_eq_map, List.map_cons,
+      List.map_map, Nat.add_zero]
     congr 1
-    funext i
+    apply List.map_congr_left
+    intro i _
     simp only [Function.comp]
-    congr 1
+    congr 2
     omega
+
+theorem selItems_denotes_all (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals : List Val}
+    (hx : x.denote M = .ctor d k vals) {ts : List Ty} (hl : ts.length = vals.length) :
+    SlotItems.denotes M (selItems (L := L) d k x ts 0) = vals := by
+  rw [selItems_denotes M hx, hl]
+  apply List.ext_getElem (by simp)
+  intro i h1 h2
+  simp [h2]
 
 /-- The term of a structure value's code, of the type's sort, where terms code the type's values. -/
 def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (TTerm s)
@@ -622,10 +607,6 @@ abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (
     TTerm (.dt F.d) :=
   x.cast (by rw [hs, Layout.dtOf_eq F.h])
 
-@[simp] theorem Found.raw_view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
-    (F.view x hs).raw = x.raw :=
-  TTerm.raw_cast _ _
-
 @[simp] theorem Found.denote_view (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.view x hs).denote M = x.denote M :=
   TTerm.denote_cast M _ _
@@ -644,16 +625,6 @@ abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (TTerm (L.sort t)
   need (.unencodable (.function t)) (Code.sorted? t c)
 
 variable {L} in
-theorem Code.sorted?_raw {t : Ty} {c : Code L t} {x : TTerm (L.sort t)} (h : Code.sorted? t c = some x) :
-    Code.term? t c = some x.raw := by
-  cases t with
-  | dsl k _ =>
-    cases k <;> simp only [Code.sorted?, Dsl.coding, DslCoding.sorted?, reduceCtorEq] at h <;>
-      exact congrArg (fun y => some (TTerm.raw y)) (Option.some.inj h)
-  | fn => simp [Code.sorted?] at h
-  | _ => simp only [Code.sorted?] at h; exact congrArg (fun y => some (TTerm.raw y)) (Option.some.inj h)
-
-variable {L} in
 theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.sorted? t c).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> first | rfl | simp_all [Ty.termCoded, Dsl.coding]
@@ -666,9 +637,9 @@ def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : TTe
   (Code.sorted? t c).get (Code.sorted?_isSome t h c)
 
 variable {L} in
-theorem Code.sorted_raw {t : Ty} {c : Code L t} {h : t.termCoded = true} :
-    (Code.sorted t c h).raw = Code.term t c h :=
-  Option.some.inj ((Code.sorted?_raw (c := c) (Option.some_get (Code.sorted?_isSome t h c)).symm).symm.trans Code.term?_eq)
+theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
+    Code.sorted? t c = some (Code.sorted t c h) :=
+  (Option.some_get _).symm
 
 variable {L} in
 /-- The code of a term of the type's sort, a gap when `t`'s values are functions or handles. -/

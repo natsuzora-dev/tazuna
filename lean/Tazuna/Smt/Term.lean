@@ -57,7 +57,7 @@ inductive Term where
   | is (d k : Nat) (a : Term)
   /-- Field `j` of constructor `k` of datatype `d`. -/
   | sel (d k j : Nat) (a : Term)
-  /-- `t`, of sort `s`, which a script defines once however often it occurs (`Term.share` builds it), so its
+  /-- `t`, of sort `s`, which a script defines once however often it occurs (`TTerm.share` builds it), so its
   definition's sort is the one its builder typed it at. `h` is a hash of `t` that finds repeats quickly; it never
   decides one. -/
   | shared (s : SmtSort) (h : UInt64) (t : Term)
@@ -65,46 +65,6 @@ inductive Term where
   uninterpreted function. -/
   | app (f : Nat) (args : List Term)
 deriving Repr, Inhabited
-
-mutual
-/-- A hash of the term that reads a shared term's stored hash instead of its body, so it costs the term's size up to
-the shared terms in it. -/
-def Term.hash0 : Term → UInt64
-  | .var n => mixHash 1 (hash n)
-  | .int n => mixHash 2 (hash n)
-  | .str s => mixHash 3 (hash s.1)
-  | .bool b => mixHash 4 (hash b)
-  | .not a => mixHash 5 a.hash0
-  | .and a b => mixHash 6 (mixHash a.hash0 b.hash0)
-  | .or a b => mixHash 7 (mixHash a.hash0 b.hash0)
-  | .ite c a b => mixHash 8 (mixHash c.hash0 (mixHash a.hash0 b.hash0))
-  | .eq a b => mixHash 9 (mixHash a.hash0 b.hash0)
-  | .lt a b => mixHash 10 (mixHash a.hash0 b.hash0)
-  | .le a b => mixHash 11 (mixHash a.hash0 b.hash0)
-  | .add a b => mixHash 12 (mixHash a.hash0 b.hash0)
-  | .sub a b => mixHash 13 (mixHash a.hash0 b.hash0)
-  | .mul a b => mixHash 14 (mixHash a.hash0 b.hash0)
-  | .div a b => mixHash 15 (mixHash a.hash0 b.hash0)
-  | .mod a b => mixHash 16 (mixHash a.hash0 b.hash0)
-  | .len a => mixHash 17 a.hash0
-  | .cat a b => mixHash 18 (mixHash a.hash0 b.hash0)
-  | .slt a b => mixHash 23 (mixHash a.hash0 b.hash0)
-  | .ctor d k args => mixHash 19 (mixHash (hash (d, k)) (Term.hash0s args))
-  | .is d k a => mixHash 20 (mixHash (hash (d, k)) a.hash0)
-  | .sel d k j a => mixHash 21 (mixHash (hash (d, k, j)) a.hash0)
-  | .shared _ h _ => h
-  | .app f args => mixHash 24 (mixHash (hash f) (Term.hash0s args))
-def Term.hash0s : List Term → UInt64
-  | [] => 23
-  | t :: ts => mixHash t.hash0 (Term.hash0s ts)
-end
-
-/-- `t`, marked so that a script defines it once and refers to it wherever it recurs. The encoding marks each value
-it may use more than once, so a script grows with the operations, not with the tree of their terms. -/
-def Term.share (s : SmtSort) (t : Term) : Term :=
-  match t with
-  | .var _ | .int _ | .str _ | .bool _ | .shared .. => t
-  | t => .shared s t.hash0 t
 
 /-- A value in a model. -/
 inductive Val where
@@ -307,14 +267,6 @@ def STerm.denotes (M : Model) : List STerm → List Val
   | t :: ts => t.denote M :: STerm.denotes M ts
 end
 
-@[simp] theorem Term.denote_share (M : Model) (s : SmtSort) (t : Term) : (t.share s).denote M = t.denote M := by
-  unfold Term.share; split <;> simp [Term.denote]
-
-/-- `t` times `k`, as one literal when `t` is one. -/
-def Term.scale (t : Term) (k : Int) : Term := match t with
-  | .int n => .int (n * k)
-  | t => .mul t (.int k)
-
 /-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
 its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
 inductive UFn : Nat → Type
@@ -481,11 +433,17 @@ end
     Term.denotes M (ts.map (·.2.raw)) = ts.map (·.2.denote M) := by
   rw [← raws_eq, raws_denotes, denotes_eq_map]
 
+/-- The variable's number, when the term is a variable. -/
+def varNum? {s : SmtSort} : TTerm s → Option Nat
+  | .var n => some n
+  | _ => none
+
+theorem varNum?_denote (M : Model) {s : SmtSort} {t : TTerm s} {n : Nat} (h : t.varNum? = some n) :
+    t.denote M = M.vars n := by
+  cases t <;> simp_all [varNum?, TTerm.denote]
+
 /-- The term at a sort equal to its own. -/
 def cast {s s' : SmtSort} (h : s = s') (t : TTerm s) : TTerm s' := h ▸ t
-
-@[simp] theorem raw_cast {s s' : SmtSort} (h : s = s') (t : TTerm s) : (t.cast h).raw = t.raw := by
-  subst h; rfl
 
 /-- `t` times `k`, as one literal when `t` is one. -/
 def scale (t : TTerm .int) (k : Int) : TTerm .int := match t with
@@ -501,7 +459,8 @@ def scale (t : TTerm .int) (k : Int) : TTerm .int := match t with
 
 
 mutual
-/-- `Term.hash0` of the erasure, read off the typed term: a shared term's stored hash ends it. -/
+/-- A hash of the term that reads a shared term's stored hash instead of its body, so it costs the term's size up to
+the shared terms in it. -/
 def hash0 {s : SmtSort} : TTerm s → UInt64
   | .var n => mixHash 1 (hash n)
   | .int n => mixHash 2 (hash n)
@@ -535,24 +494,8 @@ def _root_.Tazuna.Smt.IntArgs.hash0s {n : Nat} : IntArgs n → UInt64
   | .cons a as => mixHash a.hash0 as.hash0s
 end
 
-mutual
-theorem hash0_eq {s : SmtSort} : (t : TTerm s) → t.hash0 = t.raw.hash0
-  | .var _ | .int _ | .str _ | .bool _ | .shared _ _ => rfl
-  | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq a]
-  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b | .cat a b | .slt a b => by
-    simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq a, hash0_eq b]
-  | .ite c a b => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0_eq c, hash0_eq a, hash0_eq b]
-  | .ctor _ _ args => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, hash0s_eq args]
-  | .app _ args => by simp only [TTerm.hash0, TTerm.raw, Term.hash0, IntArgs.hash0s_eq args]
-theorem hash0s_eq : (ts : List (Σ s, TTerm s)) → TTerm.hash0s ts = Term.hash0s (TTerm.raws ts)
-  | [] => rfl
-  | ⟨_, t⟩ :: ts => by simp only [TTerm.hash0s, TTerm.raws, Term.hash0s, hash0_eq t, hash0s_eq ts]
-theorem _root_.Tazuna.Smt.IntArgs.hash0s_eq {n : Nat} : (as : IntArgs n) → as.hash0s = Term.hash0s as.raws
-  | .nil => rfl
-  | .cons a as => by simp only [IntArgs.hash0s, IntArgs.raws, Term.hash0s, hash0_eq a, IntArgs.hash0s_eq as]
-end
-
-/-- `Term.share` of the term: sharing keeps its sort. -/
+/-- `t`, marked so that a script defines it once and refers to it wherever it recurs. The encoding marks each value
+it may use more than once, so a script grows with the operations, not with the tree of their terms. -/
 def share {s : SmtSort} : TTerm s → TTerm s
   | .var n => .var n
   | .int n => .int n
@@ -560,9 +503,6 @@ def share {s : SmtSort} : TTerm s → TTerm s
   | .bool b => .bool b
   | .shared h t => .shared h t
   | t => .shared t.hash0 t
-
-@[simp] theorem raw_share {s : SmtSort} (t : TTerm s) : t.share.raw = t.raw.share s := by
-  cases t <;> simp only [share, TTerm.raw, Term.share, hash0_eq]
 
 @[simp] theorem denote_share (M : Model) {s : SmtSort} (t : TTerm s) : t.share.denote M = t.denote M := by
   cases t <;> simp only [share, TTerm.denote]

@@ -274,8 +274,8 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : TTerm (
     simp only [ordOf?, hf, Option.bind_some] at h
     rw [← Layout.dtOf_eq hf] at hxv hyv
     have hfo := ordFields_rel L T _ ts x y 0 p h ht a b xv yv ha hb
-      (fun i hi => by rw [Nat.zero_add, sel_ctor i hxv]; simp [hi])
-      (fun i hi => by rw [Nat.zero_add, sel_ctor i hyv]; simp [hi])
+      (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hxv]; simp [hi])
+      (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hyv]; simp [hi])
     show OrdDen M (p x y) (ErlangTerm.cmp (.tuple (Ty.erls T ts a)) (.tuple (Ty.erls T ts b)))
     rw [ErlangTerm.cmp_tuple, ite_eq_left_of_eq_true _ _ (eq_true ((erls_length T ts a).trans (erls_length T ts b).symm))]
     exact hfo
@@ -307,8 +307,8 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : TTerm (
     obtain ⟨yv, hyv, hb⟩ := hb
     rw [← Layout.dtOf_eq hf] at hxv hyv
     have hfo := ordFields_rel L T _ fs x y 0 p h hfs a b xv yv ha hb
-      (fun i hi => by rw [Nat.zero_add, sel_ctor i hxv]; simp [hi])
-      (fun i hi => by rw [Nat.zero_add, sel_ctor i hyv]; simp [hi])
+      (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hxv]; simp [hi])
+      (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hyv]; simp [hi])
     cases fs with
     | nil =>
       show OrdDen M (p x y) (ErlangTerm.cmp (.atom _) (.atom _))
@@ -352,8 +352,8 @@ theorem ordFields_rel (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty
     (f : TTerm (.dt d) → TTerm (.dt d) → TTerm .bool × TTerm .bool) → ordFields? L T d ts j = some f →
     (hts : (Ty.tuple ts).isData = true) →
     (a b : (Ty.tuple ts).den0) → (xv yv : List Val) → RelVs L ts (Ty.up _ hts a) xv → RelVs L ts (Ty.up _ hts b) yv →
-    (∀ i (hi : i < xv.length), (Term.sel d 0 (j + i) x.raw).denote M = xv[i]) →
-    (∀ i (hi : i < yv.length), (Term.sel d 0 (j + i) y.raw).denote M = yv[i]) →
+    (∀ i (hi : i < xv.length) {s : SmtSort}, (TTerm.sel (s := s) d 0 (j + i) x).denote M = xv[i]) →
+    (∀ i (hi : i < yv.length) {s : SmtSort}, (TTerm.sel (s := s) d 0 (j + i) y).denote M = yv[i]) →
     OrdDen M (f x y) (ErlangTerm.cmps (Ty.erls T ts a) (Ty.erls T ts b))
   | [], _, _, _, p, h, _, _, _, _, _, _, _, _, _ => by
     simp only [ordFields?, Option.some.injEq] at h; subst h
@@ -368,12 +368,12 @@ theorem ordFields_rel (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty
     obtain ⟨p1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨p2, h2, h⟩ := Option.bind_eq_some_iff.1 h
     cases h
-    have e0 := hx 0 (by simp); have f0 := hy 0 (by simp)
+    have e0 := @hx 0 (by simp); have f0 := @hy 0 (by simp)
     simp only [Nat.add_zero, List.getElem_cons_zero] at e0 f0
-    have r1 := ordOf_rel L T t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; rw [e0]; exact hav) (by rw [← TTerm.raw_denote]; simp only [TTerm.raw]; rw [f0]; exact hbw)
+    have r1 := ordOf_rel L T t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by rw [e0]; exact hav) (by rw [f0]; exact hbw)
     have r2 := ordFields_rel L T d ts x y (j + 1) p2 h2 hts' as bs vs ws has hbs
-      (fun i hi => by have := hx (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
-      (fun i hi => by have := hy (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
+      (fun i hi => by intro s; have := @hx (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
+      (fun i hi => by intro s; have := @hy (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
     exact lexT_den r1 r2
 end
 
