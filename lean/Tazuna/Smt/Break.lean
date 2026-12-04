@@ -76,7 +76,7 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
     extendBase L T P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
     (breakAfter L T P v senv B k g).gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv B k g).asserts)) ∨
-      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).falsy = true)
+      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).isFalse = true)
 
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
@@ -85,7 +85,7 @@ def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : F
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
-        (breakT g inp a.t.out).const?.map Val.toBool = some false)
+        (breakT g inp a.t.out).isFalse = true)
 
 /-- What search shows of a depth for a run that breaks `g`. -/
 abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
@@ -254,7 +254,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rcases ha with ha | rfl
       · exact hA a (hBa ▸ List.mem_append_left _ ha)
       · exact hgoal
-    · exact Term.not_holds_of_falsy _ hfal hgoal
+    · exact Term.not_holds_of_isFalse M hfal hgoal
   | @dead ps k hk hd =>
     obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx
@@ -285,13 +285,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rcases hun hpk with hu | hu | hf0
       · exact hnone _ hu hbrk
       · exact hnone _ hu (breakAnyT_holds hbrk)
-      · cases hk : (breakT g inp a.t.out).const? with
-        | none => rw [hk] at hf0; cases hf0
-        | some w =>
-          rw [hk] at hf0
-          simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
-          cases hbrk
+      · exact Term.not_holds_of_isFalse M hf0 hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>
     intro hx

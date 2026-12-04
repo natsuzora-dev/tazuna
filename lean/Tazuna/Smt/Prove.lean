@@ -420,7 +420,7 @@ def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
-    ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).const?.map Val.toBool == some false⟩)
+    ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
 /-- A decided question has no model: its goal is false in every one. -/
 theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
@@ -434,12 +434,9 @@ theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
   · cases hd
-  · simp only [beq_iff_eq, Option.map_eq_some_iff] at hd
-    obtain ⟨w, hw, hwf⟩ := hd
-    refine ⟨a.t.out.breaks inp.command? g, ?_, ?_⟩
-    · simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
-      exact .inr (by simp)
-    · simp [Holds, Term.const?_denote M _ hw, hwf]
+  · refine ⟨a.t.out.breaks inp.command? g, ?_, Term.not_holds_of_isFalse M hd⟩
+    simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
+    exact .inr (by simp)
 
 theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by

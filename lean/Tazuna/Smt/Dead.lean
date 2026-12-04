@@ -52,7 +52,7 @@ the kind's terms say it never does. -/
 def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
   if mayShow P T g inp then
     let hit := kindHitT L T g inp a.t.out
-    if hit.const?.map Val.toBool == some false then none else some (a.ask hit)
+    if hit.isFalse then none else some (a.ask hit)
   else none
 
 /-- What an input kind's dead-target answers say: its questions' context is built, its question about the target is
@@ -189,12 +189,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
   simp only [showsAsk, hmay, ite_true] at hshow
   split at hshow
   · rename_i hk
-    cases hw : (kindHitT L T g inp a.t.out).const? with
-    | none => simp [hw] at hk
-    | some w =>
-      simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
-      simp only [Holds, Term.const?_denote M _ hw, hk] at hh
-      cases hh
+    exact Term.not_holds_of_isFalse M hk hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 
 /-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/

@@ -235,7 +235,7 @@ def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Ter
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
     let q := cubeGoal Bj B (searchGoal L T g B.steps)
-    if q.falsy then none else some q
+    if q.isFalse then none else some q
 
 /-- A cube of the search for a run to the target (`CubesCover`): the run of its unfixed steps, then one step per pick
 it fixes (`extendBase`), and its goal (`reachGoal`). -/
@@ -252,7 +252,7 @@ def breakCube (g : FaultTarget) : CubeFn L v senv.nT := fun Bj ps =>
     let B ← extendBase L T P v senv Bj (ps.dropLast.map some)
     let brk := breakAfter L T P v senv B k g
     let q := breakGoal Bj B brk.asserts
-    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.falsy then none else some q⟩
+    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.isFalse then none else some q⟩
 
 /-- An input kind's step question (`stepAsk`), with its equation. -/
 structure KindAsk where
@@ -276,7 +276,7 @@ variable {L T P v senv coded}
 /-- Whether the step of a kind may break `g`: no unsat answer with `breakAnyT` (`any`) or with `breakT` (`brk`) rules it
 out, and `breakT` is not false by its terms. -/
 def KindAsk.mayBreak (g : FaultTarget) (e : KindAsk L T P v senv coded) (any brk : Bool) : Bool :=
-  !any && (breakT g e.inp e.ask.t.out).const?.map Val.toBool != some false && !brk
+  !any && !(breakT g e.inp e.ask.t.out).isFalse && !brk
 
 /-- The kinds' step questions as search's break targets read them: every kind's (`kindAsks`), with each kind's answers
 with `breakAnyT` and with `breakT`, in kind order; none where `kindAsks` has none. -/
@@ -341,7 +341,7 @@ theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswer
     have h1 := hall _ hab
     have h2 := hans e a b hab
     simp only [hk, bne_self_eq_false, Bool.false_or, KindAsk.mayBreak, Bool.not_eq_true', Bool.and_eq_false_iff,
-      Bool.not_eq_false', bne_eq_false_iff_eq] at h1
+      Bool.not_eq_false'] at h1
     rcases h1 with (ha | hf) | hb
     · exact .inr (.inl (h2.1 ha))
     · exact .inr (.inr hf)

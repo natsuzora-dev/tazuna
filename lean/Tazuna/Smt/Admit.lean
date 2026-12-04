@@ -75,7 +75,8 @@ decreasing_by
 
 mutual
 /-- The value a term has in every model: literals, constructors of such terms, a selector on a constructor term (its
-argument, whatever the others are), branches and connectives one argument decides. -/
+argument, whatever the others are), connectives one argument decides, and branches the condition decides or whose
+truth values agree. -/
 def const? {s : SmtSort} : Term s → Option Val
   | .int n => some (.int n)
   | .str x => some (.str x)
@@ -93,7 +94,9 @@ def const? {s : SmtSort} : Term s → Option Val
     | none, none => none
   | .ite c a b => match c.const? with
     | some w => if w.toBool then a.const? else b.const?
-    | none => none
+    | none => match a.const?, b.const? with
+      | some (.bool x), some (.bool y) => if x = y then some (.bool x) else none
+      | _, _ => none
   | .ctor d k args => (consts? args).map (.ctor d k)
   | .sel d k j a => match a.field d k j with
     | some x => x.1.2.const?
@@ -160,7 +163,12 @@ theorem const?_denote (M : Model) {s : SmtSort} : (t : Term s) → {w : Val} →
       split at h
       · simp_all [const?_denote M a h]
       · simp_all [const?_denote M b h]
-    · cases h
+    · split at h
+      · rename_i x y hx hy
+        split at h
+        · cases h; simp only [Term.denote, const?_denote M a hx, const?_denote M b hy]; split <;> simp_all
+        · cases h
+      · cases h
   | .ctor d k args, _, h => by
     simp only [const?] at h
     obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -195,6 +203,15 @@ theorem consts?_denote (M : Model) : (ts : List (Σ s, Term s)) → {ws : List V
 termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
+
+/-- A formula false in every model by `const?`, so a question asserting it is settled without the solver. -/
+def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
+
+theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
+  unfold isFalse at h
+  cases hw : t.const? with
+  | none => simp [hw] at h
+  | some w => simp_all [const?_denote M t hw]
 
 end Term
 
@@ -236,7 +253,10 @@ def constC {s : SmtSort} : Term s → ConstCache → Option Val × ConstCache
   | .ite b x y, c => let r := b.constC c
     match r.1 with
     | some w => if w.toBool then x.constC r.2 else y.constC r.2
-    | none => (none, r.2)
+    | none => let p := x.constC r.2; let q := y.constC p.2
+      (match p.1, q.1 with
+        | some (.bool u), some (.bool w) => if u = w then some (.bool u) else none
+        | _, _ => none, q.2)
   | .ctor d k args, c => let r := constsC args c; (r.1.map (.ctor d k), r.2)
   | .sel d k j a, c => match a.field d k j with
     | some x => x.1.2.constC c
@@ -286,7 +306,11 @@ theorem constC_ok {s : SmtSort} : (t : Term s) → (c : ConstCache) → c.Ok →
     have hb := constC_ok b c hc
     simp only [Term.constC, const?, hb.1]
     cases b.const? with
-    | none => exact ⟨rfl, hb.2⟩
+    | none =>
+      have hx := constC_ok x _ hb.2
+      have hy := constC_ok y _ hx.2
+      simp only [hx.1, hy.1]
+      exact ⟨trivial, hy.2⟩
     | some w =>
       simp only
       split
