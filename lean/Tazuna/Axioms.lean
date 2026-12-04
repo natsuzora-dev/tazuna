@@ -164,21 +164,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.decode_run,
     -- SMT-LIB text: printing then parsing gives the terms back, and shared definitions keep the meaning.
     ``Tazuna.Smt.STerm.parse_print, ``Tazuna.Smt.shared_agrees,
-    -- The compiled printer appends to a string in place; it is the printer the theorems above are about.
-    ``Tazuna.Smt.SExp.print_eq_printFast,
-    -- Compiled code evaluates a term and reads its constant value with each shared term once, and compares terms
-    -- stopping at shared terms that are one object; they are the evaluation, reading and equality the theorems are
-    -- about.
-    ``Tazuna.Smt.Term.denote_eq_denoteFast, ``Tazuna.Smt.Term.const?_eq_constFast, ``Tazuna.Smt.Term.beq_eq_beqFast,
-    -- Compiled code extends a script's shared definitions in place; it is the extension the sharing theorems are about.
-    ``Tazuna.Smt.Defs.add_eq_addFast,
-    -- Compiled code compares terms of the canonical order without serializing them; it is the order the theorems are
-    -- about.
-    ``Tazuna.Ir.ErlangTerm.cmp_eq_cmpFast,
-    -- Compiled code gathers an expression's uses and types by direct walks; they are the `collect` the theorems are
-    -- about.
-    ``Tazuna.Ir.ExprAt.handles_eq_handlesFast, ``Tazuna.Ir.ExprAt.sites_eq_sitesFast,
-    ``Tazuna.Ir.ExprAt.globals_eq_globalsFast, ``Tazuna.Ir.ExprAt.sends_eq_sendsFast, ``Tazuna.Smt.ExprAt.tys_eq_tysFast,
     -- The service's layout, derived from its program: every bound fits its collection's slots. (The commands read every
     -- script builder through `Sound.get` with its no-gap theorem, so those are the commands' own: `unrollBase_ofService`,
     -- `questions_ofService`, `commuteQuestions_ofService`, `respQuestions_ofService`.)
@@ -326,7 +311,11 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.responseVerdict_within, ``Tazuna.Smt.responseVerdict_proved,
     -- Check's wireType rule reads every wire type, so a user's spec never fails `Checked.wire`: a function on the wire
     -- is Illegal.wireType, and only a loader bug is left to break it (exit 4).
-    ``Tazuna.Ir.wireTys_wire]
+    ``Tazuna.Ir.wireTys_wire] ++
+    -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
+    -- runs only through it.
+    ((Compiler.CSimp.ext.getState env).map.fold (init := []) fun acc _ e =>
+      if (`Tazuna).isPrefixOf e.thmName then e.thmName :: acc else acc)
   -- explain names the theorems a line rests on; each must be a root, so a renamed or demoted theorem fails here.
   let backing ← match unsafe env.evalConst (List Name) (← getOptions) ``Tazuna.Kind.backing with
     | .ok b => pure b
