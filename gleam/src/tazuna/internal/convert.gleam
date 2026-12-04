@@ -476,21 +476,30 @@ fn by_place(a: Finding, b: Finding) -> order.Order {
 }
 
 fn round_trip(p: ir.Program(ir.Ty), m: ModuleInfo) -> Result(Finding, Nil) {
-  let mine = fn(name) { names.split(name).0 == m.name }
-  case
-    print.round_trip(
-      m.imports,
-      m.ast,
-      list.filter(p.types, fn(t) { mine(t.name) }),
-      list.filter(p.aliases, fn(a) { mine(a.name) }),
-      list.filter(p.constants, fn(c) { mine(c.name) }),
-      list.filter(p.functions, fn(f) { mine(f.name) }),
-    )
-  {
+  case round_trip_module(p, m.name, m.imports, m.ast) {
     Ok(Nil) -> Error(Nil)
     Error(message) ->
       Ok(Finding(kind.Internal(kind.Convert), m.path, None, message))
   }
+}
+
+/// Whether the declarations of the module `name` in the program print back to
+/// its source `ast`. `Error` names the first definition that differs.
+pub fn round_trip_module(
+  p: ir.Program(ir.Ty),
+  name: String,
+  imports: Imports,
+  ast: g.Module,
+) -> Result(Nil, String) {
+  let mine = fn(n) { names.split(n).0 == name }
+  print.round_trip(
+    imports,
+    ast,
+    list.filter(p.types, fn(t) { mine(t.name) }),
+    list.filter(p.aliases, fn(a) { mine(a.name) }),
+    list.filter(p.constants, fn(c) { mine(c.name) }),
+    list.filter(p.functions, fn(f) { mine(f.name) }),
+  )
 }
 
 /// Findings about a module's declarations as a whole.

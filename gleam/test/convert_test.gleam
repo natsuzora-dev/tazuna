@@ -7,7 +7,6 @@ import tazuna/internal/convert.{Source}
 import tazuna/internal/ir
 import tazuna/internal/kind.{type Restricted}
 import tazuna/internal/names
-import tazuna/internal/print
 
 fn corpus() -> List(convert.Source) {
   ["shapes", "main"]
@@ -68,15 +67,13 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
         _, _ -> f
       }
     })
-  let mine = fn(name) { names.split(name).0 == "corpus/main" }
-  let check = fn(functions: List(ir.Function(ir.Ty))) {
-    print.round_trip(
-      names.imports("corpus/main", ast.imports),
+  let imports = names.imports("corpus/main", ast.imports)
+  let check = fn(functions) {
+    convert.round_trip_module(
+      ir.Program(..program, functions:),
+      "corpus/main",
+      imports,
       ast,
-      list.filter(program.types, fn(t) { mine(t.name) }),
-      list.filter(program.aliases, fn(a) { mine(a.name) }),
-      list.filter(program.constants, fn(c) { mine(c.name) }),
-      list.filter(functions, fn(f) { mine(f.name) }),
     )
   }
   assert check(program.functions) == Ok(Nil)
