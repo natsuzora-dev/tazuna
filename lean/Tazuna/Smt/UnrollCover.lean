@@ -635,7 +635,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
   obtain ⟨hval, hkn⟩ := hsh
   obtain ⟨vs, hvs'⟩ := Option.isSome_iff_exists.1 hvs
   obtain ⟨hcf, hsf, -, -, -, hstf⟩ := hfit
-  have hterms := unrollKinds_terms senv (ans := i != 0)
+  have hterms := unrollKinds_terms (L := L) (v := v) (shs := shapes v) (n := senv.nT) (ans := i != 0)
   have hsplit := placeKinds_split _ (b + 1) hterms
   have hat := placeKinds_at _ (b + 1) hterms
   have hmem := placeKinds_mem (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1)
@@ -876,7 +876,7 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
     (f : Option (PickKind v)) (x : Input v) :
     Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
       ∀ t ∈ (unrollOne L T P v senv goal S shown i b f).tys, t.isData = true := by
-  have hat := placeKinds_at _ (b + 1) (unrollKinds_terms senv (ans := i != 0))
+  have hat := placeKinds_at _ (b + 1) (unrollKinds_terms (L := L) (v := v) (shs := shapes v) (n := senv.nT) (ans := i != 0))
   rcases hp : placeKinds (unrollKinds (L := L) v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hat
   dsimp only at hat
@@ -888,7 +888,7 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
     rcases ht with rfl | ⟨y, hy, ht⟩
     · rfl
     · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
-      exact (unrollKinds_shape chk.callerData hpk c).2.2 t ht
+      exact unrollKinds_data chk.callerData hpk c t ht
 
 /-- The constant after an unrolled step is past its values. -/
 theorem unrollOne_next_vals (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :

@@ -12,42 +12,50 @@ open Tazuna.Ir
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Each kind of an unrolled step takes as many constants as its types, its terms from the constant it is placed at,
-and data types. -/
-theorem unrollKinds_shape (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
-    (hp : p ∈ unrollKinds v shs n ans) (c : Nat) :
-    (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) ∧
-      ∀ t ∈ (p.2 c).tys, t.isData = true := by
+/-- Each kind of an unrolled step takes as many constants as its types, its terms from the constant it is placed at. -/
+theorem unrollKinds_terms {ans : Bool} :
+    ∀ p ∈ unrollKinds (L := L) v shs n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
+      (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
+  intro p hp c
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · refine ⟨rfl, rfl, ?_⟩
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · split at hp
+    · simp only [List.mem_flatMap, List.mem_map] at hp
+      obtain ⟨k, -, j, -, rfl⟩ := hp
+      exact ⟨rfl, rfl⟩
+    · cases hp
+  · exact ⟨rfl, rfl⟩
+  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
+
+/-- Each kind of an unrolled step has data types. -/
+theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
+    (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isData = true := by
+  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
+  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
+  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
     · exact CommandV.input_data _
-  · refine ⟨rfl, rfl, ?_⟩
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
     · exact QueryV.input_data _
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp
-      refine ⟨rfl, rfl, ?_⟩
       simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
       · exact shs[k].answer_data
     · cases hp
-  · refine ⟨rfl, rfl, ?_⟩
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
     rintro t rfl; exact SubscriptionV.event_data _
   · rcases hp with rfl | ⟨j, -, rfl⟩
-    · refine ⟨rfl, rfl, ?_⟩
-      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+    · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
       rintro t rfl; rfl
-    · refine ⟨rfl, rfl, ?_⟩
-      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+    · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
       · exact MachineV.key_data _
@@ -81,27 +89,12 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v))
 
-theorem unrollKinds_terms {ans : Bool} :
-    ∀ p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans, ∀ c, (p.2 c).tys.length = p.1 ∧
-      (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
-  intro p hp c
-  simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
-  rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · exact ⟨rfl, rfl⟩
-  · exact ⟨rfl, rfl⟩
-  · split at hp
-    · simp only [List.mem_flatMap, List.mem_map] at hp
-      obtain ⟨k, -, j, -, rfl⟩ := hp
-      exact ⟨rfl, rfl⟩
-    · cases hp
-  · exact ⟨rfl, rfl⟩
-  · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
 /-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
 theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :
     (unrollOne L T P v senv .taken S shown i b p).next =
       b + (unrollOne L T P v senv .taken S shown i b p).tys.length := by
-  have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
+  have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms (L := L))
   rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
   rw [hp] at hk
   simp only [unrollOne, hp, List.length_append, List.length_cons, List.length_nil] at hk ⊢
@@ -136,14 +129,14 @@ theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isDat
   | [], _, _, _, _ => fun _ h => by cases h
   | f :: fs, S, shown, i, b => by
     intro t ht
-    have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms senv)
+    have hk := placeKinds_at (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) (unrollKinds_terms (L := L))
     rcases hp : placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1) with ⟨inps, e⟩
     rw [hp] at hk
     simp only [unrollSteps, unrollOne, hp, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
     rcases ht with (rfl | ⟨x, hx, ht⟩) | ht
     · rfl
     · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hk.2 x hx
-      exact (unrollKinds_shape hc hpk c).2.2 t ht
+      exact unrollKinds_data hc hpk c t ht
     · exact unrollSteps_data hc fs _ _ _ _ t ht
 
 /-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
