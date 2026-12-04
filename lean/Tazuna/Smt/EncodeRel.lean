@@ -268,16 +268,6 @@ theorem rel_term : {t : Ty} → {s : Code L t} → {x : Term} → Code.term? t s
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm? t x = some s → (v : t.den) →
-    (Rel M L t v s ↔ RelV L t v (x.denote M))
-  | .fn .., _, _, h, _ => nomatch h
-  | .dsl k _, _, _, h, _ => by
-    cases k <;> simp only [Code.ofTerm?, Dsl.coding, DslCoding.ofTerm?, reduceCtorEq] at h <;> cases h <;>
-      exact Iff.rfl
-  | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
-  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
-    cases h; exact Iff.rfl
-
 theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.raw.denote M))
   | .fn .., _, _, h, _ => nomatch h
@@ -290,7 +280,7 @@ theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} �
 
 theorem rel_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (v : t.den) :
     Rel M L t v (Code.ofSorted t x h) ↔ RelV L t v (x.raw.denote M) := by
-  exact rel_ofTerm Code.ofTerm?_ofSorted v
+  exact rel_ofSorted? Code.ofSorted?_some v
 
 theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h
@@ -323,23 +313,22 @@ theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s,
         subst h
         exact ⟨_, _, rfl, (rel_term (Code.sorted?_raw hx) v).1 h1, rels_sorted hy vs h2⟩
 
-theorem rels_ofTerms : {ts : List Ty} → {xs : List Term} → {ss : Codes L ts} → Codes.ofTerms? ts xs = some ss →
-    (vs : Ty.dens ts) → RelVs L ts vs (Term.denotes M xs) → Rels M L ts vs ss
-  | [], [], _, _, _, _ => trivial
-  | t :: ts, x :: xs, ss, h, (v, vs), hr => by
-    cases hx : Code.ofTerm? (L := L) t x with
-    | none => simp [Codes.ofTerms?, hx] at h
+theorem rels_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {ss : Codes L ts} →
+    Codes.ofItems? ts xs = some ss → (vs : Ty.dens ts) → RelVs L ts vs (Term.denotes M xs.raws) → Rels M L ts vs ss
+  | [], (), _, _, _, _ => trivial
+  | t :: ts, (x, xs), ss, h, (v, vs), hr => by
+    cases hx : Code.ofSorted? t x with
+    | none => simp [Codes.ofItems?, hx] at h
     | some s =>
-      cases hy : Codes.ofTerms? (L := L) ts xs with
-      | none => simp [Codes.ofTerms?, hx, hy] at h
+      cases hy : Codes.ofItems? (L := L) ts xs with
+      | none => simp [Codes.ofItems?, hx, hy] at h
       | some ss' =>
-        simp only [Codes.ofTerms?, hx, hy, bind, Option.bind, pure] at h
+        simp only [Codes.ofItems?, hx, hy, bind, Option.bind, pure] at h
         cases h
         obtain ⟨w, ws, e, h1, h2⟩ := hr
-        simp only [Term.denotes, List.cons.injEq] at e
+        simp only [SlotItems.raws, Term.denotes, List.cons.injEq] at e
         obtain ⟨rfl, rfl⟩ := e
-        exact ⟨(rel_ofTerm hx v).2 h1, rels_ofTerms hy vs h2⟩
-  | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => nomatch h
+        exact ⟨(rel_ofSorted? hx v).2 h1, rels_ofItems hy vs h2⟩
 
 theorem var_rel : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → (σ : Codes L Γ) → Rels M L Γ ρ σ →
     Rel M L t (v.get ρ) (v.code σ)
@@ -370,19 +359,19 @@ theorem denote_andT (a b : TTerm .bool) (x y : Bool) (ha : a.raw.denote M = .boo
 
 theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
     (hx : Rel M L t x (if (c.raw.denote M).toBool then a else b)) : Rel M L t x r := by
-  rw [Code.ite?_eq] at h
-  cases hta : Code.term? t a with
+  unfold Code.ite? at h
+  cases hta : Code.sorted? t a with
   | none => simp [hta] at h
   | some ta =>
-    cases htb : Code.term? t b with
+    cases htb : Code.sorted? t b with
     | none => simp [hta, htb] at h
     | some tb =>
       simp only [hta, htb, bind, Option.bind] at h
-      rw [rel_ofTerm h]
-      simp only [Term.denote]
+      rw [rel_ofSorted? h]
+      simp only [TTerm.ite, Term.denote]
       split
-      · rename_i hc; simp only [hc, ite_true] at hx; exact (rel_term hta x).1 hx
-      · rename_i hc; simp only [hc] at hx; exact (rel_term htb x).1 hx
+      · rename_i hc; simp only [hc, ite_true] at hx; exact (rel_term (Code.sorted?_raw hta) x).1 hx
+      · rename_i hc; simp only [hc] at hx; exact (rel_term (Code.sorted?_raw htb) x).1 hx
 
 end
 

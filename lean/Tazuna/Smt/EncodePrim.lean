@@ -482,7 +482,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Holds, TTerm.ite, tt, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
-      exact hnext (val, ()) (fc, ()) ⟨(rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 (hval val hl), trivial⟩ v c1 h4 hc
+      exact hnext (val, ()) (fc, ()) ⟨(rel_ofSorted? ((need_ok.1 h3)) _).2 (hval val hl), trivial⟩ v c1 h4 hc
   case bagSize =>
     simp only [primCode] at h; cases h
     intro ⟨xs, ()⟩ ⟨b, ()⟩ ⟨hb, _⟩ r c hr _

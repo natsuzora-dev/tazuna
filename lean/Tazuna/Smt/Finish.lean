@@ -66,16 +66,16 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have h2 : Code.ofTerm? (L := L) r records.raw = some (Code.ofSorted r records hrT) := Code.ofTerm?_ofSorted
+    have h2 : Code.ofSorted? (L := L) r records = some (Code.ofSorted r records hrT) := Code.ofSorted?_some
     have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
     have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
     have e1 := (m.instances.code_exact (M := M) h1).1
     rw [holds_andT, holds_andT, instFitsT_exact hr recs hrec ms h4]
     simp only [instFitsAt, List.mem_cons, forall_eq_or_imp]
     refine and_congr_left fun _ => ⟨fun ⟨hc1, hc0⟩ => ⟨e1.1 hc1, ?_⟩, fun ⟨hf1, hf0⟩ => ⟨e1.2 hf1, ?_⟩⟩
-    · exact (m.instances.app_exact h1 hc1 (by simpa using ofTerm_notFn h2) _ _
+    · exact (m.instances.app_exact h1 hc1 (by simpa using ofSorted_notFn h2) _ _
         (rels1 hr hargs hrc) h3).1 hc0
-    · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofTerm_notFn h2) _ _
+    · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofSorted_notFn h2) _ _
         (rels1 hr hargs hrc) h3).2 hf0
 
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
@@ -87,9 +87,9 @@ theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData 
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h1 : Code.ofTerm? (L := L) r records.raw = some (Code.ofSorted r records hrT) := Code.ofTerm?_ofSorted
+  have h1 : Code.ofSorted? (L := L) r records = some (Code.ofSorted r records hrT) := Code.ofSorted?_some
   have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
-  exact f.app_exact hf hci (by simpa using ofTerm_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
+  exact f.app_exact hf hci (by simpa using ofSorted_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
 
 end
 

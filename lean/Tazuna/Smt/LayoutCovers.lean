@@ -513,7 +513,7 @@ theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : T
   | [], _, _, (), (), _, _ => trivial
   | t :: Γ, _, _, (x, xs), (c, cs), h, ha => by
     obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
-    exact ⟨codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ha t (by simp)), envCodes_ok Γ _ _ xs _ hcs fun u hu => ha u (by simp [hu])⟩
+    exact ⟨codeOk_ofSorted? (hc) (ha t (by simp)), envCodes_ok Γ _ _ xs _ hcs fun u hu => ha u (by simp [hu])⟩
 
 /-- A source's code over codes of its captured values has no gap behind it, where what it uses is covered. -/
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)

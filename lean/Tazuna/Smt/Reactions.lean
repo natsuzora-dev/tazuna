@@ -94,14 +94,14 @@ theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0
     (hed : e.isData = true) {records : TTerm (L.sort r)} {now : TTerm .int} {evT : TTerm (L.sort e)} {ctxT : TTerm (L.sort (Ty.reactionContext r))} (hrec : RelV L r (Ty.up _ hrd recs) (records.raw.denote M))
     (hnow : now.raw.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.raw.denote M))
     (h2 : reactionContextT (r := r) L records now = .ok ctxT) {cx : Code L (Ty.reactionContext r)} {evc : Code L e}
-    (h3 : Code.ofTerm? _ ctxT.raw = some cx) (h4 : Code.ofTerm? e evT.raw = some evc) :
+    (h3 : Code.ofSorted? _ ctxT = some cx) (h4 : Code.ofSorted? e evT = some evc) :
     Smt.Rels M L [Ty.reactionContext r, e] (Ty.up _ x.react.hps (.inl (recs, tnow, ()), ev, ())) (cx, evc, ()) := by
   have hps := x.react.hps
   have hcd : (Ty.reactionContext r).isData = true := by
     simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at hps; exact hps.1
   have hctx := rctx_rel hcd hrd hrec hnow h2
   erw [Ty.up_tuple _ _ _ hcd (by simp [Ty.isData, Ty.isDatas, hed]), Ty.up_tuple _ _ _ hed rfl]
-  exact ⟨(rel_ofTerm h3 _).2 hctx, (rel_ofTerm h4 _).2 hev, trivial⟩
+  exact ⟨(rel_ofSorted? h3 _).2 hctx, (rel_ofSorted? h4 _).2 hev, trivial⟩
 
 /-- The reactions' effects from their codes' arguments: the condition holds exactly when every reaction's kept source
 fits and its application to the event fits, and wherever it holds the pending slots hold, where occupied, the requests
@@ -113,8 +113,8 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     {records : TTerm (L.sort r)} {now : TTerm .int} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ hrd recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     (hev : RelV L e (Ty.up _ hed ev) (evT.raw.denote M)) {ctxT : TTerm (L.sort (Ty.reactionContext r))}
     (h2 : reactionContextT (r := r) L records now = .ok ctxT)
-    {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofTerm? _ ctxT.raw = some cx) {evc : Code L e}
-    (h4 : Code.ofTerm? e evT.raw = some evc)
+    {cx : Code L (Ty.reactionContext r)} (h3 : Code.ofSorted? _ ctxT = some cx) {evc : Code L e}
+    (h4 : Code.ofSorted? e evT = some evc)
     {d nl dt : Nat} (h7 : collD L (.list (.dsl .effect [e])) [.dsl .effect [e]] = .ok (d, nl, dt)) {dU nU : Nat}
     (h8 : L.find? (.tuple []) = some (dU, nU)) :
     (xs : List (ReactionV r e)) → (∀ x ∈ xs, x.Reach P) →
@@ -148,8 +148,8 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
         x.react.app_exact h1 hc0 (fun t ht => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
-          · exact ofTerm_notFn h3
-          · exact ofTerm_notFn h4) _ _
+          · exact ofSorted_notFn h3
+          · exact ofSorted_notFn h4) _ _
           (react_args x recs tnow ev hrd hed hrec hnow hev h2 h3 h4) h5
       rw [holds_andT, holds_andT, e0, IH.1]
       simp only [List.mem_cons, forall_eq_or_imp]
@@ -209,7 +209,7 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨dU, nU⟩, h8, henc⟩ := bind_ok.1 henc
     exact reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2
-      (Code.ofTerm?_ofSorted (t := Ty.reactionContext r)) Code.ofTerm?_ofSorted h7 (need_ok.1 h8) (x :: xs) hreach
+      (Code.ofSorted?_some (t := Ty.reactionContext r)) Code.ofSorted?_some h7 (need_ok.1 h8) (x :: xs) hreach
       hshaped henc
 
 end

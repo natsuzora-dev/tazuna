@@ -141,10 +141,10 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem codeOk_ofTerm : {t : Ty} → {x : Term} → {c : Code L t} → Code.ofTerm? t x = some c → Avail L t →
+theorem codeOk_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail L t →
     CodeOk L P ds H t c
-  | .fn .., _, _, h, _ => by simp [Code.ofTerm?] at h
-  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofTerm?, Dsl.coding, DslCoding.ofTerm?, CodeOk, DslOk]
+  | .fn .., _, _, h, _ => by simp [Code.ofSorted?] at h
+  | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofSorted?, Dsl.coding, DslCoding.ofSorted?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
@@ -155,21 +155,20 @@ theorem avail_of_term : {t : Ty} → {c : Code L t} → {x : Term} → Code.term
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem codesOk_ofTerms : {ts : List Ty} → {xs : List Term} → {cs : Codes L ts} → Codes.ofTerms? ts xs = some cs →
-    (∀ t ∈ ts, Avail L t) → CodesOk L P ds H ts cs
-  | [], [], (), _, _ => trivial
-  | t :: ts, x :: xs, (c, cs), h, ha => by
-    simp only [Codes.ofTerms?, Option.bind_eq_bind, Option.pure_def] at h
-    cases hc : Code.ofTerm? (L := L) t x with
+theorem codesOk_ofItems : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {cs : Codes L ts} →
+    Codes.ofItems? ts xs = some cs → (∀ t ∈ ts, Avail L t) → CodesOk L P ds H ts cs
+  | [], (), (), _, _ => trivial
+  | t :: ts, (x, xs), (c, cs), h, ha => by
+    simp only [Codes.ofItems?, Option.bind_eq_bind, Option.pure_def] at h
+    cases hc : Code.ofSorted? t x with
     | none => simp [hc] at h
     | some c' =>
-      cases hcs : Codes.ofTerms? (L := L) ts xs with
+      cases hcs : Codes.ofItems? (L := L) ts xs with
       | none => simp [hc, hcs] at h
       | some cs' =>
         simp only [hc, hcs, Option.bind_some] at h
         obtain ⟨rfl, rfl⟩ := h
-        exact ⟨codeOk_ofTerm hc (ha t (by simp)), codesOk_ofTerms hcs fun u hu => ha u (by simp [hu])⟩
-  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => by simp [Codes.ofTerms?] at h
+        exact ⟨codeOk_ofSorted? hc (ha t (by simp)), codesOk_ofItems hcs fun u hu => ha u (by simp [hu])⟩
 
 theorem codeOk_share : (t : Ty) → (c : Code L t) → CodeOk L P ds H t c → CodeOk L P ds H t (Code.share t c)
   | .fn .., _, h => h
@@ -467,12 +466,12 @@ theorem encodePat_sound (hL : SortedLayout L) : {t : Ty} → {Δ : List Ty} → 
   | _, _, @Pat.tuple ts _ ps, s, h => by
     simp only [encodePat]
     refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
-    exact encodePats_sound hL ps fs (codesOk_ofTerms ((Codes.sels?_eq _ _ _ _ _).symm.trans hfs)
+    exact encodePats_sound hL ps fs (codesOk_ofItems hfs
       fun t ht => avail_of_got (got_tuple hd t ht))
   | _, _, @Pat.ctor i args vs _ v ps, s, h => by
     simp only [encodePat]
     refine sound_bind (foundOf_sound hL h fun g => g.2) fun _ hd => sound_bind sound_need_unencodable fun fs hfs => ?_
-    refine sound_bind (encodePats_sound hL ps fs (codesOk_ofTerms ((Codes.sels?_eq _ _ _ _ _).symm.trans hfs)
+    refine sound_bind (encodePats_sound hL ps fs (codesOk_ofItems hfs
       fun t ht => avail_of_got (got_adt hd v t ht)))
       fun ⟨m', δ⟩ hδ => ?_
     exact hδ
@@ -511,7 +510,7 @@ theorem slotTerms_sound {ps : List Ty} {r : Ty} {ss : List SmtSort} {f : Code L 
   refine sound_mapM S fun sl _ => ?_
   unfold slotApply
   refine sound_bind (sound_bind sound_need_unencodable fun xs hxs =>
-    hf xs (codesOk_ofTerms ((Codes.ofItems?_eq L ps _).symm.trans hxs) hps) hr) fun _ _ => ?_
+    hf xs (codesOk_ofItems hxs hps) hr) fun _ _ => ?_
   exact sound_bind (sound_need fun _ => rfl) fun _ _ => trivial
 
 theorem slotTerms_sound1 {a r : Ty} {f : Code L (.fn [a] r)} (hf : CodeOk L P ds H (.fn [a] r) f)
@@ -985,7 +984,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     intro ⟨t, key, rej, next, ()⟩ ⟨ht, _, _, hn, _⟩ hr
     refine sound_bind sound_sortedE fun _ _ => sound_bind (lookupCode_sound hL t _ ht) fun _ hc => ?_
     refine sound_bind sound_need_unencodable fun fc hfc => ?_
-    exact sound_bind (hn (fc, ()) ⟨codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hfc) (avail_of_got (got_table hc).2.1), trivial⟩ hr) fun _ _ =>
+    exact sound_bind (hn (fc, ()) ⟨codeOk_ofSorted? (hfc) (avail_of_got (got_table hc).2.1), trivial⟩ hr) fun _ _ =>
       sound_bind sound_sortedE fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => hr
   | .fresh, _, _ =>
     intro ⟨st, ix, ()⟩ _ hr
@@ -1148,15 +1147,15 @@ theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L
 
 theorem codeOk_ite {r : Ty} {m : TTerm .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
     CodeOk L P ds H r c := by
-  simp only [Code.ite?_eq, Option.bind_eq_bind] at h
-  cases hx : Code.term? r a with
+  simp only [Code.ite?, Option.bind_eq_bind] at h
+  cases hx : Code.sorted? r a with
   | none => simp [hx] at h
   | some x =>
-    cases hy : Code.term? r b with
+    cases hy : Code.sorted? r b with
     | none => simp [hx, hy] at h
     | some y =>
       simp only [hx, hy, Option.bind_some] at h
-      exact codeOk_ofTerm h (avail_of_term hx ha)
+      exact codeOk_ofSorted? h (avail_of_term (Code.sorted?_raw hx) ha)
 
 theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf p ts none = some h) : h.name = none := by
   unfold handleOf at hh
@@ -1367,7 +1366,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
     simp only
     split
     · exact sound_bind sound_need_unencodable fun _ hc =>
-        codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ht _ (by simp [ExprAt.tys]))
+        codeOk_ofSorted? (hc) (ht _ (by simp [ExprAt.tys]))
     · rename_i hn; exact lacks_of_avail hx hn fun h => h.2
   | _, _, @ExprAt.index _ _ _ ts e k, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
@@ -1375,7 +1374,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
       (fun s h => hs s (by simpa [ExprAt.sites] using h)) (fun h hm => hh h (by simpa [ExprAt.handles] using hm)) (fun x hx => hR x (by simpa [ExprAt.sends] using hx)) (fun w hw => hg w (by simpa [ExprAt.globals] using hw)))
       fun ⟨x, c⟩ hx => ?_
     exact sound_bind (foundOf_sound hC.sorted hx fun g => g.2) fun _ _ => sound_bind sound_need_unencodable fun _ hc =>
-      codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ht _ (by simp [ExprAt.tys]))
+      codeOk_ofSorted? (hc) (ht _ (by simp [ExprAt.tys]))
   | _, _, @ExprAt.update _ _ _ i args fs e p, σ, hσ, ht, hs, hh, hR, hg => by
     simp only [encode]
     refine sound_bind (encode_sound hC e σ hσ (fun u hu => ht u (by simp [ExprAt.tys, hu]))

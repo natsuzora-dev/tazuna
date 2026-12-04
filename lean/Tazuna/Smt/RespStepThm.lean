@@ -30,10 +30,10 @@ theorem predT_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e] Ty.bool
     (hx : RelV L e (Ty.up e he x) (ev.raw.denote M)) {t c : TTerm .bool} {heT : e.termCoded = true}
     (h : predT heT s ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, ())) = true)) := by
-  have h1 : Code.ofTerm? (L := L) e ev.raw = some (Code.ofSorted e ev heT) := Code.ofTerm?_ofSorted
+  have h1 : Code.ofSorted? (L := L) e ev = some (Code.ofSorted e ev heT) := Code.ofSorted?_some
   have hrc : Smt.Rel M L e (Ty.up e he x) (Code.ofSorted e ev heT) := (rel_ofSorted _).2 hx
   have hargs1 : (Ty.tuple [e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
-  have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofTerm_notFn h1
+  have hnf : ∀ t ∈ [e], t.isFn = false := by simpa using ofSorted_notFn h1
   obtain ⟨⟨t', c'⟩, h, hp⟩ := bind_ok.1 h
   cases pure_ok.1 hp
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels1 he hargs1 hrc) h, fun hc => ?_⟩
@@ -51,11 +51,11 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
     (hy : RelV L e (Ty.up e he y) (ev.raw.denote M))
     {t c : TTerm .bool} {heT : e.termCoded = true} (h : pred2T heT s tr ev = .ok (t, c)) :
     (Holds M c ↔ f.appFits L.count (x, y, ())) ∧ (Holds M c → (Holds M t ↔ Ty.toBool (f.fn (x, y, ())) = true)) := by
-  have h1 : Code.ofTerm? (L := L) e tr.raw = some (Code.ofSorted e tr heT) := Code.ofTerm?_ofSorted
+  have h1 : Code.ofSorted? (L := L) e tr = some (Code.ofSorted e tr heT) := Code.ofSorted?_some
   have hrt : Smt.Rel M L e (Ty.up e he x) (Code.ofSorted e tr heT) := (rel_ofSorted _).2 hx
   have hre : Smt.Rel M L e (Ty.up e he y) (Code.ofSorted e ev heT) := (rel_ofSorted _).2 hy
   have hargs : (Ty.tuple [e, e]).isData = true := by simp [Ty.isData, Ty.isDatas, he]
-  have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofTerm_notFn h1
+  have hnf : ∀ t ∈ [e, e], t.isFn = false := by simpa using ofSorted_notFn h1
   obtain ⟨⟨t', c'⟩, h, hp⟩ := bind_ok.1 h
   cases pure_ok.1 hp
   refine ⟨f.app_exact hf hc1 hnf _ _ (rels2 he he hargs hrt hre) h, fun hc => ?_⟩
@@ -279,15 +279,15 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
         ∀ dl, resp.deadlineAt recs tr = some dl → d.raw.denote M = .int dl) := by
   obtain ⟨⟨o, c'⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  have h1 : Code.ofTerm? (L := L) v.records rt.raw = some (Code.ofSorted v.records rt tys.records) :=
-    Code.ofTerm?_ofSorted
-  have h2 : Code.ofTerm? (L := L) v.event et.raw = some (Code.ofSorted v.event et tys.event) := Code.ofTerm?_ofSorted
+  have h1 : Code.ofSorted? (L := L) v.records rt = some (Code.ofSorted v.records rt tys.records) :=
+    Code.ofSorted?_some
+  have h2 : Code.ofSorted? (L := L) v.event et = some (Code.ofSorted v.event et tys.event) := Code.ofSorted?_some
   have hrc : Smt.Rel M L _ (Ty.up _ v.records_data recs) _ := (rel_ofSorted (x := rt) (h := tys.records) _).2 hr
   have hec : Smt.Rel M L _ (Ty.up _ v.event_data tr) _ := (rel_ofSorted (x := et) (h := tys.event) _).2 he
   have hargs : (Ty.tuple [v.records, v.event]).isData = true := by
     simp [Ty.isData, Ty.isDatas, v.records_data, v.event_data]
   have hnf : ∀ t ∈ [v.records, v.event], t.isFn = false := by
-    simp [ofTerm_notFn h1, ofTerm_notFn h2]
+    simp [ofSorted_notFn h1, ofSorted_notFn h2]
   refine ⟨resp.deadline.app_exact hfd hcd hnf _ _ (rels2 v.records_data v.event_data hargs hrc hec) h3, fun hc => ?_⟩
   have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDatas]
   have hb := resp.deadline.code_fn hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc

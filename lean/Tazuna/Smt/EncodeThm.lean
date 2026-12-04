@@ -72,7 +72,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
       cases pure_ok.1 h
       obtain ⟨d', n', hf', hr⟩ := hx hc
       obtain rfl := find_det hf hf'
-      refine (rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h2)) _).2 ?_
+      refine (rel_ofSorted? ((need_ok.1 h2)) _).2 ?_
       obtain ⟨vals, ev, hv⟩ := relAlts_view d 0 vs _ _ hr
       have hlt := (Alts.view (e.eval D g ρ)).1.isLt
       rw [fieldT_denote d k _ _ vals (by simpa [Found.view, TTerm.cast] using ev) 0 (vs.length - 1) (by omega) (by omega)]
@@ -86,7 +86,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     cases pure_ok.1 h
     obtain ⟨d', n', vals, hf', ev, hv⟩ := encode_agrees e σ ρ hσ x c1 h1 hc
     obtain rfl := find_det hf hf'
-    refine (rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 ?_
+    refine (rel_ofSorted? ((need_ok.1 h3)) _).2 ?_
     simp only [TTerm.sel, Found.view, TTerm.cast, Term.denote, ev, and_self, ite_true]
     exact relVs_get _ _ hv k
   | @ExprAt.update _ _ _ i args fs e p, σ, ρ, hσ, s, c, h, hc => by

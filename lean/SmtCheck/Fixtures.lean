@@ -349,7 +349,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let (apply, ca) ← enc (twiceSvc.apply.code L)
   let some ks := callerTerms L rfl twiceC.callers | throw "no caller terms"
   let senv ← enc (ServiceEnv.of L twiceSvc (← termTysOf twiceSvc).down twiceShapes)
-  let some five := Code.ofTerm? .int (.int 5) | throw "no capture code"
+  let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L Ty.nil)
   let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
   let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC

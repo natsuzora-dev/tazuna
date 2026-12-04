@@ -172,7 +172,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   have h18 := R.ctorOf 1 [⟨_, dc.rejection⟩]
   generalize hacE : Code.ofSorted (L := L) (Ty.result Ty.nil x.rejection)
     (R.term (TTerm.share (.ite dc.ok (.ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]) (.ctor R.d 1 [⟨_, dc.rejection⟩])))) rfl = ac at h20
-  have h19 : Code.ofTerm? (L := L) _ _ = some ac := hacE ▸ Code.ofTerm?_ofSorted
+  have h19 : Code.ofSorted? (L := L) _ _ = some ac := hacE ▸ Code.ofSorted?_some
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hcc'.accepts _ hks caller input hsc hsi h1
   have hcx := commandContext_rel v.records_data x.data.input x.data.origin x.data.context a.state caller input hrec hnow hfresh hsc hsi
     (senv.commandContexts x hx)
@@ -183,7 +183,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   have hrn : (Ty.result Ty.nil x.rejection).isData = true := by
     simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection]
   have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
-    onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofTerm_notFn h19) hac h20
+    onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofSorted_notFn h19) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
       now.raw.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_data s.records) (dc.after.records.raw.denote M) →
       MachinesRel M L T v.machines dc.after.tables s.machines →
@@ -218,14 +218,14 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     have herr := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
     rw [← up_err hrn x.data.rejection j] at herr
-    exact (rel_ofTerm h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
+    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokf, toBool_bool]; exact herr)
   have hacA : dc.ok.raw.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
     have hnil := ctorOf_rel (L := L) (M := M) (vs := [[]]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
     rw [← up_nil rfl] at hnil
     have hokn := ctorOf_rel (L := L) (M := M) (vs := [[Ty.nil], [x.rejection]]) ⟨0, by simp⟩ _ _ h17
       (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     rw [← up_okNil hrn] at hokn
-    exact (rel_ofTerm h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
+    exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, TTerm.ofFound, TTerm.cast, TTerm.share, TTerm.ite, Term.denote_share, Term.denote, hokt, toBool_bool]; exact hokn)
   refine ⟨?_, fun hc => ?_⟩
   · obtain ⟨⟨_, c1'⟩, g1, hcc0⟩ := bind_ok.1 hcc
     obtain ⟨_, -, hcc0⟩ := bind_ok.1 hcc0

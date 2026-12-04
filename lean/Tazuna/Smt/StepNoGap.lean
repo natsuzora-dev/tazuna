@@ -17,7 +17,7 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem ofSorted_ok {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (ha : Avail L t) :
     CodeOk L P ds H t (Code.ofSorted t x h) :=
-  codeOk_ofTerm Code.ofTerm?_ofSorted ha
+  codeOk_ofSorted? Code.ofSorted?_some ha
 
 
 theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f) {xs : Codes L ps}
@@ -479,7 +479,7 @@ theorem tupleCodes_ok (d : Nat) (x : TTerm (.dt d)) : (Γ : List Ty) → (hd : T
     (i : Nat) → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ (tupleCodes d Γ hd hf x i)
   | [], _, _, _, _ => trivial
   | t :: Γ, hd, hf, i, ha =>
-    ⟨codeOk_ofTerm Code.ofTerm?_ofSorted (ha t (by simp)),
+    ⟨codeOk_ofSorted? Code.ofSorted?_some (ha t (by simp)),
       tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
 /-- The codes of a site's captured values read from a tuple field have no gap behind them, given the tuple's type. -/

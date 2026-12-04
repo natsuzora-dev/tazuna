@@ -274,9 +274,9 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     generalize hecE : Code.ofSorted (L := L) v.event (TTerm.share ⟨y⟩) senv.tys.event = ec at h3
     generalize hrtE : Code.sorted v.records r' senv.tys.records = rtT at *
     obtain ⟨rt⟩ := rtT
-    have h1 : Code.ofTerm? (L := L) _ ctxT.raw = some rc := hrcE ▸ Code.ofTerm?_ofSorted (t := Ty.applyContext v.records)
-    have h2 : Code.ofTerm? (L := L) v.event (Term.share (L.sort v.event) y) = some ec := by
-      rw [← hecE]; exact Code.ofTerm?_ofSorted
+    have h1 : Code.ofSorted? (L := L) _ ctxT = some rc := hrcE ▸ Code.ofSorted?_some (t := Ty.applyContext v.records)
+    have h2 : Code.ofSorted? (L := L) v.event (TTerm.share ⟨y⟩) = some ec := by
+      rw [← hecE]; exact Code.ofSorted?_some
     have h4 : Code.term? v.records r' = some rt := by
       rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩
@@ -302,15 +302,15 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofTerm h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
+            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofSorted? h2 _).2 hevT
           have e1 : Holds M ca ↔ v.apply.appFits L.count (.inl (s.records, s.now, ()), ev, ()) :=
             v.apply.app_exact hap hca0 (by
               intro t ht
               simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
               rcases ht with rfl | rfl
-              · exact ofTerm_notFn h1
-              · exact ofTerm_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
+              · exact ofSorted_notFn h1
+              · exact ofSorted_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
           have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share (L.sort v.records) rt).denote M) := fun hca => by
             have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
@@ -373,8 +373,8 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
-            (rel_ofTerm h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
-          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
+            (rel_ofSorted? h1 _).2 (rctx_rel hcd v.records_data hrec hnow h0)
+          have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofSorted? h2 _).2 hevT
           have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
           have hrt : RelV L v.records (Ty.up _ v.records_data recs') ((Term.share (L.sort v.records) rt).denote M) := by

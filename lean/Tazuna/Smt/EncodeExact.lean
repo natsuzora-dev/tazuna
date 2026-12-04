@@ -264,27 +264,26 @@ theorem frels_of_notFn : {ts : List Ty} → (∀ t ∈ ts, t.isFn = false) → (
   | _ :: _, h, (x, xs), (φ, φs), (s, ss) =>
     ⟨frel_of_notFn (h _ (by simp)) x φ s, frels_of_notFn (fun t ht => h t (by simp [ht])) xs φs ss⟩
 
-theorem ofTerm_notFn : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm? t x = some s → t.isFn = false
+theorem ofSorted_notFn : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → t.isFn = false
   | .fn .., _, _, h => nomatch h
   | .dsl _ _, _, _, _ | .list _, _, _, _ | .int, _, _, _ | .str, _, _, _ | .tuple _, _, _, _ | .adt .., _, _, _
   | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .id, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
 
-theorem ofTerms_notFn : {ts : List Ty} → {xs : List Term} → {ss : Codes L ts} → Codes.ofTerms? ts xs = some ss →
-    ∀ t ∈ ts, t.isFn = false
+theorem ofItems_notFn : {ts : List Ty} → {xs : SlotItems (ts.map L.sort)} → {ss : Codes L ts} →
+    Codes.ofItems? ts xs = some ss → ∀ t ∈ ts, t.isFn = false
   | [], _, _, _ => by simp
-  | t :: ts, x :: xs, ss, h => by
-    simp only [Codes.ofTerms?] at h
-    cases h1 : Code.ofTerm? (L := L) t x with
+  | t :: ts, (x, xs), ss, h => by
+    simp only [Codes.ofItems?] at h
+    cases h1 : Code.ofSorted? t x with
     | none => simp [h1] at h
     | some s =>
-      cases h2 : Codes.ofTerms? (L := L) ts xs with
+      cases h2 : Codes.ofItems? (L := L) ts xs with
       | none => simp [h1, h2] at h
       | some ss' =>
         intro u hu
         rcases List.mem_cons.1 hu with rfl | hu
-        · exact ofTerm_notFn h1
-        · exact ofTerms_notFn h2 u hu
-  | _ :: _, [], _, h => nomatch h
+        · exact ofSorted_notFn h1
+        · exact ofItems_notFn h2 u hu
 
 theorem frel_share : {t : Ty} → {x : t.den} → {φ : FT t} → {s : Code L t} → FRel M L t x φ s →
     FRel M L t x φ (Code.share t s)
@@ -320,14 +319,14 @@ theorem encodePat_notFn {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → t.isFn = fa
     simp only [encodePat] at h
     obtain ⟨d, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
-    exact encodePats_notFn ps (ofTerms_notFn ((Codes.sels?_eq _ _ _ _ _).symm.trans (need_ok.1 h2))) fs m δs h
+    exact encodePats_notFn ps (ofItems_notFn (need_ok.1 h2)) fs m δs h
   | @Pat.ctor _ _ vs _ v ps, _, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨F, -, h⟩ := bind_ok.1 h
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨m', δ⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact encodePats_notFn ps (ofTerms_notFn ((Codes.sels?_eq _ _ _ _ _).symm.trans (need_ok.1 h2))) fs m' δ h3
+    exact encodePats_notFn ps (ofItems_notFn (need_ok.1 h2)) fs m' δ h3
   | .as p, ht, s, m, δs, h => by
     simp only [encodePat] at h
     obtain ⟨⟨m1, δ⟩, h1, h⟩ := bind_ok.1 h
@@ -406,9 +405,8 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : FT
   cases pure_ok.1 hr
   simp only [slotApply] at h1
   obtain ⟨cs, h3, h1⟩ := bind_ok.1 h1
-  rw [Codes.ofItems?_eq, SlotItems.raws_cast] at h3
-  have hcs := rels_ofTerms (need_ok.1 h3) (toD y) (hE y _ he)
-  exact (hf (toD y) toF cs hcs (frels_of_notFn (ofTerms_notFn (need_ok.1 h3)) _ _ _) v c h1).1
+  have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.raws_cast]; exact hE y _ he)
+  exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
 /-- Every built-in's code agrees with what it carries: its condition holds exactly when its application fits. -/
 theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
@@ -479,8 +477,8 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [hhit, Val.toBool, ite_true]
-      exact (hfn (val, ()) (FT.dflt _, ()) (fc, ()) ⟨(rel_ofTerm ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3)) _).2 (hval val hl), trivial⟩
-        ⟨frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3))) _ _ _, trivial⟩ v c1 h4).1
+      exact (hfn (val, ()) (FT.dflt _, ()) (fc, ()) ⟨(rel_ofSorted? (need_ok.1 h3) _).2 (hval val hl), trivial⟩
+        ⟨frel_of_notFn (ofSorted_notFn (need_ok.1 h3)) _ _ _, trivial⟩ v c1 h4).1
   case bagSize =>
     simp only [primCode] at h; cases h
     refine frel_tt rfl fun ss s c hr => ?_
@@ -834,7 +832,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     split at h
     · obtain ⟨r, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
-      exact ⟨he.1, fun _ => frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h2))) _ _ _⟩
+      exact ⟨he.1, fun _ => frel_of_notFn (ofSorted_notFn (need_ok.1 h2)) _ _ _⟩
     · cases h
   | @ExprAt.index _ _ _ ts e k, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
@@ -843,7 +841,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨r, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     exact ⟨(encode_exact e σ ρ φ hσ hφ x c1 h1).1,
-      fun _ => frel_of_notFn (ofTerm_notFn ((Code.ofSorted?_eq _ _).symm.trans (need_ok.1 h3))) _ _ _⟩
+      fun _ => frel_of_notFn (ofSorted_notFn (need_ok.1 h3)) _ _ _⟩
   | @ExprAt.update _ _ _ i args fs e p, σ, ρ, φ, hσ, hφ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h

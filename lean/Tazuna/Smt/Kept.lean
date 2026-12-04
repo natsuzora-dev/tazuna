@@ -60,7 +60,7 @@ theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isDatas (t :: Γ) = true}
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
   obtain ⟨cs', hcs, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact ⟨w, need_ok.1 hw, by rw [Code.ofSorted?_eq]; exact Code.ofTerm?_ofSorted, hcs⟩
+  exact ⟨w, need_ok.1 hw, Code.ofSorted?_some, hcs⟩
 
 theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
@@ -126,7 +126,7 @@ theorem tupleCodes_rels {d : Nat} {x : TTerm (.dt d)} : (Γ : List Ty) → (hd :
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
-    refine ⟨(rel_ofTerm Code.ofTerm?_ofSorted _).2 ?_, ?_⟩
+    refine ⟨(rel_ofSorted? Code.ofSorted?_some _).2 ?_, ?_⟩
     · simp only [TTerm.sel]; rw [sel_ctor _ hx]; simpa using hw
     · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this

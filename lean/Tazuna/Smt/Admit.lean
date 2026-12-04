@@ -773,9 +773,9 @@ theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
   obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h3 : Code.ofTerm? (L := L) i si.raw = some (Code.ofSorted i si hit) := Code.ofTerm?_ofSorted
+  have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
   have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
-  exact accepts.app_exact hcode hca (by simp only [List.mem_singleton, forall_eq]; exact ofTerm_notFn h3)
+  exact accepts.app_exact hcode hca (by simp only [List.mem_singleton, forall_eq]; exact ofSorted_notFn h3)
     _ _ (rels1 hi accepts.args_data hic) h4
 
 end

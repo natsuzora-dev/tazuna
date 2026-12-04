@@ -298,7 +298,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest
   generalize hrfcE : Code.ofSorted (L := L) v.records o1.records senv.tys.records = rfc at h14
   have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
-  have h13 : Code.ofTerm? (L := L) v.records o1.records.raw = some rfc := by rw [← hrfcE]; exact Code.ofTerm?_ofSorted
+  have h13 : Code.ofSorted? (L := L) v.records o1.records = some rfc := by rw [← hrfcE]; exact Code.ofSorted?_some
   have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
@@ -374,14 +374,14 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           (Holds M c4 → brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll T a.state events).1.records, ()))) := by
         intro hc3
         have hrfc : Smt.Rel M L v.records (Ty.up _ v.records_data (Step.reactAll T a.state events).1.records) rfc :=
-          (rel_ofTerm h13 _).2 (hloop hc3).1
+          (rel_ofSorted? h13 _).2 (hloop hc3).1
         have hargs3 := rels2 x.data.context v.records_data x.data.ensArgs hctx hrfc
         refine ⟨x.ensures.app_exact g3 hca3 (by
           intro t ht
           simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
           rcases ht with rfl | rfl
           · simp [Ty.commandContext, Ty.isFn]
-          · exact ofTerm_notFn h13) _ _ hargs3 h14, fun hc4 => ?_⟩
+          · exact ofSorted_notFn h13) _ _ hargs3 h14, fun hc4 => ?_⟩
         have hens := hcR.ensures _ _ hargs3 ens c4 h14 hc4
         erw [Ty.up_fn _ Ty.rules _ x.data.ensArgs rfl] at hens
         exact rules_broken h15 _ hens

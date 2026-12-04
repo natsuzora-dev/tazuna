@@ -193,12 +193,10 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
     split at h
     · cases h
     · rename_i fs hfs
-      have hof := need_ok.1 hfs
-      simp only [Codes.sels?_eq, Found.view, TTerm.cast, Nat.zero_add] at hof
       have hl := relVs_length _ _ hv
-      rw [← hl] at hof
-      refine encodePats_agrees ps x fs (rels_ofTerms hof x ?_) m δs h
-      rw [denotes_sels M d 0 (TTerm.raw s) vals e]; exact hv
+      refine encodePats_agrees ps x fs (rels_ofItems (need_ok.1 hfs) x ?_) m δs h
+      simp only [selItems_raws, Found.view, TTerm.cast, Nat.zero_add]
+      rw [← hl, denotes_sels M d 0 (TTerm.raw s) vals e]; exact hv
   | @Pat.ctor i args vs _ v ps, x, s, hx, m, δs, h => by
     simp only [encodePat, bind, Except.bind] at h
     split at h
@@ -209,7 +207,6 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
       · cases h
       · rename_i fs hfs
         have hof := need_ok.1 hfs
-        simp only [Codes.sels?_eq, Found.view, TTerm.cast, Nat.zero_add] at hof
         split at h
         · cases h
         · rename_i r hr
@@ -223,7 +220,8 @@ theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den
             exact ⟨denote_andT_false _ _ hm0, fun _ hδ => by simp at hδ⟩
           | some y =>
             rw [hp] at hm0
-            have hy := rels_ofTerms hof y (hfields y hp)
+            have hy := rels_ofItems hof y (by
+              simpa only [selItems_raws, Found.view, TTerm.cast, Nat.zero_add] using hfields y hp)
             obtain ⟨h1, h2⟩ := encodePats_agrees ps y _ hy m' δ' hr
             refine ⟨?_, fun δ hδ => h2 δ (by simpa using hδ)⟩
             rw [denote_andT _ _ _ _ hm0 h1]
@@ -470,8 +468,7 @@ theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : C
   cases pure_ok.1 hr
   simp only [slotApply] at h1
   obtain ⟨cs, h3, h1⟩ := bind_ok.1 h1
-  rw [Codes.ofItems?_eq, SlotItems.raws_cast] at h3
-  have hcs := rels_ofTerms (need_ok.1 h3) (toD y) (hE y _ he)
+  have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.raws_cast]; exact hE y _ he)
   exact (rel_term (Code.sorted?_raw (need_ok.1 h2)) _).1 (hf (toD y) cs hcs v c h1 hc)
 
 theorem relV_bool (x : Ty.bool.den) (v : Val) : RelV L Ty.bool x v ↔ v = .bool (Ty.toBool x) := Iff.rfl

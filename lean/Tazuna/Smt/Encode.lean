@@ -258,11 +258,6 @@ def DslCoding.term? {s : SmtSort} : (c : DslCoding) → c.Code s → Option Term
   | .term, x => some x.raw
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
-/-- The code of a term, when terms code the structure type's values. -/
-def DslCoding.ofTerm? {s : SmtSort} : (c : DslCoding) → Term → Option (c.Code s)
-  | .term, x => some ⟨x⟩
-  | .closure, _ | .name, _ | .nameEnsures, _ => none
-
 /-- The code shared (`Term.share`) when it is a term. -/
 def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
   | .term, x => TTerm.share x
@@ -292,15 +287,6 @@ def Code.term? : (t : Ty) → Code L t → Option Term
   | .int, s | .point _, s | .span, s => some (TTerm.raw s)
   | .str, s => some (TTerm.raw s)
 
-def Code.ofTerm? : (t : Ty) → Term → Option (Code L t)
-  | .fn .., _ => none
-  | .dsl k _, s => k.coding.ofTerm? s
-  | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
-    some ⟨s⟩
-  | .bool, s => some ⟨s⟩
-  | .int, s | .point _, s | .span, s => some ⟨s⟩
-  | .str, s => some ⟨s⟩
-
 /-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
 terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
 def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
@@ -313,12 +299,6 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
 theorem Code.term?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t) → (Code.term? t c).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.term?, DslCoding.term?]
-  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
-  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
-
-theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) → (Code.ofTerm? (L := L) t x).isSome
-  | .fn .., h, _ => by simp [Ty.termCoded] at h
-  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofTerm?, DslCoding.ofTerm?] <;> rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
@@ -357,11 +337,6 @@ def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
   | t :: ts, (s, ss) => (Code.share t s, Codes.share ts ss)
 
-def Codes.ofTerms? : (ts : List Ty) → List Term → Option (Codes L ts)
-  | [], [] => some ()
-  | t :: ts, s :: ss => do pure ((← Code.ofTerm? t s), (← Codes.ofTerms? ts ss))
-  | _, _ => none
-
 /-- The code of a structure value from a term of its type's sort, where terms code the type's values. -/
 def DslCoding.ofSorted? {s : SmtSort} : (c : DslCoding) → TTerm s → Option (c.Code s)
   | .term, x => some x
@@ -377,44 +352,44 @@ def Code.ofSorted? : (t : Ty) → TTerm (L.sort t) → Option (Code L t)
   | .int, x | .point _, x | .span, x => some x
   | .str, x => some x
 
-theorem Code.ofSorted?_eq : (t : Ty) → (x : TTerm (L.sort t)) → Code.ofSorted? t x = Code.ofTerm? t x.raw
-  | .fn .., _ => rfl
-  | .dsl k _, _ => by cases k <;> rfl
-  | .list _, _ | .tuple _, _ | .adt .., _ | .param _, _ | .bag _, _ | .table .., _ | .id, _ | .bool, _ | .int, _
-  | .point _, _ | .span, _ | .str, _ => rfl
-
-theorem Code.ofSorted?_isSome (t : Ty) (h : t.termCoded = true) (x : TTerm (L.sort t)) : (Code.ofSorted? t x).isSome := by
-  rw [Code.ofSorted?_eq]; exact Code.ofTerm?_isSome t h x.raw
+theorem Code.ofSorted?_isSome : (t : Ty) → t.termCoded = true → (x : TTerm (L.sort t)) → (Code.ofSorted? t x).isSome
+  | .fn .., h, _ => by simp [Ty.termCoded] at h
+  | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofSorted?, DslCoding.ofSorted?] <;> rfl
+  | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
+  | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
 /-- The code of a term of the type's sort at a type whose values terms code; `rfl` shows it for a type its
 constructor shows it of. -/
 def Code.ofSorted (t : Ty) (x : TTerm (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
   (Code.ofSorted? t x).get (Code.ofSorted?_isSome t h x)
 
-theorem Code.ofTerm?_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
-    Code.ofTerm? (L := L) t x.raw = some (Code.ofSorted t x h) := by
-  rw [← Code.ofSorted?_eq]; simp [Code.ofSorted]
+theorem Code.ofSorted?_some {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
+    Code.ofSorted? (L := L) t x = some (Code.ofSorted t x h) := by
+  simp [Code.ofSorted]
 
-/-- The codes of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, each read by a selector of its
-field type's sort, the sort the layout declares the field with; none where a field's values are no terms. -/
-def Codes.sels? (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → Option (Codes L ts)
-  | [], _ => some ()
-  | t :: ts, j => do pure ((← Code.ofSorted? t (.sel d k j x)), (← Codes.sels? d k x ts (j + 1)))
+/-- The codes of items of the types `ts`. -/
+def Codes.ofItems? : (ts : List Ty) → SlotItems (ts.map L.sort) → Option (Codes L ts)
+  | [], () => some ()
+  | t :: ts, (x, xs) => do pure ((← Code.ofSorted? t x), (← Codes.ofItems? ts xs))
 
-theorem Codes.sels?_eq (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → (j : Nat) →
-    Codes.sels? (L := L) d k x ts j = Codes.ofTerms? ts ((List.range ts.length).map fun i => .sel d k (j + i) x.raw)
+/-- The selections of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, at the sorts of the
+types `ts`. -/
+def selItems (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → SlotItems (ts.map L.sort)
+  | [], _ => ()
+  | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
+
+theorem selItems_raws (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → (j : Nat) →
+    (selItems (L := L) d k x ts j).raws = (List.range ts.length).map fun i => .sel d k (j + i) x.raw
   | [], _ => rfl
-  | t :: ts, j => by
-    have e : (List.range (ts.length + 1)).map (fun i => Term.sel d k (j + i) x.raw) =
-        Term.sel d k j x.raw :: (List.range ts.length).map (fun i => Term.sel d k (j + 1 + i) x.raw) := by
-      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
-      congr 2
-      funext i
-      simp only [Function.comp]
-      congr 1
-      omega
-    rw [List.length_cons, e]
-    simp only [Codes.sels?, Codes.ofTerms?, Code.ofSorted?_eq, Codes.sels?_eq d k x ts (j + 1), TTerm.sel]
+  | _ :: ts, j => by
+    show Term.sel d k j x.raw :: (selItems (L := L) d k x ts (j + 1)).raws = _
+    rw [selItems_raws d k x ts (j + 1), List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
+    simp only [Nat.add_zero, List.cons.injEq, true_and]
+    congr 1
+    funext i
+    simp only [Function.comp]
+    congr 1
+    omega
 
 /-- The term of a structure value's code, of the type's sort, where terms code the type's values. -/
 def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (TTerm s)
@@ -439,11 +414,6 @@ def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, TTerm 
 /-- `if c then a else b` on codes of first-order types. -/
 def Code.ite? (t : Ty) (c : TTerm .bool) (a b : Code L t) : Option (Code L t) := do
   Code.ofSorted? t (.ite c (← Code.sorted? t a) (← Code.sorted? t b))
-
-theorem Code.ite?_eq (t : Ty) (c : TTerm .bool) (a b : Code L t) :
-    Code.ite? t c a b = (do Code.ofTerm? t (.ite c.raw (← Code.term? t a) (← Code.term? t b))) := by
-  cases t <;> try rfl
-  rename_i k _; cases k <;> rfl
 
 def Codes.append : {a b : List Ty} → Codes L a → Codes L b → Codes L (a ++ b)
   | [], _, (), ys => ys
@@ -703,11 +673,11 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
   | .bool b, s => .ok (if b then s else .not s, ())
   | @Pat.tuple ts _ ps, s => do
     let F ← Found.of L (.tuple ts)
-    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.sels? F.d 0 (F.view s) ts 0)
+    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.ofItems? ts (selItems F.d 0 (F.view s) ts 0))
     encodePats ps fs
   | @Pat.ctor i args vs _ v ps, s => do
     let F ← Found.of L (.adt i args vs)
-    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.sels? F.d v (F.view s) (vs.get v) 0)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.ofItems? (vs.get v) (selItems F.d v (F.view s) (vs.get v) 0))
     let (m', δ) ← encodePats ps fs
     pure (andT (.is F.d v (F.view s)) m', δ)
   | .as p, s => do
@@ -824,21 +794,12 @@ def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
   let rs := resizeSlots d dt dflt n S
   pure ((slotsTerm (L.dtOf c) dt rs.1).cast hs.symm, rs.2)
 
-/-- The codes of items of the types `ts`. -/
-def Codes.ofItems? : (ts : List Ty) → SlotItems (ts.map L.sort) → Option (Codes L ts)
-  | [], () => some ()
-  | t :: ts, (x, xs) => do pure ((← Code.ofSorted? t x), (← Codes.ofItems? ts xs))
-
-theorem Codes.ofItems?_eq : (ts : List Ty) → (xs : SlotItems (ts.map L.sort)) →
-    Codes.ofItems? (L := L) ts xs = Codes.ofTerms? ts xs.raws
-  | [], () => rfl
-  | t :: ts, (x, xs) => by simp only [Codes.ofItems?, Codes.ofTerms?, Code.ofSorted?_eq, Codes.ofItems?_eq ts xs, SlotItems.raws]
 
 variable {L} in
 /-- A function's code applied to a slot's items. -/
 def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × TTerm .bool)) (xs : SlotItems (ps.map L.sort)) :
     Except EncodeGap (Code L r × TTerm .bool) := do
-  f (← need (.unencodable (.function (.tuple ps))) (Codes.ofItems? L ps xs))
+  f (← need (.unencodable (.function (.tuple ps))) (Codes.ofItems? ps xs))
 
 variable {L} in
 /-- A function's code applied to each slot's items: the term of its result and its condition. -/

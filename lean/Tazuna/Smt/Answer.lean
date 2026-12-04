@@ -410,12 +410,12 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
   have hσa : Rels M L sh.answerΓ f3 (tupleCodes da' sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (TTerm.sel de k 3 ⟨te⟩) 0) :=
     tupleCodes_rels sh.answerΓ _ _ [] vals3 f3 (by simp only [TTerm.sel]; rw [hsel 3 v3 rfl, hv3e]; rfl) hrel3
   generalize hvcE : Code.ofSorted (L := L) (answerTy sh.output sh.rejection) valT (answerTy_termCoded hsh.2 _) = vc at h7 h9
-  have h6 : Code.ofTerm? (L := L) _ valT.raw = some vc := by rw [← hvcE]; exact Code.ofTerm?_ofSorted
-  have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofTerm h6 _).2 hval
+  have h6 : Code.ofSorted? (L := L) _ valT = some vc := by rw [← hvcE]; exact Code.ofSorted?_some
+  have hvc : Smt.Rel M L _ (Ty.up _ hans value) vc := (rel_ofSorted? h6 _).2 hval
   have hOA : (sh.pending to (f0, f1, f2, f3, ())).request.onAnswer = sh.onAnswer.fn (Ty.down _ hd3 f3) := by
     show sh.onAnswer.fn _ = _; rw [hY3]
   have OA := onAnswer_slots senv.events sh.onAnswer (env := Ty.down _ hd3 f3) (by rw [Ty.up_down]; exact hσa)
-    (notFn_of_holdsFns sh.onAnswer.hF) v.event_data hans (ofTerm_notFn h6) hvc h7
+    (notFn_of_holdsFns sh.onAnswer.hF) v.event_data hans (ofSorted_notFn h6) hvc h7
   have hEns : (sh.pending to (f0, f1, f2, f3, ())).request.ensures = sh.ensures.fn (Ty.down _ hd2 f2) := by
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
@@ -444,7 +444,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       obtain rfl := find_det hfe hE
       dsimp only [Found.view, TTerm.cast] at g5
       generalize hicE : Code.ofSorted (L := L) si (.sel de k 1 ⟨te⟩) hsi = ic at g5
-      have g3 : Code.ofTerm? (L := L) si (Term.sel de k 1 te) = some ic := hicE ▸ Code.ofTerm?_ofSorted
+      have g3 : Code.ofSorted? (L := L) si (.sel de k 1 ⟨te⟩) = some ic := hicE ▸ Code.ofSorted?_some
       have hσe : Rels M L Γ f2 (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 ⟨te⟩) 0) :=
         tupleCodes_rels Γ _ _ [] vals2 f2 (by simp only [TTerm.sel]; rw [hsel 2 v2 rfl, hv2e]; rfl) hrel2
       have hσe' : Rels M L Γ (Ty.up _ es.hΓ (Ty.down _ hd2 f2)) (tupleCodes dn' Γ es.hΓ es.hF (TTerm.sel de k 2 ⟨te⟩) 0) := by
@@ -452,7 +452,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         rw [e]; exact hσe
       have hΓe := notFn_of_holdsFns es.hF
       have hic : Smt.Rel M L si (Ty.up _ hd1 (Ty.down _ hd1 f1)) ic := by
-        rw [Ty.up_down]; exact (rel_ofTerm g3 _).2 (by rw [hsel 1 v1 rfl]; exact hv1)
+        rw [Ty.up_down]; exact (rel_ofSorted? g3 _).2 (by simp only [TTerm.sel]; rw [hsel 1 v1 rfl]; exact hv1)
       have hte2 : (Ty.tuple [si, answerTy so none]).isData = true := by
         simp [Ty.isData, Ty.isDatas, hd1, hans]
       have hargs2 : Smt.Rels M L [si, answerTy so none]
@@ -462,8 +462,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         intro t ht
         simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
         rcases ht with rfl | rfl
-        · exact ofTerm_notFn g3
-        · exact ofTerm_notFn h6
+        · exact ofSorted_notFn g3
+        · exact ofSorted_notFn h6
       have e3a := (es.code_exact hσe' hΓe g4).1
       have e3b := fun hce => es.app_exact hσe' hΓe g4 hce hnf2 _ _ hargs2 g5
       refine ⟨?_, fun hc3 => ?_⟩
