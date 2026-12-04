@@ -53,6 +53,19 @@ The knowledge a spec needs comes in three kinds, and each has one place:
 - Data that changes over time, such as a time zone, the holidays, or whether a mailbox exists, is the answer of an external. A value written into the spec would go wrong the day the world changes. So the spec states what the service does with each answer the external can give, and `prove` checks them all. For this reason a spec converts neither between instants and dates nor between time zones.
 - The syntax of an input, such as an email address written as text, is parsed at the app's boundary into a typed command, as an OpenAPI or Zod schema parses a request. A request that does not parse never reaches the service, so the spec sees only parsed values and holds no second copy of the format.
 
+## A step is judged exactly, and what comes from outside is any value
+
+What decides a step's outcome is the core: the records, the rules, the time and the order of effects.
+Lean runs the core and the solver encodes it exactly, so a verdict about it is neither sampled nor approximate.
+
+Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed source, and the input of a request.
+tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its scope line prints.
+That over-approximates the outside, because a verdict then covers values the outside never sends, and it needs no model of the outside that the spec did not write.
+So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a `Prove.unproved` line: handle the value, or narrow the type that carries it.
+Every assumption a verdict rests on beyond the spec and its scope is printed in its `assumes`, so a reader sees the whole of what a verdict claims.
+
+Planned for 0.8.0: the boundary made precise, as one mechanism. A publisher declares what it emits and tazuna checks that declaration, a subscriber relies only on it, and an external's answers get stated properties.
+
 ## The spec writes every order
 
 For the inputs of any log, the spec gives exactly one set of outputs.
