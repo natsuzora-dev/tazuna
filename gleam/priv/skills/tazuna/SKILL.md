@@ -61,7 +61,7 @@ Then act by its group:
 - `Prove.violated`, `Explore.violated`, `Search.violated`: a run from the initial state breaks the target. `explore` and `search` write that run under `<traces-dir>/<service>/violated/`. Add it as a scenario, then fix the behavior.
 - `Prove.unproved`: a step breaks the target from a state that holds every invariant, and the state may be one no run reaches. Decide which, as [A counterexample is a decision about the spec](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#a-counterexample-is-a-decision-about-the-spec) says, then run `explore` to look for the run.
 - `Prove.withinBounds` and the other lines that exit 0: done. Their `scope` says which bounds the verdict speaks of.
-- `Explore.inconclusive`: judges nothing. Its `scope` says what was not covered, and `search` takes the target on.
+- `Explore.inconclusive`: judges nothing. Its `scope` lists `uncoveredTimes`, and the target's verdict is what another stage says of it.
 - `Undecided.*`: no verdict. Report its reason. Change the spec only where the spec is wrong, never only to make a line decided.
 - `Verify.differs`, `Trace.invalid`: the implementation's trace differs from the spec. Decide which side is wrong, and fix that one.
 - `Budget.over`, `Run.unfinished`: the run spent more than the model allows, or ran out of time. Narrow the scope or raise the limit, and say which in your reply.
