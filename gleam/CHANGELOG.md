@@ -38,7 +38,7 @@ Before 1.0, a minor version may break the DSL.
 - `explain <kind>` prints what a kind of line means, its exit code, and in `backedBy` the Lean theorems it rests on.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written, under `collectionsAtMost` and `bounds`.
-- Each entry of `assumes` is an object with its `kind`, the fields it is about, and `checkedBy`: `verify`, `semantics` or `none`.
+- Each entry of `assumes` is an object with its `kind`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
 
 ### Known limits
 
