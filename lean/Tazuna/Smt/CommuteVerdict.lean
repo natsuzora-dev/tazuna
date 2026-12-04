@@ -1,4 +1,4 @@
-import Tazuna.Smt.VerdictOf
+import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.Runs
 
 /-! How `prove` reads a commute target's verdict. Kinds of one content share their names, so a target has one place

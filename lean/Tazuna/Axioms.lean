@@ -43,7 +43,11 @@ import Tazuna.Trace.WireThm
 import Tazuna.Trace.Examples
 import Tazuna.Version
 
-/-! Every declaration of the engine rests on Lean's standard axioms only, so no `sorry` or added axiom hides a gap. The
+/-! The build's whole-program checks, here because this module reaches every module of the engine through its
+imports (scripts/layers): the axioms every declaration rests on, the order of the `csimp` lemmas against their
+callers, and that every theorem is used by a root.
+
+Every declaration of the engine rests on Lean's standard axioms only, so no `sorry` or added axiom hides a gap. The
 build fails otherwise. -/
 
 open Lean Elab Command in

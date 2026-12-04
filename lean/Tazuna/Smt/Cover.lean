@@ -1,4 +1,4 @@
-import Tazuna.Smt.Verdict
+import Tazuna.Smt.FaultSound
 import Tazuna.Smt.CheckedState
 import Tazuna.Smt.InTypeSort
 import Tazuna.Semantics.Front

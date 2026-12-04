@@ -1,6 +1,7 @@
 import Tazuna.Linter
 
-/-! `Forall2`, `Multi` (related as multisets) and their lemmas. Core Lean has no `List.Forall₂`. -/
+/-! The generic list lemmas: `Forall2`, `Multi` (related as multisets) and their lemmas, and the lemmas on maps,
+permutations and `Nodup` the proofs share. Core Lean has no `List.Forall₂`. -/
 
 namespace Tazuna.Ir
 

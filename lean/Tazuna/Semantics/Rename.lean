@@ -1,6 +1,6 @@
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
-import Tazuna.Semantics.Forall2
+import Tazuna.Semantics.Lists
 
 /-! Values up to renaming. Ids a step makes and wire ids are names: spec code only compares them, so a run that numbers
 them differently is the same run. Two orders of a cascade's steps number them differently, and so do two orders of a

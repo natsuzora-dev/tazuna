@@ -1,4 +1,4 @@
-import Tazuna.Smt.VerdictOf
+import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.RespStepThm
 
 /-! How `prove` reads a response's lines. Each input kind asks two questions about a response, its bound question and

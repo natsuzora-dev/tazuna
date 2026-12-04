@@ -1,5 +1,5 @@
 import Tazuna.Smt.State
-import Tazuna.Smt.Layout
+import Tazuna.Smt.LayoutHas
 import Tazuna.Semantics.Checked
 
 /-! Embedding is exact: a value embeds exactly when every bag, list and table inside it has at most the slots its type

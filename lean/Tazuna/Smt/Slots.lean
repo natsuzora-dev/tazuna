@@ -1,5 +1,5 @@
 import Tazuna.Smt.Term
-import Tazuna.Semantics.Forall2
+import Tazuna.Semantics.Lists
 
 /-! Bags and tables as slots. A collection of type `c` is a value of datatype `d` with one constructor holding `n`
 slots, the slot count its layout gives `c`; each slot is a tuple `(occupied, item...)` of datatype `dt`, with one item

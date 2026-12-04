@@ -1,4 +1,4 @@
-import Tazuna.Smt.Layout
+import Tazuna.Smt.LayoutHas
 import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
 import Tazuna.Smt.PendingStarts

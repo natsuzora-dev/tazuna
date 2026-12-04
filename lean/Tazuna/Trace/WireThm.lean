@@ -1,5 +1,5 @@
 import Tazuna.Trace.Wire
-import Tazuna.Semantics.Forall2
+import Tazuna.Semantics.Lists
 
 /-! Reading back what was written gives the value written, up to `==` (`dec_enc`): for every ordered type, every value
 with a wire form, and every binding of ids whose reading undoes its writing. A bag or table reads back in the canonical

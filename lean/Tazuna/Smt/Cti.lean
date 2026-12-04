@@ -1,4 +1,4 @@
-import Tazuna.Smt.Verdict
+import Tazuna.Smt.FaultSound
 
 /-! A counterexample line is honest: a model of a target question decodes to a state with what the question asserted
 of it, the step invariant (`Step.PendingInv`) and every invariant holding, and the step `prove` recomputes in Lean from that
