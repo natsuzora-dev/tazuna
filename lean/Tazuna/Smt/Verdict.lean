@@ -140,12 +140,6 @@ theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : L
 section
 variable {M : Model}
 
-theorem holds_notRaw (a : Term) : HoldsRaw M (.not a) ↔ ¬ HoldsRaw M a := by
-  simp [HoldsRaw, Term.denote, Val.toBool]
-
-theorem holds_orRaw (a b : Term) : HoldsRaw M (.or a b) ↔ HoldsRaw M a ∨ HoldsRaw M b := by
-  simp [HoldsRaw, Term.denote, Val.toBool]
-
 theorem holds_not (a : TTerm .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
   simp [Holds, Term.denote, Val.toBool]
 
