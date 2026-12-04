@@ -131,22 +131,23 @@ theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
     exact (hr.2 _ hp).2 hbu
 
-/-- The input kind `inp` alone of the service's covers the step from `s` on `x` (`KindCovers`). -/
-def KindAlone (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
-  ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp' s x → inp' = inp
+/-- Of the inputs `prove` asks about, the step from `s` on `x` is of `inp`'s kind alone (`ofKind_unique`). -/
+theorem ofKind_alone {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT} {s : State v}
+    {x : Input v} (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v)) (hk : inp.OfKind s x) :
+    ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp'.OfKind s x → inp' = inp :=
+  fun _ hm' hk' => ofKind_unique (dedupBy_pairwise _ _) hm' hm hk' hk
 
 /-- Behind one input kind's within-the-bounds response line: where the kind's response target question is unsat,
-a step only its questions cover, from a state a run on valid inputs reaches from an initial state whose invariants
-hold, keeps what `ResponseV.Keeps` asks of one step, wherever the state is within the bounds, the input fits them (or is
-an answer that names no request), the step fits them (or the kind's bound question is unsat) and the response's
-functions fit them at the step (or the kind's response bound question is unsat). -/
+a step of its kind (`SymInput.OfKind`), from a state a run on valid inputs reaches from an initial state whose
+invariants hold, keeps what `ResponseV.Keeps` asks of one step, wherever the state is within the bounds, the input fits
+them (or is an answer that names no request), the step fits them (or the kind's bound question is unsat) and the
+response's functions fit them at the step (or the kind's response bound question is unsat). -/
 theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v) (inp : SymInput L v (shapes v) senv.nT)
-    (hq : RespLine L T P senv coded resp inp)
-    (halone : KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x)
+    (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v)) (hq : RespLine L T P senv coded resp inp)
+    (hk : inp.OfKind ((run T v (Step.State.init v) is).1.front x) x)
     (hW : Within L (shapes v) (run T v (Step.State.init v) is).1) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v (run T v (Step.State.init v) is).1 x =
@@ -157,30 +158,33 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       (run T v (Step.State.init v) is).1 x :=
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
+  have halone := ofKind_alone hm hk
   state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hxb hx
     (hfit.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h) (hrf.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h)
 
 /-- Behind one input kind's proved response line: where every input kind's bound question has no model and every
 input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state whose
 invariants hold is within the bounds (`run_within`); where the kind's response target question and response bound
-question are unsat too, a step only its questions cover, from such a state, keeps what `ResponseV.Keeps` asks of one
-step. -/
+question are unsat too, a step of its kind (`SymInput.OfKind`), from such a state, keeps what `ResponseV.Keeps` asks
+of one step. -/
 theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
-    (inp : SymInput L v (shapes v) senv.nT) (hq : RespLine L T P senv coded resp inp)
-    (hrb : RespBoundUnsat L T P senv coded resp inp) (is : List (Input v))
+    (inp : SymInput L v (shapes v) senv.nT) (hm : inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v))
+    (hq : RespLine L T P senv coded resp inp) (hrb : RespBoundUnsat L T P senv coded resp inp) (is : List (Input v))
     (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) :
     Within L (shapes v) (run T v (Step.State.init v) is).1 ∧
-      ∀ x, L.written.input x = true → KindAlone L T P senv inp ((run T v (Step.State.init v) is).1.front x) x →
+      ∀ x, L.written.input x = true → inp.OfKind ((run T v (Step.State.init v) is).1.front x) x →
         resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
           (run T v (Step.State.init v) is).1 x := by
   obtain ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   have hW := run_within chk he senv hin hb hinit h0 is hvalid hib
-  exact ⟨hW, fun x hxb halone => state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
-    hW hxb (inputs_fit chk hin hW x hxb) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)⟩
+  refine ⟨hW, fun x hxb hk => ?_⟩
+  have halone := ofKind_alone hm hk
+  exact state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
+    hW hxb (inputs_fit chk hin hW x hxb) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)
 
 /-- Behind a proved response (Target.final's proved): where `responseVerdict` reads the response as proved from
 statuses that read the service's questions, with `inputsFit` and `initFits` the fit it reads, no run on valid inputs

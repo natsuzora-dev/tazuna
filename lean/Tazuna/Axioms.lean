@@ -311,11 +311,11 @@ elab "#check_tazuna_reach" : command => do
     -- the break step of such a run holds its assertions).
     ``Tazuna.Smt.breakCert_sound,
     -- Per line (Prove.proved and Prove.withinBounds of a response): one input kind's response line speaks of the
-    -- steps only its questions cover, from a state a run on valid inputs reaches from an initial state whose
-    -- invariants hold (`state_keeps`, as `response_scoped` uses it), and of every such state where every bound
-    -- question is unsat and every input and the initial state fit (`run_within`). The target question asks whether a
-    -- step opens a trigger with no deadline in time, lets a waiting deadline go or move later without its answer, or
-    -- is a clock line the step takes moving time past one.
+    -- steps of its kind, a step being of one kind (`ofKind_unique`), from a state a run on valid inputs reaches from
+    -- an initial state whose invariants hold (`state_keeps`, as `response_scoped` uses it), and of every such state
+    -- where every bound question is unsat and every input and the initial state fit (`run_within`). The target
+    -- question asks whether a step opens a trigger with no deadline in time, lets a waiting deadline go or move later
+    -- without its answer, or is a clock line the step takes moving time past one.
     ``Tazuna.Smt.resp_line_within, ``Tazuna.Smt.resp_line_proved,
     -- A response by induction over steps (Lamport sec 3.3), read from the answers (Target.final): where
     -- `responseVerdict` reads a response as proved or within the bounds from statuses that read the service's

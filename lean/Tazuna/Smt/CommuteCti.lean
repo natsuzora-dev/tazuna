@@ -311,10 +311,6 @@ end
 section
 variable {e : Ty}
 
-/-- A pending request's term with its wire id left out. -/
-def restTerm (p : Step.Pending e) : ErlangTerm :=
-  .tuple [requesterTerm _root_.id p.requester, .bin p.external, requestTerm _root_.id (funTerm _root_.id) p.request]
-
 theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q) : restTerm p = restTerm q := by
   have hσ : ∀ {c c'}, ValRen.refl.rel c c' → _root_.id c = _root_.id c' := fun h => h
   obtain ⟨_, ps, _, pr⟩ := p
@@ -349,19 +345,6 @@ theorem relAltsWith_pendingInj {R : ValRen} : (shs : List (PendingShape e)) → 
     exact hr
   | _ :: shs, j + 1, _, h, _, _, hr => relAltsWith_pendingInj shs j h hr
 
-/-- Shapes listed once by key at two places with one key are at one place. -/
-theorem index_of_key {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
-    {j j' : Nat} {sh sh' : PendingShape e} (h : shs[j]? = some sh) (h' : shs[j']? = some sh') (hk : sh.key = sh'.key) :
-    j = j' := by
-  obtain ⟨hl, hg⟩ := List.getElem?_eq_some_iff.1 h
-  obtain ⟨hl', hg'⟩ := List.getElem?_eq_some_iff.1 h'
-  rcases Nat.lt_trichotomy j j' with hj | hj | hj
-  · have := List.pairwise_iff_getElem.1 hnd j j' hl hl' hj
-    rw [hg, hg', hk] at this; simp at this
-  · exact hj
-  · have := List.pairwise_iff_getElem.1 hnd j' j hl' hl hj
-    rw [hg, hg', hk] at this; simp at this
-
 theorem comparable_of_mem {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {fs : List Ty}
     (hm : fs ∈ shs.map PendingShape.fields) : (Ty.tuple fs).comparable = true := by
   simp only [pendingEntry, Ty.comparable] at hc
@@ -377,30 +360,6 @@ theorem rel0_of_canon {t : Ty} (hc : t.comparable = true) {a b : t.den0} (h : Ty
     Ty.rel0 ValRen.refl t a b :=
   Ty.rel0_deq_right hc (Ty.rel0_refl t hc a) ((Ty.canon_iff t hc a b).2 h)
 
-theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map Ty.term) = .list (j'.toList.map Ty.term)) :
-    j = j' := by
-  cases j <;> cases j' <;> simp only [Option.toList, List.map, ErlangTerm.list.injEq, List.cons.injEq, and_true, List.nil_eq, List.cons_ne_nil] at h ⊢
-  exact congrArg some (Ty.term_inj _ h)
-
-/-- Requesters of one term are of one requester shape, with keys of one canonical term. -/
-theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) → (rq' : RequesterShape ks') →
-    {yk : (Ty.tuple ks).den0} → {yk' : (Ty.tuple ks').den0} →
-    requesterTerm _root_.id (rq.requester yk) = requesterTerm _root_.id (rq'.requester yk') →
-    ∃ h : ks = ks', HEq rq rq' ∧ Ty.canon (.tuple ks) yk = Ty.canon (.tuple ks) (h ▸ yk')
-  | _, _, .machine n k, .machine n' k', (y, ()), (y', ()), h => by
-    simp only [RequesterShape.requester, requesterTerm, wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
-    obtain ⟨rfl, hT, hk⟩ := h
-    obtain rfl := Ty.term_inj _ hT
-    exact ⟨rfl, HEq.rfl, by simp only [Ty.canon, Ty.canonBy, Ty.canonsBy, hk]⟩
-  | _, _, .reaction n, .reaction n', (), (), h => by
-    simp only [RequesterShape.requester, requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
-    subst h
-    exact ⟨rfl, HEq.rfl, rfl⟩
-  | _, _, .machine .., .reaction .., (_, ()), (), h => by
-    simp [RequesterShape.requester, requesterTerm] at h
-  | _, _, .reaction .., .machine .., (), (_, ()), h => by
-    simp [RequesterShape.requester, requesterTerm] at h
-
 /-- Requests of shapes listed once by key whose terms are one are of one shape, with fields alike. -/
 theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     (hc : (pendingEntry shs).comparable = true) {y y' : Ty.alts (shs.map PendingShape.fields)} {n n' : Nat}
@@ -409,68 +368,38 @@ theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a
   obtain ⟨j, sh, hj, fx, rfl⟩ := pendingInj_of shs y
   obtain ⟨j', sh', hj', fx', rfl⟩ := pendingInj_of shs y'
   rw [pendingOf_inj, pendingOf_inj] at h
+  obtain rfl := index_of_key hnd hj hj' (key_of_restTerm h)
+  obtain ⟨⟩ := Option.some.inj (hj.symm.trans hj')
+  refine relAltsWith_pendingInj shs j hj ?_
   have hcs : (Ty.tuple sh.fields).comparable = true :=
     comparable_of_mem hc (List.mem_map_of_mem (f := PendingShape.fields) (List.mem_of_getElem? hj))
   have hd := sh.hdata
-  have hd' := sh'.hdata
   simp only [restTerm, PendingShape.pending, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
-  obtain ⟨hreq, hext, hrq⟩ := h
+  obtain ⟨hreq, -, hrq⟩ := h
   generalize hy : Ty.down (.tuple sh.fields) hd fx = y at hreq hrq
-  generalize hy' : Ty.down (.tuple sh'.fields) hd' fx' = y' at hreq hrq
+  generalize hy' : Ty.down (.tuple sh.fields) hd fx' = y' at hreq hrq
   revert hy hy'
   obtain ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := sh
-  obtain ⟨⟨x', nm', i', o', rj', ens', aΓ', ans', hf'⟩, ks', rq', hks'⟩ := sh'
   obtain ⟨yk, yi, ye, ya, ⟨⟩⟩ := y
   obtain ⟨yk', yi', ye', ya', ⟨⟩⟩ := y'
   intro hy hy'
-  simp only [requestTerm, funTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at hrq
-  obtain ⟨rfl, hI, hO, hJ, hval, hens, hsite, hG, henv⟩ := hrq
-  cases Ty.term_inj _ hI
-  cases Ty.term_inj _ hO
-  cases rejection_term_inj hJ
-  obtain rfl := ErlangTerm.bin.inj hext
-  have hG' := Ty.term_inj _ hG
-  simp only [Ty.tuple.injEq] at hG'
-  subst hG'
-  have hs := siteTerm_inj hsite
-  obtain ⟨hks1, hrq1, hcanon⟩ := requester_of_terms rq rq' hreq
-  subst hks1
-  cases eq_of_heq hrq1
-  -- The ensures sites, and the captured values they hold.
-  have hek : ens.get?.map (fun s => (s.2.site, s.1)) = ens'.get?.map (fun s => (s.2.site, s.1)) ∧
-      ∀ hE : ens = ens', Ty.canon (.tuple ens.capturedΓ) ye = Ty.canon (.tuple ens.capturedΓ) (hE ▸ ye') := by
+  simp only [requestTerm, funTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at hrq
+  obtain ⟨-, -, -, -, hval, hens, -, -, henv⟩ := hrq
+  obtain ⟨_, -, hcanon⟩ := requester_of_terms rq rq hreq
+  have hecanon : Ty.canon (.tuple ens.capturedΓ) ye = Ty.canon (.tuple ens.capturedΓ) ye' := by
     cases ens with
-    | command =>
-      cases ens'
-      exact ⟨rfl, fun _ => rfl⟩
+    | command => rfl
     | query s =>
-      cases ens' with
-      | query s' =>
-        obtain ⟨Γ, s⟩ := s
-        obtain ⟨Γ', s'⟩ := s'
-        simp only [Ensures.fn, Ensures.get?, Option.toList, List.map, DataSite.fn, ErlangTerm.list.injEq, List.cons.injEq, ErlangTerm.tuple.injEq, and_true] at hens
-        obtain ⟨hs1, hG1, hv1⟩ := hens
-        have hG1' := Ty.term_inj _ hG1
-        simp only [Ty.tuple.injEq] at hG1'
-        subst hG1'
-        refine ⟨by simp only [Ensures.get?, Option.map_some, siteTerm_inj hs1], fun hE => ?_⟩
-        cases hE
-        exact hv1
-  obtain ⟨hek, hecanon⟩ := hek
-  have hkey : PendingShape.key ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ =
-      PendingShape.key ⟨⟨x, nm, i, o, rj, ens', aΓ, ans', hf'⟩, ks, rq, hks'⟩ := by
-    simp only [PendingShape.key, hek, ShapeKey.mk.injEq, Prod.mk.injEq, true_and, and_true]
-    exact hs
-  obtain rfl := index_of_key hnd hj hj' hkey
-  obtain ⟨⟩ := Option.some.inj (hj.symm.trans hj')
-  refine relAltsWith_pendingInj shs j hj ?_
+      obtain ⟨Γ, s⟩ := s
+      simp only [Ensures.fn, Ensures.get?, Option.toList, List.map, DataSite.fn, ErlangTerm.list.injEq, List.cons.injEq,
+        ErlangTerm.tuple.injEq, and_true, true_and] at hens
+      exact hens
   have hcs' : Ty.comparables [Ty.tuple ks, i, Ty.tuple ens.capturedΓ, Ty.tuple aΓ] = true := hcs
   simp only [Ty.comparables, Bool.and_eq_true] at hcs'
   obtain ⟨hck, hci, hce, hca, -⟩ := hcs'
   have h0 : Ty.rel0 ValRen.refl (.tuple (PendingShape.fields ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩))
       (yk, yi, ye, ya, ()) (yk', yi', ye', ya', ()) :=
-    ⟨rel0_of_canon hck hcanon, rel0_of_canon hci hval, rel0_of_canon hce (hecanon rfl), rel0_of_canon hca henv,
-      trivial⟩
+    ⟨rel0_of_canon hck hcanon, rel0_of_canon hci hval, rel0_of_canon hce hecanon, rel0_of_canon hca henv, trivial⟩
   exact relV_of_down hd hy hy' h0
 
 end

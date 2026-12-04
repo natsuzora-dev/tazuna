@@ -761,9 +761,9 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
         cases i with
         | zero => rw [h0 rfl] at hf; cases hf
         | succ => rfl
-      obtain ⟨k, j, hout, hrej, hhit⟩ := answer_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
+      obtain ⟨k, j, ⟨fx, rfl⟩, hhit⟩ := answer_hit s to (toT := .int (Int.ofNat to)) hR.pending (by simp [Term.denote])
         senv.toStepEnv hf
-      have htk : answerTy (shapes v)[k].output (shapes v)[k].rejection = ty := by rw [hty, hout, hrej]
+      have htk : answerTy (shapes v)[k].output (shapes v)[k].rejection = ty := hty.symm
       have htd : ty.isData = true := by
         simp only [unrollVals, inputVals] at hvs
         split at hvs

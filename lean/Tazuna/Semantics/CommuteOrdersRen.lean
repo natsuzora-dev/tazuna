@@ -478,4 +478,91 @@ theorem commuteOrders_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2'
 
 end Orders
 
+section Shapes
+variable {e : Ty}
+
+
+/-- A pending request's term with its wire id left out. -/
+def restTerm (p : Step.Pending e) : ErlangTerm :=
+  .tuple [requesterTerm _root_.id p.requester, .bin p.external, requestTerm _root_.id (funTerm _root_.id) p.request]
+theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map Ty.term) = .list (j'.toList.map Ty.term)) :
+    j = j' := by
+  cases j <;> cases j' <;> simp only [Option.toList, List.map, ErlangTerm.list.injEq, List.cons.injEq, and_true, List.nil_eq, List.cons_ne_nil] at h ⊢
+  exact congrArg some (Ty.term_inj _ h)
+
+/-- Requesters of one term are of one requester shape, with keys of one canonical term. -/
+theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) → (rq' : RequesterShape ks') →
+    {yk : (Ty.tuple ks).den0} → {yk' : (Ty.tuple ks').den0} →
+    requesterTerm _root_.id (rq.requester yk) = requesterTerm _root_.id (rq'.requester yk') →
+    ∃ h : ks = ks', HEq rq rq' ∧ Ty.canon (.tuple ks) yk = Ty.canon (.tuple ks) (h ▸ yk')
+  | _, _, .machine n k, .machine n' k', (y, ()), (y', ()), h => by
+    simp only [RequesterShape.requester, requesterTerm, wireTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
+    obtain ⟨rfl, hT, hk⟩ := h
+    obtain rfl := Ty.term_inj _ hT
+    exact ⟨rfl, HEq.rfl, by simp only [Ty.canon, Ty.canonBy, Ty.canonsBy, hk]⟩
+  | _, _, .reaction n, .reaction n', (), (), h => by
+    simp only [RequesterShape.requester, requesterTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
+    subst h
+    exact ⟨rfl, HEq.rfl, rfl⟩
+  | _, _, .machine .., .reaction .., (_, ()), (), h => by
+    simp [RequesterShape.requester, requesterTerm] at h
+  | _, _, .reaction .., .machine .., (), (_, ()), h => by
+    simp [RequesterShape.requester, requesterTerm] at h
+
+/-- Requests whose terms with their wire ids left out are one are of shapes with one key. -/
+theorem key_of_restTerm {sh sh' : PendingShape e} {n n' : Nat} {fx : Ty.dens sh.fields} {fx' : Ty.dens sh'.fields}
+    (h : restTerm (sh.pending n fx) = restTerm (sh'.pending n' fx')) : sh.key = sh'.key := by
+  simp only [restTerm, PendingShape.pending, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
+  obtain ⟨hreq, hext, hrq⟩ := h
+  generalize Ty.down (.tuple sh.fields) sh.hdata fx = y at hreq hrq
+  generalize Ty.down (.tuple sh'.fields) sh'.hdata fx' = y' at hreq hrq
+  obtain ⟨⟨x, nm, i, o, rj, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := sh
+  obtain ⟨⟨x', nm', i', o', rj', ens', aΓ', ans', hf'⟩, ks', rq', hks'⟩ := sh'
+  obtain ⟨yk, yi, ye, ya, ⟨⟩⟩ := y
+  obtain ⟨yk', yi', ye', ya', ⟨⟩⟩ := y'
+  simp only [requestTerm, funTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at hrq
+  obtain ⟨rfl, hI, hO, hJ, -, hens, hsite, hG, -⟩ := hrq
+  cases Ty.term_inj _ hI
+  cases Ty.term_inj _ hO
+  cases rejection_term_inj hJ
+  obtain rfl := ErlangTerm.bin.inj hext
+  have hG' := Ty.term_inj _ hG
+  simp only [Ty.tuple.injEq] at hG'
+  subst hG'
+  obtain ⟨hks1, hrq1, -⟩ := requester_of_terms rq rq' hreq
+  subst hks1
+  cases eq_of_heq hrq1
+  have hek : ens.get?.map (fun s => (s.2.site, s.1)) = ens'.get?.map (fun s => (s.2.site, s.1)) := by
+    cases ens with
+    | command => cases ens'; rfl
+    | query s =>
+      cases ens' with
+      | query s' =>
+        obtain ⟨Γ, s⟩ := s
+        obtain ⟨Γ', s'⟩ := s'
+        simp only [Ensures.fn, Ensures.get?, Option.toList, List.map, DataSite.fn, ErlangTerm.list.injEq, List.cons.injEq,
+          ErlangTerm.tuple.injEq, and_true] at hens
+        obtain ⟨hs1, hG1, -⟩ := hens
+        have hG1' := Ty.term_inj _ hG1
+        simp only [Ty.tuple.injEq] at hG1'
+        subst hG1'
+        simp only [Ensures.get?, Option.map_some, siteTerm_inj hs1]
+  simp only [PendingShape.key, hek, ShapeKey.mk.injEq, Prod.mk.injEq, true_and]
+  exact ⟨siteTerm_inj hsite, rfl⟩
+
+/-- Shapes listed once by key at two places with one key are at one place. -/
+theorem index_of_key {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
+    {j j' : Nat} {sh sh' : PendingShape e} (h : shs[j]? = some sh) (h' : shs[j']? = some sh') (hk : sh.key = sh'.key) :
+    j = j' := by
+  obtain ⟨hl, hg⟩ := List.getElem?_eq_some_iff.1 h
+  obtain ⟨hl', hg'⟩ := List.getElem?_eq_some_iff.1 h'
+  rcases Nat.lt_trichotomy j j' with hj | hj | hj
+  · have := List.pairwise_iff_getElem.1 hnd j j' hl hl' hj
+    rw [hg, hg', hk] at this; simp at this
+  · exact hj
+  · have := List.pairwise_iff_getElem.1 hnd j' j hl' hl hj
+    rw [hg, hg', hk] at this; simp at this
+
+end Shapes
+
 end Tazuna.Ir

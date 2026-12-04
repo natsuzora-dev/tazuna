@@ -665,12 +665,6 @@ def RespBoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : S
     (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L bq
 
-/-- The input kind's questions cover the step from `s` on `x`, with some variables after the input's: a response's
-target question has the trigger's. -/
-def KindCovers (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
-    (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
-  ∃ etys ws, CoveredWith L T P v senv etys ws inp s x
-
 /-- Both response questions of an input kind have the state's variables, the input's and the trigger's, declared at
 their sorts. -/
 theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
@@ -725,23 +719,23 @@ theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys 
       rw [mapM_getElem? hv n, List.getElem?_append_left (List.getElem?_eq_some_iff.1 ht).1, ht]; exact hs)
 
 /-- What a step from a state within the bounds keeps of the response, where the response target question of every
-input kind whose questions cover the step is unsat, the step fits the slots (or those kinds' bound questions are unsat),
-the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely: the
+input kind the step is of (`SymInput.OfKind`) is unsat, the step fits the slots (or those kinds' bound questions are
+unsat), the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely: the
 waiting parts are known where every machine's
 `instances` fits at the records, for every trigger that fits the slots. -/
 theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
       RespLine L T P senv coded resp inp)
     (hfix : s.front x = s) (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      KindCovers L T P senv inp s x → BoundLine L T P v senv coded False inp)
+      inp.OfKind s x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
-      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
+      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
         RespBoundUnsat L T P senv coded resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
@@ -766,7 +760,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     have hu := hx.resolve_left hxs
     exact quiet (by rw [hu]; simp) (by rw [hu]) (by rw [hu])
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hxs
-  have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp s x →
+  have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
       ∀ (a : StepAsk L v inp.stepKind) (M : Model) (more : List Ty)
       (vs : List SmtSort), stepAsk L T P v senv coded inp = .ok a →
       (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
@@ -796,9 +790,8 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     intro tr tw htw
     rcases covered_front_with chk senv hkeys hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
         ⟨embedV_inTypeSort htw, trivial⟩ (by simp [v.event_data]) with
-      ⟨inp, hmem, hcw⟩ | ⟨-, -, hst, halt⟩
-    · rw [hfix] at hcw
-      have hcv : KindCovers L T P senv inp s x := ⟨_, _, hcw⟩
+      ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+    · rw [hfix] at hcv hcw
       obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, hext⟩ := hcw
       obtain ⟨a, bq, tq, ha, hq, hu⟩ := hl inp hmem hcv
       obtain ⟨ht, hd, hv⟩ := respQuestions_facts ha hq tq (by simp)
@@ -822,9 +815,8 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       have hq := (Step.step_quiet T hna).1
       exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
         Int.le_refl _⟩, .inr (by rw [hst])⟩⟩
-  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hcw⟩ | ⟨-, -, hst, halt⟩
-  · rw [hfix] at hcw
-    have hcv : KindCovers L T P senv inp s x := ⟨_, _, hcw⟩
+  rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
+  · rw [hfix] at hcv hcw
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem hcv
@@ -887,23 +879,23 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
     exact ⟨h1, h2, h3, h4⟩
 
 /-- What a step from a state within the bounds keeps of the response, where the response target question of every
-input kind whose questions cover the step is unsat, the step fits the slots (or those kinds' bound questions are unsat),
-the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely
+input kind the step is of (`SymInput.OfKind`) is unsat, the step fits the slots (or those kinds' bound questions are
+unsat), the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely
 (`state_keeps_fixed` at the state with the answered
 request moved first). -/
 theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
-    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp (s.front x) x →
+    (hl : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x →
       RespLine L T P senv coded resp inp)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hheld : Step.invariants s = [])
     (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) (hxb : L.written.input x = true)
     (hx : (inputVals L chk.callerData x).isSome ∨
       step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩)
     (hfit : StepFits L T P v s x ∨ ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      KindCovers L T P senv inp (s.front x) x → BoundLine L T P v senv coded False inp)
+      inp.OfKind (s.front x) x → BoundLine L T P v senv coded False inp)
     (hrf : (∀ tr, (embedV L v.event (Ty.up _ v.event_data tr)).isSome → RespFits L T resp s x tr) ∨
-      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), KindCovers L T P senv inp (s.front x) x →
+      ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind (s.front x) x →
         RespBoundUnsat L T P senv coded resp inp) :
     resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
       s x := by
