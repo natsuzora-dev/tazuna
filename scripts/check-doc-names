@@ -1,8 +1,10 @@
 #!/bin/sh
 # Fails when a Markdown file names something tazuna does not have, so a rename cannot leave the docs behind: a command
 # or flag the engine's usage does not list, a kind of output line `explain` does not list, a function of a tazuna module
-# that module does not define, or any other identifier in backticks that no file but Markdown holds. Also fails when the
-# try limit docs/guarantees.md quotes is not the engine's.
+# that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, any other identifier in backticks
+# that no file but Markdown holds, or a link to a file or heading the repository does not have. A link into this
+# repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
+# checked against the working tree. Also fails when the try limit docs/guarantees.md quotes is not the engine's.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
@@ -43,6 +45,45 @@ function $name"
 name $name"
   fi
 done
+
+for group in $(grep -ho '`[A-Z][A-Za-z]*\.\*`' $docs | tr -d '`' | sed 's/\.\*$//' | sort -u); do
+  printf '%s\n' "$groups" | grep -qx "$group" || bad="$bad
+group $group.*"
+done
+
+# A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
+anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }
+tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+repo=https://github.com/natsuzora-dev/tazuna
+raw=https://raw.githubusercontent.com/natsuzora-dev/tazuna
+links=0
+for doc in $docs; do
+  dir=$(dirname "$doc")
+  for link in $(grep -o '\]([^) ]*)' "$doc" | sed 's/^](//; s/)$//') $(grep -o 'src="[^"]*"' "$doc" | sed 's/^src="//; s/"$//'); do
+    links=$((links + 1))
+    case $link in
+      "$repo"/blob/*/* | "$raw"/*/*)
+        ref=$(printf '%s\n' "$link" | sed "s|^$repo/blob/||; s|^$raw/||; s|/.*||")
+        [ "$ref" = "$tag" ] || { bad="$bad
+link $link in $doc: names $ref, not $tag"; continue; }
+        target=$(printf '%s\n' "$link" | sed "s|^$repo/blob/$ref/||; s|^$raw/$ref/||") ;;
+      http://* | https://*) continue ;;
+      \#*) target=$doc$link ;;
+      *) target=$dir/$link ;;
+    esac
+    path=${target%%#*}
+    anchor=${target#"$path"}
+    if ! git ls-files --error-unmatch "$path" >/dev/null 2>&1 && [ -z "$(git ls-files "$path/")" ]; then
+      bad="$bad
+link $link in $doc: no file $path"
+    elif [ -n "$anchor" ] && ! anchors "$path" | grep -qxF "${anchor#\#}"; then
+      bad="$bad
+link $link in $doc: no heading $anchor in $path"
+    fi
+  done
+done
+[ "$links" -gt 0 ] || bad="$bad
+links: the docs hold none, so no link was checked"
 
 # The try limit's one home is the engine (Trace.tryLimit, printed in explain's tries field); the Limits section quotes it.
 tries=$("$1" explain Undecided.tryLimit | grep -o 'a fixed number: [0-9]*' | sed 's/.*: //')
