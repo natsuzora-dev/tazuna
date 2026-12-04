@@ -69,7 +69,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 `keyT`. Both items are shared, as moving the slot into the table copies them into every slot. -/
 def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term)
     (f : TTerm .bool) (id : TTerm .int) (eff : Term) : PendingSlot L shs :=
-  ⟨f, TTerm.share id, ⟨Term.share (entryT dE dP dk dflt keyT (Term.share eff) 0 js)⟩⟩
+  ⟨f, TTerm.share id, ⟨Term.share (.dt dP) (entryT dE dP dk dflt keyT (Term.share (.dt dE) eff) 0 js)⟩⟩
 
 /-- An effect list's slots as pending table slots of the requester with the key tuple items `keyT`, each occupied slot at
 the id `n` plus the occupied slots before it, and the id after them. -/
@@ -90,7 +90,7 @@ abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
 it, and its list of own effects from the place `qb` gives it. -/
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot L m → TTerm .int) (st : List (StartSlot L m)) : List (PendingSlot L shs) × List (OwnSlot L e) :=
-  (st.flatMap fun s => (requestSlots L shs senv.dE senv.dP me.keyTuple.d senv.pdflt js [Term.share s.key.raw] (startSplit L me s).1 (nb s)).1,
+  (st.flatMap fun s => (requestSlots L shs senv.dE senv.dP me.keyTuple.d senv.pdflt js [(TTerm.share s.key).raw] (startSplit L me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L me s).2 (qb s)).1)
 
 /-- How many requests a machine's start slots start. -/
@@ -228,7 +228,7 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
         have ht : t.raw.denote M = z := by simpa [Term.denotes] using hx
         obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
         obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
-          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := Term.share t.raw)
+          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := Term.share (.dt dE) t.raw)
           (by rw [Term.denote_share, ht]; exact hxz) n0 dflt
         refine ⟨by show (requestSlots L shs dE dP dk dflt js keyT S _).2.raw.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
           ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, TTerm.share, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
@@ -355,8 +355,8 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
         (TTerm.share (sizeT (startSplit L me w).2)) := by
   have hsz : ∀ {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)},
       (b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) →
-      (Term.share (sizeT (startSplit L me w).1).raw).denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
-      (Term.share (sizeT (startSplit L me w).2).raw).denote M = .int ((if b then xs else []).filter (!·.isRequest)).length :=
+      (Term.share .int (sizeT (startSplit L me w).1).raw).denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
+      (Term.share .int (sizeT (startSplit L me w).2).raw).denote M = .int ((if b then xs else []).filter (!·.isRequest)).length :=
     fun hf _ hx => by
       obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf hx
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
@@ -474,10 +474,10 @@ theorem slots_parts (nb qb : StartSlot L m → TTerm .int) (na qa : α → Nat) 
         obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
         simp only at hh
         obtain ⟨-, hnews, -, hown⟩ := list_parts hP (.machine m.name m.key) (.machine m.name ⟨m.key, κ a⟩) hshs hjs
-          senv.hE senv.hPE senv.pdflt [Term.share w.key.raw] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
+          senv.hE senv.hPE senv.pdflt [(TTerm.share w.key).raw] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
           (fun x hx => (hreach a List.mem_cons_self x hx).2)
           (fun _ => ⟨(κ a, ()), rfl, by
-            rw [show Term.denotes M [Term.share w.key.raw] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
+            rw [show Term.denotes M [(TTerm.share w.key).raw] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
             exact machineKey_rel m (κ a) hk me.keyTuple.h⟩) hn hq
         exact ⟨newsAt_append hnews ih.1, ownAt_append hown ih.2⟩
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim

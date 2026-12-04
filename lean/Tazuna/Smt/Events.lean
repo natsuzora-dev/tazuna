@@ -275,7 +275,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     generalize hrtE : Code.sorted v.records r' senv.tys.records = rtT at *
     obtain ⟨rt⟩ := rtT
     have h1 : Code.ofTerm? (L := L) _ ctxT.raw = some rc := hrcE ▸ Code.ofTerm?_ofSorted (t := Ty.applyContext v.records)
-    have h2 : Code.ofTerm? (L := L) v.event (Term.share y) = some ec := by
+    have h2 : Code.ofTerm? (L := L) v.event (Term.share (L.sort v.event) y) = some ec := by
       rw [← hecE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
     have h4 : Code.term? v.records r' = some rt := by
       rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
@@ -284,7 +284,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       cases b with
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
-            ((Term.share (.ite f.raw (Term.share rt) records)).denote M) := by
+            ((Term.share (L.sort v.records) (.ite f.raw (Term.share (L.sort v.records) rt) records)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
@@ -298,7 +298,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have ht : y.denote M = z := by simpa [Term.denotes] using hys.trans hz
           rw [holds_ite_tt (b := true) (by simp [hf, Val.toBool])]
           simp only [true_implies, eventsFit]
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share y).denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (L.sort v.event) y).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
@@ -311,7 +311,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
               rcases ht with rfl | rfl
               · exact ofTerm_notFn h1
               · exact ofTerm_notFn h2) _ _ (rels2 hcd v.event_data v.apply.args_data hrc hec) h3
-          have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := fun hca => by
+          have hrt : Holds M ca → RelV L v.records (Ty.up _ v.records_data recs') ((Term.share (L.sort v.records) rt).denote M) := fun hca => by
             have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
             rw [Term.denote_share]; exact (rel_term h4 _).1 hr'
@@ -327,7 +327,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
               have hrel := (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
                 outs hms hor h5).2 hcm
               have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
-                  ((Term.share (.ite f.raw (Term.share rt) records)).denote M) := by
+                  ((Term.share (L.sort v.records) (.ite f.raw (Term.share (L.sort v.records) rt) records)).denote M) := by
                 simpa [Term.denote, hf, Val.toBool] using hrt hca
               have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
                 (by simpa using hrel)
@@ -349,12 +349,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       cases b with
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
-            ((Term.share (.ite f.raw (Term.share rt) records)).denote M) := by
+            ((Term.share (L.sort v.records) (.ite f.raw (Term.share (L.sort v.records) rt) records)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
-        have hn' : (Term.share (.ite f.raw nR.raw n)).denote M = .int n0 := by simpa [Term.denote, hf, Val.toBool] using hn
-        have hq' : (Term.share (.ite f.raw qR.raw q)).denote M = .int q0 := by simpa [Term.denote, hf, Val.toBool] using hq
+        have hn' : (Term.share .int (.ite f.raw nR.raw n)).denote M = .int n0 := by simpa [Term.denote, hf, Val.toBool] using hn
+        have hq' : (Term.share .int (.ite f.raw qR.raw q)).denote M = .int q0 := by simpa [Term.denote, hf, Val.toBool] using hq
         obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (events_encode chk hshs hshp hap hca0 senv S sv hS evs
           (by simpa [Holds2, occupied] using hev) s hnow hrec' hms' h8).2 hn' hq' hc2
         refine ⟨r1, r2, r3, ?_, r5, ?_⟩
@@ -369,7 +369,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, Term.denote, hf, Val.toBool] using hc1
           obtain ⟨hca, hcm, hcr⟩ : Holds M ca ∧ Holds M cm ∧ Holds M cr := by
             rw [holds_andT, holds_andT] at hc1'; exact hc1'
-          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share y).denote M) := by
+          have hevT : RelV L v.event (Ty.up _ v.event_data ev) ((Term.share (L.sort v.event) y).denote M) := by
             simpa [ht] using hez
           let recs' := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
           have hrc : Smt.Rel M L (Ty.applyContext v.records) (Ty.up _ hcd (.inl (s.records, s.now, ()))) rc :=
@@ -377,7 +377,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hec : Smt.Rel M L v.event (Ty.up _ v.event_data ev) ec := (rel_ofTerm h2 _).2 hevT
           have hr' := happ (Ty.up _ hcd (.inl (s.records, s.now, ())), Ty.up _ v.event_data ev, ()) (rc, ec, ()) ⟨hrc, hec, trivial⟩ r' ca h3 hca
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
-          have hrt : RelV L v.records (Ty.up _ v.records_data recs') ((Term.share rt).denote M) := by
+          have hrt : RelV L v.records (Ty.up _ v.records_data recs') ((Term.share (L.sort v.records) rt).denote M) := by
             rw [Term.denote_share]; exact (rel_term h4 _).1 hr'
           have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
@@ -404,7 +404,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
             (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
-              ((Term.share (.ite f.raw (Term.share rt) records)).denote M) := by
+              ((Term.share (L.sort v.records) (.ite f.raw (Term.share (L.sort v.records) rt) records)).denote M) := by
             simpa [Term.denote, hf, Val.toBool] using hrt
           have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
             (by simpa using hrel)
@@ -413,12 +413,12 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have e2 : (Step.queuedOf (startedBy T s recs' ev)).length =
               (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep T recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
           have e3 : reactedBy s recs' ev = reactionEffects v.reactions ev recs' s.now := rfl
-          have hn' : (Term.share (.ite f.raw nR.raw n)).denote M =
+          have hn' : (Term.share .int (.ite f.raw nR.raw n)).denote M =
               .int ((n0 + (Step.reqsOf (startedBy T s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
             simp only [Term.denote_share, Term.denote, hf, Val.toBool, ite_true, hnR, (hfl _ _).1, List.length_append, e3]
             congr 2
             omega
-          have hq' : (Term.share (.ite f.raw qR.raw q)).denote M =
+          have hq' : (Term.share .int (.ite f.raw qR.raw q)).denote M =
               .int ((q0 + (Step.queuedOf (startedBy T s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
             simp only [Term.denote_share, Term.denote, hf, Val.toBool, ite_true, hqR, (hfl _ _).2, List.length_append, e3]
             congr 2

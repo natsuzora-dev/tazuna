@@ -37,7 +37,7 @@ mutual
 def Term.varBound : Term → Nat
   | .var n => n + 1
   | .int _ | .str _ | .bool _ => 0
-  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.varBound
+  | .shared _ _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.varBound
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => max a.varBound b.varBound
   | .ite c a b => max c.varBound (max a.varBound b.varBound)
@@ -55,7 +55,7 @@ abbrev VarsCache.Ok (c : VarsCache) : Prop := SharedMap.Ok (fun t n => t.varBoun
 mutual
 /-- `Term.varBound`, with each shared term read once, kept by its hash and confirmed by `Term.same`. -/
 def Term.varBoundC : Term → VarsCache → Nat × VarsCache
-  | .shared h t, c =>
+  | .shared _ h t, c =>
     match c.find? h t with
     | some n => (n, c)
     | none => let (n, c) := t.varBoundC c; (n, c.add h t n)
@@ -142,7 +142,7 @@ def slotParts (S : List (Slot [s])) : List Term := S.flatMap fun sl => [sl.1.raw
 mutual
 theorem Term.varBoundC_ok : (t : Term) → (c : VarsCache) → c.Ok →
     (t.varBoundC c).1 = t.varBound ∧ (t.varBoundC c).2.Ok
-  | .shared h t, c, hc => by
+  | .shared _ h t, c, hc => by
     unfold Term.varBoundC
     split
     · rename_i n hf; exact ⟨by simp [Term.varBound, SharedMap.find?_ok hc hf], hc⟩
@@ -190,7 +190,7 @@ theorem Term.denote_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k
     (t : Term) → t.varBound ≤ k → t.denote { M with vars := f } = t.denote M
   | .var n, h => by simp only [Term.varBound] at h; simp [Term.denote, hf n h]
   | .int _, _ | .str _, _ | .bool _, _ => rfl
-  | .shared _ a, h | .not a, h | .len a, h | .is _ _ a, h => by
+  | .shared _ _ a, h | .not a, h | .len a, h | .is _ _ a, h => by
     simp only [Term.varBound] at h; simp [Term.denote, Term.denote_vars M hf a h]
   | .sel _ _ _ a, h => by
     simp only [Term.varBound] at h; simp only [Term.denote, Term.denote_vars M hf a h]

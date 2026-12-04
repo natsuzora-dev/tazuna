@@ -101,17 +101,16 @@ theorem TypedScript.script_split (q : TypedScript) :
 
 /-- What search sends for a question, its context written once and its assertions after it
 (`Script.sentPrefix`), is the text of its script, the one `Unsat` names. -/
-theorem TypedScript.exact_text {q : TypedScript} {header lits : List String} {k : Keyed}
-    (h : (q.contextScript.sentPrefix header lits).exactAsk q.asserts = some k) :
-    some (k.text ()) = q.script.text header := by
+theorem TypedScript.exact_text (q : TypedScript) (header lits : List String) :
+    ((q.contextScript.sentPrefix header lits).exactAsk q.asserts).text () = q.script.text header := by
   rw [TypedScript.script_split]
-  exact Tazuna.Smt.exact_text h
+  exact Tazuna.Smt.exact_text _ header lits q.asserts
 
 /-- What search sends first for a question is the text of an abstract variant of what the solver reads for it, the
 script `Unsat` names, with the literals the prefix names. -/
 theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : AbsPrefix} {k : Keyed}
     (h : (q.contextScript.sentPrefix header lits).absAsk q.asserts = some (a, k)) :
-    ∃ s, q.script.absWith lits = some s ∧ some (k.text ()) = s.text header := by
+    ∃ s, q.script.absWith lits = some s ∧ k.text () = s.text header := by
   rw [TypedScript.script_split]
   exact Tazuna.Smt.abs_text h
 

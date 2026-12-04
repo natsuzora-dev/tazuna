@@ -112,18 +112,6 @@ def DtNames.linesFrom (nm : DtNames) (dts : List Datatype) (k : Nat) : List Stri
   (nm.back.toList.zipIdx.drop k).filterMap fun (g, l) =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
-/-- The sort of a script term, given the sorts of the datatypes' fields, of the variables and of the definitions. -/
-def STerm.srt? (dts : List Datatype) (vars : List SmtSort) (defs : Array SmtSort) : STerm → Option SmtSort
-  | .var n => vars[n]?
-  | .ref i => defs[i]?
-  | .int _ | .add .. | .sub .. | .mul .. | .div .. | .mod .. | .len _ => some .int
-  | .str _ | .cat .. => some .str
-  | .bool _ | .not _ | .and .. | .or .. | .eq .. | .lt .. | .le .. | .slt .. | .is .. => some .bool
-  | .ite _ a _ => a.srt? dts vars defs
-  | .ctor d _ _ => some (.dt d)
-  | .app .. => some .int
-  | .sel d k j _ => do (← (← (← dts[d]?).ctors[k]?)[j]?)
-
 structure Script where
   /-- Datatype `i` may refer only to datatypes before it. -/
   datatypes : List Datatype := []
@@ -171,7 +159,6 @@ structure ScriptPrefix where
   script : Script
   names : DtNames
   defs : Defs
-  sorts : Array SmtSort
   parts : TextParts
   digest : String
 
@@ -186,41 +173,36 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
       body := ""
       tail := linesText (["(check-sat)", "(get-info :reason-unknown)"] ++ (if s.shows.isEmpty then [] else
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
-  ⟨{ s with asserts := [] }, nm, {}, #[], parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
-
-/-- The sorts of the definitions before `e` with the sort of its body. -/
-def pushSort (dts : List Datatype) (vars : List SmtSort) (acc : Array SmtSort) (e : Term × STerm) : Option (Array SmtSort) := do
-  pure (acc.push (← e.2.srt? dts vars acc))
+  ⟨{ s with asserts := [] }, nm, {}, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
 /-- The prefix with `goal` as its next assertion: its shared terms not yet defined, defined after the prefix's
-definitions, each after the declarations of the datatypes it reads first, and the goal asserted after the prefix's
-assertions, with shared terms as references (`Term.extract`), after the declarations of the datatypes it reads first.
-The digest covers the prefix's digest and the two new pieces, so it names the whole text without hashing the prefix's
-again. `none` when a definition has no sort, which the encoder never builds. -/
-def ScriptPrefix.add (p : ScriptPrefix) (goal : TTerm .bool) : Option ScriptPrefix := do
+definitions at the sorts they were built at, each after the declarations of the datatypes it reads first, and the goal
+asserted after the prefix's assertions, with shared terms as references (`Term.extract`), after the declarations of the
+datatypes it reads first. The digest covers the prefix's digest and the two new pieces, so it names the whole text
+without hashing the prefix's again. -/
+def ScriptPrefix.add (p : ScriptPrefix) (goal : TTerm .bool) : ScriptPrefix :=
   let (g, D) := goal.raw.extract p.defs
-  let fresh := D.entries.toList.drop p.defs.entries.size
+  let n := p.defs.entries.size
   let dts := p.script.datatypes
-  let sorts ← fresh.foldlM (pushSort dts p.script.vars) p.sorts
-  let (lines, nm) := defineLines dts p.names p.defs.entries.size (fresh.zip (sorts.toList.drop p.sorts.size))
+  let (lines, nm) := defineLines dts p.names n ((D.entries.toList.drop n).zip (D.sorts.toList.drop n))
   let nm' := nm.reach dts g
   let defs := linesText (lines ++ nm'.linesFrom dts nm.back.size)
   let asserts := s!"(assert {(g.rename nm'.name).print})\n"
-  pure ⟨{ p.script with asserts := p.script.asserts ++ [goal] }, nm', D, sorts,
+  ⟨{ p.script with asserts := p.script.asserts ++ [goal] }, nm', D,
     ⟨p.parts.head ++ defs, p.parts.body ++ asserts, p.parts.tail⟩, Sha256.hex (frame [p.digest, defs, asserts]).toUTF8⟩
 
 /-- The prefix with `goals` as its next assertions, added one at a time, so writing a prefix and then goals after it
 writes the whole script (`extend_append`). -/
-def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (TTerm .bool)) : Option ScriptPrefix := goals.foldlM ScriptPrefix.add p
+def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (TTerm .bool)) : ScriptPrefix := goals.foldl ScriptPrefix.add p
 
 /-- The script written in full: its declarations extended by its assertions, merged into one object per equal subterm
 first (`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and
-`Term.same` answers at once, wherever and however often the encoder built them; none as `ScriptPrefix.extend`. -/
-def Script.written (s : Script) (header : List String) : Option ScriptPrefix :=
+`Term.same` answers at once, wherever and however often the encoder built them. -/
+def Script.written (s : Script) (header : List String) : ScriptPrefix :=
   (s.start header).extend (ShareCommon.shareCommon' s.asserts)
 
-/-- The script's text after the solver's header lines; none as `ScriptPrefix.extend`. -/
-def Script.text (s : Script) (header : List String) : Option String := (s.written header).map (·.parts.text)
+/-- The script's text after the solver's header lines. -/
+def Script.text (s : Script) (header : List String) : String := (s.written header).parts.text
 
 /-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
 script's resource limit ran out (`resourceLimit`, z3's `max. resource limit exceeded` or its general `canceled`, as

@@ -26,7 +26,7 @@ def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s
 /-- A script's size as the solver reads it: the number of applications in its declarations, definitions of shared
 terms and assertions, without the fixed lines that ask for the answer, its reason and the values. -/
 def nodes (s : Script) : Except String Nat := do
-  let some p := s.written [] | throw "no text"
+  let p := s.written []
   pure <| (p.parts.head ++ p.parts.body).foldl (fun n c => if c == '(' then n + 1 else n) 0
 
 /-- The unrolled run of `sum` at depth `d` with no goal: each state is one shared term, which keeps it linear in `d`. -/

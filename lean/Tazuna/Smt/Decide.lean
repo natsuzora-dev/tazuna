@@ -320,7 +320,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hres := hcR.decide _ (ctx, ()) hargs res c2 h8 hc2
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_term h9 _).1 hres
-    have hsh : r.raw.denote M = rest.denote M := by rw [← hrE, ← hrestE]; exact Term.denote_share M _
+    have hsh : r.raw.denote M = rest.denote M := by rw [← hrE, ← hrestE]; exact Term.denote_share M _ _
     have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [[x.rejection]]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]
     cases hdv : x.decide.fn (cv, ()) with

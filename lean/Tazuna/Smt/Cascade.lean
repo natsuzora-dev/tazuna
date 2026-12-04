@@ -188,7 +188,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           rw [holds_ite, hact']; simp only [toBool_bool, ite_true]
         simp only [settleFits, List.getElem?_eq_getElem hlt]
         rw [hite, e1]
-        have hpick : ∀ x y : Term, (Term.share (.ite act.raw x y)).denote M =
+        have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite act.raw x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn T a a.own[k] = .ok a' → settleFits L.count T f (k + 1) a') := by
           intro hc1
@@ -227,7 +227,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         simp only [hlt, decide_false] at hact'
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
-        have hpick : ∀ x y : Term, (Term.share (.ite act.raw x y)).denote M =
+        have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite act.raw x y)).denote M =
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have hS1 : OwnRel M L (S ++ (gateOwns act
             o1.terms.done.owns ++ [])) a.own 0 := by
@@ -262,7 +262,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hsem : Step.settleFrom T (f + 1) k a = (Step.runOwn T a a.own[k]) >>= Step.settleFrom T f (k + 1) := by
           exact Step.settleFrom.eq_3 T k a a.own[k] f (List.getElem?_eq_getElem hlt)
         rw [hsem]
-        have hpick : ∀ x y : Term, (Term.share (.ite act.raw x y)).denote M =
+        have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite act.raw x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         revert hrun
         cases hof : o1.fault? M with
@@ -303,7 +303,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
         rw [settleFrom_none (f + 1) k a hnone]
-        have hpick : ∀ x y : Term, (Term.share (.ite act.raw x y)).denote M =
+        have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite act.raw x y)).denote M =
             y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         rw [settle_fault_skip (t' := rest.terms) (by simp [hact', toBool_bool])]
         have hS1 : OwnRel M L (S ++ (gateOwns act

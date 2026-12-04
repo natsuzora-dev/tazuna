@@ -316,7 +316,7 @@ theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L s
   · rename_i hlen
     cases hfill
     have hn : 0 < senv.nT := by simp at hlen; omega
-    have h0 : (Term.sel (L.dtOf (pendingTable shs)) 0 0 pending.raw.share).denote M = .ctor senv.dtT 0 [.bool true, .int (Int.ofNat e.1), b] := by
+    have h0 : (Term.sel (L.dtOf (pendingTable shs)) 0 0 (pending.raw.share (L.sort (pendingTable shs)))).denote M = .ctor senv.dtT 0 [.bool true, .int (Int.ofNat e.1), b] := by
       rw [collD_dtOf senv.hT, sel_ctor 0 (by rw [Term.denote_share, hden]; rfl)]
       simp
     have hre := embed_rel _ _ _ hb

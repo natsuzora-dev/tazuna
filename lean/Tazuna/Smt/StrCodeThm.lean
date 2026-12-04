@@ -74,7 +74,7 @@ variable {dts : List Datatype} {vars : List SmtSort} {lit : String → Option Na
 mutual
 theorem Term.scodeC_ok : (t : Term) → (c : SCodeCache) → c.Ok dts vars lit →
     (t.scodeC dts vars lit c).1 = t.scode dts vars lit ∧ (t.scodeC dts vars lit c).2.Ok dts vars lit
-  | .shared h t, c, hc => by
+  | .shared σ h t, c, hc => by
     unfold Term.scodeC
     split
     · rename_i r hf; exact ⟨(SharedMap.find?_ok hc hf).symm, hc⟩
@@ -84,7 +84,7 @@ theorem Term.scodeC_ok : (t : Term) → (c : SCodeCache) → c.Ok dts vars lit �
       | mk r c' =>
         intro ih
         simp only at ih ⊢
-        have e : (Term.shared h t).scode dts vars lit = r.map fun (t, s) => (.shared h t, s) := by
+        have e : (Term.shared σ h t).scode dts vars lit = r.map fun (t, s) => (.shared s.code h t, s) := by
           simp [Term.scode, ← ih.1]
         exact ⟨e.symm, SharedMap.add_ok ih.2 h e⟩
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc | .app .., c, hc => ⟨rfl, hc⟩
@@ -336,7 +336,7 @@ mutual
 /-- The strings the term's `str.<` compares in the model: what the order on codes must keep. -/
 def Term.sltStrs (M : Model) : Term → List String
   | .slt a b => [(a.denote M).toStr.1, (b.denote M).toStr.1] ++ a.sltStrs M ++ b.sltStrs M
-  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.sltStrs M
+  | .shared _ _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => a.sltStrs M
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b => a.sltStrs M ++ b.sltStrs M
   | .ite c a b => c.sltStrs M ++ a.sltStrs M ++ b.sltStrs M
@@ -481,7 +481,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     obtain ⟨hv, hl⟩ := hlit x i hi
     simp [Term.denote, scodedModel, hv, hl, scodeV]
   | .app .., _, h, _ => by simp [Term.scode] at h
-  | .shared _ a, r, h, hs => by
+  | .shared _ _ a, r, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
     obtain ⟨⟨a', s⟩, ha, rfl⟩ := h
     simpa [Term.denote] using scode_denote h0 hlit a _ ha hs

@@ -511,7 +511,7 @@ theorem AccRel.pick {shs : List (PendingShape v.event)} {c : TTerm .bool} (hc : 
     {acc : Step.Acc v} {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc o.done o.fresh q0 r) :
     AccRel M L T shs acc (pickTerms c o b).done (pickTerms c o b).fresh q0 r := by
   obtain ⟨recs, ms, fr, evs, effs, os, hr, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
-  have hp (x y : Term) : (Term.share (.ite c.raw x y)).denote M = x.denote M := by simp [Term.denote, hc, toBool_bool]
+  have hp {σ : SmtSort} (x y : Term) : (Term.share σ (.ite c.raw x y)).denote M = x.denote M := by simp [Term.denote, hc, toBool_bool]
   refine ⟨recs, ms, fr, evs, effs, os, hr, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp only [pickTerms, TTerm.share, TTerm.ite, hb.1, hb.2.1, hb.2.2, hp]
   · exact h1
@@ -543,7 +543,7 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
   | (c, a) :: ks, hf => by
     have hc : c.raw.denote M = .bool false := hf (c, a) (by simp)
     obtain ⟨i1, i2, i3, i4, i5, i6, i7, i8, i9⟩ := fold_none (e := e) base hb ks (fun k h => hf k (List.mem_cons_of_mem _ h))
-    have hpick : ∀ x y : Term, (Term.share (.ite c.raw x y)).denote M = y.denote M := fun x y => by
+    have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite c.raw x y)).denote M = y.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     simp only [List.foldr_cons, pickTerms, TTerm.share, TTerm.ite, hpick]
     refine ⟨i1, i2, i3, i4, i5, ?_, fun ds n0 => ?_, fun q0 => ?_, ?_⟩
@@ -569,7 +569,7 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
       (fun kk h => by
         obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem h
         simpa using ht (i + 1) ks[i] (by simp))
-    have hpick : ∀ x y : Term, (Term.share (.ite c'.raw x y)).denote M = x.denote M := fun x y => by
+    have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite c'.raw x y)).denote M = x.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     refine ⟨⟨hpick _ _, hpick _ _, hpick _ _, hpick _ _, hpick _ _, fun ds effs n0 h => ?_, fun os q0 h => ?_,
       fun evs h => ?_⟩, ?_⟩
@@ -590,7 +590,7 @@ theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms 
     have hc : c'.raw.denote M = .bool false := by simpa using ht 0 (c', a) rfl
     obtain ⟨h1, h2⟩ := fold_hit (e := e) base hb ks j (by simpa using hk)
       (fun i kk h => by simpa using ht (i + 1) kk (by simpa using h))
-    have hpick : ∀ x y : Term, (Term.share (.ite c'.raw x y)).denote M = y.denote M := fun x y => by
+    have hpick : ∀ {σ : SmtSort} (x y : Term), (Term.share σ (.ite c'.raw x y)).denote M = y.denote M := fun x y => by
       simp [Term.denote, hc, toBool_bool]
     refine ⟨⟨(hpick _ _).trans h1.fault, (hpick _ _).trans h1.fresh, (hpick _ _).trans h1.records,
       (hpick _ _).trans h1.nextId, (hpick _ _).trans h1.queued, fun ds effs n0 h => ?_, fun os q0 h => ?_,
@@ -686,7 +686,7 @@ theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨k, key, vals, hk, heff, hkey⟩ := hx'
   have hF := mapM_ok _ _ _ hks
   have heff' : (TTerm.share (Found.view ⟨senv.dE, senv.nE, senv.hE⟩ eff)).raw.denote M = .ctor senv.dE ((L.effectsOf v.event).length + k) vals := by
-    show (Term.share eff.raw).denote M = _
+    show (Term.share _ eff.raw).denote M = _
     rw [Term.denote_share]; exact heff
   obtain ⟨hlt, hkk'⟩ := List.getElem?_eq_some_iff.1 hk
   have hzk : (List.finRange (L.ownsOf v.event).length)[k]? = some ⟨k, hlt⟩ := by simp [hlt]

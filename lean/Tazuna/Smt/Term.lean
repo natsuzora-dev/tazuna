@@ -57,9 +57,10 @@ inductive Term where
   | is (d k : Nat) (a : Term)
   /-- Field `j` of constructor `k` of datatype `d`. -/
   | sel (d k j : Nat) (a : Term)
-  /-- `t`, which a script defines once however often it occurs (`Term.share` builds it). `h` is a hash of `t` that
-  finds repeats quickly; it never decides one. -/
-  | shared (h : UInt64) (t : Term)
+  /-- `t`, of sort `s`, which a script defines once however often it occurs (`Term.share` builds it), so its
+  definition's sort is the one its builder typed it at. `h` is a hash of `t` that finds repeats quickly; it never
+  decides one. -/
+  | shared (s : SmtSort) (h : UInt64) (t : Term)
   /-- `(u<f> args)`: a function from Ints to an Int that the script declares and leaves to the model, an
   uninterpreted function. -/
   | app (f : Nat) (args : List Term)
@@ -81,7 +82,7 @@ def Term.beq : Term → Term → Bool
   | .app f as, .app f' bs => f == f' && Term.beqs as bs
   | .is d k a, .is d' k' b => d == d' && k == k' && a.beq b
   | .sel d k j a, .sel d' k' j' b => d == d' && k == k' && j == j' && a.beq b
-  | .shared h a, .shared h' b => h == h' && a.beq b
+  | .shared s h a, .shared s' h' b => s == s' && h == h' && a.beq b
   | _, _ => false
 def Term.beqs : List Term → List Term → Bool
   | [], [] => true
@@ -97,7 +98,7 @@ theorem Term.beq_refl : (t : Term) → t.beq t = true
   | .cat a b | .slt a b => by simp [Term.beq, Term.beq_refl a, Term.beq_refl b]
   | .ite a b c => by simp [Term.beq, Term.beq_refl a, Term.beq_refl b, Term.beq_refl c]
   | .ctor _ _ as | .app _ as => by simp [Term.beq, Term.beqs_refl as]
-  | .is _ _ a | .sel _ _ _ a | .shared _ a => by simp [Term.beq, Term.beq_refl a]
+  | .is _ _ a | .sel _ _ _ a | .shared _ _ a => by simp [Term.beq, Term.beq_refl a]
 theorem Term.beqs_refl : (ts : List Term) → Term.beqs ts ts = true
   | [] => rfl
   | t :: ts => by simp [Term.beqs, Term.beq_refl t, Term.beqs_refl ts]
@@ -132,9 +133,9 @@ theorem Term.eq_of_beq : (a b : Term) → a.beq b = true → a = b
   | .sel d k j a, e, h => by
     cases e <;> try (simp [Term.beq] at h; done)
     simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1.1, h.1.1.2, h.1.2, Term.eq_of_beq a _ h.2]
-  | .shared g a, e, h => by
+  | .shared s g a, e, h => by
     cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1, Term.eq_of_beq a _ h.2]
+    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1, h.1.2, Term.eq_of_beq a _ h.2]
 theorem Term.eq_of_beqs : (as bs : List Term) → Term.beqs as bs = true → as = bs
   | [], [], _ => rfl
   | a :: as, b :: bs, h => by
@@ -147,7 +148,7 @@ mutual
 equality to `Term.beq` carried along. Encodings build equal shared terms as separate objects, and comparing them as
 trees costs time exponential in how deeply shared terms nest. -/
 def Term.beqS : (a b : Term) → {r : Bool // r = a.beq b}
-  | .shared h a, .shared h' b => ⟨h == h' && withPtrEq a b (fun _ => (Term.beqS a b).1)
+  | .shared s h a, .shared s' h' b => ⟨s == s' && h == h' && withPtrEq a b (fun _ => (Term.beqS a b).1)
       (fun e => by subst e; rw [(Term.beqS a a).2]; exact Term.beq_refl a),
     by simp [Term.beq, withPtrEq, (Term.beqS a b).2]⟩
   | .not a, .not b => ⟨(Term.beqS a b).1, by simp [Term.beq, (Term.beqS a b).2]⟩
@@ -216,7 +217,7 @@ def Term.hash0 : Term → UInt64
   | .ctor d k args => mixHash 19 (mixHash (hash (d, k)) (Term.hash0s args))
   | .is d k a => mixHash 20 (mixHash (hash (d, k)) a.hash0)
   | .sel d k j a => mixHash 21 (mixHash (hash (d, k, j)) a.hash0)
-  | .shared h _ => h
+  | .shared _ h _ => h
   | .app f args => mixHash 24 (mixHash (hash f) (Term.hash0s args))
 def Term.hash0s : List Term → UInt64
   | [] => 23
@@ -225,10 +226,10 @@ end
 
 /-- `t`, marked so that a script defines it once and refers to it wherever it recurs. The encoding marks each value
 it may use more than once, so a script grows with the operations, not with the tree of their terms. -/
-def Term.share (t : Term) : Term :=
+def Term.share (s : SmtSort) (t : Term) : Term :=
   match t with
   | .var _ | .int _ | .str _ | .bool _ | .shared .. => t
-  | t => .shared t.hash0 t
+  | t => .shared s t.hash0 t
 
 /-- A value in a model. -/
 inductive Val where
@@ -343,7 +344,7 @@ def Term.denote (M : Model) : Term → Val
   | .sel d k j a => match a.denote M with
     | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
     | v => M.selOther d k j v
-  | .shared _ t => t.denote M
+  | .shared _ _ t => t.denote M
   | .app f args => .int (M.funs f ((Term.denotes M args).map Val.toInt))
 def Term.denotes (M : Model) : List Term → List Val
   | [] => []
@@ -424,7 +425,7 @@ def STerm.denotes (M : Model) : List STerm → List Val
   | t :: ts => t.denote M :: STerm.denotes M ts
 end
 
-@[simp] theorem Term.denote_share (M : Model) (t : Term) : t.share.denote M = t.denote M := by
+@[simp] theorem Term.denote_share (M : Model) (s : SmtSort) (t : Term) : (t.share s).denote M = t.denote M := by
   unfold Term.share; split <;> simp [Term.denote]
 
 /-- `t` times `k`, as one literal when `t` is one. -/
@@ -508,7 +509,7 @@ set_option linter.tazuna.silentDefault false in
 mutual
 /-- The term's value, as `Term.denote` gives it, with each shared term evaluated once. -/
 def Term.evalC (M : Model) : Term → EvalCache → Val × EvalCache
-  | .shared h t, c => match c.find? h t with
+  | .shared _ h t, c => match c.find? h t with
     | some w => (w, c)
     | none => let (w, c) := t.evalC M c; (w, c.add h t w)
   | .var n, c => (M.vars n, c)
@@ -548,7 +549,7 @@ end
 mutual
 theorem Term.evalC_ok (M : Model) : (t : Term) → (c : EvalCache) → c.Ok M →
     (t.evalC M c).1 = t.denote M ∧ (t.evalC M c).2.Ok M
-  | .shared h t, c, hc => by
+  | .shared _ h t, c, hc => by
     unfold Term.evalC
     split
     · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans rfl, hc⟩
@@ -641,7 +642,7 @@ namespace TTerm
 @[simp] def scale (t : TTerm .int) (k : Int) : TTerm .int := ⟨t.raw.scale k⟩
 
 /-- `Term.share` of the term: sharing keeps its sort. -/
-@[simp] def share {s : SmtSort} (t : TTerm s) : TTerm s := ⟨t.raw.share⟩
+@[simp] def share {s : SmtSort} (t : TTerm s) : TTerm s := ⟨t.raw.share s⟩
 
 end TTerm
 

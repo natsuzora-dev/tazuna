@@ -95,7 +95,7 @@ def Term.scode (dts : List Datatype) (vars : List SmtSort) (lit : String → Opt
   | .ctor e k args => scodeCtor dts e k (Term.scodes dts vars lit args)
   | .is e k a => scodeIs e k (a.scode dts vars lit)
   | .sel e k j a => scodeSel dts e k j (a.scode dts vars lit)
-  | .shared h t => (t.scode dts vars lit).map fun (t, s) => (.shared h t, s)
+  | .shared _ h t => (t.scode dts vars lit).map fun (t, s) => (.shared s.code h t, s)
 def Term.scodes (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) :
     List Term → Option (List (Term × SmtSort))
   | [] => some []
@@ -118,11 +118,11 @@ variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Na
 mutual
 /-- `Term.scode` with each shared term coded once. -/
 def Term.scodeC : Term → SCodeCache → Option (Term × SmtSort) × SCodeCache
-  | .shared h t, c => match c.find? h (.shared h t) with
+  | .shared σ h t, c => match c.find? h (.shared σ h t) with
     | some r => (r, c)
     | none => let (r, c) := t.scodeC c
-      let r := r.map fun (t, s) => (.shared h t, s)
-      (r, c.add h (.shared h t) r)
+      let r := r.map fun (t, s) => (.shared s.code h t, s)
+      (r, c.add h (.shared σ h t) r)
   | .not a, c => let (x, c) := a.scodeC c; (scode1 .not .bool .bool x, c)
   | .len a, c => let (x, c) := a.scodeC c; (scode1 (fun a => .app 1 [a]) .str .int x, c)
   | .and a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .and .bool .bool .bool x y, c)
@@ -163,7 +163,7 @@ script then has no abstract variant; nothing else rests on the search. -/
 mutual
 def Term.litsInto : Term → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | .str s, (seen, acc) => (seen, acc.insert s)
-  | .shared h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
+  | .shared _ h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
   | .not a, st | .len a, st | .is _ _ a, st | .sel _ _ _ a, st => a.litsInto st
   | .and a b, st | .or a b, st | .eq a b, st | .lt a b, st | .le a b, st | .add a b, st | .sub a b, st
   | .mul a b, st | .div a b, st | .mod a b, st | .cat a b, st | .slt a b, st => b.litsInto (a.litsInto st)

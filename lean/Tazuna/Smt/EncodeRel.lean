@@ -290,12 +290,12 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v 
   | .list _, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
   | .table .., _, s, h | .id, _, s, h
   | .bool, _, s, h | .int, _, s, h | .point _, _, s, h | .span, _, s, h | .str, _, s, h => by
-    simp only [Code.share, Rel, TTerm.share] at h ⊢; rw [Term.denote_share M s.raw]; exact h
+    simp only [Code.share, Rel, TTerm.share] at h ⊢; rw [Term.denote_share M _ s.raw]; exact h
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h
       | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel, TTerm.share] at h ⊢
-         rw [Term.denote_share M (TTerm.raw s)]; exact h)
+         rw [Term.denote_share M _ (TTerm.raw s)]; exact h)
 
 theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)

@@ -18,6 +18,8 @@ structure Defs where
   entries : Array (Term × STerm) := #[]
   /-- Candidate entries by the shared term's hash. -/
   index : Std.HashMap UInt64 (List Nat) := {}
+  /-- The sort of each entry, the one its shared term was built at. -/
+  sorts : Array SmtSort := #[]
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
@@ -28,30 +30,31 @@ def Defs.find? (D : Defs) (h : UInt64) (t : Term) : Option Nat :=
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
-def Defs.add (D : Defs) (h : UInt64) (t : Term) (b : STerm) : Defs :=
-  { entries := D.entries.push (t, b), index := D.index.insert h (D.entries.size :: D.index.getD h []) }
+def Defs.add (D : Defs) (s : SmtSort) (h : UInt64) (t : Term) (b : STerm) : Defs :=
+  { entries := D.entries.push (t, b), index := D.index.insert h (D.entries.size :: D.index.getD h []),
+    sorts := D.sorts.push s }
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
 /-- `Defs.add` taking the definitions apart first, so neither the entries nor the index is still shared with them
 when it is extended and both are extended in place; built from the record's fields, each would be copied. -/
-def Defs.addFast : Defs → UInt64 → Term → STerm → Defs
-  | ⟨entries, index⟩, h, t, b =>
+def Defs.addFast : Defs → SmtSort → UInt64 → Term → STerm → Defs
+  | ⟨entries, index, sorts⟩, s, h, t, b =>
     let n := entries.size
     let index := index.insert h (n :: index.getD h [])
-    ⟨entries.push (t, b), index⟩
+    ⟨entries.push (t, b), index, sorts.push s⟩
 
 /-- Compiled code adds with `addFast` (`csimp`, as the printer's `print_eq_printFast`). -/
 @[csimp] theorem Defs.add_eq_addFast : @Defs.add = @Defs.addFast := by
-  funext D h t b; cases D; rfl
+  funext D s h t b; cases D; rfl
 
 mutual
 /-- The term with each shared term replaced by a reference to its definition, and the definitions extended with the
 shared terms seen for the first time, inner ones first. -/
 def Term.extract : Term → Defs → STerm × Defs
-  | .shared h t, D => match D.find? h t with
+  | .shared s h t, D => match D.find? h t with
     | some i => (.ref i, D)
-    | none => let (b, D) := t.extract D; let i := D.entries.size; (.ref i, D.add h t b)
+    | none => let (b, D) := t.extract D; let i := D.entries.size; (.ref i, D.add s h t b)
   | .not a, D => let (a, D) := a.extract D; (.not a, D)
   | .len a, D => let (a, D) := a.extract D; (.len a, D)
   | .is d k a, D => let (a, D) := a.extract D; (.is d k a, D)
@@ -103,7 +106,7 @@ theorem Defs.le_trans {A B C : Defs} (h1 : A.Le B) (h2 : B.Le C) : A.Le C := fun
 theorem Defs.agree_of_le {M : Model} {D D' : Defs} (hl : D.Le D') (h : D'.Agree M) : D.Agree M :=
   fun i o b he => h i o b (hl i _ he)
 
-theorem Defs.le_add (D : Defs) (h : UInt64) (t : Term) (b : STerm) : D.Le (D.add h t b) := by
+theorem Defs.le_add (D : Defs) (s : SmtSort) (h : UInt64) (t : Term) (b : STerm) : D.Le (D.add s h t b) := by
   intro i e he
   simp only [Defs.add, Array.getElem?_push]
   have : i < D.entries.size := (Array.getElem?_eq_some_iff.1 he).1
@@ -118,8 +121,8 @@ theorem Defs.find?_some {D : Defs} {h : UInt64} {t : Term} {i : Nat} (hf : D.fin
   · rename_i o b he; intro hp; exact ⟨b, by rw [he, Term.eq_of_same hp]⟩
   · intro hp; cases hp
 
-theorem Defs.wf_add {D : Defs} (hw : D.Wf) (h : UInt64) (t : Term) (b : STerm)
-    (hb : ∀ M, D.Agree M → b.denote M = t.denote M) : (D.add h t b).Wf := by
+theorem Defs.wf_add {D : Defs} (hw : D.Wf) (s : SmtSort) (h : UInt64) (t : Term) (b : STerm)
+    (hb : ∀ M, D.Agree M → b.denote M = t.denote M) : (D.add s h t b).Wf := by
   intro i o b' he M hj
   simp only [Defs.add, Array.getElem?_push] at he
   split at he
@@ -154,14 +157,14 @@ theorem extract_two {a b : Term} {D : Defs} {r : STerm × Defs} {r' : STerm × D
 
 mutual
 theorem Term.extract_ok : (t : Term) → (D : Defs) → D.Wf → ExtractOk t D (t.extract D)
-  | .shared h t, D, hw => by
+  | .shared s h t, D, hw => by
     unfold Term.extract
     split
     · rename_i i hf
       obtain ⟨b, hb⟩ := Defs.find?_some hf
       exact ⟨hw, Defs.le_refl D, fun M hM => by simp [Term.denote, STerm.denote, hM i t b hb]⟩
     · have ih := Term.extract_ok t D hw
-      refine ⟨Defs.wf_add ih.1 h t _ ih.2.2, Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
+      refine ⟨Defs.wf_add ih.1 s h t _ ih.2.2, Defs.le_trans ih.2.1 (Defs.le_add _ s h t _), fun M hM => ?_⟩
       have := hM (t.extract D).2.entries.size t (t.extract D).1 (by simp [Defs.add])
       simp [Term.denote, STerm.denote, this]
   | .not a, D, hw => extract_one .not _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (Term.extract_ok a D hw)
@@ -221,7 +224,7 @@ theorem shared_agrees (ts : List Term) (M : Model) (hs : (Term.extracts ts {}).2
 mutual
 /-- A term the encoding builds reads no definition: it holds no reference. -/
 theorem Term.denote_defs (M : Model) (f : Nat → Val) : (t : Term) → t.denote { M with defs := f } = t.denote M
-  | .shared _ a | .not a | .len a | .is _ _ a => by simp [Term.denote, Term.denote_defs M f a]
+  | .shared _ _ a | .not a | .len a | .is _ _ a => by simp [Term.denote, Term.denote_defs M f a]
   | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => by simp [Term.denote, Term.denote_defs M f a, Term.denote_defs M f b]

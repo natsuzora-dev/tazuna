@@ -7,27 +7,21 @@ whole script. -/
 
 namespace Tazuna.Smt
 
-theorem ScriptPrefix.add_script {p p' : ScriptPrefix} {goal : TTerm .bool} (h : p.add goal = some p') :
-    p'.script = { p.script with asserts := p.script.asserts ++ [goal] } := by
-  unfold ScriptPrefix.add at h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-  obtain ⟨_, -, rfl⟩ := h
-  rfl
+theorem ScriptPrefix.add_script (p : ScriptPrefix) (goal : TTerm .bool) :
+    (p.add goal).script = { p.script with asserts := p.script.asserts ++ [goal] } := rfl
 
 /-- Adding goals keeps the prefix's script but for its assertions. -/
-theorem ScriptPrefix.extend_script : {p p' : ScriptPrefix} → {goals : List (TTerm .bool)} → p.extend goals = some p' →
-    p'.script = { p.script with asserts := p.script.asserts ++ goals }
-  | p, p', [], h => by simp_all [ScriptPrefix.extend]
-  | p, p', g :: gs, h => by
-    simp only [ScriptPrefix.extend, List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨q, hq, hrest⟩ := h
-    rw [ScriptPrefix.extend_script (p := q) (goals := gs) hrest, ScriptPrefix.add_script hq]
+theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (TTerm .bool)) →
+    (p.extend goals).script = { p.script with asserts := p.script.asserts ++ goals }
+  | p, [] => by simp [ScriptPrefix.extend]
+  | p, g :: gs => by
+    simp only [ScriptPrefix.extend, List.foldl_cons]
+    rw [← ScriptPrefix.extend, ScriptPrefix.extend_script (p.add g) gs, ScriptPrefix.add_script]
     simp
 
 /-- Writing a prefix and then goals after it is writing the script with both at once. -/
-theorem ScriptPrefix.extend_append {p p1 p2 : ScriptPrefix} {as bs : List (TTerm .bool)}
-    (h1 : p.extend as = some p1) (h2 : p1.extend bs = some p2) : p.extend (as ++ bs) = some p2 := by
-  simp only [ScriptPrefix.extend] at *
-  simp [List.foldlM_append, h1, h2]
+theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (TTerm .bool)) :
+    p.extend (as ++ bs) = (p.extend as).extend bs := by
+  simp [ScriptPrefix.extend, List.foldl_append]
 
 end Tazuna.Smt

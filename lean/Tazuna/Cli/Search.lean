@@ -159,7 +159,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       let answer ← match ← solver.askPrefixed cache pre [q] (fallback := j == 0) with
         | .answered a _ => pure a
         | .notAsked => return .ok .split
-        | .noText => return .error (fail s!"depth {d}: {noText}")
       let rejected (why : String) : CubeAnswer α :=
         .open (.undecided .unencodable) [("gap", Json.str s!"a solver model of {d} steps {why}")]
       match answer with

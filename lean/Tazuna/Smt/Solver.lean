@@ -166,11 +166,6 @@ def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun _ _ _ _ => default, defs := fun _ => default, funs := fun _ _ => 0 }
 
-/-- Why a script has no text (`ScriptPrefix.extend`): a shared term without a sort. The encoder builds none, but no
-theorem states it, so where it happens it is an engine bug, never a spec's undecided line. -/
-def noText : String :=
-  "the script has a shared term without a sort; the encoder builds none (unproved)"
-
 /-- Writes `text` to `file` so that no reader sees part of it: into a part file this writer creates for itself,
 renamed over `file` once written, as mkstemp and rename do. Every file a later run reads is written so (cache files,
 traces, snapshots; scripts/check holds the rule), since a killed run would otherwise leave part of one, and jobs that
@@ -206,13 +201,11 @@ def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer
       writeWhole answerFile out
     return a
 
-/-- What asking a question gave: an answer with the keyed script that gave it, whose kept answer it is; no
-question, where the abstract variant decided nothing and the exact script was left unasked; or no text to send
-(`noText`). -/
+/-- What asking a question gave: an answer with the keyed script that gave it, whose kept answer it is; or no
+question, where the abstract variant decided nothing and the exact script was left unasked. -/
 inductive Asked where
   | answered (a : Answer) (q : Keyed)
   | notAsked
-  | noText
 
 /-- Over-approximate, confirm, fall back: asks the abstract variant `abs` of the exact script whose datatypes and
 variables are `dts` and `vars` and whose literals are `lits`; an unsat answer is the answer, as `Unsat` reads it. A sat
@@ -221,17 +214,17 @@ answer is the answer; where no fixing confirms it, or the variant has no verdict
 read, the variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script
 asked is cached by its own text. -/
 def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List SmtSort)
-    (lits : List String) (abs : Keyed) (fixed : List (TTerm .bool) → Option Keyed) (exact : IO Asked) : IO Asked := do
+    (lits : List String) (abs : Keyed) (fixed : List (TTerm .bool) → Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
   | .unsat => return .answered .unsat abs
   | .failed out => return .answered (.failed out) abs
   | .sat vs =>
     for fixes in confirmations dts vars lits vs do
-      if let some q := fixed fixes then
-        match ← s.runKeyed dir q with
-        | .sat ws => return .answered (.sat ws) q
-        | .failed out => return .answered (.failed out) q
-        | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
+      let q := fixed fixes
+      match ← s.runKeyed dir q with
+      | .sat ws => return .answered (.sat ws) q
+      | .failed out => return .answered (.failed out) q
+      | .satNoLeanValue | .unsat | .solverUnknown _ => pure ()
     exact
   | .satNoLeanValue | .solverUnknown _ => exact
 
@@ -242,16 +235,15 @@ can still split is cheaper split (`Asked.notAsked`). Each answer read from the c
 def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (TTerm .bool))
     (fallback : Bool := true) : IO Asked := do
   let exact : IO Asked := do
-    let some q := p.exactAsk goals | return .noText
+    let q := p.exactAsk goals
     return .answered (← s.runKeyed dir q) q
   let some (a, k) := p.absAsk goals | exact
-  let some q := p.exact.get | return .noText
+  let q := p.exact.get
   s.overApprox dir q.script.datatypes q.script.vars a.lits k (fun fixes => p.fixedAsk goals fixes)
     (if fallback then exact else pure .notAsked)
 
 /-- Asks a script, shared (`Script.shared`), as the empty prefix with all its assertions (`whole_exact_text`,
-`whole_abs_text`), its abstract variant naming the script's own literals; an engine bug where a script has no text
-(`noText`). -/
+`whole_abs_text`), its abstract variant naming the script's own literals. -/
 def Solver.runCached (s : Solver) (dir : System.FilePath) (script : Script) :
     IO (Except String (Answer × Keyed)) := do
   let e := script.shared
@@ -259,7 +251,6 @@ def Solver.runCached (s : Solver) (dir : System.FilePath) (script : Script) :
   return match ← s.askPrefixed dir p e.asserts with
     | .answered a q => .ok (a, q)
     | .notAsked => .error "an exact script was left unasked"
-    | .noText => .error noText
 
 /-- A question's direct key, as ccache's direct mode keys a result by a digest of the compiler, its options and the
 source files instead of the preprocessed text, and Bazel keys an action by the digests of its command and inputs: the

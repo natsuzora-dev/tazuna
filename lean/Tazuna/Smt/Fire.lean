@@ -290,7 +290,7 @@ theorem firesT_den (m : MachineV r e) (ho : m.key.ordered T = true) {dopt dtm : 
     have hd : Ty.deq m.key (Ty.up _ m.key_data i.key) (Ty.up _ m.key_data k) =
         (Ty.semWith Dsl.base m.key).2 k i.key := by
       show (Ty.semWith Dsl.val m.key).2 _ _ = _; rw [Ty.deq_up, keyEq_comm ho]
-    show (Term.and eq.raw (dueT dopt dtm tm now).raw).share.denote M = _
+    show ((Term.and eq.raw (dueT dopt dtm tm now).raw).share .bool).denote M = _
     rw [Term.denote_share]
     simp only [Term.denote, heq, hdue, hd, Val.toBool]
     rfl
@@ -663,7 +663,7 @@ theorem timers_encode (m : MachineV r e)
     have hc1 : Holds M c1 := by
       have := hcq; simp only at this; simpa [-TTerm.ite, holds_ite, hfl, Val.toBool] using this
     have ha := timer_app m htc hc0 hcx g3 hc1
-    show RelV _ _ _ (Term.denote M (Term.share (TTerm.raw a)))
+    show RelV _ _ _ (Term.denote M (Term.share _ (TTerm.raw a)))
     rw [Term.denote_share, show TTerm.raw a = at_ from Option.some.inj g4]
     exact (rel_term g4 _).1 ha
 

@@ -19,9 +19,9 @@ Usage: smt-check <z3 executable> | smt-check --sizes [budget file]. -/
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-- Runs one script and reads the answer, with no cache; a script without text reads as failed. -/
+/-- Runs one script and reads the answer, with no cache. -/
 def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
-  let some p := script.written s.header | return .failed noText
+  let p := script.written s.header
   match ← s.runText p.parts.text with
   | .ok out => return (Answer.parse out p.script.shows).named p.names.back
   | .error a => return a
@@ -269,7 +269,7 @@ ctor_names Term
 
 partial def kindsIn (t : Term) : List String :=
   t.ctorName :: match t with
-    | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ a => kindsIn a
+    | .not a | .len a | .is _ _ a | .sel _ _ _ a | .shared _ _ a => kindsIn a
     | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
     | .cat a b | .slt a b => kindsIn a ++ kindsIn b
     | .ite c a b => kindsIn c ++ kindsIn a ++ kindsIn b
@@ -426,9 +426,7 @@ takes, only stops a hang, after which the process exits at once (the work still 
 def reshareCheck (depth : Nat) : IO Bool := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let s := (reshared depth).shared
-    (match s.written [] with
-      | some p => p.defs.entries.size
-      | none => 0, (s.absWith s.lits).isSome)
+    ((s.written []).defs.entries.size, (s.absWith s.lits).isSome)
   let start ← IO.monoMsNow
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
@@ -449,7 +447,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
   let mut ok := true
-  if s.text [] != some want then
+  if s.text [] != want then
     IO.println s!"smt-check: layout: printed {repr (s.text [])}, want {repr want}"; ok := false
   match ← solver.run s with
   | .sat _ => pure ()
@@ -461,7 +459,7 @@ machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let x : TTerm .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
-  let some k := hard.keyed { solver with resourceLimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
+  let k := hard.keyed { solver with resourceLimit := 1 }.header
   match ← { solver with resourceLimit := 1 }.runKeyed dir k with
   | .solverUnknown .resourceLimit =>
     unless ← (dir / (k.key ++ ".answer")).pathExists do
@@ -495,14 +493,12 @@ def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
     IO.setAccessRights path { user := { read := true, write := true, execution := true } }
     return { solver with path := path.toString }
   let header := solver.header
-  let some abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
-    | IO.println "smt-check: fail closed: no text"; return false
-  let some conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
-    | IO.println "smt-check: fail closed: no text"; return false
+  let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
+  let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
   let mut ok := true
   let crashed ← fake "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) (cache : String) : IO Asked :=
-    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => some conf) (pure .notAsked)
+    s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => conf) (pure .notAsked)
   match ← asked crashed conf "variant" with
   | .answered (.failed _) _ => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed variant let the exact script answer"; ok := false

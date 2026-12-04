@@ -22,7 +22,7 @@ def Term.field (d k j : Nat) : (a : Term) → Option {x : Term // sizeOf x < siz
           simp only [Term.ctor.sizeOf_spec]; omega⟩
       | none => none
     else none
-  | .shared _ b => (Term.field d k j b).map fun x => ⟨x.1, by have := x.2; simp only [Term.shared.sizeOf_spec]; omega⟩
+  | .shared _ _ b => (Term.field d k j b).map fun x => ⟨x.1, by have := x.2; simp only [Term.shared.sizeOf_spec]; omega⟩
   | .sel d2 k2 j2 b => match Term.field d2 k2 j2 b with
     | some y => (Term.field d k j y.1).map fun x => ⟨x.1, by
         have := x.2; have := y.2; simp only [Term.sel.sizeOf_spec]; omega⟩
@@ -53,7 +53,7 @@ def Term.const? : Term → Option Val
   | .sel d k j a => match Term.field d k j a with
     | some x => x.1.const?
     | none => none
-  | .shared _ a => a.const?
+  | .shared _ _ a => a.const?
   | _ => none
 termination_by t => sizeOf t
 decreasing_by
@@ -85,7 +85,7 @@ theorem Term.field_denote (M : Model) (d k j : Nat) : (a : Term) → {x : {x : T
         simp [Term.denote, Term.denotes_getElem M args hy]
       · cases h
     · cases h
-  | .shared hh b, x, h => by
+  | .shared _ hh b, x, h => by
     simp only [Term.field] at h
     obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
     simpa [Term.denote] using Term.field_denote M d k j b hy
@@ -173,7 +173,7 @@ theorem Term.const?_denote (M : Model) (t : Term) {w : Val} (h : t.const? = some
       · rename_i x hx
         rw [Term.field_denote M d k j a hx, Term.const?_denote M x.1 h]
       · cases h
-    | .shared _ a => simp only [Term.const?] at h; simp [Term.denote, Term.const?_denote M a h]
+    | .shared _ _ a => simp only [Term.const?] at h; simp [Term.denote, Term.const?_denote M a h]
     | .var _ | .eq _ _ | .lt _ _ | .le _ _ | .add _ _ | .sub _ _ | .mul _ _ | .div _ _ | .mod _ _ | .len _ | .cat _ _
     | .slt _ _ | .is _ _ _ | .app _ _ => simp [Term.const?] at h
 termination_by sizeOf t
@@ -199,7 +199,7 @@ abbrev ConstCache.Ok (c : ConstCache) : Prop := SharedMap.Ok (fun t v => v = t.c
 mutual
 /-- `Term.const?`, with each shared term read once. -/
 def Term.constC : Term → ConstCache → Option Val × ConstCache
-  | .shared h a, c => match c.find? h a with
+  | .shared _ h a, c => match c.find? h a with
     | some v => (v, c)
     | none => let r := a.constC c; (r.1, r.2.add h a r.1)
   | .int n, c => (some (.int n), c)
@@ -248,7 +248,7 @@ end
 
 mutual
 theorem Term.constC_ok : (t : Term) → (c : ConstCache) → c.Ok → (t.constC c).1 = t.const? ∧ (t.constC c).2.Ok
-  | .shared h a, c, hc => by
+  | .shared _ h a, c, hc => by
     have ih := Term.constC_ok a c hc
     unfold Term.constC
     split
