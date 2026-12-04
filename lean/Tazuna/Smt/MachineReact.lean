@@ -1,7 +1,7 @@
 import Tazuna.Smt.MachineInvariants
 
 /-! A machine's reaction to an event as the step runs it: each slot's terms denote the instance the step reaches at
-its key (`react_at`), and the new table with its start slots is the step's (`react_step`). -/
+its key, and its condition is exact (`react_at`); the new table with its start slots is the step's (`react_step`). -/
 
 namespace Tazuna.Smt
 
@@ -304,10 +304,30 @@ theorem initial_rel (m : MachineV r e) {init : Term (L.sort m.state)}
   obtain ⟨w, hw, hiw⟩ := embedT_denote h M
   rw [hiw]; exact embed_rel _ _ _ hw
 
-/-- One occupied slot of the instances bag, holding the key `k`: its new table slot holds `k` and the entry of the
-instance the step gives that key. -/
+/-- Whether the functions the step applies to the key `k` fit: `on` where an instance has the key, and `effect` at
+the state the instance enters (`initial` for a new one), only where it enters one. -/
+def keyFits (S : Ty → Nat) (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int)
+    (ev : e.den0) (k : m.key.den0) : Prop :=
+  match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
+  | some i => m.on.appFits S (.inl (recs, i.key, i.state, tnow, ()), ev, ()) ∧
+    match m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
+    | .inr (.inl (s, ())) => m.effect.appFits S (.inl (recs, k, s, tnow, ()), ())
+    | _ => True
+  | none => m.effect.appFits S (.inl (recs, k, m.initial, tnow, ()), ())
+
+/-- The exactness of the two codes a reaction slot applies, at related arguments. -/
+structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
+  on : ∀ (x : (Ty.machineContext r m.key m.state).den0) (ev : e.den0) cx evc,
+    Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx → Smt.Rel M L e (Ty.up _ m.event_data ev) evc →
+    ∀ o c, rc.on (cx, evc, ()) = .ok (o, c) → (Holds M c ↔ m.on.appFits L.count (x, ev, ()))
+  effect : ∀ (x : (Ty.machineContext r m.key m.state).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
+    ∀ o c, rc.effect (cx, ()) = .ok (o, c) → (Holds M c ↔ m.effect.appFits L.count (x, ()))
+
+/-- One occupied slot of the instances bag, holding the key `k`. Where its condition holds, its new table slot holds
+`k` and the entry of the instance the step gives that key. Where the codes it applies are exact, its condition holds
+exactly when the functions the step applies to `k` fit. -/
 theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
+    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on)
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
@@ -324,13 +344,13 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
     {sl : InstSlot L m} {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool}
     {hkT : m.key.termCoded = true}
-    (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj))
-    (hcj : Holds M cj) :
-    ∃ et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
+    (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
+    (Holds M cj → ∃ et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
       RelV L m.state
         (Ty.up _ m.state_data (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) (et.denote M) ∧
       (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.key = k ∧
-      RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M) := by
+      RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M)) ∧
+    (ReactExact (M := M) (L := L) m rc → (Holds M cj ↔ keyFits L.count m (instancesOf T m tbl) recs tnow ev k)) := by
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨hits, h2, hg⟩ := bind_ok.1 hg
   obtain ⟨octxT, h3, hg⟩ := bind_ok.1 hg
@@ -343,7 +363,6 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
   have hot0 : ∀ v, Smt.Rel M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
     erw [Found.denote_view]; exact rel_sorted (h := rfl) v
   generalize N.view o = ot at *
-  refine ⟨_, rfl, hxs, ?_⟩
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
     exact (rel_ofSorted _).2 hkr
@@ -351,9 +370,12 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
   rw [hfn, hold'] at *
   have hlook := lookup_eq (T := T) m hpl tbl hp k
   rw [any_find?, hlook] at hfound
-  have hc' := (holds_ite _ _ _).1 hcj
-  simp only [hf, Val.toBool, ite_true] at hc'
-  obtain ⟨hc1', hc23'⟩ := (holds_andT _ _).1 hc'
+  have hcj : Holds M (Term.ite f (andT (.ite found c1 tt)
+      (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) tt) ↔
+      Holds M (andT (.ite found c1 tt) (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) := by
+    simp [holds_ite, hf, Val.toBool]
+  rw [hcj, holds_andT]
+  unfold keyFits
   cases hfind : (instancesOf T m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
   | none =>
     rw [hfind] at hfound
@@ -368,14 +390,19 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
       simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
-    have hc3 : Holds M c3 := by
-      have := (holds_ite _ _ _).1 hc23'; simpa [Term.denote, hfd, Val.toBool] using this
-    have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 hc3)
-    refine ⟨?_, rfl, ?_⟩
+    have e1 : Holds M (.ite found c1 tt) := by
+      simp [holds_ite, hfd, Val.toBool, holds_tt]
+    have e2 : Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
+      simp [holds_ite, Term.denote, hfd, Val.toBool]
+    refine ⟨fun hc => ⟨_, rfl, hxs, ?_, rfl, ?_⟩, fun hx => ?_⟩
     · simp only [Step.enter]
       rw [hst]; exact hstr
-    · simp only [Term.denote_share, Term.denote, hfd, Val.toBool, Bool.not_false, Bool.true_or, ite_true]
+    · have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 (e2.1 hc.2))
+      simp only [Term.denote_share, Term.denote, hfd, Val.toBool, Bool.not_false, Bool.true_or, ite_true]
       exact hxo
+    · simp only
+      rw [e2, hx.effect _ _ hcx xo c3 h12]
+      exact ⟨fun h => h.2, fun h => ⟨e1, h⟩⟩
   | some i =>
     rw [hfind] at hfound hlook
     have hfd : found.denote M = .bool true := hfound
@@ -383,41 +410,52 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
       have := List.find?_some hfind
       exact ((Ty.beq_plain _ hpl _ _).1 this).symm
     subst hki
-    have hc1 : Holds M c1 := by
-      have := (holds_ite _ _ _).1 hc1'; simpa [hfd, Val.toBool] using this
     have hold := hpick _ (by rw [hlook]; rfl)
     have hocx := ctx_rel m hkr hold hrec hnow h3
-    have hoo := on_app m hon hocx hev h5 hc1
-    have hot := (hot0 _).1 hoo
+    have hot := fun (hc1 : Holds M c1) => (hot0 _).1 (on_app m hon hocx hev h5 hc1)
+    have e1 : Holds M (.ite found c1 tt) ↔ Holds M c1 := by
+      simp [holds_ite, hfd, Val.toBool]
     unfold Step.reactKey startedOf
-    rw [hfind]
+    rw [hfind, e1]
     simp only
     cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
     | inl u =>
-      rw [hon'] at hot
-      have hnext : ot.denote M = .ctor N.d 0 [] := next_rel m N.h _ _ hot
-      show RelV L m.state (Ty.up _ m.state_data i.state) _ ∧ i.key = i.key ∧ _
-      refine ⟨?_, rfl, ?_⟩
-      · simpa [Term.denote, hfd, hnext, Val.toBool] using hold
-      · simp [Term.denote, hfd, hnext, Val.toBool]
+      have hnext : ∀ hc1 : Holds M c1, ot.denote M = .ctor N.d 0 [] := fun hc1 => by
+        have h := hot hc1; rw [hon'] at h; exact next_rel m N.h _ _ h
+      refine ⟨fun hc => ⟨_, rfl, hxs, ?_, rfl, ?_⟩, fun hx => ⟨fun hc => ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc.1, trivial⟩,
+        fun hp => ?_⟩⟩
+      · simpa [Term.denote, hfd, hnext hc.1, Val.toBool] using hold
+      · simp [Term.denote, hfd, hnext hc.1, Val.toBool]
         exact hnil
+      · have hc1 := (hx.on _ _ _ _ hocx hev o c1 h5).2 hp.1
+        exact ⟨hc1, by simp [holds_ite, Term.denote, hfd, hnext hc1, Val.toBool, holds_tt]⟩
     | inr x =>
       match x with
       | .inl (s', ()) =>
-        rw [hon'] at hot
-        obtain ⟨vs, hvs, hvsr⟩ := next_rel m N.h _ _ hot
-        have hst : (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := by
-          simp [Term.denote, hfd, hvs, Val.toBool]
-        have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
-        have hc3 : Holds M c3 := by
-          have := (holds_ite _ _ _).1 hc23'
-          simpa [Term.denote, hfd, hvs, Val.toBool] using this
-        have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 hc3)
-        refine ⟨?_, rfl, ?_⟩
-        · simp only [Step.enter]
-          rw [hst]; exact hvsr
-        · have hxo' : RelV L (.list (.dsl .effect [e])) _ (xo.denote M) := hxo
-          simpa [Term.denote, hfd, hvs, Val.toBool] using hxo'
+        have hent : ∀ hc1 : Holds M c1, ∃ vs, ot.denote M = .ctor N.d 1 [vs] ∧
+            RelV L m.state (Ty.up _ m.state_data s') vs ∧
+            (Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3) ∧
+            (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := fun hc1 => by
+          have h := hot hc1; rw [hon'] at h
+          obtain ⟨vs, hvs, hvsr⟩ := next_rel m N.h _ _ h
+          exact ⟨vs, hvs, hvsr, by simp [holds_ite, Term.denote, hfd, hvs, Val.toBool],
+            by simp [Term.denote, hfd, hvs, Val.toBool]⟩
+        refine ⟨fun hc => ?_, fun hx => ⟨fun hc => ?_, fun hp => ?_⟩⟩
+        · obtain ⟨vs, hvs, hvsr, e2, hst⟩ := hent hc.1
+          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
+          have hxo : RelV L (.list (.dsl .effect [e])) _ (xo.denote M) :=
+            (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 (e2.1 hc.2))
+          refine ⟨_, rfl, hxs, ?_, rfl, ?_⟩
+          · simp only [Step.enter]
+            simpa [Term.denote, hfd, hvs, Val.toBool] using hvsr
+          · simpa [Term.denote, hfd, hvs, Val.toBool] using hxo
+        · obtain ⟨vs, -, hvsr, e2, hst⟩ := hent hc.1
+          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
+          exact ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc.1, (hx.effect _ _ hcx xo c3 h12).1 (e2.1 hc.2)⟩
+        · have hc1 := (hx.on _ _ _ _ hocx hev o c1 h5).2 hp.1
+          obtain ⟨vs, -, hvsr, e2, hst⟩ := hent hc1
+          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
+          exact ⟨hc1, e2.2 ((hx.effect _ _ hcx xo c3 h12).2 hp.2)⟩
       | .inr y => nomatch y
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
@@ -612,8 +650,8 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
         · simpa [Holds2, occupied] using hhN
       | false =>
         have hk : RelV L m.key (Ty.up _ m.key_data (Ty.down _ m.key_data y)) z := by rw [Ty.up_down]; exact hyz
-        obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := react_at (T := T) m hpl rc hon recs tnow ev hrec hnow hev tbl hS
-          hp hh N hinit dflt hfx hnil hf (by simp [hxs]) _ hk ho1
+        obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := (react_at (T := T) m hpl rc hon recs tnow ev hrec hnow hev tbl hS
+          hp hh N hinit dflt hfx hnil hf (by simp [hxs]) _ hk ho1).1
           (hc ((⟨Term.share (.and f (allT (eqs.map .not))), kt, et⟩, fx), cj) (by simp))
         simp only [InstSlot.mk.injEq, true_and] at hsl
         subst hsl

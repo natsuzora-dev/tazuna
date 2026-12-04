@@ -3,28 +3,12 @@ import Tazuna.Smt.EncodeExact
 
 /-! The condition of a machine's reaction is exact: it holds exactly when every function the step applies fits the
 layout's slot counts, where the step applies it: `instances` at the records, `on` at each key with an instance,
-`effect` only where the instance enters a state. A guard that asks a function of every instance where only an entered
-one applies it makes this theorem false. -/
+`effect` only where the instance enters a state (`react_at` per key). A guard that asks a function of every instance
+where only an entered one applies it makes this theorem false. -/
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
-
-section
-variable {r e : Ty}
-
-/-- Whether the functions the step applies to the key `k` fit: `on` where an instance has the key, and `effect` at
-the state the instance enters (`initial` for a new one), only where it enters one. -/
-def keyFits (S : Ty → Nat) (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int)
-    (ev : e.den0) (k : m.key.den0) : Prop :=
-  match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
-  | some i => m.on.appFits S (.inl (recs, i.key, i.state, tnow, ()), ev, ()) ∧
-    match m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
-    | .inr (.inl (s, ())) => m.effect.appFits S (.inl (recs, k, s, tnow, ()), ())
-    | _ => True
-  | none => m.effect.appFits S (.inl (recs, k, m.initial, tnow, ()), ())
-
-end
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
@@ -45,134 +29,6 @@ theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).
   refine ⟨hcx, ?_⟩
   show Smt.Rel M L _ (Ty.up (.tuple [e]) (by simp [Ty.isData, Ty.isDatas, m.event_data]) (ev, ())).1 evc ∧ True
   erw [Ty.up_tuple _ _ _ m.event_data rfl]; exact ⟨hev, trivial⟩
-
-/-- The exactness of the two codes a reaction slot applies, at related arguments. -/
-structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
-  on : ∀ (x : (Ty.machineContext r m.key m.state).den0) (ev : e.den0) cx evc,
-    Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx → Smt.Rel M L e (Ty.up _ m.event_data ev) evc →
-    ∀ o c, rc.on (cx, evc, ()) = .ok (o, c) → (Holds M c ↔ m.on.appFits L.count (x, ev, ()))
-  effect : ∀ (x : (Ty.machineContext r m.key m.state).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
-    ∀ o c, rc.effect (cx, ()) = .ok (o, c) → (Holds M c ↔ m.effect.appFits L.count (x, ()))
-
-/-- One occupied slot of the instances bag, holding the key `k`: its condition holds exactly when the functions the
-step applies to `k` fit. -/
-theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
-    (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) (hx : ReactExact (M := M) (L := L) m rc)
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
-    {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
-    (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
-    {ys : List (m.key.den × m.state.den)}
-    (hS : SlotsDen M (So.map InstSlot.slot) sv) (hp : ys.Perm (Ty.up _ m.table_data tbl).1)
-    (hh : Holds2 (ETab L m.key m.state) ys sv) (N : Found L (Ty.next m.state))
-    {init : Term (L.sort m.state)} (hinit : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M))
-    (dflt : Term (L.sort m.state)) (nilT : Term (L.sort (.list (.dsl .effect [e]))))
-    {f first : Term .bool} {kt : Term (L.sort m.key)} {zk : Val} (hf : f.denote M = .bool true)
-    (hxs : [kt.denote M] = [zk])
-    (k : m.key.den0) (hk : RelV L m.key (Ty.up _ m.key_data k) zk)
-    {sl : InstSlot L m} {fx : Term (L.sort (.list (.dsl .effect [e])))} {cj : Term .bool}
-    {hkT : m.key.termCoded = true}
-    (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
-    Holds M cj ↔ keyFits L.count m (instancesOf T m tbl) recs tnow ev k := by
-  simp only [List.cons.injEq, and_true] at hxs
-  obtain ⟨hits, h2, hg⟩ := bind_ok.1 hg
-  obtain ⟨octxT, h3, hg⟩ := bind_ok.1 hg
-  obtain ⟨⟨o, c1⟩, h5, hg⟩ := bind_ok.1 hg
-  obtain ⟨nctxT, h7, hg⟩ := bind_ok.1 hg
-  obtain ⟨⟨xo, c3⟩, h12, hg⟩ := bind_ok.1 hg
-  cases pure_ok.1 hg
-  generalize hfn : anyT (hits.map fun (g, h, _) => Term.and g h) = found at *
-  generalize hold' : Term.pickT dflt hits = old at *
-  have hot0 : ∀ v, Smt.Rel M L (Ty.next m.state) v o ↔ RelV L (Ty.next m.state) v ((N.view o).denote M) := fun v => by
-    erw [Found.denote_view]; exact rel_sorted (h := rfl) v
-  generalize N.view o = ot at *
-  have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.denote M) := hxs ▸ hk
-  have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
-    exact (rel_ofSorted _).2 hkr
-  obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
-  rw [hfn, hold'] at *
-  have hlook := lookup_eq (T := T) m hpl tbl hp k
-  rw [any_find?, hlook] at hfound
-  have hcj : Holds M (Term.ite f (andT (.ite found c1 tt)
-      (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) tt) ↔
-      Holds M (andT (.ite found c1 tt) (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) := by
-    simp [holds_ite, hf, Val.toBool]
-  rw [hcj, holds_andT]
-  unfold keyFits
-  cases hfind : (instancesOf T m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
-  | none =>
-    rw [hfind] at hfound
-    have hfd : found.denote M = .bool false := hfound
-    have hst : (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = init.denote M := by
-      simp only [Term.denote, hfd, Val.toBool, Bool.false_eq_true, ite_false]
-    have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
-    have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
-    have e1 : Holds M (.ite found c1 tt) := by
-      simp [holds_ite, hfd, Val.toBool, holds_tt]
-    have e2 : Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-      simp [holds_ite, Term.denote, hfd, Val.toBool]
-    simp only
-    rw [e2, hx.effect _ _ hcx xo c3 h12]
-    exact ⟨fun h => h.2, fun h => ⟨e1, h⟩⟩
-  | some i =>
-    rw [hfind] at hfound hlook
-    have hfd : found.denote M = .bool true := hfound
-    have hki : i.key = k := by
-      have := List.find?_some hfind
-      exact ((Ty.beq_plain _ hpl _ _).1 this).symm
-    subst hki
-    have hold := hpick _ (by rw [hlook]; rfl)
-    have hocx := ctx_rel m hkr hold hrec hnow h3
-    have e1 : Holds M (.ite found c1 tt) ↔ Holds M c1 := by
-      simp [holds_ite, hfd, Val.toBool]
-    simp only
-    rw [e1]
-    constructor
-    · rintro ⟨hc1, hrest⟩
-      refine ⟨(hx.on _ _ _ _ hocx hev o c1 h5).1 hc1, ?_⟩
-      have hoo := on_app m hon hocx hev h5 hc1
-      have hot := (hot0 _).1 hoo
-      cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
-      | inl u => trivial
-      | inr x => match x with
-        | .inl (s', ()) =>
-          rw [hon'] at hot
-          obtain ⟨vs, hvs, hvsr⟩ := next_rel m N.h _ _ hot
-          have hst : (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := by
-            simp [Term.denote, hfd, hvs, Val.toBool]
-          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
-          have e2 : Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-            simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
-          rw [e2, hx.effect _ _ hcx xo c3 h12] at hrest
-          exact hrest
-        | .inr y => nomatch y
-    · rintro ⟨p1, hrest⟩
-      have hc1 := (hx.on _ _ _ _ hocx hev o c1 h5).2 p1
-      refine ⟨hc1, ?_⟩
-      have hoo := on_app m hon hocx hev h5 hc1
-      have hot := (hot0 _).1 hoo
-      cases hon' : m.on.fn (.inl (recs, i.key, i.state, tnow, ()), ev, ()) with
-      | inl u =>
-        rw [hon'] at hot
-        have hnext : ot.denote M = .ctor N.d 0 [] := next_rel m N.h _ _ hot
-        simp [holds_ite, Term.denote, hfd, hnext, Val.toBool, holds_tt]
-      | inr x => match x with
-        | .inl (s', ()) =>
-          rw [hon'] at hot hrest
-          obtain ⟨vs, hvs, hvsr⟩ := next_rel m N.h _ _ hot
-          have hst : (Term.ite found (.ite (.is N.d 1 ot) (.sel N.d 1 0 ot) old) init).denote M = vs := by
-            simp [Term.denote, hfd, hvs, Val.toBool]
-          have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
-          have e2 : Holds M (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt) ↔ Holds M c3 := by
-            simp [holds_ite, Term.denote, hfd, hvs, Val.toBool]
-          rw [e2, hx.effect _ _ hcx xo c3 h12]
-          exact hrest
-        | .inr y => nomatch y
-
-end
-
-section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 /-- The codes a reaction applies are exact where their own conditions hold. -/
 theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term .bool}
@@ -265,7 +121,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   obtain ⟨⟨xc, c4⟩, g4, hrc'⟩ := bind_ok.1 hrc'
   cases pure_ok.1 hrc'
   obtain ⟨hc1, hc23⟩ := (holds_andT _ _).1 hcrc
-  obtain ⟨hc2, -⟩ := (holds_andT _ _).1 hc23
+  obtain ⟨hc2, hc4⟩ := (holds_andT _ _).1 hc23
   have hbagd : (Ty.fn [r] (.bag m.key)).isData = true := m.instances.ht
   have hi := m.instances.code_fn g1 hc1
   have hon := m.on.code_fn g2 hc2
@@ -320,8 +176,9 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
       rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
-      exact react_at_exact (T := T) m hpl _ hon hx recs tnow ev hrec hnow hevc tbl hS hp hh me.next
-        (initial_rel m (need_ok.1 h9)) me.stateDefault.term _ hf hzk (Ty.down _ hkd y) hzr' hg
+      exact (react_at (T := T) m hpl _ hon recs tnow ev hrec hnow hevc tbl hS hp hh me.next
+        (initial_rel m (need_ok.1 h9)) me.stateDefault.term (effect_codeRel m g4 hc4) (nil_rel h3') hf hzk
+        (Ty.down _ hkd y) hzr' hg).2 hx
 
 end
 
