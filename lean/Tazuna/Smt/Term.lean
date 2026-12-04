@@ -603,6 +603,20 @@ definitions, not as trees. The theorems are about `Term.denote`, which this make
   funext M t
   exact (Term.evalC_ok M t {} SharedMap.ok_empty).1.symm
 
+/-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
+its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
+inductive UFn : Nat → Type
+  | cat : UFn 2
+  | len : UFn 1
+
+/-- The function's number `f` in a script, which names it `u<f>`. -/
+def UFn.num {n : Nat} : UFn n → Nat
+  | .cat => 0
+  | .len => 1
+
+/-- The number of arguments of each function, by its number. -/
+def UFn.arities : List Nat := [2, 1]
+
 /-- A term with the sort it has in its type. -/
 structure TTerm (s : SmtSort) where
   raw : Term
@@ -633,7 +647,7 @@ namespace TTerm
 @[simp] def is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool := ⟨.is d k a.raw⟩
 @[simp] def sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s := ⟨.sel d k j a.raw⟩
 @[simp] def ctor (d k : Nat) (args : List Term) : TTerm (.dt d) := ⟨.ctor d k args⟩
-@[simp] def app (f : Nat) (args : List (TTerm .int)) : TTerm .int := ⟨.app f (args.map raw)⟩
+@[simp] def app {n : Nat} (f : UFn n) (args : Vector (TTerm .int) n) : TTerm .int := ⟨.app f.num (args.toList.map raw)⟩
 
 /-- The term at a sort equal to its own. -/
 @[simp] def cast {s s' : SmtSort} (_ : s = s') (t : TTerm s) : TTerm s' := ⟨t.raw⟩

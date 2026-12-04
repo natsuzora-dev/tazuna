@@ -289,7 +289,7 @@ def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
 operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the code point order of `str.<`, a datatype
 numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
 prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
-`Model.selOther`), so no row asks for them. The function `u0` is pinned at 1 to 7, as `rowModel` reads it. -/
+`Model.selOther`), so no row asks for them. The function `u1` is pinned at 1 to 7, as `rowModel` reads it. -/
 def termRows : List (String × Σ s, TTerm s) :=
   let A (n : Int) (s : String) : TTerm (.dt 0) := .ctor 0 0 [.int n, .str (Str.of? s).get!]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
@@ -313,7 +313,7 @@ def termRows : List (String × Σ s, TTerm s) :=
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [tenT.raw, tenT.raw]⟩),
     ("a shared term", ⟨.int, .add (TTerm.add (.int 20) (.int 1)).share (TTerm.add (.int 20) (.int 1)).share⟩),
-    ("an uninterpreted function", ⟨.int, .add (TTerm.app 0 [.int 1]) (.int 1)⟩) ]
+    ("an uninterpreted function", ⟨.int, .add (TTerm.app .len #v[.int 1]) (.int 1)⟩) ]
 
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
@@ -321,12 +321,12 @@ def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 `Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
   let asserts : List (TTerm .bool) :=
-    .eq (TTerm.app 0 [.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
+    .eq (TTerm.app .len #v[.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
   let mut ok := true
   for k in Term.ctorNames do
     unless (asserts.flatMap (kindsIn ·.raw)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
-    { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := [1], asserts, shows := List.range termRows.length }
+    { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := UFn.arities, asserts, shows := List.range termRows.length }
   match ← solver.run script with
   | .sat vs =>
     for ((name, t), i) in termRows.zipIdx do

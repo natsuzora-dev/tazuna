@@ -490,7 +490,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     simp only [Term.denote, scode_denote h0 hlit a _ ha hs, scodeV_bool]
   | .len a, r, h, hs => by
     obtain ⟨a', ha, rfl⟩ := scode1_some h
-    simp only [Term.denote, Term.denotes, scode_denote h0 hlit a _ ha hs, List.map, scodedModel_len, scodeV_str_toInt h0,
+    simp only [Term.denote, Term.denotes, scode_denote h0 hlit a _ ha hs, List.map, UFn.num, scodedModel_len, scodeV_str_toInt h0,
       decOf_codeOf, scodeV_int]
   | .and a b, r, h, hs | .or a b, r, h, hs => by
     obtain ⟨a', b', ha, hb, rfl⟩ := scode2_some h
@@ -505,7 +505,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
   | .cat a b, r, h, hs => by
     obtain ⟨a', b', ha, hb, rfl⟩ := scode2_some h
     simp only [Term.sltStrs] at hs
-    simp only [Term.denote, Term.denotes, scode_denote h0 hlit a _ ha (sub_l hs), scode_denote h0 hlit b _ hb (sub_r hs), List.map,
+    simp only [Term.denote, Term.denotes, scode_denote h0 hlit a _ ha (sub_l hs), scode_denote h0 hlit b _ hb (sub_r hs), List.map, UFn.num,
       scodedModel_cat, scodeV_str_toInt h0, decOf_codeOf, scodeV, Str.append_val]
   | .slt a b, r, h, hs => by
     obtain ⟨a', b', ha, hb, rfl⟩ := scode2_some h
@@ -684,7 +684,7 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
 theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith lits = some s') :
     ∃ ps, (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) (s.asserts.map TTerm.raw) {}).1 = some ps ∧
       (ps.all fun x => x.2 == SmtSort.bool) = true ∧
-      s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), [2, 1],
+      s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities,
         ps.map codedBool ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
   unfold Script.absWith at h
   simp only [guard] at h

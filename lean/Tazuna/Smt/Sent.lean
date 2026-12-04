@@ -40,7 +40,7 @@ structure AbsPrefix where
 
 /-- The declarations of the abstract variant of `s` with the literals `lits` (`Script.absWith`). -/
 def Script.absBase (s : Script) (lits : List String) : Script :=
-  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), [2, 1], [],
+  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities, [],
     List.range (s.vars.length + lits.length)⟩
 
 /-- The abstract variant's prefix of `s` with the literals `lits`, as `Script.absWith lits` builds the variant of `s`

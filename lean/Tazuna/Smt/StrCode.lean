@@ -78,7 +78,7 @@ def Term.scode (dts : List Datatype) (vars : List SmtSort) (lit : String → Opt
   | .str s => (lit s).map fun i => (.var i, .str)
   | .app .. => none
   | .not a => scode1 .not .bool .bool (a.scode dts vars lit)
-  | .len a => scode1 (fun a => .app 1 [a]) .str .int (a.scode dts vars lit)
+  | .len a => scode1 (fun a => .app UFn.len.num [a]) .str .int (a.scode dts vars lit)
   | .and a b => scode2 .and .bool .bool .bool (a.scode dts vars lit) (b.scode dts vars lit)
   | .or a b => scode2 .or .bool .bool .bool (a.scode dts vars lit) (b.scode dts vars lit)
   | .lt a b => scode2 .lt .int .int .bool (a.scode dts vars lit) (b.scode dts vars lit)
@@ -88,7 +88,7 @@ def Term.scode (dts : List Datatype) (vars : List SmtSort) (lit : String → Opt
   | .mul a b => scode2 .mul .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
   | .div a b => scode2 .div .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
   | .mod a b => scode2 .mod .int .int .int (a.scode dts vars lit) (b.scode dts vars lit)
-  | .cat a b => scode2 (fun a b => .app 0 [a, b]) .str .str .str (a.scode dts vars lit) (b.scode dts vars lit)
+  | .cat a b => scode2 (fun a b => .app UFn.cat.num [a, b]) .str .str .str (a.scode dts vars lit) (b.scode dts vars lit)
   | .slt a b => scode2 .lt .str .str .bool (a.scode dts vars lit) (b.scode dts vars lit)
   | .eq a b => scodeEq (a.scode dts vars lit) (b.scode dts vars lit)
   | .ite c a b => scodeIte (c.scode dts vars lit) (a.scode dts vars lit) (b.scode dts vars lit)
@@ -124,7 +124,7 @@ def Term.scodeC : Term → SCodeCache → Option (Term × SmtSort) × SCodeCache
       let r := r.map fun (t, s) => (.shared s.code h t, s)
       (r, c.add h (.shared σ h t) r)
   | .not a, c => let (x, c) := a.scodeC c; (scode1 .not .bool .bool x, c)
-  | .len a, c => let (x, c) := a.scodeC c; (scode1 (fun a => .app 1 [a]) .str .int x, c)
+  | .len a, c => let (x, c) := a.scodeC c; (scode1 (fun a => .app UFn.len.num [a]) .str .int x, c)
   | .and a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .and .bool .bool .bool x y, c)
   | .or a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .or .bool .bool .bool x y, c)
   | .lt a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .lt .int .int .bool x y, c)
@@ -135,7 +135,7 @@ def Term.scodeC : Term → SCodeCache → Option (Term × SmtSort) × SCodeCache
   | .div a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .div .int .int .int x y, c)
   | .mod a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .mod .int .int .int x y, c)
   | .cat a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c
-    (scode2 (fun a b => .app 0 [a, b]) .str .str .str x y, c)
+    (scode2 (fun a b => .app UFn.cat.num [a, b]) .str .str .str x y, c)
   | .slt a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scode2 .lt .str .str .bool x y, c)
   | .eq a b, c => let (x, c) := a.scodeC c; let (y, c) := b.scodeC c; (scodeEq x y, c)
   | .ite x a b, c =>
@@ -207,6 +207,6 @@ def Script.absWith (lits : List String) (s : Script) : Option Script := do
   guard (ps.all (·.2 == .bool))
   let vars := s.vars.map SmtSort.code ++ lits.map fun _ => SmtSort.int
   let asserts := ps.map codedBool ++ litOrder lits base
-  pure ⟨s.datatypes.map Datatype.code, vars, [2, 1], asserts, List.range (base + lits.length)⟩
+  pure ⟨s.datatypes.map Datatype.code, vars, UFn.arities, asserts, List.range (base + lits.length)⟩
 
 end Tazuna.Smt
