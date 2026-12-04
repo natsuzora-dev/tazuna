@@ -34,28 +34,28 @@ theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × 
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isData = true := by
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
-  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
     · exact CommandV.input_data _
-  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t (rfl | rfl)
     · exact hc
     · exact QueryV.input_data _
   · split at hp
     · simp only [List.mem_flatMap, List.mem_map] at hp
       obtain ⟨k, hk, j, -, rfl⟩ := hp
-      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+      simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
       · exact shs[k].answer_data
     · cases hp
-  · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+  · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro t rfl; exact SubscriptionV.event_data _
   · rcases hp with rfl | ⟨j, -, rfl⟩
-    · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+    · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t rfl; rfl
-    · simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+    · simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
       rintro t (rfl | rfl)
       · rfl
       · exact MachineV.key_data _

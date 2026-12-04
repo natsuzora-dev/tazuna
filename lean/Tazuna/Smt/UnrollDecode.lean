@@ -67,7 +67,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     obtain ⟨cc, hcc, hvt⟩ := bind_ok.1 hvt
     obtain ⟨cx, hcx, hvt⟩ := bind_ok.1 hvt
     cases pure_ok.1 hvt
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
+    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
     obtain ⟨hH1, hH2⟩ := (holds_andT _ _).1 hH
     obtain ⟨hK1, hK2⟩ := (holds_andT _ _).1 hK
     refine ⟨fun P hP => ⟨names_valid hL hn hsrt.1 hc (need_ok.1 hcc) hH1 hcd P hP,
@@ -91,7 +91,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
       obtain ⟨w, -, hdec⟩ := Option.bind_eq_some_iff.1 hdec
       obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
       simp only [SymInput.validT] at hvt
-      simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
+      simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
       exact ⟨names_valid hL hn hsrt.2 htd (need_ok.1 hvt) hH hyd, known_ids hs T htd hK hyd⟩
     · cases hdec
   | unmatched t a b => exact absurd rfl (hnu t a b)
@@ -99,7 +99,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     simp only [SymInput.decode] at hdec
     obtain ⟨y, hyd, rfl⟩ := Option.map_eq_some_iff.1 hdec
     simp only [SymInput.validT] at hvt
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
+    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hsrt
     exact ⟨names_valid hL hn hsrt _ (need_ok.1 hvt) hH hyd, known_ids hs T _ hK hyd⟩
   | clock time tm =>
     cases tm with

@@ -221,7 +221,7 @@ theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b 
   simp only [stepInputs, List.mem_append, List.mem_map, List.mem_flatMap] at h
   simp only [clockInputs, List.mem_cons, List.mem_map] at h
   rcases h with ((⟨i, -, rfl⟩ | ⟨k, hk, j, -, rfl⟩) | ⟨i, -, rfl⟩) | (rfl | ⟨j, -, rfl⟩) <;>
-    simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false]
+    simp only [SymInput.tys, SymInput.slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
   · rintro t (rfl | rfl)
     · exact hc
     · exact CommandV.input_data _
@@ -512,7 +512,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       by simp [stepInputs], fun _ => rfl, ⟨_, _, rfl⟩, hc, M, forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩) hws),
       layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩) hwv)
         (hdata _ (by simp [stepInputs])), hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
-      fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+      fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     have h1 := hin 1 (by simp)
     simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
@@ -528,7 +528,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hw, trivial⟩) hws),
         layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hw, trivial⟩) hwv) (hdata _ (by simp [stepInputs])), hS, ?_,
       fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
-      fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+      fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
     have h0 := hin 0 (by simp)
     simp only [List.getElem_cons_zero, Nat.add_zero] at h0
     simp [SymInput.decode, Term.denote, h0]
@@ -542,7 +542,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, trivial⟩) hwv)
             (hdata _ (by simp [stepInputs, clockInputs])), hS, ?_,
         fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
-        fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+        fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
       have h0 := hin 0 (by simp)
       simp only [List.getElem_cons_zero, Nat.add_zero] at h0
       simp [SymInput.decode, Term.denote, h0, intOf]
@@ -565,7 +565,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, embedV_inTypeSort hw, trivial⟩)
             hwv) (hdata _ hmem), hS, ?_,
         fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
-        fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+        fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
       have h0 := hin 0 (by simp)
       have h1 := hin 1 (by simp)
       simp only [List.getElem_cons_zero, List.getElem_cons_succ, Nat.add_zero] at h0 h1
@@ -646,7 +646,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
             layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, embedV_inTypeSort hw, trivial⟩) hwv)
               (hdata _ (by simp [stepInputs])), hS, ?_,
             fun t ht => by rw [encodeStep_answer_case ht]; exact hhit,
-            fun j hj => by simpa [SymInput.tys] using hext j hj⟩
+            fun j hj => by simpa [SymInput.tys, SymInput.slots] using hext j hj⟩
           simp [SymInput.decode, Term.denote, decodeAnswer, h0, h1, natOf]
           exact ⟨htd, _, decode_embed _ _ _ hw, Ty.down_up _ _ _⟩
     · cases hx

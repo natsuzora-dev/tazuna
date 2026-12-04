@@ -125,8 +125,8 @@ theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)}
     obtain ⟨y2, h2⟩ := decode_of_wf hc2 hs.2.1 hH.2
     simp only [List.get_eq_getElem] at h2
     exact Option.isSome_iff_exists.1 (by simp [SymInput.decode, h1, h2])
-  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
-  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys])) hw hs.1 hs.2.1
+  | answer k j to value => exact answer (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
+  | unmatched t to value => exact answer (hin _ (by simp [SymInput.tys, SymInput.slots])) hw hs.1 hs.2.1
   | event i value =>
     obtain ⟨y, h⟩ := decode_of_wf hw hs.1 hH
     simp only [List.get_eq_getElem] at h

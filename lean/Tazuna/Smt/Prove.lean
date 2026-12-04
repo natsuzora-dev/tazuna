@@ -41,15 +41,31 @@ def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (check
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
+/-- What an input's constant holds: an Int the step reads, an answer's wire id or a clock line's time, or a value,
+whose well-formedness `SymInput.wf` asserts. -/
+inductive SlotRole where
+  | int | data
+deriving DecidableEq
+
+/-- The types of an input's terms, in the order of its constants, each with what it holds. -/
+def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
+  | .command i .. => [(v.caller, .data), ((v.commands.get i).input, .data)]
+  | .query i .. => [(v.caller, .data), ((v.queries.get i).input, .data)]
+  | .answer k .. => [(.int, .int), (answerTy shs[k].output shs[k].rejection, .data)]
+  | .unmatched t .. => [(.int, .int), (t, .data)]
+  | .event i _ => [((v.subscribes.get i).event, .data)]
+  | .clock _ none => [(.int, .int)]
+  | .clock _ (some ⟨j, _⟩) => [(.int, .int), ((v.machines.get j).key, .data)]
+
 /-- The types of an input's terms, in the order of its constants. -/
-def SymInput.tys : SymInput L v shs n → List Ty
-  | .command i .. => [v.caller, (v.commands.get i).input]
-  | .query i .. => [v.caller, (v.queries.get i).input]
-  | .answer k .. => [.int, answerTy shs[k].output shs[k].rejection]
-  | .unmatched t .. => [.int, t]
-  | .event i _ => [(v.subscribes.get i).event]
-  | .clock _ none => [.int]
-  | .clock _ (some ⟨j, _⟩) => [.int, (v.machines.get j).key]
+def SymInput.tys (inp : SymInput L v shs n) : List Ty := inp.slots.map (·.1)
+
+/-- The types of an input's values, whose well-formedness `SymInput.wf` asserts. -/
+def SymInput.dataTys (inp : SymInput L v shs n) : List Ty := (inp.slots.filter (·.2 == .data)).map (·.1)
+
+theorem SymInput.mem_tys_of_dataTys {inp : SymInput L v shs n} {t : Ty} (h : t ∈ inp.dataTys) : t ∈ inp.tys := by
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
+  exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
 def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
@@ -245,21 +261,6 @@ def lacksDatas (ts : List Ty) : EncodeGap :=
   match ts.find? fun t => !(t.embeddable && t.plainKeys) with
   | some t => lacksData t
   | none => .layout (.type (.tuple ts))
-
-section
-variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
-
-/-- The types of an input's values, whose well-formedness `SymInput.wf` asserts. -/
-def SymInput.dataTys : SymInput L v shs n → List Ty
-  | .command i .. => [v.caller, (v.commands.get i).input]
-  | .query i .. => [v.caller, (v.queries.get i).input]
-  | .answer k .. => [answerTy shs[k].output shs[k].rejection]
-  | .unmatched t .. => [t]
-  | .event i _ => [(v.subscribes.get i).event]
-  | .clock _ none => []
-  | .clock _ (some ⟨j, _⟩) => [(v.machines.get j).key]
-
-end
 
 /-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
 pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
