@@ -104,7 +104,7 @@ and the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade 
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v
     (shapes v)) {coded : StateCoded L v}
     (hinit : Step.invariants (Step.State.init v) = [])
-    {xs : List (Input v)} (hxs : Step.Assumption.idsShownBeforeUse.Holds c.T (Step.State.init v) xs) :
+    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds c.T (Step.State.init v) xs) :
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
       Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
       (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →
@@ -115,7 +115,7 @@ theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLay
       (∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) →
       ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
         Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a)) := by
-  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T hxs)
+  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
   intro x hx hW hvals hxb hsteps a ha hpairs hfit
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv hs
     (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)

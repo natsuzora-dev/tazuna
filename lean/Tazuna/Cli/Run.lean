@@ -331,12 +331,11 @@ def OwnName.text (o : OwnName) : String :=
   | none => s!"own {word} {o.name} {o.label}"
   | some d => s!"own {word} {o.name} {o.label} ~{d}"
 
-/-- Who checks that an assumption a verdict rests on holds: `verify`, replaying the implementation's traces; the spec's
-own semantics, which tazuna's other lines judge; or nothing tazuna runs. -/
+/-- Who checks that an assumption a verdict rests on holds: `verify`, replaying the implementation's traces, or the
+spec's own semantics, which tazuna's other lines judge. -/
 inductive CheckedBy where
   | verify
   | semantics
-  | none
 
 ctor_names CheckedBy
 
@@ -362,21 +361,19 @@ def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
   | .run .stepsTaken | .run .stepsBeforeLastTaken | .invariantTaken .. => .semantics
 
+ctor_names Assumed
+
 def Assumed.kind : Assumed → String
   | .run a => a.ctorName
-  | .timerLate .. => "timerLate"
-  | .timerUnbounded _ => "timerUnbounded"
-  | .invariantTaken .. => "invariantTaken"
+  | a => a.ctorName
 
-/-- Where an entry sorts in `assumes`: runs' assumptions in the order the theorems state them, then timers, then
-invariants, each by what it is about. -/
-def Assumed.key : Assumed → Nat × String × String
-  | .run .idsShownBeforeUse => (0, "", "")
-  | .run .stepsTaken => (1, "", "")
-  | .run .stepsBeforeLastTaken => (2, "", "")
-  | .timerLate m _ | .timerUnbounded m => (3, m, "")
-  | .invariantTaken none r => (4, "", r)
-  | .invariantTaken (some m) r => (4, m, r)
+/-- Where an entry sorts in `assumes`: runs' assumptions in the order `Step.Assumption` declares them, then timers,
+then invariants, each by what it is about. -/
+def Assumed.key : Assumed → Nat × Nat × String × String
+  | .run a => (0, a.ctorIdx, "", "")
+  | .timerLate m _ | .timerUnbounded m => (1, 0, m, "")
+  | .invariantTaken none r => (2, 0, "", r)
+  | .invariantTaken (some m) r => (2, 0, m, r)
 
 def Assumed.json (a : Assumed) : Json :=
   let about : List (String × Json) := match a with
@@ -389,8 +386,8 @@ def Assumed.json (a : Assumed) : Json :=
 /-- A line's `assumes` field: each assumption once, sorted (`Assumed.key`), so the field depends on no order of
 the run. -/
 def assumesField (as : List Assumed) : LineField × Json :=
-  let le (a b : Assumed) : Bool := match a.key, b.key with
-    | (i, m, r), (j, n, q) => i < j || (i == j && (m < n || (m == n && r ≤ q)))
+  let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd
+  let le (a b : Assumed) : Bool := compare a.key b.key != .gt
   (.assumes, Json.arr (((as.mergeSort le).map Assumed.json).eraseDups).toArray)
 
 /-- How late each machine with timers fires them, as `assumes` entries: the step refuses a clock line that breaks a

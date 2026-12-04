@@ -152,9 +152,6 @@ The entries are sorted, so a line depends on no order the run took.
 | `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
 | `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
 
-`checkedBy` is `none` for an assumption that nothing tazuna runs checks.
-0.7.0 prints no such entry.
-
 ## Trusted base
 
 You trust these programs and documents.

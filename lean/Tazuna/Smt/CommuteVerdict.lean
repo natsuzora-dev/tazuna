@@ -127,7 +127,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv coded ps)
     (hr : StatusesRead L c.T c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
     (·.2)) = .withinBounds)
-    {xs : List (Input v)} (hxs : Step.Assumption.idsShownBeforeUse.Holds c.T (Step.State.init v) xs) {x : Input v}
+    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds c.T (Step.State.init v) xs) {x : Input v}
     (hx : x.Valid (run c.T v (Step.State.init v) xs).1) (hW : Within L (shapes v) (run c.T v (Step.State.init v) xs).1)
     (hvals : (inputVals L (c.checked v hv).callerData x).isSome) (hxb : L.written.input x = true)
     (hstep : StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x)
@@ -142,7 +142,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
         (Step.State.init v) xs).1 x) inp := fun inp hinp =>
     let ⟨a', ha'⟩ := hasks inp hinp
     ⟨a', ha', .inr hstep⟩
-  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T hxs)
+  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv
     hs (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
     hpairs hfit

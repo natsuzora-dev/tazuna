@@ -184,12 +184,12 @@ def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   unwriteTrace dir (traceFile service t)
 
 /-- What explore's lines say of one target: the run it found, as its trace, its number of inputs and the met line's
-further fields, and the kinds of the met and unmet lines, with the assumptions the unmet line names (none: no field). -/
+further fields, and the kinds of the met and unmet lines, with the assumptions the unmet line names. -/
 structure Row where
   met : Option (TraceFile × Nat × List (LineField × Json))
   metKind : ExploreKind
   unmetKind : ExploreKind
-  assumes : Option (List Assumed)
+  assumes : List Assumed
 
 /-- A trace error of the run explore found, as the stop message for the target `pre` names. -/
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
@@ -285,34 +285,34 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
           -- The first met has the fewest inputs (`Hits`).
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
             pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
-          pure ⟨met, .reached, .unreached, some (Assumption.ofRuns.map .run)⟩
+          pure ⟨met, .reached, .unreached, Assumption.ofRuns.map .run⟩
         | .fault g, _ => do
           let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
             let (tr, f) ← foundRun pre (breakTrace c.T v g chk (found.hitPath h))
             pure (tr, h.depth, [(.outcome, (Halt.fault f).json)])
-          pure ⟨met, .violated, .notViolated, some (Assumption.ofBreaks.map .run)⟩
+          pure ⟨met, .violated, .notViolated, Assumption.ofBreaks.map .run⟩
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let met ← (found.responses.lookup j).mapM fun h => do
             pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [(.outcome, Json.str "late")])
-          pure ⟨met, .violated, .notViolated, some [.run .idsShownBeforeUse, .run .stepsTaken]⟩
+          pure ⟨met, .violated, .notViolated, Assumption.ofRuns.map .run⟩
         | .pair a b, _ => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
             let (ys, x, y) ← (found.pairRun c.T sv.b.written tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
-          pure ⟨met, .pairReached, .pairUnreached, some (Assumption.ofRuns.map .run)⟩
+          pure ⟨met, .pairReached, .pairUnreached, Assumption.ofRuns.map .run⟩
         | .commute .., ps => do
           let hit := (ps.zipIdx first).findSome? fun ((k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)
           let met ← hit.mapM
             fun (k1, k2, h) => do pure (← foundRun pre (commuteTrace chk k1 k2 (found.path h.node) h.input), h.depth, [])
-          pure ⟨met, .violated, .notViolated, some [.run .idsShownBeforeUse, .run .stepsTaken]⟩
+          pure ⟨met, .violated, .notViolated, Assumption.ofRuns.map .run⟩
       let row ← match row? with
         | .ok r => pure r
         | .error m => return ← stop m
       let (kind, fields) : ExploreKind × List (LineField × Json) := match row.met with
         | some (_, steps, more) => (row.metKind, [(.written, Json.str file), (.steps, Lean.toJson steps)] ++ more)
         | none =>
-          if judgesUnmet v then (row.unmetKind, [(.scope, Json.mkObj scope)] ++ (row.assumes.map assumes).toList)
+          if judgesUnmet v then (row.unmetKind, [(.scope, Json.mkObj scope), assumes row.assumes])
           else (.inconclusive, [(.scope, Json.mkObj scope)])
       match row.met with
       | some (tr, _) => writeTrace dir file tr

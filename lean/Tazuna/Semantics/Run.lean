@@ -98,6 +98,10 @@ def Assumption.Holds : Assumption → State v → List (Input v) → Prop
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
 def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 
+/-- What prove's step, response and commute lines assume of the run that reached the step: `run_lines` takes it, and
+`fault_sound` and the response theorems take `ValidRun`, which it implies (`ShownRun.valid`). -/
+def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
+
 /-- What a search for a run that ends in a fault assumes of it: search's unsettled and explore's not-violated fault
 targets rest on it. -/
 def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]

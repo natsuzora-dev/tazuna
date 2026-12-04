@@ -74,7 +74,6 @@ Each entry has a `kind` and a `checkedBy`:
 
 - `verify`: the verdict holds for an implementation only where `verify` passes on its traces. So run `verify` on the inputs `explore` wrote.
 - `semantics`: tazuna's own semantics discharges it, and another line judges it.
-- `none`: nothing tazuna runs checks it. Say in your reply why it holds.
 
 [The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every kind.
 

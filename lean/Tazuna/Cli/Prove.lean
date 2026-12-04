@@ -576,17 +576,16 @@ where
   /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField (g : Target) : List (LineField × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
-  /-- What a line's question assumes: for a step's, ids shown before use (`Step.Assumption.idsShownBeforeUse`), which
-  keep every name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing
-  bounds, which the step keeps, and the invariants on the state before the step; for the initial state's, nothing, as
-  Lean evaluates the rule there; for a commute line's, ids shown before use, which `run_lines` rests on, and no
-  invariant. -/
+  /-- What a line's question assumes: for a step's, `Step.Assumption.ofSteps`, which keeps every name of a state below
+  its counter as the question's state has them, the machines' firing bounds, which the step keeps, and the invariants
+  on the state before the step; for the initial state's, nothing, as Lean evaluates the rule there; for a commute
+  line's, `Step.Assumption.ofSteps` and no invariant. -/
   assumes (step : LineStep) (g : Target) : LineField × Json :=
     assumesField <| match g, step with
-      | .commute .., _ => [.run .idsShownBeforeUse]
-      | .response _, _ => [.run .idsShownBeforeUse] ++ firing ++ unproved.filterMap (·.invariantTaken?)
+      | .commute .., _ => Step.Assumption.ofSteps.map .run
+      | .response _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
       | _, .init => []
-      | _, _ => [.run .idsShownBeforeUse] ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
+      | _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
 /-- What prove's lines leave of a target to explore and search. -/
 inductive Leaves where
