@@ -97,7 +97,7 @@ question. -/
 structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   steps : List (UnrollStep L v n)
-  goal : Option (TTerm .bool)
+  goal : Option (Term .bool)
 
 /-- The runs of a search's depths from the initial state, each with its equation: none where a depth has none. -/
 abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
@@ -115,7 +115,7 @@ question, or asks the question with goal `q`. -/
 inductive CubeLeaf where
   | missing
   | settled
-  | asks (q : TTerm .bool)
+  | asks (q : Term .bool)
 
 /-- What the checker reads of the cube `ps` of a depth `d`. -/
 def cubeLeaf (cube : CubeFn L v senv.nT) (base : DepthBases L T P v senv) (d : Nat)
@@ -231,7 +231,7 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
-def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (TTerm .bool) :=
+def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Term .bool) :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
     let q := cubeGoal Bj B (searchGoal L T g B.steps)

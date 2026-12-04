@@ -36,7 +36,7 @@ structure AbsPrefix where
   pre : ScriptPrefix
   cache : SCodeCache
   lits : List String
-  order : List (TTerm .bool)
+  order : List (Term .bool)
 
 /-- The declarations of the abstract variant of `s` with the literals `lits` (`Script.absWith`). -/
 def Script.absBase (s : Script) (lits : List String) : Script :=
@@ -49,12 +49,12 @@ def Script.absPrefix (s : Script) (header lits : List String) : Option AbsPrefix
   guard s.funs.isEmpty
   guard (s.hasStrings lits)
   let base := s.vars.length
-  let (ps, cache) := TTerm.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}
+  let (ps, cache) := Term.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}
   let ps ← ps
   pure ⟨((s.absBase lits).start header).extend ps, cache, lits, litOrder lits base⟩
 
 /-- The script with its assertions merged into one object per equal subterm (`shareCommon'`, the identity on values),
-as in `Script.written`: the abstract variant (`Script.absWith`) finds a shared term it already coded by `TTerm.same`,
+as in `Script.written`: the abstract variant (`Script.absWith`) finds a shared term it already coded by `Term.same`,
 which answers at once for one object but compares two copies as trees, in time exponential in how deeply shared terms
 nest. -/
 def Script.shared (s : Script) : Script := { s with asserts := ShareCommon.shareCommon' s.asserts }
@@ -71,18 +71,18 @@ def Script.sentPrefix (s : Script) (header lits : List String) : SentPrefix :=
     abs := Thunk.mk fun _ => s.absPrefix header lits }
 
 /-- What the solver reads exactly for the prefix's script with `goals` added, keyed. -/
-def SentPrefix.exactAsk (p : SentPrefix) (goals : List (TTerm .bool)) : Keyed := (p.exact.get.extend goals).keyed
+def SentPrefix.exactAsk (p : SentPrefix) (goals : List (Term .bool)) : Keyed := (p.exact.get.extend goals).keyed
 
 /-- The exact script with `fixes` added after the goals, keyed: a model of the abstract variant to confirm. -/
-def SentPrefix.fixedAsk (p : SentPrefix) (goals fixes : List (TTerm .bool)) : Keyed :=
+def SentPrefix.fixedAsk (p : SentPrefix) (goals fixes : List (Term .bool)) : Keyed :=
   (p.exact.get.extend (goals ++ fixes)).keyed
 
 /-- The abstract variant of what the solver reads exactly, with its prefix, keyed; none where the prefix has none or
 a goal has no variant (a literal not among the prefix's has none). -/
-def SentPrefix.absAsk (p : SentPrefix) (goals : List (TTerm .bool)) : Option (AbsPrefix × Keyed) := do
+def SentPrefix.absAsk (p : SentPrefix) (goals : List (Term .bool)) : Option (AbsPrefix × Keyed) := do
   let q := p.exact.get
   let a ← p.abs.get
-  let ps ← (TTerm.scodeAsserts q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) goals a.cache).1
+  let ps ← (Term.scodeAsserts q.script.datatypes q.script.vars (litVar a.lits q.script.vars.length) goals a.cache).1
   pure (a, (a.pre.extend (ps ++ a.order)).keyed)
 
 /-! What is sent is the text of what `Unsat` names. -/
@@ -90,47 +90,47 @@ def SentPrefix.absAsk (p : SentPrefix) (goals : List (TTerm .bool)) : Option (Ab
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
 
-theorem TTerm.scodeAsserts_append : (as bs : List (TTerm .bool)) → (c : SCodeCache) →
-    TTerm.scodeAsserts dts vars lit (as ++ bs) c =
-      ((do pure ((← (TTerm.scodeAsserts dts vars lit as c).1) ++
-        (← (TTerm.scodeAsserts dts vars lit bs (TTerm.scodeAsserts dts vars lit as c).2).1))),
-      (TTerm.scodeAsserts dts vars lit bs (TTerm.scodeAsserts dts vars lit as c).2).2)
+theorem Term.scodeAsserts_append : (as bs : List (Term .bool)) → (c : SCodeCache) →
+    Term.scodeAsserts dts vars lit (as ++ bs) c =
+      ((do pure ((← (Term.scodeAsserts dts vars lit as c).1) ++
+        (← (Term.scodeAsserts dts vars lit bs (Term.scodeAsserts dts vars lit as c).2).1))),
+      (Term.scodeAsserts dts vars lit bs (Term.scodeAsserts dts vars lit as c).2).2)
   | [], bs, c => by
-    simp only [List.nil_append, TTerm.scodeAsserts]
-    rcases TTerm.scodeAsserts dts vars lit bs c with ⟨x, c'⟩
+    simp only [List.nil_append, Term.scodeAsserts]
+    rcases Term.scodeAsserts dts vars lit bs c with ⟨x, c'⟩
     cases x <;> rfl
   | a :: as, bs, c => by
-    simp only [List.cons_append, TTerm.scodeAsserts, TTerm.scodeAsserts_append as bs]
-    cases (a.scodeC dts vars lit c).1 <;> cases (TTerm.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).1 <;>
-      cases (TTerm.scodeAsserts dts vars lit bs (TTerm.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).2).1 <;> rfl
+    simp only [List.cons_append, Term.scodeAsserts, Term.scodeAsserts_append as bs]
+    cases (a.scodeC dts vars lit c).1 <;> cases (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).1 <;>
+      cases (Term.scodeAsserts dts vars lit bs (Term.scodeAsserts dts vars lit as (a.scodeC dts vars lit c).2).2).1 <;> rfl
 
 end
 
 /-- A script's declarations do not depend on its assertions. -/
-theorem Script.start_asserts (s : Script) (a : List (TTerm .bool)) (header : List String) :
+theorem Script.start_asserts (s : Script) (a : List (Term .bool)) (header : List String) :
     ({ s with asserts := a } : Script).start header = s.start header := rfl
 
 /-- Writing a script's prefix and then goals after it writes the whole script's text. -/
-theorem start_extend_append (s : Script) (header : List String) (as bs : List (TTerm .bool)) :
+theorem start_extend_append (s : Script) (header : List String) (as bs : List (Term .bool)) :
     Script.text { s with asserts := as ++ bs } header = (((s.start header).extend as).extend bs).parts.text := by
   simp only [Script.text, Script.written, Script.start_asserts, ShareCommon.shareCommon', ScriptPrefix.extend_append]
 
 /-- What the solver reads exactly for a script with goals added (`SentPrefix.exactAsk`) is the text of the whole
 script. -/
-theorem exact_text (s : Script) (header lits : List String) (goals : List (TTerm .bool)) :
+theorem exact_text (s : Script) (header lits : List String) (goals : List (Term .bool)) :
     ((s.sentPrefix header lits).exactAsk goals).text () = Script.text { s with asserts := s.asserts ++ goals } header :=
   (start_extend_append s header s.asserts goals).symm
 
-theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (TTerm .bool)} {a : AbsPrefix} {k : Keyed}
+theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (Term .bool)} {a : AbsPrefix} {k : Keyed}
     (h : p.absAsk goals = some (a, k)) :
     ∃ ps, p.abs.get = some a ∧
-      (TTerm.scodeAsserts p.exact.get.script.datatypes p.exact.get.script.vars
+      (Term.scodeAsserts p.exact.get.script.datatypes p.exact.get.script.vars
         (litVar a.lits p.exact.get.script.vars.length) goals a.cache).1 = some ps ∧
       k = (a.pre.extend (ps ++ a.order)).keyed := by
   unfold SentPrefix.absAsk at h
   rcases ha : p.abs.get with _ | a'
   · simp [ha] at h
-  rcases hp : (TTerm.scodeAsserts p.exact.get.script.datatypes p.exact.get.script.vars
+  rcases hp : (Term.scodeAsserts p.exact.get.script.datatypes p.exact.get.script.vars
       (litVar a'.lits p.exact.get.script.vars.length) goals a'.cache).1 with _ | ps
   · simp [ha, hp] at h
   simp only [ha, hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
@@ -140,16 +140,16 @@ theorem SentPrefix.absAsk_some {p : SentPrefix} {goals : List (TTerm .bool)} {a 
 theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsPrefix}
     (h : s.absPrefix header lits = some a) :
     ∃ ps, s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
-      (TTerm.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
+      (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
       a.pre = ((s.absBase lits).start header).extend ps ∧
-      a.cache = (TTerm.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).2 ∧
+      a.cache = (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).2 ∧
       a.lits = lits ∧ a.order = litOrder lits s.vars.length := by
   unfold Script.absPrefix at h
   by_cases h1 : s.funs.isEmpty = true
   case neg => simp [h1, guard, show (failure : Option Unit) = none from rfl] at h
   by_cases h2 : s.hasStrings lits = true
   case neg => simp [h1, h2, guard, show (failure : Option Unit) = none from rfl] at h
-  rcases hp : TTerm.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps, cache⟩
+  rcases hp : Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps, cache⟩
   · simp [h1, h2, guard, hp] at h
   simp only [h1, h2, guard, hp, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at h
   subst h
@@ -157,7 +157,7 @@ theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsP
 
 /-- What the solver reads first for a script with goals added (`SentPrefix.absAsk`) is the text of the abstract
 variant, with the prefix's literals, of the whole script. -/
-theorem abs_text {s : Script} {header lits : List String} {goals : List (TTerm .bool)} {a : AbsPrefix}
+theorem abs_text {s : Script} {header lits : List String} {goals : List (Term .bool)} {a : AbsPrefix}
     {k : Keyed} (h : (s.sentPrefix header lits).absAsk goals = some (a, k)) :
     ∃ v, ({ s with asserts := s.asserts ++ goals } : Script).absWith lits = some v ∧
       k.text () = Script.text v header := by
@@ -175,7 +175,7 @@ theorem abs_text {s : Script} {header lits : List String} {goals : List (TTerm .
     simp only [guard, h1, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
     rw [show ({ s with asserts := s.asserts ++ goals } : Script).hasStrings lits = s.hasStrings lits from rfl, h2]
     simp only [ite_true, Option.bind_some]
-    rw [TTerm.scodeAsserts_append, hp1, hp2]
+    rw [Term.scodeAsserts_append, hp1, hp2]
     simp [Script.absBase]
   · simp only [ScriptPrefix.keyed, hpre, horder, ← ScriptPrefix.extend_append, Script.text, Script.written, ShareCommon.shareCommon', List.append_assoc]
     rfl

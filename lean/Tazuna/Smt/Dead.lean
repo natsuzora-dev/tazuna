@@ -193,7 +193,7 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
     | none => simp [hw] at hk
     | some w =>
       simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
-      simp only [Holds, TTerm.const?_denote M _ hw, hk] at hh
+      simp only [Holds, Term.const?_denote M _ hw, hk] at hh
       cases hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 

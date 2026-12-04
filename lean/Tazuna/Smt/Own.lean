@@ -13,35 +13,35 @@ open Tazuna.Ir
 
 /-- Whether the effect value `t` of the effect datatype `dE` is an own command or query: one of the `nO` variants
 after the `nR` request variants. -/
-def isOwnT (L : Layout) (e : Ty) (nR nO : Nat) (t : TTerm (L.sort (.dsl .effect [e]))) : TTerm .bool :=
+def isOwnT (L : Layout) (e : Ty) (nR nO : Nat) (t : Term (L.sort (.dsl .effect [e]))) : Term .bool :=
   anyT ((List.range nO).map fun k => .is (L.dtOf (.dsl .effect [e])) (nR + k) t)
 
 /-- A slot of the own queue a step writes: whether it holds an own command or query, its place in the queue and the
 effect. -/
 structure OwnSlot (L : Layout) (e : Ty) where
-  flag : TTerm .bool
-  place : TTerm .int
-  effect : TTerm (L.sort (.dsl .effect [e]))
+  flag : Term .bool
+  place : Term .int
+  effect : Term (L.sort (.dsl .effect [e]))
 
 /-- An own slot as a slot of its place and effect. -/
 def OwnSlot.slot {L : Layout} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .effect [e])] := (s.flag, s.place, s.effect, ())
 
 /-- The own slots with each flag and-ed with `f`. -/
-def gateOwns {L : Layout} {e : Ty} (f : TTerm .bool) (S : List (OwnSlot L e)) : List (OwnSlot L e) :=
-  S.map fun s => { s with flag := TTerm.share (.and f s.flag) }
+def gateOwns {L : Layout} {e : Ty} (f : Term .bool) (S : List (OwnSlot L e)) : List (OwnSlot L e) :=
+  S.map fun s => { s with flag := Term.share (.and f s.flag) }
 
 /-- A list's effect slots as own slots, each occupied slot at the place `q` plus the occupied slots before it, and the
 place after them. -/
-def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .effect [e])]) → TTerm .int → List (OwnSlot L e) × TTerm .int
+def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .effect [e])]) → Term .int → List (OwnSlot L e) × Term .int
   | [], q => ([], q)
   | (f, x, ()) :: S, q =>
-    let rest := ownSlots S (TTerm.share (.add q (.ite f (.int 1) (.int 0))))
+    let rest := ownSlots S (Term.share (.add q (.ite f (.int 1) (.int 0))))
     (⟨f, q, x⟩ :: rest.1, rest.2)
 
 /-- The slots with each flag and-ed with whether its effect is a request (`own` false) or an own command or query. -/
 def gateOwn (L : Layout) (e : Ty) (nR nO : Nat) (own : Bool) (S : List (Slot [L.sort (.dsl .effect [e])])) :
     List (Slot [L.sort (.dsl .effect [e])]) :=
-  S.map fun (f, x, ()) => let o := isOwnT L e nR nO x; (TTerm.share (.and f (if own then o else .not o)), x, ())
+  S.map fun (f, x, ()) => let o := isOwnT L e nR nO x; (Term.share (.and f (if own then o else .not o)), x, ())
 
 /-- An effect list's slots split into the requests' and the own commands' and queries' (`gateOwn`). With no own kinds
 every effect is a request, and the slots are used as they are: splitting them anyway grows such a service's scripts. -/
@@ -51,10 +51,10 @@ def splitItems (L : Layout) (e : Ty) (nR nO : Nat) (noOwn : Bool) (S : List (Slo
 
 /-- The own effect at the queue place `k`: whether a flagged own slot holds that place, and its effect (`dflt`, any
 term of the effect's sort, where none does). An internal step runs the own effect at its place. -/
-def queueAt {L : Layout} {e : Ty} (dflt : TTerm (L.sort (.dsl .effect [e]))) (S : List (OwnSlot L e)) (k : Int) :
-    TTerm .bool × TTerm (L.sort (.dsl .effect [e])) :=
+def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .effect [e]))) (S : List (OwnSlot L e)) (k : Int) :
+    Term .bool × Term (L.sort (.dsl .effect [e])) :=
   (anyT (S.map fun s => .and s.flag (.eq s.place (.int k))),
-    TTerm.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.effect)))
+    Term.pickT dflt (S.map fun s => (s.flag, .eq s.place (.int k), s.effect)))
 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
@@ -95,7 +95,7 @@ theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} 
 
 /-- The variant test reads whether an effect is an own command or query. -/
 theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)) {x : EffectV e}
-    {t : TTerm (L.sort (.dsl .effect [e]))} (h : RelV L (.dsl .effect [e]) x (t.denote M)) :
+    {t : Term (L.sort (.dsl .effect [e]))} (h : RelV L (.dsl .effect [e]) x (t.denote M)) :
     (isOwnT L e (L.effectsOf e).length (L.ownsOf e).length t).denote M = .bool (!x.isRequest) := by
   obtain ⟨d, n, hd, h⟩ := h
   obtain rfl : dE = d := find_det hE hd
@@ -105,7 +105,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   | request =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.effectsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [TTerm.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_true, Layout.dtOf_eq hE]
+    simp only [Term.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_true, Layout.dtOf_eq hE]
     congr 1
     rw [List.any_eq_false]
     intro j _
@@ -114,7 +114,7 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
   | own =>
     obtain ⟨k, key, vals, hk, hz, -⟩ := h
     have hlt : k < (L.ownsOf e).length := (List.getElem?_eq_some_iff.1 hk).1
-    simp only [TTerm.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_false, Layout.dtOf_eq hE]
+    simp only [Term.denote, hz, Val.toBool, EffectV.isRequest, Bool.not_false, Layout.dtOf_eq hE]
     congr 1
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
@@ -144,16 +144,16 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, n
     cases b with
     | false =>
       obtain ⟨sv', h1, h2⟩ := gateOwn_rel hE own S sv effs hS (by simpa [Holds2, occupied] using hh)
-      refine ⟨(false, vs) :: sv', ⟨by simp [TTerm.denote, hf, Val.toBool], hx, h1⟩, by simpa [Holds2, occupied] using h2⟩
+      refine ⟨(false, vs) :: sv', ⟨by simp [Term.denote, hf, Val.toBool], hx, h1⟩, by simpa [Holds2, occupied] using h2⟩
     | true =>
       match effs, hh with
       | x :: effs, ⟨⟨z, hz, hxz⟩, hh⟩ =>
         obtain ⟨sv', h1, h2⟩ := gateOwn_rel hE own S sv effs hS hh
         rw [hz] at hx
-        have ht : t.denote M = z := by simpa [TTerm.denotes] using hx
+        have ht : t.denote M = z := by simpa [Term.denotes] using hx
         have ho := isOwn_den (M := M) hE (t := t) (by rw [ht]; exact hxz)
         refine ⟨(own == !x.isRequest, [z]) :: sv', ⟨?_, by simp [ht], h1⟩, ?_⟩
-        · cases own <;> simp [TTerm.denote, hf, ho, Val.toBool]
+        · cases own <;> simp [Term.denote, hf, ho, Val.toBool]
         · cases hp : (own == !x.isRequest)
           · have hfl : (x :: effs).filter (fun x => own == !x.isRequest) = effs.filter (fun x => own == !x.isRequest) :=
               List.filter_cons_of_neg (by simp [hp])
@@ -171,7 +171,7 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, n
 `q0`, and the place term after them denotes the place after them. -/
 theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) →
     (os : List (EffectV e)) → SlotsDen M S sv →
-    Holds2 (EBag L (.dsl .effect [e])) os sv → {q : TTerm .int} → {q0 : Nat} → q.denote M = .int q0 →
+    Holds2 (EBag L (.dsl .effect [e])) os sv → {q : Term .int} → {q0 : Nat} → q.denote M = .int q0 →
     (ownSlots S q).2.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnAt M L (ownSlots S q).1 (os.zipIdx q0)
   | [], [], os, _, hh, q, q0, hq => by
     cases os with
@@ -181,8 +181,8 @@ theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : Li
     have hl : ([q.denote M, t.denote M]).length = 2 := rfl
     cases b with
     | false =>
-      have hq' : (TTerm.share (.add q (.ite f (.int 1) (.int 0)))).denote M = .int q0 := by
-        simp [TTerm.denote_share, TTerm.denote, hq, hf, Val.toInt, Val.toBool]
+      have hq' : (Term.share (.add q (.ite f (.int 1) (.int 0)))).denote M = .int q0 := by
+        simp [Term.denote_share, Term.denote, hq, hf, Val.toInt, Val.toBool]
       obtain ⟨h1, sv', zs, hS', hw, hh', hp⟩ := ownSlots_at S sv os hS (by simpa [Holds2, occupied] using hh) hq'
       refine ⟨h1, (false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh', hp⟩
       simp only [List.mem_cons, forall_eq_or_imp]
@@ -190,11 +190,11 @@ theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : Li
     | true =>
       match os, hh with
       | x :: os, ⟨⟨z, hz, hxz⟩, hh⟩ =>
-        have hq' : (TTerm.share (.add q (.ite f (.int 1) (.int 0)))).denote M = .int ((q0 + 1 : Nat) : Int) := by
-          simp [TTerm.denote_share, TTerm.denote, hq, hf, Val.toInt, Val.toBool]
+        have hq' : (Term.share (.add q (.ite f (.int 1) (.int 0)))).denote M = .int ((q0 + 1 : Nat) : Int) := by
+          simp [Term.denote_share, Term.denote, hq, hf, Val.toInt, Val.toBool]
         obtain ⟨h1, sv', zs, hS', hw, hh', hp⟩ := ownSlots_at S sv os hS hh hq'
         rw [hz] at hx
-        have ht : t.denote M = z := by simpa [TTerm.denotes] using hx
+        have ht : t.denote M = z := by simpa [Term.denotes] using hx
         refine ⟨by show (ownSlots S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv', (x, q0) :: zs,
           ⟨hf, rfl, hS'⟩, ?_, ⟨⟨z, by simp [hq, ht], hxz⟩, hh'⟩, ?_⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
@@ -203,13 +203,13 @@ theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : Li
           exact hp.cons _
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int} {K : Int} (hk : k.denote M = .int K) :
+theorem queueAt_slots (dflt : Term (L.sort (.dsl .effect [e]))) {k : Term .int} {K : Int} (hk : k.denote M = .int K) :
     (S : List (OwnSlot L e)) → (sv : List (Bool × List Val)) → (zs : List (EffectV e × Nat)) →
     SlotsDen M (S.map OwnSlot.slot) sv → Holds2 (EOwn L e) zs sv →
-    ((S.map fun s => TTerm.and s.flag (.eq s.place k)).any fun t => (t.denote M).toBool) =
+    ((S.map fun s => Term.and s.flag (.eq s.place k)).any fun t => (t.denote M).toBool) =
         (zs.any fun z => (z.2 : Int) == K) ∧
       ∀ z, zs.find? (fun z => (z.2 : Int) == K) = some z →
-        RelV L (.dsl .effect [e]) z.1 ((TTerm.pickT dflt (S.map fun s => (s.flag, .eq s.place k, s.effect))).denote M)
+        RelV L (.dsl .effect [e]) z.1 ((Term.pickT dflt (S.map fun s => (s.flag, .eq s.place k, s.effect))).denote M)
   | [], [], zs, _, hh => by
     cases zs with
     | nil => exact ⟨rfl, fun z h => by simp at h⟩
@@ -217,12 +217,12 @@ theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int
   | ⟨f, a, c⟩ :: S, (b, vs) :: sv, zs, ⟨hf, hx, hS⟩, hh => by
     change f.denote M = .bool b at hf
     change [a.denote M, c.denote M] = vs at hx
-    have hand : ∀ h : TTerm .bool, (TTerm.and f h).denote M = .bool (b && (h.denote M).toBool) := fun h => by
+    have hand : ∀ h : Term .bool, (Term.and f h).denote M = .bool (b && (h.denote M).toBool) := fun h => by
       show Val.bool ((f.denote M).toBool && (h.denote M).toBool) = _
       rw [hf]; rfl
-    have hpick : ∀ h r rest, (TTerm.pickT dflt ((f, h, r) :: rest)).denote M =
-        if b && (h.denote M).toBool then r.denote M else (TTerm.pickT dflt rest).denote M := fun h r rest => by
-      show (if ((TTerm.and f h).denote M).toBool then _ else _) = _
+    have hpick : ∀ h r rest, (Term.pickT dflt ((f, h, r) :: rest)).denote M =
+        if b && (h.denote M).toBool then r.denote M else (Term.pickT dflt rest).denote M := fun h r rest => by
+      show (if ((Term.and f h).denote M).toBool then _ else _) = _
       rw [hand]; rfl
     cases b with
     | false =>
@@ -239,11 +239,11 @@ theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int
         rw [← hx] at hz
         simp only [List.cons.injEq, and_true] at hz
         obtain ⟨ha, hc⟩ := hz
-        have hhit : (TTerm.eq a k).denote M = .bool ((z.2 : Int) == K) := by
+        have hhit : (Term.eq a k).denote M = .bool ((z.2 : Int) == K) := by
           show Val.bool (a.denote M == k.denote M) = _
           rw [ha, hk]; rfl
         refine ⟨?_, fun z' hz' => ?_⟩
-        · have hhit' : (TTerm.eq a k).denote M = .bool ((z.2 : Int) == K) := hhit
+        · have hhit' : (Term.eq a k).denote M = .bool ((z.2 : Int) == K) := hhit
           simp only [List.map_cons, List.any_cons, hand, hhit', Val.toBool, Bool.true_and]
           congr 1
         · simp only [List.map_cons, hpick, hhit, Val.toBool, Bool.true_and]
@@ -258,12 +258,12 @@ theorem queueAt_slots (dflt : TTerm (L.sort (.dsl .effect [e]))) {k : TTerm .int
 
 /-- `step_encode` for the queue's head at place `q0 + i`: a flagged own slot holds that place exactly when the queue has an `i`-th
 own effect, and then the effect term denotes it. -/
-theorem queueAt_at (dflt : TTerm (L.sort (.dsl .effect [e]))) {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0))
+theorem queueAt_at (dflt : Term (L.sort (.dsl .effect [e]))) {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0))
     {k : Int} (i : Nat) (hk : k = ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
       ∀ hi : i < os.length, RelV L (.dsl .effect [e]) os[i] ((queueAt dflt S k).2.denote M) := by
   obtain ⟨sv, zs, hS, -, hh, hp⟩ := h
-  obtain ⟨h1, h2⟩ := queueAt_slots dflt (k := .int k) (K := ((q0 + i : Nat) : Int)) (by simp [TTerm.denote, hk]) S sv zs hS hh
+  obtain ⟨h1, h2⟩ := queueAt_slots dflt (k := .int k) (K := ((q0 + i : Nat) : Int)) (by simp [Term.denote, hk]) S sv zs hS hh
   have h1' : (queueAt dflt S k).1.denote M = .bool (zs.any fun z => (z.2 : Int) == ((q0 + i : Nat) : Int)) := by
     rw [← h1]; exact anyT_denote _
   have hplace : ∀ z ∈ zs, (z.2 : Int) = ((q0 + i : Nat) : Int) → ∃ hi : i < os.length, z = (os[i], q0 + i) := by
@@ -314,13 +314,13 @@ theorem ownRel_append {S S' : List (OwnSlot L e)} {os os' : List (OwnEffectV e)}
 
 theorem ownSlots_rel (S : List (Slot [L.sort (.dsl .effect [e])])) (sv : List (Bool × List Val))
     (os : List (OwnEffectV e)) (hS : SlotsDen M S sv)
-    (hh : Holds2 (EBag L (.dsl .effect [e])) (os.map EffectV.own) sv) {q : TTerm .int} {q0 : Nat}
+    (hh : Holds2 (EBag L (.dsl .effect [e])) (os.map EffectV.own) sv) {q : Term .int} {q0 : Nat}
     (hq : q.denote M = .int q0) :
     (ownSlots S q).2.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L (ownSlots S q).1 os q0 := by
   obtain ⟨h1, h2⟩ := ownSlots_at S sv _ hS hh hq
   exact ⟨by rw [h1]; congr 3; exact List.length_map (as := os) EffectV.own, h2⟩
 
-theorem queueAt_rel (dflt : TTerm (L.sort (.dsl .effect [e]))) {S : List (OwnSlot L e)} {os : List (OwnEffectV e)} {q0 : Nat} (h : OwnRel M L S os q0)
+theorem queueAt_rel (dflt : Term (L.sort (.dsl .effect [e]))) {S : List (OwnSlot L e)} {os : List (OwnEffectV e)} {q0 : Nat} (h : OwnRel M L S os q0)
     {k : Int} (i : Nat) (hk : k = ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
       ∀ hi : i < os.length, RelV L (.dsl .effect [e]) (EffectV.own os[i]) ((queueAt dflt S k).2.denote M) := by

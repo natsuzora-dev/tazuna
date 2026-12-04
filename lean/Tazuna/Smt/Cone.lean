@@ -153,7 +153,7 @@ theorem eventDecl_some {i : Nat} (h : eventDecl v = some i) : UserDecl i ∧ ∃
     · cases h
   · cases h
 
-theorem decodeAnswer_some {t : Ty} {to : TTerm .int} {value : TTerm (L.sort _)} {x : Input v} (h : decodeAnswer M L t to value = some x) :
+theorem decodeAnswer_some {t : Ty} {to : Term .int} {value : Term (L.sort _)} {x : Input v} (h : decodeAnswer M L t to value = some x) :
     ∃ m y, x = .answer m ⟨t, y⟩ := by
   unfold decodeAnswer at h
   split at h
@@ -282,7 +282,7 @@ theorem liveJ_apply (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (e
     Step.applyEvents_live T hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
 
-theorem liveJ_clock (hv : v.Reach P) {time : TTerm .int} {tm : Option ((j : Fin v.machines.length) × TTerm (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
+theorem liveJ_clock (hv : v.Reach P) {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).LiveJ P a := by
   intro i ns hi hns
@@ -292,7 +292,7 @@ theorem liveJ_clock (hv : v.Reach P) {time : TTerm .int} {tm : Option ((j : Fin 
     Step.start_queue _ _ h (fun _ h => by cases h)
       (Step.fire_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) rfl _ _ hf)⟩
 
-theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)} (s : State v)
+theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : (v.commands.get k).input.den0) {evs : List v.event.den0}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller input, ()) = .inl (evs, ()))
     {a : Step.Acc v} (h : Step.applyEvents T { state := { s with fresh := s.fresh + 1 } } evs = .ok a) :
@@ -315,7 +315,7 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : TTerm (
       simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
-theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : TTerm (L.sort _)} (s : State v)
+theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscribes.get k).event.den0) {a : Step.Acc v}
     (h : Step.applyEvents T { state := s } [(v.subscribes.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).LiveJ P a := by
@@ -351,7 +351,7 @@ theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
   have hf' := f.ok_eval (okV := (· ∈ ns)) (eventDecl_some hi).1 hev (oks_free _ hΓ _)
   exact fn_events _ hps (value, ()) (hf' _ (oks_free _ (by simp [Ty.mentionsL, ht]) _))
 
-theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : TTerm .int} {valT : TTerm (L.sort _)}
+theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)}
     (hin : shs[k].onAnswer.any ∈ P) (s : State v)
     (value : (answerTy shs[k].output shs[k].rejection).den0)
     (env : (Ty.tuple shs[k].answerΓ).den0) {a : Step.Acc v}
@@ -394,7 +394,7 @@ theorem co_some {inp : SymInput L v shs n} {c : KindCo} (h : inp.co P = some c) 
   | _ => cases h
 
 /-- The cascade of an event line starts with what its kind reads (`SymInput.co`). -/
-theorem coJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : TTerm (L.sort _)} (s : State v)
+theorem coJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscribes.get k).event.den0) {a : Step.Acc v}
     (h : Step.applyEvents T { state := s } [(v.subscribes.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).CoJ P a := by
@@ -422,7 +422,7 @@ theorem coJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : TTerm (L.
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
 
 /-- The cascade of a clock line starts with what its kind reads. -/
-theorem coJ_clock {time : TTerm .int} {tm : Option ((j : Fin v.machines.length) × TTerm (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
+theorem coJ_clock {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).CoJ P a := by
   intro c hc

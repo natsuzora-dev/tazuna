@@ -79,7 +79,7 @@ theorem instEntries_instOf {r e : Ty} (m : MachineV r e) (l : List (m.key.den0 �
   exact (List.map_congr_left fun _ _ => rfl).trans (List.map_id l)
 
 theorem embedMachines_of_rel {M : Model} {T : List TypeDecl} {v : ServiceV} :
-    {ms : List (MachineV v.records v.event)} → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) →
+    {ms : List (MachineV v.records v.event)} → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
     (∀ m ∈ ms, m.table.embeddable = true) → MachinesRel M L T ms xs sms → (embedMachines L sms).isSome
   | [], .nil, .nil, _, _ => rfl
   | m :: _, .cons _ xs, .cons _ sms, he, h => by
@@ -131,7 +131,7 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P 
 
 /-- A state whose records, pending requests and instances are related to SMT values is within the bounds. -/
 theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
-    {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines}
+    {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data s.records) wr) (hp : PendingRel L shs wp s.pending)
     (hm : MachinesRel M L T v.machines xs s.machines) (hb : L.written.state s = true) : Within L shs s := by
   obtain ⟨tbl, htbl, hperm⟩ := hp

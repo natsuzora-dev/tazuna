@@ -12,7 +12,7 @@ section
 variable (M : Model) (L : Layout)
 
 /-- A condition holds in the model. -/
-def Holds (c : TTerm .bool) : Prop := (c.denote M).toBool = true
+def Holds (c : Term .bool) : Prop := (c.denote M).toBool = true
 
 /-- An id as a value of its datatype `d`: a fresh one by its step's counter and label, an outside one by its name. -/
 def idVal (d : Nat) : IdV → Val
@@ -125,29 +125,29 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
   | .command, [_, _, _, _, _], x, c => x.1.name = c
   | .query, [_, _, _, _], x, c => x.1.name = c
-  | .spec, a, x, s => RelV L (.dsl .spec a) x (TTerm.denote M s)
-  | .service, a, x, s => RelV L (.dsl .service a) x (TTerm.denote M s)
-  | .machine, a, x, s => RelV L (.dsl .machine a) x (TTerm.denote M s)
-  | .reaction, a, x, s => RelV L (.dsl .reaction a) x (TTerm.denote M s)
-  | .external, a, x, s => RelV L (.dsl .external a) x (TTerm.denote M s)
-  | .source, a, x, s => RelV L (.dsl .source a) x (TTerm.denote M s)
-  | .declared, a, x, s => RelV L (.dsl .declared a) x (TTerm.denote M s)
-  | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (TTerm.denote M s)
-  | .explore, a, x, s => RelV L (.dsl .explore a) x (TTerm.denote M s)
-  | .effect, a, x, s => RelV L (.dsl .effect a) x (TTerm.denote M s)
-  | .subscription, a, x, s => RelV L (.dsl .subscription a) x (TTerm.denote M s)
-  | .model, a, x, s => RelV L (.dsl .model a) x (TTerm.denote M s)
-  | .scope, a, x, s => RelV L (.dsl .scope a) x (TTerm.denote M s)
-  | .values, a, x, s => RelV L (.dsl .values a) x (TTerm.denote M s)
-  | .domain, a, x, s => RelV L (.dsl .domain a) x (TTerm.denote M s)
-  | .bound, a, x, s => RelV L (.dsl .bound a) x (TTerm.denote M s)
-  | .collection, a, x, s => RelV L (.dsl .collection a) x (TTerm.denote M s)
-  | .response, a, x, s => RelV L (.dsl .response a) x (TTerm.denote M s)
-  | .scenario, a, x, s => RelV L (.dsl .scenario a) x (TTerm.denote M s)
-  | .step, a, x, s => RelV L (.dsl .step a) x (TTerm.denote M s)
-  | .requester, a, x, s => RelV L (.dsl .requester a) x (TTerm.denote M s)
-  | .fresh, a, x, s => RelV L (.dsl .fresh a) x (TTerm.denote M s)
-  | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (TTerm.denote M s)
+  | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)
+  | .service, a, x, s => RelV L (.dsl .service a) x (Term.denote M s)
+  | .machine, a, x, s => RelV L (.dsl .machine a) x (Term.denote M s)
+  | .reaction, a, x, s => RelV L (.dsl .reaction a) x (Term.denote M s)
+  | .external, a, x, s => RelV L (.dsl .external a) x (Term.denote M s)
+  | .source, a, x, s => RelV L (.dsl .source a) x (Term.denote M s)
+  | .declared, a, x, s => RelV L (.dsl .declared a) x (Term.denote M s)
+  | .inputKind, a, x, s => RelV L (.dsl .inputKind a) x (Term.denote M s)
+  | .explore, a, x, s => RelV L (.dsl .explore a) x (Term.denote M s)
+  | .effect, a, x, s => RelV L (.dsl .effect a) x (Term.denote M s)
+  | .subscription, a, x, s => RelV L (.dsl .subscription a) x (Term.denote M s)
+  | .model, a, x, s => RelV L (.dsl .model a) x (Term.denote M s)
+  | .scope, a, x, s => RelV L (.dsl .scope a) x (Term.denote M s)
+  | .values, a, x, s => RelV L (.dsl .values a) x (Term.denote M s)
+  | .domain, a, x, s => RelV L (.dsl .domain a) x (Term.denote M s)
+  | .bound, a, x, s => RelV L (.dsl .bound a) x (Term.denote M s)
+  | .collection, a, x, s => RelV L (.dsl .collection a) x (Term.denote M s)
+  | .response, a, x, s => RelV L (.dsl .response a) x (Term.denote M s)
+  | .scenario, a, x, s => RelV L (.dsl .scenario a) x (Term.denote M s)
+  | .step, a, x, s => RelV L (.dsl .step a) x (Term.denote M s)
+  | .requester, a, x, s => RelV L (.dsl .requester a) x (Term.denote M s)
+  | .fresh, a, x, s => RelV L (.dsl .fresh a) x (Term.denote M s)
+  | .effectClosure, a, x, s => RelV L (.dsl .effectClosure a) x (Term.denote M s)
   | _, _, _, _ => False
 
 mutual
@@ -155,17 +155,17 @@ mutual
 wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code L t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
-  | .list t, x, s => RelV L (.list t) x (TTerm.denote M s)
-  | .int, x, s | .span, x, s => RelV L .int x (TTerm.denote M s)
-  | .str, x, s => RelV L .str x (TTerm.denote M s)
-  | .bool, x, s => RelV L .bool x (TTerm.denote M s)
-  | .tuple ts, x, s => RelV L (.tuple ts) x (TTerm.denote M s)
-  | .adt i a vs, x, s => RelV L (.adt i a vs) x (TTerm.denote M s)
-  | .param k, x, s => RelV L (.param k) x (TTerm.denote M s)
-  | .bag t, x, s => RelV L (.bag t) x (TTerm.denote M s)
-  | .table k v, x, s => RelV L (.table k v) x (TTerm.denote M s)
-  | .point u, x, s => RelV L (.point u) x (TTerm.denote M s)
-  | .id, x, s => RelV L .id x (TTerm.denote M s)
+  | .list t, x, s => RelV L (.list t) x (Term.denote M s)
+  | .int, x, s | .span, x, s => RelV L .int x (Term.denote M s)
+  | .str, x, s => RelV L .str x (Term.denote M s)
+  | .bool, x, s => RelV L .bool x (Term.denote M s)
+  | .tuple ts, x, s => RelV L (.tuple ts) x (Term.denote M s)
+  | .adt i a vs, x, s => RelV L (.adt i a vs) x (Term.denote M s)
+  | .param k, x, s => RelV L (.param k) x (Term.denote M s)
+  | .bag t, x, s => RelV L (.bag t) x (Term.denote M s)
+  | .table k v, x, s => RelV L (.table k v) x (Term.denote M s)
+  | .point u, x, s => RelV L (.point u) x (Term.denote M s)
+  | .id, x, s => RelV L .id x (Term.denote M s)
   | .dsl k a, x, s => DslRel M L k a x s
 def Rels : (ts : List Ty) → Ty.dens ts → Codes L ts → Prop
   | [], _, _ => True
@@ -259,7 +259,7 @@ theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty
     exact relAlts_up d i a (k + 1) vs hvs y v hv
 end
 
-theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : TTerm (L.sort t)} → Code.sorted? t s = some x → (v : t.den) →
+theorem rel_sorted? : {t : Ty} → {s : Code L t} → {x : Term (L.sort t)} → Code.sorted? t s = some x → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -272,7 +272,7 @@ theorem rel_sorted {t : Ty} {s : Code L t} {h : t.termCoded = true} (v : t.den) 
     Rel M L t v s ↔ RelV L t v ((Code.sorted t s h).denote M) :=
   rel_sorted? Code.sorted?_eq v
 
-theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
+theorem rel_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
     (Rel M L t v s ↔ RelV L t v (x.denote M))
   | .fn .., _, _, h, _ => nomatch h
   | .dsl k _, _, _, h, _ => by
@@ -282,7 +282,7 @@ theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} �
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
-theorem rel_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (v : t.den) :
+theorem rel_ofSorted {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = true} (v : t.den) :
     Rel M L t v (Code.ofSorted t x h) ↔ RelV L t v (x.denote M) := by
   exact rel_ofSorted? Code.ofSorted?_some v
 
@@ -291,19 +291,19 @@ theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v 
   | .list _, _, s, h | .tuple _, _, s, h | .adt .., _, s, h | .param _, _, s, h | .bag _, _, s, h
   | .table .., _, s, h | .id, _, s, h
   | .bool, _, s, h | .int, _, s, h | .point _, _, s, h | .span, _, s, h | .str, _, s, h => by
-    simp only [Code.share, Rel, TTerm.denote_share] at h ⊢; exact h
+    simp only [Code.share, Rel, Term.denote_share] at h ⊢; exact h
   | .dsl k _, _, s, h => by
     cases k <;> first
       | exact h
       | (simp only [Code.share, Dsl.coding, DslCoding.share, Rel, DslRel] at h ⊢
-         exact (TTerm.denote_share M s).symm ▸ h)
+         exact (Term.denote_share M s).symm ▸ h)
 
 theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} → Rels M L ts vs ss →
     Rels M L ts vs (Codes.share ts ss)
   | [], _, _, _ => trivial
   | _ :: _, _, _, ⟨h, hs⟩ => ⟨rel_share h, rels_share hs⟩
 
-theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s, TTerm s)} → Codes.sorted? ts ss = some xs →
+theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s, Term s)} → Codes.sorted? ts ss = some xs →
     (vs : Ty.dens ts) → Rels M L ts vs ss → RelVs L ts vs (xs.map (·.2.denote M))
   | [], (), _, h, _, _ => by cases h; rfl
   | t :: ts, (s, ss), xs, h, (v, vs), ⟨h1, h2⟩ => by
@@ -344,24 +344,24 @@ theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) �
   | [], _, (), _, (), _, _, h => h
   | _ :: _, _, (_, _), _, (_, _), _, h1, h2 => ⟨h1.1, rels_append _ _ _ _ h1.2 h2⟩
 
-theorem holds_and (a b : TTerm .bool) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
-  simp [Holds, TTerm.denote, Val.toBool]
+theorem holds_and (a b : Term .bool) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
+  simp [Holds, Term.denote, Val.toBool]
 
-theorem holds_andT (a b : TTerm .bool) : Holds M (andT a b) ↔ Holds M a ∧ Holds M b := by
+theorem holds_andT (a b : Term .bool) : Holds M (andT a b) ↔ Holds M a ∧ Holds M b := by
   unfold andT
-  split <;> simp_all [Holds, TTerm.denote, Val.toBool]
+  split <;> simp_all [Holds, Term.denote, Val.toBool]
 
 theorem holds_tt : Holds M tt := rfl
 
-theorem holds_ite (c a b : TTerm .bool) : Holds M (.ite c a b) ↔ if (c.denote M).toBool then Holds M a else Holds M b := by
-  simp only [Holds, TTerm.denote]; split <;> simp
+theorem holds_ite (c a b : Term .bool) : Holds M (.ite c a b) ↔ if (c.denote M).toBool then Holds M a else Holds M b := by
+  simp only [Holds, Term.denote]; split <;> simp
 
-theorem denote_andT (a b : TTerm .bool) (x y : Bool) (ha : a.denote M = .bool x) (hb : b.denote M = .bool y) :
+theorem denote_andT (a b : Term .bool) (x y : Bool) (ha : a.denote M = .bool x) (hb : b.denote M = .bool y) :
     (andT a b).denote M = .bool (x && y) := by
   unfold andT
-  split <;> simp_all [TTerm.denote, Val.toBool]
+  split <;> simp_all [Term.denote, Val.toBool]
 
-theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
+theorem rel_ite? {t : Ty} {c : Term .bool} {a b r : Code L t} (h : Code.ite? t c a b = some r) (x : t.den)
     (hx : Rel M L t x (if (c.denote M).toBool then a else b)) : Rel M L t x r := by
   unfold Code.ite? at h
   cases hta : Code.sorted? t a with
@@ -372,7 +372,7 @@ theorem rel_ite? {t : Ty} {c : TTerm .bool} {a b r : Code L t} (h : Code.ite? t 
     | some tb =>
       simp only [hta, htb, bind, Option.bind] at h
       rw [rel_ofSorted? h]
-      simp only [TTerm.denote]
+      simp only [Term.denote]
       split
       · rename_i hc; simp only [hc, ite_true] at hx; exact (rel_sorted? hta x).1 hx
       · rename_i hc; simp only [hc] at hx; exact (rel_sorted? htb x).1 hx
@@ -382,15 +382,15 @@ end
 section
 variable {M : Model}
 
-theorem holds_ite_tt {c a : TTerm .bool} {b : Bool} (h : (c.denote M).toBool = b) : Holds M (.ite c a tt) ↔ (b = true → Holds M a) := by
+theorem holds_ite_tt {c a : Term .bool} {b : Bool} (h : (c.denote M).toBool = b) : Holds M (.ite c a tt) ↔ (b = true → Holds M a) := by
   rw [holds_ite, h]; cases b <;> simp [holds_tt]
 
-theorem holds_ite_hit {c a : TTerm .bool} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
+theorem holds_ite_hit {c a : Term .bool} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
   rw [holds_ite]; unfold Holds; cases (c.denote M).toBool <;> simp; rfl
 
 /-- A guarded condition `ite c a tt` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
 under `c`. -/
-theorem holds_ite_split {c a : TTerm .bool} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
+theorem holds_ite_split {c a : Term .bool} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
     (Holds M (.ite c a tt) ↔ (Holds M c → Q)) ∧ (Holds M (.ite c a tt) → Holds M c → R) := by
   rw [holds_ite_hit]
   exact ⟨imp_congr_right fun hc => (h hc).1, fun ha hc => (h hc).2 (ha hc)⟩

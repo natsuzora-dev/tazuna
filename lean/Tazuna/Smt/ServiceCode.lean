@@ -12,9 +12,9 @@ open Tazuna.Ir
 invariants'. -/
 structure ServiceCode (L : Layout) (v : ServiceV) where
   apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)
-  applyFits : TTerm .bool
+  applyFits : Term .bool
   invariants : Code L (Ty.fn [v.records] Ty.rules)
-  invariantsFits : TTerm .bool
+  invariantsFits : Term .bool
 
 /-- The service's codes, from the sources it keeps. -/
 def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L v) := do
@@ -23,7 +23,7 @@ def ServiceCode.of (L : Layout) (v : ServiceV) : Except EncodeGap (ServiceCode L
   pure ⟨apply, ca, inv, ci⟩
 
 /-- Both codes' conditions. -/
-abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : TTerm .bool := andT fin.applyFits fin.invariantsFits
+abbrev ServiceCode.fits {L : Layout} {v : ServiceV} (fin : ServiceCode L v) : Term .bool := andT fin.applyFits fin.invariantsFits
 
 section
 variable {L : Layout} {v : ServiceV}

@@ -14,10 +14,10 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- An Invalid answer naming the broken `accepts` rule `r` of an admitted origin. -/
-def invalidT (callerOk : TTerm .bool) (rules : List (String × TTerm .bool)) (r : String) : TTerm .bool := andT callerOk (brokenT r rules)
+def invalidT (callerOk : Term .bool) (rules : List (String × Term .bool)) (r : String) : Term .bool := andT callerOk (brokenT r rules)
 
 /-- The value `x` of the type `t` is built with the constructor named `V` (none for a type with no constructors). -/
-def variantT (L : Layout) (T : List TypeDecl) : (t : Ty) → (V : Option String) → TTerm (L.sort t) → TTerm .bool
+def variantT (L : Layout) (T : List TypeDecl) : (t : Ty) → (V : Option String) → Term (L.sort t) → Term .bool
   | .bool, V, x => anyT ((List.range 2).filterMap fun k =>
       if variantName T PreludeTy.bool.index k == V then some (.eq x (.bool (k == 0))) else none)
   | .adt i a vs, V, x => match L.find? (.adt i a vs) with
@@ -31,23 +31,23 @@ variable {v : ServiceV} {n : Nat}
 
 /-- The term of the kind the step takes (`UnrollStep.taken`), from each kind's term in the step's order: the first
 kind it picks; `dflt` where it picks none. -/
-def UnrollStep.pickedT {L : Layout} (st : UnrollStep L v n) (dflt : TTerm .bool) :
-    List ((KindStep L v n) × TTerm .bool) → TTerm .bool
+def UnrollStep.pickedT {L : Layout} (st : UnrollStep L v n) (dflt : Term .bool) :
+    List ((KindStep L v n) × Term .bool) → Term .bool
   | [] => dflt
   | (k, t) :: ts => .ite (st.picks k) t (st.pickedT dflt ts)
 
 /-- `h` of the kind the step takes; false where it picks none. -/
-def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n → TTerm .bool) : TTerm .bool :=
+def UnrollStep.takenT {L : Layout} (st : UnrollStep L v n) (h : KindStep L v n → Term .bool) : Term .bool :=
   st.pickedT ff (st.kinds.map fun k => (k, h k))
 
 section
 variable {M : Model} {L : Layout} (st : UnrollStep L v n)
 
-theorem holds_takenT (h : KindStep L v n → TTerm .bool) :
+theorem holds_takenT (h : KindStep L v n → Term .bool) :
     Holds M (st.takenT h) ↔ ∃ k, st.taken M = some k ∧ Holds M (h k) := by
   simp only [UnrollStep.takenT, UnrollStep.taken]
   induction st.kinds with
-  | nil => simp [UnrollStep.pickedT, ff, Holds, TTerm.denote, Val.toBool]
+  | nil => simp [UnrollStep.pickedT, ff, Holds, Term.denote, Val.toBool]
   | cons k ks ih =>
     simp only [List.map_cons, UnrollStep.pickedT, List.find?_cons, holds_ite]
     cases (st.picks k).denote M |>.toBool <;> simp [ih]
@@ -58,11 +58,11 @@ end
 
 /-- Some occupied event slot holds an event built with the constructor `V`. -/
 def eventsHitT (L : Layout) (T : List TypeDecl) (v : ServiceV) (S : List (Slot [L.sort v.event])) (V : Option String) :
-    TTerm .bool :=
+    Term .bool :=
   anyT (S.map fun sl => andT sl.1 (variantT L T v.event V sl.2.1))
 
 /-- The entry term `x` is a pending request of a shape to the external's command or query `n`. -/
-def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : TTerm (L.sort (pendingEntry (shapes v)))) : TTerm .bool :=
+def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : Term (L.sort (pendingEntry (shapes v)))) : Term .bool :=
   match L.find? (pendingEntry (shapes v)) with
   | some (_, _) => anyT ((List.range (shapes v).length).filterMap fun k => match (shapes v)[k]? with
     | some sh => if sh.external == e && sh.name == n then some (.is (L.dtOf (pendingEntry (shapes v))) k x) else none
@@ -70,7 +70,7 @@ def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : TTerm (L.sort (pend
   | none => ff
 
 /-- Some occupied news slot holds a request to the external's command or query `n`. -/
-def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes v))) (e n : String) : TTerm .bool :=
+def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes v))) (e n : String) : Term .bool :=
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2.2.1))
 
 section
@@ -78,7 +78,7 @@ variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
 
 /-- Where a step of the kind answers in a class the target aims at, by the kind's terms: a command's or query's answer;
 other kinds give no answer line. -/
-def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → TTerm .bool
+def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
   | .command i _ _, .command o =>
     let x := v.commands.get i
     let admitted := o.admitted
@@ -101,7 +101,7 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L
 
 variable {L} in
 /-- Where a step of the kind reaches its end, `hit` of the end's terms; nowhere for a kind with no end. -/
-def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (hit : FinishOut L v shs → TTerm .bool) : TTerm .bool :=
+def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) (hit : FinishOut L v shs → Term .bool) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (hit fo)
   | none => ff
@@ -109,14 +109,14 @@ def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L 
 /-- Where a step of the kind shows a class of out line the target aims at, by the kind's terms: for an event, some
 event the step applies is built with the target's constructor; for a request, some request the step writes is to the
 target's command or query; otherwise the step's answer. -/
-def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : TTerm .bool :=
+def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : Term .bool :=
   match g with
   | .event V => endHitT out fun fo => eventsHitT L T v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
   | _ => answerHitT L T g inp out
 
 /-- search's goal: the kind the last step takes answers in a class the target aims at. -/
-def searchGoal {n : Nat} (sts : List (UnrollStep L v n)) : TTerm .bool :=
+def searchGoal {n : Nat} (sts : List (UnrollStep L v n)) : Term .bool :=
   match sts.getLast? with
   | some st => st.takenT fun k => kindHitT L T g k.1 k.2.out
   | none => ff
@@ -145,7 +145,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
 /-- The variant term holds of the constructor a value is built with. -/
-theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : TTerm (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
+theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
     Holds M (variantT L T t (variantOf T t y) x) := by
   match t, h, y, x, hr with
   | .adt i a vs, h, y, x, hr =>
@@ -154,18 +154,18 @@ theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : TTerm (L
     simp only [variantT, variantOf, hf]
     refine (holds_anyT _).2 ⟨.is (L.dtOf (.adt i a vs)) (altIndex vs y) x,
       List.mem_filterMap.2 ⟨altIndex vs y, List.mem_range.2 (altIndex_lt _ y), by simp⟩, ?_⟩
-    simp [Holds, TTerm.denote, hv, Val.toBool, Layout.dtOf_eq hf]
+    simp [Holds, Term.denote, hv, Val.toBool, Layout.dtOf_eq hf]
   | .bool, _, y, x, hr =>
     have hr : x.denote M = .bool y := hr
     simp only [variantT, variantOf]
     refine (holds_anyT _).2 ⟨.eq x (.bool (cond y 0 1 == 0)),
       List.mem_filterMap.2 ⟨cond y 0 1, List.mem_range.2 (by cases y <;> decide), by simp⟩, ?_⟩
-    cases y <;> simp [Holds, TTerm.denote, hr, Val.toBool, BEq.beq, Val.beq]
+    cases y <;> simp [Holds, Term.denote, hr, Val.toBool, BEq.beq, Val.beq]
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .id, _, _, _, _ | .list _, _, _, _, _ | .tuple _, _, _, _, _
   | .fn _ _, _, _, _, _ | .param _, _, _, _, _ | .bag _, _, _, _, _ | .table _ _, _, _, _, _ | .dsl _ _, _, _, _, _ | .span, _, _, _, _ =>
-    simp [variantT, variantOf, Holds, TTerm.denote, Val.toBool]
+    simp [variantT, variantOf, Holds, Term.denote, Val.toBool]
 
-theorem invalidT_holds {callerOk : TTerm .bool} {rules : List (String × TTerm .bool)} (hc : Holds M callerOk) {r : String}
+theorem invalidT_holds {callerOk : Term .bool} {rules : List (String × Term .bool)} (hc : Holds M callerOk) {r : String}
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
@@ -341,7 +341,7 @@ theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = 
     simp [answerClasses] at hcm
 
 /-- An item the slots hold whose slot's items meet `Q` makes some occupied slot meet it. -/
-theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (Q : SlotItems ss → TTerm .bool) {y : α}
+theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → Prop} (Q : SlotItems ss → Term .bool) {y : α}
     (hq : ∀ xs : SlotItems ss, E y (SlotItems.denotes M xs) → Holds M (Q xs)) :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M S sv → Holds2 E ys sv →
     y ∈ ys → Holds M (anyT (S.map fun sl => andT sl.1 (Q sl.2)))
@@ -568,7 +568,7 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
   simp only [shapeIsT, hf]
   refine (holds_anyT _).2 ⟨.is (L.dtOf (pendingEntry (shapes v))) j b, List.mem_filterMap.2 ⟨j, List.mem_range.2 (List.getElem?_eq_some_iff.1 hj).1,
     by simp [hj, PendingShape.pending]⟩, ?_⟩
-  simp only [Holds, TTerm.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
+  simp only [Holds, Term.denote]; erw [hzv']; simp [Val.toBool, Layout.dtOf_eq hf]
 
 /-- Where a kind's terms say what the step's result is and the step does not fault, the kind's hit term holds when
 the step shows a class the target aims at. -/

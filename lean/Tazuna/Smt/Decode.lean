@@ -104,7 +104,7 @@ def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × 
 set_option linter.tazuna.silentDefault false in
 mutual
 /-- The value with each part outside the type's sort replaced by one inside it, where the layout has the type: a value
-the type's sort holds is its own, and an SMT-LIB model holds only such values (`fixV_inSrt`). A free slot's items get
+the type's sort holds is its own, and an SMT-LIB model holds only such values (`fixV_inSort`). A free slot's items get
 one this way too. -/
 def fixV : Ty → Val → Val
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => match w with

@@ -58,7 +58,7 @@ deriving Repr
 /-- An encoder's terms with their condition: what the terms ask of the values (exact against the step's `Fits`). -/
 structure Encoded (α : Type) where
   out : α
-  cond : TTerm .bool
+  cond : Term .bool
 
 /-- One kind of effect a program writes: a request to the external command (with a rejection type) or query `name`
 of these types, from the event type `event`, whose `on_answer` and (for a query) `ensures` are written at these
@@ -200,15 +200,15 @@ theorem Layout.dtOf_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (
 
 /-- A term of the datatype the layout found for `t`, as a term of `t`'s sort; `rfl` shows `hs` for a type whose
 constructor is no Int, String or Bool one. -/
-@[simp] def TTerm.ofFound {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) (x : TTerm (.dt d))
-    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : TTerm (L.sort t) :=
+@[simp] def Term.ofFound {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) (x : Term (.dt d))
+    (hs : L.sort t = .dt (L.dtOf t) := by rfl) : Term (L.sort t) :=
   x.cast (by rw [hs, Layout.dtOf_eq h])
 
 /-- A kept function's code: where it is written, the types of the values it captured, and their terms. It is static,
 so an effect that holds it names the site in its variant (defunctionalization in the encoder). -/
 structure ClosureCode where
   key : SiteKey
-  env : List (Σ s, TTerm s)
+  env : List (Σ s, Term s)
 
 /-- How a value of a structure type is coded: a kept function by its closure code; a handle to an external's command
 or to an own command or query by its name; a handle to an external's query by its name and its `ensures`; anything
@@ -222,7 +222,7 @@ inductive DslCoding where
   | .closure => ClosureCode
   | .name => String
   | .nameEnsures => String × ClosureCode
-  | .term => TTerm s
+  | .term => Term s
 
 /-- How the structure type's values are coded. -/
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
@@ -239,12 +239,12 @@ mutual
 /-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
 is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
 @[reducible] def Code (L : Layout) : Ty → Type
-  | .fn ps r => Codes L ps → Except EncodeGap (Code L r × TTerm .bool)
+  | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term .bool)
   | .dsl k a => DslCode L k a
-  | .bool => TTerm .bool
-  | .int | .point _ | .span => TTerm .int
-  | .str => TTerm .str
-  | t => TTerm (L.sort t)
+  | .bool => Term .bool
+  | .int | .point _ | .span => Term .int
+  | .str => Term .str
+  | t => Term (L.sort t)
 def Codes (L : Layout) : List Ty → Type
   | [] => Unit
   | t :: ts => Code L t × Codes L ts
@@ -253,13 +253,13 @@ end
 section
 variable {L : Layout}
 
-/-- The code shared (`TTerm.share`) when it is a term. -/
+/-- The code shared (`Term.share`) when it is a term. -/
 def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
-  | .term, x => TTerm.share x
+  | .term, x => Term.share x
   | .closure, s | .name, s | .nameEnsures, s => s
 
 /-- A code with its condition, or why there is none. -/
-scoped notation:max "Enc " α:max => Except EncodeGap (α × TTerm SmtSort.bool)
+scoped notation:max "Enc " α:max => Except EncodeGap (α × Term SmtSort.bool)
 
 /-- Each global's code. -/
 def Encs (L : Layout) : List Ty → Type
@@ -267,7 +267,7 @@ def Encs (L : Layout) : List Ty → Type
   | t :: ts => Enc (Code L t) × Encs L ts
 
 /-- Conjunction, leaving out a `true`. -/
-def andT (a b : TTerm .bool) : TTerm .bool :=
+def andT (a b : Term .bool) : Term .bool :=
   match a, b with
   | .bool true, _ => b
   | _, .bool true => a
@@ -296,28 +296,28 @@ theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable 
   | .list _, _ | .int, _ | .str, _ | .tuple _, _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
 
-/-- The code shared (`TTerm.share`) when it is a term: a bound variable may be used any number of times. -/
+/-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
   | .list _, s | .tuple _, s | .adt .., s | .param _, s | .bag _, s | .table .., s | .id, s =>
-    TTerm.share s
-  | .bool, s => TTerm.share s
-  | .int, s | .point _, s | .span, s => TTerm.share s
-  | .str, s => TTerm.share s
+    Term.share s
+  | .bool, s => Term.share s
+  | .int, s | .point _, s | .span, s => Term.share s
+  | .str, s => Term.share s
 
 def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
   | t :: ts, (s, ss) => (Code.share t s, Codes.share ts ss)
 
 /-- The code of a structure value from a term of its type's sort, where terms code the type's values. -/
-def DslCoding.ofSorted? {s : SmtSort} : (c : DslCoding) → TTerm s → Option (c.Code s)
+def DslCoding.ofSorted? {s : SmtSort} : (c : DslCoding) → Term s → Option (c.Code s)
   | .term, x => some x
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
 /-- The code of a term of the type's sort: the term itself where terms code the type's values, none for a function or
 a handle. -/
-def Code.ofSorted? : (t : Ty) → TTerm (L.sort t) → Option (Code L t)
+def Code.ofSorted? : (t : Ty) → Term (L.sort t) → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, x => k.coding.ofSorted? x
   | .list _, x | .tuple _, x | .adt .., x | .param _, x | .bag _, x | .table .., x | .id, x => some x
@@ -325,7 +325,7 @@ def Code.ofSorted? : (t : Ty) → TTerm (L.sort t) → Option (Code L t)
   | .int, x | .point _, x | .span, x => some x
   | .str, x => some x
 
-theorem Code.ofSorted?_isSome : (t : Ty) → t.termCoded = true → (x : TTerm (L.sort t)) → (Code.ofSorted? t x).isSome
+theorem Code.ofSorted?_isSome : (t : Ty) → t.termCoded = true → (x : Term (L.sort t)) → (Code.ofSorted? t x).isSome
   | .fn .., h, _ => by simp [Ty.termCoded] at h
   | .dsl k _, h, _ => by cases k <;> simp_all [Ty.termCoded, Dsl.coding, Code.ofSorted?, DslCoding.ofSorted?] <;> rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
@@ -333,10 +333,10 @@ theorem Code.ofSorted?_isSome : (t : Ty) → t.termCoded = true → (x : TTerm (
 
 /-- The code of a term of the type's sort at a type whose values terms code; `rfl` shows it for a type its
 constructor shows it of. -/
-def Code.ofSorted (t : Ty) (x : TTerm (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
+def Code.ofSorted (t : Ty) (x : Term (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
   (Code.ofSorted? t x).get (Code.ofSorted?_isSome t h x)
 
-theorem Code.ofSorted?_some {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
+theorem Code.ofSorted?_some {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = true} :
     Code.ofSorted? (L := L) t x = some (Code.ofSorted t x h) := by
   simp [Code.ofSorted]
 
@@ -347,18 +347,18 @@ def Codes.ofItems? : (ts : List Ty) → SlotItems (ts.map L.sort) → Option (Co
 
 /-- The selections of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, at the sorts of the
 types `ts`. -/
-def selItems (d k : Nat) (x : TTerm (.dt d)) : (ts : List Ty) → Nat → SlotItems (ts.map L.sort)
+def selItems (d k : Nat) (x : Term (.dt d)) : (ts : List Ty) → Nat → SlotItems (ts.map L.sort)
   | [], _ => ()
   | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
-theorem selItems_denotes (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals : List Val}
+theorem selItems_denotes (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
     (hx : x.denote M = .ctor d k vals) : (ts : List Ty) → (j : Nat) →
     SlotItems.denotes M (selItems (L := L) d k x ts j) = (List.range ts.length).map fun i => vals[j + i]?.getD default
   | [], _ => rfl
   | _ :: ts, j => by
-    show (TTerm.sel d k j x).denote M :: SlotItems.denotes M (selItems (L := L) d k x ts (j + 1)) = _
+    show (Term.sel d k j x).denote M :: SlotItems.denotes M (selItems (L := L) d k x ts (j + 1)) = _
     rw [sel_ctorT j hx, selItems_denotes M hx ts (j + 1), List.length_cons, List.range_succ_eq_map, List.map_cons,
       List.map_map, Nat.add_zero]
     congr 1
@@ -368,7 +368,7 @@ theorem selItems_denotes (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals : Lis
     congr 2
     omega
 
-theorem selItems_denotes_all (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals : List Val}
+theorem selItems_denotes_all (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
     (hx : x.denote M = .ctor d k vals) {ts : List Ty} (hl : ts.length = vals.length) :
     SlotItems.denotes M (selItems (L := L) d k x ts 0) = vals := by
   rw [selItems_denotes M hx, hl]
@@ -377,12 +377,12 @@ theorem selItems_denotes_all (M : Model) {d k : Nat} {x : TTerm (.dt d)} {vals :
   simp [h2]
 
 /-- The term of a structure value's code, of the type's sort, where terms code the type's values. -/
-def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (TTerm s)
+def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (Term s)
   | .term, x => some x
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
 /-- The term of a code, of the type's sort; none for a function or a handle (the inverse of `Code.ofSorted?`). -/
-def Code.sorted? : (t : Ty) → Code L t → Option (TTerm (L.sort t))
+def Code.sorted? : (t : Ty) → Code L t → Option (Term (L.sort t))
   | .fn .., _ => none
   | .dsl k _, x => k.coding.sorted? x
   | .list _, x | .tuple _, x | .adt .., x | .param _, x | .bag _, x | .table .., x | .id, x => some x
@@ -392,12 +392,12 @@ def Code.sorted? : (t : Ty) → Code L t → Option (TTerm (L.sort t))
 
 /-- The codes' terms with their sorts, as a constructor takes its arguments; none where a value is a function or a
 handle. -/
-def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, TTerm s))
+def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, Term s))
   | [], () => some []
   | t :: ts, (s, ss) => do pure (⟨L.sort t, ← Code.sorted? t s⟩ :: (← Codes.sorted? ts ss))
 
 /-- `if c then a else b` on codes of first-order types. -/
-def Code.ite? (t : Ty) (c : TTerm .bool) (a b : Code L t) : Option (Code L t) := do
+def Code.ite? (t : Ty) (c : Term .bool) (a b : Code L t) : Option (Code L t) := do
   Code.ofSorted? t (.ite c (← Code.sorted? t a) (← Code.sorted? t b))
 
 def Codes.append : {a b : List Ty} → Codes L a → Codes L b → Codes L (a ++ b)
@@ -412,15 +412,15 @@ def _root_.Tazuna.Ir.Var.enc : {Γ : List Ty} → {t : Ty} → Var Γ t → Encs
   | _ :: _, _, .here, (s, _) => s
   | _ :: _, _, .there v, (_, ss) => v.enc ss
 
-def absT (a : TTerm .int) : TTerm .int := .ite (.lt a (.int 0)) (.sub (.int 0) a) a
+def absT (a : Term .int) : Term .int := .ite (.lt a (.int 0)) (.sub (.int 0) a) a
 
 /-- Gleam's `/`: truncating, and zero for a zero divisor. SMT-LIB's `div` is Euclidean, so it divides magnitudes. -/
-def tdivT (x y : TTerm .int) : TTerm .int :=
+def tdivT (x y : Term .int) : Term .int :=
   .ite (.eq y (.int 0)) (.int 0)
     (.ite (.eq (.lt x (.int 0)) (.lt y (.int 0))) (.div (absT x) (absT y)) (.sub (.int 0) (.div (absT x) (absT y))))
 
 /-- Gleam's `%`: the remainder takes the dividend's sign, and is zero for a zero divisor. -/
-def tmodT (x y : TTerm .int) : TTerm .int :=
+def tmodT (x y : Term .int) : Term .int :=
   .ite (.eq y (.int 0)) (.int 0)
     (.ite (.lt x (.int 0)) (.sub (.int 0) (.mod (absT x) (absT y))) (.mod (absT x) (absT y)))
 
@@ -550,7 +550,7 @@ where
 
 /-- Selects field `j` of whichever of the constructors `k`, `k + 1`, ..., `k + n` built `x`; every one of them has
 the field. -/
-def fieldT {s : SmtSort} (d j : Nat) (x : TTerm (.dt d)) : Nat → Nat → TTerm s
+def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
   | k, 0 => .sel d k j x
   | k, n + 1 => .ite (.is d k x) (.sel d k j x) (fieldT d j x (k + 1) n)
 
@@ -558,14 +558,14 @@ section
 variable (L : Layout)
 
 /-- Constructor `k` of ADT `i` with the fields' terms. -/
-def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List (Σ s, TTerm s)) :
-    Except EncodeGap (TTerm (L.sort (.adt i args vs))) :=
+def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List (Σ s, Term s)) :
+    Except EncodeGap (Term (L.sort (.adt i args vs))) :=
   match h : L.find? (.adt i args vs) with
-  | some (d, _) => .ok (TTerm.ofFound h (.ctor d k fs))
+  | some (d, _) => .ok (Term.ofFound h (.ctor d k fs))
   | none => .error (lacks (.adt i args vs))
 
 /-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
-def ctorOf : (t : Ty) → Nat → List (Σ s, TTerm s) → Except EncodeGap (TTerm (L.sort t))
+def ctorOf : (t : Ty) → Nat → List (Σ s, Term s) → Except EncodeGap (Term (L.sort t))
   | .adt i args vs, k, fs => adtCtor L i args vs k fs
   | t, _, _ => .error (lacks t)
 
@@ -593,23 +593,23 @@ def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
   | some (d, n) => .ok ⟨d, n, h⟩
   | none => .error (lacks t)
 
-/-- A term of the found datatype as a term of the type's sort (`TTerm.ofFound`). -/
-abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
-    TTerm (L.sort t) :=
-  TTerm.ofFound F.h x hs
+/-- A term of the found datatype as a term of the type's sort (`Term.ofFound`). -/
+abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
+    Term (L.sort t) :=
+  Term.ofFound F.h x hs
 
-@[simp] theorem Found.denote_term (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
+@[simp] theorem Found.denote_term (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.term x hs).denote M = x.denote M :=
-  TTerm.denote_cast M _ _
+  Term.denote_cast M _ _
 
 /-- A term of the type's sort as a term of the datatype the layout found for it. -/
-abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
-    TTerm (.dt F.d) :=
+abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
+    Term (.dt F.d) :=
   x.cast (by rw [hs, Layout.dtOf_eq F.h])
 
-@[simp] theorem Found.denote_view (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : TTerm (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
+@[simp] theorem Found.denote_view (M : Model) {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (hs : L.sort t = .dt (L.dtOf t)) :
     (F.view x hs).denote M = x.denote M :=
-  TTerm.denote_cast M _ _
+  Term.denote_cast M _ _
 
 theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : Found.of L t = .ok ⟨d, n, h⟩ := by
   unfold Found.of
@@ -621,7 +621,7 @@ theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, 
 
 variable {L} in
 /-- The term of a code, of the type's sort, a gap at a type whose values are functions or handles. -/
-abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (TTerm (L.sort t)) :=
+abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (Term (L.sort t)) :=
   need (.unencodable (.function t)) (Code.sorted? t c)
 
 variable {L} in
@@ -633,7 +633,7 @@ theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t)
 
 variable {L} in
 /-- The term of a code, of the type's sort, at a type whose values terms code. -/
-def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : TTerm (L.sort t) :=
+def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term (L.sort t) :=
   (Code.sorted? t c).get (Code.sorted?_isSome t h c)
 
 variable {L} in
@@ -643,12 +643,12 @@ theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
 
 variable {L} in
 /-- The code of a term of the type's sort, a gap when `t`'s values are functions or handles. -/
-abbrev Code.ofSortedE (t : Ty) (x : TTerm (L.sort t)) : Except EncodeGap (Code L t) :=
+abbrev Code.ofSortedE (t : Ty) (x : Term (L.sort t)) : Except EncodeGap (Code L t) :=
   need (.unencodable (.function t)) (Code.ofSorted? t x)
 
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
-def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (TTerm .bool × Codes L Δ)
+def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term .bool × Codes L Δ)
   | .wild, _ => .ok (.bool true, ())
   | .bind, s => .ok (.bool true, (s, ()))
   | .int n, s => .ok (.eq s (.int n), ())
@@ -666,7 +666,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
   | .as p, s => do
     let (m, δ) ← encodePat p s
     pure (m, Codes.append δ (s, ()))
-def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Except EncodeGap (TTerm .bool × Codes L Δ)
+def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Except EncodeGap (Term .bool × Codes L Δ)
   | .nil, () => .ok (.bool true, ())
   | .cons p ps, (s, ss) => do
     let (m1, δ1) ← encodePat p s
@@ -675,11 +675,11 @@ def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Exc
 end
 
 section
-variable (dsl : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a))))
+variable (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
 
 mutual
 /-- A term of the type's sort, with `dsl` giving one for a structure type. -/
-def defaultWith : (t : Ty) → Option (TTerm (L.sort t))
+def defaultWith : (t : Ty) → Option (Term (L.sort t))
   | .int | .point _ | .span => some (.int 0)
   | .bool => some (.bool false)
   | .str => some (.str (str! ""))
@@ -704,10 +704,10 @@ def defaultWith : (t : Ty) → Option (TTerm (L.sort t))
     pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt (List.replicate n (.bool false, ← defaultWith t, ())))
   | .dsl k a => dsl k a
   | .fn .. | .param _ => none
-def defaultsWith : List Ty → Option (List (Σ s, TTerm s))
+def defaultsWith : List Ty → Option (List (Σ s, Term s))
   | [] => some []
   | t :: ts => do pure (⟨L.sort t, ← defaultWith t⟩ :: (← defaultsWith ts))
-def firstWith : List (List Ty) → Option (List (Σ s, TTerm s))
+def firstWith : List (List Ty) → Option (List (Σ s, Term s))
   | [] => some []
   | fs :: _ => defaultsWith fs
 end
@@ -715,13 +715,13 @@ end
 end
 
 /-- A fresh-id source's term of its counter's sort; no other structure type has one. -/
-def freshDefault : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a)))
+def freshDefault : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a)))
   | .fresh, _ => some (.int 0)
   | _, _ => none
 
 /-- A value of the effect datatype of the event type `e`: its first kind with a term of each field's sort, or the
 datatype's one constructor when no kind exists. -/
-def effectDefault (e : Ty) : Option (TTerm (L.sort (.dsl .effect [e]))) := do
+def effectDefault (e : Ty) : Option (Term (L.sort (.dsl .effect [e]))) := do
   let _ ← L.find? (.dsl .effect [e])
   match (L.effectFields e).head? with
   | none => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 [])
@@ -729,7 +729,7 @@ def effectDefault (e : Ty) : Option (TTerm (L.sort (.dsl .effect [e]))) := do
 
 /-- A term of the type's sort, for the items of free slots, which no value reads. An effect has one too, any value
 of its datatype, so a list of effects has free slots; a fresh-id source has its counter's, an Int. -/
-def defaultT : (t : Ty) → Option (TTerm (L.sort t)) :=
+def defaultT : (t : Ty) → Option (Term (L.sort t)) :=
   defaultWith L fun
     | .effect, [e] => effectDefault L e
     | .fresh, _ => some (.int 0)
@@ -754,7 +754,7 @@ theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) 
         simp [mapM_some_length g xs ys' hxs]
 
 /-- A term of the type's sort, for the items of free slots. -/
-def defaultS (t : Ty) : Option (TTerm (L.sort t)) := defaultT L t
+def defaultS (t : Ty) : Option (Term (L.sort t)) := defaultT L t
 
 def defaultsS : (item : List Ty) → Option (SlotItems (item.map L.sort))
   | [] => some ()
@@ -771,7 +771,7 @@ def emptySlots (item : List Ty) (n : Nat) : Except EncodeGap (List (Slot (item.m
 condition that they fit. -/
 def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) :
-    Except EncodeGap (TTerm (L.sort c) × TTerm .bool) := do
+    Except EncodeGap (Term (L.sort c) × Term .bool) := do
   let (d, n, dt) ← collD L c item
   let dflt ← defaultItems L item
   let rs := resizeSlots d dt dflt n S
@@ -780,20 +780,20 @@ def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
 
 variable {L} in
 /-- A function's code applied to a slot's items. -/
-def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × TTerm .bool)) (xs : SlotItems (ps.map L.sort)) :
-    Except EncodeGap (Code L r × TTerm .bool) := do
+def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool)) (xs : SlotItems (ps.map L.sort)) :
+    Except EncodeGap (Code L r × Term .bool) := do
   f (← need (.unencodable (.function (.tuple ps))) (Codes.ofItems? ps xs))
 
 variable {L} in
 /-- A function's code applied to each slot's items: the term of its result and its condition. -/
-def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (f : Codes L ps → Except EncodeGap (Code L r × TTerm .bool))
-    (S : List (Slot ss)) (hss : ps.map L.sort = ss := by rfl) : Except EncodeGap (List (TTerm (L.sort r) × TTerm .bool)) :=
+def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool))
+    (S : List (Slot ss)) (hss : ps.map L.sort = ss := by rfl) : Except EncodeGap (List (Term (L.sort r) × Term .bool)) :=
   S.mapM fun sl => do
     let (v, c) ← slotApply f (sl.2.cast hss.symm)
     pure (← Code.sortedE r v, c)
 
 /-- A builder of `==` terms on two terms of the sort `s`. -/
-abbrev EqT (s : SmtSort) := TTerm s → TTerm s → TTerm .bool
+abbrev EqT (s : SmtSort) := Term s → Term s → Term .bool
 
 /-- A builder of `==` terms for each type of a list, at its sort. -/
 def EqFns (L : Layout) : List Ty → Type
@@ -807,12 +807,12 @@ def EqFnss (L : Layout) : List (List Ty) → Type
 
 /-- Whether a slot's key differs from `key` by the key equality `eq`, as `table.delete` compares: in either
 direction. -/
-def keepQs {sk sv : SmtSort} (eq : EqT sk) (key : TTerm sk) (S : List (Slot [sk, sv])) : List (TTerm .bool) :=
+def keepQs {sk sv : SmtSort} (eq : EqT sk) (key : Term sk) (S : List (Slot [sk, sv])) : List (Term .bool) :=
   S.map fun (_, xs) => .not (.or (eq key xs.1) (eq xs.1 key))
 
 /-- The table's slots after `table.insert`: the key's slot freed, then the entry in the first free slot. -/
-def putSlots {sk sv : SmtSort} (eq : EqT sk) (S : List (Slot [sk, sv])) (k : TTerm sk) (v : TTerm sv) :
-    List (Slot [sk, sv]) × TTerm .bool :=
+def putSlots {sk sv : SmtSort} (eq : EqT sk) (S : List (Slot [sk, sv])) (k : Term sk) (v : Term sv) :
+    List (Slot [sk, sv]) × Term .bool :=
   let (S', p) := insertSlots (k, v, ()) (.bool true) (filterSlots S (keepQs eq k S))
   (S', .not p)
 
@@ -831,13 +831,13 @@ theorem need_ok {α : Type} {w : EncodeGap} {o : Option α} {a : α} : need w o 
   cases o <;> simp [need]
 
 /-- The slots `T` where `f` holds and `S` where it does not, slot by slot. -/
-def iteSlots {ss : List SmtSort} (f : TTerm .bool) (T S : List (Slot ss)) : List (Slot ss) :=
+def iteSlots {ss : List SmtSort} (f : Term .bool) (T S : List (Slot ss)) : List (Slot ss) :=
   List.zipWith (fun a b => (.ite f a.1 b.1, SlotItems.ite f a.2 b.2)) T S
 
 /-- The table's slots after `table.insert` of each pair a list's slots hold, occupied ones in order, shared after each
 insertion, with the condition that each found a slot. `dp` is the pairs' datatype, `eq` the key equality. -/
 def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
-    List (Slot [sk, sv]) → List (Slot [.dt dp]) → List (Slot [sk, sv]) × TTerm .bool
+    List (Slot [sk, sv]) → List (Slot [.dt dp]) → List (Slot [sk, sv]) × Term .bool
   | S, [] => (S, tt)
   | S, (f, xs) :: P =>
     let (S', c) := putSlots eq S (.sel dp 0 0 xs.1) (.sel dp 0 1 xs.1)
@@ -847,66 +847,66 @@ def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
 
 /-- A list literal: its items in the first slots of the list's datatype, the others free, with the condition that
 they fit. -/
-def listOf (t : Ty) (items : List (TTerm (L.sort t))) : Except EncodeGap (TTerm (L.sort (.list t)) × TTerm .bool) := do
+def listOf (t : Ty) (items : List (Term (L.sort t))) : Except EncodeGap (Term (L.sort (.list t)) × Term .bool) := do
   let (_, n, dt) ← collD L (.list t) [t]
   let dflt ← need (lacks t) (defaultS L t)
   if items.length ≤ n then
-    pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt (items.map ((TTerm.bool true, ·, ())) ++
-      List.replicate (n - items.length) (TTerm.bool false, dflt, ())), tt)
+    pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt (items.map ((Term.bool true, ·, ())) ++
+      List.replicate (n - items.length) (Term.bool false, dflt, ())), tt)
   else pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt [], .bool false)
 
 /-- Whether each slot's key is `key` by the key equality `eq`. -/
-def hitQs {s : SmtSort} {ss : List SmtSort} (eq : EqT s) (key : TTerm s) (S : List (Slot (s :: ss))) :
-    List (TTerm .bool) :=
+def hitQs {s : SmtSort} {ss : List SmtSort} (eq : EqT s) (key : Term s) (S : List (Slot (s :: ss))) :
+    List (Term .bool) :=
   S.map fun sl => eq key sl.2.1
 
 /-- A lookup of `key` in a table's slots by the key equality `eq`: whether an occupied slot has the key, and the value
 of the first that has it (`dv` when none has). A table's keys are unique, so the first is the only one, whatever the
 slots' order. -/
-def lookupT {sk sv : SmtSort} (eq : EqT sk) (key : TTerm sk) (dv : TTerm sv) (S : List (Slot [sk, sv])) :
-    TTerm .bool × TTerm sv :=
-  (anySlotT S (hitQs eq key S), TTerm.pickT dv (List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) S (hitQs eq key S)))
+def lookupT {sk sv : SmtSort} (eq : EqT sk) (key : Term sk) (dv : Term sv) (S : List (Slot [sk, sv])) :
+    Term .bool × Term sv :=
+  (anySlotT S (hitQs eq key S), Term.pickT dv (List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) S (hitQs eq key S)))
 
 /-- How often `x` occurs among the occupied slots' items, by the item equality `eq`. -/
-def countEqT {s : SmtSort} (eq : EqT s) (x : TTerm s) (S : List (Slot [s])) : TTerm .int := countT S (hitQs eq x S)
+def countEqT {s : SmtSort} (eq : EqT s) (x : Term s) (S : List (Slot [s])) : Term .int := countT S (hitQs eq x S)
 
 /-- `==` on bags: as many items, and each item of the first occurs as often in the second. -/
-def bagEqT {s : SmtSort} (eq : EqT s) (A B : List (Slot [s])) : TTerm .bool :=
+def bagEqT {s : SmtSort} (eq : EqT s) (A B : List (Slot [s])) : Term .bool :=
   .and (.eq (sizeT A) (sizeT B)) (allSlotT A (A.map fun sl => .eq (countEqT eq sl.2.1 A) (countEqT eq sl.2.1 B)))
 
 /-- `==` on tables: as many entries, and each key of the first has a value in the second that `eq` finds equal, keys
 compared by `keq`. -/
-def tableEqT {sk sv : SmtSort} (keq : EqT sk) (eq : EqT sv) (dv : TTerm sv) (A B : List (Slot [sk, sv])) : TTerm .bool :=
+def tableEqT {sk sv : SmtSort} (keq : EqT sk) (eq : EqT sv) (dv : Term sv) (A B : List (Slot [sk, sv])) : Term .bool :=
   .and (.eq (sizeT A) (sizeT B))
     (allSlotT A (A.map fun sl => .and (lookupT keq sl.2.1 dv B).1 (eq sl.2.2.1 (lookupT keq sl.2.1 dv B).2)))
 
 /-- The item of the `k`-th occupied slot among `S`, where `r` counts the occupied slots before them; `dv` when fewer
 than `k + 1` are occupied. The counts are the same terms for every `k`, so a script defines each once. -/
-def nthT {s : SmtSort} (dv : TTerm s) (k : Nat) : TTerm .int → List (Slot [s]) → TTerm s
+def nthT {s : SmtSort} (dv : Term s) (k : Nat) : Term .int → List (Slot [s]) → Term s
   | _, [] => dv
   | r, (f, xs) :: S => .ite (.and f (.eq r (.int k))) xs.1 (nthT dv k (.share (.add r (.ite f (.int 1) (.int 0)))) S)
 
 /-- `==` on lists: as many items, and the items at each position equal by `eq`. A list's free slots may sit between
 occupied ones, so the `k`-th item is the `k`-th occupied slot's (`nthT`), not the `k`-th slot's. -/
-def listEqT {s : SmtSort} (eq : EqT s) (dv : TTerm s) (A B : List (Slot [s])) : TTerm .bool :=
+def listEqT {s : SmtSort} (eq : EqT s) (dv : Term s) (A B : List (Slot [s])) : Term .bool :=
   let n := (sizeT A).share
   .and (.eq n (sizeT B)) (allT ((List.range A.length).map fun k =>
     .or (.not (.lt (.int (k : Nat)) n)) (eq (nthT dv k (.int 0) A).share (nthT dv k (.int 0) B).share)))
 
 /-- `==` on fields `j`, `j + 1`, ... of constructor `k` of datatype `d`, each by its own equality at its sort. -/
-def fieldsEqT (d k : Nat) : Nat → (ts : List Ty) → EqFns L ts → TTerm (.dt d) → TTerm (.dt d) → TTerm .bool
+def fieldsEqT (d k : Nat) : Nat → (ts : List Ty) → EqFns L ts → Term (.dt d) → Term (.dt d) → Term .bool
   | _, [], _, _, _ => .bool true
   | j, _ :: ts, (f, fs), x, y => .and (f (.sel d k j x) (.sel d k j y)) (fieldsEqT d k (j + 1) ts fs x y)
 
 /-- `==` on a custom type whose variants are constructors `k`, `k + 1`, ... of datatype `d`: the same constructor
 with equal fields. -/
-def altsEqT (d : Nat) : Nat → (vs : List (List Ty)) → EqFnss L vs → TTerm (.dt d) → TTerm (.dt d) → TTerm .bool
+def altsEqT (d : Nat) : Nat → (vs : List (List Ty)) → EqFnss L vs → Term (.dt d) → Term (.dt d) → Term .bool
   | _, [], _, _, _ => .bool false
   | k, ts :: vs, (fs, fss), x, y =>
     .or (.and (.is d k x) (.and (.is d k y) (fieldsEqT L d k 0 ts fs x y))) (altsEqT d (k + 1) vs fss x y)
 
 /-- The term of a value of `t` that free slots hold, of `t`'s sort, a gap when the layout lacks a datatype it needs. -/
-abbrev defaultSE (t : Ty) : Except EncodeGap (TTerm (L.sort t)) := need (lacks t) (defaultS L t)
+abbrev defaultSE (t : Ty) : Except EncodeGap (Term (L.sort t)) := need (lacks t) (defaultS L t)
 
 mutual
 /-- Gleam's `==` on two terms of the type: SMT-LIB's `=` where codes are unique, multiset or map equality over the
@@ -950,12 +950,12 @@ def eqFnss : (vs : List (List Ty)) → Except EncodeGap (EqFnss L vs)
 end
 
 /-- Gleam's `==` on two codes. -/
-def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap (TTerm .bool) := do
+def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
   let f ← eqFn L t
   pure (f (← Code.sortedE t x) (← Code.sortedE t y))
 
 /-- The table's slots and the lookup of the key's code in them. -/
-def lookupCode (k v : Ty) (t : TTerm (L.sort (.table k v))) (key : TTerm (L.sort k)) : Except EncodeGap (TTerm .bool × TTerm (L.sort v)) := do
+def lookupCode (k v : Ty) (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) : Except EncodeGap (Term .bool × Term (L.sort v)) := do
   let (_, n, dt) ← collD L (.table k v) [k, v]
   let eq ← eqFn L k
   let dv ← defaultSE L v
@@ -967,37 +967,37 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | .mul, x, y => .ok (.mul x y)
   | .div, x, y => .ok (tdivT x y)
   | .mod, x, y => .ok (tmodT x y)
-  | .lt, x, y => .ok (TTerm.lt x y)
-  | .le, x, y => .ok (TTerm.le x y)
-  | .gt, x, y => .ok (TTerm.lt y x)
-  | .ge, x, y => .ok (TTerm.le y x)
-  | .and, x, y => .ok (TTerm.and x y)
-  | .or, x, y => .ok (TTerm.or x y)
-  | .concat, x, y => .ok (TTerm.cat x y)
+  | .lt, x, y => .ok (Term.lt x y)
+  | .le, x, y => .ok (Term.le x y)
+  | .gt, x, y => .ok (Term.lt y x)
+  | .ge, x, y => .ok (Term.le y x)
+  | .and, x, y => .ok (Term.and x y)
+  | .or, x, y => .ok (Term.or x y)
+  | .concat, x, y => .ok (Term.cat x y)
   | @BinOp.eq t _, x, y => do .ok (← eqCode L t x y)
   | @BinOp.ne t _, x, y => do .ok (.not (← eqCode L t x y))
 
 /-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
 the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`
 when none is. A slot wins when its own key is the only one among the occupied slots that fails to beat it. -/
-def pickCode (lt : TTerm .int → TTerm .int → TTerm .bool) (a : Ty) (b : TTerm (L.sort (.bag a))) (f : Codes L [a] → Except EncodeGap (Code L .int × TTerm .bool)) :
-    Except EncodeGap (TTerm (L.sort (Ty.result a Ty.pickError)) × TTerm .bool) := do
+def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L.sort (.bag a))) (f : Codes L [a] → Except EncodeGap (Code L .int × Term .bool)) :
+    Except EncodeGap (Term (L.sort (Ty.result a Ty.pickError)) × Term .bool) := do
   let (d, n, dt) ← collD L (.bag a) [a]
   let S := slotsOf (L.dtOf (.bag a)) dt n [L.sort a] b
   let R ← slotTerms f S
-  let ks := R.map fun r => TTerm.share (s := .int) r.1
-  let ws := ks.map fun k => TTerm.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))
+  let ks := R.map fun r => Term.share (s := .int) r.1
+  let ws := ks.map fun k => Term.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))
   let dv ← defaultSE L a
   let found ← ctorOf L (Ty.result a Ty.pickError) 0
-    [⟨_, TTerm.pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2.1)) S ws)⟩]
+    [⟨_, Term.pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2.1)) S ws)⟩]
   let tie ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 1 []⟩]
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
 /-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
 `ensures` and `on_answer` sites captured. -/
-def effectT (key : EffectKey) (input : TTerm (L.sort key.input)) (ens answer : List (Σ s, TTerm s)) :
-    Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
+def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s)) :
+    Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
   let de ← tupleD L key.ensures.keyΓ
@@ -1006,8 +1006,8 @@ def effectT (key : EffectKey) (input : TTerm (L.sort key.input)) (ens answer : L
 
 /-- An effect of the own kind `key`: its variant of the effect datatype, after the request kinds', with the input and
 the terms of the values the `on_answer` site captured. -/
-def ownT (key : OwnKey) (input : TTerm (L.sort key.input)) (answer : List (Σ s, TTerm s)) :
-    Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
+def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s)) :
+    Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (·.same key))
   let da ← tupleD L key.answer.Γ
@@ -1016,7 +1016,7 @@ def ownT (key : OwnKey) (input : TTerm (L.sort key.input)) (answer : List (Σ s,
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, args, h with
-  | .length, _, _ => .ok fun (s, ()) => .ok (TTerm.len s, tt)
+  | .length, _, _ => .ok fun (s, ()) => .ok (Term.len s, tt)
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
@@ -1027,8 +1027,8 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .durationAdd, _, _ => .ok fun (a, b, ()) => .ok (.add a b, tt)
   | .instantAdd, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .instantDiff, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (TTerm.lt a b, tt)
-  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (TTerm.lt b a, tt)
+  | .instantIsBefore, _, _ => .ok fun (a, b, ()) => .ok (Term.lt a b, tt)
+  | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (Term.lt b a, tt)
   | .require, args, _ => .ok fun (holds, rej, next, ()) => do
     let (v, c) ← next ()
     let r ← Code.sortedE _ rej
@@ -1112,12 +1112,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let k := (Ty.param 0).inst args
     let (d, n, dt) ← collD L (.table k ((Ty.param 1).inst args)) [k, (Ty.param 1).inst args]
     let S := slotsOf (L.dtOf (.table k ((Ty.param 1).inst args))) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
-    collOf L (.bag k) [k] (mapSlots (ss := [L.sort k, L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort k]) (fun (x, _) _ => (x, ())) S (S.map fun _ => TTerm.bool true))
+    collOf L (.bag k) [k] (mapSlots (ss := [L.sort k, L.sort ((Ty.param 1).inst args)]) (ss' := [L.sort k]) (fun (x, _) _ => (x, ())) S (S.map fun _ => Term.bool true))
   | .tableValues, args, _ => .ok fun (t, ()) => do
     let v := (Ty.param 1).inst args
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) v) [(Ty.param 0).inst args, v]
     let S := slotsOf (L.dtOf (.table ((Ty.param 0).inst args) v)) dt n [L.sort ((Ty.param 0).inst args), L.sort ((Ty.param 1).inst args)] t
-    collOf L (.bag v) [v] (mapSlots (ss := [L.sort ((Ty.param 0).inst args), L.sort v]) (ss' := [L.sort v]) (fun (_, y, _) _ => (y, ())) S (S.map fun _ => TTerm.bool true))
+    collOf L (.bag v) [v] (mapSlots (ss := [L.sort ((Ty.param 0).inst args), L.sort v]) (ss' := [L.sort v]) (fun (_, y, _) _ => (y, ())) S (S.map fun _ => Term.bool true))
   | .tableCount, args, _ => .ok fun (t, f, ()) => do
     let (d, n, dt) ← collD L (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))
       [(Ty.param 0).inst args, (Ty.param 1).inst args]
@@ -1263,7 +1263,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
     match h : L.find? (.adt i args [fs]) with
     | some (d, n) =>
       let (ys, c') ← encodePatch p σ d (Found.view ⟨d, n, h⟩ x) 0
-      pure (TTerm.ofFound h (.ctor d 0 ys), andT c c')
+      pure (Term.ofFound h (.ctor d 0 ys), andT c c')
     | none => .error (lacks (.adt i args [fs]))
   | .call f args, σ => do
     let (sf, c1) ← encode f σ
@@ -1318,8 +1318,8 @@ def encodeItems {Γ : List Ty} {t : Ty} : Items G Γ t → Codes L Γ → Enc (L
     let (ss, c2) ← encodeItems es σ
     pure (s :: ss, andT c1 c2)
 /-- The terms of the updated fields, from field `j`; `keep j` is field `j` of the old value. -/
-def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (d : Nat) → TTerm (.dt d) → Nat →
-    Enc (List (Σ s, TTerm s))
+def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (d : Nat) → Term (.dt d) → Nat →
+    Enc (List (Σ s, Term s))
   | .nil, _, _, _, _ => .ok ([], tt)
   | @PatchAt.keep _ _ _ t _ rest, σ, d, x, j => do
     let (ys, c) ← encodePatch rest σ d x (j + 1)
@@ -1332,7 +1332,7 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ →
 /-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
 clause needs no test: exhaustiveness rules out falling past it. -/
 def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes L Γ → Code L t →
-    Except EncodeGap (Option (Code L r × TTerm .bool))
+    Except EncodeGap (Option (Code L r × Term .bool))
   | .nil, _, _ => .ok none
   | .cons p body rest, σ, s => do
     let (m, δ) ← encodePat L p s

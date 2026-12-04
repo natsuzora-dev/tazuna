@@ -141,14 +141,14 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
-theorem codeOk_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail L t →
+theorem codeOk_ofSorted? : {t : Ty} → {x : Term (L.sort t)} → {c : Code L t} → Code.ofSorted? t x = some c → Avail L t →
     CodeOk L P ds H t c
   | .fn .., _, _, h, _ => by simp [Code.ofSorted?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.ofSorted?, Dsl.coding, DslCoding.ofSorted?, CodeOk, DslOk]
   | .int, _, _, _, ha | .str, _, _, _, ha | .point _, _, _, _, ha | .id, _, _, _, ha | .param _, _, _, _, ha
   | .list _, _, _, _, ha | .bag _, _, _, _, ha | .tuple _, _, _, _, ha | .adt .., _, _, _, ha | .table .., _, _, _, ha | .span, _, _, _, ha | .bool, _, _, _, ha => ha
 
-theorem avail_of_sorted? : {t : Ty} → {c : Code L t} → {x : TTerm (L.sort t)} → Code.sorted? t c = some x →
+theorem avail_of_sorted? : {t : Ty} → {c : Code L t} → {x : Term (L.sort t)} → Code.sorted? t c = some x →
     CodeOk L P ds H t c → Avail L t
   | .fn .., _, _, h, _ => by simp [Code.sorted?] at h
   | .dsl k a, _, _, h, ha => by cases k <;> simp_all [Code.sorted?, Dsl.coding, DslCoding.sorted?, CodeOk, DslOk]
@@ -197,12 +197,12 @@ theorem avail_str : Avail L .str := fun _ => trivial
 end
 
 /-- `dsl` gives a default term for each structure type with a sort that `D` holds (only data when `fx` is false). -/
-def DslDefaults (L : Layout) (D : Dsl → List Ty → Prop) (dsl : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a))))
+def DslDefaults (L : Layout) (D : Dsl → List Ty → Prop) (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
     (fx : Bool) : Prop :=
   ∀ k a, (Ty.dsl k a).sorted = true → (fx = false → (Ty.dsl k a).isData = true) → D k a → (dsl k a).isSome = true
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} {dsl : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a)))}
+variable {L : Layout} {D : Dsl → List Ty → Prop} {dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a)))}
   {fx : Bool}
 
 mutual
@@ -343,7 +343,7 @@ theorem sound_of_some {α : Type} {x : Except EncodeGap α} {q : α → Prop}
   | ok a => exact h a rfl
 
 theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
-    (fs : List (Σ s, TTerm s)) : Sound (fun _ => True) (adtCtor L i a vs k fs) := by
+    (fs : List (Σ s, Term s)) : Sound (fun _ => True) (adtCtor L i a vs k fs) := by
   unfold adtCtor; split
   · trivial
   · rename_i h
@@ -352,7 +352,7 @@ theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail 
     | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
 theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
-    (fs : List (Σ s, TTerm s)) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
+    (fs : List (Σ s, Term s)) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
   adtCtor_sound ha k fs
 
 theorem collD_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (ha : Avail L c)
@@ -438,7 +438,7 @@ theorem collOf_sound (hL : SortedLayout L) {c : Ty} {item : List Ty} (S : List (
   obtain ⟨x, hx⟩ := defaultItems_ok hL (hi hr.2)
   simp only [hx]; trivial
 
-theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (TTerm (L.sort t))) (ha : Avail L (.list t)) :
+theorem listOf_sound (hL : SortedLayout L) {t : Ty} (items : List (Term (L.sort t))) (ha : Avail L (.list t)) :
     Sound (fun _ => True) (listOf L t items) := by
   unfold listOf
   refine sound_bind (collD_sound hL ha fun h => ⟨h.2.2, h.2.1⟩) fun r hr => ?_
@@ -671,7 +671,7 @@ theorem mem_of_findIdx {α : Type} {p : α → Bool} {xs : List α} {k : Nat} (h
   simpa [List.findIdx?_isSome, List.any_eq_true] using this
 
 /-- An effect of a kind the layout must have: its variant is found, else its fields are no data with sorts. -/
-theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : TTerm (L.sort key.input)) (ens answer : List (Σ s, TTerm s))
+theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s))
     (he : Avail L (.dsl .effect [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.effects) :
     Sound (fun _ => True) (effectT L key input ens answer) := by
@@ -695,7 +695,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : TTerm (L.
     simp only [hde, hda]; trivial
 
 /-- An effect of an own kind the layout must have: its variant is found, else its fields are no data with sorts. -/
-theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : TTerm (L.sort key.input)) (answer : List (Σ s, TTerm s))
+theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s))
     (he : Avail L (.dsl .effect [key.event]))
     (hk : Ty.sorteds key.fields = true → (Ty.tuple key.fields).isData = true → key ∈ L.owns) :
     Sound (fun _ => True) (ownT L key input answer) := by
@@ -806,7 +806,7 @@ theorem collD_table (hL : SortedLayout L) {k v : Ty} (h : Avail L (.table k v)) 
     Sound (fun r => L.find? (.table k v) = some (r.1, r.2.1) ∧ Got L (.table k v)) (collD L (.table k v) [k, v]) :=
   collD_sound hL h fun h => ⟨h.2.2.2, h.2.2.1⟩
 
-theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : TTerm (L.sort (.table k v))) (key : TTerm (L.sort k)) (h : Avail L (.table k v)) :
+theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) (h : Avail L (.table k v)) :
     Sound (fun _ => Got L (.table k v)) (lookupCode L k v t key) := by
   unfold lookupCode
   refine sound_bind (collD_table hL h) fun _ hr =>
@@ -814,7 +814,7 @@ theorem lookupCode_sound (hL : SortedLayout L) {k v : Ty} (t : TTerm (L.sort (.t
   obtain ⟨dv, hdv⟩ := defaultSE_ok hL (got_table hr.2).2.1
   simp only [hdv]; exact hr.2
 
-theorem pickCode_sound (hL : SortedLayout L) (lt : TTerm .int → TTerm .int → TTerm .bool) {a : Ty} (b : TTerm (L.sort (.bag a))) {f : Code L (.fn [a] .int)}
+theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → Term .bool) {a : Ty} (b : Term (L.sort (.bag a))) {f : Code L (.fn [a] .int)}
     (hb : Avail L (.bag a)) (hf : CodeOk L P ds H (.fn [a] .int) f) (hr : Avail L (Ty.result a Ty.pickError)) :
     Sound (fun _ => True) (pickCode L lt a b f) := by
   unfold pickCode
@@ -1145,7 +1145,7 @@ theorem lacks_of_avail {t : Ty} (ha : Avail L t) (hn : L.find? t = none) (hf : L
   | false => rfl
   | true => have := hf (ha (lacks_gap hg)); simp [hn] at this
 
-theorem codeOk_ite {r : Ty} {m : TTerm .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
+theorem codeOk_ite {r : Ty} {m : Term .bool} {a b c : Code L r} (h : Code.ite? r m a b = some c) (ha : CodeOk L P ds H r a) :
     CodeOk L P ds H r c := by
   simp only [Code.ite?, Option.bind_eq_bind] at h
   cases hx : Code.sorted? r a with
@@ -1223,7 +1223,7 @@ theorem ExprAt.tys_head {G Γ : List Ty} {t : Ty} (e : Expr G Γ t) : t ∈ Expr
   cases e <;> simp [ExprAt.tys]
 
 theorem encodes_cons_ok {Γ ts : List Ty} {t : Ty} {e : Expr G Γ t} {es : Exprs G Γ ts} {σ : Codes L Γ}
-    {x : Codes L (t :: ts) × TTerm .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
+    {x : Codes L (t :: ts) × Term .bool} (h : encodes L gs (.cons e es) σ = .ok x) :
     ∃ a b, encode L gs e σ = .ok a ∧ encodes L gs es σ = .ok b ∧ x.1 = (a.1, b.1) := by
   simp only [encodes, bind, Except.bind] at h
   cases ha : encode L gs e σ with
@@ -1504,7 +1504,7 @@ theorem encodeItems_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} →
 theorem encodePatch_sound (hC : Covers L P ds) : {Γ : List Ty} → {ts : List Ty} → (p : Patch G Γ ts) → (σ : Codes L Γ) →
     CodesOk L P ds H Γ σ → (∀ u ∈ PatchAt.tys p, Avail L u) → (∀ s ∈ PatchAt.sites D p, s ∈ P) →
     (∀ h ∈ p.handles, HandleOk ds H h) → (∀ x ∈ PatchAt.sends D p, x.Covered L P H) →
-    GlobsOk L P ds H D gs p.globals → (d : Nat) → (x : TTerm (.dt d)) → (j : Nat) →
+    GlobsOk L P ds H D gs p.globals → (d : Nat) → (x : Term (.dt d)) → (j : Nat) →
     Sound (fun _ => True) (encodePatch L gs p σ d x j)
   | _, _, .nil, _, _, _, _, _, _, _, _, _, _ => trivial
   | _, _, .keep rest, σ, hσ, ht, hs, hh, hR, hg, d, x, j => by

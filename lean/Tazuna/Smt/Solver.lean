@@ -214,7 +214,7 @@ answer is the answer; where no fixing confirms it, or the variant has no verdict
 read, the variant's or a confirmation's, is the answer, so a crash never decides which script answers. Every script
 asked is cached by its own text. -/
 def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype) (vars : List SmtSort)
-    (lits : List String) (abs : Keyed) (fixed : List (TTerm .bool) → Keyed) (exact : IO Asked) : IO Asked := do
+    (lits : List String) (abs : Keyed) (fixed : List (Term .bool) → Keyed) (exact : IO Asked) : IO Asked := do
   match ← s.runKeyed dir abs with
   | .unsat => return .answered .unsat abs
   | .failed out => return .answered (.failed out) abs
@@ -232,7 +232,7 @@ def Solver.overApprox (s : Solver) (dir : System.FilePath) (dts : List Datatype)
 has one (`Solver.overApprox`), else the exact script, each written by `p` (`exact_text`, `abs_text`). Without
 `fallback`, an abstract variant that decides nothing answers unknown instead of asking the exact script: a cube that
 can still split is cheaper split (`Asked.notAsked`). Each answer read from the cache directory `dir` where kept. -/
-def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (TTerm .bool))
+def Solver.askPrefixed (s : Solver) (dir : System.FilePath) (p : SentPrefix) (goals : List (Term .bool))
     (fallback : Bool := true) : IO Asked := do
   let exact : IO Asked := do
     let q := p.exactAsk goals

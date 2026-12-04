@@ -13,8 +13,8 @@ open Tazuna.Ir
 occupied, and the step terms after the last internal step, whose slots are every internal step's news, own and event
 slots. -/
 structure SettleOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
-  steps : List (TTerm .bool × OwnStepOut L v shs)
-  over : TTerm .bool
+  steps : List (Term .bool × OwnStepOut L v shs)
+  over : Term .bool
   terms : StepTerms L v shs
 
 /-- The fault the model names: the first running internal step that faults, else the bound when a place past it is
@@ -25,7 +25,7 @@ def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.eve
   | none => if (o.over.denote M).toBool then some .cascadeLimit else none
 
 /-- Whether the cascade faults: an internal step it runs faults, or a place past the bound is occupied. -/
-def SettleOut.faultT {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : TTerm .bool := .or o.terms.fault o.over
+def SettleOut.faultT {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : Term .bool := .or o.terms.fault o.over
 
 section
 variable (L : Layout) (T : List TypeDecl)
@@ -33,14 +33,14 @@ variable (L : Layout) (T : List TypeDecl)
 /-- The cascade from queue place `k` with `fuel` internal steps left, over the own slots `S` and the step terms `t`
 (its slots are not read): its terms and its condition (each internal step's, where it runs). -/
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : TTerm (L.sort (.dsl .effect [v.event]))) (now : TTerm .int) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .effect [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
       tt⟩
   | f + 1, k, S, t => do
     let qa := queueAt dflt S k
-    let act := TTerm.share (.and (.not t.fault) qa.1)
+    let act := Term.share (.and (.not t.fault) qa.1)
     let ⟨o, c⟩ ← encodeOwnStep L T P live v shs senv apply t.done.records now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
     let t1 := pickTerms act o.terms ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩
@@ -63,16 +63,16 @@ theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String ×
 theorem settleFrom_none (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom T fuel k a = .ok a := by
   unfold Step.settleFrom; rw [h]
 
-theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : TTerm .bool} {o : OwnStepOut L v shs} {steps : List (TTerm .bool × OwnStepOut L v shs)} {over : TTerm .bool}
+theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool} {o : OwnStepOut L v shs} {steps : List (Term .bool × OwnStepOut L v shs)} {over : Term .bool}
     {t t' : StepTerms L v shs} (h : ((act.denote M).toBool && (o.terms.fault.denote M).toBool) = false) :
     SettleOut.fault? M ⟨(act, o) :: steps, over, t⟩ = SettleOut.fault? M ⟨steps, over, t'⟩ := by
   simp only [SettleOut.fault?, List.find?_cons, h]
 
 /-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
-    {o : SettleOut L v shs} → {c : TTerm .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
   | 0, _, _, _, htf, _, _, henc => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
@@ -82,12 +82,12 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hact : (TTerm.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
-      simp [TTerm.denote, htf, toBool_bool]
-    generalize TTerm.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
+      simp [Term.denote, htf, toBool_bool]
+    generalize Term.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
     have h1 : (pickTerms act o1.terms
         ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩).fault.denote M = .bool true := by
-      simp only [pickTerms, TTerm.denote_share, TTerm.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]; exact htf
+      simp only [pickTerms, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]; exact htf
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
     exact h3
 
@@ -101,9 +101,9 @@ def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v
 
 /-- After a fault no internal step runs, so the cascade's condition asks for nothing. -/
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
-    {o : SettleOut L v shs} → {c : TTerm .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
   | 0, _, _, _, _, _, _, henc => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
@@ -113,12 +113,12 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
     obtain ⟨⟨o1, c1⟩, -, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨rest, c2⟩, h2, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have hact : (TTerm.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
-      simp [TTerm.denote, htf, toBool_bool]
-    generalize TTerm.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M = .bool false := by
+      simp [Term.denote, htf, toBool_bool]
+    generalize Term.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
     rw [holds_andT]
     refine ⟨by rw [holds_ite, hact]; exact holds_tt, settle_cond_fault f (k + 1) _ _ ?_ h2⟩
-    simp only [pickTerms, TTerm.denote_share, TTerm.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
+    simp only [pickTerms, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
     exact htf
 
 /-- The cascade: where, if an internal step may run, every own kind's functions fit, the condition holds exactly when every internal step the cascade
@@ -126,9 +126,9 @@ runs fits (`settleFits`), and wherever it holds the fault the model names is `St
 cascade runs to its end with what the terms denote (`AccRel`, own effects queued from `a`'s queue length). -/
 theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : TTerm .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs) {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} (J : Step.Acc v → Prop)
+    (senv : ServiceEnv L v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
@@ -137,7 +137,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     MachinesRel M L T v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
-    {o : SettleOut L v shs} → {c : TTerm .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
     (Holds M c ↔ settleFits L.count T fuel k a) ∧
     (Holds M c → o.faultT.denote M = .bool (o.fault? M).isSome ∧
@@ -151,8 +151,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
     refine ⟨?_, ?_⟩
     · by_cases hlt : k < a.own.length <;>
-        simp [SettleOut.faultT, SettleOut.fault?, TTerm.denote, htf, hk.1, toBool_bool, hlt]
-    simp only [SettleOut.fault?, TTerm.denote, List.find?_nil, htf, hk.1, toBool_bool, Bool.not_false, Bool.true_and]
+        simp [SettleOut.faultT, SettleOut.fault?, Term.denote, htf, hk.1, toBool_bool, hlt]
+    simp only [SettleOut.fault?, Term.denote, List.find?_nil, htf, hk.1, toBool_bool, Bool.not_false, Bool.true_and]
     by_cases hlt : k < a.own.length
     · simp only [hlt, decide_true, ite_true]
       unfold Step.settleFrom
@@ -172,10 +172,10 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hcx1 := hcx (Nat.succ_ne_zero f)
     have hcx2 : f ≠ 0 → _ := fun _ => hcx1
     have hk := queueAt_rel dflt hS (k := k) k (by simp)
-    have hact : (TTerm.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M =
+    have hact : (Term.share (.and (.not t.fault) (queueAt dflt S k).1)).denote M =
         .bool (decide (k < a.own.length)) := by
-      simp [TTerm.denote, htf, hk.1, toBool_bool]
-    generalize TTerm.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
+      simp [Term.denote, htf, hk.1, toBool_bool]
+    generalize Term.share (.and (.not t.fault) (queueAt dflt S k).1) = act at hact h2 ⊢
     refine ⟨?_, fun hc => ?_⟩
     · rw [holds_andT]
       by_cases hlt : k < a.own.length
@@ -188,8 +188,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           rw [holds_ite, hact']; simp only [toBool_bool, ite_true]
         simp only [settleFits, List.getElem?_eq_getElem hlt]
         rw [hite, e1]
-        have hpick : ∀ {σ : SmtSort} (x y : TTerm σ), (TTerm.share (.ite act x y)).denote M =
-            x.denote M := fun x y => by simp [TTerm.denote, hact', toBool_bool]
+        have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
+            x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn T a a.own[k] = .ok a' → settleFits L.count T f (k + 1) a') := by
           intro hc1
           obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq
@@ -227,8 +227,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         simp only [hlt, decide_false] at hact'
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
-        have hpick : ∀ {σ : SmtSort} (x y : TTerm σ), (TTerm.share (.ite act x y)).denote M =
-            y.denote M := fun x y => by simp [TTerm.denote, hact', toBool_bool]
+        have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
+            y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         have hS1 : OwnRel M L (S ++ (gateOwns act
             o1.terms.done.owns ++ [])) a.own 0 := by
           have := ownRel_append hS (ownRel_append (ownRel_gate_false (L := L) (e := v.event) hact'
@@ -262,8 +262,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hsem : Step.settleFrom T (f + 1) k a = (Step.runOwn T a a.own[k]) >>= Step.settleFrom T f (k + 1) := by
           exact Step.settleFrom.eq_3 T k a a.own[k] f (List.getElem?_eq_getElem hlt)
         rw [hsem]
-        have hpick : ∀ {σ : SmtSort} (x y : TTerm σ), (TTerm.share (.ite act x y)).denote M =
-            x.denote M := fun x y => by simp [TTerm.denote, hact', toBool_bool]
+        have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
+            x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         revert hrun
         cases hof : o1.fault? M with
         | some f' =>
@@ -272,7 +272,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           have hst := settle_fault_stays (L := L) (T := T) (M := M) f (k + 1) _ _
             (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) h2
           refine ⟨?_, ?_⟩
-          · simp [SettleOut.faultT, SettleOut.fault?, TTerm.denote, hact', toBool_bool, hft, hof, hst]
+          · simp [SettleOut.faultT, SettleOut.fault?, Term.denote, hact', toBool_bool, hft, hof, hst]
           simp only [SettleOut.fault?, List.find?_cons, hact', toBool_bool, hft, Bool.and_self, hof, hrun, bind, Except.bind]
         | none =>
           intro hdone
@@ -302,8 +302,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hnone : a.own[k]? = none := List.getElem?_eq_none (by omega)
         have hnone1 : a.own[k + 1]? = none := List.getElem?_eq_none (by omega)
         rw [settleFrom_none (f + 1) k a hnone]
-        have hpick : ∀ {σ : SmtSort} (x y : TTerm σ), (TTerm.share (.ite act x y)).denote M =
-            y.denote M := fun x y => by simp [TTerm.denote, hact', toBool_bool]
+        have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
+            y.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
         rw [settle_fault_skip (t' := rest.terms) (by simp [hact', toBool_bool])]
         have hS1 : OwnRel M L (S ++ (gateOwns act
             o1.terms.done.owns ++ [])) a.own 0 := by
@@ -350,7 +350,7 @@ def SitesFit (L : Layout) (P : List AnySite) (v : ServiceV) : Prop :=
 
 /-- The cascade's codes condition: every own kind's (`ownCodesT`), where the cascade may run. A step builds it after
 its end, whose cascade builds every own kind's codes at each place it may run, so its gaps are the end's. -/
-def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) : Except EncodeGap (TTerm .bool) :=
+def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) : Except EncodeGap (Term .bool) :=
   if v.cascadeNat = 0 then pure tt else do pure (allT (← (L.ownsOf v.event).mapM (ownCodesT L P v)))
 
 theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → Prop} {q : β → Prop}
@@ -364,7 +364,7 @@ theorem forall2_forall_iff {α β : Type} {R : α → β → Prop} {p : α → P
 section
 variable {M : Model} {L : Layout} {P : List AnySite} {v : ServiceV}
 
-theorem ownCodesT_exact {key : OwnKey} {t : TTerm .bool} (h : ownCodesT L P v key = .ok t) :
+theorem ownCodesT_exact {key : OwnKey} {t : Term .bool} (h : ownCodesT L P v key = .ok t) :
     Holds M t ↔ ownCodesFit L.count (ownShape v P key) := by
   unfold ownCodesT at h
   obtain ⟨sh, hsh, h⟩ := bind_ok.1 h
@@ -380,7 +380,7 @@ theorem ownCodesT_exact {key : OwnKey} {t : TTerm .bool} (h : ownCodesT L P v ke
     cases pure_ok.1 h
     exact queryCode_exact hqc
 
-theorem sitesT_exact {t : TTerm .bool} (h : sitesT L P v = .ok t) : Holds M t ↔ SitesFit L P v := by
+theorem sitesT_exact {t : Term .bool} (h : sitesT L P v = .ok t) : Holds M t ↔ SitesFit L P v := by
   unfold sitesT at h
   unfold SitesFit
   split at h

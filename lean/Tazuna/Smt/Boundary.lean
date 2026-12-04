@@ -562,7 +562,7 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
     | none => rfl
     | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys]) k
 
-theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : TTerm .int) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
+theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term .int) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun _ => True) (inp.validT L fresh) := by
   have nm := fun t (ht : t ∈ inp.dataTys) x => sound_lacksData (o := namesT L fresh t x) (ha t ht)
     fun hh he _ => namesT_isSome fresh t hh he x
@@ -588,7 +588,7 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
 include hv
 
-theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (TTerm .bool × TTerm ((Layout.ofService v bnd).sort .id))) (sel : TTerm .int) (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
+theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (sel : Term .int) (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT) (ha : KindAvail (bnd := bnd) v inp)
     {x : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT × EncodeGap}
     (h : unrollKind (Layout.ofService v bnd) T c.P v senv .taken S shown sel inp = .error x) : x.2.isLayout = false := by
   unfold unrollKind at h
@@ -602,7 +602,7 @@ theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (sho
       | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.2) h3
       | ok wf => simp only [h1, h2, h3] at h; cases h
 
-theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (TTerm .bool × TTerm ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
+theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
     ∀ p ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).gaps, p.2.isLayout = false := by
   intro p hp
   simp only [unrollOne, List.mem_filterMap, List.mem_map, List.mem_filter] at hp
@@ -614,7 +614,7 @@ theorem unrollOne_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (show
   · cases hr
 
 omit hv in
-theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (TTerm .bool × TTerm ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
+theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v (shapes v)) (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) (i b : Nat) (f : Option (PickKind v)) :
     ∀ t ∈ (unrollOne (Layout.ofService v bnd) T c.P v senv .taken S shown i b f).tys, Avail (Layout.ofService v bnd) t := by
   intro t ht
   simp only [unrollOne, List.mem_append, List.mem_singleton, List.mem_flatMap] at ht
@@ -623,7 +623,7 @@ theorem unrollOne_avail (S : SymState (Layout.ofService v bnd) v (shapes v)) (sh
   · obtain ⟨k, hk, b', rfl⟩ := mem_placeKinds _ _ inp hinp
     exact (unrollKinds_avail v k hk b').1 t ht
 
-theorem unrollSteps_gap : (S : SymState (Layout.ofService v bnd) v (shapes v)) → (shown : List (TTerm .bool × TTerm ((Layout.ofService v bnd).sort .id))) → (i b : Nat) → (fs : List (Option (PickKind v))) →
+theorem unrollSteps_gap : (S : SymState (Layout.ofService v bnd) v (shapes v)) → (shown : List (Term .bool × Term ((Layout.ofService v bnd).sort .id))) → (i b : Nat) → (fs : List (Option (PickKind v))) →
     (∀ p ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).gaps, p.2.isLayout = false) ∧
       ∀ t ∈ (unrollSteps (Layout.ofService v bnd) T c.P v senv S shown i b fs).tys,
         Avail (Layout.ofService v bnd) t
@@ -683,7 +683,7 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
 include hv
 
 /-- In each service's layout, the pending names term is always built. -/
-theorem namesPendingT_ofService (n : TTerm .int) (pending : TTerm ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
+theorem namesPendingT_ofService (n : Term .int) (pending : Term ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
     ∃ c, namesPendingT (Layout.ofService v bnd) (shapes v) n pending = some c := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -792,7 +792,7 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
 theorem tablesEqT_sound (hL : SortedLayout L) : (ms : List (MachineV r e)) → (∀ m ∈ ms, Avail L m.table) →
-    (xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms) → Sound (fun _ => True) (tablesEqT L ms xs ys)
+    (xs ys : PerMachine (fun m => Term (L.sort m.table)) ms) → Sound (fun _ => True) (tablesEqT L ms xs ys)
   | [], _, .nil, .nil => trivial
   | m :: ms, h, .cons x xs, .cons y ys => by
     simp only [tablesEqT]

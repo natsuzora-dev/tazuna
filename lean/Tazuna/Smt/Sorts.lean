@@ -129,7 +129,7 @@ end
 one of its SMT sort too. -/
 theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.srt? t).isSome = true)
     (ht : t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
-    ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.srt? t = some σ → Val.InSrt dts' σ w := by
+    ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.srt? t = some σ → Val.InSort dts' σ w := by
   rcases ht with ht | ⟨e, rfl⟩
   · obtain ⟨w, hw⟩ := sorted_exists hd t hs ht
     exact ⟨fixV L t w, varSorted_of_sorted (fixV_sorted t w hw), fixV_inTypeSort t w ht⟩
@@ -144,7 +144,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     rw [hsrt σ hσ]
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd' hf
     simp only [Layout.datatype?, hfs, Option.some.injEq] at hD1; subst hD1
-    exact inSrt_ctor hD2 rfl trivial
+    exact inSort_ctor hD2 rfl trivial
   | cons fs rest =>
     simp only [Layout.datatype?, hfs, Option.pure_def, Option.bind_eq_bind, List.mapM_cons] at hdt
     have hsrts := mapM_some_mem (Option.isSome_of_isSome_bind (Option.isSome_of_isSome_bind hdt))
@@ -161,7 +161,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hfss
     obtain ⟨ss, hss, _, -, rfl⟩ := hfss
-    exact inSrt_ctor hD2 rfl (fixVs_inSrts hd' fs hdatas ws ss hss)
+    exact inSort_ctor hD2 rfl (fixVs_inSorts hd' fs hdatas ws ss hss)
 
 /-- The sorts of a script's variables hold values wherever the script's declarations are found and each type is data
 or an effect: `Unsat`'s `sorts`. -/
@@ -170,7 +170,7 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
     SortsInhabited L tys := by
   have hs := mapM_some_mem (f := L.srt?) (xs := tys) (by simp [hv])
   have hw : ∀ n (h : n < tys.length), ∃ w, VarSorted L tys[n] w ∧
-      ∀ dts' σ, L.datatypes? = some dts' → L.srt? tys[n] = some σ → Val.InSrt dts' σ w := fun n h =>
+      ∀ dts' σ, L.datatypes? = some dts' → L.srt? tys[n] = some σ → Val.InSort dts' σ w := fun n h =>
     varSorted_exists hL hd (hs _ (List.getElem_mem h)) (ht _ (List.getElem_mem h))
   refine ⟨{ coverModel L [] with vars := fun n => if h : n < tys.length then (hw n h).choose else .bool false },
     fun n h => ?_, layoutSorted_of (fun _ h => selSorted_coverModel L [] h) fun n t hn dts' σ hd' hσ => ?_⟩

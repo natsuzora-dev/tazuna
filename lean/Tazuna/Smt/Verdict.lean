@@ -57,7 +57,7 @@ def AbsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
 /-- No model of the script satisfying `P` that is an SMT-LIB structure for the script's declarations (`WellSorted`)
 and gives each shared definition its body's value, as `define-fun` does (`Defs.Sat`), satisfies every assertion. -/
 def NoModel (s : Script) (P : Model → Prop) : Prop :=
-  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (TTerm.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
+  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map (⟨_, ·⟩)) {}).2.Sat M →
     ∃ a ∈ s.asserts, ¬ Holds M a
 
 /-- A script with no model whatever its definitions: its assertions, terms the encoding built, read none, and every
@@ -66,7 +66,7 @@ theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Mo
     (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
   obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map (⟨_, ·⟩)) M
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
-  exact ⟨a, ha, fun hh => hna (by simpa [Holds, TTerm.denote_defs M f a] using hh)⟩
+  exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a] using hh)⟩
 
 /-- The solver found no model of a script it read for the question: of its script, no model whose variables hold
 values of the sorts of the question's types (`VarsSorted`); or of the abstract variant it reads
@@ -139,20 +139,20 @@ theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : L
 section
 variable {M : Model}
 
-theorem holds_not (a : TTerm .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
-  simp [Holds, TTerm.denote, Val.toBool]
+theorem holds_not (a : Term .bool) : Holds M (.not a) ↔ ¬ Holds M a := by
+  simp [Holds, Term.denote, Val.toBool]
 
-theorem holds_or (a b : TTerm .bool) : Holds M (.or a b) ↔ Holds M a ∨ Holds M b := by
-  simp [Holds, TTerm.denote, Val.toBool]
+theorem holds_or (a b : Term .bool) : Holds M (.or a b) ↔ Holds M a ∨ Holds M b := by
+  simp [Holds, Term.denote, Val.toBool]
 
-theorem holds_anyT (ts : List (TTerm .bool)) : Holds M (anyT ts) ↔ ∃ t ∈ ts, Holds M t := by
+theorem holds_anyT (ts : List (Term .bool)) : Holds M (anyT ts) ↔ ∃ t ∈ ts, Holds M t := by
   simp [Holds, anyT_denote, Val.toBool]
 
-theorem holds_allT_rules (rules : List (String × TTerm .bool)) : Holds M (allT (rules.map (·.2))) ↔ brokenIn M rules = [] := by
+theorem holds_allT_rules (rules : List (String × Term .bool)) : Holds M (allT (rules.map (·.2))) ↔ brokenIn M rules = [] := by
   rw [brokenIn_nil]; simp [Holds, allT_denote, Val.toBool]
 
 /-- A name `brokenIn` reports is a rule of that name whose holds term is false. -/
-theorem mem_brokenIn {rules : List (String × TTerm .bool)} {n : String} (h : n ∈ brokenIn M rules) :
+theorem mem_brokenIn {rules : List (String × Term .bool)} {n : String} (h : n ∈ brokenIn M rules) :
     ∃ rule ∈ rules, ¬ Holds M rule.2 ∧ rule.1 = n := by
   simp only [brokenIn, List.mem_filterMap] at h
   obtain ⟨⟨a, b⟩, hm, h⟩ := h
@@ -162,18 +162,18 @@ theorem mem_brokenIn {rules : List (String × TTerm .bool)} {n : String} (h : n 
     cases h
     exact ⟨(a, b), hm, by simpa [Holds] using hb, rfl⟩
 
-theorem mem_ruleNames {rules : List (String × TTerm .bool)} {rule : String × TTerm .bool} (hm : rule ∈ rules) :
+theorem mem_ruleNames {rules : List (String × Term .bool)} {rule : String × Term .bool} (hm : rule ∈ rules) :
     rule.1 ∈ ruleNames rules :=
   (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map_of_mem hm)
 
-theorem holds_brokenT {rules : List (String × TTerm .bool)} {rule : String × TTerm .bool} (hm : rule ∈ rules)
+theorem holds_brokenT {rules : List (String × Term .bool)} {rule : String × Term .bool} (hm : rule ∈ rules)
     (hb : ¬ Holds M rule.2) : Holds M (brokenT rule.1 rules) := by
   unfold brokenT
   rw [holds_anyT]
   exact ⟨.not rule.2, List.mem_filterMap.2 ⟨rule, hm, by simp⟩, (holds_not _).2 hb⟩
 
 /-- A broken rule named `r` makes the question of its name true. -/
-theorem brokenT_of_mem {rules : List (String × TTerm .bool)} {r : String} (h : r ∈ brokenIn M rules) :
+theorem brokenT_of_mem {rules : List (String × Term .bool)} {r : String} (h : r ∈ brokenIn M rules) :
     r ∈ ruleNames rules ∧ Holds M (brokenT r rules) := by
   obtain ⟨rule, hm, hb, rfl⟩ := mem_brokenIn h
   exact ⟨mem_ruleNames hm, holds_brokenT hm hb⟩
@@ -337,7 +337,7 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
     exact breaksAll_effect (by simp [OwnKindOut.targets]) (by simp [OwnKindOut.breaks, holds_tt])
 
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
-  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, TTerm.denote, Val.toBool] at h
+  refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
 /-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
 kind's, or a place past the bound is occupied. -/
@@ -530,7 +530,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem bound_holds {side held cond : TTerm .bool} (h : ¬ Holds M (.or (.not side) (andT held (.not cond)))) :
+theorem bound_holds {side held cond : Term .bool} (h : ¬ Holds M (.or (.not side) (andT held (.not cond)))) :
     Holds M side ∧ (Holds M held → Holds M cond) := by
   rw [holds_or, holds_not, holds_andT, holds_not] at h
   exact ⟨Classical.byContradiction fun h' => h (.inl h'),
@@ -602,7 +602,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
-    (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (TTerm .bool)) :
+    (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (Term .bool)) :
     ∀ c ∈ (a.script X).context, Holds M c := by
   have ok := stepAsk_ok ha
   obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
@@ -623,7 +623,7 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
       (fun sm h => (hkeys sm h).2.2) hshape
 
 /-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
-theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (TTerm .bool)}
+theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (Term .bool)}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
@@ -721,7 +721,7 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : TTerm .bool}
+    (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : Term .bool}
     (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ Holds M c) : ¬ Holds M goal := by
   intro hg
   obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun

@@ -17,23 +17,23 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 /-- The names of the rules, each once, in their order. -/
-def ruleNames (rules : List (String × TTerm .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
+def ruleNames (rules : List (String × Term .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
 /-- Whether a rule of the name `sel` is broken. -/
-def brokenT (sel : String) (rules : List (String × TTerm .bool)) : TTerm .bool :=
+def brokenT (sel : String) (rules : List (String × Term .bool)) : Term .bool :=
   anyT (rules.filterMap fun r => if r.1 = sel then some (.not r.2) else none)
 
 /-- Whether an instance's rule of the name `sel` is broken. -/
-def instBrokenT (sel : String) (checks : List InstChecks) : TTerm .bool :=
+def instBrokenT (sel : String) (checks : List InstChecks) : Term .bool :=
   anyT (checks.flatMap fun cs => cs.slots.map fun c => .and c.occupied (brokenT sel c.rules))
 
 /-- Whether every instance's rules hold. -/
-def instHoldT (checks : InstChecks) : TTerm .bool :=
+def instHoldT (checks : InstChecks) : Term .bool :=
   allT (checks.slots.map fun c => .or (.not c.occupied) (allT (c.rules.map (·.2))))
 
 /-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
 the end, not from the state before, since a rule broken there is what the step's fault names. -/
-def invariantTargets {v : ServiceV} (rules : List (String × TTerm .bool)) (checks : PerMachine (fun _ => InstChecks) v.machines) :
+def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (checks : PerMachine (fun _ => InstChecks) v.machines) :
     List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
     checks.toSigma.flatMap fun ⟨m, cs⟩ => (ruleNames (cs.slots.flatMap (·.rules))).map (.invariant (some m.name))
@@ -52,7 +52,7 @@ def SymInput.tys : SymInput L v shs n → List Ty
   | .clock _ (some ⟨j, _⟩) => [.int, (v.machines.get j).key]
 
 /-- The terms of an input, in the order of `SymInput.tys`. -/
-def SymInput.terms : SymInput L v shs n → List (Σ s, TTerm s)
+def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
   | .answer _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
   | .event _ value => [⟨_, value⟩]
@@ -91,7 +91,7 @@ end
 
 /-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
 accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
-def StepOut.reached {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → TTerm .bool
+def StepOut.reached {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
   | .command o => andT o.callerOk (andT (allT (o.rules.map (·.2)))
       (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))))
   | .answer o => allT (o.rules.map (·.2))
@@ -112,7 +112,7 @@ def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => 
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
-def FinishOut.broken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (mach : Option String) (rule : String) : TTerm .bool :=
+def FinishOut.broken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (mach : Option String) (rule : String) : Term .bool :=
   match mach with
   | none => brokenT rule fo.invariants
   | some m => instBrokenT rule (machineChecks m fo.checks)
@@ -132,7 +132,7 @@ def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKin
   | .query name _ | .missing name => [.effect name]
 
 /-- Whether the internal step breaks the target, as its fault names it (`OwnKindOut.fault?`). -/
-def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → TTerm .bool
+def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
     if name = c then andT o.callerOk (andT (allT (o.rules.map (·.2))) (andT o.decided.ok (brokenT rule o.decided.ensures)))
     else .bool false
@@ -148,7 +148,7 @@ def SettleOut.targets {L : Layout} {shs : List (PendingShape v.event)} (o : Sett
 
 /-- Whether the cascade faults by the target: a place past the bound is occupied, or an internal step that runs
 breaks it in the kind its effect is. -/
-def SettleOut.breaks {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : FaultTarget → TTerm .bool
+def SettleOut.breaks {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : FaultTarget → Term .bool
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
@@ -159,7 +159,7 @@ def StepOut.topTargets {L : Layout} {shs : List (PendingShape v.event)} {k : Ste
   | _, _ => []
 
 /-- Whether the input itself breaks the target. -/
-def StepOut.topBreaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → List (TTerm .bool)
+def StepOut.topBreaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → List (Term .bool)
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
         [andT co.callerOk (andT (allT (co.rules.map (·.2))) (andT co.decided.ok (brokenT rule co.decided.ensures)))]
@@ -175,7 +175,7 @@ def StepOut.targets {L : Layout} {shs : List (PendingShape v.event)} {k : StepKi
 
 /-- Whether the step breaks the target, where its input is the command `cmd`: an invariant at the step's end, or a
 fault of the input itself or of the cascade once the step gets to its end. -/
-def StepOut.breaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → TTerm .bool
+def StepOut.breaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → Term .bool
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
     | none => .bool false
@@ -197,8 +197,8 @@ structure TypedScript where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
-  context : List (TTerm .bool)
-  asserts : List (TTerm .bool)
+  context : List (Term .bool)
+  asserts : List (Term .bool)
 
 /-- The script the solver reads: the context, then the question's assertions; a sat answer shows every variable. -/
 def TypedScript.script (q : TypedScript) : Script :=
@@ -258,11 +258,11 @@ def SymInput.dataTys : SymInput L v shs n → List Ty
 end
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} (n : TTerm .int)
+variable {L : Layout} {D : Dsl → List Ty → Prop} (n : Term .int)
 
 mutual
 /-- The names term of a value of a type with an SMT value is built wherever the layout holds the type's datatypes. -/
-theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : TTerm (L.sort t)) →
+theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : Term (L.sort t)) →
     (namesT L n t x).isSome = true
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .bool, _, _, _ | .span, _, _, _ => rfl
   | .id, hh, _, _ => by simp only [namesT, Option.isSome_map]; exact hh
@@ -301,7 +301,7 @@ theorem namesT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = tru
     simp [hck, hcw]
   | .fn .., _, he, _ | .param _, _, he, _ => by simp [Ty.embeddable] at he
 theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
-    (x : TTerm (.dt d)) → (j : Nat) → (namesFields L n d k ts x j).isSome = true
+    (x : Term (.dt d)) → (j : Nat) → (namesFields L n d k ts x j).isSome = true
   | [], _, _, _, _ => rfl
   | t :: ts, ⟨ht, hts⟩, he, x, j => by
     simp only [Ty.embeddables, Bool.and_eq_true] at he
@@ -309,7 +309,7 @@ theorem namesFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D 
     simp only [namesFields, hc, Option.bind_some, Option.isSome_map]
     exact namesFields_isSome d k ts hts he.2 x (j + 1)
 theorem namesAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
-    Ty.embeddabless vs = true → (x : TTerm (.dt d)) → (namesAlts L n d k vs x).isSome = true
+    Ty.embeddabless vs = true → (x : Term (.dt d)) → (namesAlts L n d k vs x).isSome = true
   | _, [], _, _, _ => rfl
   | k, fs :: vs, ⟨hfs, hvs⟩, he, x => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
@@ -323,8 +323,8 @@ end
 section
 variable {L : Layout} {r e : Ty}
 
-theorem namesMachinesT_isSome (n : TTerm .int) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
-    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
+theorem namesMachinesT_isSome (n : Term .int) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, h, .cons x xs => by
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (namesT_isSome n m.table (h m (by simp)).1 (h m (by simp)).2 x)
@@ -337,9 +337,9 @@ end
 pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
 structure StateContext where
-  wf : TTerm .bool
-  below : TTerm .bool
-  names : TTerm .bool
+  wf : Term .bool
+  below : Term .bool
+  names : Term .bool
 
 section
 variable {L : Layout} {v : ServiceV}
@@ -366,7 +366,7 @@ theorem stateContext_ok (coded : StateCoded L v) :
         .ok (stateContext coded).below ∧
       namesStateT L (SymState.vars (L := L) 0 : SymState L v (shapes v)) = some (stateContext coded).names := by
   refine ⟨by simp [stateContext], ?_, by simp [stateContext]⟩
-  have get : ∀ (x : Except EncodeGap (TTerm .bool)) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
+  have get : ∀ (x : Except EncodeGap (Term .bool)) (h : x.toOption.isSome = true), x = .ok (x.toOption.get h)
     | .ok _, _ => rfl
   exact get _ _
 
@@ -393,8 +393,8 @@ invariants holding on the state, and the script around a question's own assertio
 input within the written bounds (`boundsT`, `inputT`). -/
 structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep L v k
-  side : TTerm .bool
-  held : TTerm .bool
+  side : Term .bool
+  held : Term .bool
   base : TypedScript
 
 def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
@@ -416,7 +416,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
 
 variable {L} in
 /-- A question about the input kind: the shared script with the question's own assertions. -/
-def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (TTerm .bool)) : TypedScript :=
+def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (Term .bool)) : TypedScript :=
   { a.base with asserts }
 
 end
@@ -483,7 +483,7 @@ def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk L w k) : TypedScrip
 variable {L} in
 /-- A question that the step from a state whose invariants hold, within the side conditions and the step's
 condition, does what `goal` says. -/
-def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (goal : TTerm .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
+def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
 /-- The targets of a service and their questions for one input kind: the bound question, and for each target the
 step's terms name (`StepOut.targets`: the invariants of its end, its command's `ensures` rules, the targets of the own
@@ -515,7 +515,7 @@ theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v
     refine ⟨a.t.out.breaks inp.command? g, ?_, ?_⟩
     · simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
       exact .inr (by simp)
-    · simp [Holds, TTerm.const?_denote M _ hw, hwf]
+    · simp [Holds, Term.const?_denote M _ hw, hwf]
 
 theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by

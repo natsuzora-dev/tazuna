@@ -434,7 +434,7 @@ theorem phFrees_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.phFrees
     simp [Ty.phFrees, phFree_of_data t h.1, phFrees_of_data ts h.2]
 end
 
-theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code L t × TTerm .bool)}
+theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code L t × Term .bool)}
     (hx : Sound (fun p => CodeOk L P ds H t p.1) x) : Sound (fun p => CodeOk L P' ds H' t p.1) x :=
   sound_mono hx fun p hp => (codeOk_free t h p.1).1 hp
 

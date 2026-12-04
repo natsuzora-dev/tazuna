@@ -15,35 +15,35 @@ open Tazuna.Ir
 /-- A term no model satisfies by its shape alone: false, a conjunction with such a part, or a choice whose branches
 both are. A cube whose goal is one is settled without the solver (a step whose fixed pick has no kind, or a goal no
 kind of the last step can meet). -/
-def TTerm.falsy : TTerm .bool → Bool
+def Term.falsy : Term .bool → Bool
   | .bool false => true
   | .and a b => a.falsy || b.falsy
   | .ite _ a b => a.falsy && b.falsy
   | _ => false
 
-theorem TTerm.not_holds_of_falsy {M : Model} : (t : TTerm .bool) → t.falsy = true → (t.denote M).toBool ≠ true
-  | .bool false, _ => by simp [TTerm.denote, Val.toBool]
+theorem Term.not_holds_of_falsy {M : Model} : (t : Term .bool) → t.falsy = true → (t.denote M).toBool ≠ true
+  | .bool false, _ => by simp [Term.denote, Val.toBool]
   | .and a b, h => by
-    simp only [TTerm.falsy, Bool.or_eq_true] at h
+    simp only [Term.falsy, Bool.or_eq_true] at h
     intro hab
-    simp only [TTerm.denote] at hab
-    change ((TTerm.denote M a).toBool && (TTerm.denote M b).toBool) = true at hab
+    simp only [Term.denote] at hab
+    change ((Term.denote M a).toBool && (Term.denote M b).toBool) = true at hab
     rw [Bool.and_eq_true] at hab
     rcases h with h | h
-    · exact TTerm.not_holds_of_falsy a h hab.1
-    · exact TTerm.not_holds_of_falsy b h hab.2
+    · exact Term.not_holds_of_falsy a h hab.1
+    · exact Term.not_holds_of_falsy b h hab.2
   | .ite c a b, h => by
-    simp only [TTerm.falsy, Bool.and_eq_true] at h
-    simp only [TTerm.denote]
+    simp only [Term.falsy, Bool.and_eq_true] at h
+    simp only [Term.denote]
     split
-    · exact TTerm.not_holds_of_falsy a h.1
-    · exact TTerm.not_holds_of_falsy b h.2
+    · exact Term.not_holds_of_falsy a h.1
+    · exact Term.not_holds_of_falsy b h.2
   | .var _, h | .bool true, h | .not _, h | .or _ _, h | .eq _ _, h | .lt _ _, h | .le _ _, h | .slt _ _, h | .is _ _ _, h
-  | .sel _ _ _ _, h | .shared _ _, h => by simp [TTerm.falsy] at h
+  | .sel _ _ _ _, h | .shared _ _, h => by simp [Term.falsy] at h
 
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
-def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : TTerm .bool) : TTerm .bool :=
+def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term .bool) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
 /-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
@@ -53,7 +53,7 @@ def cubePrefix {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) 
 
 /-- A cube's question: its prefix (`cubePrefix`), then the cube's goal `q` (`cubeGoal`). search sends it as the
 prefix's text and then the goal's (`TypedScript.exact_text`). -/
-def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : TTerm .bool) : TypedScript :=
+def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term .bool) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
 /-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
@@ -63,13 +63,13 @@ def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
-theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (i b : Nat) :
+theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
     (fs : List (Option (PickKind v))) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 /-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
-theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (TTerm .bool × TTerm (L.sort .id)))
+theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
@@ -77,7 +77,7 @@ theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (
 
 /-- An unrolled run's constants depend only on its number of steps. -/
 theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v (shapes v)) →
-    (shown shown' : List (TTerm .bool × TTerm (L.sort .id))) → (i b : Nat) →
+    (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
   | [], _ :: _, h, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _ => by simp at h
@@ -94,7 +94,7 @@ def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollP
 
 /-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
 ids its steps show, the run on `fs2`. -/
-theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (TTerm .bool × TTerm (L.sort .id))) →
+theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L T P v senv S shown i b fs1).append
         (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last
@@ -302,7 +302,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
           (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
         exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       · intro hh
-        exact TTerm.not_holds_of_falsy _ hf (hh _ (by simp))
+        exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
     have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩

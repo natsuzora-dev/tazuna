@@ -7,11 +7,11 @@ whole script. -/
 
 namespace Tazuna.Smt
 
-theorem ScriptPrefix.add_script (p : ScriptPrefix) (goal : TTerm .bool) :
+theorem ScriptPrefix.add_script (p : ScriptPrefix) (goal : Term .bool) :
     (p.add goal).script = { p.script with asserts := p.script.asserts ++ [goal] } := rfl
 
 /-- Adding goals keeps the prefix's script but for its assertions. -/
-theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (TTerm .bool)) →
+theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (Term .bool)) →
     (p.extend goals).script = { p.script with asserts := p.script.asserts ++ goals }
   | p, [] => by simp [ScriptPrefix.extend]
   | p, g :: gs => by
@@ -20,7 +20,7 @@ theorem ScriptPrefix.extend_script : (p : ScriptPrefix) → (goals : List (TTerm
     simp
 
 /-- Writing a prefix and then goals after it is writing the script with both at once. -/
-theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (TTerm .bool)) :
+theorem ScriptPrefix.extend_append (p : ScriptPrefix) (as bs : List (Term .bool)) :
     p.extend (as ++ bs) = (p.extend as).extend bs := by
   simp [ScriptPrefix.extend, List.foldl_append]
 

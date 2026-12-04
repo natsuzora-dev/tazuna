@@ -109,7 +109,7 @@ theorem effSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
 keeps them related. -/
 theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) :
     ∃ z', RelV L (.dsl .effect [e]) (EffectV.own x) z' ∧
-      ∀ dts σ, L.datatypes? = some dts → L.srt? (.dsl .effect [e]) = some σ → Val.InSrt dts σ z' := by
+      ∀ dts σ, L.datatypes? = some dts → L.srt? (.dsl .effect [e]) = some σ → Val.InSort dts σ z' := by
   obtain ⟨d, n, hf, hr⟩ := h
   obtain ⟨k, key, vals, hk, -, hh⟩ := hr
   have hfs : (L.effectFields e)[(L.effectsOf e).length + k]? = some key.fields := by
@@ -151,7 +151,7 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
         exact List.all_eq_true.1 this.symm _ (List.mem_of_getElem? hfs)
       obtain ⟨ss, hss''⟩ := Option.isSome_iff_exists.1 hsome
       have hss' : fss[(L.effectsOf e).length + k]? = some ss := hss.trans hss''
-      exact inSrt_ctor hD2 hss' (fixVs_inSrts hd key.fields hdata vals ss hss'')
+      exact inSort_ctor hD2 hss' (fixVs_inSorts hd key.fields hdata vals ss hss'')
 
 /-- The values of a commute question's index variables. -/
 def witVals (ws : Nat → Nat) : List Val := (List.range 6).map fun i => .int (ws i)
@@ -221,7 +221,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
   have hpair : ∀ w n (h : n < (commuteQTys v w).length) (h' : n < (commuteTys v).length),
       (commuteQTys v w)[n] = (commuteTys v)[n] := fun _ n _ h' => List.getElem_append_left h'
   have hvar : ∀ n t, (commuteTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ →
-      Val.InSrt dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
+      Val.InSort dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
     by_cases hlt : n < (stateTys v (shapes v)).length
     · have hget : (stateTys v (shapes v))[n]? = some t := by
         rw [← ht]; simp only [commuteTys]; rw [List.getElem?_append_left hlt]

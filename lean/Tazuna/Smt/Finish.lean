@@ -17,14 +17,14 @@ variable (L : Layout)
 
 /-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
 def encodeInvariants {r : Ty} (R : RulesD L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
-    (records : TTerm (L.sort r)) : Except EncodeGap (List (String × TTerm .bool) × TTerm .bool) := do
+    (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) := do
   let (invs, c) ← inv (Code.ofSorted r records hr, ())
   let rules ← ruleTerms L R invs
   pure (rules, c)
 
 /-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/
-def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : TTerm (L.sort r)) →
-    Except EncodeGap (TTerm .bool)
+def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : Term (L.sort r)) →
+    Except EncodeGap (Term .bool)
   | [], _ => pure tt
   | m :: ms, records => do
     let (ic, c1) ← m.instances.code L
@@ -42,8 +42,8 @@ variable {L : Layout} {M : Model}
 
 /-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
-    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : TTerm (L.sort r)}
-    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
+    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term (L.sort r)}
+    (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
     (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -56,9 +56,9 @@ theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = 
   exact rules_broken h3 _ hiv
 
 /-- The instances' condition is exact: it holds exactly when every machine's `instances` fits at the records. -/
-theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : TTerm (L.sort r)}
+theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {hrT : r.termCoded = true} :
-    (ms : List (MachineV r e)) → {c : TTerm .bool} → instFitsT L hrT ms records = .ok c →
+    (ms : List (MachineV r e)) → {c : Term .bool} → instFitsT L hrT ms records = .ok c →
       (Holds M c ↔ instFitsAt L.count ms recs)
   | [], _, henc => by cases pure_ok.1 henc; simp [holds_tt, instFitsAt]
   | m :: ms, _, henc => by
@@ -80,8 +80,8 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
 
 /-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
-    {inv : Code L (Ty.fn [r] Ty.rules)} {ci : TTerm .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
-    {records : TTerm (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × TTerm .bool)} {c : TTerm .bool}
+    {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
+    {records : Term (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
     {R : RulesD L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
     Holds M c ↔ f.appFits L.count (recs, ()) := by
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
@@ -98,10 +98,10 @@ the cascade leaves, and the slots of every event the step applies and of every r
 events loop's, then the cascade's). -/
 structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   settle : SettleOut L v shs
-  pending : TTerm (L.sort (pendingTable shs))
+  pending : Term (L.sort (pendingTable shs))
   events : List (Slot [L.sort v.event])
   news : List (PendingSlot L shs)
-  invariants : List (String × TTerm .bool)
+  invariants : List (String × Term .bool)
   checks : PerMachine (fun _ => InstChecks) v.machines
 
 section
@@ -112,7 +112,7 @@ condition. The pending write and the invariants are asked only where the cascade
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
-    (now : TTerm .int) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
+    (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
@@ -199,20 +199,20 @@ def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (P
 /-- A step's end: its condition holds exactly when the step's end fits (`finishFits`), and wherever it holds the result
 `Step.finish` gives for the result `r` of the step's events is what the terms say (`Finished`). -/
 theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : TTerm .bool} (happ : v.apply.code L = .ok (apply, ca))
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    {inv : Code L (Ty.fn [v.records] Ty.rules)} {ci0 : TTerm .bool} (hinvc : v.invariants.code L = .ok (inv, ci0))
+    {inv : Code L (Ty.fn [v.records] Ty.rules)} {ci0 : Term .bool} (hinvc : v.invariants.code L = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
-    {now : TTerm .int} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
+    {now : Term .int} {fresh : Term .int} {pending : Term (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
     {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
-    {fo : FinishOut L v shs} {c : TTerm .bool}
+    {fo : FinishOut L v shs} {c : Term .bool}
     (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
     (Holds M c ↔ finishFits L.count L.written T shs r) ∧

@@ -18,7 +18,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 /-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
 breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
-def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : TTerm .bool :=
+def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
 /-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
@@ -34,7 +34,7 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
 
 /-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
 with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
-def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : TTerm .bool :=
+def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
 theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind}
@@ -61,7 +61,7 @@ end
 
 /-- What a break cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps before the last,
 which `B` adds to `Bj`, and the break step's (`breakAfter`). -/
-def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (TTerm .bool)) : TTerm .bool :=
+def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (Term .bool)) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
@@ -103,7 +103,7 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
 /-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
-    (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (p : Option (PickKind v)) :
+    (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
     Bd.tys = B.tys ++ (unrollOne L T P v senv goal S shown fs.length B.tys.length p).tys := by
   simp only [unrollBase] at hB hBd
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -254,7 +254,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rcases ha with ha | rfl
       · exact hA a (hBa ▸ List.mem_append_left _ ha)
       · exact hgoal
-    · exact TTerm.not_holds_of_falsy _ hfal hgoal
+    · exact Term.not_holds_of_falsy _ hfal hgoal
   | @dead ps k hk hd =>
     obtain ⟨he, hinit, h0, hasks⟩ := hd
     intro hx
@@ -290,7 +290,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         | some w =>
           rw [hk] at hf0
           simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [Holds, TTerm.const?_denote M _ hk, hf0] at hbrk
+          simp only [Holds, Term.const?_denote M _ hk, hf0] at hbrk
           cases hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>

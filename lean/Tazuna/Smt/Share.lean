@@ -1,10 +1,10 @@
 import Tazuna.Smt.Term
 import Std.Data.HashMap
 
-/-! Sharing in scripts. The encoding marks with `TTerm.share` each value it may use more than once; as a tree such a
+/-! Sharing in scripts. The encoding marks with `Term.share` each value it may use more than once; as a tree such a
 term repeats wherever it is used, so chained operations on one collection would grow the tree exponentially. A
 script instead defines each distinct shared term once, `(define-fun s<i> () S body)`, and refers to it as `s<i>`
-(hash-consing, as solvers keep terms internally). `TTerm.extract` finds repeats by the stored hash and confirms each
+(hash-consing, as solvers keep terms internally). `Term.extract` finds repeats by the stored hash and confirms each
 by equality, so a hash collision costs time, never meaning, and gives the script's terms (`STerm`), which hold
 references and no shared terms. `shared_agrees` proves that in every model of the
 definitions the shared terms denote the tree's, and `shared_conservative` that every model of the tree's variables
@@ -16,27 +16,27 @@ namespace Tazuna.Smt
 with each shared term inside it replaced by its reference. A body refers only to earlier definitions. -/
 structure Defs where
   /-- Each shared term, at the sort it was built at, with its body. -/
-  entries : Array ((Σ s, TTerm s) × STerm) := #[]
+  entries : Array ((Σ s, Term s) × STerm) := #[]
   /-- Candidate entries by the shared term's hash. -/
   index : Std.HashMap UInt64 (List Nat) := {}
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
-def Defs.find? {s : SmtSort} (D : Defs) (h : UInt64) (t : TTerm s) : Option Nat :=
+def Defs.find? {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) : Option Nat :=
   (D.index.getD h []).find? fun i => match D.entries[i]? with
     | some (o, _) => o.2.same t
     | none => false
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
-def Defs.add {s : SmtSort} (D : Defs) (h : UInt64) (t : TTerm s) (b : STerm) : Defs :=
+def Defs.add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : Defs :=
   { entries := D.entries.push (⟨s, t⟩, b), index := D.index.insert h (D.entries.size :: D.index.getD h []) }
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
 /-- `Defs.add` taking the definitions apart first, so neither the entries nor the index is still shared with them
 when it is extended and both are extended in place; built from the record's fields, each would be copied. -/
-def Defs.addFast {s : SmtSort} : Defs → UInt64 → TTerm s → STerm → Defs
+def Defs.addFast {s : SmtSort} : Defs → UInt64 → Term s → STerm → Defs
   | ⟨entries, index⟩, h, t, b =>
     let n := entries.size
     let index := index.insert h (n :: index.getD h [])
@@ -46,12 +46,12 @@ def Defs.addFast {s : SmtSort} : Defs → UInt64 → TTerm s → STerm → Defs
 @[csimp] theorem Defs.add_eq_addFast : @Defs.add = @Defs.addFast := by
   funext s D h t b; cases D; rfl
 
-namespace TTerm
+namespace Term
 
 mutual
 /-- The term with each shared term replaced by a reference to its definition, and the definitions extended with the
 shared terms seen for the first time, inner ones first. -/
-def extract {s : SmtSort} : TTerm s → Defs → STerm × Defs
+def extract {s : SmtSort} : Term s → Defs → STerm × Defs
   | .shared h t, D => match D.find? h t with
     | some i => (.ref i, D)
     | none => let (b, D) := t.extract D; let i := D.entries.size; (.ref i, D.add h t b)
@@ -73,24 +73,24 @@ def extract {s : SmtSort} : TTerm s → Defs → STerm × Defs
   | .slt a b, D => let (a, D) := a.extract D; let (b, D) := b.extract D; (.slt a b, D)
   | .ite c a b, D =>
     let (c, D) := c.extract D; let (a, D) := a.extract D; let (b, D) := b.extract D; (.ite c a b, D)
-  | .ctor d k args, D => let (args, D) := TTerm.extracts args D; (.ctor d k args, D)
+  | .ctor d k args, D => let (args, D) := Term.extracts args D; (.ctor d k args, D)
   | .app f args, D => let (args, D) := args.extracts D; (.app f.num args, D)
   | .var n, D => (.var n, D)
   | .int n, D => (.int n, D)
   | .str s, D => (.str s, D)
   | .bool b, D => (.bool b, D)
-def extracts : List (Σ s, TTerm s) → Defs → List STerm × Defs
+def extracts : List (Σ s, Term s) → Defs → List STerm × Defs
   | [], D => ([], D)
-  | ⟨_, t⟩ :: ts, D => let (t, D) := t.extract D; let (ts, D) := TTerm.extracts ts D; (t :: ts, D)
+  | ⟨_, t⟩ :: ts, D => let (t, D) := t.extract D; let (ts, D) := Term.extracts ts D; (t :: ts, D)
 def _root_.Tazuna.Smt.IntArgs.extracts {n : Nat} : IntArgs n → Defs → List STerm × Defs
   | .nil, D => ([], D)
   | .cons t ts, D => let (t, D) := t.extract D; let (ts, D) := ts.extracts D; (t :: ts, D)
 end
 
-end TTerm
+end Term
 
 /-- `D'` keeps every entry of `D`. -/
-def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : (Σ s, TTerm s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e
+def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : (Σ s, Term s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e
 
 /-- The model gives each definition its shared term's value. -/
 def Defs.Agree (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M
@@ -110,22 +110,22 @@ theorem Defs.le_trans {A B C : Defs} (h1 : A.Le B) (h2 : B.Le C) : A.Le C := fun
 theorem Defs.agree_of_le {M : Model} {D D' : Defs} (hl : D.Le D') (h : D'.Agree M) : D.Agree M :=
   fun i o b he => h i o b (hl i _ he)
 
-theorem Defs.le_add {s : SmtSort} (D : Defs) (h : UInt64) (t : TTerm s) (b : STerm) : D.Le (D.add h t b) := by
+theorem Defs.le_add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : D.Le (D.add h t b) := by
   intro i e he
   simp only [Defs.add, Array.getElem?_push]
   have : i < D.entries.size := (Array.getElem?_eq_some_iff.1 he).1
   simp [Nat.ne_of_lt this, he]
 
-theorem Defs.find?_some {D : Defs} {h : UInt64} {s : SmtSort} {t : TTerm s} {i : Nat} (hf : D.find? h t = some i) :
+theorem Defs.find?_some {D : Defs} {h : UInt64} {s : SmtSort} {t : Term s} {i : Nat} (hf : D.find? h t = some i) :
     ∃ b, D.entries[i]? = some (⟨s, t⟩, b) := by
   simp only [Defs.find?] at hf
   have hp := List.find?_some hf
   revert hp
   split
-  · rename_i o b he; intro hp; exact ⟨b, TTerm.eq_of_same hp ▸ he⟩
+  · rename_i o b he; intro hp; exact ⟨b, Term.eq_of_same hp ▸ he⟩
   · intro hp; cases hp
 
-theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : TTerm s) (b : STerm)
+theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : Term s) (b : STerm)
     (hb : ∀ M, D.Agree M → b.denote M = t.denote M) : (D.add h t b).Wf := by
   intro i o b' he M hj
   simp only [Defs.add, Array.getElem?_push] at he
@@ -159,31 +159,31 @@ theorem extract_two {a b : Model → Val} {D : Defs} {r : STerm × Defs} {r' : S
   ⟨hb.1, Defs.le_trans ha.2.1 hb.2.1, fun M hM =>
     hg M _ _ (ha.2.2 M (Defs.agree_of_le hb.2.1 hM)) (hb.2.2 M hM)⟩
 
-namespace TTerm
+namespace Term
 
 mutual
-theorem extract_ok {s : SmtSort} : (t : TTerm s) → (D : Defs) → D.Wf → ExtractOk t.denote D (t.extract D)
+theorem extract_ok {s : SmtSort} : (t : Term s) → (D : Defs) → D.Wf → ExtractOk t.denote D (t.extract D)
   | .shared h t, D, hw => by
-    unfold TTerm.extract
+    unfold Term.extract
     split
     · rename_i i hf
       obtain ⟨b, hb⟩ := Defs.find?_some hf
-      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [TTerm.denote, STerm.denote, hM i _ b hb]⟩
+      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [Term.denote, STerm.denote, hM i _ b hb]⟩
     · have ih := extract_ok t D hw
       refine ⟨Defs.wf_add ih.1 h t _ fun M hM => ih.2.2 M hM, Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
       have := hM (t.extract D).2.entries.size ⟨_, t⟩ (t.extract D).1 (by simp [Defs.add])
-      simp [TTerm.denote, STerm.denote, this]
-  | .not a, D, hw => extract_one .not _ (fun M x hx => by simp [TTerm.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .len a, D, hw => extract_one .len _ (fun M x hx => by simp [TTerm.denote, STerm.denote, hx]) (extract_ok a D hw)
-  | .is d k a, D, hw => extract_one (.is d k) _ (fun M x hx => by simp [TTerm.denote, STerm.denote, hx]) (extract_ok a D hw)
+      simp [Term.denote, STerm.denote, this]
+  | .not a, D, hw => extract_one .not _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
+  | .len a, D, hw => extract_one .len _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
+  | .is d k a, D, hw => extract_one (.is d k) _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
   | .sel d k j a, D, hw =>
-    extract_one (.sel d k j) _ (fun M x hx => by simp [TTerm.denote, STerm.denote, hx]) (extract_ok a D hw)
+    extract_one (.sel d k j) _ (fun M x hx => by simp [Term.denote, STerm.denote, hx]) (extract_ok a D hw)
   | .and a b, D, hw | .or a b, D, hw | .eq a b, D, hw | .lt a b, D, hw | .le a b, D, hw | .add a b, D, hw
   | .sub a b, D, hw | .mul a b, D, hw | .div a b, D, hw | .mod a b, D, hw | .cat a b, D, hw
   | .slt a b, D, hw => by
     have ha := extract_ok a D hw
     have hb := extract_ok b _ ha.1
-    exact extract_two _ _ (fun M x y hx hy => by simp [TTerm.denote, STerm.denote, hx, hy]) ha hb
+    exact extract_two _ _ (fun M x y hx hy => by simp [Term.denote, STerm.denote, hx, hy]) ha hb
   | .ite c a b, D, hw => by
     have hc := extract_ok c D hw
     have ha := extract_ok a _ hc.1
@@ -191,22 +191,22 @@ theorem extract_ok {s : SmtSort} : (t : TTerm s) → (D : Defs) → D.Wf → Ext
     refine ⟨hb.1, Defs.le_trans hc.2.1 (Defs.le_trans ha.2.1 hb.2.1), fun M hM => ?_⟩
     have ea := ha.2.2 M (Defs.agree_of_le hb.2.1 hM)
     have ec := hc.2.2 M (Defs.agree_of_le (Defs.le_trans ha.2.1 hb.2.1) hM)
-    simp [TTerm.extract, TTerm.denote, STerm.denote, ea, ec, hb.2.2 M hM]
+    simp [Term.extract, Term.denote, STerm.denote, ea, ec, hb.2.2 M hM]
   | .ctor d k args, D, hw => by
     have h := extracts_ok args D hw
-    exact ⟨h.1, h.2.1, fun M hM => by simp [TTerm.extract, TTerm.denote, STerm.denote, h.2.2 M hM]⟩
+    exact ⟨h.1, h.2.1, fun M hM => by simp [Term.extract, Term.denote, STerm.denote, h.2.2 M hM]⟩
   | .app f args, D, hw => by
     have h := IntArgs.extracts_ok args D hw
-    exact ⟨h.1, h.2.1, fun M hM => by simp [TTerm.extract, TTerm.denote, STerm.denote, h.2.2 M hM]⟩
+    exact ⟨h.1, h.2.1, fun M hM => by simp [Term.extract, Term.denote, STerm.denote, h.2.2 M hM]⟩
   | .var _, D, hw | .int _, D, hw | .str _, D, hw | .bool _, D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
-theorem extracts_ok : (ts : List (Σ s, TTerm s)) → (D : Defs) → D.Wf →
-    ExtractsOk (TTerm.denotes · ts) D (TTerm.extracts ts D)
+theorem extracts_ok : (ts : List (Σ s, Term s)) → (D : Defs) → D.Wf →
+    ExtractsOk (Term.denotes · ts) D (Term.extracts ts D)
   | [], D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
   | ⟨_, t⟩ :: ts, D, hw => by
     have ht := extract_ok t D hw
     have hs := extracts_ok ts _ ht.1
     refine ⟨hs.1, Defs.le_trans ht.2.1 hs.2.1, fun M hM => ?_⟩
-    simp [TTerm.extracts, TTerm.denotes, STerm.denotes, ht.2.2 M (Defs.agree_of_le hs.2.1 hM), hs.2.2 M hM]
+    simp [Term.extracts, Term.denotes, STerm.denotes, ht.2.2 M (Defs.agree_of_le hs.2.1 hM), hs.2.2 M hM]
 theorem _root_.Tazuna.Smt.IntArgs.extracts_ok {n : Nat} : (ts : IntArgs n) → (D : Defs) → D.Wf →
     ExtractsOk ts.denotes D (ts.extracts D)
   | .nil, D, hw => ⟨hw, Defs.le_refl D, fun _ _ => rfl⟩
@@ -217,7 +217,7 @@ theorem _root_.Tazuna.Smt.IntArgs.extracts_ok {n : Nat} : (ts : IntArgs n) → (
     simp [IntArgs.extracts, IntArgs.denotes, STerm.denotes, ht.2.2 M (Defs.agree_of_le hs.2.1 hM), hs.2.2 M hM]
 end
 
-end TTerm
+end Term
 
 
 theorem Defs.wf_empty : ({} : Defs).Wf := by intro i o b h; simp at h
@@ -232,48 +232,48 @@ theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : Model} (hs : D.Sat M) : D.
     exact hw i o b he M fun j o' b' hj he' => ih j hj o' b' he'
 
 /-- Sharing is sound: in every model of the definitions, the shared terms denote what the trees denote. -/
-theorem shared_agrees (ts : List (Σ s, TTerm s)) (M : Model) (hs : (TTerm.extracts ts {}).2.Sat M) :
-    STerm.denotes M (TTerm.extracts ts {}).1 = TTerm.denotes M ts := by
-  have h := TTerm.extracts_ok ts {} Defs.wf_empty
+theorem shared_agrees (ts : List (Σ s, Term s)) (M : Model) (hs : (Term.extracts ts {}).2.Sat M) :
+    STerm.denotes M (Term.extracts ts {}).1 = Term.denotes M ts := by
+  have h := Term.extracts_ok ts {} Defs.wf_empty
   exact h.2.2 M (Defs.agree_of_sat h.1 hs)
 
 /-! Conservativity: the definitions constrain nothing else. -/
 
 mutual
 /-- A term the encoding builds reads no definition: it holds no reference. -/
-@[simp] theorem TTerm.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} :
-    (t : TTerm s) → t.denote { M with defs := f } = t.denote M
-  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [TTerm.denote, TTerm.denote_defs M f a]
+@[simp] theorem Term.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} :
+    (t : Term s) → t.denote { M with defs := f } = t.denote M
+  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
-  | .cat a b | .slt a b => by simp only [TTerm.denote, TTerm.denote_defs M f a, TTerm.denote_defs M f b]
-  | .ite c a b => by simp only [TTerm.denote, TTerm.denote_defs M f c, TTerm.denote_defs M f a, TTerm.denote_defs M f b]
-  | .ctor _ _ args => by simp only [TTerm.denote, TTerm.denotes_defs M f args]
-  | .app _ args => by simp only [TTerm.denote, IntArgs.denotes_defs M f args]
+  | .cat a b | .slt a b => by simp only [Term.denote, Term.denote_defs M f a, Term.denote_defs M f b]
+  | .ite c a b => by simp only [Term.denote, Term.denote_defs M f c, Term.denote_defs M f a, Term.denote_defs M f b]
+  | .ctor _ _ args => by simp only [Term.denote, Term.denotes_defs M f args]
+  | .app _ args => by simp only [Term.denote, IntArgs.denotes_defs M f args]
   | .var _ | .int _ | .str _ | .bool _ => rfl
-theorem TTerm.denotes_defs (M : Model) (f : Nat → Val) : (ts : List (Σ s, TTerm s)) →
-    TTerm.denotes { M with defs := f } ts = TTerm.denotes M ts
+theorem Term.denotes_defs (M : Model) (f : Nat → Val) : (ts : List (Σ s, Term s)) →
+    Term.denotes { M with defs := f } ts = Term.denotes M ts
   | [] => rfl
-  | ⟨_, t⟩ :: ts => by simp only [TTerm.denotes, TTerm.denote_defs M f t, TTerm.denotes_defs M f ts]
+  | ⟨_, t⟩ :: ts => by simp only [Term.denotes, Term.denote_defs M f t, Term.denotes_defs M f ts]
 theorem _root_.Tazuna.Smt.IntArgs.denotes_defs (M : Model) (f : Nat → Val) {n : Nat} : (ts : IntArgs n) →
     IntArgs.denotes { M with defs := f } ts = IntArgs.denotes M ts
   | .nil => rfl
-  | .cons t ts => by simp only [IntArgs.denotes, TTerm.denote_defs M f t, IntArgs.denotes_defs M f ts]
+  | .cons t ts => by simp only [IntArgs.denotes, Term.denote_defs M f t, IntArgs.denotes_defs M f ts]
 end
 
 /-- Sharing is conservative: every model, whatever it gives the definitions, has a variant that differs only in
 the definitions and satisfies them. So a shared script is unsat exactly when the tree script is. -/
-theorem shared_conservative (ts : List (Σ s, TTerm s)) (M : Model) :
-    ∃ f, (TTerm.extracts ts {}).2.Sat { M with defs := f } := by
-  let D := (TTerm.extracts ts {}).2
+theorem shared_conservative (ts : List (Σ s, Term s)) (M : Model) :
+    ∃ f, (Term.extracts ts {}).2.Sat { M with defs := f } := by
+  let D := (Term.extracts ts {}).2
   let f : Nat → Val := fun i => match D.entries[i]? with
     | some (o, _) => o.2.denote M
     | none => M.defs i
   have hag : D.Agree { M with defs := f } := by
     intro i o b he
     simp only [f, he]
-    exact (TTerm.denote_defs M f o.2).symm
+    exact (Term.denote_defs M f o.2).symm
   refine ⟨f, fun i o b he => ?_⟩
-  have hw := (TTerm.extracts_ok ts {} Defs.wf_empty).1
+  have hw := (Term.extracts_ok ts {} Defs.wf_empty).1
   rw [hag i o b he]
   exact (hw i o b he _ fun j o' b' _ he' => hag j o' b' he').symm
 

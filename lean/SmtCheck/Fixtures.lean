@@ -71,7 +71,7 @@ def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
 /-- A script over the state at `v0..` and variables of the types `inputs` after it, their sorts read from the layout
 as `stepAsk` reads them, asserting the state well formed with its pending ids below the next id: what a sizes row
 of one encoder adds its assertions to. -/
-def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (TTerm .bool)) : Except String Script := do
+def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (Term .bool)) : Except String Script := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let some wf := S.wf L | throw "no well-formedness"
   let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
@@ -80,7 +80,7 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (TT
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot, its value the variable `valueVar`. -/
-def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (valueVar : Nat) (slots : Nat) :
+def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : Term .int) (valueVar : Nat) (slots : Nat) :
     Except String (SymInput L v shs slots) :=
   if hk : k < shs.length then
     if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
@@ -297,7 +297,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let (apply, ca) ← enc (writeSvc.apply.code L)
   let (_, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
-  let events : TTerm (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
+  let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
   let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
@@ -390,12 +390,12 @@ def dispLayoutOf (slots : Nat) : Layout :=
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
   Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
-def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event])))) : Except String Script := do
+def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (Term (L.sort (.dsl .effect [dispSvc.event])))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
-  let eff : TTerm (L.sort (.dsl .effect [dispSvc.event])) := .var (stateWidth dispSvc)
+  let eff : Term (L.sort (.dsl .effect [dispSvc.event])) := .var (stateWidth dispSvc)
   let ⟨_, cond⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
     S.fresh S.nextId (.int 0) eff S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
@@ -403,12 +403,12 @@ def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (TTer
 
 /-! The cascade: the own queue holds alice's `twice 3` (5 captured) and her `next 3`, at places 0 and 1. -/
 
-def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event]))))) : Except String Script := do
+def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except EncodeGap (Term (L.sort (.dsl .effect [dispSvc.event]))))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
-  let effs : List (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := ← effects.mapM fun f => enc (f L)
+  let effs : List (Term (L.sort (.dsl .effect [dispSvc.event]))) := ← effects.mapM fun f => enc (f L)
   let e :: _ := effs | throw "no effect"
   let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩

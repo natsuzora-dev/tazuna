@@ -15,9 +15,9 @@ section
 variable {M : Model}
 
 /-- Where `indexHit` holds, the index names an occupied slot. -/
-theorem indexHit_inv {j : TTerm .int} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
+theorem indexHit_inv {j : Term .int} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
     ∃ (n : Nat) (sl : Slot [s]), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1 ∧ j.denote M = .int n
-  | _, [], h => by simp [indexHit, Holds, TTerm.denote, Val.toBool] at h
+  | _, [], h => by simp [indexHit, Holds, Term.denote, Val.toBool] at h
   | i, sl :: S, h => by
     rcases (holds_or _ _).1 h with h | h
     · obtain ⟨hf, he⟩ := (holds_and _ _).1 h
@@ -29,7 +29,7 @@ theorem indexHit_inv {j : TTerm .int} {s : SmtSort} : (i : Nat) → (S : List (S
       exact ⟨n, sl', by omega, by rw [show n - i = (n - (i + 1)) + 1 by omega]; simpa using hs, hf, hj⟩
 
 /-- A multiset comparison whose items occur as often in one run as in the other, by `same`, holds at every index. -/
-theorem witT_of_counts (j : TTerm .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
+theorem witT_of_counts (j : Term .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
     (hc : ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)) :
     Holds M (witT j b) := by
@@ -45,11 +45,11 @@ theorem witT_of_counts (j : TTerm .int) {b : CmpBag} (hI : ItemsEq M b.eq b.same
       have hmem : sl.2.1.denote M ∈ codesOf M (b.left ++ b.right) :=
         item_mem_codesOf (he ▸ List.mem_of_getElem? (by simpa using hs)) hf
       have hx : (indexItem j s0.2.1 0 (s0 :: S)).share.denote M ∈ codesOf M (b.left ++ b.right) := by
-        rw [TTerm.denote_share, hp]; exact hmem
+        rw [Term.denote_share, hp]; exact hmem
       refine (holds_or _ _).2 (.inr ?_)
       have hcnt := hc _ (by rw [← codesOf_append]; exact hmem)
       show Val.beq _ _ = true
-      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), TTerm.denote_share, hp, hcnt]
+      rw [countEqT_same hI hx _ (hsub (.inl rfl)), countEqT_same hI hx _ (hsub (.inr rfl)), Term.denote_share, hp, hcnt]
       exact Val.beq_refl _
     · exact (holds_or _ _).2 (.inl ((holds_not _).2 hh))
 
@@ -92,7 +92,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Gleam's `==` holds between codes of values of one canonical term. -/
-theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : TTerm (L.sort t)}
+theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : Term (L.sort t)}
     (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
     {f : EqT (L.sort t)} (hf : eqFn L t = .ok f) (h : Ty.canon t x = Ty.canon t y) : Holds M (f a b) := by
   have he := eqFn_ok t hf _ _ a b hx hy
@@ -123,8 +123,8 @@ theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
 /-- Instance tables whose instances read alike are equal by `==`. -/
 theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    {xs ys : PerMachine (fun m => TTerm (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
-    MachinesRel M L T ms ys sb → {c : TTerm .bool} → tablesEqT L ms xs ys = .ok c →
+    {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
+    MachinesRel M L T ms ys sb → {c : Term .bool} → tablesEqT L ms xs ys = .ok c →
     machinesTerm _root_.id sa = machinesTerm _root_.id sb → Holds M c
   | [], _, .nil, .nil, .nil, .nil, _, _, _, h, _ => by cases pure_ok.1 h; exact holds_tt
   | m :: ms, hc, .cons x xs, .cons y ys, .cons ia sa, .cons ib sb, ⟨⟨ta, hta, hia⟩, ha⟩, ⟨⟨tb, htb, hib⟩, hb⟩, c, h,
@@ -530,11 +530,11 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 /-- Two runs from `a0` that end as one term once the wire ids they sent are erased, whatever their counters, are found
 the same by `sameT` at every index, where no own kind is listed twice. -/
-theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : TTerm .int}
+theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
-    (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : TTerm .bool}
+    (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term .bool}
     (hc : sameT L v w eqE eqN eqO oA oX = .ok c)
     {k : Nat} (ht : orderTerm _root_.id a0.state.nextId A = orderTerm _root_.id a0.state.nextId (X.withFresh k))
     (hnd : (L.ownsOf v.event).Nodup) (hqA : Step.QueueOk P A) (hqX : Step.QueueOk P X) :
@@ -644,15 +644,15 @@ theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE :
 below `N`: the converse of `ownNames_holds`. -/
 theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : TTerm .int} (hN : nt.denote M = .int (N : Int))
-    {c : TTerm .bool} (hw : ownNames L v.event d k nt (.var i) = some c) (hc : Holds M c) :
+    (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term .int} (hN : nt.denote M = .int (N : Int))
+    {c : Term .bool} (hw : ownNames L v.event d k nt (.var i) = some c) (hc : Holds M c) :
     Below (fun P x => OwnEffectV.Rel P x x) N x := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
   obtain ⟨k0, key, vals, hk0, hz, hh⟩ := hr
   have hk : k0 = k.val := by
-    simp [Holds, TTerm.denote, hz, Val.toBool, Layout.ownCtor] at ht
+    simp [Holds, Term.denote, hz, Val.toBool, Layout.ownCtor] at ht
     omega
   subst hk
   have hkey : (L.ownsOf v.event)[k] = key := by
@@ -668,8 +668,8 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
     obtain ⟨cj, hcj, hwj⟩ := forall2_getElem? (mapM_forall2 hcs) (i := j) (a := (t, j))
       (by simp [List.getElem?_zipIdx]; simpa using hj)
     have htc : t.comparable = true := hcmp t (List.mem_of_getElem? hj)
-    have hden : (TTerm.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
-      simp [TTerm.denote, hz, hzj, Layout.ownCtor]
+    have hden : (Term.sel (s := L.sort t) d (L.ownCtor v.event k) j (.var i)).denote M = z := by
+      simp [Term.denote, hz, hzj, Layout.ownCtor]
     exact (names_rel0 hN htc hwj (by rw [hden]; exact relD_up t (Ty.isData_of_comparable t htc) y z hy)).1
       (hc cj (List.mem_of_getElem? hcj))
   intro Q hQ
@@ -699,15 +699,15 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
       exact .query _ _ _ _ (Ty.self_of_below hQ _ (hcmp _ (by simp [OwnKey.fields])) h1)
         ⟨env, rfl, Ty.self_of_below hQ _ (hcmp _ (by simp [OwnKey.fields])) h2⟩
 
-variable {n : TTerm .int} {N : Nat} (hn : n.denote M = .int (N : Int))
+variable {n : Term .int} {N : Nat} (hn : n.denote M = .int (N : Int))
 include hn
 
 /-- Instance tables whose names term holds hold instances related to themselves under every renaming that keeps the
 counters below `N`: the converse of `machines_names`. -/
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    {c : TTerm .bool} → namesMachinesT L n ms xs = some c → Holds M c →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    {c : Term .bool} → namesMachinesT L n ms xs = some c → Holds M c →
     ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, c, h, hh, Q, hQ => by
@@ -724,8 +724,8 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
 
 end
 
-theorem ctor_of_is {M : Model} {d k : Nat} {t : TTerm (.dt d)} (h : Holds M (.is d k t)) : ∃ vals, t.denote M = .ctor d k vals := by
-  simp only [Holds, TTerm.denote] at h
+theorem ctor_of_is {M : Model} {d k : Nat} {t : Term (.dt d)} (h : Holds M (.is d k t)) : ∃ vals, t.denote M = .ctor d k vals := by
+  simp only [Holds, Term.denote] at h
   split at h
   · rename_i d' k' vs he
     simp only [Val.toBool, Bool.and_eq_true, beq_iff_eq] at h
@@ -763,7 +763,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hH : ∀ a, a ∈ [(stateContext coded).below, (stateContext coded).names, TTerm.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+  have hH : ∀ a, a ∈ [(stateContext coded).below, (stateContext coded).names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
       .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1)), n1, n2, np, o.codes, o.cond, o.viol] → Holds M a :=
     fun a ha => hM a (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -778,7 +778,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := hH _ (by simp)
   obtain ⟨vs1, hz1⟩ := ctor_of_is ht1
   obtain ⟨vs2, hz2⟩ := ctor_of_is ht2
-  simp only [TTerm.denote] at hz1 hz2
+  simp only [Term.denote] at hz1 hz2
   obtain ⟨hx1, hreach1⟩ := decodeOwn_rel hL senv.hE (hz1 ▸ hd1)
   obtain ⟨hx2, hreach2⟩ := decodeOwn_rel hL senv.hE (hz2 ▸ hd2)
   rw [← hz1] at hx1
@@ -822,18 +822,18 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hshs : ∀ sh ∈ shapes v, sh.InSites c.P := fun _ => shapes_inSites chk.reach
   obtain ⟨vals1, he1, hk1⟩ := own_key hx1 ht1 rfl
   obtain ⟨vals2, he2, hk2⟩ := own_key hx2 ht2 rfl
-  have hq0 : (TTerm.int 0).denote M = .int ((0 : Nat) : Int) := rfl
+  have hq0 : (Term.int 0).denote M = .int ((0 : Nat) : Int) := rfl
   have hnowOf : ∀ {b : Step.Acc v}, b.state.now = a0.state.now → (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now.denote M = .int b.state.now :=
     fun h => by rw [h]; exact hR.now
   have eA1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh
     hR.nextId hq0 hR.machines (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h1 hy1
-  have hfr1 : (TTerm.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).fresh (.int 1)).denote M =
+  have hfr1 : (Term.add (SymState.vars (L := L) (v := v) (shs := shapes v) 0).fresh (.int 1)).denote M =
       .int (Int.ofNat (a0.withFresh (a0.state.fresh + 1)).state.fresh) := by
-    simp only [TTerm.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
+    simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca
-    senv hR.records hR.now hfr1 hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show TTerm.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h3 hy2
+    senv hR.records hR.now hfr1 hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (Term.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h3 hy2
   have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh
-    hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show TTerm.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h5 hy2
+    hR.nextId hq0 hR.machines (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (Term.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h5 hy2
   simp only [holds_and, holds_not, holds_or] at hviol
   obtain ⟨hfa1, hrest⟩ := hviol
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
@@ -844,7 +844,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     rw [holds_ite] at hc2
     simpa [Holds, show (a1.fault.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
   have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq
-    hbm (eff := .var (commuteVar v + 1)) x2 hreach2 (show TTerm.denote M (TTerm.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h2 hy2
+    hbm (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (Term.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h2 hy2
   have hqb := Step.runOwn_queue c.T chk.sites chk.reach a0 hinv hqk x1 hb
   have hinvb := Step.runOwn_inv c.T chk.sites chk.reach a0 hinv x1 hb
   have hfb := Step.runOwn_fresh c.T hb

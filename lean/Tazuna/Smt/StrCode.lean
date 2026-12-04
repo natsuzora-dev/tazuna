@@ -29,13 +29,13 @@ def Datatype.code (d : Datatype) : Datatype := ⟨d.ctors.map (·.map SmtSort.co
 def fieldsOf (dts : List Datatype) (d k : Nat) : Option (List SmtSort) := dts[d]?.bind (·.ctors[k]?)
 
 /-! Coding with sharing: each shared term once, so equal shared terms come out as one object. The coding runs on
-typed terms and gives typed terms, a term of sort `s` one of `s.code`; `TTerm.scode` is its meaning
-(`TTerm.scodeC_ok`). -/
+typed terms and gives typed terms, a term of sort `s` one of `s.code`; `Term.scode` is its meaning
+(`Term.scodeC_ok`). -/
 
 /-- Shared terms already coded, each code with the sort before coding. -/
-abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, TTerm s.code))
+abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, Term s.code))
 
-namespace TTerm
+namespace Term
 
 section
 variable (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat)
@@ -44,8 +44,8 @@ mutual
 /-- The term with strings as codes: a literal `s` is the variable `lit s`, `str.<` is `<`, `str.++` is `u0` and
 `str.len` is `u1`. None where a variable is used at a sort other than its declaration's, a constructor's arguments or a
 selector's result have sorts other than the datatype's declaration, a literal has no variable, or a function occurs. -/
-def scode {s : SmtSort} : TTerm s → Option (TTerm s.code)
-  | .shared h t => t.scode.map (TTerm.shared h)
+def scode {s : SmtSort} : Term s → Option (Term s.code)
+  | .shared h t => t.scode.map (Term.shared h)
   | .var n => if vars[n]? = some s then some (.var n) else none
   | .int n => some (.int n)
   | .bool b => some (.bool b)
@@ -69,22 +69,22 @@ def scode {s : SmtSort} : TTerm s → Option (TTerm s.code)
   | .ctor e k args => (scodes args).bind fun ys =>
     if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩)) else none
   | .is e k a => a.scode.map (.is e k)
-  | @TTerm.sel s e k j a => a.scode.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
+  | @Term.sel s e k j a => a.scode.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
 /-- The terms with strings as codes, each code with the sort before coding. -/
-def scodes : List (Σ s, TTerm s) → Option (List (Σ s : SmtSort, TTerm s.code))
+def scodes : List (Σ s, Term s) → Option (List (Σ s : SmtSort, Term s.code))
   | [] => some []
   | ⟨s, t⟩ :: ts => do pure (⟨s, ← t.scode⟩ :: (← scodes ts))
 end
 
 mutual
-/-- The term with strings as codes, each shared term coded once (`TTerm.scode`). -/
-def scodeC {s : SmtSort} : TTerm s → SCodeCache → Option (TTerm s.code) × SCodeCache
-  | @TTerm.shared s h t, c => match c.find? h (TTerm.shared h t) with
+/-- The term with strings as codes, each shared term coded once (`Term.scode`). -/
+def scodeC {s : SmtSort} : Term s → SCodeCache → Option (Term s.code) × SCodeCache
+  | @Term.shared s h t, c => match c.find? h (Term.shared h t) with
     | some r => (r.bind fun x => if e : x.1 = s then some (e ▸ x.2) else none, c)
     | none =>
       let r := t.scodeC c
-      let y := r.1.map (TTerm.shared h)
-      (y, r.2.add h (TTerm.shared h t) (y.map fun x => ⟨s, x⟩))
+      let y := r.1.map (Term.shared h)
+      (y, r.2.add h (Term.shared h t) (y.map fun x => ⟨s, x⟩))
   | .var n, c => (if vars[n]? = some s then some (.var n) else none, c)
   | .int n, c => (some (.int n), c)
   | .bool b, c => (some (.bool b), c)
@@ -110,23 +110,23 @@ def scodeC {s : SmtSort} : TTerm s → SCodeCache → Option (TTerm s.code) × S
     let q := a.scodeC r.2
     let u := b.scodeC q.2
     (do pure (.ite (← r.1) (← q.1) (← u.1)), u.2)
-  | .ctor e k args, c => let r := TTerm.scodesC args c
+  | .ctor e k args, c => let r := Term.scodesC args c
     (r.1.bind fun ys => if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩))
       else none, r.2)
   | .is e k a, c => let r := a.scodeC c; (r.1.map (.is e k), r.2)
-  | @TTerm.sel s e k j a, c => let r := a.scodeC c
+  | @Term.sel s e k j a, c => let r := a.scodeC c
     (r.1.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none, r.2)
 /-- The terms with strings as codes, each code with the sort before coding. -/
-def scodesC : List (Σ s, TTerm s) → SCodeCache → Option (List (Σ s : SmtSort, TTerm s.code)) × SCodeCache
+def scodesC : List (Σ s, Term s) → SCodeCache → Option (List (Σ s : SmtSort, Term s.code)) × SCodeCache
   | [], c => (some [], c)
   | ⟨s, t⟩ :: ts, c =>
     let r := t.scodeC c
-    let q := TTerm.scodesC ts r.2
+    let q := Term.scodesC ts r.2
     (do pure (⟨s, ← r.1⟩ :: (← q.1)), q.2)
 end
 
 /-- The assertions with strings as codes, each shared term coded once over all of them. -/
-def scodeAsserts : List (TTerm .bool) → SCodeCache → Option (List (TTerm .bool)) × SCodeCache
+def scodeAsserts : List (Term .bool) → SCodeCache → Option (List (Term .bool)) × SCodeCache
   | [], c => (some [], c)
   | t :: ts, c =>
     let r := t.scodeC dts vars lit c
@@ -139,7 +139,7 @@ end
 script then has no abstract variant; nothing else rests on the search. -/
 
 mutual
-def litsInto {s : SmtSort} : TTerm s → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
+def litsInto {s : SmtSort} : Term s → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | .str x, (seen, acc) => (seen, acc.insert x)
   | .shared h t, (seen, acc) => if seen.contains h then (seen, acc) else t.litsInto (seen.insert h, acc)
   | .not a, st | .len a, st | .is _ _ a, st | .sel _ _ _ a, st => a.litsInto st
@@ -147,22 +147,22 @@ def litsInto {s : SmtSort} : TTerm s → Std.HashSet UInt64 × Std.HashSet Strin
   | .mul a b, st | .div a b, st | .mod a b, st | .cat a b, st | .slt a b, st => b.litsInto (a.litsInto st)
   | .eq a b, st => b.litsInto (a.litsInto st)
   | .ite c a b, st => b.litsInto (a.litsInto (c.litsInto st))
-  | .ctor _ _ args, st => TTerm.litsIntos args st
+  | .ctor _ _ args, st => Term.litsIntos args st
   | .app _ args, st => args.litsIntos st
   | .var _, st | .int _, st | .bool _, st => st
-def litsIntos : List (Σ s, TTerm s) → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
+def litsIntos : List (Σ s, Term s) → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | [], st => st
-  | ⟨_, t⟩ :: ts, st => TTerm.litsIntos ts (t.litsInto st)
+  | ⟨_, t⟩ :: ts, st => Term.litsIntos ts (t.litsInto st)
 def _root_.Tazuna.Smt.IntArgs.litsIntos {n : Nat} : IntArgs n → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
   | .nil, st => st
   | .cons t ts, st => ts.litsIntos (t.litsInto st)
 end
 
-end TTerm
+end Term
 
 /-- The script's string literals in their order, each once. -/
 def Script.lits (s : Script) : List String :=
-  ((s.asserts.foldl (fun st (t : TTerm .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
+  ((s.asserts.foldl (fun st (t : Term .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
 
 /-- Whether the script holds strings: a string sort, or a literal. -/
 def Script.hasStrings (s : Script) (lits : List String) : Bool :=
@@ -172,11 +172,11 @@ def Script.hasStrings (s : Script) (lits : List String) : Bool :=
 def litVar (lits : List String) (base : Nat) (x : String) : Option Nat := (lits.idxOf? x).map (base + ·)
 
 /-- Each literal's variable below the next literal's, so the codes keep the literals' order. -/
-def litOrder (lits : List String) (base : Nat) : List (TTerm .bool) :=
+def litOrder (lits : List String) (base : Nat) : List (Term .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- The script with strings as codes (`TTerm.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
+/-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
 for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
 strings, declares functions, or an assertion has no variant (a literal not among `lits` has none).
 The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
@@ -185,7 +185,7 @@ def Script.absWith (lits : List String) (s : Script) : Option Script := do
   guard s.funs.isEmpty
   guard (s.hasStrings lits)
   let base := s.vars.length
-  let ps ← (TTerm.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}).1
+  let ps ← (Term.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}).1
   let vars := s.vars.map SmtSort.code ++ lits.map fun _ => SmtSort.int
   let asserts := ps ++ litOrder lits base
   pure ⟨s.datatypes.map Datatype.code, vars, UFn.arities, asserts, List.range (base + lits.length)⟩

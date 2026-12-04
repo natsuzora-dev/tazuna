@@ -14,23 +14,23 @@ variable (L : Layout) {e : Ty}
 
 /-- The id positions of the input of the request a pending entry holds, one per shape from `k`, each under the
 condition that the entry is of that shape. -/
-def entryIds (d : Nat) (entry : TTerm (.dt d)) : List (PendingShape e) → Nat → List (TTerm .bool × TTerm (L.sort .id))
+def entryIds (d : Nat) (entry : Term (.dt d)) : List (PendingShape e) → Nat → List (Term .bool × Term (L.sort .id))
   | [], _ => []
-  | sh :: shs, k => guardIds (TTerm.is d k entry) (idsT L sh.input (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
+  | sh :: shs, k => guardIds (Term.is d k entry) (idsT L sh.input (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
 
 /-- The id positions of the inputs of the requests the slots write. -/
-def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : List (TTerm .bool × TTerm (L.sort .id)) :=
+def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : List (Term .bool × Term (L.sort .id)) :=
   match L.find? (pendingEntry shs) with
   | some _ => news.flatMap fun ps => guardIds ps.flag (entryIds L (L.dtOf (pendingEntry shs)) ps.entry shs 0)
   | none => []
 
 /-- The id positions a step's end shows: its events', then its requests' inputs'. -/
-def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) : List (TTerm .bool × TTerm (L.sort .id)) :=
+def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) : List (Term .bool × Term (L.sort .id)) :=
   fo.events.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) ++ newsIdsT L shs fo.news
 
 /-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
 output, the end of an answer, an event or a clock line. -/
-def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (TTerm .bool × TTerm (L.sort .id))
+def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term .bool × Term (L.sort .id))
   | .command i _ _, .command o =>
     let admitted := o.admitted
     guardIds (andT admitted (.not o.decided.ok)) (idsT L (v.commands.get i).rejection o.decided.rejection) ++
@@ -99,7 +99,7 @@ theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i
   exact idsOf_down T hin _ i
 
 /-- A pending entry's positions are exactly the ids of the input of the request it codes. -/
-theorem entryIds_exact {d' : Nat} {entry : TTerm (.dt d')} (id : Nat) :
+theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
     (shs : List (PendingShape e)) → (k0 : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) →
     RelAlts L d' k0 (shs.map PendingShape.fields) x (entry.denote M) →
     IdsExact M L (entryIds L d' entry shs k0)
@@ -108,24 +108,24 @@ theorem entryIds_exact {d' : Nat} {entry : TTerm (.dt d')} (id : Nat) :
     obtain ⟨w0, ws0, h0, -, hws⟩ := hvs
     obtain ⟨w1, ws1, h1, hw1, -⟩ := hws
     subst h0 h1
-    have hsel : (TTerm.sel (s := L.sort sh.input) d' k0 1 entry).denote M = w1 := by simp [sel_ctorT 1 hx]
-    have h := (IdsExact.guard (g := TTerm.is d' k0 entry) (by simp [Holds, TTerm.denote, hx, Val.toBool])
+    have hsel : (Term.sel (s := L.sort sh.input) d' k0 1 entry).denote M = w1 := by simp [sel_ctorT 1 hx]
+    have h := (IdsExact.guard (g := Term.is d' k0 entry) (by simp [Holds, Term.denote, hx, Val.toBool])
       (ids_exact sh.input _ (hsel ▸ hw1))).append (entryIds_none hx (k0 + 1) (by omega) shs)
     simp only [List.append_nil] at h
     exact h.congr fun i => (pending_ids id fx i).symm
   | sh :: shs, k0, .inr y, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k0 + 1) _ y _ hv
-    have h := (IdsExact.guard_neg (M := M) (L := L) (g := TTerm.is d' k0 entry)
-      (by simp [Holds, TTerm.denote, hx, Val.toBool, show j ≠ k0 by omega]) (idsT L sh.input (.sel d' k0 1 entry))).append
+    have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k0 entry)
+      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k0 by omega]) (idsT L sh.input (.sel d' k0 1 entry))).append
       (entryIds_exact id shs (k0 + 1) y hv)
     simpa [entryIds, pendingOf] using h
 where
-  entryIds_none {d' j : Nat} {entry : TTerm (.dt d')} {vals : List Val} (hx : entry.denote M = .ctor d' j vals) :
+  entryIds_none {d' j : Nat} {entry : Term (.dt d')} {vals : List Val} (hx : entry.denote M = .ctor d' j vals) :
       (k : Nat) → j < k → (shs : List (PendingShape e)) → IdsExact M L (entryIds L d' entry shs k) []
     | _, _, [] => .nil
     | k, hk, sh :: shs => by
-      have h := (IdsExact.guard_neg (M := M) (L := L) (g := TTerm.is d' k entry)
-        (by simp [Holds, TTerm.denote, hx, Val.toBool, show j ≠ k by omega])
+      have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k entry)
+        (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega])
         (idsT L sh.input (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
       simpa [entryIds] using h
 
@@ -188,7 +188,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
   refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L v.event xs.1) (f := idsV v.event)
     (fun xs y ⟨z, hz, hyz⟩ => by
       obtain ⟨x0, ⟨⟩⟩ := xs
-      have hx0 : x0.denote M = z := by simpa [SlotItems.raws, SlotItems.denotes, TTerm.denotes] using hz
+      have hx0 : x0.denote M = z := by simpa [SlotItems.denotes, Term.denotes] using hz
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
   exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up T v.event v.event_data y i) evs).symm
 
@@ -216,7 +216,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
     (hnf : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
     IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by
-  have neg := fun (g : TTerm .bool) (h : ¬ Holds M g) (ps : List (TTerm .bool × TTerm (L.sort .id))) => IdsExact.guard_neg (M := M) (L := L) h ps
+  have neg := fun (g : Term .bool) (h : ¬ Holds M g) (ps : List (Term .bool × Term (L.sort .id))) => IdsExact.guard_neg (M := M) (L := L) h ps
   cases inp with
   | command i ci ii =>
     simp only [SymInput.decode] at hdec

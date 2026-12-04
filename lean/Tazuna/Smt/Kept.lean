@@ -73,32 +73,32 @@ theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf :
 /-- A source's code over codes of the values it captured denotes the closure record of the source with those values,
 wherever its condition holds. -/
 theorem _root_.Tazuna.Ir.Source.code_rel {Γ : List Ty} {t : Ty} (s : Source Γ t) {env : (Ty.tuple Γ).den0}
-    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : TTerm .bool} (h : s.code L σ = .ok (o, c))
+    {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c))
     (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, s, env⟩) o :=
   encode_agrees s.defs s.defs.eval (s.defs.encode L) (Defs.encode_agrees M L s.defs) s.body σ _ hσ o c h hc
 
 /-- The same for a site, as the step applies the kept function written there to data. -/
 theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
-    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : TTerm .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
+    (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
     Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSource.code_rel hσ h hc
 
 /-- A closure record's code denotes its meaning, wherever its condition holds. -/
-theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code L t} {c : TTerm .bool} (h : f.code L = .ok (s, c))
+theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool} (h : f.code L = .ok (s, c))
     (hc : Holds M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
 
 /-- The same, for a kept function as the step applies it to data. -/
-theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : TTerm .bool}
+theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
 /-- A kept function that returns effects, applied to codes of its arguments, yields the code of what it returns:
 its effects as their variants of the effect datatype (`encode_agrees` at the kept source). -/
 theorem _root_.Tazuna.Ir.EffectFun.code_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
-    {c : TTerm .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
-    (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : TTerm .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
+    {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
+    (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
     Smt.Rel M L r (f.apply xs) o :=
   f.code_rel h hc _ _ hxs o c' ho hc'
 
@@ -110,7 +110,7 @@ variable (L : Layout)
 variable {L} in
 /-- The codes of a tuple's items, each the selector of its field from `x` of the tuple datatype `d`: terms, since the
 items, captured values, hold no function. -/
-def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → TTerm (.dt d) → Nat → Codes L Γ
+def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term (.dt d) → Nat → Codes L Γ
   | [], _, _, _, _ => ()
   | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
     tupleCodes d Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
@@ -120,7 +120,7 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem tupleCodes_rels {d : Nat} {x : TTerm (.dt d)} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
+theorem tupleCodes_rels {d : Nat} {x : Term (.dt d)} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
     (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial

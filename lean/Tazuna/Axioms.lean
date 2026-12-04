@@ -118,7 +118,7 @@ elab "#check_tazuna_reach" : command => do
     -- Compiled code evaluates a term and reads its constant value with each shared term once, and compares terms
     -- stopping at shared terms that are one object; they are the evaluation, reading and equality the theorems are
     -- about.
-    ``Tazuna.Smt.TTerm.denote_eq_denoteFast, ``Tazuna.Smt.TTerm.const?_eq_constFast, ``Tazuna.Smt.TTerm.beq_eq_beqFast,
+    ``Tazuna.Smt.Term.denote_eq_denoteFast, ``Tazuna.Smt.Term.const?_eq_constFast, ``Tazuna.Smt.Term.beq_eq_beqFast,
     -- Compiled code extends a script's shared definitions in place; it is the extension the sharing theorems are about.
     ``Tazuna.Smt.Defs.add_eq_addFast,
     -- Compiled code compares terms of the canonical order without serializing them; it is the order the theorems are

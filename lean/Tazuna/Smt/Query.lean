@@ -49,13 +49,13 @@ structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc
   resolve : Smt.Rel M L _ (Ty.up _ q.data.resolve q.resolve.fn) qc.resolve
 
 /-- A query's codes, from the sources it keeps, with their condition. -/
-def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode L q × TTerm .bool) := do
+def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode L q × Term .bool) := do
   let (a, c1) ← q.accepts.code L
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
 theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q}
-    {cq : TTerm .bool} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
+    {cq : Term .bool} (h : QueryCode.of L q = .ok (qc, cq)) (hc : Holds M cq) : qc.Rel M L := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
@@ -63,7 +63,7 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {q
   exact ⟨q.accepts.code_fn h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
 /-- A query's codes' own condition is exact: it holds exactly when its two kept sources fit. -/
-theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {cq : TTerm .bool}
+theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {cq : Term .bool}
     (h : QueryCode.of L q = .ok (qc, cq)) :
     Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -75,15 +75,15 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
 lists. -/
 structure QueryEnv (L : Layout) {r c : Ty} (q : QueryV r c) where
   code : QueryCode L q
-  callers : List (TTerm (L.sort (Ty.origin c)))
+  callers : List (Term (L.sort (Ty.origin c)))
 
 /-- A query step's environment, with the codes' condition. -/
-def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv L q × TTerm .bool) := do
+def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv L q × Term .bool) := do
   let (qc, cq) ← QueryCode.of L q
   let ks ← need (.unencodable (.slots c)) (callerTerms L q.data.origin q.callers)
   pure (⟨qc, ks⟩, cq)
 
-theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List (TTerm (L.sort (Ty.origin c)))} {cq : TTerm .bool}
+theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List (Term (L.sort (Ty.origin c)))} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
     QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.data.origin q.callers = some ks := by
   obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h
@@ -92,7 +92,7 @@ theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode 
   exact ⟨h1, need_ok.1 h2⟩
 
 /-- A query step's codes' condition is exact: it holds exactly when its two kept sources fit. -/
-theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {cq : TTerm .bool}
+theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
     Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe
@@ -101,7 +101,7 @@ theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe 
 /-- The terms of a query step's outcome: whether the caller is one the query lists, each `accepts` rule's name and
 whether it holds, and the output. -/
 structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
-  output : TTerm (L.sort out)
+  output : Term (L.sort out)
 
 section
 variable (L : Layout)
@@ -111,7 +111,7 @@ the time, the outside caller and the input. The condition asks only for what the
 origin is listed, the output when the rules hold too. -/
 def encodeQuery {c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin c)) (q : QueryV v.records c)
     (C : Found L (Ty.queryContext v.records c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
-    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × TTerm .bool) := do
+    (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (input : Term (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × Term .bool) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin input, ())
@@ -142,12 +142,12 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
 when what the step applies fits (`queryFits`), and wherever it holds the outcome terms denote the step's outcome and
 the state stays. -/
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : TTerm .bool}
+    (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
-    (hR : StateRel M L T shs S s) {sc : TTerm (L.sort _)} {si : TTerm (L.sort _)}
+    (hR : StateRel M L T shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
-    {o : QueryOut L (v.queries.get i).output} {cond : TTerm .bool} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
+    {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {R : RulesD L} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
     (henc : encodeQuery L R O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :

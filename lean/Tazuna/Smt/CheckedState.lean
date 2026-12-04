@@ -42,7 +42,7 @@ theorem mapM_some_of {α β : Type} {f : α → Option β} {xs : List α} (h : �
 mutual
 /-- The well-formedness term of a value of a type with an SMT value and plain table keys is built wherever the layout
 holds the type's datatypes. -/
-theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → t.plainKeys = true → (x : TTerm (L.sort t)) →
+theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → t.plainKeys = true → (x : Term (L.sort t)) →
     (wfT L t x).isSome = true
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
   | .id, hh, _, _, _ => by simp only [wfT, Option.isSome_map]; exact hh
@@ -83,7 +83,7 @@ theorem wfT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true �
     simp [hck, hcw]
   | .fn .., _, he, _, _ | .param _, _, he, _, _ => by simp [Ty.embeddable] at he
 theorem wfFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddables ts = true →
-    Ty.plainKeyss ts = true → (x : TTerm (.dt d)) → (j : Nat) → (wfFields L d k ts x j).isSome = true
+    Ty.plainKeyss ts = true → (x : Term (.dt d)) → (j : Nat) → (wfFields L d k ts x j).isSome = true
   | [], _, _, _, _, _ => rfl
   | t :: ts, ⟨ht, hts⟩, he, hk, x, j => by
     simp only [Ty.embeddables, Ty.plainKeyss, Bool.and_eq_true] at he hk
@@ -91,7 +91,7 @@ theorem wfFields_isSome (d k : Nat) : (ts : List Ty) → Layout.HasWiths L D ts 
     simp only [wfFields, hc, Option.bind_some, Option.isSome_map]
     exact wfFields_isSome d k ts hts he.2 hk.2 x (j + 1)
 theorem wfAlts_isSome (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
-    Ty.embeddabless vs = true → Ty.plainKeysss vs = true → (x : TTerm (.dt d)) → (wfAlts L d k vs x).isSome = true
+    Ty.embeddabless vs = true → Ty.plainKeysss vs = true → (x : Term (.dt d)) → (wfAlts L d k vs x).isSome = true
   | _, [], _, _, _, _ => rfl
   | k, fs :: vs, ⟨hfs, hvs⟩, he, hk, x => by
     simp only [Ty.embeddabless, Ty.plainKeysss, Bool.and_eq_true] at he hk
@@ -102,7 +102,7 @@ end
 
 /-- The pending table's well-formedness term is built where its entries' is: its keys are wire ids. -/
 theorem wfT_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.HasWith L D (pendingTable shs))
-    (he : (pendingEntry shs).embeddable = true) (hk : (pendingEntry shs).plainKeys = true) (x : TTerm (L.sort (pendingTable shs))) :
+    (he : (pendingEntry shs).embeddable = true) (hk : (pendingEntry shs).plainKeys = true) (x : Term (L.sort (pendingTable shs))) :
     (wfT L (pendingTable shs) x).isSome = true := by
   obtain ⟨-, hw, hf1, hf2⟩ := hh
   obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
@@ -126,7 +126,7 @@ variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd :
 
 theorem wfMachines_isSome {L : Layout} : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true ∧ m.table.plainKeys = true) →
-    (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (wfMachines L ms xs).isSome = true
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (wfMachines L ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, hm, .cons x xs => by
     have h := hm m (by simp)
@@ -249,7 +249,7 @@ theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : P
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1⟩)
 
 /-- A layout that codes the state holds the pending table, so the wire-id invariant's term is built. -/
-theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending : TTerm (L.sort (pendingTable (shapes v)))) (nextId : TTerm .int) :
+theorem pendingBelowT_isSome {L : Layout} (coded : StateCoded L v) (pending : Term (L.sort (pendingTable (shapes v)))) (nextId : Term .int) :
     (pendingBelowT L (shapes v) pending nextId).toOption.isSome = true := by
   obtain ⟨x, hx⟩ := collD_of_has_table (coded.has (pendingTable (shapes v)) (by simp [stepTys]))
   simp only [pendingBelowT, pendingTable] at hx ⊢; rw [hx]; rfl

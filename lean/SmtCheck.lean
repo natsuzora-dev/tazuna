@@ -265,10 +265,10 @@ def overflows : List (String × (t : Ty) × E t) :=
     ("table insert past the slots", ⟨.int, tableSize (.call (.prim .tableInsert [.int, .str] rfl)
       (.cons (tableOf [(1, str! "a")]) (.cons (.int 3) (.cons (.str (str! "d")) .nil))))⟩) ]
 
-ctor_names TTerm
+ctor_names Term
 
 mutual
-partial def kindsIn {s : SmtSort} (t : TTerm s) : List String :=
+partial def kindsIn {s : SmtSort} (t : Term s) : List String :=
   t.ctorName :: match t with
     | .not a => kindsIn a
     | .len a => kindsIn a
@@ -291,7 +291,7 @@ end
 def rowDatatypes : List Datatype :=
   [⟨[[.int, .str], []]⟩, ⟨[[.dt 0]]⟩, ⟨[List.replicate 10 .int]⟩, ⟨[[.dt 2, .dt 2]]⟩]
 
-def tenT : TTerm (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => ⟨.int, .int (i + 1 : Nat)⟩)
+def tenT : Term (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => ⟨.int, .int (i + 1 : Nat)⟩)
 
 /-- The code point at the top of the SMT-LIB string domain. -/
 def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
@@ -301,8 +301,8 @@ operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the cod
 numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
 prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
 `Model.selOther`), so no row asks for them. The function `u1` is pinned at 1 to 7, as `rowModel` reads it. -/
-def termRows : List (String × Σ s, TTerm s) :=
-  let A (n : Int) (s : String) : TTerm (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str (Str.of? s).get!⟩]
+def termRows : List (String × Σ s, Term s) :=
+  let A (n : Int) (s : String) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str (Str.of? s).get!⟩]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
     ("add, sub, mul", ⟨.int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))⟩),
     ("div of a negative is Euclidean", ⟨.int, .div (.int (-7)) (.int 2)⟩),
@@ -323,18 +323,18 @@ def termRows : List (String × Σ s, TTerm s) :=
     ("a constructor without fields", ⟨.dt 0, .ctor 0 1 []⟩),
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
-    ("a shared term", ⟨.int, .add (TTerm.add (.int 20) (.int 1)).share (TTerm.add (.int 20) (.int 1)).share⟩),
-    ("an uninterpreted function", ⟨.int, .add (TTerm.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]
+    ("a shared term", ⟨.int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share⟩),
+    ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]
 
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
 /-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
-`TTerm.denote` gives, and the script uses every kind of term (`TTerm.ctorNames`). -/
+`Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
-  let asserts : List (TTerm .bool) :=
-    .eq (TTerm.app .len (.cons (.int 1) .nil)) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
+  let asserts : List (Term .bool) :=
+    .eq (Term.app .len (.cons (.int 1) .nil)) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
   let mut ok := true
-  for k in TTerm.ctorNames do
+  for k in Term.ctorNames do
     unless (asserts.flatMap (kindsIn ·)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
     { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := UFn.arities, asserts, shows := List.range termRows.length }
@@ -453,7 +453,7 @@ def reshareCheck (depth : Nat) : IO Bool := do
 /-- A script prints a list's items one space apart inside its parentheses, as solvers print, and a shared term once
 as a definition; the solver answers the printed script. -/
 def layoutCheck (solver : Solver) : IO Bool := do
-  let x := (TTerm.add (.var 0) (.int 1)).share
+  let x := (Term.add (.var 0) (.int 1)).share
   let s : Script := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
@@ -468,7 +468,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
 /-- An unknown answer names the resource limit where it ran out and is kept in the cache, as the resource limit decides it on every
 machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
-  let x : TTerm .int := .var 0
+  let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let k := hard.keyed { solver with resourceLimit := 1 }.header
   match ← { solver with resourceLimit := 1 }.runKeyed dir k with
@@ -483,7 +483,7 @@ def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
 /-- z3 gives a string a code point that is no Unicode scalar value where the assertions leave it nothing else: the one
 character strictly between U+D7FF and U+E000 is a surrogate, which no Lean string holds. -/
 def surrogateCheck (solver : Solver) : IO Bool := do
-  let x : TTerm .str := .var 0
+  let x : Term .str := .var 0
   let script : Script := { vars := [.str], shows := [0], asserts := [.eq (.len x) (.int 1),
     .slt (.str ⟨String.singleton (Char.ofNat 0xD7FF), by decide⟩) x,
     .slt x (.str ⟨String.singleton (Char.ofNat 0xE000), by decide⟩)] }

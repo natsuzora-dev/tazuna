@@ -23,13 +23,13 @@ inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)
   | command {rej : Ty} (o : CommandOut L v shs rej) : StepOut L v shs (.command rej)
   | query {out : Ty} (o : QueryOut L out) : StepOut L v shs (.query out)
   | answer (o : AnswerOut L v shs) : StepOut L v shs .answer
-  | unmatched (u : TTerm .bool) : StepOut L v shs .unmatched
+  | unmatched (u : Term .bool) : StepOut L v shs .unmatched
   | event (o : FinishOut L v shs) : StepOut L v shs .event
   | clock (o : ClockOut L v shs) : StepOut L v shs .clock
 
 /-- The case a script asks about, which its theorems assume: for an answer, that the slot holds the request it names
 (`hit`) or that no slot holds one of its type; other kinds have one case. -/
-def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → TTerm .bool
+def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
   | .answer o => o.hit
   | .unmatched u => u
   | _ => tt
@@ -39,9 +39,9 @@ def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
 (`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
 structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
   out : StepOut L v (shapes v) k
-  cond : TTerm .bool
-  codes : TTerm .bool
-  sites : TTerm .bool
+  cond : Term .bool
+  codes : Term .bool
+  sites : Term .bool
   service : ServiceCode L v
 
 section
