@@ -423,7 +423,7 @@ def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
   let ⟨news, n, owns, no⟩ ← roundStarts L shs v.declared senv.toStepEnv v.machines senv.machines (os.map (·.starts)) S.nextId
     (.int 0)
   let found := foundT v.machines os tm
-  let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time.raw S.fresh S.pending
+  let ⟨fo, cfin⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants time S.fresh S.pending
     ⟨S.records, os.map (·.table), .share (.add S.nextId n), news, owns, .share no, []⟩
   let forward := TTerm.le S.now time
   pure ⟨⟨forward, timelyT S.now time lates, found, fo⟩, .ite forward (andT ct (andT cf (.ite found cfin tt))) tt⟩

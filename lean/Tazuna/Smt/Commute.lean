@@ -145,7 +145,7 @@ structure CommuteSteps (L : Layout) (v : ServiceV) (shs : List (PendingShape v.e
   codes : TTerm .bool
 
 /-- The internal step of the own kind at place `k` for the effect term `eff`, from the given terms. -/
-def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term)
+def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : TTerm .int)
     (t : StepTerms L v (shapes v)) (eff : TTerm (.dt senv.dE)) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v (shapes v))) :=
   encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
     t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
@@ -159,7 +159,7 @@ order A (`e1` then `e2`), the canonical other order (`e2` at the next counter, t
 actual other order (`e2` then `e1`, each at the counter it gets). -/
 def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : TTerm (.dt senv.dE)) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
   let (apply, ca) ← v.apply.code L
-  let step := commuteStep L T P v senv apply S.now.raw
+  let step := commuteStep L T P v senv apply S.now
   let a1 ← step (commuteStart L v S S.fresh) e1 k1
   let a2 ← step a1.out.terms e2 k2
   let b1 ← step (commuteStart L v S (.add S.fresh (.int 1))) e2 k2
@@ -370,12 +370,12 @@ conditions. -/
 theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {e1 e2 : TTerm (.dt senv.dE)} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
     (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
     ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
-      commuteStep L T P v senv apply S.now.raw r.a1.out.terms e2 k2 = .ok r.a2 ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
-      commuteStep L T P v senv apply S.now.raw { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
-      commuteStep L T P v senv apply S.now.raw (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
-      commuteStep L T P v senv apply S.now.raw r.d1.out.terms e1 k1 = .ok r.d2 ∧
+      commuteStep L T P v senv apply S.now (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
+      commuteStep L T P v senv apply S.now r.a1.out.terms e2 k2 = .ok r.a2 ∧
+      commuteStep L T P v senv apply S.now (commuteStart L v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
+      commuteStep L T P v senv apply S.now { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
+      commuteStep L T P v senv apply S.now (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
+      commuteStep L T P v senv apply S.now r.d1.out.terms e1 k1 = .ok r.d2 ∧
       ownCodesT L P v (L.ownsOf v.event)[k1] = .ok x1 ∧ ownCodesT L P v (L.ownsOf v.event)[k2] = .ok x2 ∧
       r.codes = allT [ca, x1, x2] := by
   obtain ⟨⟨apply, ca⟩, happ, h⟩ := bind_ok.1 h

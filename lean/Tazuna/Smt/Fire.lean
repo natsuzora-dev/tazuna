@@ -167,7 +167,7 @@ def fireAt (m : MachineV r e) (hk : m.key.termCoded = true)
   | (⟨_, key, entry⟩, tm) => do
     let fires ← firesT L m hk O.d dtm kc? key (O.view tm) now
     let tg : TTerm (L.sort m.state) := targetT O.d dtm (O.view tm)
-    let nctx ← instContextT L m key.raw tg.raw records now.raw
+    let nctx ← instContextT L m key.raw tg.raw records now
     let (x, cx) ← fx (nctx, ())
     pure ⟨.ite fires tg entry, .ite fires x nilT, .ite fires cx tt, fires⟩
 

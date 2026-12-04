@@ -114,7 +114,7 @@ def encodeQuery {r c : Ty} {v : ServiceV} (R : RulesD L) (O : Found L (Ty.origin
     (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : TTerm (L.sort c)) (input : TTerm (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × TTerm .bool) := do
   let origin := outsideT L O caller
   let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
-  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now.raw origin.raw input.raw, ())
+  let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records.raw S.now origin.raw input.raw, ())
   pure (⟨a, Code.sorted q.output o hq.2⟩, a.gate c1 c2)
 
 end

@@ -167,10 +167,10 @@ theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.stat
     exact ⟨v, hv, hvr⟩
   | .inr (.inr x) => nomatch x
 
-theorem ctx_rel (m : MachineV r e) {key st records now : Term} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
+theorem ctx_rel (m : MachineV r e) {key st records : Term} {now : TTerm .int} {k : m.key.den0} {sv : m.state.den0} {recs : r.den0}
     {tnow : Int} (hk : RelV L m.key (Ty.up _ m.key_data k) (key.denote M))
     (hs : RelV L m.state (Ty.up _ m.state_data sv) (st.denote M))
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {cx : Code L (Ty.machineContext r m.key m.state)} (h : instContextT L m key st records now = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h
@@ -308,8 +308,8 @@ theorem initial_rel (m : MachineV r e) {init : Term}
 instance the step gives that key. -/
 theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)}
@@ -422,7 +422,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}
     {So : List (InstSlot L m)} {init dflt : TTerm (L.sort m.state)}
-    {noneT : TTerm (L.sort (.list (.dsl .effect [e])))} {records now : Term} {evc : Code L e} {f first : TTerm .bool}
+    {noneT : TTerm (L.sort (.list (.dsl .effect [e])))} {records : Term} {now : TTerm .int} {evc : Code L e} {f first : TTerm .bool}
     {kt : TTerm (L.sort m.key)} {sl : InstSlot L m}
     {fx : TTerm (L.sort (.list (.dsl .effect [e])))} {cj : TTerm .bool} {hkT : m.key.termCoded = true}
     (hg : reactAt L m hkT rc N So init dflt noneT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
@@ -511,8 +511,8 @@ abbrev EStart (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0
 they hold, each with the entry the step gives it; the start slots alike, each with the effects it starts. -/
 theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.termCoded = true} (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {evc : Code L e} (hev : Smt.Rel M L e (Ty.up _ m.event_data ev) evc)
     (tbl : m.table.den0) {So : List (InstSlot L m)} {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)}
@@ -641,8 +641,8 @@ theorem slotsDen_replicate {ss : List SmtSort} (b : Bool) (ts : SlotItems ss)
 instances, in key order, are the machine's instances after the step. -/
 theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode L m}
     {crc : TTerm .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
-    {records : TTerm (L.sort r)} {now : Term} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M))
-    (hnow : now.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
+    {records : TTerm (L.sort r)} {now : TTerm .int} {evT : TTerm (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M))
+    (hnow : now.raw.denote M = .int tnow) (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {o : ReactOut L m} {cond : TTerm .bool} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))

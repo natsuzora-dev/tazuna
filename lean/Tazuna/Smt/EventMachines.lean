@@ -18,7 +18,7 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- One machine's reaction to an event, with its condition. -/
 def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : MachineV r e) (me : MachineEnv L m)
-    (tbl : TTerm (L.sort m.table)) (records : TTerm (L.sort r)) (now : Term) (ev : TTerm (L.sort e)) : Except EncodeGap (ReactOut L m × TTerm .bool) := do
+    (tbl : TTerm (L.sort m.table)) (records : TTerm (L.sort r)) (now : TTerm .int) (ev : TTerm (L.sort e)) : Except EncodeGap (ReactOut L m × TTerm .bool) := do
   let (rc, c0) ← ReactCode.of L m
   let (o, c1) ← encodeReact L hr he m me rc tbl records now ev
   pure (o, andT c0 c1)
@@ -26,7 +26,7 @@ def encodeMachine (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machi
 /-- Every machine's reaction to an event, from its instance table, in the service's order. -/
 def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
-    (records : TTerm (L.sort r)) → (now : Term) → (ev : TTerm (L.sort e)) → Except EncodeGap (PerMachine (ReactOut L) ms × TTerm .bool)
+    (records : TTerm (L.sort r)) → (now : TTerm .int) → (ev : TTerm (L.sort e)) → Except EncodeGap (PerMachine (ReactOut L) ms × TTerm .bool)
   | [], .nil, .nil, _, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now, ev => do
     let (a, c) ← encodeMachine L hr he m me x records now ev
@@ -35,7 +35,7 @@ def encodeMachines (hr : r.termCoded = true) (he : e.termCoded = true) :
 
 /-- Every machine's instance invariant checks on the tables `xs`, machines in order. -/
 def encodeInstChecks (R : RulesD L) : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => TTerm (L.sort m.table)) ms →
-    (records now : Term) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × TTerm .bool)
+    (records : Term) → (now : TTerm .int) → Except EncodeGap (PerMachine (fun _ => InstChecks) ms × TTerm .bool)
   | [], .nil, .nil, _, _ => pure (.nil, tt)
   | m :: ms, .cons me mes, .cons x xs, records, now => do
     let (inv, c0) ← m.invariants.code L
@@ -74,8 +74,8 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 /-- The start slots of one machine's part of an event step hold the effects its instances start. -/
 theorem machine_starts (m : MachineV r e) (hor : m.key.orderable = true)
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : TTerm (L.sort r)} {now : Term} {evT : TTerm (L.sort e)}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.denote M = .int tnow)
+    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : TTerm (L.sort r)} {now : TTerm .int} {evT : TTerm (L.sort e)}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : TTerm .bool} {hrT : r.termCoded = true} {heT : e.termCoded = true}
@@ -108,7 +108,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records now : Term} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
+    {records : Term} {now : TTerm .int} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
@@ -117,8 +117,8 @@ theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineCont
 /-- One occupied slot's instance invariant check: its condition holds exactly when the invariants fit at that
 instance. -/
 theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)} {ci : TTerm .bool}
-    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
     (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
@@ -145,8 +145,8 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
 instance the table holds. -/
 theorem instInvariants_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     {ci : TTerm .bool} (hci : m.invariants.code L = .ok (inv, ci)) (hcic : Holds M ci) (recs : r.den0) (tnow : Int)
-    {records now : Term} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) {x : TTerm (L.sort m.table)} (tbl : m.table.den0)
+    {records : Term} {now : TTerm .int} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
+    (hnow : now.raw.denote M = .int tnow) {x : TTerm (L.sort m.table)} (tbl : m.table.den0)
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : TTerm .bool}
     (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) :
@@ -199,8 +199,8 @@ def machineFits (S : Ty → Nat) (sm : Step.MachineState r e) (recs : r.den0) (t
 /-- One machine's reaction to an event: the condition holds exactly when the machine's kept sources fit and its
 reaction fits (`react_exact`), and wherever it holds the new table term denotes the instances after the step. -/
 theorem machine_encode (m : MachineV r e) (hor : m.key.orderable = true)
-    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : TTerm (L.sort r)} {now : Term} {evT : TTerm (L.sort e)}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.denote M = .int tnow)
+    (recs : r.den0) (tnow : Int) (ev : e.den0) {records : TTerm (L.sort r)} {now : TTerm .int} {evT : TTerm (L.sort e)}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     (hevT : RelV L e (Ty.up _ m.event_data ev) (evT.raw.denote M))
     (tbl : m.table.den0) {x : TTerm (L.sort m.table)} (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {mo : ReactOut L m} {c : TTerm .bool} {hrT : r.termCoded = true} {heT : e.termCoded = true}
@@ -237,8 +237,8 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {R : RulesD
 
 /-- The machines' part of an event step: the condition holds exactly when every machine's part fits, and wherever it
 holds the new tables denote the machines after the step. -/
-theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : TTerm (L.sort v.records)} {now : Term} {evT : TTerm (L.sort v.event)}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) (hnow : now.denote M = .int tnow)
+theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : TTerm (L.sort v.records)} {now : TTerm .int} {evT : TTerm (L.sort v.event)}
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.raw.denote M)) (hnow : now.raw.denote M = .int tnow)
     (hevT : RelV L v.event (Ty.up _ v.event_data ev) (evT.raw.denote M)) {hrT : v.records.termCoded = true}
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -267,8 +267,8 @@ theorem machines_encode (recs : v.records.den0) (tnow : Int) (ev : v.event.den0)
 
 /-- The instance checks: the condition holds exactly when every machine's invariants fit at its instances, and
 wherever it holds the checks name the broken invariants of the machines the tables denote. -/
-theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
+theorem instChecks_encode (recs : v.records.den0) (tnow : Int) {records : Term} {now : TTerm .int}
+    (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
     (∀ m ∈ ms, m.key.ordered T = true) → {checks : PerMachine (fun _ => InstChecks) ms} → {c : TTerm .bool} →

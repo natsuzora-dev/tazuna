@@ -41,7 +41,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes L Γ)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
-    (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × TTerm .bool) := do
+    (records : TTerm (L.sort v.records)) (now : TTerm .int) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl cc.accepts callers caller
     input
   let cx := encodeContext L (senv.commandContexts x hx) records.raw now fresh.raw caller.raw input.raw
@@ -64,7 +64,7 @@ def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Se
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
     (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
-    (records : TTerm (L.sort v.records)) (now : Term) (n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × TTerm .bool) := do
+    (records : TTerm (L.sort v.records)) (now : TTerm .int) (n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.queries x hx).1 rfl qc.accepts callers caller
     input
   let (out, c2) ← qc.resolve (encodeQueryContext L (senv.queryContexts x hx) records.raw now caller.raw input.raw, ())
@@ -132,9 +132,9 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
+    (hnow : now.raw.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.raw.denote M))
@@ -185,7 +185,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
     onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofTerm_notFn h19) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
-      now.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_data s.records) (dc.after.records.raw.denote M) →
+      now.raw.denote M = .int s.now → RelV L v.records (Ty.up _ v.records_data s.records) (dc.after.records.raw.denote M) →
       MachinesRel M L T v.machines dc.after.tables s.machines →
       (Holds M (andT c5 (andT c6 c7)) ↔ onAnswerFits L.count T s (site.fn env) ans) := fun s ans hac hnw hr hm => by
     rw [holds_andT, holds_andT]
@@ -201,7 +201,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
       have hc6 := ((OA ans hac).2.1 hc5).2 p6
       exact ⟨hc5, hc6, (e7 hc5 hc6).2 p7⟩
   have erel : ∀ (a2 : Step.Acc v) (q1 : Nat) (ans : (Ty.result Ty.nil x.rejection).den0),
-      Smt.Rel M L _ (Ty.up _ hrn ans) ac → now.denote M = .int a2.state.now →
+      Smt.Rel M L _ (Ty.up _ hrn ans) ac → now.raw.denote M = .int a2.state.now →
       RelV L v.records (Ty.up _ v.records_data a2.state.records) (dc.after.records.raw.denote M) →
       MachinesRel M L T v.machines dc.after.tables a2.state.machines →
       (TTerm.add fresh (.int 1)).raw.denote M = .int (Int.ofNat a2.state.fresh) →
@@ -275,7 +275,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
               (Step.broken (x.ensures.fn (ctx, sA.records, ())) = [] →
                 onAnswerFits L.count T sA (site.fn env) Step.okNil)) := fun h => by
           obtain ⟨hokt, hbe, -, -, hrA, hmA⟩ := R (E.2 h)
-          have hnA : now.denote M = .int sA.now := by
+          have hnA : now.raw.denote M = .int sA.now := by
             rw [show sA.now = a.state.now from Step.reactAll_now T a1.state events]; exact hnow
           rw [holds_ite, show ((TTerm.and dc.ok (.not (allT (dc.ensures.map (·.2))))).raw.denote M).toBool =
               !decide (Step.broken (x.ensures.fn (ctx, sA.records, ())) = []) by
@@ -351,7 +351,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
           exact hct
         have H := AccRel.of_fresh (AccRel.bind (g := fun a2 => Step.applyEvents T a2 ((site.fn env).fn ⟨Step.okNil, ()⟩))
           hacc fun a2 os hra _ r1 r2 r3 r4 r6 _ => by
-            have hnw : now.denote M = .int a2.state.now := by
+            have hnw : now.raw.denote M = .int a2.state.now := by
               rw [hra] at happly; obtain rfl := Except.ok.inj happly; exact hnow
             exact erel a2 _ _ (hacA hokt) hnw r1 r2 r3 r4 r6 h567)
         have hbe'' : Step.broken (x.ensures.fn (Step.ctx a.state a.state.records caller input, recs1, ())) = [] := by
@@ -375,9 +375,9 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
     (hout : x.output.isFn = false) {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
     (senv : ServiceEnv L v shs)
-    {records : TTerm (L.sort v.records)} {now : Term} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
+    {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
-    (hnow : now.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
+    (hnow : now.raw.denote M = .int a.state.now) (hfresh : fresh.raw.denote M = .int (Int.ofNat a.state.fresh))
     (hn : n.raw.denote M = .int (Int.ofNat a.state.nextId)) (hq : q.raw.denote M = .int q0)
     (hms : MachinesRel M L T v.machines xs a.state.machines)
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ x.data.origin caller) (sc.raw.denote M))

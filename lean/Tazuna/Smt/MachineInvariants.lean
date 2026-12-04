@@ -53,8 +53,8 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isDa
 /-- One occupied slot's check: its key term denotes the slot's key, and its rules' names and holds terms the
 instance's invariants. -/
 theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {f : TTerm .bool} {tk : TTerm (L.sort m.key)} {te : TTerm (L.sort m.state)} {zk zv : Val}
     (hf : f.raw.denote M = .bool true) (hxs : Term.denotes M [tk.raw, te.raw] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
@@ -89,7 +89,7 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
   exact rules_broken h4 _ hrs
 
 theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records now : Term} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
+    {records : Term} {now : TTerm .int} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
@@ -99,8 +99,8 @@ theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
 
 /-- The occupied slots' checks, in slot order, relate to the table's entries in that order. -/
 theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
+    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow) :
     (S : List (InstSlot L m)) → (sv : List (Bool × List Val)) →
     (cs : List (InstCheck (L.sort m.key) × TTerm .bool)) → (ys : List (m.key.den × m.state.den)) → SlotsDen M (S.map InstSlot.slot) sv →
     Forall2 (fun sl y => instCheckAt L R m inv records now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
@@ -135,8 +135,8 @@ theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
 broken invariants of the table's instances, in the order the step checks them. -/
 theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records now : Term}
-    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
+    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term} {now : TTerm .int}
+    (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.raw.denote M = .int tnow)
     {x : TTerm (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.raw.denote M))
     {me : MachineEnv L m} {checks : InstChecks} {cond : TTerm .bool}
     (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :

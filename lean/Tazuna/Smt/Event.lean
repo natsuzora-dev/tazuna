@@ -73,8 +73,8 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (fin : ServiceCode L v) {i : Fin v.subscribes.length} (w : Code L (Ty.fn [(v.subscribes.get i).event] v.event))
     (S : SymState L v shs) (value : TTerm (L.sort (v.subscribes.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now.raw [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw S.fresh S.pending o
+  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
 end

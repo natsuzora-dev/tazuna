@@ -841,7 +841,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
     refine sound_bind h.apply fun ⟨apply, ca⟩ happ => ?_
     have step := fun (t : StepTerms (Layout.ofService v bnd) v (shapes v)) eff (k : OwnPlace (Layout.ofService v bnd) v.event) =>
       encodeOwnKind_sound h T senv ((Layout.ofService v bnd).effectsOf v.event).length happ t.done.records
-        (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).now.raw t.fresh t.done.nextId t.done.queued eff t.done.tables k
+        (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).now t.fresh t.done.nextId t.done.queued eff t.done.tables k
         (List.getElem_mem (l := (Layout.ofService v bnd).ownsOf v.event) k.2)
     refine sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k2) fun _ _ =>
       sound_bind (step _ _ k1) fun _ _ => sound_bind (step _ _ k2) fun _ _ => sound_bind (step _ _ k1) fun _ _ => ?_

@@ -33,7 +33,7 @@ variable (L : Layout) (T : List TypeDecl)
 /-- The cascade from queue place `k` with `fuel` internal steps left, over the own slots `S` and the step terms `t`
 (its slots are not read): its terms and its condition (each internal step's, where it runs). -/
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : TTerm (L.sort (.dsl .effect [v.event]))) (now : Term) :
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : TTerm (L.sort (.dsl .effect [v.event]))) (now : TTerm .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
   | 0, k, S, t =>
     pure ⟨⟨[], .and (.not t.fault) (queueAt dflt S k).1, ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩⟩,
@@ -70,7 +70,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : TTerm .bool
 
 /-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.raw.denote M = .bool true →
     {o : SettleOut L v shs} → {c : TTerm .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.raw.denote M = .bool true
@@ -101,7 +101,7 @@ def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v
 
 /-- After a fault no internal step runs, so the cascade's condition asks for nothing. -/
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
-    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} :
+    {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.raw.denote M = .bool true →
     {o : SettleOut L v shs} → {c : TTerm .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
@@ -128,11 +128,11 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : TTerm .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    (senv : ServiceEnv L v shs) {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : Term} (J : Step.Acc v → Prop)
+    (senv : ServiceEnv L v shs) {dflt : TTerm (L.sort (.dsl .effect [v.event]))} {now : TTerm .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
     (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
-    Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.raw.denote M = .bool false →
+    Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.raw.denote M = .int a.state.now → t.fault.raw.denote M = .bool false →
     RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.raw.denote M) →
     MachinesRel M L T v.machines t.done.tables a.state.machines →
     t.fresh.raw.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.raw.denote M = .int (Int.ofNat a.state.nextId) →

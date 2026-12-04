@@ -61,9 +61,9 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
   let origin := outsideT L senv.origin caller
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
     origin input
-  let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now.raw S.fresh.raw origin.raw input.raw
-  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now.raw S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now.raw (.add S.fresh (.int 1))
+  let cx := encodeContext L (senv.commandContexts x hx) S.records.raw S.now S.fresh.raw origin.raw input.raw
+  let (dc, cd) ← encodeDecide L T v shs senv x hx ce.code fin.apply cx S.now S.records S.machines S.nextId (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now (.add S.fresh (.int 1))
     S.pending dc.after
   pure ⟨⟨a, dc, fo⟩, a.gate c1 (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt))⟩
 

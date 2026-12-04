@@ -112,7 +112,7 @@ condition. The pending write and the invariants are asked only where the cascade
 the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
-    (now : Term) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
+    (now : TTerm .int) (fresh : TTerm .int) (pending : TTerm (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
@@ -205,7 +205,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
-    {now : Term} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
+    {now : TTerm .int} {fresh : TTerm .int} {pending : TTerm (L.sort (pendingTable shs))} (hnow : now.raw.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.raw.denote M) a.state.pending)
     {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
@@ -248,7 +248,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.raw.denote M) := by rw [← hA]; exact e1
     have e2' : MachinesRel M L T v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
     have e3' : fresh.raw.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
-    have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
+    have hnow1 : now.raw.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
     have hfits : finishFits L.count L.written T shs r ↔ settleFits L.count T v.cascadeNat 0 a1 ∧
