@@ -676,16 +676,11 @@ theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith 
       s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities,
         ps ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
   unfold Script.absWith at h
-  simp only [guard] at h
-  by_cases h1 : s.funs.isEmpty = true
-  · by_cases h2 : s.hasStrings lits = true
-    · cases hps : (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 with
-      | none => simp [h1, h2, hps] at h
-      | some ps =>
-        simp [h1, h2, hps] at h
-        exact ⟨ps, rfl, h.symm⟩
-    · simp [h1, h2, show (failure : Option Unit) = none from rfl] at h
-  · simp [h1, show (failure : Option Unit) = none from rfl] at h
+  rcases hp : s.absParts lits with _ | ⟨ps, cache⟩
+  · simp [hp] at h
+  simp only [hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+  obtain ⟨-, -, he⟩ := Script.absParts_some hp
+  exact ⟨ps, by rw [he], h.symm⟩
 
 /-- The variable of literal `n - base` among `lits`, where `n` is one. -/
 def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n then lits[n - base]? else none

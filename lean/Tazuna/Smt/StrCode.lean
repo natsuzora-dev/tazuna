@@ -176,18 +176,41 @@ def litOrder (lits : List String) (base : Nat) : List (Term .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
-for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
-strings, declares functions, or an assertion has no variant (a literal not among `lits` has none).
+/-- The declarations of the abstract variant of `s` with the literals `lits`: the script's own, with strings as
+codes, then a variable for each literal. -/
+def Script.absBase (s : Script) (lits : List String) : Script :=
+  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities, [],
+    List.range (s.vars.length + lits.length)⟩
+
+/-- The script's assertions with strings as codes (`Term.scode`), and the cache they were coded with; none where the
+script holds no strings, declares functions, or an assertion has no variant (a literal not among `lits` has none). -/
+def Script.absParts (lits : List String) (s : Script) : Option (List (Term .bool) × SCodeCache) := do
+  guard s.funs.isEmpty
+  guard (s.hasStrings lits)
+  let (ps, cache) := Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}
+  pure (← ps, cache)
+
+/-- The script with strings as codes, declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable for each of the
+literals `lits` after its own, all of which a sat answer shows; none where `Script.absParts` has none.
 The literals are data: prove passes the script's own (`Script.lits`), search a depth's, which every cube's goal at
 that depth reads from. -/
 def Script.absWith (lits : List String) (s : Script) : Option Script := do
-  guard s.funs.isEmpty
-  guard (s.hasStrings lits)
-  let base := s.vars.length
-  let ps ← (Term.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}).1
-  let vars := s.vars.map SmtSort.code ++ lits.map fun _ => SmtSort.int
-  let asserts := ps ++ litOrder lits base
-  pure ⟨s.datatypes.map Datatype.code, vars, UFn.arities, asserts, List.range (base + lits.length)⟩
+  let (ps, _) ← s.absParts lits
+  pure { s.absBase lits with asserts := ps ++ litOrder lits s.vars.length }
+
+theorem Script.absParts_some {lits : List String} {s : Script} {ps : List (Term .bool)} {cache : SCodeCache}
+    (h : s.absParts lits = some (ps, cache)) : s.funs.isEmpty = true ∧ s.hasStrings lits = true ∧
+      Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} = (some ps, cache) := by
+  unfold Script.absParts at h
+  by_cases h1 : s.funs.isEmpty = true
+  case neg => simp [h1, guard, show (failure : Option Unit) = none from rfl] at h
+  by_cases h2 : s.hasStrings lits = true
+  case neg => simp [h1, h2, guard, show (failure : Option Unit) = none from rfl] at h
+  rcases hp : Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps', cache'⟩
+  · simp [h1, h2, guard, hp] at h
+  simp only [h1, h2, guard, hp, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq,
+    Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨h1, h2, rfl⟩
 
 end Tazuna.Smt

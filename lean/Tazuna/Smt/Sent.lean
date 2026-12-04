@@ -38,20 +38,11 @@ structure AbsPrefix where
   lits : List String
   order : List (Term .bool)
 
-/-- The declarations of the abstract variant of `s` with the literals `lits` (`Script.absWith`). -/
-def Script.absBase (s : Script) (lits : List String) : Script :=
-  ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), UFn.arities, [],
-    List.range (s.vars.length + lits.length)⟩
-
 /-- The abstract variant's prefix of `s` with the literals `lits`, as `Script.absWith lits` builds the variant of `s`
 with goals added. -/
 def Script.absPrefix (s : Script) (header lits : List String) : Option AbsPrefix := do
-  guard s.funs.isEmpty
-  guard (s.hasStrings lits)
-  let base := s.vars.length
-  let (ps, cache) := Term.scodeAsserts s.datatypes s.vars (litVar lits base) s.asserts {}
-  let ps ← ps
-  pure ⟨((s.absBase lits).start header).extend ps, cache, lits, litOrder lits base⟩
+  let (ps, cache) ← s.absParts lits
+  pure ⟨((s.absBase lits).start header).extend ps, cache, lits, litOrder lits s.vars.length⟩
 
 /-- The script with its assertions merged into one object per equal subterm (`shareCommon'`, the identity on values),
 as in `Script.written`: the abstract variant (`Script.absWith`) finds a shared term it already coded by `Term.same`,
@@ -145,15 +136,12 @@ theorem Script.absPrefix_some {s : Script} {header lits : List String} {a : AbsP
       a.cache = (Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).2 ∧
       a.lits = lits ∧ a.order = litOrder lits s.vars.length := by
   unfold Script.absPrefix at h
-  by_cases h1 : s.funs.isEmpty = true
-  case neg => simp [h1, guard, show (failure : Option Unit) = none from rfl] at h
-  by_cases h2 : s.hasStrings lits = true
-  case neg => simp [h1, h2, guard, show (failure : Option Unit) = none from rfl] at h
-  rcases hp : Term.scodeAsserts s.datatypes s.vars (litVar lits s.vars.length) s.asserts {} with ⟨_ | ps, cache⟩
-  · simp [h1, h2, guard, hp] at h
-  simp only [h1, h2, guard, hp, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some, Option.some.injEq] at h
+  rcases hp : s.absParts lits with _ | ⟨ps, cache⟩
+  · simp [hp] at h
+  simp only [hp, Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq] at h
+  obtain ⟨h1, h2, he⟩ := Script.absParts_some hp
   subst h
-  exact ⟨ps, h1, h2, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨ps, h1, h2, by rw [he], rfl, by rw [he], rfl, rfl⟩
 
 /-- What the solver reads first for a script with goals added (`SentPrefix.absAsk`) is the text of the abstract
 variant, with the prefix's literals, of the whole script. -/
@@ -171,7 +159,7 @@ theorem abs_text {s : Script} {header lits : List String} {goals : List (Term .b
     show ((s.start header).extend s.asserts).script.vars = _; rw [hqe]; rfl
   rw [hd, hv, hcache, hlits] at hp2
   refine ⟨{ s.absBase lits with asserts := (ps1 ++ ps2) ++ litOrder lits s.vars.length }, ?_, ?_⟩
-  · unfold Script.absWith
+  · unfold Script.absWith Script.absParts
     simp only [guard, h1, ite_true, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
     rw [show ({ s with asserts := s.asserts ++ goals } : Script).hasStrings lits = s.hasStrings lits from rfl, h2]
     simp only [ite_true, Option.bind_some]
