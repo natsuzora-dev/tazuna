@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# A user with only Gleam and Erlang gets the pinned engine and the same lines.
 test/fetch/check "$PWD/lean/.lake/build/bin/tazuna-engine"
+# A line depends on the spec, model, --only, engine and Z3 build alone (pillar 1).
 test/determinism/check "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
