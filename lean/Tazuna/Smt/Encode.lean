@@ -573,11 +573,6 @@ theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
     Code.sorted? t c = some (Code.sorted t c h) :=
   (Option.some_get _).symm
 
-variable {L} in
-/-- The code of a term of the type's sort, a gap when `t`'s values are functions or handles. -/
-abbrev Code.ofSortedE (t : Ty) (x : Term (L.sort t)) : Except EncodeGap (Code L t) :=
-  need (.unencodable (.function t)) (Code.ofSorted? t x)
-
 mutual
 /-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
 def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term .bool × Codes L Δ)
@@ -1092,7 +1087,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .tableLookup, args, _ => .ok fun (t, key, rej, next, ()) => do
     let kt ← Code.sortedE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) ((Ty.param 1).inst args) t kt
-    let fc ← Code.ofSortedE ((Ty.param 1).inst args) found
+    let fc ← need (.unencodable (.function ((Ty.param 1).inst args))) (Code.ofSorted? ((Ty.param 1).inst args) found)
     let (r, c) ← next (fc, ())
     let rt ← Code.sortedE _ rej
     let a := (Ty.param 2).inst args
