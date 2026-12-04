@@ -2,8 +2,10 @@ name: release
 
 # The owner pushes the tag v<version> of a commit whose gleam/gleam.toml has that version. This workflow builds the
 # engine for each platform, takes the official z3 build of the pinned version, and drafts the GitHub release with both
-# gzipped, the third-party notices, and the engine_pin.gleam that pins them. It never moves a tag, never publishes the
-# draft and never publishes to Hex: the owner commits engine_pin.gleam, publishes the draft, then runs gleam publish.
+# gzipped, the third-party notices, and the engine_pin.gleam that pins them. A platform is in the draft only if its own
+# answers passed on it: the shop bench's search byte for byte with Linux's, and on darwin-arm64 and win32-x64 every e2e
+# golden too. It never moves a tag, never publishes the draft and never publishes to Hex: the owner commits
+# engine_pin.gleam, publishes the draft, then runs gleam publish.
 
 on:
   push:
@@ -96,6 +98,8 @@ jobs:
           name: assets-${{ matrix.platform }}
           path: dist/
 
+  # linux-x64's answers are the reference: every other platform's must match them byte for byte. A platform ships only
+  # if its own answers passed (a passed-<platform> artifact); the release job leaves out every other.
   linux-answers:
     needs: build
     runs-on: ubuntu-24.04
@@ -119,42 +123,75 @@ jobs:
         with:
           name: linux-answers
           path: ${{ runner.temp }}/linux-answers/
+      - run: mkdir passed && echo passed >passed/linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-linux-x64
+          path: passed/
 
-  windows-answers:
+  answers:
     needs: [build, linux-answers]
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runner: macos-15
+            e2e: true
+          - platform: darwin-x64
+            runner: macos-15-intel
+            e2e: false
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            e2e: false
+          - platform: win32-x64
+            runner: windows-2025
+            e2e: true
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
+    env:
+      EXE: ${{ startsWith(matrix.platform, 'win32') && '.exe' || '' }}
     steps:
       # The goldens are compared byte for byte, so the checkout must not convert line ends to CRLF.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: assets-win32-x64
+          name: assets-${{ matrix.platform }}
           path: dist
       - uses: ./.github/actions/setup
-      - run: (cd lean && lake build kinds) && (cd gleam && gleam build)
-      - name: Every e2e answer with the release's engine and z3
+      - run: cd gleam && gleam build
+      - name: Unpack the release's engine and z3
         run: |
           mkdir engine
-          gzip -dc dist/tazuna-engine-win32-x64.gz >engine/tazuna-engine.exe
-          gzip -dc dist/z3-win32-x64.gz >engine/z3.exe
-          test/e2e/check "$PWD/lean/.lake/build/bin/kinds.exe" "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" \
-            "$PWD/gleam/build/dev"
+          gzip -dc "dist/tazuna-engine-${{ matrix.platform }}.gz" >"engine/tazuna-engine$EXE"
+          gzip -dc "dist/z3-${{ matrix.platform }}.gz" >"engine/z3$EXE"
+          chmod +x "engine/tazuna-engine$EXE" "engine/z3$EXE"
+          engine="$PWD/engine/tazuna-engine$EXE"
+          if [ -n "$EXE" ]; then engine=$(cygpath -m "$engine"); fi
+          echo "ENGINE=$engine" >>"$GITHUB_ENV"
+      - name: Every e2e answer with the release's engine and z3
+        if: matrix.e2e
+        run: |
+          (cd lean && lake build kinds)
+          test/e2e/check "$PWD/lean/.lake/build/bin/kinds$EXE" "$ENGINE" "$PWD/gleam/build/dev"
       - uses: actions/download-artifact@v4
         with:
           name: linux-answers
           path: ${{ runner.temp }}/linux-answers
       - name: The shop bench's search, byte for byte with Linux
-        run: |
-          test/bench/search-answers shop "$(cygpath -m "$PWD/engine/tazuna-engine.exe")" "$RUNNER_TEMP/answers" \
-            --against "$RUNNER_TEMP/linux-answers"
+        run: test/bench/search-answers shop "$ENGINE" "$RUNNER_TEMP/answers" --against "$RUNNER_TEMP/linux-answers"
+      - run: mkdir passed && echo passed >"passed/${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passed-${{ matrix.platform }}
+          path: passed/
 
   release:
-    needs: [build, linux-answers, windows-answers]
+    needs: [build, linux-answers, answers]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -167,15 +204,27 @@ jobs:
           path: dist
           pattern: assets-*
           merge-multiple: true
+      # No marker downloads when no platform passed; the next step then refuses to draft.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: passed
+          pattern: passed-*
+          merge-multiple: true
       - name: Write the notices and the pin
         env:
           Z3_VERSION: ${{ needs.build.outputs.z3-version }}
         run: |
           cd dist
-          if [ "${{ needs.windows-answers.result }}" != success ]; then
-            rm -f tazuna-engine-win32-x64.gz z3-win32-x64.gz
-            echo "win32-x64 left out: windows-answers ended ${{ needs.windows-answers.result }}, linux-answers ${{ needs.linux-answers.result }}" >>"$GITHUB_STEP_SUMMARY"
-          fi
+          for engine in tazuna-engine-*.gz; do
+            platform=${engine#tazuna-engine-}
+            platform=${platform%.gz}
+            if [ ! -f "../passed/$platform" ]; then
+              rm "$engine" "z3-$platform.gz"
+              echo "$platform left out: its answers did not pass" >>"$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          ls tazuna-engine-*.gz >/dev/null 2>&1 || { echo "No platform's answers passed, so there is nothing to release."; exit 1; }
           {
             echo "tazuna-engine-* is tazuna (MIT, the LICENSE below) compiled by Lean $(sed 's/.*://' ../lean/lean-toolchain),"
             echo "whose runtime it links statically: Lean (Apache 2.0) and the libraries listed in Lean's LICENSES,"

@@ -1,5 +1,5 @@
 name: setup
-description: Gleam, elan and z3 on PATH for a Linux or Windows x64 job that builds and runs tazuna.
+description: Gleam, elan and z3 on PATH for a job, on any platform a release builds, that builds and runs tazuna.
 runs:
   using: composite
   steps:
@@ -15,4 +15,6 @@ runs:
         gleam-version: ${{ steps.gleam.outputs.version }}
     - uses: ./.github/actions/toolchain
       with:
-        platform: ${{ runner.os == 'Windows' && 'win32-x64' || 'linux-x64' }}
+        platform: >-
+          ${{ format('{0}-{1}', runner.os == 'Windows' && 'win32' || runner.os == 'macOS' && 'darwin' || 'linux',
+          runner.arch == 'ARM64' && 'arm64' || 'x64') }}
