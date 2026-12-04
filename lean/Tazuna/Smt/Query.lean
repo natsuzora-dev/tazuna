@@ -75,7 +75,7 @@ theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc
 lists. -/
 structure QueryEnv (L : Layout) {r c : Ty} (q : QueryV r c) where
   code : QueryCode L q
-  callers : List Term
+  callers : List (TTerm (L.sort (Ty.origin c)))
 
 /-- A query step's environment, with the codes' condition. -/
 def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryEnv L q × TTerm .bool) := do
@@ -83,7 +83,7 @@ def QueryEnv.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (Que
   let ks ← need (.unencodable (.slots c)) (callerTerms L q.data.origin q.callers)
   pure (⟨qc, ks⟩, cq)
 
-theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List Term} {cq : TTerm .bool}
+theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {ks : List (TTerm (L.sort (Ty.origin c)))} {cq : TTerm .bool}
     (h : QueryEnv.of L q = .ok (⟨qc, ks⟩, cq)) :
     QueryCode.of L q = .ok (qc, cq) ∧ callerTerms L q.data.origin q.callers = some ks := by
   obtain ⟨⟨qc', cq'⟩, h1, h⟩ := bind_ok.1 h

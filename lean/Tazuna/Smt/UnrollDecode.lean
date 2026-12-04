@@ -604,8 +604,8 @@ theorem init_rel {S0 : SymState L v (shapes v)} (h : initState L v = some S0) : 
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨tables, ht, h⟩ := bind_some.1 h
   cases h
-  obtain ⟨w, hw, rfl⟩ := map_some.1 hr
-  refine ⟨(Val.denote_term M w).symm ▸ embed_rel _ _ w hw, rfl, rfl, rfl,
+  obtain ⟨w, hw, hrw⟩ := embedT_denote hr M
+  refine ⟨hrw.symm ▸ embed_rel _ _ w hw, rfl, rfl, rfl,
     ⟨⟨[], List.Pairwise.nil⟩, collT_nil_rel rfl hp, .nil⟩, initTables_rel v.machines ht⟩
 
 end

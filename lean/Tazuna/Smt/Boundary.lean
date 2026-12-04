@@ -425,7 +425,7 @@ theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.re
   have hs := stepTys_has (bnd := bnd) c.program.defs hk
   have hL := sorted_ofService (bnd := bnd) v
   obtain ⟨⟨her, -⟩, hms, hep, -, -⟩ := stateTysOk_iff.1 hk.stateTysOk
-  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 he
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.1 (embedT_isSome.trans he)
   have hp : (Layout.ofService v bnd).Has (pendingTable (shapes v)) := hs _ (by simp [stepTys])
   obtain ⟨-, hw1, ht1, hf1⟩ := hp
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf1

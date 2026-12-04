@@ -35,8 +35,8 @@ layout gives each captured collection's type its slots (`reachCaps`), so a captu
 def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
-    let w ← need (lacks t) (embedV L t x)
-    pure (Code.ofTerm t w.term (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
+    let y ← need (lacks t) (embedT L t x)
+    pure (Code.ofSorted t y (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
       ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
 
 /-- The code of a source over the codes of the values it captured. -/
@@ -55,19 +55,20 @@ variable {M : Model} {L : Layout}
 
 theorem envCodes_cons {t : Ty} {Γ : List Ty} {hd : Ty.isDatas (t :: Γ) = true} {hf : Ty.holdsFns (t :: Γ) = false}
     {x : t.den} {xs : Ty.dens Γ} {c : Code L t} {cs : Codes L Γ} (h : envCodes L (t :: Γ) hd hf (x, xs) = .ok (c, cs)) :
-    ∃ w, embedV L t x = some w ∧ Code.ofTerm? t w.term = some c ∧
+    ∃ y, embedT L t x = some y ∧ Code.ofSorted? t y = some c ∧
       envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs = .ok cs := by
   obtain ⟨w, hw, h⟩ := bind_ok.1 h
   obtain ⟨cs', hcs, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  exact ⟨w, need_ok.1 hw, Code.ofTerm?_eq, hcs⟩
+  exact ⟨w, need_ok.1 hw, by rw [Code.ofSorted?_eq]; exact Code.ofTerm?_ofSorted, hcs⟩
 
 theorem envCodes_rels : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → Rels M L Γ ρ σ
   | [], _, _, (), (), _ => trivial
   | _ :: Γ, _, _, (x, xs), (_, cs), h => by
-    obtain ⟨w, hw, hc, hcs⟩ := envCodes_cons h
-    exact ⟨(rel_ofTerm hc _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw), envCodes_rels Γ _ _ xs cs hcs⟩
+    obtain ⟨y, hy, hc, hcs⟩ := envCodes_cons h
+    obtain ⟨w, hw, hyw⟩ := embedT_denote hy M
+    exact ⟨(rel_ofSorted? hc _).2 (by rw [hyw]; exact embed_rel _ _ _ hw), envCodes_rels Γ _ _ xs cs hcs⟩
 
 /-- A source's code over codes of the values it captured denotes the closure record of the source with those values,
 wherever its condition holds. -/

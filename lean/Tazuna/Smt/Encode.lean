@@ -326,15 +326,8 @@ theorem Code.ofTerm?_isSome : (t : Ty) → t.termCoded = true → (x : Term) →
 def Code.term (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term :=
   (Code.term? t c).get (Code.term?_isSome t h c)
 
-/-- The code of a term at a type whose values terms code; `rfl` shows it for a type its constructor shows it of. -/
-def Code.ofTerm (t : Ty) (x : Term) (h : t.termCoded = true := by rfl) : Code L t :=
-  (Code.ofTerm? t x).get (Code.ofTerm?_isSome t h x)
-
 theorem Code.term?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} : Code.term? t c = some (Code.term t c h) := by
   simp [Code.term]
-
-theorem Code.ofTerm?_eq {t : Ty} {x : Term} {h : t.termCoded = true} : Code.ofTerm? (L := L) t x = some (Code.ofTerm (L := L) t x h) := by
-  simp [Code.ofTerm]
 
 /-- Data that holds no function, as a captured value's type, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true

@@ -494,25 +494,26 @@ theorem envCodes_sound {caps : List (Ty × Nat)}
   | t :: Γ, hd, hf, (x, xs), ha, hs => by
     have ih := envCodes_sound hc Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs (fun u hu => ha u (by simp [hu]))
       fun p hp => hs p (by simp [Ty.sizesVs, hp])
-    cases hw : embedV L t x with
+    cases hy : embedT L t x with
     | none =>
+      have hw := embedT_eq_none.1 hy
       by_cases hst : t.sorted = true
       · have hh := ha t (by simp) hst
         have he := (embed_iff t hh (embeddable_of_sorted t hst (isDatas_cons hd).1) x).2
           (fitsV_of_sizes hc t hh (isDatas_cons hd).1 x fun p hp => hs p (by simp [Ty.sizesVs, hp]))
         simp [hw] at he
-      · simp [envCodes, hw, need, bind, Except.bind, Sound, lacks, hst, EncodeGap.isLayout]
+      · simp [envCodes, hy, need, bind, Except.bind, Sound, lacks, hst, EncodeGap.isLayout]
     | some w =>
       cases hcs : envCodes L Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs with
-      | error r => rw [hcs] at ih; simp [envCodes, hw, hcs, need, bind, Except.bind, Sound]; exact ih
-      | ok cs => simp [envCodes, hw, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
+      | error r => rw [hcs] at ih; simp [envCodes, hy, hcs, need, bind, Except.bind, Sound]; exact ih
+      | ok cs => simp [envCodes, hy, hcs, need, bind, Except.bind, Sound, pure, Except.pure]
 
 theorem envCodes_ok : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) → (ρ : Ty.dens Γ) →
     (σ : Codes L Γ) → envCodes L Γ hd hf ρ = .ok σ → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ σ
   | [], _, _, (), (), _, _ => trivial
   | t :: Γ, _, _, (x, xs), (c, cs), h, ha => by
     obtain ⟨w, -, hc, hcs⟩ := envCodes_cons h
-    exact ⟨codeOk_ofTerm hc (ha t (by simp)), envCodes_ok Γ _ _ xs _ hcs fun u hu => ha u (by simp [hu])⟩
+    exact ⟨codeOk_ofTerm ((Code.ofSorted?_eq _ _).symm.trans hc) (ha t (by simp)), envCodes_ok Γ _ _ xs _ hcs fun u hu => ha u (by simp [hu])⟩
 
 /-- A source's code over codes of its captured values has no gap behind it, where what it uses is covered. -/
 theorem AnySite.code_sound (hC : Covers L P ds) (s : AnySite) (hu : UsesOk L P ds H s.source.defs s.source.body)

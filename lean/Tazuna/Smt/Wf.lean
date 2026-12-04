@@ -11,25 +11,85 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 mutual
-/-- The term that writes a value as a constant. -/
-def Val.term : Val → Term
+/-- The term that writes a value as a constant, at the value's sort. -/
+def Val.term : (w : Val) → TTerm w.sort
   | .int n => .int n
   | .bool b => .bool b
   | .str s => .str s
   | .ctor d k args => .ctor d k (Val.terms args)
-def Val.terms : List Val → List Term
+def Val.terms : List Val → List (Σ s, TTerm s)
   | [] => []
-  | w :: ws => w.term :: Val.terms ws
+  | w :: ws => ⟨w.sort, w.term⟩ :: Val.terms ws
 end
 
 mutual
-theorem Val.denote_term (M : Model) : (w : Val) → w.term.denote M = w
+theorem Val.denote_term (M : Model) : (w : Val) → w.term.raw.denote M = w
   | .int _ | .bool _ | .str _ => rfl
-  | .ctor d k args => by simp only [Val.term, Term.denote, Val.denotes_terms M args]
-theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M (Val.terms ws) = ws
+  | .ctor d k args => by simp only [Val.term, TTerm.ctor, Term.denote, Val.denotes_terms M args]
+theorem Val.denotes_terms (M : Model) : (ws : List Val) → Term.denotes M ((Val.terms ws).map (·.2.raw)) = ws
   | [] => rfl
-  | w :: ws => by simp only [Val.terms, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
+  | w :: ws => by simp only [Val.terms, List.map_cons, Term.denotes, Val.denote_term M w, Val.denotes_terms M ws]
 end
+
+/-- An embedded value has its type's sort: `embedV` builds each constructor at the datatype the layout found. -/
+theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
+  have alts : ∀ {d k : Nat} {vs : List (List Ty)} {y : Ty.alts vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
+    intro d k vs y hy
+    induction vs generalizing k with
+    | nil => cases y
+    | cons fs vs ih =>
+      cases y with
+      | inl y => simp only [embedAlts, Option.map_eq_some_iff] at hy; obtain ⟨_, _, rfl⟩ := hy; rfl
+      | inr y => exact ih hy
+  cases t with
+  | int | span | str | point | bool => simp only [embedV, Option.some.injEq] at h; subst h; rfl
+  | dsl k a => cases k <;> simp only [embedV, Option.some.injEq, reduceCtorEq] at h; subst h; rfl
+  | id =>
+    simp only [embedV, Option.map_eq_some_iff] at h
+    obtain ⟨⟨d, n⟩, hf, rfl⟩ := h
+    cases x <;> simp [idVal, Val.sort, Layout.dtOf_eq hf]
+  | adt i a vs =>
+    simp only [embedV] at h
+    split at h
+    · rename_i d n hf; rw [alts h]; simp [Layout.dtOf_eq hf]
+    · cases h
+  | tuple ts =>
+    simp only [embedV] at h
+    split at h
+    · rename_i d n hf; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h; simp [Val.sort, Layout.dtOf_eq hf]
+    · cases h
+  | bag u | list u =>
+    simp only [embedV] at h
+    split at h
+    · rename_i d n dt hc; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp [slotsVal, Val.sort, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]
+    · cases h
+  | table k u =>
+    simp only [embedV] at h
+    split at h
+    · rename_i d n dt hc; obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.1 h
+      simp [slotsVal, Val.sort, Layout.dtOf_eq (Layout.coll?_eq.1 hc).1]
+    · cases h
+  | _ => simp [embedV] at h
+
+/-- The constant that codes a value at its type's sort: its embedding's term. -/
+def embedT (L : Layout) (t : Ty) (x : t.den) : Option (TTerm (L.sort t)) :=
+  match h : embedV L t x with
+  | some w => some (w.term.cast (embedV_sort h))
+  | none => none
+
+theorem embedT_eq_none {L : Layout} {t : Ty} {x : t.den} : embedT L t x = none ↔ embedV L t x = none := by
+  unfold embedT; split <;> simp_all
+
+theorem embedT_isSome {L : Layout} {t : Ty} {x : t.den} : (embedT L t x).isSome = (embedV L t x).isSome := by
+  unfold embedT; split <;> simp_all
+
+theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : TTerm (L.sort t)} (h : embedT L t x = some y)
+    (M : Model) : ∃ w, embedV L t x = some w ∧ y.raw.denote M = w := by
+  unfold embedT at h
+  split at h
+  · rename_i w hw; cases h; exact ⟨w, hw, Val.denote_term M w⟩
+  · cases h
 
 section
 variable (L : Layout)

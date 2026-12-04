@@ -19,7 +19,7 @@ structure CommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
 constants of the origins the command lists. -/
 structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) where
   code : CommandCode L x
-  callers : List Term
+  callers : List (TTerm (L.sort (Ty.origin v.caller)))
 
 /-- A command step's environment, with the codes' condition. -/
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
@@ -31,7 +31,7 @@ def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.
 section
 variable {L : Layout} {v : ServiceV}
 
-theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode L x} {ks : List Term} {c : TTerm .bool}
+theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : CommandCode L x} {ks : List (TTerm (L.sort (Ty.origin v.caller)))} {c : TTerm .bool}
     (h : CommandEnv.of L v x = .ok (⟨cc, ks⟩, c)) :
     CommandCode.of L x = .ok (cc, c) ∧ callerTerms L x.data.origin x.callers = some ks := by
   obtain ⟨⟨cc', cx⟩, h1, h⟩ := bind_ok.1 h

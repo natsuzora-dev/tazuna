@@ -278,6 +278,16 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm?
   | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
     cases h; exact Iff.rfl
 
+theorem rel_ofSorted? : {t : Ty} → {x : TTerm (L.sort t)} → {s : Code L t} → Code.ofSorted? t x = some s → (v : t.den) →
+    (Rel M L t v s ↔ RelV L t v (x.raw.denote M))
+  | .fn .., _, _, h, _ => nomatch h
+  | .dsl k _, _, _, h, _ => by
+    cases k <;> simp only [Code.ofSorted?, Dsl.coding, DslCoding.ofSorted?, reduceCtorEq] at h <;> cases h <;>
+      exact Iff.rfl
+  | .list _, _, _, h, _ | .int, _, _, h, _ | .str, _, _, h, _ | .tuple _, _, _, h, _ | .adt .., _, _, h, _ | .param _, _, _, h, _
+  | .bag _, _, _, h, _ | .table .., _, _, h, _ | .point _, _, _, h, _ | .id, _, _, h, _ | .span, _, _, h, _ | .bool, _, _, h, _ => by
+    cases h; exact Iff.rfl
+
 theorem rel_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (v : t.den) :
     Rel M L t v (Code.ofSorted t x h) ↔ RelV L t v (x.raw.denote M) := by
   exact rel_ofTerm Code.ofTerm?_ofSorted v

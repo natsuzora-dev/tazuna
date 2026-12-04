@@ -40,7 +40,7 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (σ : Codes L Γ)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List (TTerm (L.sort (Ty.origin v.caller))))
     (records : TTerm (L.sort v.records)) (now : TTerm .int) (fresh n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnCommandOut L v shs x.rejection × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl cc.accepts callers caller
     input
@@ -63,7 +63,7 @@ through the events loop. -/
 def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
-    (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List Term)
+    (σ : Codes L Γ) (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (callers : List (TTerm (L.sort (Ty.origin v.caller))))
     (records : TTerm (L.sort v.records)) (now : TTerm .int) (n q : TTerm .int) (caller : TTerm (L.sort (Ty.origin v.caller))) (input : TTerm (L.sort x.input)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines) : Except EncodeGap (OwnQueryOut L v shs × TTerm .bool) := do
   let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.queries x hx).1 rfl qc.accepts callers caller
     input
@@ -130,7 +130,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     (hca : Holds M ca)
     {Γ : List Ty} (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
-    {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
+    {ks : List (TTerm (L.sort (Ty.origin v.caller)))} (hks : callerTerms L x.data.origin x.callers = some ks)
     (senv : ServiceEnv L v shs)
     {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))
@@ -373,7 +373,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     (hca : Holds M ca)
     {Γ : List Ty} (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (env : (Ty.tuple Γ).den0)
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ t ∈ Γ, t.isFn = false)
-    (hout : x.output.isFn = false) {ks : List Term} (hks : callerTerms L x.data.origin x.callers = some ks)
+    (hout : x.output.isFn = false) {ks : List (TTerm (L.sort (Ty.origin v.caller)))} (hks : callerTerms L x.data.origin x.callers = some ks)
     (senv : ServiceEnv L v shs)
     {records : TTerm (L.sort v.records)} {now : TTerm .int} {fresh n q : TTerm .int} {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort x.input)} {xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines} {q0 : Nat}
     (hrec : RelV L v.records (Ty.up _ v.records_data a.state.records) (records.raw.denote M))

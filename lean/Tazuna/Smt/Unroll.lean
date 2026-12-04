@@ -202,10 +202,10 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
 
 /-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/
 def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
-  let r ← (embedV L v.records (Ty.up _ v.records_data v.init)).map Val.term
+  let r ← embedT L v.records (Ty.up _ v.records_data v.init)
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
-  pure ⟨⟨r⟩, .int 0, .int 0, .int 0, p, tables⟩
+  pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
 where
   tablesOf : (ms : List (MachineV v.records v.event)) → Option (PerMachine (fun m => TTerm (L.sort m.table)) ms)
     | [] => some .nil

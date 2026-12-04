@@ -392,8 +392,8 @@ section
 variable (L : Layout)
 
 /-- The constants of the callers a definition lists. -/
-def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List Term) :=
-  callers.mapM fun x => (embedV L c (Ty.up c hc x)).map Val.term
+def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List (TTerm (L.sort c))) :=
+  callers.mapM fun x => embedT L c (Ty.up c hc x)
 
 /-- Where the layout holds the rules' list and its `(name, holds)` items. -/
 structure RulesD where
@@ -443,10 +443,10 @@ abbrev AdmitOut.gate (a : AdmitOut) (c rest : TTerm .bool) : TTerm .bool :=
 /-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
 terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.termCoded = true)
-    (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List Term) (caller : TTerm (L.sort c)) (input : TTerm (L.sort i)) :
+    (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List (TTerm (L.sort c))) (caller : TTerm (L.sort c)) (input : TTerm (L.sort i)) :
     Except EncodeGap (AdmitOut × TTerm .bool) := do
   let cc := Code.ofSorted c caller hc
-  let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofTerm c k hc)
+  let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofSorted c k hc)
   let ic := Code.ofSorted i input hi
   let (rs, c1) ← accepts (ic, ())
   let rules ← ruleTerms L R rs
@@ -538,9 +538,9 @@ theorem toBool_allT_rules (rules : List (String × TTerm .bool)) :
 
 /-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
 theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
-    (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List Term) →
+    (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List (TTerm (L.sort c))) →
     callerTerms L hc callers = some ks → (eqs : List (TTerm .bool)) →
-    ks.mapM (fun k => eqCode L c cc (Code.ofTerm c k ht)) = .ok eqs →
+    ks.mapM (fun k => eqCode L c cc (Code.ofSorted c k ht)) = .ok eqs →
     (anyT eqs).raw.denote M = .bool (callers.any ((Ty.semWith Dsl.base c).2 caller))
   | [], ks, hk, eqs, he => by
     simp only [callerTerms, List.mapM_nil, Option.pure_def, Option.some.injEq] at hk; subst hk
@@ -549,13 +549,13 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     simp only [callerTerms, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hk
     obtain ⟨k, hk1, ks', hks, rfl⟩ := hk
-    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hk1
+    obtain ⟨w, hw, hkw⟩ := embedT_denote hk1 M
     rw [List.mapM_cons] at he
     obtain ⟨e, he1, he⟩ := bind_ok.1 he
     obtain ⟨es, he2, he⟩ := bind_ok.1 he
     cases pure_ok.1 he
-    have hxk : Smt.Rel M L c (Ty.up c hc x) (Code.ofTerm c _ ht) :=
-      (rel_ofTerm Code.ofTerm?_eq _).2 (by rw [Val.denote_term M w]; exact embed_rel _ _ _ hw)
+    have hxk : Smt.Rel M L c (Ty.up c hc x) (Code.ofSorted c k ht) :=
+      (rel_ofSorted _).2 (by rw [hkw]; exact embed_rel _ _ _ hw)
     have heq := eqCode_rel hcc hxk he1
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc ht hcc xs ks' hks es he2
@@ -687,7 +687,7 @@ condition holds. -/
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
     (accepts : Fun (Ty.fn [i] Ty.rules)) (hA : (Ty.fn [i] Ty.rules).isData = true) {ac : Code L (Ty.fn [i] Ty.rules)}
-    (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List Term}
+    (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List (TTerm (L.sort (Ty.origin v.caller)))}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
     {sc : TTerm (L.sort (Ty.origin v.caller))} {si : TTerm (L.sort i)}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.raw.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
@@ -766,7 +766,7 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
     {ac : Code L (Ty.fn [i] Ty.rules)} {ca : TTerm .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
-    {ks : List Term} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
+    {ks : List (TTerm (L.sort c))} (input : i.den0) {sc : TTerm (L.sort c)} {si : TTerm (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.raw.denote M))
     {a : AdmitOut} {c1 : TTerm .bool} {R : RulesD L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
     Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc

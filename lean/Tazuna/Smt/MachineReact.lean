@@ -298,11 +298,11 @@ theorem nil_rel {nilT : TTerm (L.sort (.list (.dsl .effect [e])))} {c : TTerm .b
   exact listOf_rel (xs := []) (ts := []) trivial h hc
 
 /-- The term of a machine's initial state denotes it. -/
-theorem initial_rel (m : MachineV r e) {init : Term}
-    (h : (embedV L m.state (Ty.up _ m.state_data m.initial)).map Val.term = some init) :
-    RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := by
-  obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 h
-  rw [Val.denote_term M w]; exact embed_rel _ _ _ hw
+theorem initial_rel (m : MachineV r e) {init : TTerm (L.sort m.state)}
+    (h : embedT L m.state (Ty.up _ m.state_data m.initial) = some init) :
+    RelV L m.state (Ty.up _ m.state_data m.initial) (init.raw.denote M) := by
+  obtain ⟨w, hw, hiw⟩ := embedT_denote h M
+  rw [hiw]; exact embed_rel _ _ _ hw
 
 /-- One occupied slot of the instances bag, holding the key `k`: its new table slot holds `k` and the entry of the
 instance the step gives that key. -/

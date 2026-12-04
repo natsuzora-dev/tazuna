@@ -239,6 +239,13 @@ inductive Val where
   | ctor (d k : Nat) (args : List Val)
 deriving Repr, Inhabited
 
+/-- The sort of a value: a constructor's is its datatype. -/
+def Val.sort : Val → SmtSort
+  | .int _ => .int
+  | .bool _ => .bool
+  | .str _ => .str
+  | .ctor d _ _ => .dt d
+
 mutual
 def Val.beq : Val → Val → Bool
   | .int a, .int b => a == b
