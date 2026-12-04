@@ -2,7 +2,7 @@ import Tazuna.Cli.Prove
 import Tazuna.Cli.TargetFile
 import Tazuna.Explore.Bfs
 
-/-! The explore stage and the `explore` command, which runs the prove stage and then this one: for each service with
+/-! The explore stage, which runs after the prove stage: for each service with
 a target prove left, breadth-first search over the states its model's scope reaches (`Tazuna.Explore.bfs`), then
 one line per such target. A behavior target is reached where some transition showed its class of out line, a target a
 fault breaks is violated where some transition faulted by a fault it covers, and a response is violated where some run
@@ -145,12 +145,16 @@ def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV
       Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map fun (path, l) =>
         Json.mkObj [("field", Json.str path), ("type", Json.str l.name)]).toArray)]).toArray)]
 
-/-- What the explore stage gives the search stage: the targets it leaves to search, and the ones the deadline left. -/
+/-- What explore's searches spent, which the states and transitions budgets measure. -/
+structure ExploreSpent where
+  states : Nat
+  transitions : Nat
+
+/-- What the explore stage gives the search stage and the run's end: the targets it leaves to search, its lines and
+what the deadline left, and what its searches spent. -/
 structure Explored where
   left : List (String × Target)
-  unfinished : List (String × Target)
-  /-- The kind of each line explore printed about a target. -/
-  verdicts : List (String × Target × Kind)
+  out : StageOut
   spent : ExploreSpent
 
 def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
@@ -324,16 +328,6 @@ def exploreStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSt
       verdicts := verdicts.push (v.name, t, .explore kind)
       printLine (.explore kind) (common t ++ fields)
   let spent : ExploreSpent := ⟨states, transitions⟩
-  return some { left := left.toList, unfinished := unfinished.toList, verdicts := verdicts.toList, spent }
-
-/-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
-def explore (root dir path : String) (opts : Options) : CliM Unit := do
-  let some (cm, name, runStop, tally) ← startRun root path opts | return
-  let some p ← proveStage cm name opts runStop tally true | return
-  if opts.only.isNone then clearTraces dir
-  let some e ← exploreStage cm name dir opts runStop p false | return
-  printBudgets name cm.model tally (some e.spent) (p.unfinished ++ e.unfinished)
-  printFinals cm.checked.spec opts p e.verdicts (p.unfinished ++ e.unfinished)
-  finish cm.checked.spec runStop (p.unfinished ++ e.unfinished)
+  return some { left := left.toList, out := ⟨unfinished.toList, verdicts.toList⟩, spent }
 
 end Tazuna.Cli

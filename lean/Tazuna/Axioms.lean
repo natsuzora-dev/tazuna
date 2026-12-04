@@ -3,7 +3,7 @@ import Lean.Util.CollectAxioms
 import Lean.Meta.Tactic.Simp.SimpTheorems
 import Tazuna.Cli.Test
 import Tazuna.Cli.Prove
-import Tazuna.Cli.Search
+import Tazuna.Cli.Lifecycle
 import Tazuna.Explore.Sound
 import Tazuna.Cli.Explain
 import Tazuna.Semantics.After
