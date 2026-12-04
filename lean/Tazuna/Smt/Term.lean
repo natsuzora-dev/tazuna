@@ -253,13 +253,13 @@ def Val.InSrts (dts : List Datatype) : List SmtSort → List Val → Prop
 end
 
 /-- The sort of field `j` of constructor `k` of datatype `d`. -/
-def fieldSrt? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.bind (·.ctors[k]?)).bind (·[j]?)
+def fieldSort? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.bind (·.ctors[k]?)).bind (·[j]?)
 
 /-- A selector applied to a value of another constructor gives a value of its field's sort, wherever that sort holds
 one: SMT-LIB 2.6 leaves the value open but keeps it in the sort (Definition 8 and Remark 11), and a solver accepts only
 datatypes whose sorts hold values (Section 4.2.3), so every field sort of a script it answers does. -/
 def SelSorted (dts : List Datatype) (M : Model) : Prop :=
-  ∀ d k j s v, fieldSrt? dts d k j = some s → (∃ w, Val.InSrt dts s w) → Val.InSrt dts s (M.selOther d k j v)
+  ∀ d k j s v, fieldSort? dts d k j = some s → (∃ w, Val.InSrt dts s w) → Val.InSrt dts s (M.selOther d k j v)
 
 /-- The model's values are those of an SMT-LIB structure for the datatypes `dts` and the variables' sorts `vars`: each
 variable holds a value of its sort, the items of a collection's free slots included, and each selector on another

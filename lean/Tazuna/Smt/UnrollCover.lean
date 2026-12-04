@@ -341,10 +341,10 @@ section
 variable {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 
 /-- A value of the type's sort and of its SMT sort, wherever the type's sort holds one. -/
-def SortedIf (L : Layout) (t : Ty) (w : Val) : Prop := (∃ w', Sorted L t w') → Sorted L t w ∧ SrtVal L t w
+def SortedIf (L : Layout) (t : Ty) (w : Val) : Prop := (∃ w', Sorted L t w') → Sorted L t w ∧ InTypeSort L t w
 
 theorem someVal_sorted (t : Ty) : SortedIf L t (someVal L t) := fun h => by
-  simp only [someVal, h, dite_true]; exact ⟨fixV_sorted t _ h.choose_spec, fixV_srtVal t _⟩
+  simp only [someVal, h, dite_true]; exact ⟨fixV_sorted t _ h.choose_spec, fixV_inTypeSort t _⟩
 
 theorem someVals_sorted : (ts : List Ty) → Forall2 (SortedIf L) ts (ts.map (someVal L))
   | [] => trivial
@@ -365,7 +365,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
         subst hi
         obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
         obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_srtVal hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_srtVal hwa⟩, trivial⟩
+        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
       | _ => simp [SymInput.isOf] at hi
     · cases x with
       | query i' caller input =>
@@ -373,7 +373,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
         subst hi
         obtain ⟨wc, hwc, h⟩ := bind_some.1 hv
         obtain ⟨wa, hwa, rfl⟩ := map_some.1 h
-        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_srtVal hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_srtVal hwa⟩, trivial⟩
+        exact ⟨fun _ => ⟨sorted_of_embed hwc, embedV_inTypeSort hwc⟩, fun _ => ⟨sorted_of_embed hwa, embedV_inTypeSort hwa⟩, trivial⟩
       | _ => simp [SymInput.isOf] at hi
     · split at hp
       · simp only [List.mem_flatMap, List.mem_map] at hp
@@ -387,7 +387,7 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
           simp only [unrollVals, inputVals] at hv
           split at hv
           · obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-            exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
+            exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
           · cases hv
         | _ => simp [SymInput.isOf] at hi
       · cases hp
@@ -396,13 +396,13 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
         simp only [SymInput.isOf, beq_iff_eq] at hi
         subst hi
         obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-        exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
+        exact ⟨fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
       | _ => simp [SymInput.isOf] at hi
     · rcases hp with rfl | ⟨j, -, rfl⟩
       · cases x with
         | clock time tm =>
           cases tm with
-          | none => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, trivial⟩
+          | none => cases hv; exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, trivial⟩
           | some t => simp [SymInput.isOf] at hi
         | _ => simp [SymInput.isOf] at hi
       · cases x with
@@ -414,12 +414,12 @@ theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v
             subst hi
             simp only [unrollVals, inputVals] at hv
             obtain ⟨w, hw, rfl⟩ := map_some.1 hv
-            exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_srtVal hw⟩, trivial⟩
+            exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, fun _ => ⟨sorted_of_embed hw, embedV_inTypeSort hw⟩, trivial⟩
         | _ => simp [SymInput.isOf] at hi
   · generalize p.2 c = inp
     cases inp <;> cases x <;> first
       | exact someVals_sorted _
-      | exact ⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, someVals_sorted _⟩
+      | exact ⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, someVals_sorted _⟩
 
 end
 
@@ -870,7 +870,7 @@ theorem forall2_flatMap {α β γ : Type} {R : β → γ → Prop} {f : α → L
     exact forall2_append (h a (by simp)) (forall2_flatMap l fun b hb => h b (by simp [hb]))
 
 theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} → Forall2 (SortedIf L) tys ws →
-    (∀ t ∈ tys, ∃ w, Sorted L t w) → Forall2 (fun t w => Sorted L t w ∧ SrtVal L t w) tys ws
+    (∀ t ∈ tys, ∃ w, Sorted L t w) → Forall2 (fun t w => Sorted L t w ∧ InTypeSort L t w) tys ws
   | [], [], _, _ => trivial
   | _ :: _, _ :: _, ⟨h1, h2⟩, he => ⟨h1 (he _ (by simp)), forall2_sorted_of h2 fun t ht => he t (by simp [ht])⟩
 
@@ -889,7 +889,7 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
   rw [hp] at hat
   dsimp only at hat
   simp only [unrollOne, stepVals, hp]
-  refine ⟨⟨fun _ => ⟨⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩⟩, forall2_flatMap inps fun y hy => ?_⟩, fun t ht => ?_⟩
+  refine ⟨⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, forall2_flatMap inps fun y hy => ?_⟩, fun t ht => ?_⟩
   · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact kindVals_sorted chk.callerData hpk c x
   · simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht

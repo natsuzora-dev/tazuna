@@ -847,7 +847,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         Step.Stays s.now (step T v s x).state.now d) := by
     intro tr tw htw
     rcases covered_front_with chk senv hkeys hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
-        ⟨embedV_srtVal htw, trivial⟩ (by simp [v.event_data]) with
+        ⟨embedV_inTypeSort htw, trivial⟩ (by simp [v.event_data]) with
       ⟨inp, hmem, hcw⟩ | ⟨-, -, hst, halt⟩
     · rw [hfix] at hcw
       have hcv : KindCovers L T P senv inp s x := ⟨_, _, hcw⟩

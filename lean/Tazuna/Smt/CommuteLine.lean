@@ -180,7 +180,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
   have hs1 := effSorted_of_rel hz1
   have hs2 := effSorted_of_rel hz2
   have hsorted := embedState_sorted hvals
-  have hsrt := embedState_srtVal hvals
+  have hsrt := embedState_inTypeSort hvals
   have hlen : vals.length = (stateTys v (shapes v)).length := (forall2_length hsorted).symm
   let base := vals ++ [z1, z2]
   have hbl : base.length = commuteVar v + 2 := by simp [base, commuteVar, stateWidth, hlen]

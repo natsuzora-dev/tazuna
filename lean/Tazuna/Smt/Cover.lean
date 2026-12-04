@@ -1,6 +1,6 @@
 import Tazuna.Smt.Verdict
 import Tazuna.Smt.CheckedState
-import Tazuna.Smt.SrtVal
+import Tazuna.Smt.InTypeSort
 import Tazuna.Semantics.Front
 
 /-! The questions cover every step within the bounds: a state a run reaches whose values fit its slots and an input
@@ -43,7 +43,7 @@ set_option linter.tazuna.silentDefault false in
 /-- A value of field `j` of constructor `k` of datatype `d` of the layout, where the field's sort holds one. -/
 noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
   classical exact match L.datatypes? with
-  | some dts => if h : ∃ s w, fieldSrt? dts d k j = some s ∧ Val.InSrt dts s w then h.choose_spec.choose else .bool false
+  | some dts => if h : ∃ s w, fieldSort? dts d k j = some s ∧ Val.InSrt dts s w then h.choose_spec.choose else .bool false
   | none => .bool false
 
 -- The model reads only the variables a script declares; the others' value is never asked.
@@ -57,7 +57,7 @@ noncomputable def coverModel (L : Layout) (ws : List Val) : Model :=
 theorem selSorted_coverModel (L : Layout) (ws : List Val) {dts : List Datatype} (hd : L.datatypes? = some dts) :
     SelSorted dts (coverModel L ws) := by
   intro e k j s v hf hinh
-  have h : ∃ s w, fieldSrt? dts e k j = some s ∧ Val.InSrt dts s w := ⟨s, hinh.choose, hf, hinh.choose_spec⟩
+  have h : ∃ s w, fieldSort? dts e k j = some s ∧ Val.InSrt dts s w := ⟨s, hinh.choose, hf, hinh.choose_spec⟩
   simp only [coverModel, layoutField, hd, h, dite_true]
   obtain ⟨hf', hw⟩ := h.choose_spec.choose_spec
   have hs : h.choose = s := Option.some.inj (hf'.symm.trans hf)
@@ -100,29 +100,29 @@ theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts �
   | none => simp [ht] at hn
   | some t => simp only [ht, Option.bind_some] at hn; exact hv n t ht dts σ hd hn
 
-theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (SrtVal L) tys ws)
+theorem layoutSorted_coverModel {tys : List Ty} {ws : List Val} (h : Forall2 (InTypeSort L) tys ws)
     (hd : ∀ t ∈ tys, t.isData = true) : LayoutSorted L tys (coverModel L ws) :=
   layoutSorted_of (fun _ h => selSorted_coverModel L ws h) fun n t ht dts σ hD hs => by
     obtain ⟨w, hw, hsw⟩ := forall2_getElem? h ht
     rw [coverModel_vars hw]
     exact hsw (hd t (List.mem_of_getElem? ht)) dts σ hD hs
 
-theorem embedMachines_srtVal : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
-    embedMachines L sms = some ws → Forall2 (SrtVal L) (ms.map (·.table)) ws
+theorem embedMachines_inTypeSort : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
+    embedMachines L sms = some ws → Forall2 (InTypeSort L) (ms.map (·.table)) ws
   | _, .nil, _, h => by simp only [embedMachines, Option.some.injEq] at h; subst h; trivial
   | _ :: _, .cons _ sms, _, h => by
     simp only [embedMachines] at h
     obtain ⟨w, hw, h⟩ := bind_some.1 h
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
-    exact ⟨embedV_srtVal hw, embedMachines_srtVal sms ws' hws'⟩
+    exact ⟨embedV_inTypeSort hw, embedMachines_inTypeSort sms ws' hws'⟩
 
-theorem embedState_srtVal {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
-    (h : embedState L s pv = some vals) : Forall2 (SrtVal L) (stateTys v shs) vals := by
+theorem embedState_inTypeSort {shs : List (PendingShape v.event)} {s : State v} {pv : PendingVal shs} {vals : List Val}
+    (h : embedState L s pv = some vals) : Forall2 (InTypeSort L) (stateTys v shs) vals := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
-  exact ⟨embedV_srtVal hrec, srtVal_int ⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩, srtVal_int ⟨_, rfl⟩,
-    embedV_srtVal hp, embedMachines_srtVal _ ws hws⟩
+  exact ⟨embedV_inTypeSort hrec, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩,
+    embedV_inTypeSort hp, embedMachines_inTypeSort _ ws hws⟩
 
 /-- Whether a table embeds reads its entries as a multiset. -/
 theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den} (hp : x.1.Perm y.1)
@@ -413,7 +413,7 @@ answer naming no request of its type, or a clock line naming an instance of a ma
 theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
-    (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
+    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), (s.front x = s → inp.atFirst = true) ∧
       CoveredWith L T P v senv etys ws inp s x) ∨
       (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
@@ -439,7 +439,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
   have hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s :=
     decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals hst
   have hsorted := embedState_sorted hvals
-  have hsrt := embedState_srtVal hvals
+  have hsrt := embedState_inTypeSort hvals
   have hc := chk.callerData
   have hdata : ∀ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), ∀ t ∈ stateTys v (shapes v) ++ inp.tys ++ etys,
       t.isData = true := fun inp hin t ht => (List.mem_append.1 ht).elim
@@ -450,7 +450,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     obtain ⟨w, hw, rfl⟩ := map_some.1 h
     refine .inl ⟨.command i (.var (stateWidth v)) (.var (stateWidth v + 1)),
       by simp [stepInputs], fun _ => rfl, hc, M, forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hc', sorted_of_embed hw, trivial⟩) hws),
-      layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_srtVal hc', embedV_srtVal hw, trivial⟩) hwv)
+      layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hc', embedV_inTypeSort hw, trivial⟩) hwv)
         (hdata _ (by simp [stepInputs])), hS, ?_, fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -466,7 +466,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     obtain ⟨w, hw, rfl⟩ := map_some.1 hx
     refine .inl ⟨.event i (.var (stateWidth v)), by simp [stepInputs], fun _ => rfl, hc, M,
       forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨sorted_of_embed hw, trivial⟩) hws),
-        layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_srtVal hw, trivial⟩) hwv) (hdata _ (by simp [stepInputs])), hS, ?_,
+        layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨embedV_inTypeSort hw, trivial⟩) hwv) (hdata _ (by simp [stepInputs])), hS, ?_,
       fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
       fun j hj => by simpa [SymInput.tys] using hext j hj⟩
     have h0 := hin 0 (by simp)
@@ -479,7 +479,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
       cases hx
       refine .inl ⟨.clock (.var (stateWidth v)) none, by simp [stepInputs, clockInputs], fun _ => rfl, hc, M,
         forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, trivial⟩) hws),
-          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, trivial⟩) hwv)
+          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, trivial⟩) hwv)
             (hdata _ (by simp [stepInputs, clockInputs])), hS, ?_,
         fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
         fun j hj => by simpa [SymInput.tys] using hext j hj⟩
@@ -501,7 +501,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
         exact .inr (.inr ⟨t.machine, by simpa [Option.isSome_iff_ne_none] using htm, rfl⟩)
       refine .inl ⟨.clock (.var (stateWidth v)) (some ⟨t.machine, .var (stateWidth v + 1)⟩), hmem, fun _ => rfl, hc, M,
         forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
-          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩)
+          layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, embedV_inTypeSort hw, trivial⟩)
             hwv) (hdata _ hmem), hS, ?_,
         fun t ht => by rw [encodeStep_case_tt ht (by simp) (by simp)]; exact holds_tt,
         fun j hj => by simpa [SymInput.tys] using hext j hj⟩
@@ -582,7 +582,7 @@ theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
           refine .inl ⟨.answer k j (.var (stateWidth v)) (.var (stateWidth v + 1)),
             by simp [stepInputs], fun h => by simp [SymInput.atFirst, hj0 h], hc, M,
             forall2_sorted_vars (forall2_append (forall2_append hsorted ⟨⟨_, rfl⟩, sorted_of_embed hw, trivial⟩) hws),
-            layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨srtVal_int ⟨_, rfl⟩, embedV_srtVal hw, trivial⟩) hwv)
+            layoutSorted_coverModel (forall2_append (forall2_append hsrt ⟨inTypeSort_int ⟨_, rfl⟩, embedV_inTypeSort hw, trivial⟩) hwv)
               (hdata _ (by simp [stepInputs])), hS, ?_,
             fun t ht => by rw [encodeStep_answer_case ht]; exact hhit,
             fun j hj => by simpa [SymInput.tys] using hext j hj⟩
@@ -639,7 +639,7 @@ from the state with the request it names moved first (`State.front`), whose step
 theorem covered_front_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {s : State v} (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
-    (hwv : Forall2 (SrtVal L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
+    (hwv : Forall2 (InTypeSort L) etys ws) (hed : ∀ t ∈ etys, t.isData = true) :
     (∃ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), CoveredWith L T P v senv etys ws inp (s.front x) x) ∨
       (∀ f, (step T v s x).outcome ≠ .halted (.fault f)) ∧ Step.begins T s x = none ∧
         (step T v s x).state = s ∧

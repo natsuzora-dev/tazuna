@@ -132,7 +132,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.srt? t = some σ → Val.InSrt dts' σ w := by
   rcases ht with ht | ⟨e, rfl⟩
   · obtain ⟨w, hw⟩ := sorted_exists hd t hs ht
-    exact ⟨fixV L t w, varSorted_of_sorted (fixV_sorted t w hw), fixV_srtVal t w ht⟩
+    exact ⟨fixV L t w, varSorted_of_sorted (fixV_sorted t w hw), fixV_inTypeSort t w ht⟩
   obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
   have hdt := datatype_of_find hd hf
   have hsrt : ∀ σ, L.srt? (.dsl .effect [e]) = some σ → σ = .dt d := fun σ h => by

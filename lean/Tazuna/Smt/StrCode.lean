@@ -58,7 +58,7 @@ def scodeIs (e k : Nat) : Option (Term × SmtSort) → Option (Term × SmtSort)
   | none => none
 
 def scodeSel (e k j : Nat) : Option (Term × SmtSort) → Option (Term × SmtSort)
-  | some (a, s) => if s = .dt e then (fieldSrt? dts e k j).map fun f => (.sel e k j a, f) else none
+  | some (a, s) => if s = .dt e then (fieldSort? dts e k j).map fun f => (.sel e k j a, f) else none
   | none => none
 
 def scodeCons : Option (Term × SmtSort) → Option (List (Term × SmtSort)) → Option (List (Term × SmtSort))
@@ -159,7 +159,7 @@ def scodeC {s : SmtSort} : TTerm s → SCodeCache → Option (TTerm s.code) × S
       else none, r.2)
   | .is e k a, c => let r := a.scodeC c; (r.1.map (.is e k), r.2)
   | @TTerm.sel s e k j a, c => let r := a.scodeC c
-    (r.1.bind fun x => if fieldSrt? dts e k j = some s then some (.sel e k j x) else none, r.2)
+    (r.1.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none, r.2)
 /-- The terms with strings as codes, each code with the sort before coding. -/
 def scodesC : List (Σ s, TTerm s) → SCodeCache → Option (List (Σ s : SmtSort, TTerm s.code)) × SCodeCache
   | [], c => (some [], c)

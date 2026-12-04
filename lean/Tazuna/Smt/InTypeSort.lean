@@ -1,8 +1,8 @@
 import Tazuna.Smt.Wf
 
 /-! The models the proofs build are SMT-LIB structures: each variable holds a value of the sort its type is declared
-at (`Val.InSrt`), free slots' items included. `fixV` puts any value in a data type's sort (`fixV_srtVal`), and an
-embedded value's free slots hold `fixV`'s values, so an embedded value is in its sort too (`embedV_srtVal`). -/
+at (`Val.InSrt`), free slots' items included. `fixV` puts any value in a data type's sort (`fixV_inTypeSort`), and an
+embedded value's free slots hold `fixV`'s values, so an embedded value is in its sort too (`embedV_inTypeSort`). -/
 
 namespace Tazuna.Smt
 
@@ -10,7 +10,7 @@ open Tazuna.Ir
 
 /-- The value is one of the sort that codes the data type `t`, wherever the layout's datatypes and that sort are
 found. -/
-def SrtVal (L : Layout) (t : Ty) (w : Val) : Prop :=
+def InTypeSort (L : Layout) (t : Ty) (w : Val) : Prop :=
   t.isData = true → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ → Val.InSrt dts σ w
 
 section
@@ -236,7 +236,7 @@ theorem fixAlts_inSrts (hd : L.datatypes? = some dts) : (vs : List (List Ty)) �
     | succ k => exact fixAlts_inSrts hd vs hx.2 k (by simpa using hk) vals fss' hfss
 end
 
-theorem fixV_srtVal (t : Ty) (w : Val) : SrtVal L t (fixV L t w) := fun hx _ σ hd hs => fixV_inSrt hd t hx w σ hs
+theorem fixV_inTypeSort (t : Ty) (w : Val) : InTypeSort L t (fixV L t w) := fun hx _ σ hd hs => fixV_inSrt hd t hx w σ hs
 
 theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (Bool × List Val)}
     (h : fillSlots n item zs = some sv) {p : Bool × List Val} (hp : p ∈ sv) : p.2 ∈ zs ∨ p.2 = item := by
@@ -396,7 +396,7 @@ theorem embedAlts_inSrt (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) →
     exact ⟨j + 1, vals, ss, by rw [Nat.add_assoc, Nat.add_comm 1 j], hss, hin⟩
 end
 
-theorem embedV_srtVal {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : SrtVal L t w :=
+theorem embedV_inTypeSort {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
   fun hx _ σ hd hs => embedV_inSrt hd t hx x w h σ hs
 
 /-! `fixV` keeps what the encoding reads of a value: a related value stays related (`fixV_relD`) and a value of the
@@ -587,7 +587,7 @@ theorem fixAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (List Ty)) → (
         exact ⟨k, _, rfl, .inr ⟨hne, h'⟩⟩
 end
 
-theorem srtVal_int {t : Ty} {n : Int} (h : Sorted L t (.int n)) : SrtVal L t (.int n) := by
+theorem inTypeSort_int {t : Ty} {n : Int} (h : Sorted L t (.int n)) : InTypeSort L t (.int n) := by
   intro _ _ σ _ hs
   cases t with
   | int | point _ | span => simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial

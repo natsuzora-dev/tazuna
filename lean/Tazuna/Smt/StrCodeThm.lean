@@ -246,7 +246,7 @@ theorem scodeIs_some {e k : Nat} {x : Option (Term × SmtSort)} {r : Term × Smt
     · simp [hs] at h
 
 theorem scodeSel_some {e k j : Nat} {x : Option (Term × SmtSort)} {r : Term × SmtSort} (h : scodeSel dts e k j x = some r) :
-    ∃ a f, x = some (a, .dt e) ∧ fieldSrt? dts e k j = some f ∧ r = (.sel e k j a, f) := by
+    ∃ a f, x = some (a, .dt e) ∧ fieldSort? dts e k j = some f ∧ r = (.sel e k j a, f) := by
   match x, h with
   | some (a, s), h =>
     unfold scodeSel at h
@@ -430,7 +430,7 @@ noncomputable def scodedModel (M : Model) : Model where
     | none => .int ((litAt n).elim 0 (codeOf S))
   divZero := M.divZero
   modZero := M.modZero
-  selOther e k j w := scodeV dts (codeOf S) ((fieldSrt? dts e k j).getD .int) (M.selOther e k j (uncodeD dts S w))
+  selOther e k j w := scodeV dts (codeOf S) ((fieldSort? dts e k j).getD .int) (M.selOther e k j (uncodeD dts S w))
   defs _ := .int 0
   funs f xs := match f, xs with
     | 0, [x, y] => codeOf S (decOf S x ++ decOf S y)
@@ -471,7 +471,7 @@ theorem scodeVs_getD : (fs : List SmtSort) → (vs : List Val) → (j : Nat) →
 -- `Term.denote`'s default for a missing field.
 set_option linter.tazuna.silentDefault false in
 /-- A selector reads from a value with strings as codes the coded value it reads. -/
-theorem selOf_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSrt? dts e k j = some f) (v : Val) :
+theorem selOf_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
     selOf (scodedModel dts vars litAt S M) e k j (scodeV dts (codeOf S) (.dt e) v) =
       scodeV dts (codeOf S) f (selOf M e k j v) := by
   have other : ∀ w, selOf M e k j w = M.selOther e k j w →
@@ -485,7 +485,7 @@ theorem selOf_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSrt? dts e k j = som
     by_cases hm : e' = e ∧ k' = k
     · obtain ⟨rfl, rfl⟩ := hm
       have hfs : ∃ fs, fieldsOf dts e' k' = some fs ∧ fs[j]? = some f := by
-        unfold fieldSrt? at hf
+        unfold fieldSort? at hf
         obtain ⟨fs, h1, h2⟩ := Option.bind_eq_some_iff.1 hf
         exact ⟨fs, h1, h2⟩
       obtain ⟨fs, hfs, hj⟩ := hfs
@@ -654,8 +654,8 @@ theorem fieldsOf_code (e k : Nat) :
   | none => rfl
   | some d => simp [Datatype.code, List.getElem?_map]
 
-theorem fieldSrt_code (e k j : Nat) :
-    fieldSrt? (dts.map Datatype.code) e k j = (fieldSrt? dts e k j).map SmtSort.code := by
+theorem fieldSort_code (e k j : Nat) :
+    fieldSort? (dts.map Datatype.code) e k j = (fieldSort? dts e k j).map SmtSort.code := by
   show (fieldsOf _ e k).bind (·[j]?) = ((fieldsOf dts e k).bind (·[j]?)).map SmtSort.code
   rw [fieldsOf_code]
   cases fieldsOf dts e k with
@@ -721,7 +721,7 @@ variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option Str
 theorem selSorted_scoded {M : Model} (hM : SelSorted dts M) :
     SelSorted (dts.map Datatype.code) (scodedModel dts vars litAt S M) := by
   intro e k j s v hf hinh
-  rw [fieldSrt_code] at hf
+  rw [fieldSort_code] at hf
   obtain ⟨f, hf', rfl⟩ := Option.map_eq_some_iff.1 hf
   obtain ⟨w, hw⟩ := hinh
   obtain ⟨w', hw'⟩ := inSrt_uncode f w hw

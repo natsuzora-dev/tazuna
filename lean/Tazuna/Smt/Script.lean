@@ -44,7 +44,7 @@ def DtNames.visit (dts : List Datatype) : Nat → DtNames → SmtSort → DtName
   | _, nm, _ => nm
 
 /-- The names after the walk reaches the sort. -/
-def DtNames.reachSrt (dts : List Datatype) (nm : DtNames) (s : SmtSort) : DtNames := nm.visit dts (dts.length + 1) s
+def DtNames.reachSort (dts : List Datatype) (nm : DtNames) (s : SmtSort) : DtNames := nm.visit dts (dts.length + 1) s
 
 /-- The names after the walk reaches the term's datatypes, in the order the term is printed. -/
 def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
@@ -52,14 +52,14 @@ def DtNames.reach (dts : List Datatype) : DtNames → STerm → DtNames
   | nm, .and a b | nm, .or a b | nm, .eq a b | nm, .lt a b | nm, .le a b | nm, .add a b | nm, .sub a b
   | nm, .mul a b | nm, .div a b | nm, .mod a b | nm, .cat a b | nm, .slt a b => (nm.reach dts a).reach dts b
   | nm, .ite c a b => ((nm.reach dts c).reach dts a).reach dts b
-  | nm, .ctor d _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) (nm.reachSrt dts (.dt d))
-  | nm, .is d _ a | nm, .sel d _ _ a => (nm.reachSrt dts (.dt d)).reach dts a
+  | nm, .ctor d _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) (nm.reachSort dts (.dt d))
+  | nm, .is d _ a | nm, .sel d _ _ a => (nm.reachSort dts (.dt d)).reach dts a
   | nm, .app _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) nm
   | nm, _ => nm
 
 /-- The names of a script's variables' sorts. -/
 def DtNames.of (dts : List Datatype) (vars : List SmtSort) : DtNames :=
-  vars.foldl (DtNames.reachSrt dts) ⟨#[], Array.replicate dts.length none⟩
+  vars.foldl (DtNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
 
 set_option linter.tazuna.silentDefault false in
 /-- The number of datatype `g` in the text. The walk names every datatype of the encoder's list the text reads, so
@@ -128,7 +128,7 @@ datatypes it reads first, with the names after them. -/
 def defineLines (dts : List Datatype) : DtNames → Nat → List ((Σ s, TTerm s) × STerm) → List String × DtNames
   | nm, _, [] => ([], nm)
   | nm, i, ((⟨srt, _⟩, b)) :: ds =>
-    let nm' := (nm.reachSrt dts srt).reach dts b
+    let nm' := (nm.reachSort dts srt).reach dts b
     let line := s!"(define-fun {(Name.def_ i).text} () {(srt.rename nm'.name).text} {(b.rename nm'.name).print})"
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
     (nm'.linesFrom dts nm.back.size ++ line :: rest, nm'')
