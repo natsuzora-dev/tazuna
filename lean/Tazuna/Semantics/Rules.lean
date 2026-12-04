@@ -280,9 +280,7 @@ def ExprAt.projection? (tbl : List (Option (String × Nat))) {Γ : List Ty} {t :
 end
 
 /-- The field each global returns of its argument, innermost first (`ExprAt.projection?`). -/
-def Defs.projections : {G : List Ty} → Defs G → List (Option (String × Nat))
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.projection? defs.projections :: defs.projections
+def Defs.projections {G : List Ty} (defs : Defs G) : List (Option (String × Nat)) := defs.table (·.projection? ·)
 
 /-- The field of the records a bound's collection is, by label and index: its function's source, which must be a
 field projection, as a handle's name must be a literal (`Illegal.handleName`), so the field is known without running
@@ -464,9 +462,7 @@ def ExprAt.constArg (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → A
   | e => e.arg tbl
 
 /-- What each global gives (`ExprAt.constArg`), innermost first. -/
-def Defs.consts : {G : List Ty} → Defs G → List Arg
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.constArg defs.consts :: defs.consts
+def Defs.consts {G : List Ty} (defs : Defs G) : List Arg := defs.table (·.constArg ·)
 
 inductive PrimUse where
   | call (p : Prim) (args : List Arg)
@@ -966,9 +962,7 @@ end
 /-- The names of the rules each global gives as a function, innermost first, each read off its body by the entries
 before it (`ExprAt.lamRuleNames`): so `invariants: invariants`, naming a module function, gives the rules that
 function's body names. -/
-def Defs.ruleTable : {G : List Ty} → Defs G → List (List (Option String))
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.lamRuleNames defs.ruleTable :: defs.ruleTable
+def Defs.ruleTable {G : List Ty} (defs : Defs G) : List (List (Option String)) := defs.table (·.lamRuleNames ·)
 
 /-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
 literal, none for a rule whose name is no literal. -/

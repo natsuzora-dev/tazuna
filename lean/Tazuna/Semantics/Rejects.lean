@@ -75,9 +75,7 @@ end
 
 /-- What each global's calls may return in `Error`, innermost first: a helper function written as a `decide` is
 (`ExprAt.thenRejects`), reading the helpers it calls by the entries before it. -/
-def Defs.rejectTable : {G : List Ty} → Defs G → List (Option (List Nat))
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.thenRejects defs.rejectTable :: defs.rejectTable
+def Defs.rejectTable {G : List Ty} (defs : Defs G) : List (Option (List Nat)) := defs.table (·.thenRejects ·)
 
 /-- Which constructor built a value of a custom type, counted from 0; none for any other type. -/
 def ctorIdxOf : (t : Ty) → t.den → Option Nat

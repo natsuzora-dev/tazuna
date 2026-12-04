@@ -279,6 +279,12 @@ inductive Defs : List Ty → Type
   | nil : Defs []
   | snoc {G} (defs : Defs G) (t : Ty) (body : Expr G [] t) : Defs (t :: G)
 
+/-- A table of the globals, innermost first: each global's entry is `f` of its body and the entries before it, so a
+body reads the globals it names off the table. -/
+def Defs.table {α : Type} (f : {G : List Ty} → {t : Ty} → Expr G [] t → List α → α) : {G : List Ty} → Defs G → List α
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => f body (defs.table f) :: defs.table f
+
 /-- `d` holds the definitions of `d0` and then more, so every global of `d0` is one of `d` (`Var.liftPre`). -/
 inductive Defs.Prefix {G0 : List Ty} (d0 : Defs G0) : {G : List Ty} → Defs G → Type
   | refl : Defs.Prefix d0 d0
