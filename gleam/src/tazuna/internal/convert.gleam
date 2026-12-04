@@ -157,49 +157,45 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
 }
 
 /// The modules `queue` names and those they import, transitively, that
-/// `read` gives, each parsed once. A `tazuna` module or library is never
-/// read: the package's own text stands for it.
+/// `read` gives, each parsed once, then the libraries they import, directly
+/// or through each other, in the order the package lists them. A library is
+/// written in the spec language, so it converts as the spec's own modules do.
+/// A `tazuna` module is never read: the package's own text stands for it.
 fn spec_modules(
   read: fn(String) -> Result(Source, Nil),
   queue: List(String),
   done: List(ModuleInfo),
 ) -> Result(List(ModuleInfo), Finding) {
+  let next = fn(source: Source, rest) {
+    use m <- result.try(load(source))
+    let imports = list.map(m.ast.imports, fn(i) { i.definition.module })
+    spec_modules(read, list.append(rest, imports), [m, ..done])
+  }
   case queue {
-    [] -> Ok(list.reverse(done))
+    [] -> {
+      let imported =
+        list.flat_map(done, fn(m) {
+          list.map(m.ast.imports, fn(i) { i.definition.module })
+        })
+      let library =
+        list.find(dsl_source.libraries, fn(l) {
+          list.contains(imported, l.0)
+          && !list.any(done, fn(m) { m.name == l.0 })
+        })
+      case library {
+        Error(Nil) -> Ok(list.reverse(done))
+        Ok(#(module, path, text)) -> next(Source(module, path, text), [])
+      }
+    }
     [module, ..rest] -> {
       let known =
         list.any(done, fn(m) { m.name == module })
         || list.any(dsl_source.modules, fn(d) { d.0 == module })
         || list.any(dsl_source.libraries, fn(l) { l.0 == module })
       case known, read(module) {
-        False, Ok(source) -> {
-          use m <- result.try(load(source))
-          let imports = list.map(m.ast.imports, fn(i) { i.definition.module })
-          spec_modules(read, list.append(rest, imports), [m, ..done])
-        }
+        False, Ok(source) -> next(source, rest)
         _, _ -> spec_modules(read, rest, done)
       }
-    }
-  }
-}
-
-/// The modules and the libraries they import, directly or through each
-/// other. A library is written in the spec language, so it converts as the
-/// spec's own modules do.
-fn with_libraries(mods: List(ModuleInfo)) -> Result(List(ModuleInfo), Finding) {
-  let imported =
-    list.flat_map(mods, fn(m) {
-      list.map(m.ast.imports, fn(i) { i.definition.module })
-    })
-  let next =
-    list.find(dsl_source.libraries, fn(l) {
-      list.contains(imported, l.0) && !list.any(mods, fn(m) { m.name == l.0 })
-    })
-  case next {
-    Error(Nil) -> Ok(mods)
-    Ok(#(module, path, text)) -> {
-      use m <- result.try(load(Source(module, path, text)))
-      with_libraries(list.append(mods, [m]))
     }
   }
 }
@@ -244,7 +240,6 @@ pub fn convert(
 ) -> Result(ir.Program(ir.Ty), List(Finding)) {
   use mods <- result.try(
     spec_modules(read, [root_module], [])
-    |> result.try(with_libraries)
     |> result.map_error(list.wrap),
   )
   use dsls <- result.try(
