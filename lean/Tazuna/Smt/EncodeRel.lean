@@ -115,7 +115,7 @@ abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs �
 /-- A kept function and its closure code: written at the code's site, with the captured values the code's terms
 denote. -/
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
-  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDs L f.Γ f.env (Term.denotes M c.env)
+  f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDs L f.Γ f.env (Term.denotes M (c.env.map (·.2.raw)))
 
 /-- A structure value and its code: a kept function by its closure code, a handle by its name (and a query's
 `ensures`), anything else by the term that denotes it. -/
@@ -299,19 +299,19 @@ theorem rels_share : {ts : List Ty} → {vs : Ty.dens ts} → {ss : Codes L ts} 
   | [], _, _, _ => trivial
   | _ :: _, _, _, ⟨h, hs⟩ => ⟨rel_share h, rels_share hs⟩
 
-theorem rels_terms : {ts : List Ty} → {ss : Codes L ts} → {xs : List Term} → Codes.terms? ts ss = some xs →
-    (vs : Ty.dens ts) → Rels M L ts vs ss → RelVs L ts vs (Term.denotes M xs)
+theorem rels_sorted : {ts : List Ty} → {ss : Codes L ts} → {xs : List (Σ s, TTerm s)} → Codes.sorted? ts ss = some xs →
+    (vs : Ty.dens ts) → Rels M L ts vs ss → RelVs L ts vs (Term.denotes M (xs.map (·.2.raw)))
   | [], (), _, h, _, _ => by cases h; rfl
   | t :: ts, (s, ss), xs, h, (v, vs), ⟨h1, h2⟩ => by
-    cases hx : Code.term? t s with
-    | none => simp [Codes.terms?, hx] at h
+    cases hx : Code.sorted? t s with
+    | none => simp [Codes.sorted?, hx] at h
     | some x =>
-      cases hy : Codes.terms? ts ss with
-      | none => simp [Codes.terms?, hx, hy] at h
+      cases hy : Codes.sorted? ts ss with
+      | none => simp [Codes.sorted?, hx, hy] at h
       | some ys =>
-        simp only [Codes.terms?, hx, hy, bind, Option.bind, pure, Option.some.injEq] at h
+        simp only [Codes.sorted?, hx, hy, bind, Option.bind, pure, Option.some.injEq] at h
         subst h
-        exact ⟨_, _, rfl, (rel_term hx v).1 h1, rels_terms hy vs h2⟩
+        exact ⟨_, _, rfl, (rel_term (Code.sorted?_raw hx) v).1 h1, rels_sorted hy vs h2⟩
 
 theorem rels_ofTerms : {ts : List Ty} → {xs : List Term} → {ss : Codes L ts} → Codes.ofTerms? ts xs = some ss →
     (vs : Ty.dens ts) → RelVs L ts vs (Term.denotes M xs) → Rels M L ts vs ss

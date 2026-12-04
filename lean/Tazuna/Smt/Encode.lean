@@ -208,7 +208,7 @@ constructor is no Int, String or Bool one. -/
 so an effect that holds it names the site in its variant (defunctionalization in the encoder). -/
 structure ClosureCode where
   key : SiteKey
-  env : List Term
+  env : List (Σ s, TTerm s)
 
 /-- How a value of a structure type is coded: a kept function by its closure code; a handle to an external's command
 or to an own command or query by its name; a handle to an external's query by its name and its `ensures`; anything
@@ -364,10 +364,6 @@ def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
   | t :: ts, (s, ss) => (Code.share t s, Codes.share ts ss)
 
-def Codes.terms? : (ts : List Ty) → Codes L ts → Option (List Term)
-  | [], () => some []
-  | t :: ts, (s, ss) => do pure ((← Code.term? t s) :: (← Codes.terms? ts ss))
-
 def Codes.ofTerms? : (ts : List Ty) → List Term → Option (Codes L ts)
   | [], [] => some ()
   | t :: ts, s :: ss => do pure ((← Code.ofTerm? t s), (← Codes.ofTerms? ts ss))
@@ -440,6 +436,12 @@ def Code.sorted? : (t : Ty) → Code L t → Option (TTerm (L.sort t))
   | .bool, x => some x
   | .int, x | .point _, x | .span, x => some x
   | .str, x => some x
+
+/-- The codes' terms with their sorts, as a constructor takes its arguments; none where a value is a function or a
+handle. -/
+def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, TTerm s))
+  | [], () => some []
+  | t :: ts, (s, ss) => do pure (⟨L.sort t, ← Code.sorted? t s⟩ :: (← Codes.sorted? ts ss))
 
 /-- `if c then a else b` on codes of first-order types. -/
 def Code.ite? (t : Ty) (c : TTerm .bool) (a b : Code L t) : Option (Code L t) := do
@@ -608,14 +610,14 @@ section
 variable (L : Layout)
 
 /-- Constructor `k` of ADT `i` with the fields' terms. -/
-def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List Term) :
+def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List (Σ s, TTerm s)) :
     Except EncodeGap (TTerm (L.sort (.adt i args vs))) :=
   match h : L.find? (.adt i args vs) with
   | some (d, _) => .ok (TTerm.ofFound h (.ctor d k fs))
   | none => .error (lacks (.adt i args vs))
 
 /-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
-def ctorOf : (t : Ty) → Nat → List Term → Except EncodeGap (TTerm (L.sort t))
+def ctorOf : (t : Ty) → Nat → List (Σ s, TTerm s) → Except EncodeGap (TTerm (L.sort t))
   | .adt i args vs, k, fs => adtCtor L i args vs k fs
   | t, _, _ => .error (lacks t)
 
@@ -660,10 +662,6 @@ theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, 
     cases h.symm.trans h'
     rfl
   · simp_all
-
-variable {L} in
-/-- The term of a code, a gap at a type whose values are functions or handles. -/
-abbrev Code.termE (t : Ty) (c : Code L t) : Except EncodeGap Term := need (.unencodable (.function t)) (Code.term? t c)
 
 variable {L} in
 /-- The term of a code, of the type's sort, a gap at a type whose values are functions or handles. -/
@@ -731,39 +729,39 @@ def encodePats {ts : List Ty} {Δ : List Ty} : Pats ts Δ → Codes L ts → Exc
 end
 
 section
-variable (dsl : Dsl → List Ty → Option Term)
+variable (dsl : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a))))
 
 mutual
 /-- A term of the type's sort, with `dsl` giving one for a structure type. -/
-def defaultWith : Ty → Option Term
+def defaultWith : (t : Ty) → Option (TTerm (L.sort t))
   | .int | .point _ | .span => some (.int 0)
   | .bool => some (.bool false)
   | .str => some (.str (str! ""))
   | .adt i a vs => do
-    let (d, _) ← L.find? (.adt i a vs)
-    pure (.ctor d 0 (← firstWith vs))
+    let _ ← L.find? (.adt i a vs)
+    pure (.ctor (L.dtOf (.adt i a vs)) 0 (← firstWith vs))
   | .tuple ts => do
-    let (d, _) ← L.find? (.tuple ts)
-    pure (.ctor d 0 (← defaultsWith ts))
+    let _ ← L.find? (.tuple ts)
+    pure (.ctor (L.dtOf (.tuple ts)) 0 (← defaultsWith ts))
   | .id => do
-    let (d, _) ← L.find? .id
-    pure (.ctor d 0 [.int 0, .str (str! "")])
+    let _ ← L.find? .id
+    pure (.ctor (L.dtOf .id) 0 [⟨.int, .int 0⟩, ⟨.str, .str (str! "")⟩])
   | .bag t => do
-    let (d, n, dt) ← L.coll? (.bag t) [t]
-    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ()))).raw
+    let (_, n, dt) ← L.coll? (.bag t) [t]
+    pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.bag t)) dt (List.replicate n (.bool false, ← defaultWith t, ())))
   | .table k v => do
-    let (d, n, dt) ← L.coll? (.table k v) [k, v]
-    pure (slotsTerm (ss := [L.sort k, L.sort v]) d dt (List.replicate n
-      (.bool false, ⟨← defaultWith k⟩, ⟨← defaultWith v⟩, ()))).raw
+    let (_, n, dt) ← L.coll? (.table k v) [k, v]
+    pure (slotsTerm (ss := [L.sort k, L.sort v]) (L.dtOf (.table k v)) dt (List.replicate n
+      (.bool false, ← defaultWith k, ← defaultWith v, ())))
   | .list t => do
-    let (d, n, dt) ← L.coll? (.list t) [t]
-    pure (slotsTerm (ss := [L.sort t]) d dt (List.replicate n (.bool false, ⟨← defaultWith t⟩, ()))).raw
+    let (_, n, dt) ← L.coll? (.list t) [t]
+    pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt (List.replicate n (.bool false, ← defaultWith t, ())))
   | .dsl k a => dsl k a
   | .fn .. | .param _ => none
-def defaultsWith : List Ty → Option (List Term)
+def defaultsWith : List Ty → Option (List (Σ s, TTerm s))
   | [] => some []
-  | t :: ts => do pure ((← defaultWith t) :: (← defaultsWith ts))
-def firstWith : List (List Ty) → Option (List Term)
+  | t :: ts => do pure (⟨L.sort t, ← defaultWith t⟩ :: (← defaultsWith ts))
+def firstWith : List (List Ty) → Option (List (Σ s, TTerm s))
   | [] => some []
   | fs :: _ => defaultsWith fs
 end
@@ -771,7 +769,7 @@ end
 end
 
 /-- A fresh-id source's term of its counter's sort; no other structure type has one. -/
-def freshDefault : Dsl → List Ty → Option Term
+def freshDefault : (k : Dsl) → (a : List Ty) → Option (TTerm (L.sort (.dsl k a)))
   | .fresh, _ => some (.int 0)
   | _, _ => none
 
@@ -781,13 +779,13 @@ def effectDefault (e : Ty) : Option (TTerm (L.sort (.dsl .effect [e]))) := do
   let _ ← L.find? (.dsl .effect [e])
   match (L.effectFields e).head? with
   | none => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 [])
-  | some fs => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 (← fs.mapM (defaultWith L freshDefault)))
+  | some fs => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 (← defaultsWith L (freshDefault L) fs))
 
 /-- A term of the type's sort, for the items of free slots, which no value reads. An effect has one too, any value
 of its datatype, so a list of effects has free slots; a fresh-id source has its counter's, an Int. -/
-def defaultT : Ty → Option Term :=
+def defaultT : (t : Ty) → Option (TTerm (L.sort t)) :=
   defaultWith L fun
-    | .effect, [e] => (effectDefault L e).map TTerm.raw
+    | .effect, [e] => effectDefault L e
     | .fresh, _ => some (.int 0)
     | _, _ => none
 
@@ -810,7 +808,7 @@ theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) 
         simp [mapM_some_length g xs ys' hxs]
 
 /-- A term of the type's sort, for the items of free slots. -/
-def defaultS (t : Ty) : Option (TTerm (L.sort t)) := (defaultT L t).map fun x => ⟨x⟩
+def defaultS (t : Ty) : Option (TTerm (L.sort t)) := defaultT L t
 
 def defaultsS : (item : List Ty) → Option (SlotItems (item.map L.sort))
   | [] => some ()
@@ -1054,29 +1052,29 @@ def pickCode (lt : TTerm .int → TTerm .int → TTerm .bool) (a : Ty) (b : TTer
   let ws := ks.map fun k => TTerm.share (.eq (countT S (ks.map fun k' => .not (lt k k'))) (.int 1))
   let dv ← defaultSE L a
   let found ← ctorOf L (Ty.result a Ty.pickError) 0
-    [(TTerm.pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2.1)) S ws)).raw]
-  let tie ← ctorOf L (Ty.result a Ty.pickError) 1 [(← ctorOf L Ty.pickError 1 []).raw]
-  let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [(← ctorOf L Ty.pickError 0 []).raw]
+    [⟨_, TTerm.pickT dv (List.zipWith (fun sl w => (sl.1, w, sl.2.1)) S ws)⟩]
+  let tie ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 1 []⟩]
+  let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
 /-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
 `ensures` and `on_answer` sites captured. -/
-def effectT (key : EffectKey) (input : Term) (ens answer : List Term) :
+def effectT (key : EffectKey) (input : TTerm (L.sort key.input)) (ens answer : List (Σ s, TTerm s)) :
     Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.effectsOf key.event).findIdx? (·.same key))
   let de ← tupleD L key.ensures.keyΓ
   let da ← tupleD L key.answer.Γ
-  pure (F.term (.ctor F.d k [input, .ctor de 0 ens, .ctor da 0 answer]))
+  pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 answer⟩]))
 
 /-- An effect of the own kind `key`: its variant of the effect datatype, after the request kinds', with the input and
 the terms of the values the `on_answer` site captured. -/
-def ownT (key : OwnKey) (input : Term) (answer : List Term) :
+def ownT (key : OwnKey) (input : TTerm (L.sort key.input)) (answer : List (Σ s, TTerm s)) :
     Except EncodeGap (TTerm (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
   let k ← need (lacksKind key.name key.fields) ((L.ownsOf key.event).findIdx? (·.same key))
   let da ← tupleD L key.answer.Γ
-  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [input, .ctor da 0 answer]))
+  pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
 
 /-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
@@ -1096,10 +1094,10 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .instantIsAfter, _, _ => .ok fun (a, b, ()) => .ok (TTerm.lt b a, tt)
   | .require, args, _ => .ok fun (holds, rej, next, ()) => do
     let (v, c) ← next ()
-    let r ← Code.termE _ rej
+    let r ← Code.sortedE _ rej
     let a := (Ty.param 0).inst args
     let e := (Ty.param 1).inst args
-    let err ← ctorOf L (Ty.result a e) 1 [r]
+    let err ← ctorOf L (Ty.result a e) 1 [⟨_, r⟩]
     pure (.ite holds v err, .ite holds c tt)
   | .bagSize, args, _ => .ok fun (b, ()) => do
     let (d, n, dt) ← collD L (.bag ((Ty.param 0).inst args)) [(Ty.param 0).inst args]
@@ -1234,24 +1232,24 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let v := (Ty.param 1).inst args
     let kt ← Code.sortedE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) v t kt
-    let ok ← ctorOf L (Ty.result v Ty.nil) 0 [found.raw]
+    let ok ← ctorOf L (Ty.result v Ty.nil) 0 [⟨_, found⟩]
     let nil ← ctorOf L Ty.nil 0 []
-    pure (.ite hit ok (← ctorOf L (Ty.result v Ty.nil) 1 [nil.raw]), tt)
+    pure (.ite hit ok (← ctorOf L (Ty.result v Ty.nil) 1 [⟨_, nil⟩]), tt)
   | .tableLookup, args, _ => .ok fun (t, key, rej, next, ()) => do
     let kt ← Code.sortedE _ key
     let (hit, found) ← lookupCode L ((Ty.param 0).inst args) ((Ty.param 1).inst args) t kt
     let fc ← Code.ofSortedE ((Ty.param 1).inst args) found
     let (r, c) ← next (fc, ())
-    let rt ← Code.termE _ rej
+    let rt ← Code.sortedE _ rej
     let a := (Ty.param 2).inst args
     let e := (Ty.param 3).inst args
-    pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [rt]), .ite hit c tt)
+    pure (.ite hit r (← ctorOf L (Ty.result a e) 1 [⟨_, rt⟩]), .ite hit c tt)
   | .fresh, _, _ => .ok fun (step, label, ()) => do
     let F ← Found.of L .id
-    pure (F.term (.ctor F.d 0 [(TTerm.raw step), TTerm.raw label]), tt)
+    pure (F.term (.ctor F.d 0 [⟨_, step⟩, ⟨_, label⟩]), tt)
   | .outsideId, _, _ => .ok fun (name, ()) => do
     let F ← Found.of L .id
-    pure (F.term (.ctor F.d 1 [TTerm.raw name]), tt)
+    pure (F.term (.ctor F.d 1 [⟨_, name⟩]), tt)
   | .externalCommand, _, _ => .ok fun (name, ()) => match name with
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)
@@ -1259,12 +1257,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     | .str n => .ok ((n.1, ens), tt)
     | _ => .error (.unencodable .dynamicName)
   | .requestCommand, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.termE _ input
+    let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args,
       some ((Ty.param 3).inst args), .command, oa.key⟩
     pure (← effectT L key it [] oa.env, tt)
   | .requestQuery, args, _ => .ok fun ((name, ens), input, oa, ()) => do
-    let it ← Code.termE _ input
+    let it ← Code.sortedE _ input
     let key : EffectKey := ⟨(Ty.param 0).inst args, name, (Ty.param 1).inst args, (Ty.param 2).inst args, none,
       .query ens.key, oa.key⟩
     pure (← effectT L key it ens.env oa.env, tt)
@@ -1275,12 +1273,12 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)
   | .sendCommand, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.termE _ input
+    let it ← Code.sortedE _ input
     let key : OwnKey := .command ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   | .sendQuery, args, _ => .ok fun (name, input, oa, ()) => do
-    let it ← Code.termE _ input
+    let it ← Code.sortedE _ input
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
@@ -1310,7 +1308,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .global v, _ => v.enc gs
   | @ExprAt.ctor _ _ _ i args vs v es, σ => do
     let (ss, c) ← encodes es σ
-    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.terms? _ ss)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.sorted? _ ss)
     pure (← adtCtor L i args vs v.val fs, c)
   | @ExprAt.field _ _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
@@ -1326,8 +1324,8 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | @ExprAt.update _ _ _ i args fs e p, σ => do
     let (x, c) ← encode e σ
     match h : L.find? (.adt i args [fs]) with
-    | some (d, _) =>
-      let (ys, c') ← encodePatch p σ (fun j => .sel d 0 j (TTerm.raw x)) 0
+    | some (d, n) =>
+      let (ys, c') ← encodePatch p σ d (Found.view ⟨d, n, h⟩ x) 0
       pure (TTerm.ofFound h (.ctor d 0 ys), andT c c')
     | none => .error (lacks (.adt i args [fs]))
   | .call f args, σ => do
@@ -1351,7 +1349,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
     pure (r, andT c1 c2)
   | @ExprAt.tuple _ _ _ ts es, σ => do
     let (ss, c) ← encodes es σ
-    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.terms? _ ss)
+    let fs ← need (.unencodable (.function (.tuple ts))) (Codes.sorted? _ ss)
     let F ← Found.of L (.tuple ts)
     pure (F.term (.ctor F.d 0 fs), c)
   | .bin op l r, σ => do
@@ -1367,7 +1365,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .prim p args h, _ => do pure (← primCode L p args h, tt)
   | @ExprAt.close _ _ _ Γ' _ site env _ _ _ _, σ => do
     let (ss, c) ← encodes env σ
-    let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.terms? _ ss)
+    let ts ← need (.unencodable (.function (.tuple Γ'))) (Codes.sorted? _ ss)
     pure (⟨⟨site, Γ'⟩, ts⟩, c)
   | .closeEffect .., _ => .error (.unencodable .effectClosure)
 def encodes {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Codes L Γ → Enc (Codes L ts)
@@ -1383,16 +1381,17 @@ def encodeItems {Γ : List Ty} {t : Ty} : Items G Γ t → Codes L Γ → Enc (L
     let (ss, c2) ← encodeItems es σ
     pure (s :: ss, andT c1 c2)
 /-- The terms of the updated fields, from field `j`; `keep j` is field `j` of the old value. -/
-def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (Nat → Term) → Nat → Enc (List Term)
-  | .nil, _, _, _ => .ok ([], tt)
-  | .keep rest, σ, keep, j => do
-    let (ys, c) ← encodePatch rest σ keep (j + 1)
-    pure (keep j :: ys, c)
-  | @PatchAt.set _ _ _ t _ e rest, σ, keep, j => do
+def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (d : Nat) → TTerm (.dt d) → Nat →
+    Enc (List (Σ s, TTerm s))
+  | .nil, _, _, _, _ => .ok ([], tt)
+  | @PatchAt.keep _ _ _ t _ rest, σ, d, x, j => do
+    let (ys, c) ← encodePatch rest σ d x (j + 1)
+    pure (⟨L.sort t, .sel d 0 j x⟩ :: ys, c)
+  | @PatchAt.set _ _ _ t _ e rest, σ, d, x, j => do
     let (s, c1) ← encode e σ
-    let y ← Code.termE t s
-    let (ys, c2) ← encodePatch rest σ keep (j + 1)
-    pure (y :: ys, andT c1 c2)
+    let y ← Code.sortedE t s
+    let (ys, c2) ← encodePatch rest σ d x (j + 1)
+    pure (⟨L.sort t, y⟩ :: ys, andT c1 c2)
 /-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
 clause needs no test: exhaustiveness rules out falling past it. -/
 def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes L Γ → Code L t →

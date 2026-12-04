@@ -67,18 +67,22 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 /-- The pending table slot of a request with the wire id `id`, the effect `eff` and the requester's key tuple items
 `keyT`. Both items are shared, as moving the slot into the table copies them into every slot. -/
-def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat)) (keyT : List Term)
-    (f : TTerm .bool) (id : TTerm .int) (eff : Term) : PendingSlot L shs :=
-  ⟨f, TTerm.share id, ⟨Term.share (.dt dP) (entryT dE dP dk dflt keyT (Term.share (.dt dE) eff) 0 js)⟩⟩
+def pendingSlot (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .effect [e]) = dE)
+    (hP : L.dtOf (pendingEntry shs) = dP) (dflt : TTerm (L.sort (pendingEntry shs))) (js : List (Option Nat))
+    (keyT : List (Σ s, TTerm s)) (f : TTerm .bool) (id : TTerm .int) (eff : TTerm (L.sort (.dsl .effect [e]))) :
+    PendingSlot L shs :=
+  ⟨f, TTerm.share id, (TTerm.share (entryT L dE dP dk (dflt.cast (by subst hP; rfl)) keyT
+    ((TTerm.share eff).cast (by subst hE; rfl)) 0 ((L.effectsOf e).zip js))).cast (by subst hP; rfl)⟩
 
 /-- An effect list's slots as pending table slots of the requester with the key tuple items `keyT`, each occupied slot at
 the id `n` plus the occupied slots before it, and the id after them. -/
-def requestSlots (shs : List (PendingShape e)) {s : SmtSort} (dE dP dk : Nat) (dflt : Term) (js : List (Option Nat))
-    (keyT : List Term) : List (Slot [s]) → TTerm .int → List (PendingSlot L shs) × TTerm .int
+def requestSlots (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.dsl .effect [e]) = dE)
+    (hP : L.dtOf (pendingEntry shs) = dP) (dflt : TTerm (L.sort (pendingEntry shs))) (js : List (Option Nat))
+    (keyT : List (Σ s, TTerm s)) : List (Slot [L.sort (.dsl .effect [e])]) → TTerm .int → List (PendingSlot L shs) × TTerm .int
   | [], n => ([], n)
   | (f, x, ()) :: S, n =>
-    let rest := requestSlots shs dE dP dk dflt js keyT S (TTerm.share (.add n (.ite f (.int 1) (.int 0))))
-    (pendingSlot L shs dE dP dk dflt js keyT f n x.raw :: rest.1, rest.2)
+    let rest := requestSlots shs dE dP dk hE hP dflt js keyT S (TTerm.share (.add n (.ite f (.int 1) (.int 0))))
+    (pendingSlot L shs dE dP dk hE hP dflt js keyT f n x :: rest.1, rest.2)
 
 /-- A start slot's effect slots split into the requests' and the own effects' (`splitItems`). -/
 abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
@@ -90,7 +94,8 @@ abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
 it, and its list of own effects from the place `qb` gives it. -/
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
     (js : List (Option Nat)) (nb qb : StartSlot L m → TTerm .int) (st : List (StartSlot L m)) : List (PendingSlot L shs) × List (OwnSlot L e) :=
-  (st.flatMap fun s => (requestSlots L shs senv.dE senv.dP me.keyTuple.d senv.pdflt js [(TTerm.share s.key).raw] (startSplit L me s).1 (nb s)).1,
+  (st.flatMap fun s => (requestSlots L shs senv.dE senv.dP me.keyTuple.d (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js
+    [⟨_, TTerm.share s.key⟩] (startSplit L me s).1 (nb s)).1,
     st.flatMap fun s => (ownSlots (startSplit L me s).2 (qb s)).1)
 
 /-- How many requests a machine's start slots start. -/
@@ -190,21 +195,21 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term) (keyT : List Term) :
+    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : TTerm (L.sort (pendingEntry shs))) (keyT : List (Σ s, TTerm s)) :
     (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .effect [e])) effs sv → (∀ x ∈ effs, x.Reach P) →
     (∀ x ∈ effs, ShapedFrom shs ds snd x) → (∀ x ∈ effs, x.isRequest = true) →
-    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT))) →
+    (effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M (keyT.map (·.2.raw))))) →
     {n : TTerm .int} → {n0 : Nat} →
     n.raw.denote M = .int n0 →
-    (requestSlots L shs dE dP dk dflt js keyT S n).2.raw.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
-      NewsRel M L shs ds (requestSlots L shs dE dP dk dflt js keyT S n).1 (effs.map (snd, ·)) n0
+    (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).2.raw.denote M = .int ((n0 + effs.length : Nat) : Int) ∧
+      NewsRel M L shs ds (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S n).1 (effs.map (snd, ·)) n0
   | [], [], effs, _, hh, _, _, _, _, n, n0, hn => by
     cases effs with
     | nil => exact ⟨by simpa [requestSlots] using hn, [], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
     | cons _ _ => exact hh.elim
   | (f, t, ()) :: S, (b, vs) :: sv, effs, ⟨hf, hx, hS⟩, hh, hr, hat, hrq, hK, n, n0, hn => by
-    have hl : (Term.denotes M (pendingSlot L shs dE dP dk dflt js keyT f n t.raw).slot.2.raws).length = 2 := by
+    have hl : (Term.denotes M (pendingSlot L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT f n t).slot.2.raws).length = 2 := by
       simp [pendingSlot, PendingSlot.slot, Term.denotes, SlotItems.raws]
     cases b with
     | false =>
@@ -228,14 +233,14 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
         have ht : t.raw.denote M = z := by simpa [Term.denotes] using hx
         obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
         obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
-          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := Term.share (.dt dE) t.raw)
-          (by rw [Term.denote_share, ht]; exact hxz) n0 dflt
-        refine ⟨by show (requestSlots L shs dE dP dk dflt js keyT S _).2.raw.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
+          (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := (TTerm.share t).cast (by rw [← Layout.dtOf_eq hE]))
+          (by rw [TTerm.cast, TTerm.share, Term.denote_share, ht]; exact hxz) n0 (dflt.cast (by rw [← Layout.dtOf_eq hPE]; rfl))
+        refine ⟨by show (requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT S _).2.raw.denote M = _; rw [h1]; simp; omega, (true, _) :: sv',
           ((n0 : Nat), y) :: zs, ⟨hf, rfl, hS'⟩, ?_, ⟨⟨_, _, rfl, by simp only [pendingSlot, TTerm.share, Term.denote_share]; exact hn, ?_⟩, hh'⟩,
           ((sd.requester kv, .request req), n0) :: xs', ?_, ⟨⟨rfl, req, o, rfl, ho, hpend⟩, hq⟩⟩
         · simp only [List.mem_cons, forall_eq_or_imp]
           exact ⟨hl, hw⟩
-        · simp only [pendingSlot, Term.denote_share]
+        · simp only [pendingSlot, TTerm.cast, TTerm.share, Term.denote_share]
           exact hyrel
         · simp only [List.map_cons, List.zipIdx_cons]
           exact hp.cons _
@@ -254,19 +259,20 @@ theorem free_of_nil {α : Type} {E : α → List Val → Prop} : {sv : List (Boo
 
 /-- An effect list's slots that are all free write no request. -/
 theorem requestSlots_free {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} (dE dP dk : Nat)
-    (dflt : Term) (js : List (Option Nat)) (keyT : List Term) :
-    {s : SmtSort} → (S : List (Slot [s])) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (∀ p ∈ sv, p.1 = false) →
-    (n : TTerm .int) → NewsAt M L shs ds (requestSlots L shs dE dP dk dflt js keyT S n).1 []
-  | _, [], [], _, _, _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
-  | _, (f, t, ()) :: S, (b, vs) :: sv, ⟨hf, _, hS⟩, hfree, n => by
+    (hE : L.dtOf (.dsl .effect [e]) = dE) (hP : L.dtOf (pendingEntry shs) = dP) (dflt : TTerm (L.sort (pendingEntry shs)))
+    (js : List (Option Nat)) (keyT : List (Σ s, TTerm s)) :
+    (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
+    (∀ p ∈ sv, p.1 = false) → (n : TTerm .int) → NewsAt M L shs ds (requestSlots L shs dE dP dk hE hP dflt js keyT S n).1 []
+  | [], [], _, _, _ => ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
+  | (f, t, ()) :: S, (b, vs) :: sv, ⟨hf, _, hS⟩, hfree, n => by
     obtain rfl : b = false := hfree _ List.mem_cons_self
     obtain ⟨sv', zs, hS', hw, hh, ys, hp, hq⟩ :=
-      requestSlots_free dE dP dk dflt js keyT S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp))
+      requestSlots_free dE dP dk hE hP dflt js keyT S sv hS (fun p hp => hfree p (List.mem_cons_of_mem _ hp))
         (TTerm.share (.add n (.ite f (.int 1) (.int 0))))
     refine ⟨(false, _) :: sv', zs, ⟨hf, rfl, hS'⟩, ?_, by simpa [Holds2, occupied] using hh, ys, hp, hq⟩
     simp only [List.mem_cons, forall_eq_or_imp]
     exact ⟨by simp [pendingSlot, Term.denotes, SlotItems.raws], hw⟩
-  | _, [], _ :: _, h, _, _ | _, _ :: _, [], h, _, _ => h.elim
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
 /-- An effect list's slots that are all free queue no own effect. -/
 theorem ownSlots_free : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
@@ -317,15 +323,15 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     {shs : List (PendingShape e)} (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
-    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : Term) (keyT : List Term)
+    (hPE : L.find? (pendingEntry shs) = some (dP, nP)) (dflt : TTerm (L.sort (pendingEntry shs))) (keyT : List (Σ s, TTerm s))
     {LS : List (Slot [L.sort (.dsl .effect [e])])} {sv : List (Bool × List Val)} {effs : List (EffectV e)}
     (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) (hr : ∀ x ∈ effs, x.Reach P)
     (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
-    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
+    (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M (keyT.map (·.2.raw)))))
     {n q : TTerm .int} {n0 q0 : Nat} (hn : n.raw.denote M = .int n0) (hq : q.raw.denote M = .int q0) :
     let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
-    let R := requestSlots L shs dE dP dk dflt js keyT SP.1 n
+    let R := requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n
     let O := ownSlots SP.2 q
     let effs' := effs.map (snd, ·)
     R.2.raw.denote M = .int ((n0 + (Step.reqsOf effs').length : Nat) : Int) ∧ NewsRel M L shs ds R.1 (Step.reqsOf effs') n0 ∧
@@ -459,7 +465,7 @@ theorem slots_parts (nb qb : StartSlot L m → TTerm .int) (na qa : α → Nat) 
         (fun w' hw' => hb w' (List.mem_cons_of_mem _ hw'))
       obtain ⟨sv, hS, hh⟩ := startItems_view (xs := []) me.effects.h w hf (fun h => nomatch h)
       obtain ⟨sv1, sv2, hS1, hh1, hS2, hh2⟩ := split_view senv.hE hS hh
-      exact ⟨newsAt_append (requestSlots_free senv.dE senv.dP me.keyTuple.d senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
+      exact ⟨newsAt_append (requestSlots_free senv.dE senv.dP me.keyTuple.d _ _ senv.pdflt js _ _ sv1 hS1 (free_of_nil hh1) _) ih.1,
         ownAt_append (ownSlots_free _ sv2 hS2 (free_of_nil hh2) _) ih.2⟩
     | true =>
       match E, hE with
@@ -474,10 +480,10 @@ theorem slots_parts (nb qb : StartSlot L m → TTerm .int) (na qa : α → Nat) 
         obtain ⟨sv, hS, hh⟩ := startItems_view me.effects.h w hf (xs := F a) (fun _ => hz.2 ▸ hl)
         simp only at hh
         obtain ⟨-, hnews, -, hown⟩ := list_parts hP (.machine m.name m.key) (.machine m.name ⟨m.key, κ a⟩) hshs hjs
-          senv.hE senv.hPE senv.pdflt [(TTerm.share w.key).raw] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
+          senv.hE senv.hPE senv.pdflt [⟨_, TTerm.share w.key⟩] hS hh (fun x hx => (hreach a List.mem_cons_self x hx).1)
           (fun x hx => (hreach a List.mem_cons_self x hx).2)
           (fun _ => ⟨(κ a, ()), rfl, by
-            rw [show Term.denotes M [(TTerm.share w.key).raw] = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
+            rw [show Term.denotes M ([(⟨_, TTerm.share w.key⟩ : Σ s, TTerm s)].map (·.2.raw)) = [zk] by simp [Term.denotes, Term.denote_share, hz.1]]
             exact machineKey_rel m (κ a) hk me.keyTuple.h⟩) hn hq
         exact ⟨newsAt_append hnews ih.1, ownAt_append hown ih.2⟩
   | [], _ :: _, _, h, _, _, _ | _ :: _, [], _, h, _, _, _ => h.elim

@@ -378,12 +378,12 @@ theorem FoundColl.of_eq {L : Layout} {t : Ty} {items : List Ty} {d n dt : Nat} (
     rfl
   · simp_all
 
-theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term} (h : defaultT L t = some x) :
-    FoundDefault.of L t = .ok ⟨⟨x⟩, by simp [defaultS, h]⟩ := by
+theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : TTerm (L.sort t)} (h : defaultT L t = some x) :
+    FoundDefault.of L t = .ok ⟨x, by simp [defaultS, h]⟩ := by
   unfold FoundDefault.of
   split
   · rename_i h'
-    simp only [defaultS, h, Option.map_some, Option.some.injEq] at h'
+    simp only [defaultS, h, Option.some.injEq] at h'
     subst h'
     rfl
   · simp_all [defaultS]
@@ -454,7 +454,7 @@ def encodeAdmit {i c : Ty} (R : RulesD L) (hi : i.termCoded = true) (hc : c.term
 
 /-- The term of the origin `Outside(caller)`, from the caller's term. -/
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : TTerm (L.sort c)) : TTerm (L.sort (Ty.origin c)) :=
-  O.term (.ctor O.d 0 [caller.raw])
+  O.term (.ctor O.d 0 [⟨_, caller⟩])
 
 /-- The term of the origin `Own`. -/
 def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : TTerm (L.sort (Ty.origin c)) := O.term (.ctor O.d 1 [])
@@ -463,12 +463,12 @@ def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : TTerm (L.sort (Ty.origin c
 fresh counter. -/
 def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : TTerm (L.sort r)) (now : TTerm .int) (fresh : TTerm .int) (caller : TTerm (L.sort (Ty.origin c))) (input : TTerm (L.sort i)) :
     Code L (Ty.commandContext r c i) :=
-  Code.ofSorted (Ty.commandContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records.raw, caller.raw, input.raw, now.raw, fresh.raw])))
+  Code.ofSorted (Ty.commandContext r c i) (C.term (TTerm.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
 /-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : TTerm (L.sort r)) (now : TTerm .int) (caller : TTerm (L.sort (Ty.origin c))) (input : TTerm (L.sort i)) :
     Code L (Ty.queryContext r c i) :=
-  Code.ofSorted (Ty.queryContext r c i) (C.term (TTerm.share (.ctor C.d 0 [records.raw, caller.raw, input.raw, now.raw])))
+  Code.ofSorted (Ty.queryContext r c i) (C.term (TTerm.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩])))
 
 end
 
@@ -650,7 +650,7 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
 
 /-- A constructor of a custom type is the one at its found datatype. -/
 theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found L (.adt i args vs)) (k : Nat)
-    (fs : List Term) : Smt.ctorOf L (.adt i args vs) k fs = .ok (O.term (.ctor O.d k fs)) := by
+    (fs : List (Σ s, TTerm s)) : Smt.ctorOf L (.adt i args vs) k fs = .ok (O.term (.ctor O.d k fs)) := by
   simp only [Smt.ctorOf, adtCtor]
   split
   · rename_i d n h; rw [O.h] at h; cases h; rfl
@@ -660,7 +660,7 @@ theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
     {x : c.den0} {sc : TTerm (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.raw.denote M)) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).raw.denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [sc.raw]) (Ty.up c hc x, ())
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [⟨_, sc⟩]) (Ty.up c hc x, ())
     ⟨_, _, rfl, hsc, rfl⟩
   rw [up_outside hc h]; exact hr
 
@@ -717,7 +717,7 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
     (C : Found L (Ty.commandContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []]])
-    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records.raw, sc.raw, si.raw, now.raw, fresh.raw])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
       hfresh, rfl⟩
@@ -733,7 +733,7 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) 
     (C : Found L (Ty.queryContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
   have hctxT := ctorOf_rel (L := L) (M := M) (vs := [[v.records, Ty.origin v.caller, i, .point .ms]])
-    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [records.raw, sc.raw, si.raw, now.raw])
+    ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩
   rw [← up_queryContext hr hi hc hctx] at hctxT

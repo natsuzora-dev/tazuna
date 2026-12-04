@@ -280,7 +280,7 @@ partial def kindsIn (t : Term) : List String :=
 def rowDatatypes : List Datatype :=
   [⟨[[.int, .str], []]⟩, ⟨[[.dt 0]]⟩, ⟨[List.replicate 10 .int]⟩, ⟨[[.dt 2, .dt 2]]⟩]
 
-def tenT : TTerm (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => .int (i + 1 : Nat))
+def tenT : TTerm (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => ⟨.int, .int (i + 1 : Nat)⟩)
 
 /-- The code point at the top of the SMT-LIB string domain. -/
 def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
@@ -291,7 +291,7 @@ numbered apart from its index (the script declares only the datatypes it reads, 
 prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
 `Model.selOther`), so no row asks for them. The function `u1` is pinned at 1 to 7, as `rowModel` reads it. -/
 def termRows : List (String × Σ s, TTerm s) :=
-  let A (n : Int) (s : String) : TTerm (.dt 0) := .ctor 0 0 [.int n, .str (Str.of? s).get!]
+  let A (n : Int) (s : String) : TTerm (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str (Str.of? s).get!⟩]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
     ("add, sub, mul", ⟨.int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))⟩),
     ("div of a negative is Euclidean", ⟨.int, .div (.int (-7)) (.int 2)⟩),
@@ -308,10 +308,10 @@ def termRows : List (String × Σ s, TTerm s) :=
       (.and (.slt (.str (str! "ab")) (.str (str! "abc"))) (.not (.slt (.str (str! "b")) (.str (str! "a")))))⟩),
     ("eq on strings and on datatypes", ⟨.bool, .and (.not (.eq (.str (str! "a")) (.str (str! "b"))))
       (.and (.eq (A 1 "x") (A 1 "x")) (.not (.eq (A 1 "x") (A 1 "y"))))⟩),
-    ("a field of a nested constructor, negative", ⟨.dt 1, .ctor 1 0 [(A (-3) "x").raw]⟩),
+    ("a field of a nested constructor, negative", ⟨.dt 1, .ctor 1 0 [⟨_, A (-3) "x"⟩]⟩),
     ("a constructor without fields", ⟨.dt 0, .ctor 0 1 []⟩),
     ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
-    ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [tenT.raw, tenT.raw]⟩),
+    ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
     ("a shared term", ⟨.int, .add (TTerm.add (.int 20) (.int 1)).share (TTerm.add (.int 20) (.int 1)).share⟩),
     ("an uninterpreted function", ⟨.int, .add (TTerm.app .len #v[.int 1]) (.int 1)⟩) ]
 

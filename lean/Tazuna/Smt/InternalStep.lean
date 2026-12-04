@@ -46,8 +46,8 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     input
   let cx := encodeContext L (senv.commandContexts x hx) records now fresh caller input
   let (dc, cd) ← encodeDecide L T v shs senv x hx cc apply cx now records xs n q
-  let okNil : TTerm (.dt R.d) := .ctor R.d 0 [.ctor N.d 0 []]
-  let err : TTerm (.dt R.d) := .ctor R.d 1 [dc.rejection.raw]
+  let okNil : TTerm (.dt R.d) := .ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]
+  let err : TTerm (.dt R.d) := .ctor R.d 1 [⟨_, dc.rejection⟩]
   let ac := Code.ofSorted (Ty.result Ty.nil x.rejection) (R.term (TTerm.share (.ite dc.ok okNil err)))
   let (evs, c5, c6) ← encodeOnAnswer L senv.events site σ ac
   let (o2, c7) ← encodeEvents L T v shs senv apply now evs dc.after.records dc.after.tables dc.after.nextId
@@ -168,10 +168,10 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
   obtain ⟨⟨o2, c7⟩, h23, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have h16 := N.ctorOf 0 []
-  have h17 := R.ctorOf 0 [.ctor N.d 0 []]
-  have h18 := R.ctorOf 1 [dc.rejection.raw]
+  have h17 := R.ctorOf 0 [⟨_, .ctor N.d 0 []⟩]
+  have h18 := R.ctorOf 1 [⟨_, dc.rejection⟩]
   generalize hacE : Code.ofSorted (L := L) (Ty.result Ty.nil x.rejection)
-    (R.term (TTerm.share (.ite dc.ok (.ctor R.d 0 [.ctor N.d 0 []]) (.ctor R.d 1 [dc.rejection.raw])))) rfl = ac at h20
+    (R.term (TTerm.share (.ite dc.ok (.ctor R.d 0 [⟨_, .ctor N.d 0 []⟩]) (.ctor R.d 1 [⟨_, dc.rejection⟩])))) rfl = ac at h20
   have h19 : Code.ofTerm? (L := L) _ _ = some ac := hacE ▸ Code.ofTerm?_ofSorted
   obtain ⟨hok, hbr⟩ := admit_rel x.data.input x.data.origin _ x.data.accepts hcc'.accepts _ hks caller input hsc hsi h1
   have hcx := commandContext_rel v.records_data x.data.input x.data.origin x.data.context a.state caller input hrec hnow hfresh hsc hsi

@@ -102,9 +102,9 @@ theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : TTerm (.dt d)) (i : Nat) (v
       exact fieldT_denote d j x i vals hx (k + 1) n (by omega) (by omega)
 
 /-- A constructor's code denotes the value it builds. -/
-theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term)
+theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List (Σ s, TTerm s))
     (t : Code L (.adt i args vs)) (h : adtCtor L i args vs v.val fs = .ok t) (y : Ty.dens (vs.get v))
-    (hy : RelVs L (vs.get v) y (Term.denotes M fs)) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) := by
+    (hy : RelVs L (vs.get v) y (Term.denotes M (fs.map (·.2.raw)))) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) := by
   simp only [adtCtor] at h
   split at h
   · rename_i d n hf
@@ -114,9 +114,9 @@ theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs
     simpa [RelAlts] using relAlts_inj (L := L) d 0 v y _ hy
   · cases h
 
-theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List Term)
+theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List (Σ s, TTerm s))
     (t : Code L (.adt i args vs)) (h : ctorOf L (.adt i args vs) v.val fs = .ok t) (y : Ty.dens (vs.get v))
-    (hy : RelVs L (vs.get v) y (Term.denotes M fs)) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) :=
+    (hy : RelVs L (vs.get v) y (Term.denotes M (fs.map (·.2.raw)))) : RelV L (.adt i args vs) (Alts.inj v y) (t.raw.denote M) :=
   adtCtor_rel v fs t h y hy
 
 /-- A constructor test and its fields' terms denote whether the value is that variant, and its fields. -/

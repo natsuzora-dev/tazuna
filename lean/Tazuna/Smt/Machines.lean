@@ -84,12 +84,12 @@ variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 /-- The context a machine's functions see of the instance with these terms. -/
 def instContextT (m : MachineV r e) (key : TTerm (L.sort m.key)) (state : TTerm (L.sort m.state)) (records : TTerm (L.sort r)) (now : TTerm .int) :
     Except EncodeGap (Code L (Ty.machineContext r m.key m.state)) :=
-  ctorOf L (Ty.machineContext r m.key m.state) 0 [records.raw, key.raw, state.raw, now.raw]
+  ctorOf L (Ty.machineContext r m.key m.state) 0 [⟨_, records⟩, ⟨_, key⟩, ⟨_, state⟩, ⟨_, now⟩]
 
 /-- The context `due` sees of the instance with these terms: no time. -/
 def timerContextT (m : MachineV r e) (key : TTerm (L.sort m.key)) (state : TTerm (L.sort m.state)) (records : TTerm (L.sort r)) :
     Except EncodeGap (Code L (Ty.timerContext r m.key m.state)) :=
-  ctorOf L (Ty.timerContext r m.key m.state) 0 [records.raw, key.raw, state.raw]
+  ctorOf L (Ty.timerContext r m.key m.state) 0 [⟨_, records⟩, ⟨_, key⟩, ⟨_, state⟩]
 
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/

@@ -16,11 +16,11 @@ variable (L : Layout) {r e : Ty}
 
 /-- The context a reaction reads: the records and the time. -/
 def reactionContextT (records : TTerm (L.sort r)) (now : TTerm .int) : Except EncodeGap (TTerm (L.sort (Ty.reactionContext r))) :=
-  ctorOf L (Ty.reactionContext r) 0 [records.raw, now.raw]
+  ctorOf L (Ty.reactionContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
 
 /-- The context `apply` reads: the records and the time. -/
 def applyContextT (records : TTerm (L.sort r)) (now : TTerm .int) : Except EncodeGap (TTerm (L.sort (Ty.applyContext r))) :=
-  ctorOf L (Ty.applyContext r) 0 [records.raw, now.raw]
+  ctorOf L (Ty.applyContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
 
 /-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
 the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
@@ -38,7 +38,7 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
     let LS := slotsOf (L.dtOf (.list (.dsl .effect [e]))) dt nl [L.sort (.dsl .effect [e])] l
     let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
-    let (S, n') := requestSlots L shs senv.dE senv.dP dU senv.pdflt js [] SP.1 n
+    let (S, n') := requestSlots L shs senv.dE senv.dP dU (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js [] SP.1 n
     let (O, q') := ownSlots SP.2 q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
@@ -77,7 +77,7 @@ theorem up_rctx {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (
 theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (hrd : r.isData = true) {recs : r.den0}
     {tnow : Int} {records : TTerm (L.sort r)} {now : TTerm .int} {ctxT : TTerm (L.sort (Ty.adt i [r] [[r, .point .ms]]))}
     (hrec : RelV L r (Ty.up _ hrd recs) (records.raw.denote M))
-    (hnow : now.raw.denote M = .int tnow) (h2 : adtCtor L i [r] [[r, .point .ms]] 0 [records.raw, now.raw] = .ok ctxT) :
+    (hnow : now.raw.denote M = .int tnow) (h2 : adtCtor L i [r] [[r, .point .ms]] 0 [⟨_, records⟩, ⟨_, now⟩] = .ok ctxT) :
     RelV L (Ty.adt i [r] [[r, .point .ms]]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.raw.denote M) := by
   have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, .point .ms]]) ⟨0, by simp⟩ _ _ h2
     (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩

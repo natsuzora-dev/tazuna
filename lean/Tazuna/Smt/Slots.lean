@@ -21,6 +21,15 @@ fallback and each item is a term of its sort. -/
   | [], _ => []
   | _ :: _, (a, xs) => a.raw :: xs.raws
 
+/-- The items with their sorts, as a constructor takes its arguments. -/
+@[simp] def SlotItems.sigmas : {ss : List SmtSort} → SlotItems ss → List (Σ s, TTerm s)
+  | [], _ => []
+  | s :: _, (a, xs) => ⟨s, a⟩ :: xs.sigmas
+
+@[simp] theorem SlotItems.raws_sigmas : {ss : List SmtSort} → (xs : SlotItems ss) → xs.sigmas.map (·.2.raw) = xs.raws
+  | [], _ => rfl
+  | _ :: _, (_, xs) => by simp [SlotItems.raws_sigmas xs]
+
 /-- `if c then a else b`, item by item. -/
 @[simp] def SlotItems.ite (c : TTerm .bool) : {ss : List SmtSort} → SlotItems ss → SlotItems ss → SlotItems ss
   | [], _, _ => ()
@@ -68,9 +77,12 @@ def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) : List (Slot 
     let x : TTerm (.dt dt) := .sel d 0 i s.share
     (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
+/-- A slot as a value of the slot datatype `dt`: its flag, then its items. -/
+def slotTerm {ss : List SmtSort} (dt : Nat) (sl : Slot ss) : Σ s, TTerm s := ⟨.dt dt, .ctor dt 0 (⟨.bool, sl.1⟩ :: sl.2.sigmas)⟩
+
 /-- The collection holding these slots, shared: the next operation on it selects each slot. -/
 def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : TTerm (.dt d) :=
-  TTerm.share (.ctor d 0 (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)))
+  TTerm.share (.ctor d 0 (S.map (slotTerm dt)))
 
 @[simp] def sumT : List (TTerm .int) → TTerm .int
   | [] => .int 0
@@ -182,10 +194,11 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : TTerm (.dt d)) (sv : L
   simpa [slotsOf, slotAt] using this
 
 theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →
-    Term.denotes M (S.map fun (f, xs) => Term.ctor dt 0 (f.raw :: xs.raws)) = sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)
+    Term.denotes M ((S.map (slotTerm dt)).map (·.2.raw)) = sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)
   | [], [], _ => rfl
   | (f, xs) :: S, (b, vs) :: sv, ⟨hf, hx, h⟩ => by
-    simp only [List.map_cons, Term.denotes, Term.denote, hf, hx, denotes_slots dt h]
+    simp only [List.map_cons, slotTerm, Term.denotes, Term.denote, TTerm.ctor, SlotItems.raws_sigmas, hf, hx,
+      denotes_slots dt h]
 
 theorem slotsTerm_den (d dt : Nat) {S : List (Slot ss)} {sv : List (Bool × List Val)} (h : SlotsDen M S sv) :
     (slotsTerm d dt S).raw.denote M = slotsVal d dt sv := by

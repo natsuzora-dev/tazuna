@@ -275,11 +275,11 @@ theorem EffectKey.eq_of_same {a b : EffectKey} (h : a.same b = true) : a = b := 
   cases en <;> cases en' <;> cases hen <;> rfl
 
 /-- An effect's code is its kind's variant, with the input and the captured values' tuples as its fields. -/
-theorem effectT_ok {key : EffectKey} {it : Term} {ens ans : List Term} {t : TTerm (L.sort (.dsl .effect [key.event]))}
+theorem effectT_ok {key : EffectKey} {it : TTerm (L.sort key.input)} {ens ans : List (Σ s, TTerm s)} {t : TTerm (L.sort (.dsl .effect [key.event]))}
     (h : effectT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.ensures.keyΓ) = some (de, m)) ∧
-      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ t = ⟨.ctor d k [it, .ctor de 0 ens, .ctor da 0 ans]⟩ := by
+      (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧ t = ⟨.ctor d k [it.raw, .ctor de 0 (ens.map (·.2.raw)), .ctor da 0 (ans.map (·.2.raw))]⟩ := by
   simp only [effectT] at h
   obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
@@ -299,11 +299,11 @@ theorem _root_.Tazuna.Ir.OwnKey.eq_of_same : {a b : OwnKey} → a.same b = true 
 
 /-- An own effect's code is its kind's variant after the request kinds', with the input and the captured values'
 tuple as its fields. -/
-theorem ownT_ok {key : OwnKey} {it : Term} {ans : List Term} {t : TTerm (L.sort (.dsl .effect [key.event]))}
+theorem ownT_ok {key : OwnKey} {it : TTerm (L.sort key.input)} {ans : List (Σ s, TTerm s)} {t : TTerm (L.sort (.dsl .effect [key.event]))}
     (h : ownT L key it ans = .ok t) :
     ∃ d n k da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧
       (∃ m, L.find? (.tuple key.answer.Γ) = some (da, m)) ∧
-      t = ⟨.ctor d ((L.effectsOf key.event).length + k) [it, .ctor da 0 ans]⟩ := by
+      t = ⟨.ctor d ((L.effectsOf key.event).length + k) [it.raw, .ctor da 0 (ans.map (·.2.raw))]⟩ := by
   simp only [ownT] at h
   obtain ⟨⟨d, n, h1⟩, -, h⟩ := bind_ok.1 h
   obtain ⟨k, h2, h⟩ := bind_ok.1 h
@@ -425,8 +425,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     have hb' := (rel_bool _ _).1 hb
     have hv := hnext () () trivial v c1 h1
-    have he := ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [t] err h3 (rej, ())
-      ⟨_, _, rfl, (rel_term (need_ok.1 h2) _).1 hrej, rfl⟩
+    have he := ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, t⟩] err h3 (rej, ())
+      ⟨_, _, rfl, (rel_term (Code.sorted?_raw (need_ok.1 h2)) _).1 hrej, rfl⟩
     show RelV L (.adt 2 [_, _] [[_], [_]]) (if Ty.toBool b then next () else Ty.error rej)
       (Term.denote M (Term.ite (TTerm.raw sb) (TTerm.raw v) (TTerm.raw err)))
     simp only [Holds, TTerm.ite, tt, Term.denote, hb', Val.toBool] at hc ⊢
@@ -452,12 +452,12 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [(TTerm.raw tnil)] terr h5 (.inl (), ())
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, tnil⟩] terr h5 (.inl (), ())
         ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [[]]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Term.denote, hhit, Val.toBool, ite_true]
-      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [found.raw] tok h3 (val, ())
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨0, by simp⟩ [⟨_, found⟩] tok h3 (val, ())
         ⟨_, _, rfl, hval val hl, rfl⟩
   case tableLookup =>
     simp only [primCode] at h; cases h
@@ -477,8 +477,8 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [rt] err h6 (rej, ())
-        ⟨_, _, rfl, (rel_term (need_ok.1 h5) _).1 hrej, rfl⟩
+      exact ctorOf_rel (M := M) (vs := [[_], [_]]) ⟨1, by simp⟩ [⟨_, rt⟩] err h6 (rej, ())
+        ⟨_, _, rfl, (rel_term (Code.sorted?_raw (need_ok.1 h5)) _).1 hrej, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Holds, TTerm.ite, tt, Term.denote, hhit, Val.toBool, ite_true] at hc ⊢
@@ -842,7 +842,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (need_ok.1 h1) x).1 hx
+    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
@@ -858,7 +858,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, de, da, hd, hk, ⟨m, hde⟩, ⟨m', hda⟩, rfl⟩ := effectT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (need_ok.1 h1) x).1 hx
+    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, _, rfl, ?_, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 1) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
@@ -905,7 +905,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (need_ok.1 h1) x).1 hx
+    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)
@@ -921,7 +921,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases e
     obtain ⟨d, n, k, da, hd, hk, ⟨m', hda⟩, rfl⟩ := ownT_ok h2
     have hd0 := Prim.dataOf hp rfl
-    have hi := (rel_term (need_ok.1 h1) x).1 hx
+    have hi := (rel_term (Code.sorted?_raw (need_ok.1 h1)) x).1 hx
     refine ⟨d, n, hd, k, _, _, hk, rfl, hn, rfl, rfl, rfl, hf.1, hf.2.1, _, _, rfl, ?_, ?_⟩
     · have hdi := Ty.isData_inst hd0 (.param 3) rfl
       exact relV_up _ hdi (Ty.down _ hdi x) _ (by rw [Ty.up_down]; exact hi)

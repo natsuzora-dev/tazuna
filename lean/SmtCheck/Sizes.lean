@@ -41,7 +41,7 @@ def unrolledSum (d : Nat) : Except String Script := do
 step's row is the bound question `prove` asks for its input kind; an encoder's row is that encoder's assertions over
 the state. -/
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := ownT L twiceKey (.int 3) [.int 5]
+  let twice (L : Layout) : Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := ownT L twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L nextKey (.int 3) []]
   [("event", writeScript),
    ("event list", eventsScript),

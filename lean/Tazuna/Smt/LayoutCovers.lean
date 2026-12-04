@@ -186,8 +186,8 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v :
   have hee := (stateTysOk_iff.1 hk.stateTysOk).2.2.2.2.1.1
   have hd := defaultT_isSome (t := .dsl .effect [v.event])
     (sorted_ofService v) hoh (by simpa [Ty.sorted] using sorted_of_embeddable _ hee)
-  change (Option.map TTerm.raw (effectDefault (Layout.ofService v bnd) v.event)).isSome = true at hd
-  obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 (by simpa using hd)
+  change (effectDefault (Layout.ofService v bnd) v.event).isSome = true at hd
+  obtain ⟨dflt, hdflt⟩ := Option.isSome_iff_exists.1 hd
   have hps : (pendingTable (shapes v)).sorted = true :=
     sorted_of_embeddable _ (embeddable_pending (stateTysOk_iff.1 hk.stateTysOk).2.2.1)
   obtain ⟨pdflt, hpdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := pendingEntry (shapes v))

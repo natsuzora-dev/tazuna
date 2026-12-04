@@ -69,8 +69,8 @@ def fixTerm (str : Int → Option (TTerm .str)) : (s : SmtSort) → Val → Opti
     guard (fs.length = ws.length)
     if h : e = d then pure (h ▸ TTerm.ctor e k (← fixTerms str fs ws)) else none
   | _, _ => none
-def fixTerms (str : Int → Option (TTerm .str)) : List SmtSort → List Val → Option (List Term)
-  | f :: fs, w :: ws => do pure ((← fixTerm str f w).raw :: (← fixTerms str fs ws))
+def fixTerms (str : Int → Option (TTerm .str)) : List SmtSort → List Val → Option (List (Σ s, TTerm s))
+  | f :: fs, w :: ws => do pure (⟨f, ← fixTerm str f w⟩ :: (← fixTerms str fs ws))
   | _, _ => some []
 end
 

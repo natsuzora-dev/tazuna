@@ -60,7 +60,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨t', h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
     have hr := encodes_agrees es σ ρ hσ ss _ h1 hc
-    exact adtCtor_rel v fs _ h3 _ (rels_terms (need_ok.1 h2) _ hr)
+    exact adtCtor_rel v fs _ h3 _ (rels_sorted (need_ok.1 h2) _ hr)
   | @ExprAt.field _ _ _ i args vs ft _ k hk e, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -108,7 +108,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
       rcases y with y | e'
       · obtain ⟨vals, ev, hv⟩ := hr
         have hl := relVs_length _ _ hv
-        have hp := hpa (fun j => .sel d 0 j (TTerm.raw x)) 0 ys c2 h2 hc2 y (by
+        have hp := hpa d _ 0 ys c2 h2 hc2 y (by
           have := denotes_sels M d 0 (TTerm.raw x) vals ev
           rw [hl] at this; simpa using this ▸ hv)
         simp only [TTerm.ofFound, TTerm.cast, TTerm.ctor, Term.denote]
@@ -156,7 +156,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨fs, h2, h⟩ := bind_ok.1 h
     obtain ⟨⟨d, n, hf⟩, -, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact ⟨d, n, _, hf, rfl, rels_terms (need_ok.1 h2) _ (encodes_agrees es σ ρ hσ ss _ h1 hc)⟩
+    exact ⟨d, n, _, hf, rfl, rels_sorted (need_ok.1 h2) _ (encodes_agrees es σ ρ hσ ss _ h1 hc)⟩
   | .bin op l r, σ, ρ, hσ, s, c, h, hc => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h
@@ -189,7 +189,7 @@ theorem encode_agrees {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Code
     obtain ⟨⟨ss, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨ts, h2, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    have hv := rels_terms (need_ok.1 h2) _ (encodes_agrees env σ ρ hσ ss c1 h1 hc)
+    have hv := rels_sorted (need_ok.1 h2) _ (encodes_agrees env σ ρ hσ ss c1 h1 hc)
     exact ⟨rfl, rfl, relVs_up Γ' hΓ _ _ (by erw [Ty.up_down]; exact hv)⟩
   | .closeEffect .., _, _, _, _, _, h, _ => by simp only [encode] at h; cases h
 theorem encodes_agrees {Γ : List Ty} {ts : List Ty} : (es : Exprs G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
@@ -215,12 +215,12 @@ theorem encodeItems_agrees {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → 
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     exact ⟨encode_agrees e σ ρ hσ x c1 h1 hc1, encodeItems_agrees es σ ρ hσ xs c2 h2 hc2⟩
 theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
-    Rels M L Γ ρ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) → (c : TTerm .bool) →
-    encodePatch L gs p σ keep j = .ok (ys, c) → Holds M c → (xs : Ty.dens ts) →
-    RelVs L ts xs (Term.denotes M ((List.range ts.length).map fun i => keep (j + i))) →
-    RelVs L ts (PatchAt.eval D g p ρ xs) (Term.denotes M ys)
-  | .nil, _, _, _, _, _, ys, c, h, _, (), _ => by cases h; rfl
-  | .keep rest, σ, ρ, hσ, keep, j, ys, c, h, hc, (x, xs), hk => by
+    Rels M L Γ ρ σ → (d : Nat) → (x : TTerm (.dt d)) → (j : Nat) → (ys : List (Σ s, TTerm s)) → (c : TTerm .bool) →
+    encodePatch L gs p σ d x j = .ok (ys, c) → Holds M c → (xs : Ty.dens ts) →
+    RelVs L ts xs (Term.denotes M ((List.range ts.length).map fun i => Term.sel d 0 (j + i) x.raw)) →
+    RelVs L ts (PatchAt.eval D g p ρ xs) (Term.denotes M (ys.map (·.2.raw)))
+  | .nil, _, _, _, _, _, _, ys, c, h, _, (), _ => by cases h; rfl
+  | .keep rest, σ, ρ, hσ, d, x, j, ys, c, h, hc, (y, xs), hk => by
     simp only [encodePatch] at h
     obtain ⟨⟨zs, c1⟩, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
@@ -228,11 +228,11 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, Term.denotes,
       List.cons.injEq] at e
     obtain ⟨rfl, rfl⟩ := e
-    refine ⟨_, _, rfl, by simpa using hv, encodePatch_agrees rest σ ρ hσ keep (j + 1) zs _ h1 hc xs ?_⟩
-    have : (fun i => keep (j + 1 + i)) = ((fun i => keep (j + i)) ∘ Nat.succ) := by
+    refine ⟨_, _, rfl, by simpa using hv, encodePatch_agrees rest σ ρ hσ d x (j + 1) zs _ h1 hc xs ?_⟩
+    have : (fun i => Term.sel d 0 (j + 1 + i) x.raw) = ((fun i => Term.sel d 0 (j + i) x.raw) ∘ Nat.succ) := by
       funext i; simp only [Function.comp]; congr 1; omega
     rw [this]; exact hvs
-  | .set e rest, σ, ρ, hσ, keep, j, ys, c, h, hc, (x, xs), hk => by
+  | .set e rest, σ, ρ, hσ, d, x, j, ys, c, h, hc, (y, xs), hk => by
     simp only [encodePatch] at h
     obtain ⟨⟨s, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨y, h2, h⟩ := bind_ok.1 h
@@ -243,9 +243,9 @@ theorem encodePatch_agrees {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) �
     simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, Term.denotes,
       List.cons.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
-    refine ⟨_, _, rfl, (rel_term (need_ok.1 h2) _).1 (encode_agrees e σ ρ hσ s c1 h1 hc1),
-      encodePatch_agrees rest σ ρ hσ keep (j + 1) zs c2 h3 hc2 xs ?_⟩
-    have : (fun i => keep (j + 1 + i)) = ((fun i => keep (j + i)) ∘ Nat.succ) := by
+    refine ⟨_, _, rfl, (rel_term (Code.sorted?_raw (need_ok.1 h2)) _).1 (encode_agrees e σ ρ hσ s c1 h1 hc1),
+      encodePatch_agrees rest σ ρ hσ d x (j + 1) zs c2 h3 hc2 xs ?_⟩
+    have : (fun i => Term.sel d 0 (j + 1 + i) x.raw) = ((fun i => Term.sel d 0 (j + i) x.raw) ∘ Nat.succ) := by
       funext i; simp only [Function.comp]; congr 1; omega
     rw [this]; exact hvs
 theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →

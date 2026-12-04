@@ -853,7 +853,7 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     · obtain ⟨⟨ys, c2⟩, h2, h⟩ := bind_ok.1 h
       cases pure_ok.1 h
       refine ⟨?_, fun _ => trivial⟩
-      rw [holds_andT, he.1, encodePatch_exact p σ ρ φ hσ hφ _ 0 ys c2 h2]
+      rw [holds_andT, he.1, encodePatch_exact p σ ρ φ hσ hφ _ _ 0 ys c2 h2]
       rfl
     · cases h
   | .call f args, σ, ρ, φ, hσ, hφ, s, c, h => by
@@ -986,21 +986,21 @@ theorem encodeItems_exact {Γ : List Ty} {t : Ty} : (items : Items G Γ t) → (
     rw [holds_andT, (encode_exact e σ ρ φ hσ hφ x c1 h1).1, encodeItems_exact es σ ρ φ hσ hφ xs c2 h2]
     rfl
 theorem encodePatch_exact {Γ : List Ty} {ts : List Ty} : (p : Patch G Γ ts) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
-    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (keep : Nat → Term) → (j : Nat) → (ys : List Term) →
-    (c : TTerm .bool) → encodePatch L gs p σ keep j = .ok (ys, c) → (Holds M c ↔ PatchAt.fits L.count D g gf p ρ φ)
-  | .nil, _, _, _, _, _, _, _, ys, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
-  | .keep rest, σ, ρ, φ, hσ, hφ, keep, j, ys, c, h => by
+    (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (d : Nat) → (x : TTerm (.dt d)) → (j : Nat) →
+    (ys : List (Σ s, TTerm s)) → (c : TTerm .bool) → encodePatch L gs p σ d x j = .ok (ys, c) → (Holds M c ↔ PatchAt.fits L.count D g gf p ρ φ)
+  | .nil, _, _, _, _, _, _, _, _, ys, c, h => by cases h; exact ⟨fun _ => trivial, fun _ => holds_tt⟩
+  | .keep rest, σ, ρ, φ, hσ, hφ, d, x, j, ys, c, h => by
     simp only [encodePatch] at h
     obtain ⟨⟨zs, c1⟩, h1, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    exact encodePatch_exact rest σ ρ φ hσ hφ keep (j + 1) zs c1 h1
-  | .set e rest, σ, ρ, φ, hσ, hφ, keep, j, ys, c, h => by
+    exact encodePatch_exact rest σ ρ φ hσ hφ d x (j + 1) zs c1 h1
+  | .set e rest, σ, ρ, φ, hσ, hφ, d, x, j, ys, c, h => by
     simp only [encodePatch] at h
     obtain ⟨⟨s, c1⟩, h1, h⟩ := bind_ok.1 h
     obtain ⟨y, -, h⟩ := bind_ok.1 h
     obtain ⟨⟨zs, c2⟩, h3, h⟩ := bind_ok.1 h
     cases pure_ok.1 h
-    rw [holds_andT, (encode_exact e σ ρ φ hσ hφ s c1 h1).1, encodePatch_exact rest σ ρ φ hσ hφ keep (j + 1) zs c2 h3]
+    rw [holds_andT, (encode_exact e σ ρ φ hσ hφ s c1 h1).1, encodePatch_exact rest σ ρ φ hσ hφ d x (j + 1) zs c2 h3]
     rfl
 theorem encodeClauses_exact {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : (cs : Clauses G Γ t r sh ne) →
     (σ : Codes L Γ) → (ρ : Ty.dens Γ) → (φ : FTs Γ) → Rels M L Γ ρ σ → FRels M L Γ ρ φ σ → (s : Code L t) →

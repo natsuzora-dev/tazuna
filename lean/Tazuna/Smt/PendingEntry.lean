@@ -239,39 +239,47 @@ def shapeIdxs (shs : List (PendingShape e)) (ds : List (String × ExternalDeclar
     let x ← need (.layout (.effectKind key.name)) (key.owner ds)
     pure (shs.findIdx? (·.fits snd key x))
 
+variable (L) in
 /-- The pending entry of the effect kind `i`'s value `eff`, with the shape `j` and the requester's key tuple items
-`keyT`. -/
-def entryAt (dE dP dk : Nat) (keyT : List Term) (eff : Term) (i j : Nat) : Term :=
-  .ctor dP j [.ctor dk 0 keyT, .sel dE i 0 eff, .sel dE i 1 eff, .sel dE i 2 eff]
+`keyT`; the kind's fields are read at the sorts of its key's types. -/
+def entryAt (dE dP dk : Nat) (keyT : List (Σ s, TTerm s)) (eff : TTerm (.dt dE)) (key : EffectKey) (i j : Nat) :
+    TTerm (.dt dP) :=
+  .ctor dP j [⟨_, .ctor dk 0 keyT⟩, ⟨L.sort key.input, .sel dE i 0 eff⟩, ⟨L.sort (.tuple key.ensures.keyΓ), .sel dE i 1 eff⟩,
+    ⟨L.sort (.tuple key.answer.Γ), .sel dE i 2 eff⟩]
 
-/-- The pending entry of the effect `eff`: the entry of its kind, from the kinds' shape indices `js`; a kind the
+variable (L) in
+/-- The pending entry of the effect `eff`: the entry of its kind, from the kinds with their shape indices; a kind the
 requester never starts has no branch. With no such kind no effect has a code, so no slot holding one is read; the entry
 is then `dflt`, any term of the entry's sort. -/
-def entryT (dE dP dk : Nat) (dflt : Term) (keyT : List Term) (eff : Term) : Nat → List (Option Nat) → Term
+def entryT (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : List (Σ s, TTerm s)) (eff : TTerm (.dt dE)) :
+    Nat → List (EffectKey × Option Nat) → TTerm (.dt dP)
   | _, [] => dflt
-  | i, none :: js => entryT dE dP dk dflt keyT eff (i + 1) js
-  | i, [some j] => entryAt dE dP dk keyT eff i j
-  | i, some j :: js => .ite (.is dE i eff) (entryAt dE dP dk keyT eff i j) (entryT dE dP dk dflt keyT eff (i + 1) js)
+  | i, (_, none) :: js => entryT dE dP dk dflt keyT eff (i + 1) js
+  | i, [(key, some j)] => entryAt L dE dP dk keyT eff key i j
+  | i, (key, some j) :: js =>
+    .ite (.is dE i eff) (entryAt L dE dP dk keyT eff key i j) (entryT dE dP dk dflt keyT eff (i + 1) js)
 
-theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : Term) (keyT : List Term) (eff : Term) {vals : List Val} :
-    (js : List (Option Nat)) → (i0 i : Nat) → eff.denote M = .ctor dE (i0 + i) vals → (j : Nat) →
-    js[i]? = some (some j) →
-    (entryT dE dP dk dflt keyT eff i0 js).denote M = (entryAt dE dP dk keyT eff (i0 + i) j).denote M
-  | [], _, _, _, _, h => by cases h
-  | none :: _, _, 0, _, _, h => by cases h
-  | none :: js, i0, i + 1, he, j, h => by
+theorem entryT_den {M : Model} (dE dP dk : Nat) (dflt : TTerm (.dt dP)) (keyT : List (Σ s, TTerm s))
+    (eff : TTerm (.dt dE)) {vals : List Val} :
+    (js : List (EffectKey × Option Nat)) → (i0 i : Nat) → eff.raw.denote M = .ctor dE (i0 + i) vals → (key : EffectKey) →
+    (j : Nat) → js[i]? = some (key, some j) →
+    (entryT L dE dP dk dflt keyT eff i0 js).raw.denote M = (entryAt L dE dP dk keyT eff key (i0 + i) j).raw.denote M
+  | [], _, _, _, _, _, h => by cases h
+  | (_, none) :: _, _, 0, _, _, _, h => by cases h
+  | (_, none) :: js, i0, i + 1, he, key, j, h => by
     rw [show i0 + (i + 1) = i0 + 1 + i by omega]
-    exact entryT_den dE dP dk dflt keyT eff js (i0 + 1) i (by rw [he]; congr 1; omega) j (by simpa using h)
-  | [some j'], i0, 0, _, j, h => by cases h; rfl
-  | [some _], _, _ + 1, _, _, h => by cases h
-  | some j' :: j'' :: js, i0, 0, he, j, h => by
+    exact entryT_den dE dP dk dflt keyT eff js (i0 + 1) i (by rw [he]; congr 1; omega) key j (by simpa using h)
+  | [(_, some j')], i0, 0, _, key, j, h => by cases h; rfl
+  | [(_, some _)], _, _ + 1, _, _, _, h => by cases h
+  | (_, some j') :: j'' :: js, i0, 0, he, key, j, h => by
     cases h
-    simp [entryT, Term.denote, he, Val.toBool]
-  | some j' :: j'' :: js, i0, i + 1, he, j, h => by
-    have ih := entryT_den dE dP dk dflt keyT eff (j'' :: js) (i0 + 1) i (by rw [he]; congr 1; omega) j (by simpa using h)
-    have hne : (Term.is dE i0 eff).denote M = .bool false := by simp [Term.denote, he]
+    simp [entryT, TTerm.ite, TTerm.is, Term.denote, he, Val.toBool]
+  | (_, some j') :: j'' :: js, i0, i + 1, he, key, j, h => by
+    have ih := entryT_den dE dP dk dflt keyT eff (j'' :: js) (i0 + 1) i (by rw [he]; congr 1; omega) key j
+      (by simpa using h)
+    have hne : (Term.is dE i0 eff.raw).denote M = .bool false := by simp [Term.denote, he]
     rw [show i0 + (i + 1) = i0 + 1 + i by omega, ← ih]
-    show (if (Term.denote M (.is dE i0 eff)).toBool then _ else _) = _
+    show (if (Term.denote M (.is dE i0 eff.raw)).toBool then _ else _) = _
     rw [hne]
     rfl
 
@@ -351,12 +359,13 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
     {js : List (Option Nat)} (hjs : shapeIdxs shs ds ⟨ks, sd⟩ (L.effectsOf e) = .ok js)
     {dE nE dP nP dk : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE))
     (hPE : L.find? (pendingEntry shs) = some (dP, nP))
-    (kv : (Ty.tuple ks).den0) {keyT : List Term} (hK : RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M keyT)))
+    (kv : (Ty.tuple ks).den0) {keyT : List (Σ s, TTerm s)}
+    (hK : RelD L (.tuple ks) kv (.ctor dk 0 (Term.denotes M (keyT.map (·.2.raw)))))
     {eff : EffectV e} (hr : eff.Reach P) (hat : ShapedFrom shs ds (sd.requester kv) eff) (hreq : eff.isRequest = true)
-    {effT : Term}
-    (heff : RelV L (.dsl .effect [e]) eff (effT.denote M)) (id : Nat) (dflt : Term) :
+    {effT : TTerm (.dt dE)}
+    (heff : RelV L (.dsl .effect [e]) eff (effT.raw.denote M)) (id : Nat) (dflt : TTerm (.dt dP)) :
     ∃ req x, eff = .request req ∧ req.ownerIn ds = some x ∧ ∃ y,
-      RelV L (pendingEntry shs) y ((entryT dE dP dk dflt keyT effT 0 js).denote M) ∧
+      RelV L (pendingEntry shs) y ((entryT L dE dP dk dflt keyT effT 0 ((L.effectsOf e).zip js)).raw.denote M) ∧
       pendingOf shs id y = ⟨id, sd.requester kv, x, req⟩ := by
   cases eff with
   | own => cases hreq
@@ -373,11 +382,12 @@ theorem entry_rel {M : Model} {P : List AnySite} (hP : SitesUnique P) {e : Ty} {
     obtain ⟨fx, hrel, hpend⟩ := fits_pending hP (hshs _ (List.getElem_mem hlt)) hfit hr hh kv hK id
     refine ⟨req, x, rfl, hown, pendingInj shs j hsh fx, ?_, ?_⟩
     · obtain ⟨-, -, -, -, -, -, vi, ve, va, rfl, -⟩ := hh
-      rw [entryT_den dE dP dk dflt keyT effT (vals := [vi, ve, va]) js 0 i (by rw [hz, Nat.zero_add]) j hj]
+      rw [entryT_den dE dP dk dflt keyT effT (vals := [vi, ve, va]) _ 0 i (by rw [hz, Nat.zero_add]) key j
+        (List.getElem?_zip_eq_some.2 ⟨hki, hj⟩)]
       have := relAlts_pendingInj (L := L) dP shs 0 j hsh fx hrel
       simp only [Nat.zero_add] at this
       refine ⟨dP, nP, hPE, ?_⟩
-      simp only [entryAt, Term.denote, Term.denotes, hz]
+      simp only [entryAt, TTerm.ctor, TTerm.sel, List.map_cons, List.map_nil, Term.denote, Term.denotes, hz]
       simpa using this
     · rw [pendingOf_inj id shs j hsh fx, hpend]
 
