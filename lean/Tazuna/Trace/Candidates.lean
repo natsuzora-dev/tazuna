@@ -191,14 +191,6 @@ def refine1 (C : Cands κ ν) (c : List κ × List ν) : Option (Cands κ ν) :=
 
 end Cands
 
-theorem forall2_flatMap_perm {α γ δ : Type} {R : α → γ → Prop} {f : α → List δ} {g : γ → List δ}
-    (hfg : ∀ a b, R a b → (g b).Perm (f a)) : {xs : List α} → {ys : List γ} → Forall2 R xs ys →
-    (ys.flatMap g).Perm (xs.flatMap f)
-  | [], [], _ => .refl _
-  | _ :: _, _ :: _, ⟨h, hs⟩ => by
-    simp only [List.flatMap_cons]; exact (hfg _ _ h).append (forall2_flatMap_perm hfg hs)
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
 theorem nodup_of_mem_flatMap {α γ : Type} {f : α → List γ} : {bs : List α} → (bs.flatMap f).Nodup →
     ∀ {b : α}, b ∈ bs → (f b).Nodup
   | [], _, _, hb => absurd hb (by simp)
@@ -541,14 +533,6 @@ theorem parts_perm (hC : C.Ok) (h : C.Has f) {K : List κ} {N : List ν} (hKs : 
     exact List.mem_map_of_mem (List.mem_filter.2 ⟨hk, by simpa [inK_iff k hk] using this⟩)
 
 end Cands
-
-theorem mapM_some {α γ : Type} {f : α → Option γ} : (xs : List α) → (∀ x ∈ xs, ∃ y, f x = some y) →
-    ∃ ys, xs.mapM f = some ys
-  | [], _ => ⟨[], rfl⟩
-  | x :: xs, h => by
-    obtain ⟨y, hy⟩ := h x (by simp)
-    obtain ⟨ys, hys⟩ := mapM_some xs fun x' hx' => h x' (by simp [hx'])
-    exact ⟨y :: ys, by simp [List.mapM_cons, hy, hys]⟩
 
 theorem sum_le {α : Type} {f g : α → Nat} : (l : List α) → (∀ x ∈ l, g x ≤ f x) → (l.map g).sum ≤ (l.map f).sum
   | [], _ => by simp
@@ -987,12 +971,12 @@ theorem refineBy_some : (cs : Cons) → {C : Candidates} → C.Ok →
     have some1 : ∀ {κ : Type} [DecidableEq κ] {D : Cands κ String} {g : κ → String} {K : List κ} {N : List String},
         D.Ok → D.Has g → K ⊆ D.keys → (K.map g).Perm N → ∃ D', D.refine1 (K, N) = some D' := by
       intro κ _ D g K N hD hg hKs hp
-      obtain ⟨bss, hbss⟩ := mapM_some (f := Cands.splitBy K N) D.blocks fun b hb => by
+      obtain ⟨bss, hbss⟩ := Option.isSome_iff_exists.1 ((mapM_isSome_iff (Cands.splitBy K N) D.blocks).2 fun b hb => by
         have := Cands.parts_perm hD hg hKs hp hb
         have hl' : (Cands.inK K b).length = (Cands.inN N b).length := by simpa using this.1.length_eq
         unfold Cands.splitBy; split
-        · exact ⟨_, rfl⟩
-        · contradiction
+        · rfl
+        · contradiction)
       exact ⟨⟨bss.flatten⟩, by simp only [Cands.refine1, hbss, Option.map_some]⟩
     obtain ⟨I, hI⟩ := some1 hC.ids h.1 (fun x hx => by simpa using hs (Key.mem_ids.1 hx)) hpi
     obtain ⟨W, hW⟩ := some1 hC.wires h.2 (fun x hx => by simpa using hs (Key.mem_wires.1 hx)) hpw

@@ -194,7 +194,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rw [hr] at this; simp at this; omega
     rw [hflen] at htys
     have hsrtBd : ∀ t ∈ Bd.tys, (L.srt? t).isSome = true :=
-      mapM_some_mem (by rw [unrollBase_vars L T P v senv hBd]; rfl)
+      (mapM_isSome_iff _ _).1 (by rw [unrollBase_vars L T P v senv hBd]; rfl)
     have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := fun t ht => hsrtBd t (by rw [htys]; exact List.mem_append_left _ ht)
     have hfits : RunFits L T P v hc [] (Step.State.init v) ys := runFits_shown L T P v hc [] _ ys hinYs hshYs hno
     have hcov := unrollSteps_covers (M := M) chk senv hL ys _ hpk B0.last [] 0 0 (init_rel hS0)

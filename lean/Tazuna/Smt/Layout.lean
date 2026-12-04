@@ -271,10 +271,6 @@ theorem addTys_has (slots : Ty → Nat) (L : Layout) (ts : List Ty) : HasWiths (
 
 end Layout
 
-theorem mapM_some_of {α β : Type} {f : α → Option β} {xs : List α} (h : ∀ x ∈ xs, (f x).isSome = true) :
-    (xs.mapM f).isSome = true := by
-  rw [mapM_isSome]; exact List.all_eq_true.2 h
-
 mutual
 /-- A plain type with an SMT value compares by SMT-LIB's `=`. -/
 theorem eqable_of_plain : (t : Ty) → t.embeddable = true → t.plain = true → t.eqable = true
@@ -325,13 +321,13 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = tru
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.plainKeys] at he hk
     simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome t ht he hk _
+    exact (mapM_isSome_iff _ _).2 fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome t ht he hk _
   | .list t, ⟨ht, hf1, hf2⟩, he, hk, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
     simp only [Ty.embeddable, Ty.plainKeys] at he hk
     simp only [atomsT, Layout.coll?_of hd hdt, Option.isSome_map]
-    exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome t ht he hk _
+    exact (mapM_isSome_iff _ _).2 fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome t ht he hk _
   | .table k w, ⟨hk', hw, hf1, hf2⟩, he, hk, x => by
     obtain ⟨⟨dt, m⟩, hdt⟩ := Option.isSome_iff_exists.1 hf1
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 hf2
@@ -341,7 +337,7 @@ theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = tru
       · simp
       · simp [eqable_of_plain k he.1 (hk hW).1]
     simp only [atomsT, Layout.coll?_of hd hdt, hq, ↓reduceIte, Option.isSome_map]
-    refine mapM_some_of fun sl _ => ?_
+    refine (mapM_isSome_iff _ _).2 fun sl _ => ?_
     rw [Option.isSome_map]
     obtain ⟨ck, hck⟩ := Option.isSome_iff_exists.1
       (atomsT_isSome k hk' he.1 (fun h => plainKeys_of_plain k (hk h).1) sl.2.1)

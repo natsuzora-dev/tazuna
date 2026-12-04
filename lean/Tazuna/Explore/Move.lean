@@ -235,40 +235,6 @@ end Sorting
 section Lists
 variable {α β γ δ : Type} {r : α → β → Prop}
 
-theorem forall2_zip_same {κ : Type} : (ks : List κ) → {xs : List α} → {ys : List β} → Forall2 r xs ys →
-    Forall2 (fun p q => p.1 = q.1 ∧ r p.2 q.2) (ks.zip xs) (ks.zip ys)
-  | [], _, _, _ => by simp only [List.zip_nil_left]; trivial
-  | _ :: _, [], [], _ => by simp only [List.zip_nil_right]; trivial
-  | k :: ks, _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨rfl, h⟩, forall2_zip_same ks hs⟩
-  | _ :: _, [], _ :: _, h | _ :: _, _ :: _, [], h => h.elim
-
-theorem forall2_map2 {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r a b → r' (f a) (g b)) :
-    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' (xs.map f) (ys.map g)
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨hfg _ _ h, forall2_map2 hfg hs⟩
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
-theorem forall2_map_mem {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} :
-    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → r' (f a) (g b)) → Forall2 r xs ys →
-    Forall2 r' (xs.map f) (ys.map g)
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ =>
-    ⟨hfg _ List.mem_cons_self _ h, forall2_map_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs⟩
-  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
-
-theorem forall2_filterMap {r' : γ → δ → Prop} {f : α → Option γ} {g : β → Option δ}
-    (hfg : ∀ a b, r a b → Option.Rel r' (f a) (g b)) :
-    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' (xs.filterMap f) (ys.filterMap g)
-  | [], [], _ => trivial
-  | a :: _, b :: _, ⟨h, hs⟩ => by
-    have := hfg a b h
-    simp only [List.filterMap_cons]
-    revert this
-    cases f a <;> cases g b <;> intro ho <;> cases ho
-    · exact forall2_filterMap hfg hs
-    · exact ⟨by assumption, forall2_filterMap hfg hs⟩
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
 theorem seqs_rel {xs : List α} {ys : List β} (h : Forall2 r xs ys) :
     (n : Nat) → Forall2 (Forall2 r) (seqs xs n) (seqs ys n)
   | 0 => ⟨trivial, trivial⟩
@@ -294,18 +260,6 @@ theorem pairsOf_rel {κ κ' ν ν' : Type} {rk : κ → κ' → Prop} {rv : ν �
   | _ :: _, _ :: _, ⟨hk, h⟩ => by
     simp only [pairsOf]
     exact forall2_flatMap2 (fun a b hab => forall2_map2 (fun _ _ h' => ⟨⟨hk, hab⟩, h'⟩) (pairsOf_rel hv h)) hv
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
-theorem pairwise_forall2 {p : α → α → Prop} {q : β → β → Prop} (hpq : ∀ a b a' b', r a b → r a' b' → (p a a' ↔ q b b')) :
-    {xs : List α} → {ys : List β} → Forall2 r xs ys → (xs.Pairwise p ↔ ys.Pairwise q)
-  | [], [], _ => by simp
-  | a :: xs, b :: ys, ⟨hab, h⟩ => by
-    simp only [List.pairwise_cons, pairwise_forall2 hpq h]
-    refine and_congr_left fun _ => ⟨fun h' b' hb' => ?_, fun h' a' ha' => ?_⟩
-    · obtain ⟨a', ha', hr⟩ := forall2_mem_right h b' hb'
-      exact (hpq _ _ _ _ hab hr).1 (h' a' ha')
-    · obtain ⟨b', hb', hr⟩ := forall2_mem_left h a' ha'
-      exact (hpq _ _ _ _ hab hr).2 (h' b' hb')
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
 end Lists
@@ -518,23 +472,6 @@ end Nodes
 
 section Inputs
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
-
-theorem forall2_flatMap_same {α γ δ : Type} {r : γ → δ → Prop} {f : α → List γ} {g : α → List δ} :
-    (xs : List α) → (∀ a ∈ xs, Forall2 r (f a) (g a)) → Forall2 r (xs.flatMap f) (xs.flatMap g)
-  | [], _ => trivial
-  | x :: xs, h => by
-    simp only [List.flatMap_cons]
-    exact forall2_append (h x List.mem_cons_self) (forall2_flatMap_same xs fun a ha => h a (List.mem_cons_of_mem _ ha))
-
-theorem forall2_flatMap_mem {α β γ δ : Type} {r : α → β → Prop} {r' : γ → δ → Prop} {f : α → List γ}
-    {g : β → List δ} : {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → Forall2 r' (f a) (g b)) →
-    Forall2 r xs ys → Forall2 r' (xs.flatMap f) (ys.flatMap g)
-  | [], [], _, _ => trivial
-  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ => by
-    simp only [List.flatMap_cons]
-    exact forall2_append (hfg _ List.mem_cons_self _ h)
-      (forall2_flatMap_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs)
-  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
 theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
     (hj : ∀ j, rj = some j → j.comparable = true) : (answerTy o rj).comparable = true := by

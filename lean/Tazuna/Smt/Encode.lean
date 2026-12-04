@@ -749,21 +749,6 @@ def defaultT : (t : Ty) → Option (Term (L.sort t)) :=
 /-- The datatype of a bag or table type, its slot count, and the datatype of its slots. -/
 def collD (c : Ty) (item : List Ty) : Except EncodeGap (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
 
-theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) → (ys : List β) → xs.mapM g = some ys →
-    ys.length = xs.length
-  | [], ys, h => by simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; rfl
-  | x :: xs, ys, h => by
-    rw [List.mapM_cons] at h
-    cases hx : g x with
-    | none => simp [hx, bind, Option.bind] at h
-    | some y =>
-      cases hxs : xs.mapM g with
-      | none => simp [hx, hxs, bind, Option.bind] at h
-      | some ys' =>
-        simp only [hx, hxs, bind, Option.bind, pure, Option.some.injEq] at h
-        subst h
-        simp [mapM_some_length g xs ys' hxs]
-
 /-- A term of the type's sort, for the items of free slots. -/
 def defaultS (t : Ty) : Option (Term (L.sort t)) := defaultT L t
 

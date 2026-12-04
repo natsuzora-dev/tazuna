@@ -695,7 +695,7 @@ theorem namesPendingT_ofService (n : Term .int) (pending : Term ((Layout.ofServi
   refine Option.isSome_iff_exists.1 ?_
   unfold namesPendingT
   rw [hco, Option.isSome_map]
-  exact mapM_some_of fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome (W := .names n) _ hw hep nofun _
+  exact (mapM_isSome_iff _ _).2 fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome (W := .names n) _ hw hep nofun _
 
 /-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)
@@ -825,7 +825,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
           (ownAtoms (Layout.ofService v bnd) v.event senv.dE W k z)) := fun W k z =>
     sound_lacksDatas_of fun hf => by
       simp only [ownAtoms, Option.isSome_map]
-      exact mapM_some_of fun x hx => atomsT_isSome x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
+      exact (mapM_isSome_iff _ _).2 fun x hx => atomsT_isSome x.1 (hown k x.1 (List.fst_mem_of_mem_zipIdx hx))
         (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).1 (fun _ => (hf x.1 (List.fst_mem_of_mem_zipIdx hx)).2) _
   have hsteps : Sound (fun _ => True) (commuteSteps (Layout.ofService v bnd) T c.P v senv (SymState.vars (L := Layout.ofService v bnd) 0)
       (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2) := by

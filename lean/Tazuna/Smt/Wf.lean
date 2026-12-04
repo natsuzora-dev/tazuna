@@ -191,11 +191,6 @@ theorem holds_or_not (f c : Term .bool) (b : Bool) (hf : f.denote M = .bool b) :
 theorem holds_allT (cs : List (Term .bool)) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
   simp [Holds, allT_denote, Val.toBool]
 
-theorem mapM_isSome {α β : Type} (f : α → Option β) : (xs : List α) → (xs.mapM f).isSome = xs.all fun x => (f x).isSome
-  | [] => rfl
-  | x :: xs => by
-    cases h : f x <;> simp [List.mapM_cons, h, ← mapM_isSome f xs]; cases xs.mapM f <;> rfl
-
 /-- The slot-wise part of well-formedness: a term per slot that holds when the slot is free or its items `P`. -/
 theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (Term .bool)} {P : List Val → Bool} {Q : List Val → Prop}
     (hg : ∀ (xs : SlotItems ss) c, g xs = some c → Q (SlotItems.denotes M xs) →
@@ -253,15 +248,6 @@ theorem distinctT_den {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → (sv : L
     cases b <;> simp [occupied, List.pairwise_cons]
 
 theorem isSome_map {α β : Type} (f : α → β) (o : Option α) : (o.map f).isSome = o.isSome := by cases o <;> rfl
-
-theorem pairwise_forall2 {α β : Type} {E : α → β → Prop} {P : α → α → Prop} {R : β → β → Prop}
-    (hPR : ∀ a b a' b', E a b → E a' b' → (P a a' ↔ R b b')) :
-    (as : List α) → (bs : List β) → Forall2 E as bs → (as.Pairwise P ↔ bs.Pairwise R)
-  | [], [], _ => by simp
-  | a :: as, b :: bs, ⟨hab, h⟩ => by
-    rw [List.pairwise_cons, List.pairwise_cons, pairwise_forall2 hPR as bs h,
-      forall2_all (fun a' b' h' => hPR a b a' b' hab h') as bs h]
-  | [], _ :: _, h | _ :: _, [], h => h.elim
 
 theorem singleton_terms {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : SlotItems.denotes M xs = [z]) :
     ∃ x, xs = (x, ()) ∧ x.denote M = z := by
@@ -414,12 +400,12 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
               obtain ⟨a, ha, he⟩ := Option.bind_eq_some_iff.1 he
               obtain ⟨b, hb, rfl⟩ := Option.map_eq_some_iff.1 he
               exact ⟨zk, zv, rfl, ha, hb⟩) (mapM_forall2 (f := f2) hm))
-        rw [← pairwise_forall2 (P := fun (a b : k.den × w.den) => (Ty.semWith Dsl.val k).2 a.1 b.1 = false ∧
+        rw [← pairwise_forall2 (p := fun (a b : k.den × w.den) => (Ty.semWith Dsl.val k).2 a.1 b.1 = false ∧
           (Ty.semWith Dsl.val k).2 b.1 a.1 = false) (fun e vs e' vs' ⟨zk, zv, h1, h2, _⟩ ⟨zk', zv', h1', h2', _⟩ => by
           subst h1 h1'
           simp only [List.head?_cons, Option.mem_def, Option.some.injEq, forall_eq']
           rw [show (zk == zk') = Ty.deq k e.1 e'.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2) (decode_rel _ _ _ h2'),
-            show (zk' == zk) = Ty.deq k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) _ _ h2]
+            show (zk' == zk) = Ty.deq k e'.1 e.1 from relV_beq k hk _ _ _ _ (decode_rel _ _ _ h2') (decode_rel _ _ _ h2)]) h2]
         split <;> simp_all
     · cases h
 theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →

@@ -23,7 +23,7 @@ theorem wf_pending_isSome {e : Ty} {shs : List (PendingShape e)} (hh : Layout.Ha
   simp only [pendingTable] at hd hdt ⊢
   simp only [atomsT, Layout.coll?_of hd hdt]
   simp only [Ty.eqable, Bool.true_or, ↓reduceIte, Option.isSome_map]
-  refine mapM_some_of fun sl _ => ?_
+  refine (mapM_isSome_iff _ _).2 fun sl _ => ?_
   rw [Option.isSome_map]
   obtain ⟨cw, hcw⟩ := Option.isSome_iff_exists.1 (atomsT_isSome (W := .wf) _ hw he (fun _ => hk) sl.2.2.1)
   simp [hcw]

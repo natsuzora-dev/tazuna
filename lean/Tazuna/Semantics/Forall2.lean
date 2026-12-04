@@ -1,6 +1,6 @@
 import Tazuna.Linter
 
-/-! `Forall2` and its lemmas. Core Lean has no `List.Forall₂`. -/
+/-! `Forall2`, `Multi` (related as multisets) and their lemmas. Core Lean has no `List.Forall₂`. -/
 
 namespace Tazuna.Ir
 
@@ -177,12 +177,6 @@ theorem forall2_mem_right {R : α → β → Prop} : {as : List α} → {bs : Li
     · obtain ⟨a', ha', h'⟩ := forall2_mem_right hs b' hb; exact ⟨a', by simp [ha'], h'⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-theorem forall2_all {E : α → β → Prop} {P : α → Prop} {R : β → Prop} (hPR : ∀ a b, E a b → (P a ↔ R b)) :
-    (as : List α) → (bs : List β) → Forall2 E as bs → ((∀ a ∈ as, P a) ↔ ∀ b ∈ bs, R b)
-  | [], [], _ => by simp
-  | a :: as, b :: bs, ⟨hab, h⟩ => by simp only [List.mem_cons, forall_eq_or_imp, hPR a b hab, forall2_all hPR as bs h]
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
 /-- Forall2 survives reordering the right list, with the left list reordered alike. -/
 theorem forall2_perm {R : α → β → Prop} {bs bs' : List β} (hp : bs.Perm bs') :
     ∀ {as : List α}, Forall2 R as bs → ∃ as', as'.Perm as ∧ Forall2 R as' bs' := by
@@ -264,6 +258,433 @@ theorem mapM_forall2 {f : α → Option β} : {as : List α} → {bs : List β} 
       Option.some.injEq] at h
     obtain ⟨b, hb, bs', hbs', rfl⟩ := h
     exact ⟨hb, mapM_forall2 hbs'⟩
+
+end
+
+/-- Lists related as multisets: item by item once the second is reordered. -/
+def Multi {α β : Type} (r : α → β → Prop) (xs : List α) (ys : List β) : Prop := ∃ zs, Forall2 r xs zs ∧ zs.Perm ys
+
+section Multi
+variable {α β γ δ : Type} {r : α → β → Prop}
+
+theorem forall2_perm_left {as as' : List α} (hp : as.Perm as') {bs : List β} (h : Forall2 r as bs) :
+    ∃ bs', bs.Perm bs' ∧ Forall2 r as' bs' := by
+  obtain ⟨bs', hp', h'⟩ := forall2_perm (R := fun b a => r a b) hp (forall2_flip h)
+  exact ⟨bs', hp'.symm, forall2_flip h'⟩
+
+theorem Multi.of_forall2 {xs : List α} {ys : List β} (h : Forall2 r xs ys) : Multi r xs ys := ⟨ys, h, .refl _⟩
+
+theorem Multi.perm_left {xs xs' : List α} {ys : List β} (hp : xs.Perm xs') : Multi r xs ys → Multi r xs' ys
+  | ⟨_, h, hz⟩ => let ⟨zs', hp', h'⟩ := forall2_perm_left hp h; ⟨zs', h', hp'.symm.trans hz⟩
+
+theorem Multi.perm_right {xs : List α} {ys ys' : List β} (hp : ys.Perm ys') : Multi r xs ys → Multi r xs ys'
+  | ⟨zs, h, hz⟩ => ⟨zs, h, hz.trans hp⟩
+
+theorem Multi.flip {xs : List α} {ys : List β} : Multi r xs ys → Multi (fun b a => r a b) ys xs
+  | ⟨_, h, hz⟩ => (Multi.of_forall2 (forall2_flip h)).perm_left hz
+
+theorem Multi.imp {r' : α → β → Prop} (hr : ∀ a b, r a b → r' a b) {xs : List α} {ys : List β} :
+    Multi r xs ys → Multi r' xs ys
+  | ⟨zs, h, hz⟩ => ⟨zs, forall2_imp hr h, hz⟩
+
+theorem Multi.length_eq {xs : List α} {ys : List β} : Multi r xs ys → xs.length = ys.length
+  | ⟨_, h, hz⟩ => (forall2_length h).trans hz.length_eq
+
+theorem Multi.nil : Multi r ([] : List α) ([] : List β) := ⟨[], trivial, .nil⟩
+
+theorem Multi.cons {a : α} {b : β} {xs : List α} {ys : List β} (hab : r a b) : Multi r xs ys → Multi r (a :: xs) (b :: ys)
+  | ⟨zs, h, hz⟩ => ⟨b :: zs, ⟨hab, h⟩, hz.cons b⟩
+
+theorem Multi.append {xs xs' : List α} {ys ys' : List β} : Multi r xs ys → Multi r xs' ys' → Multi r (xs ++ xs') (ys ++ ys')
+  | ⟨zs, h, hz⟩, ⟨zs', h', hz'⟩ => ⟨zs ++ zs', forall2_append h h', hz.append hz'⟩
+
+theorem forall2_map2 {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r a b → r' (f a) (g b)) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' (xs.map f) (ys.map g)
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨hab, h⟩ => ⟨hfg _ _ hab, forall2_map2 hfg h⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem Multi.map {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r a b → r' (f a) (g b))
+    {xs : List α} {ys : List β} : Multi r xs ys → Multi r' (xs.map f) (ys.map g)
+  | ⟨zs, h, hz⟩ => ⟨zs.map g, forall2_map2 hfg h, hz.map g⟩
+
+theorem forall2_filter {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r (xs.filter p) (ys.filter q)
+  | [], [], _ => trivial
+  | a :: xs, b :: ys, ⟨hab, h⟩ => by
+    simp only [List.filter_cons, hpq _ _ hab]
+    split
+    · exact ⟨hab, forall2_filter hpq h⟩
+    · exact forall2_filter hpq h
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem Multi.filter {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) {xs : List α} {ys : List β} :
+    Multi r xs ys → Multi r (xs.filter p) (ys.filter q)
+  | ⟨zs, h, hz⟩ => ⟨zs.filter q, forall2_filter hpq h, hz.filter q⟩
+
+theorem forall2_filterMap {r' : γ → δ → Prop} {f : α → Option γ} {g : β → Option δ}
+    (hfg : ∀ a b, r a b → Option.Rel r' (f a) (g b)) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' (xs.filterMap f) (ys.filterMap g)
+  | [], [], _ => trivial
+  | a :: xs, b :: ys, ⟨hab, h⟩ => by
+    have hr := hfg _ _ hab
+    simp only [List.filterMap_cons]
+    revert hr
+    cases f a <;> cases g b <;> intro hr
+    · exact forall2_filterMap hfg h
+    · cases hr
+    · cases hr
+    · cases hr with | some hc => exact ⟨hc, forall2_filterMap hfg h⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem Multi.filterMap {r' : γ → δ → Prop} {f : α → Option γ} {g : β → Option δ}
+    (hfg : ∀ a b, r a b → Option.Rel r' (f a) (g b)) {xs : List α} {ys : List β} :
+    Multi r xs ys → Multi r' (xs.filterMap f) (ys.filterMap g)
+  | ⟨zs, h, hz⟩ => ⟨zs.filterMap g, forall2_filterMap hfg h, hz.filterMap g⟩
+
+theorem perm_map_inv {f : α → γ} {m k : List γ} (h : m.Perm k) :
+    ∀ {l : List α}, k = l.map f → ∃ l' : List α, l'.Perm l ∧ m = l'.map f := by
+  induction h with
+  | nil => intro l hl; exact ⟨[], by cases l <;> simp_all, rfl⟩
+  | cons x _ ih =>
+    intro l hl
+    cases l with
+    | nil => cases hl
+    | cons a l =>
+      simp only [List.map_cons, List.cons.injEq] at hl
+      obtain ⟨rfl, hl⟩ := hl
+      obtain ⟨l', hp, rfl⟩ := ih hl
+      exact ⟨a :: l', hp.cons a, rfl⟩
+  | swap x y k =>
+    intro l hl
+    match l, hl with
+    | a :: b :: l, hl =>
+      simp only [List.map_cons, List.cons.injEq] at hl
+      obtain ⟨rfl, rfl, rfl⟩ := hl
+      exact ⟨b :: a :: l, .swap a b l, rfl⟩
+    | [], hl => cases hl
+    | [_], hl => simp at hl
+  | trans _ _ ih1 ih2 =>
+    intro l hl
+    obtain ⟨l2, hp2, rfl⟩ := ih2 hl
+    obtain ⟨l1, hp1, rfl⟩ := ih1 rfl
+    exact ⟨l1, hp1.trans hp2, rfl⟩
+
+theorem forall2_of_map {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r' (f a) (g b) → r a b) :
+    {xs : List α} → {ys : List β} → Forall2 r' (xs.map f) (ys.map g) → Forall2 r xs ys
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨hab, h⟩ => ⟨hfg _ _ hab, forall2_of_map hfg h⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- Multisets related through maps relate where the relation of the images gives the relation. -/
+theorem Multi.of_map {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r' (f a) (g b) → r a b)
+    {xs : List α} {ys : List β} : Multi r' (xs.map f) (ys.map g) → Multi r xs ys
+  | ⟨zs, h, hz⟩ => by
+    obtain ⟨ys', hp, rfl⟩ := perm_map_inv hz rfl
+    exact ⟨ys', forall2_of_map hfg h, hp⟩
+
+theorem forall2_any {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → xs.any p = ys.any q
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨hab, h⟩ => by simp only [List.any_cons, hpq _ _ hab, forall2_any hpq h]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem Multi.any_eq {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) {xs : List α} {ys : List β} :
+    Multi r xs ys → xs.any p = ys.any q
+  | ⟨_, h, hz⟩ => (forall2_any hpq h).trans hz.any_eq
+
+theorem forall2_all_eq {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → xs.all p = ys.all q
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨hab, h⟩ => by simp only [List.all_cons, hpq _ _ hab, forall2_all_eq hpq h]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem Multi.all_eq {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) {xs : List α} {ys : List β} :
+    Multi r xs ys → xs.all p = ys.all q
+  | ⟨_, h, hz⟩ => (forall2_all_eq hpq h).trans hz.all_eq
+
+theorem Multi.flatMap {r' : γ → δ → Prop} {f : α → List γ} {g : β → List δ}
+    (hfg : ∀ a b, r a b → Multi r' (f a) (g b)) {xs : List α} {ys : List β} :
+    Multi r xs ys → Multi r' (xs.flatMap f) (ys.flatMap g)
+  | ⟨zs, h, hz⟩ => (go h).perm_right (hz.flatMap_right g)
+where
+  go : {xs : List α} → {zs : List β} → Forall2 r xs zs → Multi r' (xs.flatMap f) (zs.flatMap g)
+    | [], [], _ => Multi.nil
+    | _ :: _, _ :: _, ⟨hab, h⟩ => by simp only [List.flatMap_cons]; exact (hfg _ _ hab).append (go h)
+    | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- Where the images have no repeats, the map is one to one on the list. -/
+theorem nodup_map_inj {f : α → β} {a b : α} : {l : List α} → (l.map f).Nodup → a ∈ l → b ∈ l → f a = f b →
+    a = b
+  | x :: l, hnd, ha, hb, he => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.1 ha with h1 | h1 <;> rcases List.mem_cons.1 hb with h2 | h2
+    · exact h1.trans h2.symm
+    · subst h1; exact absurd (he ▸ List.mem_map_of_mem h2) hnd.1
+    · subst h2; exact absurd (he.symm ▸ List.mem_map_of_mem h1) hnd.1
+    · exact nodup_map_inj hnd.2 h1 h2 he
+
+end Multi
+
+/-- Lists whose images under `f` and `g` are the same multiset relate item by item once the second is reordered. -/
+theorem multi_of_perm_map {α β γ : Type} {f : α → γ} {g : β → γ} :
+    (xs : List α) → (ys : List β) → (xs.map f).Perm (ys.map g) → Multi (fun a b => f a = g b) xs ys
+  | [], ys, h => by
+    have := h.length_eq; cases ys with
+    | nil => exact Multi.nil
+    | cons => simp at this
+  | x :: xs, ys, h => by
+    have hm : f x ∈ ys.map g := h.mem_iff.1 (by simp)
+    obtain ⟨y, hy, hfy⟩ := List.mem_map.1 hm
+    obtain ⟨l1, l2, rfl⟩ := List.append_of_mem hy
+    have hp : (l1 ++ y :: l2).Perm (y :: (l1 ++ l2)) := List.perm_middle
+    have h' : (xs.map f).Perm ((l1 ++ l2).map g) := by
+      have := h.trans (hp.map g); rw [List.map_cons, List.map_cons, ← hfy] at this; exact this.cons_inv
+    exact (Multi.cons (r := fun a b => f a = g b) hfy.symm (multi_of_perm_map xs _ h')).perm_right hp.symm
+
+theorem map_eq_of_forall2 {α β γ : Type} {f : α → γ} {g : β → γ} :
+    {xs : List α} → {zs : List β} → Forall2 (fun a b => f a = g b) xs zs → xs.map f = zs.map g
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by rw [List.map_cons, List.map_cons, h, map_eq_of_forall2 hs]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- Lists related item by item once the second is reordered have images that are the same multiset. -/
+theorem perm_map_of_multi {α β γ : Type} {f : α → γ} {g : β → γ} {xs : List α} {ys : List β}
+    (h : Multi (fun a b => f a = g b) xs ys) : (xs.map f).Perm (ys.map g) := by
+  obtain ⟨zs, h, hz⟩ := h
+  rw [map_eq_of_forall2 h]; exact hz.map g
+
+theorem forall2_imp_mem {α β : Type} {r r' : α → β → Prop} :
+    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) → Forall2 r xs ys → Forall2 r' xs ys
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, h, ⟨hab, hs⟩ =>
+    ⟨h _ List.mem_cons_self _ List.mem_cons_self hab,
+      forall2_imp_mem (fun a ha b hb => h a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)) hs⟩
+  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
+
+theorem Multi.imp_mem {α β : Type} {r r' : α → β → Prop} {xs : List α} {ys : List β}
+    (hr : ∀ a ∈ xs, ∀ b ∈ ys, r a b → r' a b) : Multi r xs ys → Multi r' xs ys
+  | ⟨zs, h, hz⟩ => ⟨zs, forall2_imp_mem (fun a ha b hb => hr a ha b (hz.mem_iff.1 hb)) h, hz⟩
+
+
+section
+variable {α β γ δ : Type} {r : α → β → Prop}
+
+theorem forall2_zip_same {κ : Type} : (ks : List κ) → {xs : List α} → {ys : List β} → Forall2 r xs ys →
+    Forall2 (fun p q => p.1 = q.1 ∧ r p.2 q.2) (ks.zip xs) (ks.zip ys)
+  | [], _, _, _ => by simp only [List.zip_nil_left]; trivial
+  | _ :: _, [], [], _ => by simp only [List.zip_nil_right]; trivial
+  | k :: ks, _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨rfl, h⟩, forall2_zip_same ks hs⟩
+  | _ :: _, [], _ :: _, h | _ :: _, _ :: _, [], h => h.elim
+
+theorem forall2_map_mem {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} :
+    {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → r' (f a) (g b)) → Forall2 r xs ys →
+    Forall2 r' (xs.map f) (ys.map g)
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ =>
+    ⟨hfg _ List.mem_cons_self _ h, forall2_map_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs⟩
+  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
+
+theorem pairwise_forall2 {p : α → α → Prop} {q : β → β → Prop} (hpq : ∀ a b a' b', r a b → r a' b' → (p a a' ↔ q b b')) :
+    {xs : List α} → {ys : List β} → Forall2 r xs ys → (xs.Pairwise p ↔ ys.Pairwise q)
+  | [], [], _ => by simp
+  | a :: xs, b :: ys, ⟨hab, h⟩ => by
+    simp only [List.pairwise_cons, pairwise_forall2 hpq h]
+    refine and_congr_left fun _ => ⟨fun h' b' hb' => ?_, fun h' a' ha' => ?_⟩
+    · obtain ⟨a', ha', hr⟩ := forall2_mem_right h b' hb'
+      exact (hpq _ _ _ _ hab hr).1 (h' a' ha')
+    · obtain ⟨b', hb', hr⟩ := forall2_mem_left h a' ha'
+      exact (hpq _ _ _ _ hab hr).2 (h' b' hb')
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem forall2_flatMap_same {α γ δ : Type} {r : γ → δ → Prop} {f : α → List γ} {g : α → List δ} :
+    (xs : List α) → (∀ a ∈ xs, Forall2 r (f a) (g a)) → Forall2 r (xs.flatMap f) (xs.flatMap g)
+  | [], _ => trivial
+  | x :: xs, h => by
+    simp only [List.flatMap_cons]
+    exact forall2_append (h x List.mem_cons_self) (forall2_flatMap_same xs fun a ha => h a (List.mem_cons_of_mem _ ha))
+
+theorem forall2_flatMap_mem {α β γ δ : Type} {r : α → β → Prop} {r' : γ → δ → Prop} {f : α → List γ}
+    {g : β → List δ} : {xs : List α} → {ys : List β} → (∀ a ∈ xs, ∀ b, r a b → Forall2 r' (f a) (g b)) →
+    Forall2 r xs ys → Forall2 r' (xs.flatMap f) (ys.flatMap g)
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, hfg, ⟨h, hs⟩ => by
+    simp only [List.flatMap_cons]
+    exact forall2_append (hfg _ List.mem_cons_self _ h)
+      (forall2_flatMap_mem (fun a ha b hab => hfg a (List.mem_cons_of_mem _ ha) b hab) hs)
+  | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
+
+end
+
+/-- `mapM` succeeds exactly when `f` succeeds on every item. -/
+theorem mapM_isSome {α β : Type} (f : α → Option β) : (xs : List α) → (xs.mapM f).isSome = xs.all fun x => (f x).isSome
+  | [] => rfl
+  | x :: xs => by
+    cases h : f x <;> simp [List.mapM_cons, h, ← mapM_isSome f xs]; cases xs.mapM f <;> rfl
+
+theorem mapM_isSome_iff {α β : Type} (f : α → Option β) (xs : List α) :
+    (xs.mapM f).isSome ↔ ∀ x ∈ xs, (f x).isSome := by
+  rw [mapM_isSome, List.all_eq_true]
+
+theorem forall2_map_left_iff {α β γ : Type} {r : γ → β → Prop} {f : α → γ} :
+    {xs : List α} → {ys : List β} → (Forall2 r (xs.map f) ys ↔ Forall2 (fun a b => r (f a) b) xs ys)
+  | [], [] => Iff.rfl
+  | _ :: _, _ :: _ => by simp only [List.map_cons, Forall2]; rw [forall2_map_left_iff]
+  | [], _ :: _ | _ :: _, [] => Iff.rfl
+
+theorem forall2_of_map_right_iff {α β γ δ : Type} {r : γ → δ → Prop} {f : α → γ} {g : β → δ} :
+    {xs : List α} → {ys : List β} → (Forall2 r (xs.map f) (ys.map g) ↔ Forall2 (fun a b => r (f a) (g b)) xs ys)
+  | [], [] => Iff.rfl
+  | _ :: _, _ :: _ => by simp only [List.map_cons, Forall2]; rw [forall2_of_map_right_iff]
+  | [], _ :: _ | _ :: _, [] => Iff.rfl
+
+theorem multi_map_right_iff {α β γ δ : Type} {r : γ → δ → Prop} {f : α → γ} {g : β → δ} {xs : List α} {ys : List β} :
+    Multi r (xs.map f) (ys.map g) ↔ Multi (fun a b => r (f a) (g b)) xs ys :=
+  ⟨Multi.of_map fun _ _ h => h, fun h => Multi.map (r' := r) (f := f) (g := g) (fun _ _ h => h) h⟩
+
+
+section
+variable {α β γ δ : Type}
+
+theorem mapM_perm {f : α → Option β} : {xs ys : List α} → xs.Perm ys → {bs : List β} → xs.mapM f = some bs →
+    ∃ cs, ys.mapM f = some cs ∧ bs.Perm cs
+  | _, _, .nil, bs, h => by simp at h; subst h; exact ⟨[], rfl, .nil⟩
+  | _, _, .cons x hp, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs', hbs, rfl⟩ := h
+    obtain ⟨cs, hcs, hp'⟩ := mapM_perm hp hbs
+    exact ⟨b :: cs, by simp [List.mapM_cons, hb, hcs], hp'.cons b⟩
+  | _, _, .swap x y l, bs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, _, ⟨c, hc, cs, hcs, rfl⟩, rfl⟩ := h
+    exact ⟨c :: b :: cs, by simp [List.mapM_cons, hb, hc, hcs], .swap c b cs⟩
+  | _, _, .trans h1 h2, bs, h => by
+    obtain ⟨cs, hcs, hp1⟩ := mapM_perm h1 h
+    obtain ⟨ds, hds, hp2⟩ := mapM_perm h2 hcs
+    exact ⟨ds, hds, hp1.trans hp2⟩
+
+theorem mapM_rel2 {r : α → γ → Prop} {S : β → δ → Prop} {f : α → Option β} {g : γ → Option δ}
+    (h : ∀ a c, r a c → ∀ b, f a = some b → ∃ d, g c = some d ∧ S b d) :
+    {xs : List α} → {ys : List γ} → Forall2 r xs ys → {bs : List β} → xs.mapM f = some bs →
+      ∃ ds, ys.mapM g = some ds ∧ Forall2 S bs ds
+  | [], [], _, bs, hb => by simp at hb; subst hb; exact ⟨[], rfl, trivial⟩
+  | x :: xs, y :: ys, ⟨hxy, hr⟩, bs, hb => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hb
+    obtain ⟨b, hb1, bs', hbs, rfl⟩ := hb
+    obtain ⟨d, hd, hs⟩ := h x y hxy b hb1
+    obtain ⟨ds, hds, hs'⟩ := mapM_rel2 h hr hbs
+    exact ⟨d :: ds, by simp [List.mapM_cons, hd, hds], hs, hs'⟩
+  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
+
+theorem mapM_multi {r : α → γ → Prop} {S : β → δ → Prop} {f : α → Option β} {g : γ → Option δ}
+    (h : ∀ a c, r a c → ∀ b, f a = some b → ∃ d, g c = some d ∧ S b d) {xs : List α} {ys : List γ}
+    (hm : Multi r xs ys) {bs : List β} (hb : xs.mapM f = some bs) : ∃ ds, ys.mapM g = some ds ∧ Multi S bs ds := by
+  obtain ⟨zs, hz, hp⟩ := hm
+  obtain ⟨ds, hds, hs⟩ := mapM_rel2 h hz hb
+  obtain ⟨es, hes, hp'⟩ := mapM_perm hp hds
+  exact ⟨es, hes, ds, hs, hp'⟩
+
+/-- Items each written by `f` and read back two ways, by `g` from the item and by `k` from what `f` wrote. -/
+theorem mapM_two {f : α → Option β} {g : α → Option γ} {k : β → Option δ} {S : γ → δ → Prop}
+    (h : ∀ a b, f a = some b → ∃ c d, g a = some c ∧ k b = some d ∧ S c d) :
+    (xs : List α) → (bs : List β) → xs.mapM f = some bs →
+      ∃ cs ds, xs.mapM g = some cs ∧ bs.mapM k = some ds ∧ Forall2 S cs ds
+  | [], bs, hb => by simp at hb; subst hb; exact ⟨[], [], rfl, rfl, trivial⟩
+  | x :: xs, bs, hb => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hb
+    obtain ⟨b, hb1, bs', hbs, rfl⟩ := hb
+    obtain ⟨c, d, hc, hd, hs⟩ := h x b hb1
+    obtain ⟨cs, ds, hcs, hds, hs'⟩ := mapM_two h xs bs' hbs
+    exact ⟨c :: cs, d :: ds, by simp [List.mapM_cons, hc, hcs], by simp [List.mapM_cons, hd, hds], hs, hs'⟩
+
+
+theorem mapM_of_forall2 {α γ : Type} {f : α → Option γ} : {xs : List α} → {ys : List γ} →
+    Forall2 (fun x y => f x = some y) xs ys → xs.mapM f = some ys
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by simp [List.mapM_cons, h, mapM_of_forall2 hs]
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+/-- Items read two ways, `f` from one list and `g` from another, whose readings relate item by item, read a third way
+`d` from the second list. -/
+theorem mapM_back {f : α → Option γ} {g : β → Option δ} {ε : Type} {d : β → Option ε} {R : γ → δ → Prop}
+    {S : α → ε → Prop} (h : ∀ x w a c, f x = some a → g w = some c → R a c → ∃ y, d w = some y ∧ S x y) :
+    {xs : List α} → {ws : List β} → {as : List γ} → {cs : List δ} → xs.mapM f = some as → ws.mapM g = some cs →
+    Forall2 R as cs → ∃ ys, ws.mapM d = some ys ∧ Forall2 S xs ys
+  | [], [], _, _, _, _, _ => ⟨[], rfl, trivial⟩
+  | x :: xs, w :: ws, as, cs, hx, hw, hr => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hx hw
+    obtain ⟨a, ha, as', has, rfl⟩ := hx
+    obtain ⟨c, hc, cs', hcs, rfl⟩ := hw
+    obtain ⟨y, hy, hs⟩ := h x w a c ha hc hr.1
+    obtain ⟨ys, hys, hss⟩ := mapM_back h has hcs hr.2
+    exact ⟨y :: ys, by simp [List.mapM_cons, hy, hys], hs, hss⟩
+  | [], _ :: _, as, cs, hx, hw, hr => by
+    simp only [List.mapM_nil, pure, Option.some.injEq] at hx; subst hx
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hw
+    obtain ⟨c, -, cs', -, rfl⟩ := hw
+    exact hr.elim
+  | _ :: _, [], as, cs, hx, hw, hr => by
+    simp only [List.mapM_nil, pure, Option.some.injEq] at hw; subst hw
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hx
+    obtain ⟨a, -, as', -, rfl⟩ := hx
+    exact hr.elim
+
+theorem forall2_and_mem {R : α → β → Prop} {P : α → Prop} : {as : List α} → {bs : List β} → Forall2 R as bs →
+    (∀ a ∈ as, P a) → Forall2 (fun a b => R a b ∧ P a) as bs
+  | [], [], _, _ => trivial
+  | _ :: _, _ :: _, ⟨h, hs⟩, hp => ⟨⟨h, hp _ List.mem_cons_self⟩, forall2_and_mem hs fun a ha => hp a (.tail _ ha)⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem forall2_multi_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} {as : List α} {bs : List β}
+    {cs : List γ} (h : Forall2 A as bs) : Multi B bs cs → Multi (fun a c => ∃ b, A a b ∧ B b c) as cs
+  | ⟨zs, hz, hp⟩ => ⟨zs, forall2_comp h hz, hp⟩
+
+theorem multi_forall2_comp {α β γ : Type} {B : α → β → Prop} {C : γ → β → Prop} {as : List α} {bs : List β}
+    {cs : List γ} (hm : Multi B as bs) (hf : Forall2 C cs bs) : Multi (fun a c => ∃ b, B a b ∧ C c b) as cs := by
+  obtain ⟨zs, hz, hp⟩ := hm
+  obtain ⟨cs', hcs, hf'⟩ := forall2_perm (R := C) hp.symm hf
+  exact ⟨cs', forall2_comp hz (forall2_flip hf'), hcs⟩
+
+theorem forall2_flatMap_perm {α γ δ : Type} {R : α → γ → Prop} {f : α → List δ} {g : γ → List δ}
+    (hfg : ∀ a b, R a b → (g b).Perm (f a)) : {xs : List α} → {ys : List γ} → Forall2 R xs ys →
+    (ys.flatMap g).Perm (xs.flatMap f)
+  | [], [], _ => .refl _
+  | _ :: _, _ :: _, ⟨h, hs⟩ => by
+    simp only [List.flatMap_cons]; exact (hfg _ _ h).append (forall2_flatMap_perm hfg hs)
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem mapM_getElem? {α β : Type} {f : α → Option β} : {xs : List α} → {ys : List β} → xs.mapM f = some ys →
+    ∀ i : Nat, ys[i]? = xs[i]?.bind f
+  | [], ys, h, i => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp
+  | x :: xs, ys, h, i => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨y, hy, ys', hys, rfl⟩ := h
+    cases i with
+    | zero => simp [hy]
+    | succ i => simp [mapM_getElem? hys i]
+
+theorem mapM_some_length {α β : Type} (g : α → Option β) : (xs : List α) → (ys : List β) → xs.mapM g = some ys →
+    ys.length = xs.length
+  | [], ys, h => by simp only [List.mapM_nil, pure, Option.some.injEq] at h; subst h; rfl
+  | x :: xs, ys, h => by
+    rw [List.mapM_cons] at h
+    cases hx : g x with
+    | none => simp [hx, bind, Option.bind] at h
+    | some y =>
+      cases hxs : xs.mapM g with
+      | none => simp [hx, hxs, bind, Option.bind] at h
+      | some ys' =>
+        simp only [hx, hxs, bind, Option.bind, pure, Option.some.injEq] at h
+        subst h
+        simp [mapM_some_length g xs ys' hxs]
 
 end
 

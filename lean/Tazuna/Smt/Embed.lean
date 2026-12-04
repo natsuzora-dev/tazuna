@@ -34,15 +34,6 @@ end
 
 end
 
-theorem mapM_isSome_iff {α β : Type} (f : α → Option β) : (xs : List α) → ((xs.mapM f).isSome ↔ ∀ x ∈ xs, (f x).isSome)
-  | [] => by simp
-  | x :: xs => by
-    have ih := mapM_isSome_iff f xs
-    rw [List.mapM_cons]
-    cases hx : f x with
-    | none => simp [hx]
-    | some y => cases h : xs.mapM f <;> simp_all
-
 theorem fillSlots_isSome (n : Nat) (item : List Val) (zs : List (List Val)) : (fillSlots n item zs).isSome ↔ zs.length ≤ n := by
   unfold fillSlots; split <;> simp_all
 

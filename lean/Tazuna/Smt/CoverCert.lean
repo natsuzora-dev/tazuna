@@ -299,18 +299,6 @@ def KindsAnswered (g : FaultTarget) : KindAnswers L T P v senv coded → Prop
       (b = true → Unsat L (e.ask.ask (breakT g e.inp e.ask.t.out)))
   | none => True
 
-theorem mapM_some_exists {α β : Type} {f : α → Option β} :
-    (l : List α) → {xs : List β} → l.mapM f = some xs → ∀ a ∈ l, ∃ b ∈ xs, f a = some b
-  | [], _, _, _, ha => by cases ha
-  | a :: l, xs, h, x, hx => by
-    rw [List.mapM_cons] at h
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact ⟨b, by simp, hb⟩
-    · obtain ⟨c, hc, hfc⟩ := mapM_some_exists l hbs x hx
-      exact ⟨c, List.mem_cons_of_mem _ hc, hfc⟩
-
 theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} (ha : a ∈ xs)
     (hl : xs.length = ys.length) : ∃ b, (a, b) ∈ xs.zip ys := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ha
@@ -329,7 +317,7 @@ theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswer
     rename_i hc
     simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
     refine ⟨he, hc.1, hc.2, fun inp hinp => ?_⟩
-    obtain ⟨e, hex, hfe⟩ := mapM_some_exists _ hxs inp hinp
+    obtain ⟨e, hex, hfe⟩ := forall2_mem_left (mapM_forall2 hxs) inp hinp
     have hei : e.inp = inp := by
       split at hfe
       · cases hfe; rfl

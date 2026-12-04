@@ -861,13 +861,6 @@ end
 def PicksFit {v : ServiceV} (fs : List (Option (PickKind v))) (xs : List (Input v)) : Prop :=
   Forall2 (fun f x => f.all (· == x.kind) = true) fs xs
 
-theorem forall2_flatMap {α β γ : Type} {R : β → γ → Prop} {f : α → List β} {g : α → List γ} :
-    (l : List α) → (∀ a ∈ l, Forall2 R (f a) (g a)) → Forall2 R (l.flatMap f) (l.flatMap g)
-  | [], _ => trivial
-  | a :: l, h => by
-    simp only [List.flatMap_cons]
-    exact forall2_append (h a (by simp)) (forall2_flatMap l fun b hb => h b (by simp [hb]))
-
 theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} → Forall2 (SortedIf L) tys ws →
     (∀ t ∈ tys, ∃ w, Sorted L t w) → Forall2 (fun t w => Sorted L t w ∧ InTypeSort L t w) tys ws
   | [], [], _, _ => trivial
@@ -888,7 +881,7 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
   rw [hp] at hat
   dsimp only at hat
   simp only [unrollOne, stepVals, hp]
-  refine ⟨⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, forall2_flatMap inps fun y hy => ?_⟩, fun t ht => ?_⟩
+  refine ⟨⟨fun _ => ⟨⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩⟩, forall2_flatMap_same inps fun y hy => ?_⟩, fun t ht => ?_⟩
   · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
     exact kindVals_sorted chk.callerData hpk c x
   · simp only [List.singleton_append, List.mem_cons, List.mem_flatMap] at ht
@@ -1004,7 +997,7 @@ theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B 
   rw [hr] at hB hv hcov
   obtain ⟨vars, hvars, hB⟩ := bind_ok.1 hB
   cases pure_ok.1 hB
-  have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := mapM_some_mem (by rw [mapM_need hvars]; rfl)
+  have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := (mapM_isSome_iff _ _).1 (by rw [mapM_need hvars]; rfl)
   have hsorted := forall2_sorted_of hv.1 fun t ht => sorted_exists hdts t (hsrt t ht) (hv.2 t ht)
   have hc := hcov hsrt hnr hfits fun q h => by
     rw [Nat.zero_add]

@@ -277,13 +277,6 @@ end
 variable {γ : Type}
 
 omit [Leaf α] in
-theorem forall2_of_map {δ ε : Type} {r : δ → ε → Prop} {f : γ → δ} {g : α → ε} :
-    {xs : List γ} → {ys : List α} → Forall2 r (xs.map f) (ys.map g) → Forall2 (fun a b => r (f a) (g b)) xs ys
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨h, forall2_of_map hs⟩
-  | [], _ :: _, h | _ :: _, [], h => h.elim
-
-omit [Leaf α] in
 theorem mem_leavess {t : Tree α} {ts : List (Tree α)} (ht : t ∈ ts) {a : α} (ha : a ∈ t.leaves) : a ∈ leavess ts := by
   rw [leavess_eq]; exact List.mem_flatMap.2 ⟨t, ht, ha⟩
 
@@ -298,7 +291,7 @@ theorem same_of_skel {σ : Type} [Leaf σ] (bk : γ → σ) (bn : α → σ) (g 
   | .atom _, .atom _, h, _ => h
   | .seq xs, .seq ys, h, hg => by
     simp only [Tree.map, maps_eq] at h ⊢
-    have h2 := forall2_skel bk bn g xs ys (forall2_of_map (same_seq.1 h)) (by simpa [Tree.leaves] using hg)
+    have h2 := forall2_skel bk bn g xs ys (forall2_of_map_right_iff.1 (same_seq.1 h)) (by simpa [Tree.leaves] using hg)
     exact same_seq.2 (forall2_map (R' := Same) (Tree.map g) (fun _ _ h => h) h2)
   | .bag xs, .bag ys, h, hg => by
     simp only [Tree.map, maps_eq] at h ⊢

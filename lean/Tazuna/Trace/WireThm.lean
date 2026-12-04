@@ -1,4 +1,5 @@
 import Tazuna.Trace.Wire
+import Tazuna.Semantics.Forall2
 
 /-! Reading back what was written gives the value written, up to `==` (`dec_enc`): for every ordered type, every value
 with a wire form, and every binding of ids whose reading undoes its writing. A bag or table reads back in the canonical
@@ -220,14 +221,6 @@ end
 
 end
 
-theorem mapM_isSome {α β : Type} {f : α → Option β} : (xs : List α) → (∀ x ∈ xs, (f x).isSome) →
-    (xs.mapM f).isSome
-  | [], _ => rfl
-  | x :: xs, h => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (h x List.mem_cons_self)
-    obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 (mapM_isSome xs fun z hz => h z (List.mem_cons_of_mem _ hz))
-    simp [List.mapM_cons, hy, hys]
-
 section
 variable (T : List TypeDecl) (name : IdV → Option String)
 
@@ -248,10 +241,10 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
   | .id, _, .named _, _ => rfl
   | .list t, he, xs, h => by
     simp only [enc, Option.isSome_map]
-    exact mapM_isSome xs fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+    exact (mapM_isSome_iff _ xs).2 fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .bag t, he, xs, h => by
     simp only [enc, Option.isSome_map]
-    exact mapM_isSome _ fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
+    exact (mapM_isSome_iff _ _).2 fun x hx => enc_isSome t he x fun a b hi => h a b (List.mem_flatMap.2 ⟨x, hx, hi⟩)
   | .tuple ts, he, x, h => by
     simp only [enc, Option.isSome_map]
     exact encs_isSome ts he x h
@@ -268,7 +261,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
   | .table k v, he, x, h => by
     simp only [Ty.encodes, Bool.and_eq_true] at he
     simp only [enc, Option.isSome_map]
-    refine mapM_isSome _ fun e he' => ?_
+    refine (mapM_isSome_iff _ _).2 fun e he' => ?_
     have hk := enc_isSome k he.1 e.1 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_left _ hi⟩)
     have hv := enc_isSome v he.2 e.2 fun a b hi => h a b (List.mem_flatMap.2 ⟨e, he', List.mem_append_right _ hi⟩)
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 hk

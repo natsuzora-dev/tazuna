@@ -50,22 +50,6 @@ theorem multi_split {α β : Type} {r : α → β → Prop} {p : α → Bool} {q
   refine ⟨fun h => ⟨h.filter hpq', h.filter fun a b h => by rw [hpq' a b h]⟩, fun ⟨h1, h2⟩ => ?_⟩
   exact ((h1.append h2).perm_left (List.filter_append_perm p xs)).perm_right (List.filter_append_perm q ys)
 
-theorem forall2_map_left_iff {α β γ : Type} {r : γ → β → Prop} {f : α → γ} :
-    {xs : List α} → {ys : List β} → (Forall2 r (xs.map f) ys ↔ Forall2 (fun a b => r (f a) b) xs ys)
-  | [], [] => Iff.rfl
-  | _ :: _, _ :: _ => by simp only [List.map_cons, Forall2]; rw [forall2_map_left_iff]
-  | [], _ :: _ | _ :: _, [] => Iff.rfl
-
-theorem forall2_of_map_right_iff {α β γ δ : Type} {r : γ → δ → Prop} {f : α → γ} {g : β → δ} :
-    {xs : List α} → {ys : List β} → (Forall2 r (xs.map f) (ys.map g) ↔ Forall2 (fun a b => r (f a) (g b)) xs ys)
-  | [], [] => Iff.rfl
-  | _ :: _, _ :: _ => by simp only [List.map_cons, Forall2]; rw [forall2_of_map_right_iff]
-  | [], _ :: _ | _ :: _, [] => Iff.rfl
-
-theorem multi_map_right_iff {α β γ δ : Type} {r : γ → δ → Prop} {f : α → γ} {g : β → δ} {xs : List α} {ys : List β} :
-    Multi r (xs.map f) (ys.map g) ↔ Multi (fun a b => r (f a) (g b)) xs ys :=
-  ⟨Multi.of_map fun _ _ h => h, fun h => Multi.map (r' := r) (f := f) (g := g) (fun _ _ h => h) h⟩
-
 theorem multi_map_left_iff {α β γ : Type} {r : γ → β → Prop} {f : α → γ} {xs : List α} {ys : List β} :
     Multi r (xs.map f) ys ↔ Multi (fun a b => r (f a) b) xs ys := by
   constructor

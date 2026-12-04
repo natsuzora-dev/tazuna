@@ -16,17 +16,6 @@ def InTypeSort (L : Layout) (t : Ty) (w : Val) : Prop :=
 section
 variable {L : Layout} {dts : List Datatype}
 
-theorem mapM_getElem? {α β : Type} {f : α → Option β} : {xs : List α} → {ys : List β} → xs.mapM f = some ys →
-    ∀ i : Nat, ys[i]? = xs[i]?.bind f
-  | [], ys, h, i => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp
-  | x :: xs, ys, h, i => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨y, hy, ys', hys, rfl⟩ := h
-    cases i with
-    | zero => simp [hy]
-    | succ i => simp [mapM_getElem? hys i]
-
 /-- A type the layout has is declared as its entry's datatype. -/
 theorem find_datatype (hd : L.datatypes? = some dts) {t : Ty} {d n : Nat} (hf : L.find? t = some (d, n)) :
     ∃ D, L.datatype? (t, n) = some D ∧ dts[d]? = some D := by
@@ -248,10 +237,6 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
     · exact .inr rfl
   · cases h
 
-theorem mem_of_mapM {α β : Type} {f : α → Option β} {xs : List α} {ys : List β} (h : xs.mapM f = some ys)
-    {y : β} (hy : y ∈ ys) : ∃ x ∈ xs, f x = some y :=
-  forall2_mem_right (mapM_forall2 h) y hy
-
 mutual
 /-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/
 theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (x : t.den) → (w : Val) →
@@ -311,7 +296,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSort_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
     rcases fill_mem hsv hp with hz | hz
-    · obtain ⟨y, -, hy⟩ := mem_of_mapM hzs hz
+    · obtain ⟨y, -, hy⟩ := forall2_mem_right (mapM_forall2 hzs) _ hz
       obtain ⟨z, hz', hz2⟩ := map_some.1 hy
       rw [← hz2]
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
@@ -331,7 +316,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSort_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
     rcases fill_mem hsv hp with hz | hz
-    · obtain ⟨y, -, hy⟩ := mem_of_mapM hzs hz
+    · obtain ⟨y, -, hy⟩ := forall2_mem_right (mapM_forall2 hzs) _ hz
       obtain ⟨z, hz', hz2⟩ := map_some.1 hy
       rw [← hz2]
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
@@ -351,7 +336,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     obtain ⟨zs, hzs, hsv⟩ := bind_some.1 h1
     refine inSort_slots (by rw [(occupied_fill n _ zs sv hsv).2]; exact hD) hT fun p hp => ?_
     rcases fill_mem hsv hp with hz | hz
-    · obtain ⟨e, -, he⟩ := mem_of_mapM hzs hz
+    · obtain ⟨e, -, he⟩ := forall2_mem_right (mapM_forall2 hzs) _ hz
       obtain ⟨a, ha, he⟩ := bind_some.1 he
       obtain ⟨b, hb, he⟩ := map_some.1 he
       rw [← he]
@@ -415,15 +400,9 @@ theorem occupied_fix (f : List Val → List Val) (sv : List (Bool × List Val)) 
     simp only [occupied, List.map_cons, List.filterMap_cons] at ih ⊢
     cases b <;> simp [ih]
 
-theorem forall2_map_right {α : Type} {R S : α → List Val → Prop} {f : List Val → List Val}
-    (h : ∀ a b, R a b → S a (f b)) : {as : List α} → {bs : List (List Val)} → Forall2 R as bs →
-    Forall2 S as (bs.map f)
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨h _ _ h1, forall2_map_right h h2⟩
-
 theorem holds2_fix {α : Type} {E E' : α → List Val → Prop} {f : List Val → List Val} (h : ∀ a b, E a b → E' a (f b))
     {ys : List α} {sv : List (Bool × List Val)} (h2 : Holds2 E ys sv) : Holds2 E' ys (sv.map fun p => (p.1, f p.2)) := by
-  unfold Holds2 at *; rw [occupied_fix]; exact forall2_map_right h h2
+  unfold Holds2 at *; rw [occupied_fix]; exact forall2_map_right _ h h2
 
 /-- A collection value of slots `sv` fixed with the item fix `f`: the same slots with fixed items. -/
 theorem fixV_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool × List Val)} (hn : sv.length = n) :

@@ -672,24 +672,6 @@ theorem Bind.name_id {b : Bind} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x
 theorem Bind.name_wire {b : Bind} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
     b.name (.wire n) = .wire s := congrArg Name.wire (h.wires.name_of_mem hn)
 
-theorem forall2_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} :
-    {as : List α} → {bs : List β} → {cs : List γ} → Forall2 A as bs → Forall2 B bs cs →
-    Forall2 (fun a c => ∃ b, A a b ∧ B b c) as cs
-  | [], [], [], _, _ => trivial
-  | _ :: _, _ :: _, _ :: _, ⟨h, hs⟩, ⟨h', hs'⟩ => ⟨⟨_, h, h'⟩, forall2_comp hs hs'⟩
-  | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
-  | [], [], _ :: _, _, h | _ :: _, _ :: _, [], _, h => h.elim
-
-theorem forall2_multi_comp {α β γ : Type} {A : α → β → Prop} {B : β → γ → Prop} {as : List α} {bs : List β}
-    {cs : List γ} (h : Forall2 A as bs) : Multi B bs cs → Multi (fun a c => ∃ b, A a b ∧ B b c) as cs
-  | ⟨zs, hz, hp⟩ => ⟨zs, forall2_comp h hz, hp⟩
-
-theorem multi_forall2_comp {α β γ : Type} {B : α → β → Prop} {C : γ → β → Prop} {as : List α} {bs : List β}
-    {cs : List γ} (hm : Multi B as bs) (hf : Forall2 C cs bs) : Multi (fun a c => ∃ b, B a b ∧ C c b) as cs := by
-  obtain ⟨zs, hz, hp⟩ := hm
-  obtain ⟨cs', hcs, hf'⟩ := forall2_perm (R := C) hp.symm hf
-  exact ⟨cs', forall2_comp hz (forall2_flip hf'), hcs⟩
-
 theorem map_inj_of {α γ : Type} {f : α → γ} (hf : ∀ a b, f a = f b → a = b) :
     {l l' : List α} → l.map f = l'.map f → l = l'
   | [], [], _ => rfl

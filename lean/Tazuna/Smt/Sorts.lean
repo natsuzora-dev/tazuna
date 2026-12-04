@@ -37,10 +37,6 @@ theorem srt_found {t : Ty} (h : (L.srt? t).isSome = true) (hp : ∀ u, t ≠ .ds
   simp only [Layout.srt?, Ty.primSrt?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
   exact Option.isSome_iff_exists.1 h
 
-theorem mapM_some_mem {α β : Type} {f : α → Option β} {xs : List α} (h : (xs.mapM f).isSome = true) :
-    ∀ x ∈ xs, (f x).isSome = true := by
-  rw [mapM_isSome] at h; exact List.all_eq_true.1 h
-
 theorem slotsView_free (dt : Nat) (zs : List Val) : (n : Nat) →
     slotsView dt zs.length (List.replicate n (.ctor dt 0 (.bool false :: zs))) = some (List.replicate n (false, zs))
   | 0 => rfl
@@ -80,13 +76,13 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).i
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.isSome_bind] at hdt
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at hx
-    obtain ⟨ws, hws⟩ := sortedVs_exists hd fs (mapM_some_mem (Option.isSome_of_isSome_bind hdt)) hx.1
+    obtain ⟨ws, hws⟩ := sortedVs_exists hd fs ((mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind hdt)) hx.1
     exact ⟨.ctor d 0 ws, d, n, hf, 0, ws, rfl, .inl ⟨rfl, hws⟩⟩
   | .tuple ts, hs, hx => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
-    obtain ⟨ws, hws⟩ := sortedVs_exists hd ts (mapM_some_mem (by simpa using hdt)) (by simpa [Ty.isData] using hx)
+    obtain ⟨ws, hws⟩ := sortedVs_exists hd ts ((mapM_isSome_iff _ _).1 (by simpa using hdt)) (by simpa [Ty.isData] using hx)
     exact ⟨.ctor d 0 ws, d, n, ws, hf, rfl, hws⟩
   | .bag t, hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
@@ -145,7 +141,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     exact inSort_ctor hD2 rfl trivial
   | cons fs rest =>
     simp only [Layout.datatype?, hfs, Option.pure_def, Option.bind_eq_bind, List.mapM_cons] at hdt
-    have hsrts := mapM_some_mem (Option.isSome_of_isSome_bind (Option.isSome_of_isSome_bind hdt))
+    have hsrts := (mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind (Option.isSome_of_isSome_bind hdt))
     have hdata := (effectFields_sorted hL (e := e) (fs := fs) (by rw [hfs]; simp)).2
     have hdatas : Ty.isDatas fs = true := by simpa [Ty.isData] using hdata
     obtain ⟨ws, hws⟩ := sortedVs_exists hd fs hsrts hdatas
@@ -166,7 +162,7 @@ or an effect: `Unsat`'s `sorts`. -/
 theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
     (hv : tys.mapM L.srt? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
     SortsInhabited L tys := by
-  have hs := mapM_some_mem (f := L.srt?) (xs := tys) (by simp [hv])
+  have hs := (mapM_isSome_iff L.srt? tys).1 (by simp [hv])
   have hw : ∀ n (h : n < tys.length), ∃ w, VarSorted L tys[n] w ∧
       ∀ dts' σ, L.datatypes? = some dts' → L.srt? tys[n] = some σ → Val.InSort dts' σ w := fun n h =>
     varSorted_exists hL hd (hs _ (List.getElem_mem h)) (ht _ (List.getElem_mem h))
