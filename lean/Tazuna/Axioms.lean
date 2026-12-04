@@ -128,9 +128,9 @@ open Lean Elab Command in
 elab "#check_tazuna_reach" : command => do
   let env ← getEnv
   let roots := [
-    -- What the engine runs: each command, the lists the e2e harness and gen-dsl print, which hold every output
-    -- kind, built-in and DSL module, the prelude, which holds every type Lean owns, and the measures whose budgets
-    -- every run reports.
+    -- What the engine runs: each command, the kinds the e2e harness checks and the lists gen-dsl prints, which
+    -- hold every output kind, built-in and DSL module, the prelude, which holds every type Lean owns, and the
+    -- measures whose budgets every run reports.
     ``Tazuna.Cli.check, ``Tazuna.Cli.test, ``Tazuna.Cli.verify, ``Tazuna.Cli.prove, ``Tazuna.Cli.optionsOf,
     ``Tazuna.Cli.explore, ``Tazuna.Cli.search, ``Tazuna.Cli.explain,
     ``Tazuna.Kind.mem_all, ``Tazuna.Ir.Prim.mem_all, ``Tazuna.Ir.DslModule.mem_all, ``Tazuna.Ir.PreludeTy.mem_all,

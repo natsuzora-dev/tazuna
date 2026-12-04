@@ -367,7 +367,7 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | undecided k => simp [all, UndecidedKind.mem_all]
   | _ => simp [all]
 
-/-- Whether test/e2e has a case of the kind. A Restricted kind the converter reports has its unit test in
+/-- Whether some test/e2e case prints a line of the kind. A Restricted kind the converter reports has its unit test in
 gleam/test/convert_test.gleam instead, one per kind of the launcher's generated table; a converter bug has no input that
 reaches it. -/
 def e2e : Kind → Bool

@@ -1,14 +1,14 @@
 #!/bin/sh
-# Each kind of output line has one end-to-end case, a directory named after the kind. Fails when a kind has no case or
-# a case names no kind, and runs each case as a user would: the launcher, run in a copy of the case's
-# src/ (and snapshots/ and traces/, when the case has them) with the arguments in its args file, must print the case's
-# stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a kind whose lines one
-# root module cannot all reach needs: stdout holds the runs' lines in order, and exit is the last run's code. A case with written/ must leave a directory written/ equal to it,
-# as explore and search write their traces there; a case with old/ starts with it as written/, the traces an earlier
-# run left. A kind no spec can reach (a converter or launcher bug) has IR files instead of src/, ir.json among them, and
-# each line of args runs the engine directly in the case's directory, naming its IR with --ir.
-# Every line a case expects names a kind and carries only the fields explain names for it, and each target an explore
-# or search line names ends with exactly one Target.final line.
+# The end-to-end cases, each a directory named by the behaviour it shows. Each runs as a user would: the launcher, run
+# in a copy of the case's src/ (and snapshots/ and traces/, when the case has them) with the arguments in its args file,
+# must print the case's stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a
+# behaviour one root module cannot show alone needs: stdout holds the runs' lines in order, and exit is the last run's
+# code. A case with written/ must leave a directory written/ equal to it, as explore and search write their traces
+# there; a case with old/ starts with it as written/, the traces an earlier run left. A behaviour no spec can reach (a
+# converter or launcher bug) has IR files instead of src/, ir.json among them, and each line of args runs the engine
+# directly in the case's directory, naming its IR with --ir.
+# The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, each
+# target ends with one Target.final line, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
 set -eu
 cd "$(dirname "$0")"
@@ -17,36 +17,36 @@ trap 'rm -rf "$work"' EXIT
 kinds_exe=$1
 engine=$2
 dev=$3
-kinds=$work/kinds
-"$kinds_exe" >"$kinds"
-launch() { erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' -extra "$@"; }
+launch() { (cd "$work/$case" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' \
+  -extra "$@" </dev/null); }
+direct() { (cd "$case" && "$engine" "$@"); }
+# Runs each line of the case's args with the runner $1 and compares the lines and the last exit code with the case's.
+run_case() {
+  runner=$1
+  out=
+  while IFS= read -r run || [ -n "$run" ]; do
+    code=0
+    set -f
+    set -- $run
+    set +f
+    lines=$("$runner" "$@") || code=$?
+    out=${out:+$out
+}$lines
+  done <"$case/args"
+  [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
+  [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
+}
 status=0
-"$kinds_exe" --lines */stdout || status=1
-while read -r kind; do
-  [ -d "$kind" ] || { echo "e2e: kind $kind has no case. Add the directory test/e2e/$kind."; status=1; }
-done <"$kinds"
+"$kinds_exe" */stdout || status=1
 for dir in */; do
-  [ -d "$dir" ] || continue
   case=${dir%/}
-  grep -qxF "$case" "$kinds" || { echo "e2e: test/e2e/$dir names no kind. Rename or remove it."; status=1; continue; }
   if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
     echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
     status=1
     continue
   fi
   if [ -f "$case/ir.json" ]; then
-    out=
-    while IFS= read -r run || [ -n "$run" ]; do
-      code=0
-      set -f
-      set -- $run
-      set +f
-      lines=$(cd "$case" && "$engine" "$@") || code=$?
-      out=${out:+$out
-}$lines
-    done <"$case/args"
-    [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
-    [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
+    run_case direct
     continue
   fi
   mkdir "$work/$case"
@@ -54,18 +54,7 @@ for dir in */; do
     if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$case/"; fi
   done
   if [ -d "$case/old" ]; then cp -R "$case/old" "$work/$case/written"; fi
-  out=
-  while IFS= read -r run || [ -n "$run" ]; do
-    code=0
-    set -f
-    set -- $run
-    set +f
-    lines=$(cd "$work/$case" && TAZUNA_ENGINE="$engine" launch "$@" </dev/null) || code=$?
-    out=${out:+$out
-}$lines
-  done <"$case/args"
-  [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
-  [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
+  run_case launch
   if [ -d "$case/written" ]; then
     diff -r "$case/written" "$work/$case/written" >/dev/null ||
       { echo "e2e: $case wrote other files than $case/written"; status=1; }
