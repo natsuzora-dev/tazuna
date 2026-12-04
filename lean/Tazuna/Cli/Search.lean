@@ -239,13 +239,13 @@ inductive Searched where
   | brk (r : SearchResult (TraceFile × Fault))
 
 /-- A target's job: its service, the target's text and file, the service's scope and firing bounds
-(`ServiceV.firingTexts`), and where its result lands. -/
+(`ServiceV.timerAssumptions`), and where its result lands. -/
 structure TargetJob where
   service : String
   target : Target
   file : String
   scope : List (String × Json)
-  firing : List String
+  firing : List Assumed
   result : IO.Ref (Option (Except String Searched))
 
 /-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
@@ -295,7 +295,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
           (reachTrace c.T v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
-      jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.firingTexts, r⟩
+      jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
     for g in bs do
       -- Each kind's answers: with `breakAnyT`, and with `breakT` where neither that answer nor `breakT`'s terms rule
       -- the kind out; every such kind's question is asked, so which are asked does not depend on the schedule.
@@ -327,7 +327,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
             (breakDead g asks) (breakTrace c.T v g (c.checked v sv.mem))).map .brk
       searches := searches.push j
       let file := traceFile v.name (.fault g)
-      jobs := jobs.push ⟨v.name, .fault g, file, scope, v.firingTexts, r⟩
+      jobs := jobs.push ⟨v.name, .fault g, file, scope, v.timerAssumptions, r⟩
   -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
   -- their cubes, so there are enough of them to keep every solver busy.
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
@@ -356,7 +356,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
       printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
-        ("assumes", Json.arr ((Step.Assumption.ofRuns.map (·.text) ++ job.firing).map Json.str).toArray)])
+        assumesField (Step.Assumption.ofRuns.map .run ++ job.firing)])
     | .brk (.found d (tr, f)) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
@@ -368,7 +368,7 @@ def searchStage (cm : CheckedModel) (name dir : String) (opts : Options) (runSto
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
       printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
-        ("assumes", Json.arr ((Step.Assumption.ofBreaks.map (·.text) ++ job.firing).map Json.str).toArray)])
+        assumesField (Step.Assumption.ofBreaks.map .run ++ job.firing)])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, kind)

@@ -845,8 +845,8 @@ theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Inpu
 /-- A run within the bounds on which `Step.Assumption.ofRuns` holds is one an unrolled run can take. -/
 theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L T P v hc s xs)
     (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T s xs) : RunFits L T P v hc [] s xs :=
-  runFits_shown L T P v hc [] s xs hin (hA .validInputs (by simp [Step.Assumption.ofRuns]))
-    (hA .taken (by simp [Step.Assumption.ofRuns]))
+  runFits_shown L T P v hc [] s xs hin (hA .idsShownBeforeUse (by simp [Step.Assumption.ofRuns]))
+    (hA .stepsTaken (by simp [Step.Assumption.ofRuns]))
 
 /-- The values of an unrolled run's constants, from step `i` with its selector at the constant `b`, in the model of the
 run on the inputs `xs`. -/

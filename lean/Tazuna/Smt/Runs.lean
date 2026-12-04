@@ -104,7 +104,7 @@ and the cascade fits (`CommuteLine`, `CascadeFits`), or no input kind's cascade 
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v
     (shapes v)) {coded : StateCoded L v}
     (hinit : Step.invariants (Step.State.init v) = [])
-    {xs : List (Input v)} (hxs : Step.Assumption.validInputs.Holds c.T (Step.State.init v) xs) :
+    {xs : List (Input v)} (hxs : Step.Assumption.idsShownBeforeUse.Holds c.T (Step.State.init v) xs) :
     (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
       Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
       (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →

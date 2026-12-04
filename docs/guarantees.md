@@ -138,14 +138,21 @@ With `--only`, a run removes the file of each target it ran and ended without a 
 
 ## The assumptions a line prints
 
-Three assumptions appear in `assumes`, in these words:
+Each entry of `assumes` is an object: its `kind`, the fields that say what it is about, and `checkedBy`, which names what checks that the assumption holds.
+A tool that reads the lines can keep or drop entries by kind or by `checkedBy`, and 0.8.0 adds kinds.
+The entries are sorted, so a line depends on no order the run took.
 
-- `ids the service made are used only after they appeared on an out line`
-- `no step of the run faults or is refused`
-- `no step before the last faults or is refused`
+| `kind` | About | `checkedBy` | What checks it |
+| --- | --- | --- | --- |
+| `idsShownBeforeUse` | | `verify` | Ids the service made are used only after an out line showed them, and ids from outside are unrestricted. `verify` refuses a fresh id that no earlier out line showed. |
+| `stepsTaken` | | `semantics` | No step of the run faults or is refused. Such a step leaves the state as it was, and a fault is judged on the line of the target it breaks. |
+| `stepsBeforeLastTaken` | | `semantics` | No step before the last faults or is refused, for the same reason. |
+| `timerLate` | `machine`, `ms` | `verify` | The machine fires each timer at most `ms` milliseconds after its deadline. A line that judges steps or runs prints one entry per machine with timers, because the verdict holds only for an implementation that keeps the bound. `verify` reports a clock line past it. |
+| `timerUnbounded` | `machine` | `verify` | The machine fires each timer at or after its deadline, however late. `verify` reports a clock line that names a timer not yet due. |
+| `invariantTaken` | `rule`, and `machine` for a machine's | `semantics` | An invariant the line took as holding before the step, which the run did not prove. It is a target, judged on its own line. |
 
-The first leaves ids from outside the service unrestricted.
-Every line that judges steps or runs of a service also prints, for each of its machines with timers, how late that machine fires them, because the verdict holds only for an implementation that keeps that bound, which `verify` checks.
+`checkedBy` is `none` for an assumption that nothing tazuna runs checks.
+0.7.0 prints no such entry.
 
 ## Trusted base
 

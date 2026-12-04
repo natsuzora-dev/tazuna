@@ -23,9 +23,10 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-def Target.isInvariant : Target → Bool
-  | .fault (.invariant ..) => true
-  | _ => false
+/-- The invariant a target is, as an assumption a line takes where the run did not prove it. -/
+def Target.invariantTaken? : Target → Option Assumed
+  | .fault (.invariant m r) => some (.invariantTaken m r)
+  | _ => none
 
 /-- Wire forms of values, naming ids in order of appearance; a value without a wire form shows as null. -/
 abbrev Show := StateM Bind
@@ -182,8 +183,8 @@ structure ServiceItems where
   /-- Each commute place, by the index its lines carry: its target, and whether it gets no question
   (`Layout.commuteAsk`, `CommuteOk`). Kinds of one content share their names, so places can share a target. -/
   places : List (Target × Bool)
-  /-- How late the service's machines fire their timers (`ServiceV.firingTexts`), which every step line assumes. -/
-  firing : List String
+  /-- How late the service's machines fire their timers (`ServiceV.timerAssumptions`), which every step line assumes. -/
+  firing : List Assumed
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
@@ -518,7 +519,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     initHolds
     widened := widenedAt
     places
-    firing := v.firingTexts }
+    firing := v.timerAssumptions }
 end
 
 
@@ -529,7 +530,7 @@ or within the bounds, and a response's whether its lines do. A commute line says
 `run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (String × Json)))
     (whole : List (String × Json))
-    (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List String) :
+    (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (String × Json))
   | ⟨s, .init, .target g, .unsat⟩ =>
     some (.prove .notViolated, [("service", Json.str s), targetField spec s g, ("step", Json.str LineStep.init.text),
@@ -560,19 +561,17 @@ where
   /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField (g : Target) : List (String × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => ("widened", Json.arr (ws.map (·.json)).toArray)
-  /-- What a line's question assumes: for a step's, valid inputs (`Step.Assumption.validInputs`), which keep every
-  name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing bounds,
-  which the step keeps, and the invariants on the state before the step; for the initial state's, nothing, as Lean
-  evaluates the rule there; for a commute line's, valid inputs, which `run_lines` rests on, and no invariant. -/
+  /-- What a line's question assumes: for a step's, ids shown before use (`Step.Assumption.idsShownBeforeUse`), which
+  keep every name of a state below its counter as the question's state has them (`fault_sound`), the machines' firing
+  bounds, which the step keeps, and the invariants on the state before the step; for the initial state's, nothing, as
+  Lean evaluates the rule there; for a commute line's, ids shown before use, which `run_lines` rests on, and no
+  invariant. -/
   assumes (step : LineStep) (g : Target) : String × Json :=
-    let held : List String := match g, step with
-      | .commute .., _ => [Step.Assumption.validInputs.text]
-      | .response _, _ => [Step.Assumption.validInputs.text] ++ firing ++
-        nameSet ((unproved.filter (·.isInvariant)).map (·.text))
+    assumesField <| match g, step with
+      | .commute .., _ => [.run .idsShownBeforeUse]
+      | .response _, _ => [.run .idsShownBeforeUse] ++ firing ++ unproved.filterMap (·.invariantTaken?)
       | _, .init => []
-      | _, _ => [Step.Assumption.validInputs.text] ++ firing ++
-        nameSet (((unproved.filter fun g' => g'.isInvariant && g' != g)).map (·.text))
-    ("assumes", Json.arr (held.map Json.str).toArray)
+      | _, _ => [.run .idsShownBeforeUse] ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
 /-- What prove's lines leave of a target to explore and search. -/
 inductive Leaves where
@@ -860,7 +859,7 @@ def proveStage (cm : CheckedModel) (name : String) (opts : Options) (runStop : R
     -- model or no answer.
     if isDead && !boundOpen then
       let fields := [("service", Json.str s), targetField c.spec s (.behavior g),
-        ("assumes", Json.arr ((Step.Assumption.ofRuns.map (·.text) ++ sc.firing).map Json.str).toArray)]
+        assumesField (Step.Assumption.ofRuns.map .run ++ sc.firing)]
       match reach false with
       | none =>
         printLine (.prove .unreachable) fields

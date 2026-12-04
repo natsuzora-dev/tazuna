@@ -1,7 +1,7 @@
 import Tazuna.Semantics.Valid
 
-/-! What a verdict assumes of a run. What a line's `assumes` states (`Assumption.text`) is that ids the service made are
-used only after they appeared on an out line, and outside ids are unrestricted: guarding against guessed ids is the
+/-! What a verdict assumes of a run. What a line's `assumes` states (`Assumption.idsShownBeforeUse`) is that ids the
+service made are used only after they appeared on an out line, and outside ids are unrestricted: guarding against guessed ids is the
 implementation's job. `ShownRun` is that sentence: it follows the ids each step's out lines show (`Result.shownIds`), and
 an input may carry an id the service made only once one of them showed it (`Input.Shown`). It implies `ValidRun` (an id
 counts once its counter is below the state's, shown or not), which the inductive proofs read, so every verdict over all
@@ -77,43 +77,30 @@ theorem ShownRun.valid : {seen : List IdV} → {s : State v} → {xs : List (Inp
   | _, _, [], _ => trivial
   | _, _, _ :: _, ⟨hx, hxs⟩ => ⟨hx.1, ShownRun.valid hxs⟩
 
-/-- An assumption a proof rests on beyond the spec's invariants: what it says of a run, and the words a line's
-`assumes` names it by, kept together so the two cannot part. -/
+/-- An assumption a proof rests on beyond the spec's invariants: what it says of a run. A line's `assumes` names it by
+its constructor's name. -/
 inductive Assumption where
   /-- Ids the service made are used only after they appeared on an out line; outside ids are unrestricted
   (`ShownRun` from the initial state, which implies `ValidRun`, the weaker condition the inductive proofs read). -/
-  | validInputs
+  | idsShownBeforeUse
   /-- Every step of a run takes place: none faults, none is refused (`TakenRun`). -/
-  | taken
+  | stepsTaken
   /-- Every step before the last takes place, so a run a fault target breaks ends in its fault (`TakenRun` of all but
   the last input). -/
-  | noFaultBeforeLast
-
-def Assumption.text : Assumption → String
-  | .validInputs => "ids the service made are used only after they appeared on an out line"
-  | .taken => "no step of the run faults or is refused"
-  | .noFaultBeforeLast => "no step before the last faults or is refused"
+  | stepsBeforeLastTaken
 
 /-- What the assumption says of the run from `s` on `xs`. -/
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
-  | .validInputs => ShownRun T []
-  | .taken => TakenRun T
-  | .noFaultBeforeLast => fun s xs => TakenRun T s xs.dropLast
-
-/-- The firing each machine with timers states, as a line's `assumes` names it: one text per such machine. The step
-refuses a clock line that breaks a bound (`NotEnabled.timerLate`), so every verdict on runs rests on the bounds; a timer
-with no bound is named too, so a line shows every timing its verdict rests on. A machine without timers fires none. -/
-def _root_.Tazuna.Ir.ServiceV.firingTexts (v : ServiceV) : List String :=
-  v.machines.filterMap fun m => m.timers.map fun t => match t.firing with
-    | .lateByAtMost b => s!"machine {m.name} fires each timer at most {b} ms after its deadline"
-    | .noBound => s!"machine {m.name} fires each timer with no bound on how late after its deadline"
+  | .idsShownBeforeUse => ShownRun T []
+  | .stepsTaken => TakenRun T
+  | .stepsBeforeLastTaken => fun s xs => TakenRun T s xs.dropLast
 
 /-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
-def Assumption.ofRuns : List Assumption := [.validInputs, .taken]
+def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 
 /-- What a search for a run that ends in a fault assumes of it: search's unsettled and explore's not-violated fault
 targets rest on it. -/
-def Assumption.ofBreaks : List Assumption := [.validInputs, .noFaultBeforeLast]
+def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
 /-- Every state a run on valid inputs reaches from a state whose names are below its counter keeps them so. -/
 theorem run_supp (hv : v.Equivariant) {P : List AnySite}

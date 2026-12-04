@@ -27,7 +27,7 @@ variable {v : ServiceV}
 structure Node (v : ServiceV) where
   state : State v
   /-- The ids the service made that an out line showed and the state still holds, sorted and distinct: the only ones
-  an input may carry (`Assumption.validInputs`). -/
+  an input may carry (`Assumption.idsShownBeforeUse`). -/
   shown : List IdV
   /-- Per response, in the service's order, each trigger that waits for its answer with the time of the step that
   applied it. -/

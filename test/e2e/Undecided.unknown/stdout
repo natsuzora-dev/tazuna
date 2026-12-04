@@ -1,15 +1,15 @@
 {"assumes":[],"kind":"Prove.notViolated","service":"cubes","step":"init","target":{"rule":"no cube sum","tag":"invariant"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"command set"}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"command set","target":{"rule":"no cube sum","tag":"invariant"}}
-{"assumes":["ids the service made are used only after they appeared on an out line","invariant no cube sum"],"kind":"Prove.withinBounds","scope":{"bounds":[],"collectionsAtMost":1,"model":"model"},"service":"cubes","step":"command set","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"},{"checkedBy":"semantics","kind":"invariantTaken","rule":"no cube sum"}],"kind":"Prove.withinBounds","scope":{"bounds":[],"collectionsAtMost":1,"model":"model"},"service":"cubes","step":"command set","target":{"tag":"cascade"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"clock"}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"clock","target":{"rule":"no cube sum","tag":"invariant"}}
-{"assumes":["ids the service made are used only after they appeared on an out line","invariant no cube sum"],"kind":"Prove.withinBounds","scope":{"bounds":[],"collectionsAtMost":1,"model":"model"},"service":"cubes","step":"clock","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"},{"checkedBy":"semantics","kind":"invariantTaken","rule":"no cube sum"}],"kind":"Prove.withinBounds","scope":{"bounds":[],"collectionsAtMost":1,"model":"model"},"service":"cubes","step":"clock","target":{"tag":"cascade"}}
 {"assumes":[],"kind":"Prove.notViolated","service":"tasks","step":"init","target":{"rule":"always","tag":"invariant"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"tasks","step":"command add"}
-{"assumes":["ids the service made are used only after they appeared on an out line","invariant always"],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"command add","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"},{"checkedBy":"semantics","kind":"invariantTaken","rule":"always"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"command add","target":{"tag":"cascade"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"tasks","step":"clock"}
-{"assumes":["ids the service made are used only after they appeared on an out line","invariant always"],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"clock","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"},{"checkedBy":"semantics","kind":"invariantTaken","rule":"always"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"clock","target":{"tag":"cascade"}}
 {"kind":"Target.final","service":"cubes","target":{"rule":"no cube sum","tag":"invariant"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","service":"cubes","target":{"tag":"cascade"},"verdict":"Undecided.unknown"}
 {"kind":"Target.final","service":"tasks","target":{"rule":"always","tag":"invariant"},"verdict":"Undecided.unknown"}
