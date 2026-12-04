@@ -77,7 +77,7 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Ter
   let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
   let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
   let some dts := L.datatypes? | throw "no datatypes"
-  pure { datatypes := dts, vars, asserts := wf :: below.raw :: asserts }
+  pure { datatypes := dts, vars, asserts := wf.raw :: below.raw :: asserts }
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot, its value the variable `valueVar`. -/
 def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (valueVar : Nat) (slots : Nat) :
@@ -302,7 +302,7 @@ def eventsScript (slots : Nat) : Except String Script := do
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
   let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
-  overState L writeSvc [.list .int] [wfl, ca.raw, c.raw, cp.raw]
+  overState L writeSvc [.list .int] [wfl.raw, ca.raw, c.raw, cp.raw]
 
 /-! The command `twice` on `w`, whose `decide` accepts any positive input with the events [input, input]. -/
 

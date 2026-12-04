@@ -258,7 +258,7 @@ def SymInput.dataTys : SymInput L v shs n → List Ty
 end
 
 section
-variable {L : Layout} {D : Dsl → List Ty → Prop} (n : Term)
+variable {L : Layout} {D : Dsl → List Ty → Prop} (n : TTerm .int)
 
 mutual
 /-- The names term of a value of a type with an SMT value is built wherever the layout holds the type's datatypes. -/
@@ -323,7 +323,7 @@ end
 section
 variable {L : Layout} {r e : Ty}
 
-theorem namesMachinesT_isSome (n : Term) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
+theorem namesMachinesT_isSome (n : TTerm .int) : (ms : List (MachineV r e)) → (∀ m ∈ ms, L.Has m.table ∧ m.table.embeddable = true) →
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (namesMachinesT L n ms xs).isSome = true
   | [], _, .nil => rfl
   | m :: ms, h, .cons x xs => by
@@ -337,9 +337,9 @@ end
 pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
 no fresh name meets one the state holds. -/
 structure StateContext where
-  wf : Term
+  wf : TTerm .bool
   below : TTerm .bool
-  names : Term
+  names : TTerm .bool
 
 section
 variable {L : Layout} {v : ServiceV}
@@ -347,8 +347,8 @@ variable {L : Layout} {v : ServiceV}
 theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)) : (namesStateT L S).isSome = true := by
   obtain ⟨⟨her, -⟩, hms, -, -, -⟩ := stateTysOk_iff.1 coded.ok
   obtain ⟨c1, h1⟩ := Option.isSome_iff_exists.1
-    (namesT_isSome S.fresh.raw v.records (coded.has _ (by simp [stepTys])) her S.records)
-  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh.raw v.machines
+    (namesT_isSome S.fresh v.records (coded.has _ (by simp [stepTys])) her S.records)
+  obtain ⟨c2, h2⟩ := Option.isSome_iff_exists.1 (namesMachinesT_isSome S.fresh v.machines
     (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1⟩) S.machines)
   simp [namesStateT, h1, h2]
 
@@ -374,7 +374,7 @@ theorem stateContext_ok (coded : StateCoded L v) :
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
     (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateSupp s) :
-    HoldsRaw M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ HoldsRaw M (stateContext coded).names := by
+    Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
   exact ⟨wf_of_decodeState hwf hS, (pendingBelow_iff hR.pending hR.nextId hb).2 s.pending_lt,
@@ -411,7 +411,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below.raw, ctx.names, t.out.case.raw, shape.raw] ++
+  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf.raw, iwf.raw, ctx.below.raw, ctx.names.raw, t.out.case.raw, shape.raw] ++
     (asking [boundsT L S.records S.machines, inputT L inp]).map TTerm.raw, []⟩⟩
 
 variable {L} in
@@ -446,8 +446,8 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   context : ∃ iwf shape, inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
-    a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below.raw,
-      (stateContext coded).names, a.t.out.case.raw, shape.raw] ++
+    a.base.context = [(stateContext coded).wf.raw, iwf.raw, (stateContext coded).below.raw,
+      (stateContext coded).names.raw, a.t.out.case.raw, shape.raw] ++
       (asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]).map TTerm.raw
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =

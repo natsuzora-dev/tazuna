@@ -1129,9 +1129,9 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     simp only [TypedScript.addVar, StepAsk.ask, List.mem_append, List.mem_singleton]
     exact .inl hc')
   obtain ⟨iwf, _, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
-  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf (by simp [StepAsk.script, hcx]))
+  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf.raw (by simp [StepAsk.script, hcx]))
     (stateContext_ok coded).2.1 (hctx' (stateContext coded).below.raw (by simp [StepAsk.script, hcx])) hst
-  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
+  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf.raw (by simp [StepAsk.script, hcx]))
     (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   have hev : v.event.isData = true := v.event_data
   have hsrt : Sorted L v.event (M.vars (trigVar inp)) := by
@@ -1142,7 +1142,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     rw [heq] at this
     exact sorted_of_varSorted hev this
   obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (need_ok.1 htwf) (by simpa [Term.denote] using hsrt)
-    (hctx twf (by simp [TypedScript.addVar]))
+    (hctx twf.raw (by simp [TypedScript.addVar]))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
 /-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold

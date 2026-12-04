@@ -48,13 +48,13 @@ theorem mem_commutePlaces {L : Layout} {e : Ty} (p : OwnPlace L e × OwnPlace L 
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` are well formed, as an input's are (`SymInput.wf`):
 its caller, its input and its `on_answer`'s captured values, so a model's effect of the kind decodes. -/
-def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : TTerm (.dt dE)) : Option Term :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allTRaw
+def ownWf (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (z : TTerm (.dt dE)) : Option (TTerm .bool) :=
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => wfT L t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- The fields of the own kind `k`'s variant of the effect at `z` hold only names below `n`: its input and its
 `on_answer`'s captured values, as a waiting effect's do (`Step.BelowCounter`). -/
-def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : Term) (z : TTerm (.dt dE)) : Option Term :=
-  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allTRaw
+def ownNames (L : Layout) (e : Ty) (dE : Nat) (k : OwnPlace L e) (n : TTerm .int) (z : TTerm (.dt dE)) : Option (TTerm .bool) :=
+  ((L.ownsOf e)[k].fields.zipIdx.mapM fun (t, j) => namesT L n t (.sel dE (L.ownCtor e k) j z)).map allT
 
 /-- Whether the program writes the own kind `k`'s `on_answer` at a site of `P`, so its effects decode
 (`decodeOwn`). A kind the layout lists but the program never builds has no effect that reaches `P`
@@ -246,14 +246,14 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownWf L v.event senv.dE k1 (.var n))
   let w2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownWf L v.event senv.dE k2 (.var (n + 1)))
-  let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh.raw (.var n))
-  let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh.raw (.var (n + 1)))
-  let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh.raw S.pending)
+  let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownNames L v.event senv.dE k1 S.fresh (.var n))
+  let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownNames L v.event senv.dE k2 S.fresh (.var (n + 1)))
+  let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh S.pending)
   let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List Term) : TypedScript :=
-    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below.raw, ctx.names] ++ tests ++ [w1, w2, n1, n2, np] ++ found ++
+    ⟨dts, commuteQTys v o.w, vars, [ctx.wf.raw, ctx.below.raw, ctx.names.raw] ++ tests ++ [w1.raw, w2.raw, n1.raw, n2.raw, np.raw] ++ found ++
       (asking [boundsT L S.records S.machines]).map TTerm.raw, asserts⟩
   pure (script [.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))
@@ -414,8 +414,8 @@ question's context, which asserts them, holds at every two effects a step can qu
 in a sorted layout, which is what decoding a table's keys needs. -/
 theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n)) {k : OwnPlace L v.event}
     {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {c : Term}
-    (hw : ownWf L v.event d k (.var i) = some c) : HoldsRaw M c := by
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {c : TTerm .bool}
+    (hw : ownWf L v.event d k (.var i) = some c) : Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
@@ -430,7 +430,7 @@ theorem ownWf_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effec
   unfold ownWf at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allTRaw]
+  rw [holds_allT]
   intro c' hc'
   obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
@@ -474,9 +474,9 @@ theorem ownFields_self {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List V
 names term (`ownNames`) hold. -/
 theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
-    (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) :
-    HoldsRaw M c := by
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : TTerm .int} (hN : nt.raw.denote M = .int (N : Int))
+    (hb : OwnEffectV.Rel (PartialBijection.below N) x x) {c : TTerm .bool} (hw : ownNames L v.event d k nt (.var i) = some c) :
+    Holds M c := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
   cases hd'
@@ -491,7 +491,7 @@ theorem ownNames_holds (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   unfold ownNames at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allTRaw]
+  rw [holds_allT]
   intro c' hc'
   obtain ⟨⟨t, j⟩, hmem, hcj⟩ := forall2_mem_right (mapM_forall2 hcs) c' hc'
   have hj : key.fields[j]? = some t := List.mem_zipIdx_iff_getElem?.1 hmem
@@ -1080,8 +1080,8 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
 /-- The pending names term holds exactly when every pending request relates to itself under every renaming that keeps
 the counters below the state's, as the requests of a state whose names are below its counter do (`Step.StateSupp`). -/
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {c : Term} (h : namesPendingT L (shapes v) S.fresh.raw S.pending = some c) :
-    HoldsRaw M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
+    (hR : StateRel M L T (shapes v) S s) {c : TTerm .bool} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
+    Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
   have hc : (pendingEntry (shapes v)).comparable = true :=
     comparable_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.1
@@ -1137,9 +1137,9 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
   have hf1 := ownFound_of_reach senv.hE hx1 ht1 hreach1
   have hf2 := ownFound_of_reach senv.hE hx2 ht2 hreach2
   have hc := stateContext_holds chk coded hS hsupp
-  have hpre : ∀ a ∈ [(stateContext coded).wf, (stateContext coded).below.raw,
-      (stateContext coded).names] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1, w2, n1, n2, np] ++
+  have hpre : ∀ a ∈ [(stateContext coded).wf.raw, (stateContext coded).below.raw,
+      (stateContext coded).names.raw] ++ [Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))] ++ [w1.raw, w2.raw, n1.raw, n2.raw, np.raw] ++
       (if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]) ++
       (asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines]).map TTerm.raw, HoldsRaw M a := by
     simp only [hf1, hf2, Bool.and_self, ite_true, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,

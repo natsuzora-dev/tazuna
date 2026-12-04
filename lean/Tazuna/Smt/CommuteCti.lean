@@ -653,8 +653,8 @@ theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE :
 below `N`: the converse of `ownNames_holds`. -/
 theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
-    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term} (hN : nt.denote M = .int (N : Int))
-    {c : Term} (hw : ownNames L v.event d k nt (.var i) = some c) (hc : HoldsRaw M c) :
+    (ht : HoldsRaw M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : TTerm .int} (hN : nt.raw.denote M = .int (N : Int))
+    {c : TTerm .bool} (hw : ownNames L v.event d k nt (.var i) = some c) (hc : Holds M c) :
     Below (fun P x => OwnEffectV.Rel P x x) N x := by
   obtain ⟨d', n', hd', hr⟩ := hx
   rw [hd] at hd'
@@ -670,7 +670,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
   unfold ownNames at hw
   rw [hkey] at hw
   obtain ⟨cs, hcs, rfl⟩ := map_some.1 hw
-  rw [holds_allTRaw] at hc
+  rw [holds_allT] at hc
   have hf : ∀ (j : Nat) (t : Ty), key.fields[j]? = some t → ∀ (y : t.den0) (z : Val), vals[j]? = some z → RelD L t y z →
       Ty.rel0 (PartialBijection.below N) t y y := by
     intro j t hj y z hzj hy
@@ -708,7 +708,7 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
       exact .query _ _ _ _ (Ty.self_of_below hQ _ (hcmp _ (by simp [OwnKey.fields])) h1)
         ⟨env, rfl, Ty.self_of_below hQ _ (hcmp _ (by simp [OwnKey.fields])) h2⟩
 
-variable {n : Term} {N : Nat} (hn : n.denote M = .int (N : Int))
+variable {n : TTerm .int} {N : Nat} (hn : n.raw.denote M = .int (N : Int))
 include hn
 
 /-- Instance tables whose names term holds hold instances related to themselves under every renaming that keeps the
@@ -716,13 +716,13 @@ counters below `N`: the converse of `machines_names`. -/
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
-    {c : Term} → namesMachinesT L n ms xs = some c → HoldsRaw M c →
+    {c : TTerm .bool} → namesMachinesT L n ms xs = some c → Holds M c →
     ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons insts sms, ⟨⟨tbl, ht, hi⟩, hr⟩, c, h, hh, Q, hQ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
-    rw [holds_andRaw] at hh
+    rw [holds_and] at hh
     have hm := hc m (List.mem_cons_self ..)
     have htc : m.table.comparable = true := by
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
@@ -772,8 +772,8 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨vars, -, hq⟩ := bind_ok.1 hq
   obtain ⟨dts, -, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hH : ∀ a, a ∈ [(stateContext coded).below.raw, (stateContext coded).names, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
-      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1)), n1, n2, np, o.codes, o.cond, o.viol] → HoldsRaw M a :=
+  have hH : ∀ a, a ∈ [(stateContext coded).below.raw, (stateContext coded).names.raw, Term.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v)),
+      .is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1)), n1.raw, n2.raw, np.raw, o.codes, o.cond, o.viol] → HoldsRaw M a :=
     fun a ha => hM a (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [TypedScript.script])
@@ -792,18 +792,18 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨hx2, hreach2⟩ := decodeOwn_rel hL senv.hE (hz2 ▸ hd2)
   rw [← hz1] at hx1
   rw [← hz2] at hx2
-  have hb1 := ownNames_below hL senv.hE hx1 ht1 hR.fresh (need_ok.1 hn1) (hH n1 (by simp))
-  have hb2' := ownNames_below hL senv.hE hx2 ht2 hR.fresh (need_ok.1 hn2) (hH n2 (by simp))
+  have hb1 := ownNames_below hL senv.hE hx1 ht1 hR.fresh (need_ok.1 hn1) (hH n1.raw (by simp))
+  have hb2' := ownNames_below hL senv.hE hx2 ht2 hR.fresh (need_ok.1 hn2) (hH n2.raw (by simp))
   have hsa : Below Step.Acc.Self a0.state.fresh a0 := by
     obtain ⟨cr, hcr, h⟩ := Option.bind_eq_some_iff.1 hnT
     obtain ⟨cm, hcm, hce⟩ := Option.map_eq_some_iff.1 h
-    have hn := hH (stateContext coded).names (by simp)
-    rw [← hce, holds_andRaw] at hn
+    have hn : Holds M (stateContext coded).names := hH (stateContext coded).names.raw (by simp)
+    rw [← hce, holds_and] at hn
     intro Q hQ
     exact Step.State.Self.acc ⟨Ty.self_of_below hQ _ chk.recordsComparable
       ((names_rel0 hR.fresh chk.recordsComparable hcr hR.records).1 hn.1),
       machines_below hR.fresh v.machines chk.machinesComparable _ _ hR.machines hcm hn.2 hQ,
-      (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np (by simp)) Q hQ⟩
+      (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np.raw (by simp)) Q hQ⟩
   -- The six internal steps, exact where their conditions hold.
   obtain ⟨r, hr, henc⟩ := bind_ok.1 ho
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr

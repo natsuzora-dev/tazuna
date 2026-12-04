@@ -562,7 +562,7 @@ theorem inputWf_isSome (inp : SymInput L v shs n)
     | none => rfl
     | some p => obtain ⟨j, k⟩ := p; exact w _ (by simp [SymInput.dataTys]) k
 
-theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : Term) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
+theorem validT_sound (inp : SymInput L v (shapes v) n) (fresh : TTerm .int) (ha : ∀ t ∈ inp.dataTys, Avail L t) :
     Sound (fun _ => True) (inp.validT L fresh) := by
   have nm := fun t (ht : t ∈ inp.dataTys) x => sound_lacksData (o := namesT L fresh t x) (ha t ht)
     fun hh he _ => namesT_isSome fresh t hh he x
@@ -595,8 +595,8 @@ theorem unrollKind_gap (S : SymState (Layout.ofService v bnd) v (shapes v)) (sho
   cases h1 : encodeStep (Layout.ofService v bnd) T c.P v senv S inp with
   | error r => simp only [h1] at h; cases h; exact sound_error (encodeStep_ofService hv T senv S inp) h1
   | ok t =>
-    cases h2 : inp.validT (Layout.ofService v bnd) S.fresh.raw with
-    | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh.raw ha.2) h2
+    cases h2 : inp.validT (Layout.ofService v bnd) S.fresh with
+    | error r => simp only [h1, h2] at h; cases h; exact sound_error (validT_sound inp S.fresh ha.2) h2
     | ok valid =>
       cases h3 : need (lacksDatas inp.dataTys) (inp.wf (Layout.ofService v bnd)) with
       | error r => simp only [h1, h2, h3] at h; cases h; exact sound_error (wfIn_sound inp ha.2) h3
@@ -683,7 +683,7 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
 include hv
 
 /-- In each service's layout, the pending names term is always built. -/
-theorem namesPendingT_ofService (n : Term) (pending : TTerm ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
+theorem namesPendingT_ofService (n : TTerm .int) (pending : TTerm ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
     ∃ c, namesPendingT (Layout.ofService v bnd) (shapes v) n pending = some c := by
   have chk := c.checked v hv
   obtain ⟨-, -, hep, -, -, -⟩ := stateTysOk_iff.1 chk.stateTysOk
@@ -862,7 +862,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
   refine sound_bind (hwf k2 _) fun _ _ => ?_
   refine sound_bind (hnm k1 _ _) fun _ _ => ?_
   refine sound_bind (hnm k2 _ _) fun _ _ => ?_
-  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).fresh.raw (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).pending
+  obtain ⟨_, hnp⟩ := namesPendingT_ofService hv (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).fresh (SymState.vars (L := Layout.ofService v bnd) 0 : SymState (Layout.ofService v bnd) v (shapes v)).pending
   refine sound_bind_ok (need_ok.2 hnp) ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_srt (by
     simp only [commuteQTys, commuteTys, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, List.mem_replicate] at hty

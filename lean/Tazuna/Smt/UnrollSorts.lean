@@ -111,11 +111,11 @@ theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (TTerm .bool 
 theorem unrollKind_ok {goal : StepGoal L v senv.nT} {S : SymState L v (shapes v)} {shown : List (TTerm .bool × TTerm (L.sort .id))} {sel : TTerm .int}
     {inp : SymInput L v (shapes v) senv.nT} {x : KindPart L v senv.nT}
     (h : unrollKind L T P v senv goal S shown sel inp = .ok x) :
-    ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh.raw = .ok valid ∧ inp.wf L = some wf ∧
+    ∃ t valid wf, encodeStep L T P v senv S inp = .ok t ∧ inp.validT L S.fresh = .ok valid ∧ inp.wf L = some wf ∧
       x = ⟨⟨inp, t⟩, selectsT sel ⟨inp, t⟩,
-        .or (.not (selectsT sel ⟨inp, t⟩).raw)
-          (andTRaw wf (andTRaw (inputT L inp).raw (andTRaw t.codes.raw (andTRaw t.sites.raw (andTRaw t.cond.raw
-            (andTRaw (goal S inp t.out).raw (andTRaw valid (inp.knownT L shown).raw))))))),
+        .or (.not (selectsT sel ⟨inp, t⟩))
+          (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
+            (andT (goal S inp t.out) (andT valid (inp.knownT L shown)))))))),
         (t.out.after S inp).2⟩ := by
   unfold unrollKind at h
   split at h

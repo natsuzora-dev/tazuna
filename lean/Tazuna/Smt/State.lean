@@ -84,7 +84,7 @@ def decodePending (shs : List (PendingShape v.event)) (w : Val) : Option (List (
   (decodeV L (pendingTable shs) w).map (pendingList _)
 
 /-- The pending table's well-formedness: the table's (distinct wire ids, each entry well-formed). -/
-def wfPending (shs : List (PendingShape v.event)) (x : TTerm (L.sort (pendingTable shs))) : Option Term := wfT L (pendingTable shs) x
+def wfPending (shs : List (PendingShape v.event)) (x : TTerm (L.sort (pendingTable shs))) : Option (TTerm .bool) := wfT L (pendingTable shs) x
 
 /-- The pending table's value has its sort's shape, as in every well-sorted model. -/
 def PendingSorted (shs : List (PendingShape v.event)) (w : Val) : Prop := Sorted L (pendingTable shs) w
@@ -100,8 +100,8 @@ def decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)
     (decodeMachines T _ xs).map (.cons (instancesIn T m (Ty.down _ m.table_data tbl)))
 
 /-- The instance tables' well-formedness: each table's. -/
-def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Option Term
-  | [], .nil => some ttRaw
+def wfMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => TTerm (L.sort m.table)) ms → Option (TTerm .bool)
+  | [], .nil => some tt
   | m :: ms, .cons x xs => (wfT L m.table x).bind fun c => (wfMachines ms xs).map (.and c ·)
 
 /-- The instance tables' values have their sorts' shape, as in every well-sorted model. -/
@@ -155,10 +155,10 @@ def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) (
 
 /-- The well-formedness of the symbolic state, which a script asserts: the records, the pending table and the
 instance tables decode and the counters are not negative. -/
-def SymState.wf {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option Term :=
+def SymState.wf {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (TTerm .bool) :=
   (wfT L v.records S.records).bind fun c => (wfPending L shs S.pending).bind fun cp =>
     (wfMachines L v.machines S.machines).map fun cm =>
-    .and c (.and (.and (.le (.int 0) S.fresh.raw) (.le (.int 0) S.nextId.raw)) (.and cp cm))
+    .and c (.and (.and (.le (.int 0) S.fresh) (.le (.int 0) S.nextId)) (.and cp cm))
 
 /-- The values of the state's data, in the order of `SymState.vars`, with the pending requests as `pv`. -/
 def embedState {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs) : Option (List Val) :=
@@ -419,21 +419,21 @@ theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesU
 
 /-- The instance tables' well-formedness holds exactly when they decode. -/
 theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => TTerm (L.sort m.table)) ms) →
-    {c : Term} → wfMachines L ms xs = some c → MachinesSorted M L ms xs →
-    (HoldsRaw M c ↔ (decodeMachines M L T ms xs).isSome = true)
+    {c : TTerm .bool} → wfMachines L ms xs = some c → MachinesSorted M L ms xs →
+    (Holds M c ↔ (decodeMachines M L T ms xs).isSome = true)
   | [], .nil, _, hc, _ => by
     simp only [wfMachines, Option.some.injEq] at hc; subst hc
-    simp [HoldsRaw, ttRaw, Term.denote, Val.toBool, decodeMachines]
+    simp [Holds, tt, Term.denote, Val.toBool, decodeMachines]
   | m :: ms, .cons x xs, _, hc, hs => by
     obtain ⟨c1, hc1, hc⟩ := bind_some.1 hc
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hc
-    rw [holds_andRaw, wf_iff _ _ _ hc1 hs.1, wfMachines_iff T ms xs hc2 hs.2]
+    rw [holds_and, wf_iff _ _ _ hc1 hs.1, wfMachines_iff T ms xs hc2 hs.2]
     simp only [decodeMachines]
     cases decodeV L m.table (x.raw.denote M) <;> cases decodeMachines M L T ms xs <;> simp
 
 /-- The symbolic state's well-formedness characterizes the states it decodes to: for values of the state's sorts it
 holds exactly when they decode, so a model of a script that asserts it is a real state, and no state is lost. -/
-theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term}
+theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : TTerm .bool}
     (hc : S.wf L = some c)
     (hs : Sorted L v.records (S.records.raw.denote M)) (hp : PendingSorted L shs (S.pending.raw.denote M))
     (hm : MachinesSorted M L v.machines S.machines)
@@ -441,7 +441,7 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
     (hfr : ∃ n, S.fresh.raw.denote M = .int n) (hni : ∃ n, S.nextId.raw.denote M = .int n)
     (hb : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → ∀ n : Nat, S.nextId.raw.denote M = .int n →
       ∀ p ∈ ps, p.id < n) :
-    HoldsRaw M c ↔ (S.decode M L T).isSome = true := by
+    Holds M c ↔ (S.decode M L T).isSome = true := by
   obtain ⟨cr, hcr, h⟩ := bind_some.1 hc
   obtain ⟨cp, hcp, h⟩ := bind_some.1 h
   obtain ⟨cm, hcm, rfl⟩ := map_some.1 h
@@ -449,11 +449,11 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
   obtain ⟨fr, hfr⟩ := hfr
   obtain ⟨ni, hni⟩ := hni
   have hw := wf_iff (M := M) v.records S.records cr hcr hs
-  have hwp : HoldsRaw M cp ↔ (decodePending L shs (S.pending.raw.denote M)).isSome = true := by
+  have hwp : Holds M cp ↔ (decodePending L shs (S.pending.raw.denote M)).isSome = true := by
     rw [wf_iff _ _ _ hcp hp]; simp only [decodePending, Option.isSome_map]
   have hwm := wfMachines_iff T v.machines S.machines hcm hm
-  rw [holds_andRaw, holds_andRaw, holds_andRaw, holds_andRaw, hw, hwp, hwm]
-  simp only [HoldsRaw, Term.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
+  rw [holds_and, holds_and, holds_and, holds_and, hw, hwp, hwm]
+  simp only [Holds, TTerm.le, TTerm.int, Term.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
   have hb' : ∀ ps, decodePending L shs (S.pending.raw.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
     fun ps h h0 p hp => by
       have := hb ps h ni.toNat (by rw [hni, Int.toNat_of_nonneg h0]) p hp
@@ -479,8 +479,8 @@ theorem sorted_of_decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.re
     exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines T ms xs hrest⟩
 
 /-- Every state a model decodes to satisfies the well-formedness, embedded states among them. -/
-theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term}
-    (hc : S.wf L = some c) {s : State v} (h : S.decode M L T = some s) : HoldsRaw M c := by
+theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : TTerm .bool}
+    (hc : S.wf L = some c) {s : State v} (h : S.decode M L T = some s) : Holds M c := by
   have h' := h
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
@@ -574,13 +574,13 @@ variable (L : Layout) {v : ServiceV}
 /-- The input's terms are well formed, as a state's are (`SymState.wf`): each value's slots and ids, and an answer's
 wire id not negative. Every script whose models are read as inputs asserts it, so a model's values decode to an
 input; every input a model decodes to satisfies it (`SymInput.wf_of_decode`), so no input is lost. -/
-def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option Term
-  | .command i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.commands.get i).input input).map (andTRaw c)
-  | .query i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.queries.get i).input input).map (andTRaw c)
-  | .answer k _ to value => (wfT L (answerTy shs[k].output shs[k].rejection) value).map (andTRaw (.le (.int 0) to.raw))
-  | .unmatched t to value => (wfT L t value).map (andTRaw (.le (.int 0) to.raw))
+def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option (TTerm .bool)
+  | .command i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.commands.get i).input input).map (andT c)
+  | .query i caller input => (wfT L v.caller caller).bind fun c => (wfT L (v.queries.get i).input input).map (andT c)
+  | .answer k _ to value => (wfT L (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
+  | .unmatched t to value => (wfT L t value).map (andT (.le (.int 0) to))
   | .event i value => wfT L (v.subscribes.get i).event value
-  | .clock _ none => some ttRaw
+  | .clock _ none => some tt
   | .clock _ (some ⟨j, k⟩) => wfT L (v.machines.get j).key k
 
 end
@@ -588,34 +588,34 @@ end
 section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
-theorem wfT_of_decodeV {t : Ty} {x : TTerm (L.sort t)} {c : Term} {y : t.den} (hc : wfT L t x = some c)
-    (h : decodeV L t (x.raw.denote M) = some y) : HoldsRaw M c :=
+theorem wfT_of_decodeV {t : Ty} {x : TTerm (L.sort t)} {c : TTerm .bool} {y : t.den} (hc : wfT L t x = some c)
+    (h : decodeV L t (x.raw.denote M) = some y) : Holds M c :=
   (wf_iff t x c hc (decode_sorted t _ y h)).2 (by rw [h]; rfl)
 
-theorem natOf_holds {to : Term} {k : Nat} (h : natOf (to.denote M) = some k) : HoldsRaw M (.le (.int 0) to) := by
-  simp [HoldsRaw, Term.denote, natOf_eq h, Val.toBool, Val.toInt]
+theorem natOf_holds {to : TTerm .int} {k : Nat} (h : natOf (to.raw.denote M) = some k) : Holds M (.le (.int 0) to) := by
+  simp [Holds, Term.denote, natOf_eq h, Val.toBool, Val.toInt]
 
-theorem answer_wf_of_decode {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)} {c : Term} {x : Input v} (hc : (wfT L t value).map (andTRaw (.le (.int 0) to.raw)) = some c)
-    (h : decodeAnswer M L t to value = some x) : HoldsRaw M c := by
+theorem answer_wf_of_decode {t : Ty} {to : TTerm .int} {value : TTerm (L.sort t)} {c : TTerm .bool} {x : Input v} (hc : (wfT L t value).map (andT (.le (.int 0) to)) = some c)
+    (h : decodeAnswer M L t to value = some x) : Holds M c := by
   obtain ⟨cv, hcv, rfl⟩ := map_some.1 hc
   unfold decodeAnswer at h
   split at h
   · obtain ⟨k, h1, h⟩ := bind_some.1 h
     obtain ⟨y, h2, -⟩ := map_some.1 h
-    exact (holds_andTRaw _ _).2 ⟨natOf_holds h1, wfT_of_decodeV hcv h2⟩
+    exact (holds_andT _ _).2 ⟨natOf_holds h1, wfT_of_decodeV hcv h2⟩
   · cases h
 
 /-- Every input a model decodes to satisfies the input's well-formedness. -/
 theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
-    {inp : SymInput L v shs n} {c : Term} (hw : inp.wf L = some c) {x : Input v} (h : inp.decode M L hc = some x) :
-    HoldsRaw M c := by
+    {inp : SymInput L v shs n} {c : TTerm .bool} (hw : inp.wf L = some c) {x : Input v} (h : inp.decode M L hc = some x) :
+    Holds M c := by
   cases inp with
   | command i caller input | query i caller input =>
     obtain ⟨c1, hc1, hw⟩ := bind_some.1 hw
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hw
     obtain ⟨y1, h1, h⟩ := bind_some.1 h
     obtain ⟨y2, h2, -⟩ := map_some.1 h
-    exact (holds_andTRaw _ _).2 ⟨wfT_of_decodeV hc1 h1, wfT_of_decodeV hc2 h2⟩
+    exact (holds_andT _ _).2 ⟨wfT_of_decodeV hc1 h1, wfT_of_decodeV hc2 h2⟩
   | answer k j to value => exact answer_wf_of_decode hw h
   | unmatched t to value => exact answer_wf_of_decode hw h
   | event i value =>
@@ -623,7 +623,7 @@ theorem SymInput.wf_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc 
     exact wfT_of_decodeV hw h1
   | clock time tm =>
     cases tm with
-    | none => cases hw; exact holds_ttRaw
+    | none => cases hw; exact holds_tt
     | some p =>
       obtain ⟨j, k⟩ := p
       obtain ⟨t, -, h⟩ := bind_some.1 h

@@ -110,12 +110,12 @@ section
 variable (L : Layout) {v : ServiceV} {n : Nat}
 
 /-- Every name the input's terms carry was made below the counter `fresh` or is from outside (`Input.Valid`). -/
-def SymInput.validT (fresh : Term) : SymInput L v (shapes v) n → Except EncodeGap Term
+def SymInput.validT (fresh : TTerm .int) : SymInput L v (shapes v) n → Except EncodeGap (TTerm .bool)
   | .command i caller input => do
     let c ← need (lacksData v.caller) (namesT L fresh v.caller caller)
     let x ← need (lacksData (v.commands.get i).input) (namesT L fresh (v.commands.get i).input input)
-    pure (andTRaw c x)
-  | .query .. | .clock .. | .unmatched .. => pure ttRaw
+    pure (andT c x)
+  | .query .. | .clock .. | .unmatched .. => pure tt
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (namesT L fresh t value)
@@ -225,7 +225,7 @@ taken, the assertion of its step where it is, and the state its step leaves. -/
 structure KindPart (L : Layout) (v : ServiceV) (n : Nat) where
   kind : KindStep L v n
   picks : TTerm .bool
-  assert : Term
+  assert : TTerm .bool
   after : SymState L v (shapes v)
 
 /-- What one step adds to an unrolled run: the types of its constants, its assertions, the step, the input kinds'
@@ -255,13 +255,13 @@ its step from `S` holds with a well-formed input within the written bounds of va
 stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (sel : TTerm .int)
     (inp : SymInput L v (shapes v) senv.nT) : Except (SymInput L v (shapes v) senv.nT × EncodeGap) (KindPart L v senv.nT) :=
-  match encodeStep L T P v senv S inp, inp.validT L S.fresh.raw, need (lacksDatas inp.dataTys) (inp.wf L) with
+  match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
-      .or (.not picks.raw)
-        (andTRaw wf (andTRaw (inputT L inp).raw (andTRaw t.codes.raw (andTRaw t.sites.raw (andTRaw t.cond.raw
-          (andTRaw (goal S inp t.out).raw (andTRaw valid (inp.knownT L shown).raw))))))),
+      .or (.not picks)
+        (andT wf (andT (inputT L inp) (andT t.codes (andT t.sites (andT t.cond
+          (andT (goal S inp t.out) (andT valid (inp.knownT L shown)))))))),
       (t.out.after S inp).2⟩
   | .error r, _, _ | _, .error r, _ | _, _, .error r => .error (inp, r)
 
@@ -281,7 +281,7 @@ def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
   let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
     guardIds g (x.kind.2.out.shownT L x.kind.1)
-  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [(anyT (oks.map (·.picks))).raw], ⟨sel, S, S', oks.map (·.kind), shows⟩,
+  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert.raw) ++ [(anyT (oks.map (·.picks))).raw], ⟨sel, S, S', oks.map (·.kind), shows⟩,
     gaps, e⟩
 
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out

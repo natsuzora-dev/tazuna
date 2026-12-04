@@ -424,10 +424,10 @@ end
 section
 variable {M : Model} {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 
-theorem names_holds (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.denote M = .int (N : Int)) {t : Ty}
-    (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x : TTerm (L.sort t)} {c : Term} (h : namesT L fresh t x = some c) {y : t.den0}
+theorem names_holds (hL : SortedLayout L) {fresh : TTerm .int} {N : Nat} (hn : fresh.raw.denote M = .int (N : Int)) {t : Ty}
+    (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x : TTerm (L.sort t)} {c : TTerm .bool} (h : namesT L fresh t x = some c) {y : t.den0}
     {w : Val} (hw : embedV L t (Ty.up t hd y) = some w) (hx : x.raw.denote M = w)
-    (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : HoldsRaw M c :=
+    (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
   (names_rel0 hn (comparable_of_srt hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
 
 /-- A kind that is the input's, whose constants hold a valid input's values, holds its names term. -/
@@ -436,8 +436,8 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
     (hv : unrollVals L hc x = some vs)
     (hvars : ∀ q (h : q < (kindVals L hc x (p.2 c)).length), M.vars (c + q) = (kindVals L hc x (p.2 c))[q])
     (hi : (p.2 c).isOf x = true) (hsrt : ∀ t ∈ (p.2 c).tys, (L.srt? t).isSome = true) {s : State v}
-    (hval : x.Valid s) {fresh : Term} (hn : fresh.denote M = .int (s.fresh : Int)) {valid : Term}
-    (hvt : (p.2 c).validT L fresh = .ok valid) : HoldsRaw M valid := by
+    (hval : x.Valid s) {fresh : TTerm .int} (hn : fresh.raw.denote M = .int (s.fresh : Int)) {valid : TTerm .bool}
+    (hvt : (p.2 c).validT L fresh = .ok valid) : Holds M valid := by
   rw [kindVals_of hc hi hv] at hvars
   simp only [unrollKinds, List.mem_append, List.mem_map, List.mem_cons] at hp
   rcases hp with (((⟨i, -, rfl⟩ | ⟨i, -, rfl⟩) | hp) | ⟨i, -, rfl⟩) | hp
@@ -455,7 +455,7 @@ theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (
       obtain ⟨cx, hcx, hvt⟩ := bind_ok.1 hvt
       cases pure_ok.1 hvt
       simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
-      exact (holds_andTRaw _ _).2
+      exact (holds_andT _ _).2
         ⟨names_holds hL hn hsrt.1 hc (need_ok.1 hcc) hwc (by simp [Term.denote, h0]) fun P hP => (hval P hP).1,
           names_holds hL hn hsrt.2 _ (need_ok.1 hcx) hwa (by simp [Term.denote, h1]) fun P hP => (hval P hP).2⟩
     | _ => simp [SymInput.isOf] at hi
@@ -691,11 +691,11 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
     intro inp hi t ht hpk
     obtain ⟨p, hpk', c, rfl, hv, -⟩ := hplaced inp hi
     exact decode_of_isOf hc hpk' c hvs' hv (isOf_of_picks hc senv hpk' c hR (hnu _) hvs hv hb ht hpk)
-  have hassert : ∀ y ∈ oks, HoldsRaw M y.assert := by
+  have hassert : ∀ y ∈ oks, Holds M y.assert := by
     intro y hy
     obtain ⟨inp, hi, hu⟩ := hok y hy
     obtain ⟨t, valid, wf, ht, hvt, hwf, rfl⟩ := unrollKind_ok senv hu
-    simp only [holds_orRaw, holds_notRaw]
+    simp only [holds_or, holds_not]
     by_cases hpk : Holds M (selectsT (.var b) ⟨inp, t⟩)
     · right
       obtain ⟨p, hpk', c, rfl, hv, hs'⟩ := hplaced inp hi
@@ -710,7 +710,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
       have hokH := hgoal _ t hdec ht hrel
       have hvalid := valid_of_isOf hc hL hpk' c hvs' hv hio hs' hval hR.fresh hvt
       have hknown := known_of_isOf hc T hpk' c hvs' hv hio hs hkn
-      simp only [holds_andTRaw]
+      simp only [holds_andT]
       exact ⟨SymInput.wf_of_decode hwf hdec, (inputT_iff hdec).2 hxb, hcodes, hsites, hcond, hokH, hvalid, hknown⟩
     · exact .inl hpk
   have hpickEq : ∀ inp : SymInput L v (shapes v) senv.nT, inp.kind = x.kind →

@@ -154,8 +154,8 @@ def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : Sy
 
 /-- The script with one more variable after `q`'s, of the type `ty` at the sort `srt`, whose well-formedness `wf` the
 context asserts. -/
-def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term) : TypedScript :=
-  { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
+def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : TTerm .bool) : TypedScript :=
+  { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf.raw] }
 
 /-- An input kind's two response questions, about a step from a state of the right shape whose invariants hold, within
 the side conditions and the step's condition, a clock line being timely, and a trigger `tr`. The bound question: the

@@ -40,9 +40,9 @@ theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx
   rw [e]; exact hx
 
 /-- A decoded value whose names term holds has its names below the counter, under every renaming that keeps them. -/
-theorem names_valid (hL : SortedLayout L) {fresh : Term} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
-    (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x : TTerm (L.sort t)} {c : Term} (h : namesT L fresh t x = some c)
-    (hc : HoldsRaw M c) {y : t.den} (hy : decodeV L t (x.raw.denote M) = some y) :
+theorem names_valid (hL : SortedLayout L) {fresh : TTerm .int} {N : Nat} (hn : fresh.raw.denote M = .int (Int.ofNat N)) {t : Ty}
+    (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x : TTerm (L.sort t)} {c : TTerm .bool} (h : namesT L fresh t x = some c)
+    (hc : Holds M c) {y : t.den} (hy : decodeV L t (x.raw.denote M) = some y) :
     ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
   have hcomp := comparable_of_srt hL hs hd
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
@@ -56,8 +56,8 @@ theorem known_ids {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : Lis
 /-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
 outside or shown. An answer to no request is no such input, since it is refused. -/
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
-    {inp : SymInput L v (shapes v) n} {fresh valid : Term} {s : State v} {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : List IdV}
-    (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : HoldsRaw M valid)
+    {inp : SymInput L v (shapes v) n} {fresh : TTerm .int} {valid : TTerm .bool} {s : State v} {shown : List (TTerm .bool × TTerm (L.sort .id))} {seen : List IdV}
+    (hn : fresh.raw.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
     (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.srt? t).isSome = true)
     (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown T seen s := by
   cases inp with
@@ -70,7 +70,7 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
     obtain ⟨cx, hcx, hvt⟩ := bind_ok.1 hvt
     cases pure_ok.1 hvt
     simp only [SymInput.tys, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hsrt
-    obtain ⟨hH1, hH2⟩ := (holds_andTRaw _ _).1 hH
+    obtain ⟨hH1, hH2⟩ := (holds_andT _ _).1 hH
     obtain ⟨hK1, hK2⟩ := (holds_andT _ _).1 hK
     refine ⟨fun P hP => ⟨names_valid hL hn hsrt.1 hc (need_ok.1 hcc) hH1 hcd P hP,
       names_valid hL hn hsrt.2 _ (need_ok.1 hcx) hH2 hxd P hP⟩, fun i hi => ?_⟩
@@ -538,7 +538,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     exact h
   obtain ⟨inp', hinp', hkind⟩ := hok y hym
   obtain ⟨t', valid, wf, henc, hvt, -, hyv⟩ := unrollKind_ok senv hkind
-  have hassert := hA _ (List.mem_append_left _ (List.mem_map_of_mem hym))
+  have hassert : Holds M y.assert := hA _ (List.mem_append_left _ (List.mem_map_of_mem hym))
   have hfind : oks.find? (fun x => (x.picks.raw.denote M).toBool) = some y := by
     rw [List.find?_eq_some_iff_append] at hyf ⊢
     obtain ⟨hy1, as, bs, heq, hnot⟩ := hyf
@@ -549,7 +549,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
   simp only at hyeq hyp
   cases hyeq
   simp only at hdec
-  simp only [holds_orRaw, holds_notRaw, holds_andTRaw] at hassert
+  simp only [holds_or, holds_not, holds_andT] at hassert
   obtain ⟨-, -, hcodes, hsites, hcond, hokH, hvalid, hknown⟩ := hassert.resolve_left fun h => h hyp
   have hcase := ((holds_andT _ _).1 hyp).2
   have ex := step_encode chk senv hR hinv hdec henc
@@ -560,7 +560,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     rintro ty a b' rfl
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    simp [StepGoal.taken, StepOut.after, HoldsRaw, Val.toBool, Term.denote] at hokH
+    simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
   have hsi : ∀ ty ∈ inp.tys, (L.srt? ty).isSome = true := fun ty hty =>
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
