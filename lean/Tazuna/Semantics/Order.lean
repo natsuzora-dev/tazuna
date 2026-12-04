@@ -143,8 +143,9 @@ theorem ser_then (a b : ErlangTerm) (r r' : List Tok) :
   · exact (ser_inj b a t [] (by simp [← ht])).2
   · exact (ser_inj a b t [] (by simp [← ht])).2
 
-/-- Lists of terms compared item by item, for lists of one length. -/
-def cmps : List ErlangTerm → List ErlangTerm → Ordering
+/-- Lists of terms compared item by item, for lists of one length. Proofs only: compiled code compares with
+`cmpsFast`. -/
+noncomputable def cmps : List ErlangTerm → List ErlangTerm → Ordering
   | x :: xs, y :: ys => (cmp x y).then (cmps xs ys)
   | _, _ => .eq
 

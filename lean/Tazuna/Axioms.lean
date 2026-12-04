@@ -60,6 +60,56 @@ elab "#check_tazuna_axioms" : command => do
 
 #check_tazuna_axioms
 
+/-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
+before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before
+`const?_eq_constFast` once took the determinism check from 3 s to over 300 s). So no compiled tazuna code calls the slow side
+of a tazuna `csimp` lemma, but the slow side's own mutual block and the fast side, which may fall back to the slow
+side where it is cheap (`Term.beqS` on leaves). -/
+
+open Lean Elab Command in
+elab "#check_tazuna_csimp" : command => do
+  let env ← getEnv
+  -- A compiled call may name a copy the compiler made, such as `f._redArg` with fewer arguments or `f._boxed`.
+  let rec base : Name → Name
+    | .str p s => if s.startsWith "_" then base p else .str p s
+    | n => n
+  let calls (n : Name) : Array Name := match IR.findEnvDecl env n with
+    | some d => IR.collectUsedDecls env [d]
+    | none => #[]
+  -- The compiled declarations the fast side reaches, its auxiliaries included.
+  let reach (g : Name) : NameSet := Id.run do
+    let mut seen : NameSet := {}
+    let mut todo := [g]
+    while !todo.isEmpty do
+      let n := todo.head!
+      todo := todo.tail!
+      if seen.contains n || !(`Tazuna).isPrefixOf (privateToUserName n) then continue
+      seen := seen.insert n
+      todo := (calls n).toList ++ todo
+    return seen
+  let entries := (Compiler.CSimp.ext.getState env).map.fold (init := #[]) fun acc _ e =>
+    if (`Tazuna).isPrefixOf e.thmName then acc.push e else acc
+  if entries.isEmpty then throwError "no Tazuna csimp lemmas found"
+  let allowed : NameMap (List Name) := entries.foldl (init := {}) fun m e =>
+    let block := match env.find? e.fromDeclName with
+      | some (.defnInfo d) => d.all
+      | _ => [e.fromDeclName]
+    m.insert e.fromDeclName (block ++ (reach e.toDeclName).toList)
+  let mut checked := 0
+  let mut early := #[]
+  for i in [:env.header.moduleNames.size] do
+    unless (`Tazuna).isPrefixOf env.header.moduleNames[i]! do continue
+    for d in IR.declMapExt.getModuleEntries env i do
+      checked := checked + 1
+      for c in IR.collectUsedDecls env [d] do
+        let some ok := allowed.find? (base c) | continue
+        unless ok.any (·.isPrefixOf d.name) do early := early.push m!"{d.name} calls {c}"
+  if checked == 0 then throwError "no compiled Tazuna declarations found"
+  unless early.isEmpty do
+    throwError "these were compiled before the csimp lemma of what they call, so they run its slow definition; \
+      move each after the lemma, or make a proof-only definition noncomputable: {early.toList}"
+
+#check_tazuna_csimp
 
 /-- Whether a theorem is one Lean generates for a definition, an inductive type or a structure, rather than one written
 in the source. -/
