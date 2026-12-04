@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/logo.svg" alt="tazuna logo" width="128"></p>
+
 # tazuna
 
 tazuna checks a spec of a service against itself and against the service's implementation.
