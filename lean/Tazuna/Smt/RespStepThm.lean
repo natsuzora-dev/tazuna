@@ -297,14 +297,15 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   refine ⟨?_, fun dl hdl => hsel dl hdl⟩
   simp only [Holds, his, Val.toBool, ResponseV.deadlineAt]
 
-/-- An accepted step reaches its end, from a step in progress at the time after the step. -/
-theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
-    (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
-    ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a,
-      (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int a.state.now ∧
-      Finished M L T (shapes v) fo s0 a (step T v s x) := by
-  generalize step T v s x = r at hrel hacc
+/-- Where a step's terms leave it: quiet, with the records and the time as they were and the step not accepted, or at
+its end (`Finished`) from a state with the records and the time before it, with the guards on the way there
+(`reached`) holding and the time after the step `nowAfter`'s. -/
+theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
+    {s : State v} {x : Input v} {r : Result v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s)
+    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x r) :
+    (r.state.records = s.records ∧ r.state.now = s.now ∧ r.outcome ≠ .accepted) ∨
+    ∃ fo, out.finish? = some fo ∧ Holds M out.reached ∧ ∃ s0 a, s0.records = s.records ∧ s0.now = s.now ∧
+      (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int a.state.now ∧ Finished M L T (shapes v) fo s0 a r := by
   cases inp with
   | command i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
@@ -314,38 +315,40 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v 
       split at hrel
       · rename_i hcall
         split at hrel
-        · subst hrel; cases hacc
+        · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
         · rename_i hr
           split at hrel
           · rename_i hok
             split at hrel
-            · subst hrel; cases hacc
+            · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
             · rename_i he
-              refine ⟨_, rfl, ?_, _, _, by exact hR.now, hrel⟩
+              refine .inr ⟨_, rfl, ?_, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
               simp only [StepOut.reached, holds_andT]
               exact ⟨hcall, (holds_allT_rules _).2 hr, hok, (holds_allT_rules _).2 he⟩
-          · obtain ⟨-, j, hj, -⟩ := hrel; rw [hj] at hacc; cases hacc
-      · subst hrel; cases hacc
+          · obtain ⟨h, j, hj, -⟩ := hrel; exact .inl ⟨by rw [h], by rw [h], by rw [hj]; nofun⟩
+      · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | query i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
     cases out with
-    | query o => obtain ⟨-, hq⟩ := hrel; rw [hacc] at hq; exact hq.elim
+    | query o =>
+      obtain ⟨h, hq⟩ := hrel
+      exact .inl ⟨by rw [h], by rw [h], fun hacc => by rw [hacc] at hq; exact hq.elim⟩
   | answer k j to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
     | answer o =>
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       split at hrel
-      · subst hrel; cases hacc
-      · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr, _, _, by exact hR.now, hrel⟩
+      · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+      · rename_i hr; exact .inr ⟨_, rfl, (holds_allT_rules _).2 hr, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
   | unmatched t to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with
-    | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; cases hacc
+    | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
   | event i w =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with
-    | event o => exact ⟨_, rfl, holds_tt, _, _, by exact hR.now, hrel⟩
+    | event o => exact .inr ⟨_, rfl, holds_tt, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
   | clock w tm =>
     obtain ⟨time, t, rfl, htm, -⟩ := decode_clock hx
     cases out with
@@ -357,12 +360,12 @@ theorem rel_reached {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v 
         · rename_i hti
           split at hrel
           · rename_i hfd
-            refine ⟨_, rfl, ?_, _, _, by exact htm, hrel⟩
+            refine .inr ⟨_, rfl, ?_, _, _, by rfl, by rfl, by exact htm, hrel⟩
             simp only [StepOut.reached, ClockOut.taken, holds_andT]
             exact ⟨hfw, hti, hfd⟩
-          · subst hrel; cases hacc
-        · subst hrel; cases hacc
-      · subst hrel; cases hacc
+          · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+        · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
+      · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
 
 /-- An accepted step's end, as the terms say: the step is accepted by them (`acceptedT`), the records term after it
 denotes its records, the time after it is `nowAfter`'s, and every machine's `instances` fits at its records. -/
@@ -373,7 +376,8 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       RelV L v.records (Ty.up _ v.records_data (step T v s x).state.records) (fo.settle.terms.done.records.denote M) ∧
       (inp.nowAfter (SymState.vars (L := L) 0)).denote M = .int (step T v s x).state.now ∧
       instFitsAt L.count v.machines (step T v s x).state.records := by
-  obtain ⟨fo, hfo, hre, s0, a, hnow, hF, hm⟩ := rel_reached hR hx hrel hacc
+  rcases rel_leaf hR hx hrel with ⟨-, -, hn⟩ | ⟨fo, hfo, hre, s0, a, -, -, hnow, hF, hm⟩
+  · exact absurd hacc hn
   generalize step T v s x = r at hacc hm
   revert hm
   cases hfa : fo.settle.fault? M with
@@ -397,72 +401,17 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
 
 /-- A step that is not accepted leaves the records and the time as they were. -/
 theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x)
+    {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hna : (step T v s x).outcome ≠ .accepted) :
     (step T v s x).state.records = s.records ∧ (step T v s x).state.now = s.now := by
-  have fin : ∀ {fo : FinishOut L v (shapes v)} {s0 : State v} {a : Step.Acc v} {r : Result v}, s0 = s →
-      Finished M L T (shapes v) fo s0 a r → r.outcome ≠ .accepted →
-      r.state.records = s.records ∧ r.state.now = s.now := by
-    intro fo s0 a r h0 hF hn
-    obtain ⟨-, hm⟩ := hF
-    split at hm
-    · subst hm h0; exact ⟨rfl, rfl⟩
-    · split at hm
-      · subst hm h0; exact ⟨rfl, rfl⟩
-      · obtain ⟨e, he⟩ := hm; rw [he.result] at hn; exact absurd rfl hn
   generalize step T v s x = r at hrel hna
-  cases inp with
-  | command i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
-    cases out with
-    | command o =>
-      simp only [StepOut.Rel, CommandOut.Rel] at hrel
-      split at hrel
-      · split at hrel
-        · subst hrel; exact ⟨rfl, rfl⟩
-        · split at hrel
-          · split at hrel
-            · subst hrel; exact ⟨rfl, rfl⟩
-            · obtain ⟨-, hm⟩ := hrel
-              split at hm
-              · subst hm; exact ⟨rfl, rfl⟩
-              · split at hm
-                · subst hm; exact ⟨rfl, rfl⟩
-                · obtain ⟨e, he⟩ := hm; rw [he.result] at hna; exact absurd rfl hna
-          · obtain ⟨h, -⟩ := hrel; rw [h]; exact ⟨rfl, rfl⟩
-      · subst hrel; exact ⟨rfl, rfl⟩
-  | query i sc si =>
-    obtain ⟨caller, input, rfl, -, -⟩ := decode_query hx
-    cases out with
-    | query o => obtain ⟨h, -⟩ := hrel; rw [h]; exact ⟨rfl, rfl⟩
-  | answer k j to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    cases out with
-    | answer o =>
-      simp only [StepOut.Rel, AnswerOut.Rel] at hrel
-      split at hrel
-      · subst hrel; exact ⟨rfl, rfl⟩
-      · exact fin rfl hrel hna
-  | unmatched t to w =>
-    obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
-    cases out with
-    | unmatched _ => simp only [StepOut.Rel] at hrel; subst hrel; exact ⟨rfl, rfl⟩
-  | event i w =>
-    obtain ⟨value, rfl, -⟩ := decode_event hx
-    cases out with
-    | event o => exact fin rfl hrel hna
-  | clock w tm =>
-    obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
-    cases out with
-    | clock o =>
-      simp only [StepOut.Rel, ClockOut.Rel] at hrel
-      split at hrel
-      · split at hrel
-        · split at hrel
-          · exact fin rfl hrel hna
-          · subst hrel; exact ⟨rfl, rfl⟩
-        · subst hrel; exact ⟨rfl, rfl⟩
-      · subst hrel; exact ⟨rfl, rfl⟩
+  rcases rel_leaf hR hx hrel with ⟨h1, h2, -⟩ | ⟨fo, -, -, s0, a, h1, h2, -, -, hm⟩
+  · exact ⟨h1, h2⟩
+  split at hm
+  · subst hm; exact ⟨h1, h2⟩
+  · split at hm
+    · subst hm; exact ⟨h1, h2⟩
+    · obtain ⟨e, he⟩ := hm; rw [he.result] at hna; exact absurd rfl hna
 
 theorem holds_le_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb : b.denote M = .int y) :
     Holds M (.le a b) ↔ x ≤ y := by
@@ -698,7 +647,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
         | _ =>
           refine .inr ?_
           have := hnow'; simp only [SymInput.nowAfter] at this; rw [hR.now] at this; injection this with h; exact h.symm
-  · obtain ⟨hrec, hnow⟩ := rel_quiet hx hrel hacc
+  · obtain ⟨hrec, hnow⟩ := rel_quiet hR hx hrel hacc
     have hq := (Step.step_quiet T hacc).1
     refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hrec]; exact hdv, Int.le_refl _⟩,
       .inr hnow⟩⟩
@@ -905,7 +854,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         exact ((trig tr tw htw).2 hF d hd).1 han
       · obtain ⟨tw, htw⟩ := Option.isSome_iff_exists.1 hG
         exact ((trig tr tw htw).2 hF d hd).2
-    · obtain ⟨hrec, hnow⟩ := rel_quiet hxd hrel hacc
+    · obtain ⟨hrec, hnow⟩ := rel_quiet hR hxd hrel hacc
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
       rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
