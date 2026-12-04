@@ -11,7 +11,7 @@ open Tazuna.Ir
 /-- The value is one of the sort that codes the data type `t`, wherever the layout's datatypes and that sort are
 found. -/
 def InTypeSort (L : Layout) (t : Ty) (w : Val) : Prop :=
-  t.isData = true → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ → Val.InSort dts σ w
+  t.isData = true → ∀ dts σ, L.datatypes? = some dts → L.sort? t = some σ → Val.InSort dts σ w
 
 section
 variable {L : Layout} {dts : List Datatype}
@@ -57,18 +57,18 @@ where
 item types. -/
 theorem coll_dts (hd : L.datatypes? = some dts) {c : Ty} {item : List Ty} {d n : Nat} (hc : L.find? c = some (d, n))
     (hD : ∀ D, L.datatype? (c, n) = some D →
-      ∃ s, L.srt? (.tuple (Ty.bool :: item)) = some s ∧ D = ⟨[List.replicate n s]⟩) :
-    ∃ dt m ss, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) ∧ item.mapM L.srt? = some ss ∧
+      ∃ s, L.sort? (.tuple (Ty.bool :: item)) = some s ∧ D = ⟨[List.replicate n s]⟩) :
+    ∃ dt m ss, L.find? (.tuple (Ty.bool :: item)) = some (dt, m) ∧ item.mapM L.sort? = some ss ∧
       dts[d]? = some ⟨[List.replicate n (.dt dt)]⟩ ∧ dts[dt]? = some ⟨[.bool :: ss]⟩ := by
   obtain ⟨D, hD1, hD2⟩ := find_datatype hd hc
   obtain ⟨s, hs, rfl⟩ := hD D hD1
-  simp only [Layout.srt?, Option.map_eq_some_iff] at hs
+  simp only [Layout.sort?, Option.map_eq_some_iff] at hs
   obtain ⟨⟨dt, m⟩, hft, rfl⟩ := hs
   obtain ⟨E, hE1, hE2⟩ := find_datatype hd hft
   simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.bind_eq_some_iff,
     Option.some.injEq] at hE1
   obtain ⟨_, ⟨b, hb, ss, hss, rfl⟩, rfl⟩ := hE1
-  have : b = .bool := by simpa [Layout.srt?] using hb.symm
+  have : b = .bool := by simpa [Layout.sort?] using hb.symm
   subst this
   exact ⟨dt, m, ss, hft, hss, hD2, hE2⟩
 
@@ -86,31 +86,31 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
     · exact fixSlots_mem h
 
 /-- The sort of a found type: the datatype it is declared as. -/
-theorem srt_dt {t : Ty} {σ : SmtSort} (hs : L.srt? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
+theorem sort?_dt {t : Ty} {σ : SmtSort} (hs : L.sort? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
     (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
-  simp only [Layout.srt?, Ty.primSort?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
+  simp only [Layout.sort?, Ty.primSort?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
   obtain ⟨⟨d, n⟩, hf, rfl⟩ := hs
   exact ⟨d, n, hf, rfl⟩
 
 mutual
 /-- `fixV` puts any value in the sort of a data type the layout has. -/
 theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : SmtSort) →
-    L.srt? t = some σ → Val.InSort dts σ (fixV L t w)
+    L.sort? t = some σ → Val.InSort dts σ (fixV L t w)
   | .int, _, w, σ, hs | .point _, _, w, σ, hs | .span, _, w, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     unfold fixV; split <;> simp [Val.InSort]
   | .dsl k a, hx, w, σ, hs => by
     simp only [Ty.isData, beq_iff_eq] at hx; subst hx
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     unfold fixV; split <;> simp [Val.InSort]
   | .bool, _, w, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     unfold fixV; split <;> simp [Val.InSort]
   | .str, _, w, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     unfold fixV; split <;> trivial
   | .id, _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     unfold fixV; simp only [hf]
@@ -119,7 +119,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     · exact inSort_ctor hD2 rfl (by simp [Val.InSorts, Val.InSort])
     · exact inSort_ctor hD2 rfl (by simp [Val.InSorts, Val.InSort])
   | .adt i a [], _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     unfold fixV; simp only [hf]
@@ -129,7 +129,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
       · exact inSort_ctor hD2 rfl trivial
     · exact inSort_ctor hD2 rfl trivial
   | .adt i a (fs :: rest), hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Ty.isData] at hx
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
@@ -146,7 +146,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
       · exact hk 0 [] (by simp)
     · exact hk 0 [] (by simp)
   | .tuple ts, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -154,7 +154,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     unfold fixV; simp only [hf]
     exact inSort_ctor hD2 rfl (fixVs_inSorts hd ts (by simpa [Ty.isData] using hx) w.args ss hss)
   | .bag t, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -168,7 +168,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     exact ⟨fixV_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .list t, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -182,7 +182,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
     exact ⟨fixV_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .table k v, hx, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -197,11 +197,11 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     simp only [Ty.isData, Bool.and_eq_true] at hx
     exact ⟨fixV_inSort hd k hx.1 _ sk hsk, fixV_inSort hd v hx.2 _ sv hsv, trivial⟩
   | .fn ps r, _, w, σ, hs | .param _, _, w, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, -⟩ := find_datatype hd hf
     simp [Layout.datatype?] at hD1
 theorem fixVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (vals : List Val) →
-    (ss : List SmtSort) → ts.mapM L.srt? = some ss → Val.InSorts dts ss (fixVs L ts vals)
+    (ss : List SmtSort) → ts.mapM L.sort? = some ss → Val.InSorts dts ss (fixVs L ts vals)
   | [], _, _, ss, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
   | t :: ts, hx, vals, ss, h => by
@@ -211,7 +211,7 @@ theorem fixVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isD
     simp only [Ty.isDatas, Bool.and_eq_true] at hx
     exact ⟨fixV_inSort hd t hx.1 _ s hs, fixVs_inSorts hd ts hx.2 _ ss' hss⟩
 theorem fixAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (List Ty)) → Ty.isDatass vs = true → (k : Nat) →
-    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.mapM L.srt?) = some fss →
+    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.mapM L.sort?) = some fss →
     ∃ ss, fss[k]? = some ss ∧ Val.InSorts dts ss (fixAlts L vs k vals)
   | [], _, _, hk, _, _, _ => by simp at hk
   | fs :: vs, hx, k, hk, vals, fss, h => by
@@ -240,22 +240,22 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
 mutual
 /-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/
 theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (x : t.den) → (w : Val) →
-    embedV L t x = some w → (σ : SmtSort) → L.srt? t = some σ → Val.InSort dts σ w
+    embedV L t x = some w → (σ : SmtSort) → L.sort? t = some σ → Val.InSort dts σ w
   | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs | .span, _, x, w, h, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .dsl k a, hx, x, w, h, σ, hs => by
     simp only [Ty.isData, beq_iff_eq] at hx; subst hx
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .bool, _, x, w, h, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .str, _, x, w, h, σ, hs => by
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
     simp only [embedV, Option.some.injEq] at h; subst h; trivial
   | .id, _, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
     simp only [embedV, hf, Option.map_some, Option.some.injEq] at h; subst h
@@ -264,7 +264,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     | named s => exact inSort_ctor hD2 rfl (by simp [Val.InSorts, Val.InSort])
   | .adt i a [], _, x, _, _, _, _ => nomatch x
   | .adt i a (fs :: rest), hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -273,7 +273,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     obtain ⟨j, vals, ss, rfl, hss, hin⟩ := embedAlts_inSort hd d 0 (fs :: rest) hx x w h fss hfss
     exact inSort_ctor hD2 (by simpa using hss) hin
   | .tuple ts, hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
@@ -282,7 +282,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     obtain ⟨vals, hv, rfl⟩ := map_some.1 h
     exact inSort_ctor hD2 rfl (embedVs_inSorts hd ts (by simpa [Ty.isData] using hx) x vals hv ss hss)
   | .bag t, hx, xs, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -302,7 +302,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
     · rw [hz]; exact ⟨fixV_inSort hd t hxt _ s hs', trivial⟩
   | .list t, hx, xs, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -322,7 +322,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
     · rw [hz]; exact ⟨fixV_inSort hd t hxt _ s hs', trivial⟩
   | .table k v, hx, x, w, h, σ, hs => by
-    obtain ⟨d, n, hf, rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
@@ -344,7 +344,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
     · rw [hz]; exact ⟨fixV_inSort hd k hx.1 _ sk hsk, fixV_inSort hd v hx.2 _ sv' hsv', trivial⟩
   | .fn .., _, _, w, h, _, _ | .param _, _, _, w, h, _, _ => by simp [embedV] at h
 theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (x : Ty.dens ts) →
-    (vals : List Val) → embedVs L ts x = some vals → (ss : List SmtSort) → ts.mapM L.srt? = some ss →
+    (vals : List Val) → embedVs L ts x = some vals → (ss : List SmtSort) → ts.mapM L.sort? = some ss →
     Val.InSorts dts ss vals
   | [], _, _, vals, h, ss, hs => by
     simp only [embedVs, Option.some.injEq] at h; subst h
@@ -360,7 +360,7 @@ theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.i
     exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedVs_inSorts hd ts hx.2 xs as has ss' hss⟩
 theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
     Ty.isDatass vs = true → (x : Ty.alts vs) → (w : Val) → embedAlts L d k vs x = some w →
-    (fss : List (List SmtSort)) → vs.mapM (·.mapM L.srt?) = some fss →
+    (fss : List (List SmtSort)) → vs.mapM (·.mapM L.sort?) = some fss →
     ∃ j vals ss, w = .ctor d (k + j) vals ∧ fss[j]? = some ss ∧ Val.InSorts dts ss vals
   | k, fs :: _, hx, .inl x, w, h, fss, hf => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
@@ -568,10 +568,10 @@ end
 theorem inTypeSort_int {t : Ty} {n : Int} (h : Sorted L t (.int n)) : InTypeSort L t (.int n) := by
   intro _ _ σ _ hs
   cases t with
-  | int | point _ | span => simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial
+  | int | point _ | span => simp only [Layout.sort?, Option.some.injEq] at hs; subst hs; trivial
   | dsl k a =>
     cases k <;> simp only [Sorted] at h
-    simp only [Layout.srt?, Option.some.injEq] at hs; subst hs; trivial
+    simp only [Layout.sort?, Option.some.injEq] at hs; subst hs; trivial
   | adt i a vs =>
     obtain ⟨d, n, -, h⟩ := h
     cases vs <;> simp [SortedAlts] at h

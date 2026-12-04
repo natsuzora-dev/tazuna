@@ -33,7 +33,7 @@ theorem varSorted_of_sorted {L : Layout} {t : Ty} {w : Val} (h : Sorted L t w) :
 whose variables have the types `tys`: such a question declares the layout's datatypes and each variable at its type's
 sort. -/
 def LayoutSorted (L : Layout) (tys : List Ty) (M : Model) : Prop :=
-  ∀ dts vars, L.datatypes? = some dts → tys.mapM L.srt? = some vars → WellSorted dts vars M
+  ∀ dts vars, L.datatypes? = some dts → tys.mapM L.sort? = some vars → WellSorted dts vars M
 
 /-- Every variable's sort holds a value, as SMT-LIB requires of every sort a script declares: some SMT-LIB structure
 for the declarations has variables of the types. -/
@@ -130,7 +130,7 @@ theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Model)
 /-- An unsat question has no model whose variables hold values of the types it was built with that is an SMT-LIB
 structure for every question built from the layout with those types, as the question is. -/
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : List Ty} (ht : q.tys = tys)
-    (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.srt? = some q.vars) (M : Model)
+    (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.sort? = some q.vars) (M : Model)
     (hM : ∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) (hS : LayoutSorted L tys M) :
     ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   subst ht; exact h.noModel M hM (hS _ _ hd hv)

@@ -310,7 +310,7 @@ def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
 /-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
 def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
-  let vars ← r.tys.mapM fun ty => need (lacks ty) (L.srt? ty)
+  let vars ← r.tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.gaps ++ r.gaps,
     r.last⟩
 
@@ -331,7 +331,7 @@ theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B
 
 /-- The runs declare each variable at its type's sort. -/
 theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
-    B.tys.mapM L.srt? = some B.vars := by
+    B.tys.mapM L.sort? = some B.vars := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   obtain ⟨-, -, ht, hv, -⟩ := initBase_ok L v senv h0

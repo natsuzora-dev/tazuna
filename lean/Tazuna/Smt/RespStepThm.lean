@@ -683,7 +683,7 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq)) :
     ∀ q ∈ [bq, tq], q.tys = stateTys v (shapes v) ++ inp.tys ++ [v.event] ∧ L.datatypes? = some q.datatypes ∧
-      q.tys.mapM L.srt? = some q.vars := by
+      q.tys.mapM L.sort? = some q.vars := by
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -695,7 +695,7 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   have one : ∀ X, ((a.script X).addVar v.event srt twf).tys = stateTys v (shapes v) ++ inp.tys ++ [v.event] ∧
       L.datatypes? = some ((a.script X).addVar v.event srt twf).datatypes ∧
-      ((a.script X).addVar v.event srt twf).tys.mapM L.srt? = some ((a.script X).addVar v.event srt twf).vars := by
+      ((a.script X).addVar v.event srt twf).tys.mapM L.sort? = some ((a.script X).addVar v.event srt twf).vars := by
     intro X
     refine ⟨by simp [TypedScript.addVar, StepAsk.script, (stepAsk_ok ha).tys], (stepAsk_ok ha).dts, ?_⟩
     simp only [TypedScript.addVar, StepAsk.script, List.mapM_append, (stepAsk_ok ha).vars, List.mapM_cons, List.mapM_nil, need_ok.1 hsrt]
@@ -723,7 +723,7 @@ theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {cod
   · exact stepInputs_data hc hin t ht
   · exact v.event_data
 
-theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys ++ more).mapM L.srt? = some vs)
+theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys ++ more).mapM L.sort? = some vs)
     (h : LayoutSorted L (tys ++ more) M) : LayoutSorted L tys M :=
   layoutSorted_of (fun dts hd => (h dts vs hd hv).2) fun n t ht dts σ hd hs =>
     (h dts vs hd hv).1 n σ (by
@@ -774,7 +774,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
   have bnd : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp.OfKind s x →
       ∀ (a : StepAsk L v inp.stepKind) (M : Model) (more : List Ty)
       (vs : List SmtSort), stepAsk L T P v senv coded inp = .ok a →
-      (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.srt? = some vs →
+      (stateTys v (shapes v) ++ inp.tys ++ more).mapM L.sort? = some vs →
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
         Sorted L (stateTys v (shapes v) ++ inp.tys ++ more)[j] (M.vars j)) →
       LayoutSorted L (stateTys v (shapes v) ++ inp.tys ++ more) M →
@@ -825,7 +825,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     simp only [List.append_nil] at hM hsel
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem hcv
     have hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x := by
-      obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v (shapes v) ++ inp.tys ++ []).mapM L.srt? = some vs :=
+      obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v (shapes v) ++ inp.tys ++ []).mapM L.sort? = some vs :=
         ⟨_, by simpa [(stepAsk_ok ha).tys] using (stepAsk_ok ha).vars⟩
       exact bnd inp hmem hcv a M [] vs ha hvs (by simpa using hM) (by simpa using hsel)
     obtain ⟨-, -, -, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hxd hcase hW.2 hxb hb
@@ -1020,7 +1020,7 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   refine sound_bind (Fun.code_ofService c hv _ hreach.then_ hroot.2.1) fun ⟨fq, _⟩ hq => ?_
   refine sound_bind (Fun.code_ofService c hv _ hreach.deadline hroot.2.2) fun ⟨fd, _⟩ hd => ?_
   refine sound_bind (sound_lacksData hev fun hh _ _ => atomsT_isSome (W := .wf) _ hh hee (fun _ => hep) _) fun _ _ => ?_
-  refine sound_bind (sound_srt hev) fun _ _ => ?_
+  refine sound_bind (sound_sort? hev) fun _ _ => ?_
   refine sound_bind (kindTimelyT_sound (fun m hm => (h.machines m hm).1) senv.machines _ inp) fun _ _ => ?_
   refine sound_bind (p := fun _ => True) ?_ fun _ _ => ?_
   · unfold respGoalT

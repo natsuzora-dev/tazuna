@@ -382,7 +382,7 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
-  let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
+  let vars ← tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
     asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
@@ -415,7 +415,7 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   step : encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
   dts : L.datatypes? = some a.base.datatypes
-  vars : a.base.tys.mapM L.srt? = some a.base.vars
+  vars : a.base.tys.mapM L.sort? = some a.base.vars
   context : ∃ iwf shape, inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
@@ -500,7 +500,7 @@ theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) se
 
 theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
-    ∀ q ∈ qs, q.ask.tys.mapM L.srt? = some q.ask.vars := by
+    ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

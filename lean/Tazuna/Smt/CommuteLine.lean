@@ -109,7 +109,7 @@ theorem effectSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
 keeps them related. -/
 theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) :
     ∃ z', RelV L (.dsl .effect [e]) (EffectV.own x) z' ∧
-      ∀ dts σ, L.datatypes? = some dts → L.srt? (.dsl .effect [e]) = some σ → Val.InSort dts σ z' := by
+      ∀ dts σ, L.datatypes? = some dts → L.sort? (.dsl .effect [e]) = some σ → Val.InSort dts σ z' := by
   obtain ⟨d, n, hf, hr⟩ := h
   obtain ⟨k, key, vals, hk, -, hh⟩ := hr
   have hfs : (L.effectFields e)[(L.effectsOf e).length + k]? = some key.fields := by
@@ -132,7 +132,7 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
         refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relData _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDatas _ _ _ hrs⟩
         simp [fixV, ← h6, hfg, Val.args]
-  · obtain ⟨d', n', hf', rfl⟩ := srt_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+  · obtain ⟨d', n', hf', rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'
     cases hf'
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
@@ -145,8 +145,8 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
       obtain ⟨fss, hfss, rfl⟩ := hD1
       have hss := mapM_getElem? hfss ((L.effectsOf e).length + k)
       rw [hfs, Option.bind_some] at hss
-      have hsome : (key.fields.mapM L.srt?).isSome := by
-        have := mapM_isSome (fun x => x.mapM L.srt?) (L.effectFields e)
+      have hsome : (key.fields.mapM L.sort?).isSome := by
+        have := mapM_isSome (fun x => x.mapM L.sort?) (L.effectFields e)
         rw [hfss] at this
         exact List.all_eq_true.1 this.symm _ (List.mem_of_getElem? hfs)
       obtain ⟨ss, hss''⟩ := Option.isSome_iff_exists.1 hsome
@@ -220,7 +220,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
     exact List.getElem_replicate ..
   have hpair : ∀ w n (h : n < (commuteQTys v w).length) (h' : n < (commuteTys v).length),
       (commuteQTys v w)[n] = (commuteTys v)[n] := fun _ n _ h' => List.getElem_append_left h'
-  have hvar : ∀ n t, (commuteTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ →
+  have hvar : ∀ n t, (commuteTys v)[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.sort? t = some σ →
       Val.InSort dts σ ((coverModel L base).vars n) := fun n t ht dts σ hD hs => by
     by_cases hlt : n < (stateTys v (shapes v)).length
     · have hget : (stateTys v (shapes v))[n]? = some t := by
@@ -290,7 +290,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
       subst ht'
       obtain ⟨i, hi⟩ := hints w ws n (by omega) hn
       rw [hi]
-      simp only [Layout.srt?, Option.some.injEq] at hs
+      simp only [Layout.sort?, Option.some.injEq] at hs
       subst hs
       trivial
 

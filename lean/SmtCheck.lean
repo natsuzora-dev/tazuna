@@ -356,7 +356,7 @@ def bagsAndTables (n : Nat) : Ty → Nat
 longest literal's slots. -/
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Smt.ExprAt.tys e)
-  match encode L (G := []) () e (), L.srt? t, L.datatypes? with
+  match encode L (G := []) () e (), L.sort? t, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     let some term := Code.sorted? t code | throw "no term"
     pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond], shows := [0] })
@@ -369,7 +369,7 @@ def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
 
 def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) := do
   let L := Layout.addTys (fun _ => 3) {} [.id]
-  match encode L (G := []) () (freshOf index) (.var 1, ()), L.srt? .id, L.datatypes? with
+  match encode L (G := []) () (freshOf index) (.var 1, ()), L.sort? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
     pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
                shows := [0] })

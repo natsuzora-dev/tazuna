@@ -247,7 +247,7 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let n1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownAtoms L v.event senv.dE (.names S.fresh) k1 (.var n))
   let n2 ← need (lacksDatas (L.ownsOf v.event)[k2].fields) (ownAtoms L v.event senv.dE (.names S.fresh) k2 (.var (n + 1)))
   let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh S.pending)
-  let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.srt? ty)
+  let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.sort? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List (Term .bool)) : TypedScript :=

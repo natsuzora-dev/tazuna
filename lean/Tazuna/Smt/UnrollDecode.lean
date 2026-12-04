@@ -17,8 +17,8 @@ open Tazuna.Ir
 section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
-theorem sorted_of_srt (hL : SortedLayout L) {t : Ty} (hs : (L.srt? t).isSome = true) : t.sorted = true := by
-  unfold Layout.srt? at hs
+theorem sorted_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) : t.sorted = true := by
+  unfold Layout.sort? at hs
   split at hs
   · rename_i hp
     cases t
@@ -28,9 +28,9 @@ theorem sorted_of_srt (hL : SortedLayout L) {t : Ty} (hs : (L.srt? t).isSome = t
     exact sorted_of_find hL hx
 
 /-- A data type that has a sort is comparable. -/
-theorem comparable_of_srt (hL : SortedLayout L) {t : Ty} (hs : (L.srt? t).isSome = true) (hd : t.isData = true) :
+theorem comparable_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) (hd : t.isData = true) :
     t.comparable = true :=
-  Ty.comparable_of_sorted t (sorted_of_srt hL hs) hd
+  Ty.comparable_of_sorted t (sorted_of_sort? hL hs) hd
 
 theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx : RelV L t x w) :
     RelV L t (Ty.up t h' (Ty.down t h x)) w := by
@@ -39,10 +39,10 @@ theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx
 
 /-- A decoded value whose names term holds has its names below the counter, under every renaming that keeps them. -/
 theorem names_valid (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
-    (hs : (L.srt? t).isSome = true) (hd : t.isData = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c)
+    (hs : (L.sort? t).isSome = true) (hd : t.isData = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c)
     (hc : Holds M c) {y : t.den} (hy : decodeV L t (x.denote M) = some y) :
     ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t (Ty.down t hd y) (Ty.down t hd y) := fun _ hP =>
-  have hcomp := comparable_of_srt hL hs hd
+  have hcomp := comparable_of_sort? hL hs hd
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
 
 /-- A decoded value whose `knownT` holds carries only ids from outside or among `seen`. -/
@@ -56,7 +56,7 @@ outside or shown. An answer to no request is no such input, since it is refused.
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
     {inp : SymInput L v (shapes v) n} {fresh : Term .int} {valid : Term .bool} {s : State v} {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
-    (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.srt? t).isSome = true)
+    (hK : Holds M (inp.knownT L shown)) (hs : IdsExact M L shown seen) (hsrt : ∀ t ∈ inp.tys, (L.sort? t).isSome = true)
     (hnu : ∀ t a b, inp ≠ .unmatched t a b) {x : Input v} (hdec : inp.decode M L hc = some x) : x.Shown T seen s := by
   cases inp with
   | command i ci ii =>
@@ -501,7 +501,7 @@ shown positions are exactly the ids `seen`, is the step from `s` on the input it
 `Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
-    (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
+    (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true)
     (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
     (hx : (unrollOne L T P v senv .taken S shown i b f).step.decode M L chk.callerData = some x) :
     StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).step s x ∧ x.Shown T seen s ∧
@@ -558,7 +558,7 @@ theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown 
     obtain ⟨_, -, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
     simp [StepGoal.taken, StepOut.after, Holds, Val.toBool, Term.denote] at hokH
-  have hsi : ∀ ty ∈ inp.tys, (L.srt? ty).isSome = true := fun ty hty =>
+  have hsi : ∀ ty ∈ inp.tys, (L.sort? ty).isSome = true := fun ty hty =>
     hsrt ty (List.mem_append_right _ (List.mem_flatMap.2 ⟨inp, hinp', hty⟩))
   refine ⟨⟨⟨_, htaken, hdec, hrel⟩, hnf, stateRel_share ?_, hR⟩,
     input_shown hL T hR.fresh hvt hvalid hknown hs hsi hnu hdec, ?_⟩

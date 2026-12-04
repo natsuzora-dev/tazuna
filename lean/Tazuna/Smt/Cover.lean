@@ -92,7 +92,7 @@ theorem coverModel_vars {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w
 /-- A model is an SMT-LIB structure for the layout's questions over `tys` where its selectors on other constructors
 are and each variable holds a value of its type's sort. -/
 theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts → SelectorSorted dts M)
-    (hv : ∀ n t, tys[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.srt? t = some σ → Val.InSort dts σ (M.vars n)) :
+    (hv : ∀ n t, tys[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.sort? t = some σ → Val.InSort dts σ (M.vars n)) :
     LayoutSorted L tys M := by
   intro dts vars hd hvars
   refine ⟨fun n σ hn => ?_, hS dts hd⟩
@@ -740,7 +740,7 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   bounded : L.written.state s = true
   inBounds : L.written.input x = true
   unsat : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
-    q.tys.mapM L.srt? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
+    q.tys.mapM L.sort? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
 /-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
 theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}

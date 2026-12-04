@@ -1361,25 +1361,26 @@ def addTys (L : Layout) (ts : List Ty) : Layout :=
 
 end
 
-/-- The sort that codes values of a first-order type. -/
-def srt? (L : Layout) (t : Ty) : Option SmtSort :=
+/-- The sort that codes values of a first-order type, as `Layout.sort` gives it, but none where the layout has no
+datatype for the type instead of `Layout.dtOf`'s default. -/
+def sort? (L : Layout) (t : Ty) : Option SmtSort :=
   match t.primSort? with
   | some s => some s
   | none => (L.find? t).map fun (d, _) => .dt d
 
 /-- The declaration of a layout entry's datatype. -/
 def datatype? (L : Layout) : Ty × Nat → Option Datatype
-  | (.tuple ts, _) => do pure ⟨[← ts.mapM L.srt?]⟩
+  | (.tuple ts, _) => do pure ⟨[← ts.mapM L.sort?]⟩
   -- A datatype needs a constructor (SMT-LIB declares none without one), so a type without variants gets one that codes
   -- no value; so does the effect datatype with no kind.
   | (.adt _ _ [], _) => some ⟨[[]]⟩
-  | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.mapM L.srt?)⟩
+  | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.mapM L.sort?)⟩
   | (.id, _) => some ⟨[[.int, .str], [.str]]⟩
-  | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.srt? (.tuple [Ty.bool, t]))]⟩
-  | (.table k v, n) => do pure ⟨[List.replicate n (← L.srt? (.tuple [Ty.bool, k, v]))]⟩
+  | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, t]))]⟩
+  | (.table k v, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, k, v]))]⟩
   | (.dsl .effect [e], _) => match L.effectFields e with
     | [] => some ⟨[[]]⟩
-    | fss => do pure ⟨← fss.mapM (·.mapM L.srt?)⟩
+    | fss => do pure ⟨← fss.mapM (·.mapM L.sort?)⟩
   | _ => none
 
 def datatypes? (L : Layout) : Option (List Datatype) := L.types.mapM L.datatype?

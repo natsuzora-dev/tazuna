@@ -171,7 +171,7 @@ def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV
   let (fd, cd) ← resp.deadline.code L
   let tr : Term (L.sort v.event) := .var (trigVar inp)
   let twf ← need (lacksData v.event) (atomsT L .wf v.event tr)
-  let srt ← need (lacks v.event) (L.srt? v.event)
+  let srt ← need (lacks v.event) (L.sort? v.event)
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let tm ← kindTimelyT L senv.machines S inp
   let (gOpen, gKeep, c) ← respGoalT L fa fq fd (resp.withinNat : Int) senv.tys senv.optMs S inp a.t.out tr

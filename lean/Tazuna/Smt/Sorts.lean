@@ -5,7 +5,7 @@ import Tazuna.Smt.Unsat
 import Tazuna.Smt.LayoutCovers
 
 /-! Every sort a script declares holds a value, so `Unsat`'s premise is never free: a sort with no value would make
-every question over it unsat whatever it asked. A script declares its variables at `Layout.srt?` of their types and
+every question over it unsat whatever it asked. A script declares its variables at `Layout.sort?` of their types and
 its datatypes from `Layout.datatypes?`; where both are found, every data
 type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's a value of `EffectSorted`
 (`varSorted_exists`): a constructor whose fields' sorts are found too, or a collection whose slots are all free.
@@ -31,10 +31,10 @@ theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t
   rw [show L.types.mapM L.datatype? = L.datatypes? from rfl, hd] at hall
   exact List.all_eq_true.1 hall.symm _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
-theorem srt_found {t : Ty} (h : (L.srt? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
+theorem sort?_found {t : Ty} (h : (L.sort? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
     (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp) :
     ∃ x, L.find? t = some x := by
-  simp only [Layout.srt?, Ty.primSort?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
+  simp only [Layout.sort?, Ty.primSort?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
   exact Option.isSome_iff_exists.1 h
 
 theorem slotsView_free (dt : Nat) (zs : List Val) : (n : Nat) →
@@ -57,7 +57,7 @@ variable {dts : List Datatype}
 
 mutual
 /-- A data type whose sort a script can declare holds a value of that sort. -/
-theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).isSome = true → t.isData = true →
+theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.sort? t).isSome = true → t.isData = true →
     ∃ w, Sorted L t w
   | .int, _, _ | .point _, _, _ | .span, _, _ => ⟨.int 0, 0, rfl⟩
   | .bool, _, _ => ⟨.bool false, false, rfl⟩
@@ -66,50 +66,50 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.srt? t).i
     obtain rfl := sorted_dsl_data hx
     exact ⟨.int 0, 0, rfl⟩
   | .id, hs, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 1 [.str default], d, n, hf, .inr ⟨default, rfl⟩⟩
   | .adt i a [], hs, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 0 [], d, n, hf, rfl, rfl⟩
   | .adt i a (fs :: rest), hs, hx => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.isSome_bind] at hdt
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at hx
     obtain ⟨ws, hws⟩ := sortedVs_exists hd fs ((mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind hdt)) hx.1
     exact ⟨.ctor d 0 ws, d, n, hf, 0, ws, rfl, .inl ⟨rfl, hws⟩⟩
   | .tuple ts, hs, hx => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
     obtain ⟨ws, hws⟩ := sortedVs_exists hd ts ((mapM_isSome_iff _ _).1 (by simpa using hdt)) (by simpa [Ty.isData] using hx)
     exact ⟨.ctor d 0 ws, d, n, ws, hf, rfl, hws⟩
   | .bag t, hs, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
-    obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
+    obtain ⟨⟨dt, m⟩, hft⟩ := sort?_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
       (by simp) (by simp)
     exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .list t, hs, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
-    obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
+    obtain ⟨⟨dt, m⟩, hft⟩ := sort?_found (t := .tuple [Ty.bool, t]) (by simpa using hdt) (by simp) (by simp) (by simp)
       (by simp) (by simp)
     exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .table k v, hs, _ => by
-    obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.isSome_bind] at hdt
-    obtain ⟨⟨dt, m⟩, hft⟩ := srt_found (t := .tuple [Ty.bool, k, v]) (by simpa using hdt) (by simp) (by simp)
+    obtain ⟨⟨dt, m⟩, hft⟩ := sort?_found (t := .tuple [Ty.bool, k, v]) (by simpa using hdt) (by simp) (by simp)
       (by simp) (by simp) (by simp)
     exact ⟨_, d, n, dt, _, Layout.coll?_of hf hft, collView_free d dt n [.int 0, .int 0], fun _ hp h => (free_occupied hp h).elim⟩
   | .fn .., hs, _ | .param _, hs, _ => by
-    obtain ⟨x, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+    obtain ⟨x, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have := datatype_of_find hd hf
     simp [Layout.datatype?] at this
-theorem sortedVs_exists (hd : L.datatypes? = some dts) : (ts : List Ty) → (∀ t ∈ ts, (L.srt? t).isSome = true) →
+theorem sortedVs_exists (hd : L.datatypes? = some dts) : (ts : List Ty) → (∀ t ∈ ts, (L.sort? t).isSome = true) →
     Ty.isDatas ts = true → ∃ ws, SortedVs L ts ws
   | [], _, _ => ⟨[], trivial⟩
   | t :: ts, hs, hx => by
@@ -121,16 +121,16 @@ end
 
 /-- A data type's or an effect type's sort that a script can declare holds a value of the sort it declares, which is
 one of its SMT sort too. -/
-theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.srt? t).isSome = true)
+theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.sort? t).isSome = true)
     (ht : t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
-    ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.srt? t = some σ → Val.InSort dts' σ w := by
+    ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.sort? t = some σ → Val.InSort dts' σ w := by
   rcases ht with ht | ⟨e, rfl⟩
   · obtain ⟨w, hw⟩ := sorted_exists hd t hs ht
     exact ⟨fixV L t w, varSorted_of_sorted (fixV_sorted t w hw), fixV_inTypeSort t w ht⟩
-  obtain ⟨⟨d, n⟩, hf⟩ := srt_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
+  obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
   have hdt := datatype_of_find hd hf
-  have hsrt : ∀ σ, L.srt? (.dsl .effect [e]) = some σ → σ = .dt d := fun σ h => by
-    obtain ⟨d', n', hf', rfl⟩ := srt_dt h (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
+  have hsrt : ∀ σ, L.sort? (.dsl .effect [e]) = some σ → σ = .dt d := fun σ h => by
+    obtain ⟨d', n', hf', rfl⟩ := sort?_dt h (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'; cases hf'; rfl
   cases hfs : L.effectFields e with
   | nil =>
@@ -160,11 +160,11 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
 /-- The sorts of a script's variables hold values wherever the script's declarations are found and each type is data
 or an effect: `Unsat`'s `sorts`. -/
 theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
-    (hv : tys.mapM L.srt? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
+    (hv : tys.mapM L.sort? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
     SortsInhabited L tys := by
-  have hs := (mapM_isSome_iff L.srt? tys).1 (by simp [hv])
+  have hs := (mapM_isSome_iff L.sort? tys).1 (by simp [hv])
   have hw : ∀ n (h : n < tys.length), ∃ w, VarSorted L tys[n] w ∧
-      ∀ dts' σ, L.datatypes? = some dts' → L.srt? tys[n] = some σ → Val.InSort dts' σ w := fun n h =>
+      ∀ dts' σ, L.datatypes? = some dts' → L.sort? tys[n] = some σ → Val.InSort dts' σ w := fun n h =>
     varSorted_exists hL hd (hs _ (List.getElem_mem h)) (ht _ (List.getElem_mem h))
   refine ⟨{ coverModel L [] with vars := fun n => if h : n < tys.length then (hw n h).choose else .bool false },
     fun n h => ?_, layoutSorted_of (fun _ h => selectorSorted_coverModel L [] h) fun n t hn dts' σ hd' hσ => ?_⟩

@@ -75,7 +75,7 @@ def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (Te
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let some wf := S.wf L | throw "no well-formedness"
   let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
-  let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
+  let some vars := (stateTys v (shapes v) ++ inputs).mapM L.sort? | throw "no sort"
   let some dts := L.datatypes? | throw "no datatypes"
   pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 

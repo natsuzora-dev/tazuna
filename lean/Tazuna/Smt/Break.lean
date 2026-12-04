@@ -193,9 +193,9 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         (List.replicate (d - ps.length) none ++ ps.dropLast.map some)
       rw [hr] at this; simp at this; omega
     rw [hflen] at htys
-    have hsrtBd : ∀ t ∈ Bd.tys, (L.srt? t).isSome = true :=
+    have hsrtBd : ∀ t ∈ Bd.tys, (L.sort? t).isSome = true :=
       (mapM_isSome_iff _ _).1 (by rw [unrollBase_vars L T P v senv hBd]; rfl)
-    have hsrt : ∀ t ∈ tys, (L.srt? t).isSome = true := fun t ht => hsrtBd t (by rw [htys]; exact List.mem_append_left _ ht)
+    have hsrt : ∀ t ∈ tys, (L.sort? t).isSome = true := fun t ht => hsrtBd t (by rw [htys]; exact List.mem_append_left _ ht)
     have hfits : RunFits L T P v hc [] (Step.State.init v) ys := runFits_shown L T P v hc [] _ ys hinYs hshYs hno
     have hcov := unrollSteps_covers (M := M) chk senv hL ys _ hpk B0.last [] 0 0 (init_rel hS0)
       Step.init_inv (fun _ => rfl) IdsExact.nil (by rw [hr]; exact hsrt) (by rw [hr]; exact hnr) hfits fun q h => by
@@ -207,7 +207,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
     rw [List.nil_append] at hsEnd
     rw [hsl] at hnr' hun
     have hsrtB : ∀ t ∈ (unrollOne L T P v senv (.breaks g) last
-        (steps.flatMap (·.shows)) ys.length tys.length (some k)).tys, (L.srt? t).isSome = true := by
+        (steps.flatMap (·.shows)) ys.length tys.length (some k)).tys, (L.sort? t).isSome = true := by
       intro t ht
       exact hsrtBd t (by rw [htys]; exact List.mem_append_right _ ht)
     have hbrk := unrollOne_covers chk senv hL (.breaks g) last
