@@ -107,21 +107,76 @@ section
 variable {v : ServiceV} (T : List TypeDecl) (resp : ResponseV v.records v.event) (F : v.records.den0 → Prop)
   (G : v.event.den0 → Prop)
 
+/-- A part of the response one step can break for a trigger. -/
+inductive ResponseV.Part where
+  /-- The step applies a trigger it does not answer, and after it the trigger's deadline is missing or later than
+  the step's time plus `within`. -/
+  | opensLate
+  /-- The trigger had a deadline before the step, the step does not answer it, and after it the deadline is missing
+  or later. -/
+  | movesLater
+  /-- The trigger had a deadline before the step, and the step moves the time past it. -/
+  | passes
+deriving DecidableEq
+
+/-- Whether the part reads a trigger that waits before the step. -/
+def ResponseV.Part.waiting : ResponseV.Part → Bool
+  | .opensLate => false
+  | .movesLater | .passes => true
+
+/-- Whether the step from `s` on `x` breaks the part for the trigger `tr`. -/
+def ResponseV.broken (s : State v) (x : Input v) (tr : v.event.den0) : ResponseV.Part → Bool
+  | .opensLate => (step T v s x).events.any fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
+      match resp.deadlineAt (step T v s x).state.records ev with
+      | some d => decide (d > (step T v s x).state.now + (resp.withinNat : Int))
+      | none => true
+  | .movesLater => match resp.deadlineAt s.records tr with
+      | some d => !resp.answers tr (step T v s x).moment &&
+        match resp.deadlineAt (step T v s x).state.records tr with
+        | some d' => decide (d' > d)
+        | none => true
+      | none => false
+  | .passes => match resp.deadlineAt s.records tr with
+      | some d => !decide (Step.Stays s.now (step T v s x).state.now d)
+      | none => false
+
+/-- The parts of the response the step from `s` on `x` breaks for the trigger `tr`. -/
+def ResponseV.breaks (s : State v) (x : Input v) (tr : v.event.den0) : List ResponseV.Part :=
+  [.opensLate, .movesLater, .passes].filter (resp.broken T s x tr)
+
+/-- A step that applies no event and leaves the records and the time breaks no part of the response. -/
+theorem ResponseV.breaks_quiet {s : State v} {x : Input v} (tr : v.event.den0) (he : (step T v s x).events = [])
+    (hr : (step T v s x).state.records = s.records) (hn : (step T v s x).state.now = s.now) :
+    resp.breaks T s x tr = [] := by
+  simp only [ResponseV.breaks, List.filter_eq_nil_iff, List.mem_cons, List.not_mem_nil, or_false]
+  rintro p (rfl | rfl | rfl)
+  · simp [ResponseV.broken, he]
+  all_goals simp only [ResponseV.broken, hr, hn]; split <;> simp
+
 /-- What the induction reads of one step from `s` on `x`, with `F` the records where the waiting parts are known and
-`G` the triggers they are known of: each event the step applies is in `G`, and each trigger it applies and does not
-answer has a deadline in time after it (`opens`); where `F` holds before it, each waiting trigger in `G` it does not
-answer still waits with a deadline no later (`waits`), and the step leaves time as it was or at most at each waiting
-deadline (`clock`); and `F` holds after it where it held before or the step applied an event (`fits`). -/
+`G` the triggers they are known of: each event the step applies is in `G`; for each trigger in `G` the step breaks
+only parts that read a waiting trigger, and those only where `F` fails before it; and `F` holds after it where it held
+before or the step applied an event (`fits`). -/
 structure ResponseV.Keeps (s : State v) (x : Input v) : Prop where
-  opens : ∀ ev ∈ (step T v s x).events, G ev ∧ (resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
-    ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
-      d ≤ (step T v s x).state.now + (resp.withinNat : Int))
-  waits : F s.records → ∀ tr d, G tr → resp.deadlineAt s.records tr = some d →
-    resp.answers tr (step T v s x).moment = false →
-    ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d
-  clock : F s.records → ∀ tr d, G tr → resp.deadlineAt s.records tr = some d →
-    Step.Stays s.now (step T v s x).state.now d
+  events : ∀ ev ∈ (step T v s x).events, G ev
+  breaks : ∀ tr, G tr → ∀ p ∈ resp.breaks T s x tr, p.waiting = true ∧ ¬ F s.records
   fits : F s.records ∨ (step T v s x).events ≠ [] → F (step T v s x).state.records
+
+variable {T resp F G} in
+/-- Where `F` holds before a step that keeps the response, the step breaks no part for a trigger in `G`. -/
+theorem ResponseV.Keeps.unbroken {s : State v} {x : Input v} (hk : resp.Keeps T F G s x) {tr : v.event.den0}
+    (hG : G tr) (hF : F s.records) (p : ResponseV.Part) : resp.broken T s x tr p = false := by
+  cases h : resp.broken T s x tr p
+  · rfl
+  · exact absurd hF (hk.breaks tr hG p (by simp [ResponseV.breaks, h]; cases p <;> simp)).2
+
+variable {T resp F G} in
+/-- A step that keeps the response opens each trigger it applies in time. -/
+theorem ResponseV.Keeps.opens {s : State v} {x : Input v} (hk : resp.Keeps T F G s x) {ev : v.event.den0}
+    (hev : ev ∈ (step T v s x).events) : resp.broken T s x ev .opensLate = false := by
+  cases h : resp.broken T s x ev .opensLate
+  · rfl
+  · cases (hk.breaks ev (hk.events ev hev) .opensLate (by simp [ResponseV.breaks, h])).1
 
 theorem moments_cons (s : State v) (x : Input v) (xs : List (Input v)) :
     (run T v s (x :: xs)).2.map Result.moment =
@@ -136,14 +191,20 @@ theorem late_false (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs : List (Inpu
   | [], _, _, _, _, _, _, _ => rfl
   | x :: xs, s, ⟨hk, hks⟩, hF, d, hd, hdt, hst => by
     rw [moments_cons]
+    have hpass := hk.unbroken hG hF .passes
+    simp only [ResponseV.broken, hd, Bool.not_eq_false', decide_eq_true_eq] at hpass
     have htime : (step T v s x).state.now ≤ t0 + (resp.withinNat : Int) := by
-      rcases hk.clock hF tr d hG hd with h | h <;> omega
+      rcases hpass with h | h <;> omega
     simp only [ResponseV.late, Result.moment, Bool.or_eq_false_iff]
     refine ⟨by simp; omega, ?_⟩
     cases ha : resp.answers tr (step T v s x).moment with
     | true => simp [Result.moment] at ha ⊢; simp [ha]
     | false =>
-      obtain ⟨d', hd', hle⟩ := hk.waits hF tr d hG hd ha
+      have hmv := hk.unbroken hG hF .movesLater
+      simp only [ResponseV.broken, hd, ha, Bool.not_false, Bool.true_and] at hmv
+      obtain ⟨d', hd', hle⟩ : ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d := by
+        revert hmv
+        cases resp.deadlineAt (step T v s x).state.records tr <;> simp
       have := late_false tr hG t0 xs _ hks (hk.fits (.inl hF)) d' hd' (by omega) htime
       simp [Result.moment] at ha ⊢; simp [this]
 
@@ -156,8 +217,13 @@ theorem not_violated : (xs : List (Input v)) → (s : State v) → Step.EachStep
     simp only [ResponseV.violated, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true, Bool.not_eq_true',
       not_or, not_exists, not_and]
     refine ⟨fun ev hev ⟨hop, han⟩ => ?_, by rw [resp.violated_iff]; exact not_violated xs _ hks⟩
-    obtain ⟨hG, hop'⟩ := hk.opens ev hev
-    obtain ⟨d, hd, hle⟩ := hop' hop han
+    have hG := hk.events ev hev
+    have hop' := List.any_eq_false.1 (hk.opens hev) ev hev
+    simp only [hop, han, Bool.not_false, Bool.true_and] at hop'
+    obtain ⟨d, hd, hle⟩ : ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
+        d ≤ (step T v s x).state.now + (resp.withinNat : Int) := by
+      revert hop'
+      cases resp.deadlineAt (step T v s x).state.records ev <;> simp
     have hF := hk.fits (.inr (List.ne_nil_of_mem hev))
     have := late_false T resp F G ev hG (step T v s x).state.now xs _ hks hF d hd hle (by omega)
     simp [Result.moment, this]

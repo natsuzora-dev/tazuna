@@ -273,7 +273,7 @@ def boundReport (service : String) (step : LineStep) : Smt.Answer → Except Str
   reportOf service step .bound fun _ => .ok (.model [])
 
 /-- A part of a response a step breaks, as its line names it. -/
-def _root_.Tazuna.Smt.RespPart.text : RespPart → String
+def _root_.Tazuna.Ir.ResponseV.Part.text : ResponseV.Part → String
   | .opensLate => "a trigger has no deadline within its time"
   | .movesLater => "an open deadline goes or moves later without its answer"
   | .passes => "a clock line passes an open deadline"
@@ -284,7 +284,7 @@ def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answ
   reportOf service step (.respBound g) fun _ => .ok (.model [])
 
 /-- The report of a response's target question (`respQuestions`): a model is a state, an input and a trigger whose step
-breaks the response, recomputed in Lean (`respBreaks`). Every model breaks a part (`resp_cti`), so a model that breaks
+breaks the response, recomputed in Lean (`ResponseV.breaks`). Every model breaks a part (`resp_cti`), so a model that breaks
 none is an engine bug. -/
 def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput L v (shapes v) senv.nT) :
@@ -302,7 +302,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
         let trw ← wireOf c.T v.event tr
         pure (fields, ("trigger", trw.toJson))
       let (fields, trigger) : List (String × Json) × (String × Json) := shown.run' {}
-      match respBreaks c.T resp s x tr with
+      match resp.breaks c.T s x tr with
       -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
       | [] => .error s!"a model of {name} breaks no part of the response"
       | bs =>

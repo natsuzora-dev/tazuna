@@ -14,7 +14,7 @@ step, from a state of the right shape whose invariants hold, does one of three t
   `tr`, or leaves it open with a deadline later than `d` (an open item waits for its answer, and its deadline never
   moves later);
 * is a timely clock line that moves the time past `d` while the item of `tr` is open with the deadline `d` (the
-  clock cannot pass a deadline that waits; `Step.Stays`, as `ResponseV.Keeps.clock` reads it). A timely clock line
+  clock cannot pass a deadline that waits; `Step.Stays`, as the part `passes` of `ResponseV.broken` reads it). A timely clock line
   keeps the time or comes to each waiting timer's deadline plus its machine's firing bound at the latest
   (`Step.timely`); the step refuses any other, so it moves no time.
 

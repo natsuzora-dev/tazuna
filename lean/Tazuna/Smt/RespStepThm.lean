@@ -544,13 +544,7 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr))
     (hunB : (∃ c ∈ bq.script.asserts, ¬ Holds M c) ∨ RespFits L T resp s x tr) :
-    (∀ ev ∈ (step T v s x).events, resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
-      ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
-        d ≤ (step T v s x).state.now + (resp.withinNat : Int)) ∧
-    (instFitsAt L.count v.machines s.records → ∀ d, resp.deadlineAt s.records tr = some d →
-      (resp.answers tr (step T v s x).moment = false →
-        ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d) ∧
-      Step.Stays s.now (step T v s x).state.now d) := by
+    ∀ p ∈ resp.breaks T s x tr, p.waiting = true ∧ ¬ instFitsAt L.count v.machines s.records := by
   have hR := decode_state hS
   obtain ⟨hside, hheldH, hcond, hrel⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb hb
   have hst : stepFits L.count L.written T (shapes v) s x := by
@@ -612,45 +606,62 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     have hnOpen := fun h => hnG (.inl h)
     have hnKeep := fun h => hnG (.inr h)
     simp only [holds_andT] at hnOpen hnKeep
-    refine ⟨fun ev hev hop han => ?_, fun hfitS dv hdv => ?_⟩
-    · have hnp : ¬ ∃ ev ∈ (step T v s x).events, _ := fun h => hnOpen ⟨hacT, (xO' hco).2 h⟩
+    intro p hp
+    simp only [ResponseV.breaks, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at hp
+    obtain ⟨hp, hb⟩ := hp
+    rcases hp with rfl | rfl | rfl
+    · exfalso
+      have hnp : ¬ ∃ ev ∈ (step T v s x).events, _ := fun h => hnOpen ⟨hacT, (xO' hco).2 h⟩
+      obtain ⟨ev, hev, hb⟩ := List.any_eq_true.1 hb
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
+      obtain ⟨⟨hop, han⟩, hl⟩ := hb
       cases hdl : resp.deadlineAt (step T v s x).state.records ev with
-      | none => exact absurd ⟨ev, hev, by simp [hop, han, hdl]⟩ hnp
+      | none => exact hnp ⟨ev, hev, by simp [hop, han, hdl]⟩
       | some dl =>
-        refine ⟨dl, rfl, Classical.byContradiction fun hgt => hnp ⟨ev, hev, ?_⟩⟩
-        simp [hop, han, hdl]; omega
-    · have hfitsH : Holds M fits := (instFitsT_exact v.records_data s.records hR.records v.machines hfits).2 hfitS
+        rw [hdl] at hl
+        exact hnp ⟨ev, hev, by simp [hop, han, hdl]; simpa using hl⟩
+    all_goals refine ⟨rfl, fun hfitS => ?_⟩
+    all_goals
+      obtain ⟨dv, hdv⟩ : ∃ dv, resp.deadlineAt s.records tr = some dv := by
+        revert hb; simp only [ResponseV.broken]; cases resp.deadlineAt s.records tr <;> simp
+      have hfitsH : Holds M fits := (instFitsT_exact v.records_data s.records hR.records v.machines hfits).2 hfitS
       have hnK := fun h => hnKeep ⟨hfitsH, hacT, h⟩
       have hhas : Holds M has := (x1' hc1).1.2 (by simp [hdv])
       have hdD := (x1' hc1).2 dv hdv
       simp only [holds_or, holds_andT, holds_not] at hnK
       obtain ⟨hnMoved, hnPast⟩ := not_or.1 hnK
-      refine ⟨fun han => ?_, ?_⟩
-      · have hanF : ¬ Holds M an := fun h => by rw [x2' hcan] at h; rw [han] at h; cases h
-        have hk := Classical.not_not.1 fun h => hnMoved ⟨hhas, hanF, h⟩
-        obtain ⟨hhas', hle⟩ := hk
-        obtain ⟨dv', hdv'⟩ := Option.isSome_iff_exists.1 ((x3' hc2).1.1 hhas')
-        exact ⟨dv', hdv', (holds_le_of ((x3' hc2).2 dv' hdv') hdD).1 hle⟩
-      · cases inp with
-        | clock w tm =>
-          obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
-          have hnow := hnow'
-          simp only [SymInput.nowAfter] at hnow
-          rw [hw] at hnow
-          injection hnow with h
-          rw [← h]
-          by_cases hkeep : time = s.now
-          · exact .inr hkeep
-          refine .inl (Int.not_lt.1 fun hlt => hnPast ?_)
-          simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now]
-          exact ⟨hhas, hlt, hkeep⟩
-        | _ =>
-          refine .inr ?_
-          have := hnow'; simp only [SymInput.nowAfter] at this; rw [hR.now] at this; injection this with h; exact h.symm
+      simp only [ResponseV.broken, hdv] at hb
+    · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hb
+      obtain ⟨han, hb⟩ := hb
+      have hanF : ¬ Holds M an := fun h => by rw [x2' hcan] at h; rw [han] at h; cases h
+      have hk := Classical.not_not.1 fun h => hnMoved ⟨hhas, hanF, h⟩
+      obtain ⟨hhas', hle⟩ := hk
+      obtain ⟨dv', hdv'⟩ := Option.isSome_iff_exists.1 ((x3' hc2).1.1 hhas')
+      have := (holds_le_of ((x3' hc2).2 dv' hdv') hdD).1 hle
+      rw [hdv'] at hb
+      simp at hb
+      omega
+    · simp only [Bool.not_eq_true', decide_eq_false_iff_not] at hb
+      apply hb
+      cases inp with
+      | clock w tm =>
+        obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
+        have hnow := hnow'
+        simp only [SymInput.nowAfter] at hnow
+        rw [hw] at hnow
+        injection hnow with h
+        rw [← h]
+        by_cases hkeep : time = s.now
+        · exact .inr hkeep
+        refine .inl (Int.not_lt.1 fun hlt => hnPast ?_)
+        simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now]
+        exact ⟨hhas, hlt, hkeep⟩
+      | _ =>
+        refine .inr ?_
+        have := hnow'; simp only [SymInput.nowAfter] at this; rw [hR.now] at this; injection this with h; exact h.symm
   · obtain ⟨hrec, hnow⟩ := rel_quiet hR hx hrel hacc
-    have hq := (Step.step_quiet T hacc).1
-    refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hrec]; exact hdv, Int.le_refl _⟩,
-      .inr hnow⟩⟩
+    rw [resp.breaks_quiet T tr (Step.step_quiet T hacc).1 hrec hnow]
+    simp
 
 /-- What an input kind's response line says, whichever verdict it reads: its questions are built and the target
 question is unsat. -/
@@ -745,8 +756,8 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       resp.Keeps T (instFitsAt L.count v.machines) (fun tr => (embedV L v.event (Ty.up _ v.event_data tr)).isSome)
         s x := fun hna hrec hnow => by
     have hq := (Step.step_quiet T hna).1
-    refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ tr dv _ hdv _ => ⟨dv, by rw [hrec]; exact hdv,
-      Int.le_refl _⟩, fun _ _ _ _ _ => .inr hnow, fun h => ?_⟩
+    refine ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun tr _ => by
+      rw [resp.breaks_quiet T tr hq hrec hnow]; simp, fun h => ?_⟩
     rw [hrec]
     rcases h with h | h
     · exact h
@@ -780,13 +791,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
           rwa [List.getElem_append_left (by simpa [(stepAsk_ok ha).tys] using h)] at this))
         (layoutSorted_prefix hvs hsel))
   have trig : ∀ (tr : v.event.den0) (tw : Val), embedV L v.event (Ty.up _ v.event_data tr) = some tw →
-      (∀ ev ∈ (step T v s x).events, resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
-        ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
-          d ≤ (step T v s x).state.now + (resp.withinNat : Int)) ∧
-      (instFitsAt L.count v.machines s.records → ∀ d, resp.deadlineAt s.records tr = some d →
-        (resp.answers tr (step T v s x).moment = false →
-          ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d) ∧
-        Step.Stays s.now (step T v s x).state.now d) := by
+      ∀ p ∈ resp.breaks T s x tr, p.waiting = true ∧ ¬ instFitsAt L.count v.machines s.records := by
     intro tr tw htw
     rcases covered_front_with chk senv hkeys hW x hivs [v.event] [tw] ⟨sorted_of_embed htw, trivial⟩
         ⟨embedV_inTypeSort htw, trivial⟩ (by simp [v.event_data]) with
@@ -812,9 +817,8 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         rcases halt with ⟨i, c, y, rfl⟩ | ⟨w, h⟩
         · exact by obtain ⟨hl, -, hs⟩ := Step.query_done T s i c y; rw [hs]; exact nofun
         · rw [h]; simp
-      have hq := (Step.step_quiet T hna).1
-      exact ⟨fun ev hev => (by rw [hq] at hev; cases hev), fun _ dv hdv => ⟨fun _ => ⟨dv, by rw [hst]; exact hdv,
-        Int.le_refl _⟩, .inr (by rw [hst])⟩⟩
+      rw [resp.breaks_quiet T tr (Step.step_quiet T hna).1 (by rw [hst]) (by rw [hst])]
+      simp
   rcases covered_front chk senv hkeys hW x hivs with ⟨inp, hmem, hcv, hcw⟩ | ⟨-, -, hst, halt⟩
   · rw [hfix] at hcv hcw
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
@@ -838,14 +842,9 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
         intro ev hev
         obtain ⟨_, -, z, rfl, hz⟩ := forall2_mem_left h2 _ (List.mem_map_of_mem hev)
         exact embed_of_relV _ hevE _ _ hz
-      refine ⟨fun ev hev => ⟨hevs ev hev, fun hop han => ?_⟩, fun hF tr d hG hd han => ?_,
-        fun hF tr d hG hd => ?_, fun _ => hfitpost⟩
-      · obtain ⟨tw, htw⟩ := Option.isSome_iff_exists.1 (hevs ev hev)
-        exact (trig ev tw htw).1 ev hev hop han
-      · obtain ⟨tw, htw⟩ := Option.isSome_iff_exists.1 hG
-        exact ((trig tr tw htw).2 hF d hd).1 han
-      · obtain ⟨tw, htw⟩ := Option.isSome_iff_exists.1 hG
-        exact ((trig tr tw htw).2 hF d hd).2
+      refine ⟨hevs, fun tr hG => ?_, fun _ => hfitpost⟩
+      obtain ⟨tw, htw⟩ := Option.isSome_iff_exists.1 hG
+      exact trig tr tw htw
     · obtain ⟨hrec, hnow⟩ := rel_quiet hR hxd hrel hacc
       exact quiet hacc hrec hnow
   · have hna : (step T v s x).outcome ≠ .accepted := by
@@ -868,15 +867,17 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
   obtain ⟨-, hev, -, -⟩ := Step.step_front (T := T) s x
   obtain ⟨hrec, hnow⟩ := Step.step_front_state (T := T) s x
   obtain ⟨hr, -, hn, -, -⟩ := Step.front_fields s x
-  have hm : (step T v (s.front x) x).moment = (step T v s x).moment := by simp only [Result.moment, hev, hnow]
+  have hb : ∀ tr, resp.breaks T (s.front x) x tr = resp.breaks T s x tr := fun tr => by
+    have : resp.broken T (s.front x) x tr = resp.broken T s x tr := funext fun p => by
+      cases p <;> simp only [ResponseV.broken, Result.moment, hev, hrec, hnow, hr, hn]
+    simp only [ResponseV.breaks, this]
   constructor
-  · rintro ⟨h1, h2, h3, h4⟩
-    rw [hev, hm, hrec, hnow] at h1; rw [hr, hm, hrec] at h2; rw [hr, hn, hnow] at h3; rw [hr, hev, hrec] at h4
-    exact ⟨h1, h2, h3, h4⟩
-  · rintro ⟨h1, h2, h3, h4⟩
-    rw [← hev, ← hm, ← hrec, ← hnow] at h1; rw [← hr, ← hm, ← hrec] at h2; rw [← hr, ← hn, ← hnow] at h3
-    rw [← hr, ← hev, ← hrec] at h4
-    exact ⟨h1, h2, h3, h4⟩
+  · rintro ⟨h1, h2, h3⟩
+    rw [hev] at h1; simp only [hb, hr] at h2; rw [hr, hev, hrec] at h3
+    exact ⟨h1, h2, h3⟩
+  · rintro ⟨h1, h2, h3⟩
+    rw [← hev] at h1; simp only [← hb, ← hr] at h2; rw [← hr, ← hev, ← hrec] at h3
+    exact ⟨h1, h2, h3⟩
 
 /-- What a step from a state within the bounds keeps of the response, where the response target question of every
 input kind the step is of (`SymInput.OfKind`) is unsat, the step fits the slots (or those kinds' bound questions are
@@ -1109,39 +1110,9 @@ theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInpu
       rfl
   · simp [Holds, ff, Term.denote, Val.toBool] at h
 
-/-- A part of the response a step breaks for a trigger, as the response target question asks. -/
-inductive RespPart where
-  /-- The step applies a trigger it does not answer, and after it the trigger's deadline is missing or later than
-  the step's time plus `within`. -/
-  | opensLate
-  /-- The trigger had a deadline before the step, the step does not answer it, and after it the deadline is missing
-  or later. -/
-  | movesLater
-  /-- The step is a clock line that moves the time past the trigger's deadline. -/
-  | passes
-deriving DecidableEq
-
-/-- The parts of the response the step from `s` on `x` breaks for the trigger `tr`. -/
-def respBreaks (T : List TypeDecl) (resp : ResponseV v.records v.event) (s : State v) (x : Input v) (tr : v.event.den0) :
-    List RespPart :=
-  let r := step T v s x
-  let late := r.events.any fun ev => resp.opens ev && !resp.answers ev r.moment &&
-    match resp.deadlineAt r.state.records ev with
-    | some d => decide (d > r.state.now + (resp.withinNat : Int))
-    | none => true
-  let moved := match resp.deadlineAt s.records tr with
-    | some d => !resp.answers tr r.moment && match resp.deadlineAt r.state.records tr with
-      | some d' => decide (d' > d)
-      | none => true
-    | none => false
-  let past := match x, resp.deadlineAt s.records tr with
-    | .clock time _, some d => !decide (Step.Stays s.now time d)
-    | _, _ => false
-  (if late then [.opensLate] else []) ++ (if moved then [.movesLater] else []) ++ (if past then [.passes] else [])
-
 /-- A response's counterexample is honest: wherever a model satisfies an input kind's response target question and
 its values decode to a state, an input and a trigger, the step from that state on that input breaks a part of the
-response for that trigger, as Lean recomputes it (`respBreaks`). The target question asserts the response's
+response for that trigger, as Lean recomputes it (`ResponseV.breaks`). The target question asserts the response's
 functions fit where the step reads them, so their terms are exact there. -/
 theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
@@ -1150,7 +1121,7 @@ theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr)) :
-    respBreaks T resp s x tr ≠ [] := by
+    resp.breaks T s x tr ≠ [] := by
   have hR := decode_state hS
   obtain ⟨⟨fa, ca⟩, hfa, hq⟩ := bind_ok.1 hq
   obtain ⟨⟨fq, cq⟩, hfq, hq⟩ := bind_ok.1 hq
@@ -1196,8 +1167,13 @@ theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded
   obtain ⟨-, xO', -, x1', -, x2', -, x3'⟩ :=
     goal_exact hfa hfq hfd hca hcq hcd hR hx hrel hacc hrec' hnow' htrRel e1 e2 e3 e4
   intro hnil
-  simp only [respBreaks, List.append_eq_nil_iff, ite_eq_right_iff, reduceCtorEq, imp_false, Bool.not_eq_true] at hnil
-  obtain ⟨⟨hlate, hmoved⟩, hpast⟩ := hnil
+  have hun : ∀ p, resp.broken T s x tr p = false := fun p => by
+    simp only [ResponseV.breaks, List.filter_eq_nil_iff, List.mem_cons, List.not_mem_nil, or_false] at hnil
+    cases p <;> simpa using hnil _ (by simp)
+  have hlate := hun .opensLate
+  have hmoved := hun .movesLater
+  have hpast := hun .passes
+  simp only [ResponseV.broken] at hlate hmoved hpast
   rcases hG with h | h
   · obtain ⟨ev, hev, hp⟩ := (xO' hco).1 ((holds_andT _ _).1 h).2
     have hl := List.any_eq_false.1 hlate ev hev
@@ -1235,8 +1211,12 @@ theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded
         obtain ⟨time, t, rfl, hw, -⟩ := decode_clock hx
         simp only [holds_andT, holds_not, holds_lt_of hdD hw, holds_eq_of hw hR.now] at h
         obtain ⟨-, hlt, hne⟩ := h
+        have hnow := hnow'
+        simp only [SymInput.nowAfter] at hnow
+        rw [hw] at hnow
+        injection hnow with hn
         have := hpast
-        rw [hdv] at this
+        rw [hdv, ← hn] at this
         simp only [Bool.not_eq_false', decide_eq_true_eq] at this
         rcases this with h | h
         · omega
