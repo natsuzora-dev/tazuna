@@ -24,8 +24,8 @@ def brokenT (sel : String) (rules : List (String × TTerm .bool)) : TTerm .bool 
   anyT (rules.filterMap fun r => if r.1 = sel then some (.not r.2) else none)
 
 /-- Whether an instance's rule of the name `sel` is broken. -/
-def instBrokenT (sel : String) (checks : List InstCheck) : TTerm .bool :=
-  anyT (checks.map fun c => .and c.occupied (brokenT sel c.rules))
+def instBrokenT (sel : String) (checks : List InstChecks) : TTerm .bool :=
+  anyT (checks.flatMap fun cs => cs.slots.map fun c => .and c.occupied (brokenT sel c.rules))
 
 /-- Whether every instance's rules hold. -/
 def instHoldT (checks : InstChecks) : TTerm .bool :=
@@ -108,8 +108,8 @@ def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.even
 
 /-- The rules of the machine `name` the checks of a step's end read. -/
 def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => InstChecks) v.machines) :
-    List InstCheck :=
-  checks.toSigma.flatMap fun ⟨m, cs⟩ => if m.name = name then cs.slots else []
+    List InstChecks :=
+  checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
 /-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
 def FinishOut.broken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (mach : Option String) (rule : String) : TTerm .bool :=

@@ -108,7 +108,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesD L}
 
 theorem instCheckAt_cond (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    {records now : Term} {sl : InstSlot L m} {c : InstCheck} {cj : TTerm .bool}
+    {records now : Term} {sl : InstSlot L m} {c : InstCheck (L.sort m.key)} {cj : TTerm .bool}
     (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : ∃ X, cj = .ite sl.flag X tt := by
   repeat obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
@@ -124,7 +124,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
     (k0 : m.key.den0) (e0 : m.state.den0)
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk)
     (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
-    {c : InstCheck} {cj : TTerm .bool} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
+    {c : InstCheck (L.sort m.key)} {cj : TTerm .bool} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj)) :
     Holds M cj ↔ m.invariants.appFits L.count (.inl (recs, k0, e0, tnow, ()), ()) := by
   simp only [Term.denotes, List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs

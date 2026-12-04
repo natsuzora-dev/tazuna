@@ -350,9 +350,9 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
 theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : MachineV r e) (me : MachineEnv L m)
     {α : Type}
     (κ : α → m.key.den0) (F : α → List (EffectV e)) (w : StartSlot L m) :
-    CountOk M L m κ F (fun a => (Step.reqsOf (sentList m κ F a)).length) w (Term.share (sizeT (startSplit L me w).1).raw) ∧
+    CountOk M L m κ F (fun a => (Step.reqsOf (sentList m κ F a)).length) w (TTerm.share (sizeT (startSplit L me w).1)) ∧
       CountOk M L m κ F (fun a => (Step.queuedOf (sentList m κ F a)).length) w
-        (Term.share (sizeT (startSplit L me w).2).raw) := by
+        (TTerm.share (sizeT (startSplit L me w).2)) := by
   have hsz : ∀ {b : Bool} (hf : w.flag.raw.denote M = .bool b) {xs : List (EffectV e)},
       (b = true → RelV L (.list (.dsl .effect [e])) xs (w.effects.raw.denote M)) →
       (Term.share (sizeT (startSplit L me w).1).raw).denote M = .int ((if b then xs else []).filter (·.isRequest)).length ∧
@@ -500,16 +500,15 @@ theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : Mac
       (ownCount L me st).raw.denote M = .int (E.map fun a => (Step.queuedOf (sentList m κ F a)).length).sum := by
   have hR := count_sum m κ F _ _ st svX E hX hh fun w _ => (start_counts senv m me κ F w).1
   have hO := count_sum m κ F _ _ st svX E hX hh fun w _ => (start_counts senv m me κ F w).2
-  refine ⟨by simpa only [reqCount, sumT_raw, List.map_map, Function.comp_def, TTerm.share] using hR, ?_⟩
+  refine ⟨hR, ?_⟩
   unfold ownCount
   split
   · rename_i ho
     have h0 := sumT_zero (M := M) (st.map fun s => TTerm.share (sizeT (startSplit L me s).2)) fun t ht => by
       obtain ⟨w, -, rfl⟩ := List.mem_map.1 ht
       simp only [startSplit, splitItems, ho, ↓reduceIte]; rfl
-    rw [sumT_raw, List.map_map] at h0
     rw [← hO]; exact h0.symm
-  · simpa only [sumT_raw, List.map_map, Function.comp_def, TTerm.share] using hO
+  · exact hO
 
 /-- The requests and own effects of items sorted by key, each numbered by its rank: what the start slots' pieces hold,
 in some order, is the items' effects numbered in order. -/
@@ -573,9 +572,9 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     let Q : α → List (EffectV e) := fun a => (Step.queuedOf (sentList m κ F a)).map EffectV.own
     let cR : StartSlot L m → TTerm .int := fun w => TTerm.share (sizeT (startSplit L me w).1)
     let cO : StartSlot L m → TTerm .int := fun w => TTerm.share (sizeT (startSplit L me w).2)
-    have hcR : ∀ w ∈ st, CountOk M L m κ F (fun a => (H a).length) w (cR w).raw :=
+    have hcR : ∀ w ∈ st, CountOk M L m κ F (fun a => (H a).length) w (cR w) :=
       fun w _ => (start_counts senv m me κ F w).1
-    have hcO : ∀ w ∈ st, CountOk M L m κ F (fun a => (Q a).length) w (cO w).raw :=
+    have hcO : ∀ w ∈ st, CountOk M L m κ F (fun a => (Q a).length) w (cO w) :=
       fun w _ => by simpa [Q, cO, TTerm.share] using (start_counts senv m me κ F w).2
     have hmemE : ∀ a ∈ E, a ∈ items := fun a ha => hEp.mem_iff.1 ha
     have hsent : ∀ a ∈ E, ∀ x ∈ F a, x.Reach P ∧ ShapedFrom shs ds (.machine m.name ⟨m.key, κ a⟩) x := by
@@ -593,9 +592,10 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       obtain ⟨zk, z, hz, hk, -⟩ := ha
       simp only [Term.denotes, List.cons.injEq, and_true] at hz
       have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.raw.denote M) := hz.1 ▸ hk
-      have s1 := rank_sum (T := T) m κ F (fun a => (H a).length) (fun w => (cR w).raw) hord hk' st svX E hX hh hcR
-      have s2 := rank_sum (T := T) m κ F (fun a => (Q a).length) (fun w => (cO w).raw) hord hk' st svX E hX hh hcO
-      simp only [rankBase, TTerm.share, TTerm.add, TTerm.ite, TTerm.int, sumT_raw, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]
+      have s1 := rank_sum (T := T) m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
+      have s2 := rank_sum (T := T) m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
+      simp only [rankBase, TTerm.share, TTerm.add, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2,
+        Val.toInt]
       push_cast; exact ⟨rfl, rfl⟩
     obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F _ _ _ _ st svX E hX hh hsent hbase
     have hN := newsAt_perm hnews (ranked_perm (T := T) m κ hEp hks H n0)

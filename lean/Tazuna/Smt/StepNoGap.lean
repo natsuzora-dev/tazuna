@@ -50,11 +50,11 @@ theorem ordOf_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.H
   | .tuple ts, ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordOf?, hd, Option.bind_some]
-    exact ordFields_some T d ts (by simpa [Ty.orderable] using ho) h.1 0
+    exact ordFields_some T _ ts (by simpa [Ty.orderable] using ho) h.1 0
   | .adt i a [fs], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordOf?, hd, Option.bind_some]
-    exact ordFields_some T d fs (by simpa [Ty.orderable] using ho) h.1.1 0
+    exact ordFields_some T _ fs (by simpa [Ty.orderable] using ho) h.1.1 0
   | .adt i a [], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp [ordOf?, hd]

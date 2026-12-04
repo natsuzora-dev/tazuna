@@ -98,10 +98,6 @@ def allTRaw : List Term → Term
   | [] => .bool true
   | a :: r => .and a (allT r)
 
-theorem sumT_raw : (ts : List (TTerm .int)) → (sumT ts).raw = sumTRaw (ts.map TTerm.raw)
-  | [] => rfl
-  | a :: r => by simp only [sumT, TTerm.add, List.map_cons, sumTRaw, sumT_raw r]
-
 theorem anyT_raw : (ts : List (TTerm .bool)) → (anyT ts).raw = anyTRaw (ts.map TTerm.raw)
   | [] => rfl
   | a :: r => by simp only [anyT, TTerm.or, List.map_cons, anyTRaw, anyT_raw r]

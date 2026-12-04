@@ -241,7 +241,7 @@ theorem nil_of_instHold : (ms : List (MachineV r e)) → (checks : PerMachine (f
 theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine (fun _ => InstChecks) ms) →
     {b : InvariantRule} → b ∈ checksBroken M ms checks →
     ∃ mc ∈ checks.toSigma, b.machine = some mc.1.name ∧
-      b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule mc.2.slots)
+      b.rule ∈ ruleNames (mc.2.slots.flatMap (·.rules)) ∧ Holds M (instBrokenT b.rule [mc.2])
   | [], .nil, _, h => by cases h
   | m :: ms, .cons cs rest, b, h => by
     simp only [checksBroken, List.mem_append, List.mem_map] at h
@@ -251,7 +251,8 @@ theorem instBrokenT_of_mem : (ms : List (MachineV r e)) → (checks : PerMachine
       refine ⟨⟨m, cs⟩, by simp [PerMachine.toSigma], rfl, mem_ruleNames (List.mem_flatMap.2 ⟨c, hc, hm⟩), ?_⟩
       unfold instBrokenT
       rw [holds_anyT]
-      exact ⟨_, List.mem_map_of_mem hc, (holds_and _ _).2 ⟨ho, holds_brokenT hm hb⟩⟩
+      exact ⟨_, List.mem_flatMap.2 ⟨cs, List.mem_singleton_self _, List.mem_map_of_mem hc⟩,
+        (holds_and _ _).2 ⟨ho, holds_brokenT hm hb⟩⟩
     · obtain ⟨mc, hmc, rest'⟩ := instBrokenT_of_mem ms rest h
       exact ⟨mc, by simp [hmc], rest'⟩
 
@@ -260,13 +261,13 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem instBrokenT_mono {g : String} {cs cs' : List InstCheck} (hsub : ∀ c ∈ cs, c ∈ cs')
+theorem instBrokenT_mono {g : String} {cs cs' : List InstChecks} (hsub : ∀ c ∈ cs, c ∈ cs')
     (h : Holds M (instBrokenT g cs)) : Holds M (instBrokenT g cs') := by
   unfold instBrokenT at h ⊢
   rw [holds_anyT] at h ⊢
   obtain ⟨x, hx, hh⟩ := h
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
-  exact ⟨_, List.mem_map_of_mem (hsub c hc), hh⟩
+  obtain ⟨c, hc, hx⟩ := List.mem_flatMap.1 hx
+  exact ⟨_, List.mem_flatMap.2 ⟨c, hsub c hc, hx⟩, hh⟩
 
 /-- Every rule the fault `f` names is a target of `gs` that `br` holds of. -/
 def BreaksAll (f : Fault) (gs : List FaultTarget) (br : FaultTarget → Prop) : Prop :=
@@ -418,8 +419,10 @@ theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v 
           x.rule, rfl, ?_⟩
         · simp [hmach]
         · refine instBrokenT_mono (fun c hc => ?_) hb
-          simp only [machineChecks, List.mem_flatMap]
-          exact ⟨mc, hmc, by simp [hc]⟩
+          simp only [List.mem_singleton] at hc
+          subst hc
+          simp only [machineChecks, List.mem_filterMap]
+          exact ⟨mc, hmc, by simp⟩
     · obtain ⟨_, h⟩ := hm
       rw [h.result] at ho
       cases ho

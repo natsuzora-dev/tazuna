@@ -14,16 +14,17 @@ open Tazuna.Ir
 
 /-- One slot of a machine's instance table as the invariant check reads it: whether it holds an instance, the key's
 term, and the name and holds terms of the instance's invariants. -/
-structure InstCheck where
+structure InstCheck (s : SmtSort) where
   occupied : TTerm .bool
-  key : Term
+  key : TTerm s
   rules : List (String × TTerm .bool)
 
 /-- A machine's invariant checks: its key type's order terms, by which the model's occupied slots are sorted into the
 order the step checks instances in, and each slot's check. -/
 structure InstChecks where
-  order : Term → Term → Term × Term
-  slots : List InstCheck
+  {s : SmtSort}
+  order : TTerm s → TTerm s → TTerm .bool × TTerm .bool
+  slots : List (InstCheck s)
 
 /-- One slot of machine `m`'s instance table in the layout `L`: whether it holds an instance, the instance's key and
 its entry. -/
@@ -93,11 +94,11 @@ def timerContextT (m : MachineV r e) (key state records : Term) :
 /-- The invariant check of one slot of an instance table, and its condition, which asks for the invariants'
 condition only where the slot holds an instance. -/
 def instCheckAt (R : RulesD L) (m : MachineV r e) (inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules))
-    (records now : Term) : InstSlot L m → Except EncodeGap (InstCheck × TTerm .bool)
+    (records now : Term) : InstSlot L m → Except EncodeGap (InstCheck (L.sort m.key) × TTerm .bool)
   | ⟨f, key, entry⟩ => do
     let cx ← instContextT L m key.raw entry.raw records now
     let (rs, c) ← inv (cx, ())
-    pure (⟨f, key.raw, ← ruleTerms L R rs⟩, .ite f c tt)
+    pure (⟨f, key, ← ruleTerms L R rs⟩, .ite f c tt)
 
 /-- The invariant check of each slot of the instance table `tbl` with the key type's order, and their condition.
 A gap when the key type has no order terms. -/
@@ -203,8 +204,8 @@ def encodeReact (hr : r.termCoded = true) (he : e.termCoded = true) (m : Machine
     andT c0 (allT (slots.map (·.2))))
 
 /-- Whether the key of `a` comes no later than the key of `b` in the model, by the order terms `order`. -/
-def keyLEIn (M : Model) (order : Term → Term → Term × Term) (a b : InstCheck) : Bool :=
-  ((order a.key b.key).2.denote M).toBool
+def keyLEIn {s : SmtSort} (M : Model) (order : TTerm s → TTerm s → TTerm .bool × TTerm .bool) (a b : InstCheck s) : Bool :=
+  ((order a.key b.key).2.raw.denote M).toBool
 
 /-- The names of the broken invariants of the instances the model's table holds, in the canonical order of their
 keys: the order the step checks them in. -/
