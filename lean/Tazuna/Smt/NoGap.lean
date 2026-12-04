@@ -1280,8 +1280,8 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>
-        have h1 := globalCall_code D gs σ n hgc (fun w hw => hg w (by simp [ExprsAt.globals, hw]))
-          (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head]))
+        have h1 := globalCall_code D gs σ n hgc (fun w hw => hg w (List.mem_append_left _ hw))
+          (htys _ (List.mem_append_left _ (ExprAt.tys_head n)))
         rw [hn_eq] at h1
         simp only [SendSite.handlesIn, Option.map_some]
         rw [hname]
@@ -1320,8 +1320,8 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       cases hgc : n.globalCall? with
       | none => simp only [SendSite.handlesIn, Option.map_none]; exact hn
       | some k =>
-        have h1 := globalCall_code D gs σ n hgc (fun w hw => hg w (by simp [ExprsAt.globals, hw]))
-          (htys _ (by simp [ExprsAt.tys, ExprAt.tys_head]))
+        have h1 := globalCall_code D gs σ n hgc (fun w hw => hg w (List.mem_append_left _ hw))
+          (htys _ (List.mem_append_left _ (ExprAt.tys_head n)))
         rw [hn_eq] at h1
         simp only [SendSite.handlesIn, Option.map_some]
         rw [hname]
@@ -1401,7 +1401,7 @@ theorem encode_sound (hC : Covers L P ds) : {Γ : List Ty} → {t : Ty} → (e :
         simp only [encode]
         refine sound_bind (encode_sound hC f σ hσ ⟨fun u hu => hU.tys u (by simp [hu]),
           fun s h => hU.sites s (by simp [h]), fun h hm => hU.handles h (by simp [hha, hm]),
-          fun x hx => hU.sends x (by simp [hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩)
+          fun x hx => hU.sends x (by simp [sendPrim_of_sendAt hsa, hx]), fun w hw => hU.globs w (by simp [hw])⟩)
           fun ⟨sf, c1⟩ hf => sound_bind hargs fun ⟨ss, c2⟩ hss => ?_
         exact sound_bind (hf _ (codesOk_share _ _ hss) (hU.tys r (by simp))) fun _ hr => hr
   | _, _, .lam body, σ, hσ, hU => by

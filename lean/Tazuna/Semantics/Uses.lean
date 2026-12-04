@@ -16,45 +16,111 @@ structure Visit (G : List Ty) (α : Type) where
 section
 variable {G : List Ty} {α : Type} (v : Visit G α)
 
+-- A node's own is read where its parent holds it, at the indices the parent already has: reading it after matching
+-- the node would compute the node's refined type (a built-in's instance, a constructor's fields) on every node.
 mutual
-/-- What the walk `v` collects of an expression, each node before its parts and the parts in order, nested functions
+/-- What the walk `v` collects of an expression's parts, each part's own before its parts, nested functions
 included. -/
-@[simp] def ExprAt.collect {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
-  | e@(.int _) => v.own e
-  | e@(.str _) => v.own e
-  | e@(.bool _) => v.own e
-  | e@(.var _) => v.own e
-  | e@(.global _) => v.own e
-  | e@(.prim ..) => v.own e
-  | e@(.ctor _ es) => v.own e ++ ExprsAt.collect es
-  | e@(.tuple es) => v.own e ++ ExprsAt.collect es
-  | e@(.field _ _ _ x) => v.own e ++ ExprAt.collect x
-  | e@(.index x _) => v.own e ++ ExprAt.collect x
-  | e@(.not x) => v.own e ++ ExprAt.collect x
-  | e@(.neg x) => v.own e ++ ExprAt.collect x
-  | e@(.lam x) => v.own e ++ ExprAt.collect x
-  | e@(.update x p) => v.own e ++ ExprAt.collect x ++ PatchAt.collect p
-  | e@(.call f args) => v.own e ++ (if v.head f args then ExprAt.collect f else []) ++ ExprsAt.collect args
-  | e@(.let_ x body) => v.own e ++ ExprAt.collect x ++ ExprAt.collect body
-  | e@(.bin _ l r) => v.own e ++ ExprAt.collect l ++ ExprAt.collect r
-  | e@(.case x cs _) => v.own e ++ ExprAt.collect x ++ ClausesAt.collect cs
-  | e@(.list items) => v.own e ++ ItemsAt.collect items
-  | e@(.close _ env _ _ _ body) => v.own e ++ ExprsAt.collect env ++ ExprAt.collect body
-  | e@(.closeEffect _ env _ _ _ _ body) => v.own e ++ ExprsAt.collect env ++ ExprAt.collect body
-@[simp] def ExprsAt.collect {Γ ts : List Ty} : Exprs G Γ ts → List α
+def ExprAt.parts {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
+  | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
+  | .ctor _ es | .tuple es => ExprsAt.collect es
+  | .field _ _ _ x | .index x _ | .not x | .neg x | .lam x => v.own x ++ ExprAt.parts x
+  | .update x p => v.own x ++ ExprAt.parts x ++ PatchAt.collect p
+  | .call f args => (if v.head f args then v.own f ++ ExprAt.parts f else []) ++ ExprsAt.collect args
+  | .let_ x body | .bin _ x body => v.own x ++ ExprAt.parts x ++ (v.own body ++ ExprAt.parts body)
+  | .case x cs _ => v.own x ++ ExprAt.parts x ++ ClausesAt.collect cs
+  | .list items => ItemsAt.collect items
+  | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.collect env ++ (v.own body ++ ExprAt.parts body)
+/-- What the walk `v` collects of expressions, in order. -/
+def ExprsAt.collect {Γ ts : List Ty} : Exprs G Γ ts → List α
   | .nil => []
-  | .cons e es => ExprAt.collect e ++ ExprsAt.collect es
-@[simp] def ItemsAt.collect {Γ : List Ty} {t : Ty} : Items G Γ t → List α
+  | .cons e es => v.own e ++ ExprAt.parts e ++ ExprsAt.collect es
+def ItemsAt.collect {Γ : List Ty} {t : Ty} : Items G Γ t → List α
   | .nil => []
-  | .cons e es => ExprAt.collect e ++ ItemsAt.collect es
-@[simp] def PatchAt.collect {Γ ts : List Ty} : Patch G Γ ts → List α
+  | .cons e es => v.own e ++ ExprAt.parts e ++ ItemsAt.collect es
+def PatchAt.collect {Γ ts : List Ty} : Patch G Γ ts → List α
   | .nil => []
   | .keep rest => PatchAt.collect rest
-  | .set e rest => ExprAt.collect e ++ PatchAt.collect rest
-@[simp] def ClausesAt.collect {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List α
+  | .set e rest => v.own e ++ ExprAt.parts e ++ PatchAt.collect rest
+def ClausesAt.collect {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List α
   | .nil => []
-  | .cons _ body rest => ExprAt.collect body ++ ClausesAt.collect rest
-  | .guarded _ g body rest => ExprAt.collect g ++ ExprAt.collect body ++ ClausesAt.collect rest
+  | .cons _ body rest => v.own body ++ ExprAt.parts body ++ ClausesAt.collect rest
+  | .guarded _ g body rest => v.own g ++ ExprAt.parts g ++ (v.own body ++ ExprAt.parts body) ++ ClausesAt.collect rest
+end
+
+/-- What the walk `v` collects of an expression, the node's own before its parts'. -/
+def ExprAt.collect {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : List α := v.own e ++ e.parts v
+
+section
+variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
+
+/-! `collect`'s equations, a node's own before its parts', which the proofs read. -/
+
+macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts, ExprsAt.collect, ItemsAt.collect,
+  PatchAt.collect, ClausesAt.collect, List.append_assoc, List.append_nil])
+
+@[simp] theorem ExprAt.collect_int (n : Int) : (ExprAt.int (G := G) (Γ := Γ) n).collect v = v.own (ExprAt.int (G := G) (Γ := Γ) n) := by collect_eq
+@[simp] theorem ExprAt.collect_str (x : Str) : (ExprAt.str (G := G) (Γ := Γ) x).collect v = v.own (ExprAt.str (G := G) (Γ := Γ) x) := by collect_eq
+@[simp] theorem ExprAt.collect_bool (b : Bool) : (ExprAt.bool (G := G) (Γ := Γ) b).collect v = v.own (ExprAt.bool (G := G) (Γ := Γ) b) := by collect_eq
+@[simp] theorem ExprAt.collect_var (x : Var Γ t) : (ExprAt.var (G := G) x).collect v = v.own (ExprAt.var (G := G) x) := by collect_eq
+@[simp] theorem ExprAt.collect_global (x : Var G t) : (ExprAt.global (Γ := Γ) x).collect v = v.own (ExprAt.global (Γ := Γ) x) := by collect_eq
+@[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) :
+    (ExprAt.prim (G := G) (Γ := Γ) p ts h).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h) := by collect_eq
+@[simp] theorem ExprAt.collect_ctor {i args} {vs : List (List Ty)} (k : Fin vs.length) (es : Exprs G Γ (vs.get k)) :
+    (ExprAt.ctor (i := i) (args := args) k es).collect v = v.own (ExprAt.ctor (i := i) (args := args) k es) ++ es.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_tuple (es : Exprs G Γ ts) : (ExprAt.tuple es).collect v = v.own (ExprAt.tuple es) ++ es.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_field {i args vs ft} (l : String) (k : Nat) (hk : ∀ fs ∈ vs, fs[k]? = some ft)
+    (x : Expr G Γ (.adt i args vs)) : (ExprAt.field l k hk x).collect v = v.own (ExprAt.field l k hk x) ++ x.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_index (x : Expr G Γ (.tuple ts)) (k : Fin ts.length) :
+    (ExprAt.index x k).collect v = v.own (ExprAt.index x k) ++ x.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_not (x : Expr G Γ .bool) : (ExprAt.not x).collect v = v.own (ExprAt.not x) ++ x.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_neg (x : Expr G Γ .int) : (ExprAt.neg x).collect v = v.own (ExprAt.neg x) ++ x.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_lam {ps} (x : Expr G (ps ++ Γ) r) : (ExprAt.lam x).collect v = v.own (ExprAt.lam x) ++ x.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_update {i args fs} (x : Expr G Γ (.adt i args [fs])) (p : Patch G Γ fs) :
+    (ExprAt.update x p).collect v = v.own (ExprAt.update x p) ++ x.collect v ++ p.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_call {ps} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
+    (ExprAt.call f args).collect v =
+      v.own (ExprAt.call f args) ++ (if v.head f args then f.collect v else []) ++ args.collect v := by
+  collect_eq
+@[simp] theorem ExprAt.collect_let (x : Expr G Γ t) (body : Expr G (t :: Γ) r) :
+    (ExprAt.let_ x body).collect v = v.own (ExprAt.let_ x body) ++ x.collect v ++ body.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_bin {a b c} (op : BinOp a b c) (l : Expr G Γ a) (r : Expr G Γ b) :
+    (ExprAt.bin op l r).collect v = v.own (ExprAt.bin op l r) ++ l.collect v ++ r.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_case {sh} (x : Expr G Γ t) (cs : Clauses G Γ t r sh true) (hc : Exhaustive t sh) :
+    (ExprAt.case x cs hc).collect v = v.own (ExprAt.case x cs hc) ++ x.collect v ++ cs.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_list (items : Items G Γ t) :
+    (ExprAt.list items).collect v = v.own (ExprAt.list items) ++ items.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_close {Γ'} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+    (hF : (Ty.tuple Γ').holdsFn = false) (ht : t.isData = true) (body : Expr G Γ' t) :
+    (ExprAt.close site env hΓ hF ht body).collect v =
+      v.own (ExprAt.close site env hΓ hF ht body) ++ env.collect v ++ body.collect v := by collect_eq
+@[simp] theorem ExprAt.collect_closeEffect {Γ' ps} (site : SiteId) (env : Exprs G Γ Γ') (hΓ : (Ty.tuple Γ').isData = true)
+    (hF : (Ty.tuple Γ').holdsFn = false) (hps : (Ty.tuple ps).isData = true) (hr : r.isData = false)
+    (body : Expr G Γ' (.fn ps r)) :
+    (ExprAt.closeEffect site env hΓ hF hps hr body).collect v =
+      v.own (ExprAt.closeEffect site env hΓ hF hps hr body) ++ env.collect v ++ body.collect v := by collect_eq
+@[simp] theorem ExprsAt.collect_nil : (ExprsAt.nil (G := G) (Γ := Γ)).collect v = [] := rfl
+@[simp] theorem ExprsAt.collect_cons (e : Expr G Γ t) (es : Exprs G Γ ts) :
+    (ExprsAt.cons e es).collect v = e.collect v ++ es.collect v := rfl
+@[simp] theorem ItemsAt.collect_nil : (ItemsAt.nil (G := G) (Γ := Γ) (t := t)).collect v = [] := rfl
+@[simp] theorem ItemsAt.collect_cons (e : Expr G Γ t) (es : Items G Γ t) :
+    (ItemsAt.cons e es).collect v = e.collect v ++ es.collect v := rfl
+@[simp] theorem PatchAt.collect_nil : (PatchAt.nil (G := G) (Γ := Γ)).collect v = [] := rfl
+@[simp] theorem PatchAt.collect_keep {u} (rest : Patch G Γ ts) : (PatchAt.keep (t := u) rest).collect v = rest.collect v := rfl
+@[simp] theorem PatchAt.collect_set (e : Expr G Γ t) (rest : Patch G Γ ts) :
+    (PatchAt.set e rest).collect v = e.collect v ++ rest.collect v := rfl
+@[simp] theorem ClausesAt.collect_nil : (ClausesAt.nil (G := G) (Γ := Γ) (t := t) (r := r)).collect v = [] := rfl
+@[simp] theorem ClausesAt.collect_cons {Δ} (p : Pat t Δ) (body : Expr G (Δ ++ Γ) r) (rest : Clauses G Γ t r sh ne) :
+    (ClausesAt.cons p body rest).collect v = body.collect v ++ rest.collect v := rfl
+@[simp] theorem ClausesAt.collect_guarded {Δ} (p : Pat t Δ) (g : Expr G (Δ ++ Γ) .bool) (body : Expr G (Δ ++ Γ) r)
+    (rest : Clauses G Γ t r sh ne) : (ClausesAt.guarded p g body rest).collect v = g.collect v ++ body.collect v ++ rest.collect v := by
+  collect_eq
 end
 
 end
@@ -192,6 +258,10 @@ def sendAt {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) 
     Option SendSite :=
   if sendPrim f then some ⟨(args.globalCallAt? 0).map (D.usesAt handlesC), args.closeSiteAt? 2⟩ else none
 
+theorem sendPrim_of_sendAt {G Γ ps : List Ty} {r : Ty} {D : Defs G} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps}
+    (h : sendAt D f args = none) : sendPrim f = false := by
+  unfold sendAt at h; split at h <;> simp_all
+
 section
 variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
@@ -202,7 +272,7 @@ abbrev sendsV (D : Defs G) : Visit G SendSite where
     | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
     | .call f args => (sendAt D f args).toList
     | _ => []
-  head f args := (sendAt D f args).isNone
+  head f _ := !sendPrim f
 
 abbrev ExprAt.sends (D : Defs G) (e : Expr G Γ t) : List SendSite := e.collect (sendsV D)
 
@@ -291,7 +361,7 @@ theorem ExprAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t : Ty} → (e :
       · exact (ExprAt.inside hV f s h).mono V fun y hy => by simp [hh, hy]
     · exact (ExprsAt.inside hV args s h).mono V fun y hy => by simp [hy]
   | _, _, .close _ env _ _ _ body, s, h | _, _, .closeEffect _ env _ _ _ _ body, s, h => by
-    simp only [ExprAt.collect, sitesV, List.mem_append, List.mem_singleton] at h
+    simp only [ExprAt.collect_close, ExprAt.collect_closeEffect, sitesV, List.mem_append, List.mem_singleton] at h
     rcases h with (rfl | h) | h
     · exact ⟨rfl, HEq.rfl, fun y hy => by simp [hy]⟩
     · exact (ExprsAt.inside hV env s h).mono V fun y hy => by simp [hy]
