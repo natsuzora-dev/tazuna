@@ -20,25 +20,6 @@ def Bind.binding (b : Bind) : Binding := ⟨b.ids.name, b.wires.name⟩
 
 abbrev Bind.name (b : Bind) : Key → Name := b.binding.name
 
-structure Bind.OneToOne (b : Bind) : Prop where
-  ids : b.ids.OneToOne
-  wires : b.wires.OneToOne
-
-def Bind.Binds (b : Bind) : Key → Prop
-  | .id x => b.ids.Binds x
-  | .wire n => b.wires.Binds n
-
-/-- `b'` is `b` grown one to one by names for keys among `ks`, space by space. -/
-structure Grows (b : Bind) (ks : List Key) (b' : Bind) : Prop where
-  ids : b.ids.Grows (Key.ids ks) b'.ids
-  wires : b.wires.Grows (Key.wires ks) b'.wires
-
-theorem Grows.one {b b' : Bind} {ks : List Key} (h : Grows b ks b') : b'.OneToOne := ⟨h.ids.one, h.wires.one⟩
-
-theorem Grows.covers {b b' : Bind} {ks : List Key} (h : Grows b ks b') : ∀ k ∈ ks, b'.Binds k
-  | .id _, hk => h.ids.covers _ (Key.mem_ids.2 hk)
-  | .wire _, hk => h.wires.covers _ (Key.mem_wires.2 hk)
-
 /-- Why an in line does not read as an input the spec takes at the state verify reached. -/
 inductive Unread where
   /-- The line names a machine, request or subscribed source (`what`) the service does not list. -/

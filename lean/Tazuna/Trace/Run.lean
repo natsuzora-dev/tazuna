@@ -29,16 +29,6 @@ def Bind.bindOne (ns : Bind) (x : IdV) : Bind :=
 
 def Bind.bind (ns : Bind) (xs : List IdV) : Bind := xs.foldl Bind.bindOne ns
 
-/-- The names `id1`, `id2`, ... the writer gives the first `n` fresh ids it names. -/
-def idNames (n : Nat) : List String := (List.range n).map fun j => s!"id{j + 1}"
-
-/-- What the names keep: only fresh ids are named, and the `K`-th is `idK`, so no two share a name. -/
-structure Bind.Ok (ns : Bind) : Prop where
-  fresh : ∀ p ∈ ns.ids, ∀ s, p.1 ≠ .named s
-  names : ns.ids.map (·.2) = idNames ns.ids.length
-
-theorem Bind.ok_empty : ({} : Bind).Ok := ⟨nofun, rfl⟩
-
 theorem lookup_of_any {x : IdV} : {l : List (IdV × String)} → l.any (·.1 == x) = true → (l.lookup x).isSome
   | [], h => by simp at h
   | (a, b) :: ps, h => by

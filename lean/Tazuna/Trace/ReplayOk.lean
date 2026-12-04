@@ -305,30 +305,9 @@ theorem idNames_nodup (n : Nat) : (idNames n).Nodup :=
   List.Pairwise.map _ (fun a b hab he => hab (by have := numberedName_inj (p := "id") (by simpa using he); omega))
     List.nodup_range
 
-/-- The wire names `r1`, `r2`, ... the writer gives the first `n` requests it names. -/
-def wireNames (n : Nat) : List String := (List.range n).map fun j => s!"r{j + 1}"
-
 theorem wireNames_nodup (n : Nat) : (wireNames n).Nodup :=
   List.Pairwise.map _ (fun a b hab he => hab (by have := numberedName_inj (p := "r") (by simpa using he); omega))
     List.nodup_range
-
-/-- What the writer's names keep beside `Bind.Ok`: an id or wire id has one name, and wire names are `r1`, `r2`, ...
-in order, so no two wire ids share one. -/
-structure Bind.Good (ns : Bind) : Prop where
-  ok : ns.Ok
-  keys : (ns.ids.map (·.1)).Nodup
-  wkeys : (ns.wires.map (·.1)).Nodup
-  wnames : ns.wires.map (·.2) = wireNames ns.wires.length
-
-/-- `ns'` names every id and wire id `ns` names as `ns` does. -/
-structure Bind.Sub (ns ns' : Bind) : Prop where
-  ids : ∀ p ∈ ns.ids, p ∈ ns'.ids
-  wires : ∀ p ∈ ns.wires, p ∈ ns'.wires
-
-theorem Bind.Sub.refl (ns : Bind) : ns.Sub ns := ⟨fun _ h => h, fun _ h => h⟩
-
-theorem Bind.Sub.trans {a b c : Bind} (h : a.Sub b) (h' : b.Sub c) : a.Sub c :=
-  ⟨fun p hp => h'.ids p (h.ids p hp), fun p hp => h'.wires p (h.wires p hp)⟩
 
 theorem Bind.Good.one {ns : Bind} (h : ns.Good) : ns.OneToOne where
   ids := ⟨fun _ _ _ hs hs' => congrArg Prod.snd (nodup_map_inj h.keys hs hs' rfl),
