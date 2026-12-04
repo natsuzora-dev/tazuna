@@ -1,4 +1,4 @@
-import Tazuna.Smt.EncodeThm
+import Tazuna.Smt.EncodePrim
 
 /-! Decoding (`decode_run`): the value of a first-order type that an SMT value codes, as `RelV` relates them, and the embedding
 of a value as the SMT value that codes it. `decode_rel` proves that a decoded value is the one the model's value

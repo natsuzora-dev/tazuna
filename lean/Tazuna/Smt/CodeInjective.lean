@@ -1,4 +1,4 @@
-import Tazuna.Smt.EncodeThm
+import Tazuna.Smt.EncodePrim
 import Tazuna.Semantics.Equivariance
 
 /-! Two data values with one code are the same value, reading bags and tables as multisets: the code of a bag or a

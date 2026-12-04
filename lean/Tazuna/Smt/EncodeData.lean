@@ -1,7 +1,7 @@
 import Tazuna.Smt.EncodeRel
 import Tazuna.Semantics.Equivariance
 
-/-! The data cases `encode_agrees` reads: constructors and patterns (`encodePat_agrees`), `==` (`relV_beq`, `eqFn_ok`), Gleam's
+/-! The data cases `encode_exact` reads: constructors and patterns (`encodePat_agrees`), `==` (`relV_beq`, `eqFn_ok`), Gleam's
 division (`tdivT_agrees`), bags, tables and lists as slots (`bag_view`, `putFrom_rel`, `listOf_rel`, `lookup_rel`),
 and the binary operators (`encodeBin_agrees`). -/
 

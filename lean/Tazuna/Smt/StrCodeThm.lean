@@ -1,5 +1,5 @@
 import Tazuna.Smt.StrCode
-import Tazuna.Smt.EncodeThm
+import Tazuna.Smt.EncodePrim
 import Tazuna.Smt.Order
 
 /-! Strings as codes keep a script's models (`abs_model`): a model of the script gives one of its abstract variant.

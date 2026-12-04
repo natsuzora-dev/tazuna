@@ -2,7 +2,7 @@ import Tazuna.Smt.CheckedState
 
 /-! No layout gap: the expression encoder, run in a layout that covers the program (`Covers`), has a gap only for a
 reason that is the spec's (an unencodable construct, a string outside SMT-LIB's), never because the layout
-lacks a datatype or a kind of effect. The proof is a logical relation over codes (`CodeOk`), as `encode_agrees`'s: a term code's
+lacks a datatype or a kind of effect. The proof is a logical relation over codes (`CodeOk`), as `encode_exact`'s: a term code's
 type has its datatypes in the layout whenever it has a sort (`Avail`), a function code maps related arguments to a
 result with no gap, and a handle's or a kept function's code names what the program declares and writes. Every
 lookup the encoder makes is at a type some code or node of the program has, so it succeeds, or the type has no sort
