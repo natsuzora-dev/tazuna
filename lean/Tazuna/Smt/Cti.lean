@@ -53,21 +53,21 @@ and the state keeps the step invariant, every invariant holds there, and the ste
 terms say. -/
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : TTerm .bool}
-    (hM : ∀ c ∈ (a.ask goal).script.asserts, HoldsRaw M c)
+    (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, _, -, -, hcx⟩ := ok.context
-  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal].map TTerm.raw) =>
+  have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
     hM c (by simpa [TypedScript.script, StepAsk.ask, StepAsk.script] using h)
-  have hcaseH : Holds M a.t.out.case := hA a.t.out.case.raw (by simp [hcx])
-  have hside : Holds M a.side := hA a.side.raw (by simp)
-  have hcond : Holds M a.t.cond := hA a.t.cond.raw (by simp)
+  have hcaseH : Holds M a.t.out.case := hA a.t.out.case (by simp [hcx])
+  have hside : Holds M a.side := hA a.side (by simp)
+  have hcond : Holds M a.t.cond := hA a.t.cond (by simp)
   obtain ⟨hcodes, hsites⟩ := stepAsk_side ha hside
   have hR := decode_state hS
   have hinv := decode_inv chk.reach hS
-  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held.raw (by simp)), hA goal.raw (by simp),
+  exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
 /-- A counterexample is honest: wherever a model satisfies a target question of an input kind and its values decode
@@ -77,7 +77,7 @@ values are the solver's counterexample. -/
 theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)
-    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, HoldsRaw M a)
+    {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧

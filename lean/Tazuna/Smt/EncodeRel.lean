@@ -347,17 +347,7 @@ theorem rels_append : {a b : List Ty} → (x : Ty.dens a) → (y : Ty.dens b) �
 theorem holds_andRaw (a b : Term) : HoldsRaw M (.and a b) ↔ HoldsRaw M a ∧ HoldsRaw M b := by
   simp [HoldsRaw, Term.denote, Val.toBool]
 
-theorem holds_andTRaw (a b : Term) : HoldsRaw M (andTRaw a b) ↔ HoldsRaw M a ∧ HoldsRaw M b := by
-  unfold andTRaw
-  split
-  · simp [HoldsRaw, Term.denote, Val.toBool]
-  · simp [HoldsRaw, Term.denote, Val.toBool]
-  · exact holds_andRaw a b
-
 theorem holds_ttRaw : HoldsRaw M ttRaw := rfl
-
-theorem holds_iteRaw (c a b : Term) : HoldsRaw M (.ite c a b) ↔ if (c.denote M).toBool then HoldsRaw M a else HoldsRaw M b := by
-  simp only [HoldsRaw, Term.denote]; split <;> simp
 
 theorem holds_and (a b : TTerm .bool) : Holds M (.and a b) ↔ Holds M a ∧ Holds M b := by
   simp [Holds, Term.denote, Val.toBool]

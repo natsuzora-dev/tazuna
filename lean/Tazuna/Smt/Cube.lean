@@ -21,26 +21,28 @@ def Term.falsy : Term → Bool
   | .ite _ a b => a.falsy && b.falsy
   | _ => false
 
-theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → ¬ HoldsRaw M t
-  | .bool false, _ => by simp [HoldsRaw, Term.denote, Val.toBool]
+theorem Term.not_holds_of_falsy {M : Model} : (t : Term) → t.falsy = true → (t.denote M).toBool ≠ true
+  | .bool false, _ => by simp [Term.denote, Val.toBool]
   | .and a b, h => by
     simp only [Term.falsy, Bool.or_eq_true] at h
-    rw [holds_andRaw]
     intro hab
+    simp only [Term.denote] at hab
+    change ((Term.denote M a).toBool && (Term.denote M b).toBool) = true at hab
+    rw [Bool.and_eq_true] at hab
     rcases h with h | h
     · exact Term.not_holds_of_falsy a h hab.1
     · exact Term.not_holds_of_falsy b h hab.2
   | .ite c a b, h => by
     simp only [Term.falsy, Bool.and_eq_true] at h
-    rw [holds_iteRaw]
+    simp only [Term.denote]
     split
     · exact Term.not_holds_of_falsy a h.1
     · exact Term.not_holds_of_falsy b h.2
 
 /-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
 `Bj` (`extendBase`), and the goal. -/
-def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term) : Term :=
-  andTRaw (allTRaw (B.asserts.drop Bj.asserts.length)) goal
+def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : TTerm .bool) : TTerm .bool :=
+  andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
 /-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
 depth's run, whose constants are the cube's) and that run as the context, written once (`Script.sentPrefix`). -/
@@ -49,7 +51,7 @@ def cubePrefix {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) 
 
 /-- A cube's question: its prefix (`cubePrefix`), then the cube's goal `q` (`cubeGoal`). search sends it as the
 prefix's text and then the goal's (`TypedScript.exact_text`). -/
-def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term) : TypedScript :=
+def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : TTerm .bool) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
 /-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
@@ -227,8 +229,8 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B ((searchGoal L T g B.steps).raw))) ∨
-      (cubeGoal Bj B ((searchGoal L T g B.steps).raw)).falsy = true)) ∨
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
+      (cubeGoal Bj B (searchGoal L T g B.steps)).raw.falsy = true)) ∨
   ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
@@ -291,7 +293,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B ((searchGoal L T g B.steps).raw)], HoldsRaw M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -300,13 +302,13 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       · intro hh
         exact Term.not_holds_of_falsy _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal ((searchGoal L T g B.steps).raw)).script.asserts, HoldsRaw M a :=
+    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
     rcases ha with ha | rfl
     · exact hA.1 a (hBa ▸ List.mem_append_left _ ha)
-    · rw [cubeGoal, holds_andTRaw, holds_allTRaw]
+    · rw [cubeGoal, holds_andT, holds_allT]
       exact ⟨fun c hc => hA.1 c (hBa ▸ List.mem_append_right _ hc), hA.2⟩
   | dead _ hd => exact hd.elim
   | @split ps hp _ ih =>

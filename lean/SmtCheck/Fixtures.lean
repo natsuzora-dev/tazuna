@@ -71,13 +71,13 @@ def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
 /-- A script over the state at `v0..` and variables of the types `inputs` after it, their sorts read from the layout
 as `stepAsk` reads them, asserting the state well formed with its pending ids below the next id: what a sizes row
 of one encoder adds its assertions to. -/
-def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List Term) : Except String Script := do
+def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (TTerm .bool)) : Except String Script := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let some wf := S.wf L | throw "no well-formedness"
   let below ← enc (pendingBelowT L (shapes v) S.pending S.nextId)
   let some vars := (stateTys v (shapes v) ++ inputs).mapM L.srt? | throw "no sort"
   let some dts := L.datatypes? | throw "no datatypes"
-  pure { datatypes := dts, vars, asserts := wf.raw :: below.raw :: asserts }
+  pure { datatypes := dts, vars, asserts := wf :: below :: asserts }
 
 /-- The answer at the `k`-th pending shape and the `j`-th pending slot, its value the variable `valueVar`. -/
 def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k j : Nat) (to : TTerm .int) (valueVar : Nat) (slots : Nat) :
@@ -302,7 +302,7 @@ def eventsScript (slots : Nat) : Except String Script := do
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
   let some wfl := wfT L (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
-  overState L writeSvc [.list .int] [wfl.raw, ca.raw, c.raw, cp.raw]
+  overState L writeSvc [.list .int] [wfl, ca, c, cp]
 
 /-! The command `twice` on `w`, whose `decide` accepts any positive input with the events [input, input]. -/
 
@@ -355,7 +355,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC
     (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R answerFive (five, ()) apply
     ks S.records S.now.raw S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
-  overState L twiceSvc [.int] [cx.raw, ca.raw, cond.raw]
+  overState L twiceSvc [.int] [cx, ca, cond]
 
 /-! The own query `next`, which answers its input plus one, and an `on_answer` that returns the answer as the one
 event. -/
@@ -390,7 +390,7 @@ def dispLayoutOf (slots : Nat) : Layout :=
     [Ty.nil, Ty.result Ty.nil .str, .tuple [.int], .tuple []])
   Layout.addTys (fun _ => slots) { L with owns := L.owns ++ [twiceKey, nextKey] } []
 
-def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Except String Script := do
+def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event])))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
@@ -399,23 +399,23 @@ def dispScriptOf (slots : Nat) (effect : Layout → Except EncodeGap Term) : Exc
   let ⟨_, cond⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now.raw
     S.fresh S.nextId (.int 0) eff S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
-  overState L dispSvc [.dsl .effect [.int]] [ca.raw, codes.raw, cond.raw, .eq eff.raw (← enc (effect L))]
+  overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
 
 /-! The cascade: the own queue holds alice's `twice 3` (5 captured) and her `next 3`, at places 0 and 1. -/
 
-def cascadeTermsOf (slots fuel : Nat) (effects : List (Layout → Except EncodeGap Term)) : Except String Script := do
+def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event]))))) : Except String Script := do
   let L := dispLayoutOf slots
   let S := SymState.vars (L := L) (shs := dispShapes) 0
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
-  let effs : List (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := (← effects.mapM fun f => enc (f L)).map fun e => ⟨e⟩
+  let effs : List (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := ← effects.mapM fun f => enc (f L)
   let e :: _ := effs | throw "no effect"
   let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
   let ⟨_, cond⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now.raw
     fuel 0 queue t)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
-  overState L dispSvc [] [ca.raw, codes.raw, cond.raw]
+  overState L dispSvc [] [ca, codes, cond]
 
 /-! The service `c`: `w` with the command `put` (`twice` renamed) and the reaction `once`, which queues alice's
 `put (ev + 10)`, answered with no events, for an event below 5. -/

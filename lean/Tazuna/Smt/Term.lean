@@ -632,6 +632,7 @@ namespace TTerm
 @[simp] def is (d k : Nat) (a : TTerm (.dt d)) : TTerm .bool := ⟨.is d k a.raw⟩
 @[simp] def sel {s : SmtSort} (d k j : Nat) (a : TTerm (.dt d)) : TTerm s := ⟨.sel d k j a.raw⟩
 @[simp] def ctor (d k : Nat) (args : List Term) : TTerm (.dt d) := ⟨.ctor d k args⟩
+@[simp] def app (f : Nat) (args : List (TTerm .int)) : TTerm .int := ⟨.app f (args.map raw)⟩
 
 /-- The term at a sort equal to its own. -/
 @[simp] def cast {s s' : SmtSort} (_ : s = s') (t : TTerm s) : TTerm s' := ⟨t.raw⟩

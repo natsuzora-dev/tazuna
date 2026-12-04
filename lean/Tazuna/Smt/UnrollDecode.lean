@@ -505,7 +505,7 @@ shown positions are exactly the ids `seen`, is the step from `s` on the input it
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (TTerm .bool × TTerm (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.srt? t).isSome = true)
-    (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, HoldsRaw M a) {x : Input v}
+    (hA : ∀ a ∈ (unrollOne L T P v senv .taken S shown i b f).asserts, Holds M a) {x : Input v}
     (hx : (unrollOne L T P v senv .taken S shown i b f).step.decode M L chk.callerData = some x) :
     StepAt L T M chk.callerData (unrollOne L T P v senv .taken S shown i b f).step s x ∧ x.Shown T seen s ∧
       IdsExact M L (unrollOne L T P v senv .taken S shown i b f).step.shows ((step T v s x).shownIds T) := by

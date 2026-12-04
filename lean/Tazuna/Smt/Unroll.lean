@@ -167,7 +167,7 @@ structure UnrollBase (L : Layout) (v : ServiceV) (n : Nat) where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
-  asserts : List Term
+  asserts : List (TTerm .bool)
   steps : List (UnrollStep L v n)
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   last : SymState L v (shapes v)
@@ -177,13 +177,13 @@ def UnrollBase.script {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v 
   ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).script
 
 /-- The unrolled run with `goal`, a term on its steps, as its last assertion. -/
-def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) (goal : Term) : TypedScript :=
+def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) (goal : TTerm .bool) : TypedScript :=
   ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
 /-- The goal is the unrolled script's last assertion: a model of the script's assertions is one of the run's and of the
 goal, and back. -/
-theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : Term) :
-    (∀ a ∈ (B.withGoal goal).script.asserts, HoldsRaw M a) ↔ (∀ a ∈ B.asserts, HoldsRaw M a) ∧ HoldsRaw M goal := by
+theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : TTerm .bool) :
+    (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
 
 section
@@ -232,7 +232,7 @@ structure KindPart (L : Layout) (v : ServiceV) (n : Nat) where
 encoding gaps, and the constant after its last. -/
 structure StepPart (L : Layout) (v : ServiceV) (n : Nat) where
   tys : List Ty
-  asserts : List Term
+  asserts : List (TTerm .bool)
   step : UnrollStep L v n
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   next : Nat
@@ -241,7 +241,7 @@ structure StepPart (L : Layout) (v : ServiceV) (n : Nat) where
 kinds' encoding gaps, and the state the last step leaves (the state they start from where there is none). -/
 structure UnrollPart (L : Layout) (v : ServiceV) (n : Nat) where
   tys : List Ty
-  asserts : List Term
+  asserts : List (TTerm .bool)
   steps : List (UnrollStep L v n)
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   last : SymState L v (shapes v)
@@ -281,7 +281,7 @@ def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
   let shows := (oks.zip (firstPicks (oks.map (·.picks)) tt)).flatMap fun (x, g) =>
     guardIds g (x.kind.2.out.shownT L x.kind.1)
-  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert.raw) ++ [(anyT (oks.map (·.picks))).raw], ⟨sel, S, S', oks.map (·.kind), shows⟩,
+  ⟨[.int] ++ inps.flatMap (·.tys), oks.map (·.assert) ++ [anyT (oks.map (·.picks))], ⟨sel, S, S', oks.map (·.kind), shows⟩,
     gaps, e⟩
 
 /-- The steps of an unrolled run from step `i`, one per pick of `fs` (none: every kind), from `S` after steps whose out

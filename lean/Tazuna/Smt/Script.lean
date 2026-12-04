@@ -131,7 +131,7 @@ structure Script where
   vars : List SmtSort := []
   /-- The number of arguments of each function `u<f>`, by `f`; each takes Ints and gives an Int. -/
   funs : List Nat := []
-  asserts : List Term := []
+  asserts : List (TTerm .bool) := []
   /-- The variables whose values a sat answer reports. -/
   shows : List Nat := []
 
@@ -197,8 +197,8 @@ definitions, each after the declarations of the datatypes it reads first, and th
 assertions, with shared terms as references (`Term.extract`), after the declarations of the datatypes it reads first.
 The digest covers the prefix's digest and the two new pieces, so it names the whole text without hashing the prefix's
 again. `none` when a definition has no sort, which the encoder never builds. -/
-def ScriptPrefix.add (p : ScriptPrefix) (goal : Term) : Option ScriptPrefix := do
-  let (g, D) := goal.extract p.defs
+def ScriptPrefix.add (p : ScriptPrefix) (goal : TTerm .bool) : Option ScriptPrefix := do
+  let (g, D) := goal.raw.extract p.defs
   let fresh := D.entries.toList.drop p.defs.entries.size
   let dts := p.script.datatypes
   let sorts ← fresh.foldlM (pushSort dts p.script.vars) p.sorts
@@ -211,7 +211,7 @@ def ScriptPrefix.add (p : ScriptPrefix) (goal : Term) : Option ScriptPrefix := d
 
 /-- The prefix with `goals` as its next assertions, added one at a time, so writing a prefix and then goals after it
 writes the whole script (`extend_append`). -/
-def ScriptPrefix.extend (p : ScriptPrefix) (goals : List Term) : Option ScriptPrefix := goals.foldlM ScriptPrefix.add p
+def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (TTerm .bool)) : Option ScriptPrefix := goals.foldlM ScriptPrefix.add p
 
 /-- The script written in full: its declarations extended by its assertions, merged into one object per equal subterm
 first (`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and

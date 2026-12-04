@@ -177,7 +177,7 @@ end
 
 /-- The script's string literals in their order, each once. -/
 def Script.lits (s : Script) : List String :=
-  ((Term.litsIntos s.asserts ({}, {})).2.toArray.qsort (· < ·)).toList
+  ((Term.litsIntos (s.asserts.map TTerm.raw) ({}, {})).2.toArray.qsort (· < ·)).toList
 
 /-- Whether the script holds strings: a string sort, or a literal. -/
 def Script.hasStrings (s : Script) (lits : List String) : Bool :=
@@ -187,9 +187,12 @@ def Script.hasStrings (s : Script) (lits : List String) : Bool :=
 def litVar (lits : List String) (base : Nat) (x : String) : Option Nat := (lits.idxOf? x).map (base + ·)
 
 /-- Each literal's variable below the next literal's, so the codes keep the literals' order. -/
-def litOrder (lits : List String) (base : Nat) : List Term :=
+def litOrder (lits : List String) (base : Nat) : List (TTerm .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
+
+/-- A coded assertion, of sort Bool where the coding said so (`Term.scode`), as a Bool term. -/
+def codedBool (p : Term × SmtSort) : TTerm .bool := ⟨p.1⟩
 
 /-- The script with strings as codes (`Term.scode`), declaring `u0` (`str.++`) and `u1` (`str.len`) and a variable
 for each of the literals `lits` after its own, all of which a sat answer shows; none where the script holds no
@@ -200,10 +203,10 @@ def Script.absWith (lits : List String) (s : Script) : Option Script := do
   guard s.funs.isEmpty
   guard (s.hasStrings lits)
   let base := s.vars.length
-  let ps ← (Term.scodesC s.datatypes s.vars (litVar lits base) s.asserts {}).1
+  let ps ← (Term.scodesC s.datatypes s.vars (litVar lits base) (s.asserts.map TTerm.raw) {}).1
   guard (ps.all (·.2 == .bool))
   let vars := s.vars.map SmtSort.code ++ lits.map fun _ => SmtSort.int
-  let asserts := ps.map (·.1) ++ litOrder lits base
+  let asserts := ps.map codedBool ++ litOrder lits base
   pure ⟨s.datatypes.map Datatype.code, vars, [2, 1], asserts, List.range (base + lits.length)⟩
 
 end Tazuna.Smt

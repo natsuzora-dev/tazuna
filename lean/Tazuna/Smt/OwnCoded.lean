@@ -20,7 +20,7 @@ theorem commute_queued {P : List AnySite} (chk : Checked P T v)
     {t1 t2 : TTerm (.dt senv.dE)} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.raw.denote M))
     (hreach1 : x1.Reach P)
-    {k1 k2 : OwnPlace L v.event} (ht1 : HoldsRaw M (.is senv.dE (L.ownCtor v.event k1) t1.raw))
+    {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
     (hfit : ownFits L.count T a0.state x1) :
     ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
@@ -84,10 +84,10 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     rw [hbase _ (by omega)]; exact hx1
   replace hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars (commuteVar v + 1)) := by
     rw [hbase _ (by omega)]; exact hx2
-  replace ht1 : HoldsRaw M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) := by
-    simpa only [HoldsRaw, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
-  replace ht2 : HoldsRaw M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
-    simpa only [HoldsRaw, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
+  replace ht1 : Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) := by
+    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega)] using ht1
+  replace ht2 : Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
+    simpa only [Holds, TTerm.is, TTerm.var, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega)] using ht2
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hsupp hW.2 hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim

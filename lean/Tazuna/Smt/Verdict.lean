@@ -57,16 +57,16 @@ def AbsSorted (L : Layout) (q : TypedScript) (M : Model) : Prop :=
 /-- No model of the script satisfying `P` that is an SMT-LIB structure for the script's declarations (`WellSorted`)
 and gives each shared definition its body's value, as `define-fun` does (`Defs.Sat`), satisfies every assertion. -/
 def NoModel (s : Script) (P : Model → Prop) : Prop :=
-  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (Term.extracts s.asserts {}).2.Sat M →
-    ∃ a ∈ s.asserts, ¬ HoldsRaw M a
+  ∀ M : Model, P M → WellSorted s.datatypes s.vars M → (Term.extracts (s.asserts.map TTerm.raw) {}).2.Sat M →
+    ∃ a ∈ s.asserts, ¬ Holds M a
 
 /-- A script with no model whatever its definitions: its assertions, terms the encoding built, read none, and every
 model has a variant that differs only in the definitions and satisfies them (`shared_conservative`). -/
 theorem NoModel.none {s : Script} {P : Model → Prop} (h : NoModel s P) (M : Model)
-    (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ HoldsRaw M a := by
-  obtain ⟨f, hf⟩ := shared_conservative s.asserts M
+    (hP : ∀ f, P { M with defs := f }) (hS : WellSorted s.datatypes s.vars M) : ∃ a ∈ s.asserts, ¬ Holds M a := by
+  obtain ⟨f, hf⟩ := shared_conservative (s.asserts.map TTerm.raw) M
   obtain ⟨a, ha, hna⟩ := h _ (hP f) hS hf
-  exact ⟨a, ha, fun hh => hna (by simpa [HoldsRaw, Term.denote_defs M f a] using hh)⟩
+  exact ⟨a, ha, fun hh => hna (by simpa [Holds, Term.denote_defs M f a.raw] using hh)⟩
 
 /-- The solver found no model of a script it read for the question: of its script, no model whose variables hold
 values of the sorts of the question's types (`VarsSorted`); or of the abstract variant it reads
@@ -119,9 +119,9 @@ theorem TypedScript.abs_text {q : TypedScript} {header lits : List String} {a : 
 declarations: such a model gives one of the abstract variant with strings as codes (`abs_model`). -/
 theorem Unsat.noModel {L : Layout} {q : TypedScript} (h : Unsat L q) (M : Model)
     (hM : ∀ n (h : n < q.tys.length), VarSorted L q.tys[n] (M.vars n)) (hS : WellSorted q.datatypes q.vars M) :
-    ∃ a ∈ q.script.asserts, ¬ HoldsRaw M a := by
+    ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   refine Classical.byContradiction fun hno => ?_
-  have hall : ∀ a ∈ q.script.asserts, HoldsRaw M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
+  have hall : ∀ a ∈ q.script.asserts, Holds M a := fun a ha => Classical.byContradiction fun hna => hno ⟨a, ha, hna⟩
   rcases h.answered with hn | ⟨_, s, hs, hn⟩
   · obtain ⟨a, ha, hna⟩ := hn.none M (fun _ => hM) hS
     exact hna (hall a ha)
@@ -134,7 +134,7 @@ structure for every question built from the layout with those types, as the ques
 theorem Unsat.noModel_at {L : Layout} {q : TypedScript} (h : Unsat L q) {tys : List Ty} (ht : q.tys = tys)
     (hd : L.datatypes? = some q.datatypes) (hv : q.tys.mapM L.srt? = some q.vars) (M : Model)
     (hM : ∀ n (h : n < tys.length), VarSorted L tys[n] (M.vars n)) (hS : LayoutSorted L tys M) :
-    ∃ a ∈ q.script.asserts, ¬ HoldsRaw M a := by
+    ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   subst ht; exact h.noModel M hM (hS _ _ hd hv)
 
 section
@@ -604,15 +604,15 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true) (X : List (TTerm .bool)) :
-    ∀ c ∈ (a.script X).context, HoldsRaw M c := by
+    ∀ c ∈ (a.script X).context, Holds M c := by
   have ok := stepAsk_ok ha
   obtain ⟨iwf, shape, hiwf, hshape, hcx⟩ := ok.context
   have hR := decode_state hS
   have hc := stateContext_holds chk coded hS hsupp
   intro c hc'
-  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_map, List.mem_filter, List.mem_cons, List.not_mem_nil,
+  simp only [StepAsk.script, hcx, List.mem_append, asking, List.mem_filter, List.mem_cons, List.not_mem_nil,
     or_false] at hc'
-  rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨_, ⟨rfl | rfl, -⟩, rfl⟩
+  rcases hc' with (rfl | rfl | rfl | rfl | rfl | rfl) | ⟨rfl | rfl, -⟩
   rotate_left 6
   · exact (boundsT_state hR).2 hsb
   · exact (inputT_iff hx).2 hxb
@@ -626,13 +626,13 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
 
 /-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (TTerm .bool)}
-    (hctx : ∀ c ∈ (a.script X).context, HoldsRaw M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ HoldsRaw M c) :
+    (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
   obtain ⟨c, hc', hna⟩ := h
-  simp only [TypedScript.script, StepAsk.script, List.mem_append, List.mem_map] at hc'
-  rcases hc' with hc' | ⟨c0, hc0, rfl⟩
+  simp only [TypedScript.script, StepAsk.script, List.mem_append] at hc'
+  rcases hc' with hc' | hc'
   · exact (hna (hctx c hc')).elim
-  · exact ⟨c0, hc0, hna⟩
+  · exact ⟨c, hc', hna⟩
 
 /-- The side conditions of an input kind's questions hold the step's codes and sites. -/
 theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
@@ -681,7 +681,7 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x) :
+    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) :
     Holds M a.side ∧ Holds M a.held ∧ Holds M a.t.cond ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
   have ok := stepAsk_ok ha
   have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [.or (.not a.side) (andT a.held (.not a.t.cond))]
@@ -724,7 +724,7 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
     (hside : Holds M a.side) (hheld : Holds M a.held) (hcond : Holds M a.t.cond) {goal : TTerm .bool}
-    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ HoldsRaw M c) : ¬ Holds M goal := by
+    (hun : ∃ c ∈ (a.script [a.side, a.held, a.t.cond, goal]).script.asserts, ¬ Holds M c) : ¬ Holds M goal := by
   intro hg
   obtain ⟨c, hc', hna⟩ := stepAsk_own (stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb _) hun
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hc'
@@ -763,9 +763,9 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x)
+    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x)
     (g0 : FaultTarget) (f : Fault) (hf : g0.covers f = true)
-    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.script.asserts, ¬ HoldsRaw M a) :
+    (hun : ∀ q ∈ qs, (∃ g, q.target = some g ∧ g = g0) → ∃ a ∈ q.script.asserts, ¬ Holds M a) :
     (step T v s x).outcome ≠ .halted (.fault f) := by
   intro hfault
   simp only [questions, ha] at hq
@@ -787,7 +787,7 @@ theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) (hsb : L.written.state s = true)
     (hxb : L.written.input x = true)
-    (hun : ∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) :
+    (hun : ∃ c ∈ a.bound.script.asserts, ¬ Holds M c) :
     ∃ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t ∧ Holds M t.codes ∧ Holds M t.sites ∧
       Holds M t.cond := by
   obtain ⟨hside, -, hcond, -⟩ := stepAsk_step chk senv ha hS hinv hsupp hkeys hheld hx hcase hsb hxb (.inl hun)

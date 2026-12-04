@@ -97,7 +97,7 @@ question. -/
 structure CubeRun (L : Layout) (v : ServiceV) (n : Nat) where
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   steps : List (UnrollStep L v n)
-  goal : Option Term
+  goal : Option (TTerm .bool)
 
 /-- The runs of a search's depths from the initial state, each with its equation: none where a depth has none. -/
 abbrev DepthBases (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) :=
@@ -115,7 +115,7 @@ question, or asks the question with goal `q`. -/
 inductive CubeLeaf where
   | missing
   | settled
-  | asks (q : Term)
+  | asks (q : TTerm .bool)
 
 /-- What the checker reads of the cube `ps` of a depth `d`. -/
 def cubeLeaf (cube : CubeFn L v senv.nT) (base : DepthBases L T P v senv) (d : Nat)
@@ -231,11 +231,11 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
 
 /-- A reach cube's goal after the run `Bj` of its unfixed steps, where `B` is its run: none where the code rules out
 that any kind its last step takes shows the target (`mayShow`), or where the goal is false by its shape. -/
-def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option Term :=
+def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (TTerm .bool) :=
   if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
   else
-    let q := cubeGoal Bj B (searchGoal L T g B.steps).raw
-    if q.falsy then none else some q
+    let q := cubeGoal Bj B (searchGoal L T g B.steps)
+    if q.raw.falsy then none else some q
 
 /-- A cube of the search for a run to the target (`CubesCover`): the run of its unfixed steps, then one step per pick
 it fixes (`extendBase`), and its goal (`reachGoal`). -/
@@ -252,7 +252,7 @@ def breakCube (g : FaultTarget) : CubeFn L v senv.nT := fun Bj ps =>
     let B ← extendBase L T P v senv Bj (ps.dropLast.map some)
     let brk := breakAfter L T P v senv B k g
     let q := breakGoal Bj B brk.asserts
-    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.falsy then none else some q⟩
+    pure ⟨B.gaps ++ brk.gaps, B.steps ++ [brk.step], if q.raw.falsy then none else some q⟩
 
 /-- An input kind's step question (`stepAsk`), with its equation. -/
 structure KindAsk where

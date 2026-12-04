@@ -586,15 +586,15 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     {resp : ResponseV v.records v.event}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
-    (hunT : ∃ c ∈ tq.script.asserts, ¬ HoldsRaw M c)
+    (hunT : ∃ c ∈ tq.script.asserts, ¬ Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     (hinv : Step.PendingInv P s) (hsupp : Step.StateSupp s) (hkeys : Step.KeysOk T s) (hheld : Step.invariants s = [])
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     (hcase : ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case)
     (hsb : L.written.state s = true) (hxb : L.written.input x = true)
-    (hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x) (htime : Step.timelyAt s x = true)
+    (hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x) (htime : Step.timelyAt s x = true)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr))
-    (hunB : (∃ c ∈ bq.script.asserts, ¬ HoldsRaw M c) ∨ RespFits L T resp s x tr) :
+    (hunB : (∃ c ∈ bq.script.asserts, ¬ Holds M c) ∨ RespFits L T resp s x tr) :
     (∀ ev ∈ (step T v s x).events, resp.opens ev = true → resp.answers ev (step T v s x).moment = false →
       ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
         d ≤ (step T v s x).state.now + (resp.withinNat : Int)) ∧
@@ -618,10 +618,10 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   have htrRel : RelV L v.event (Ty.up _ v.event_data tr) ((TTerm.var (s := L.sort v.event) (trigVar inp)).raw.denote M) :=
     decode_rel _ _ _ (by simpa [Term.denote] using htr)
-  have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ HoldsRaw M c) → ¬ Holds M goal := by
+  have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
     have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
-    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.map_cons, List.map_nil,
+    simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script,
       List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
@@ -826,7 +826,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       (∀ j (h : j < (stateTys v (shapes v) ++ inp.tys ++ more).length),
         Sorted L (stateTys v (shapes v) ++ inp.tys ++ more)[j] (M.vars j)) →
       LayoutSorted L (stateTys v (shapes v) ++ inp.tys ++ more) M →
-      (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x := by
+      (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x := by
     intro inp hmem hcv a M more vs ha hvs hM hsel
     rcases hfit with hfit | hbu
     · exact .inr hfit
@@ -857,7 +857,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       obtain ⟨ht, hd, hv⟩ := respQuestions_facts ha hq tq (by simp)
       have hun := hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel
       have hvar : M.vars (trigVar inp) = tw := by simpa [trigVar] using hext 0 (by simp)
-      have hunB : (∃ c ∈ bq.script.asserts, ¬ HoldsRaw M c) ∨ RespFits L T resp s x tr := by
+      have hunB : (∃ c ∈ bq.script.asserts, ¬ Holds M c) ∨ RespFits L T resp s x tr := by
         rcases hrf with hf | hbu
         · exact .inr (hf tr (by rw [htw]; rfl))
         · obtain ⟨a', bq', tq', ha', hq', hu'⟩ := hbu inp hmem hcv
@@ -881,7 +881,7 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
     obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcw
     simp only [List.append_nil] at hM hsel
     obtain ⟨a, -, -, ha, -, -⟩ := hl inp hmem hcv
-    have hb : (∃ c ∈ a.bound.script.asserts, ¬ HoldsRaw M c) ∨ StepFits L T P v s x := by
+    have hb : (∃ c ∈ a.bound.script.asserts, ¬ Holds M c) ∨ StepFits L T P v s x := by
       obtain ⟨vs, hvs⟩ : ∃ vs, (stateTys v (shapes v) ++ inp.tys ++ []).mapM L.srt? = some vs :=
         ⟨_, by simpa [(stepAsk_ok ha).tys] using (stepAsk_ok ha).vars⟩
       exact bnd inp hmem hcv a M [] vs ha hvs (by simpa using hM) (by simpa using hsel)
@@ -1104,7 +1104,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true)
     {resp : ResponseV v.records v.event} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
     (hq : respQuestions L senv resp inp a = .ok (bq, tq)) (hM : ∀ n (h : n < tq.tys.length), VarSorted L tq.tys[n] (M.vars n))
-    (hctx : ∀ c ∈ tq.context, HoldsRaw M c) :
+    (hctx : ∀ c ∈ tq.context, Holds M c) :
     ∃ s x tr, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s ∧ inp.decode M L hc = some x ∧
       decodeV L v.event (M.vars (trigVar inp)) = some tr := by
   obtain ⟨ht, -, -⟩ := respQuestions_facts ha hq tq (by simp)
@@ -1125,13 +1125,13 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
       have h' : n < (stateTys v (shapes v) ++ inp.tys ++ [v.event]).length := by simp at h ⊢; omega
       have := hM n h'
       rwa [List.getElem_append_left h] at this) hin
-  have hctx' : ∀ c ∈ (a.script []).context, HoldsRaw M c := fun c hc' => hctx c (by
+  have hctx' : ∀ c ∈ (a.script []).context, Holds M c := fun c hc' => hctx c (by
     simp only [TypedScript.addVar, StepAsk.ask, List.mem_append, List.mem_singleton]
     exact .inl hc')
   obtain ⟨iwf, _, hiwf, -, hcx⟩ := (stepAsk_ok ha).context
-  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf.raw (by simp [StepAsk.script, hcx]))
-    (stateContext_ok coded).2.1 (hctx' (stateContext coded).below.raw (by simp [StepAsk.script, hcx])) hst
-  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf.raw (by simp [StepAsk.script, hcx]))
+  obtain ⟨s, hs⟩ := vars_decode 0 T (shapes v) (stateContext_ok coded).1 (hctx' (stateContext coded).wf (by simp [StepAsk.script, hcx]))
+    (stateContext_ok coded).2.1 (hctx' (stateContext coded).below (by simp [StepAsk.script, hcx])) hst
+  obtain ⟨x, hx⟩ := SymInput.decode_total hc hin hiwf (hctx' iwf (by simp [StepAsk.script, hcx]))
     (stepInputs_terms hmem ▸ forall2_vars inp.tys (stateTys v (shapes v)).length hip)
   have hev : v.event.isData = true := v.event_data
   have hsrt : Sorted L v.event (M.vars (trigVar inp)) := by
@@ -1142,7 +1142,7 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     rw [heq] at this
     exact sorted_of_varSorted hev this
   obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (need_ok.1 htwf) (by simpa [Term.denote] using hsrt)
-    (hctx twf.raw (by simp [TypedScript.addVar]))
+    (hctx twf (by simp [TypedScript.addVar]))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
 /-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold
@@ -1207,7 +1207,7 @@ functions fit where the step reads them, so their terms are exact there. -/
 theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))
-    (hM : ∀ c ∈ tq.script.asserts, HoldsRaw M c)
+    (hM : ∀ c ∈ tq.script.asserts, Holds M c)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {tr : v.event.den0} (htr : decodeV L v.event (M.vars (trigVar inp)) = some (Ty.up _ v.event_data tr)) :

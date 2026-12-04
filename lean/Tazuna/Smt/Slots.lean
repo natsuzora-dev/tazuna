@@ -406,10 +406,6 @@ theorem anyTRaw_denote : (ts : List Term) → (anyTRaw ts).denote M = .bool (ts.
   | [] => rfl
   | t :: ts => by simp [anyTRaw, Term.denote, anyTRaw_denote ts, Val.toBool]
 
-theorem allTRaw_denote : (ts : List Term) → (allTRaw ts).denote M = .bool (ts.all fun t => (t.denote M).toBool)
-  | [] => rfl
-  | t :: ts => by simp [allTRaw, Term.denote, allTRaw_denote ts, Val.toBool]
-
 theorem anyT_denote : (ts : List (TTerm .bool)) →
     (anyT ts).raw.denote M = .bool (ts.any fun t => (t.raw.denote M).toBool)
   | [] => rfl

@@ -61,8 +61,8 @@ end
 
 /-- What a break cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps before the last,
 which `B` adds to `Bj`, and the break step's (`breakAfter`). -/
-def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List Term) : Term :=
-  andTRaw (allTRaw (B.asserts.drop Bj.asserts.length)) (allTRaw brk)
+def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (TTerm .bool)) : TTerm .bool :=
+  andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
@@ -76,7 +76,7 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
     extendBase L T P v senv Bj (ps.dropLast.map some) = .ok B ∧ B.gaps = [] ∧
     (breakAfter L T P v senv B k g).gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv B k g).asserts)) ∨
-      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).falsy = true)
+      (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).raw.falsy = true)
 
 /-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
 whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
@@ -232,10 +232,10 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
     have hM : ∀ n (h : n < Bd.tys.length), VarSorted L Bd.tys[n] (M.vars n) :=
       fun n h => varSorted_of_sorted (forall2_sorted_vars (forall2_imp (fun _ _ h => h.1) hsorted) n h)
     have hS : LayoutSorted L Bd.tys M := layoutSorted_coverModel (forall2_imp (fun _ _ h => h.2) hsorted) hdata
-    have hgoal : HoldsRaw M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
+    have hgoal : Holds M (breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
           ys.length tys.length (some k)).asserts) := by
-      rw [breakGoal, holds_andTRaw, holds_allTRaw, holds_allTRaw]
+      rw [breakGoal, holds_andT, holds_allT, holds_allT]
       exact ⟨fun c hc' => hA c (List.mem_of_mem_drop hc'), hbrk.1⟩
     have hBa : asserts = Bj.asserts ++ asserts.drop Bj.asserts.length := by
       simp only [extendBase] at hB
@@ -248,7 +248,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
         (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
       refine hna ((?_ : ∀ a ∈ Bj.asserts ++ [breakGoal Bj ⟨B0.datatypes, tys, vars, asserts, steps, gaps, last⟩
         (unrollOne L T P v senv (.breaks g) last (steps.flatMap (·.shows))
-          ys.length tys.length (some k)).asserts], HoldsRaw M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
+          ys.length tys.length (some k)).asserts], Holds M a) a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       intro a ha
       simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
       rcases ha with ha | rfl

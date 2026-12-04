@@ -136,7 +136,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     -- A cube's question: the steps a model of it decodes from and its goal after the run of its unfixed steps; none
     -- where it needs no question.
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
-        (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term))) := do
+        (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × TTerm .bool))) := do
       if ps.getLast?.any dead then return .ok none
       let rj ← match ← depth (d - ps.length) with
         | .error e => return .error e
@@ -151,7 +151,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
     -- `cubeAsk`'s text); the exact script only once every step is fixed.
-    let ask (cube : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term) :
+    let ask (cube : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × TTerm .bool) :
         IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
       let (ps, steps, q) := cube
       let j := d - ps.length

@@ -280,7 +280,7 @@ partial def kindsIn (t : Term) : List String :=
 def rowDatatypes : List Datatype :=
   [⟨[[.int, .str], []]⟩, ⟨[[.dt 0]]⟩, ⟨[List.replicate 10 .int]⟩, ⟨[[.dt 2, .dt 2]]⟩]
 
-def tenT : Term := .ctor 2 0 ((List.range 10).map fun i => .int (i + 1 : Nat))
+def tenT : TTerm (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => .int (i + 1 : Nat))
 
 /-- The code point at the top of the SMT-LIB string domain. -/
 def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
@@ -290,46 +290,47 @@ operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the cod
 numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
 prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
 `Model.selOther`), so no row asks for them. The function `u0` is pinned at 1 to 7, as `rowModel` reads it. -/
-def termRows : List (String × SmtSort × Term) :=
-  let A (n : Int) (s : String) : Term := .ctor 0 0 [.int n, .str (Str.of? s).get!]
-  [ ("a negative literal", .int, .int (-3)),
-    ("add, sub, mul", .int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))),
-    ("div of a negative is Euclidean", .int, .div (.int (-7)) (.int 2)),
-    ("div by a negative", .int, .div (.int 7) (.int (-2))),
-    ("div of a negative by a negative", .int, .div (.int (-7)) (.int (-2))),
-    ("mod of a negative is never negative", .int, .mod (.int (-7)) (.int 2)),
-    ("mod by a negative", .int, .mod (.int 7) (.int (-2))),
-    ("lt and le at equal values", .bool, .and (.le (.int 2) (.int 2)) (.not (.lt (.int 2) (.int 2)))),
-    ("or, ite", .bool, .or (.bool false) (.ite (.bool false) (.bool false) (.bool true))),
-    ("escapes and characters above U+FFFF", .str,
-      .cat (.str (str! "quote \" backslash \\ tab\tnewline\n")) (.cat (.str (str! "é 😀 ")) (.str topStr))),
-    ("len counts code points", .int, .add (.len (.str (str! "e\u0301😀a"))) (.len (.str topStr))),
-    ("str.< orders code points", .bool, .and (.slt (.str (str! "\uFFFF")) (.str (str! "😀")))
-      (.and (.slt (.str (str! "ab")) (.str (str! "abc"))) (.not (.slt (.str (str! "b")) (.str (str! "a")))))),
-    ("eq on strings and on datatypes", .bool, .and (.not (.eq (.str (str! "a")) (.str (str! "b"))))
-      (.and (.eq (A 1 "x") (A 1 "x")) (.not (.eq (A 1 "x") (A 1 "y"))))),
-    ("a field of a nested constructor, negative", .dt 1, .ctor 1 0 [A (-3) "x"]),
-    ("a constructor without fields", .dt 0, .ctor 0 1 []),
-    ("is and sel", .int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))),
-    ("a datatype numbered apart from its index", .dt 3, .ctor 3 0 [tenT, tenT]),
-    ("a shared term", .int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share),
-    ("an uninterpreted function", .int, .add (.app 0 [.int 1]) (.int 1)) ]
+def termRows : List (String × Σ s, TTerm s) :=
+  let A (n : Int) (s : String) : TTerm (.dt 0) := .ctor 0 0 [.int n, .str (Str.of? s).get!]
+  [ ("a negative literal", ⟨.int, .int (-3)⟩),
+    ("add, sub, mul", ⟨.int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))⟩),
+    ("div of a negative is Euclidean", ⟨.int, .div (.int (-7)) (.int 2)⟩),
+    ("div by a negative", ⟨.int, .div (.int 7) (.int (-2))⟩),
+    ("div of a negative by a negative", ⟨.int, .div (.int (-7)) (.int (-2))⟩),
+    ("mod of a negative is never negative", ⟨.int, .mod (.int (-7)) (.int 2)⟩),
+    ("mod by a negative", ⟨.int, .mod (.int 7) (.int (-2))⟩),
+    ("lt and le at equal values", ⟨.bool, .and (.le (.int 2) (.int 2)) (.not (.lt (.int 2) (.int 2)))⟩),
+    ("or, ite", ⟨.bool, .or (.bool false) (.ite (.bool false) (.bool false) (.bool true))⟩),
+    ("escapes and characters above U+FFFF", ⟨.str,
+      .cat (.str (str! "quote \" backslash \\ tab\tnewline\n")) (.cat (.str (str! "é 😀 ")) (.str topStr))⟩),
+    ("len counts code points", ⟨.int, .add (.len (.str (str! "e\u0301😀a"))) (.len (.str topStr))⟩),
+    ("str.< orders code points", ⟨.bool, .and (.slt (.str (str! "\uFFFF")) (.str (str! "😀")))
+      (.and (.slt (.str (str! "ab")) (.str (str! "abc"))) (.not (.slt (.str (str! "b")) (.str (str! "a")))))⟩),
+    ("eq on strings and on datatypes", ⟨.bool, .and (.not (.eq (.str (str! "a")) (.str (str! "b"))))
+      (.and (.eq (A 1 "x") (A 1 "x")) (.not (.eq (A 1 "x") (A 1 "y"))))⟩),
+    ("a field of a nested constructor, negative", ⟨.dt 1, .ctor 1 0 [(A (-3) "x").raw]⟩),
+    ("a constructor without fields", ⟨.dt 0, .ctor 0 1 []⟩),
+    ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
+    ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [tenT.raw, tenT.raw]⟩),
+    ("a shared term", ⟨.int, .add (TTerm.add (.int 20) (.int 1)).share (TTerm.add (.int 20) (.int 1)).share⟩),
+    ("an uninterpreted function", ⟨.int, .add (TTerm.app 0 [.int 1]) (.int 1)⟩) ]
 
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
 /-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
 `Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
-  let asserts := .eq (.app 0 [.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, _, t), i) => .eq (.var i) t
+  let asserts : List (TTerm .bool) :=
+    .eq (TTerm.app 0 [.int 1]) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
   let mut ok := true
   for k in Term.ctorNames do
-    unless (asserts.flatMap kindsIn).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
+    unless (asserts.flatMap (kindsIn ·.raw)).contains k do IO.println s!"smt-check: terms: no row uses {k}"; ok := false
   let script : Script :=
     { datatypes := rowDatatypes, vars := termRows.map (·.2.1), funs := [1], asserts, shows := List.range termRows.length }
   match ← solver.run script with
   | .sat vs =>
-    for ((name, _, t), i) in termRows.zipIdx do
-      unless vs.lookup i == some (t.denote rowModel) do
+    for ((name, t), i) in termRows.zipIdx do
+      unless vs.lookup i == some (t.2.raw.denote rowModel) do
         IO.println s!"smt-check: terms, {name}: the solver says {repr (vs.lookup i)}"; ok := false
   | a => IO.println s!"smt-check: terms: {repr a}"; ok := false
   return ok
@@ -346,8 +347,8 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Smt.ExprAt.tys e)
   match encode L (G := []) () e (), L.srt? t, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
-    let some term := Code.term? t code | throw "no term"
-    pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond.raw], shows := [0] })
+    let some term := Code.sorted? t code | throw "no term"
+    pure (L, { datatypes := dts, vars := [srt], asserts := [.eq (.var 0) term, cond], shows := [0] })
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
@@ -359,7 +360,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   let L := Layout.addTys (fun _ => 3) {} [.id]
   match encode L (G := []) () (freshOf index) (⟨Term.var 1⟩, ()), L.srt? .id, L.datatypes? with
   | .ok (code, cond), some srt, some dts =>
-    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) (TTerm.raw code), .eq (.var 1) (.int step), cond.raw],
+    pure (L, { datatypes := dts, vars := [srt, .int], asserts := [.eq (.var 0) code, .eq (.var 1) (.int step), cond],
                shows := [0] })
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
@@ -443,7 +444,7 @@ def reshareCheck (depth : Nat) : IO Bool := do
 /-- A script prints a list's items one space apart inside its parentheses, as solvers print, and a shared term once
 as a definition; the solver answers the printed script. -/
 def layoutCheck (solver : Solver) : IO Bool := do
-  let x := (Term.add (.var 0) (.int 1)).share
+  let x := (TTerm.add (.var 0) (.int 1)).share
   let s : Script := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
   let want := "(set-option :produce-models true)\n(set-logic ALL)\n(declare-const v0 Int)\n(declare-const v1 Bool)\n" ++
     "(define-fun s0 () Int (+ v0 1))\n(assert (and (< s0 5) (< 2 s0)))\n(assert (not v1))\n(check-sat)\n(get-info :reason-unknown)\n"
@@ -458,7 +459,7 @@ def layoutCheck (solver : Solver) : IO Bool := do
 /-- An unknown answer names the resource limit where it ran out and is kept in the cache, as the resource limit decides it on every
 machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
-  let x := Term.var 0
+  let x : TTerm .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
   let some k := hard.keyed { solver with resourceLimit := 1 }.header | IO.println "smt-check: unknown: no text"; return false
   match ← { solver with resourceLimit := 1 }.runKeyed dir k with
@@ -473,7 +474,7 @@ def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
 /-- z3 gives a string a code point that is no Unicode scalar value where the assertions leave it nothing else: the one
 character strictly between U+D7FF and U+E000 is a surrogate, which no Lean string holds. -/
 def surrogateCheck (solver : Solver) : IO Bool := do
-  let x := Term.var 0
+  let x : TTerm .str := .var 0
   let script : Script := { vars := [.str], shows := [0], asserts := [.eq (.len x) (.int 1),
     .slt (.str ⟨String.singleton (Char.ofNat 0xD7FF), by decide⟩) x,
     .slt x (.str ⟨String.singleton (Char.ofNat 0xE000), by decide⟩)] }

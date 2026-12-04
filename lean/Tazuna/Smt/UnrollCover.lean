@@ -628,7 +628,7 @@ theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S 
     (hf : f.all (· == x.kind) = true)
     (hvars : ∀ q (h : q < (stepVals L v chk.callerData senv.nT i b x).length),
       M.vars (b + q) = (stepVals L v chk.callerData senv.nT i b x)[q]) :
-    (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).asserts, HoldsRaw M a) ∧
+    (∀ a ∈ (unrollOne L T P v senv goal S shown i b f).asserts, Holds M a) ∧
       (unrollOne L T P v senv goal S shown i b f).step.decode M L chk.callerData = some x := by
   have hc := chk.callerData
   obtain ⟨hval, hkn⟩ := hsh
@@ -929,7 +929,7 @@ theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs
     (unrollSteps L T P v senv S shown i b fs).gaps = [] → RunFits L T P v chk.callerData seen s xs →
     (∀ q (h : q < (runVals L v chk.callerData senv.nT i b xs).length),
       M.vars (b + q) = (runVals L v chk.callerData senv.nT i b xs)[q]) →
-    (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).asserts, HoldsRaw M a) ∧
+    (∀ a ∈ (unrollSteps L T P v senv S shown i b fs).asserts, Holds M a) ∧
       UnrollRun L T M chk.callerData s (unrollSteps L T P v senv S shown i b fs).steps xs ∧
       StateRel M L T (shapes v) (unrollSteps L T P v senv S shown i b fs).last (run T v s xs).1 ∧
       IdsExact M L (shown ++ (unrollSteps L T P v senv S shown i b fs).steps.flatMap (·.shows))
@@ -991,7 +991,7 @@ theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B 
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L T P v chk.callerData [] (Step.State.init v) xs) :
     ∃ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) ∧ LayoutSorted L B.tys M ∧
-      UnrollRun L T M chk.callerData (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, HoldsRaw M a := by
+      UnrollRun L T M chk.callerData (Step.State.init v) B.steps xs ∧ ∀ a ∈ B.asserts, Holds M a := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   obtain ⟨hS0, hdts, ht0, hv0, ha0, hs0, hr0⟩ := initBase_ok L v senv h0

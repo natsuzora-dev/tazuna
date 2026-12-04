@@ -9,8 +9,9 @@ copies of the level below: what an encoder does when it shares a term at each us
 Comparing the two copies as trees takes time exponential in depth. Its script has one definition per level, and it
 holds a string and declares the id datatype, so the solver's abstract variant codes its strings (`Script.absWith`). -/
 def reshared (depth : Nat) : Script :=
-  let level (p : Term × Term) : Term × Term := ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
-  let base := Term.eq (.var 0) (.str (str! "a"))
+  let level (p : TTerm .bool × TTerm .bool) : TTerm .bool × TTerm .bool :=
+    ((TTerm.and p.1 p.2).share, (TTerm.and p.2 p.1).share)
+  let base := TTerm.eq (s := .str) (.var 0) (.str (str! "a"))
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
@@ -18,7 +19,7 @@ def reshared (depth : Nat) : Script :=
 
 /-- The unrolled run of `d` inputs with the goal its steps give as its last assertion. -/
 def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
-    (goal : List (UnrollStep L v senv.nT) → Except EncodeGap Term) : Except EncodeGap TypedScript := do
+    (goal : List (UnrollStep L v senv.nT) → Except EncodeGap (TTerm .bool)) : Except EncodeGap TypedScript := do
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
@@ -33,15 +34,15 @@ def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure ttRaw).mapError fun r => s!"no unrolling: {repr r}"
+  let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 
 /-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). A whole
 step's row is the bound question `prove` asks for its input kind; an encoder's row is that encoder's assertions over
 the state. -/
 def sizeRows : List (String × (Nat → Except String Script)) :=
-  let twice (L : Layout) : Except EncodeGap Term := TTerm.raw <$> ownT L twiceKey (.int 3) [.int 5]
-  let queue := [twice, fun L => TTerm.raw <$> ownT L nextKey (.int 3) []]
+  let twice (L : Layout) : Except EncodeGap (TTerm (L.sort (.dsl .effect [dispSvc.event]))) := ownT L twiceKey (.int 3) [.int 5]
+  let queue := [twice, fun L => ownT L nextKey (.int 3) []]
   [("event", writeScript),
    ("event list", eventsScript),
    ("command", twiceScriptOf),

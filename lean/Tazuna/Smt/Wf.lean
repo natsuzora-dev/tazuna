@@ -113,9 +113,6 @@ theorem holds_or_not (f c : TTerm .bool) (b : Bool) (hf : f.raw.denote M = .bool
     Holds M (.or (.not f) c) ↔ (b = true → Holds M c) := by
   cases b <;> simp [Holds, Term.denote, hf, Val.toBool]
 
-theorem holds_allTRaw (cs : List Term) : HoldsRaw M (allTRaw cs) ↔ ∀ c ∈ cs, HoldsRaw M c := by
-  simp [HoldsRaw, allTRaw_denote, Val.toBool]
-
 theorem holds_allT (cs : List (TTerm .bool)) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
   simp [Holds, allT_denote, Val.toBool]
 

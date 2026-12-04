@@ -7,7 +7,7 @@ whole script. -/
 
 namespace Tazuna.Smt
 
-theorem ScriptPrefix.add_script {p p' : ScriptPrefix} {goal : Term} (h : p.add goal = some p') :
+theorem ScriptPrefix.add_script {p p' : ScriptPrefix} {goal : TTerm .bool} (h : p.add goal = some p') :
     p'.script = { p.script with asserts := p.script.asserts ++ [goal] } := by
   unfold ScriptPrefix.add at h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
@@ -15,7 +15,7 @@ theorem ScriptPrefix.add_script {p p' : ScriptPrefix} {goal : Term} (h : p.add g
   rfl
 
 /-- Adding goals keeps the prefix's script but for its assertions. -/
-theorem ScriptPrefix.extend_script : {p p' : ScriptPrefix} → {goals : List Term} → p.extend goals = some p' →
+theorem ScriptPrefix.extend_script : {p p' : ScriptPrefix} → {goals : List (TTerm .bool)} → p.extend goals = some p' →
     p'.script = { p.script with asserts := p.script.asserts ++ goals }
   | p, p', [], h => by simp_all [ScriptPrefix.extend]
   | p, p', g :: gs, h => by
@@ -25,7 +25,7 @@ theorem ScriptPrefix.extend_script : {p p' : ScriptPrefix} → {goals : List Ter
     simp
 
 /-- Writing a prefix and then goals after it is writing the script with both at once. -/
-theorem ScriptPrefix.extend_append {p p1 p2 : ScriptPrefix} {as bs : List Term}
+theorem ScriptPrefix.extend_append {p p1 p2 : ScriptPrefix} {as bs : List (TTerm .bool)}
     (h1 : p.extend as = some p1) (h2 : p1.extend bs = some p2) : p.extend (as ++ bs) = some p2 := by
   simp only [ScriptPrefix.extend] at *
   simp [List.foldlM_append, h1, h2]

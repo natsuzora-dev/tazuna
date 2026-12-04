@@ -682,15 +682,15 @@ theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h 
   rw [Nat.add_sub_cancel_left, List.getElem?_eq_getElem hl, hx]
 
 theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith lits = some s') :
-    ∃ ps, (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 = some ps ∧
+    ∃ ps, (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) (s.asserts.map TTerm.raw) {}).1 = some ps ∧
       (ps.all fun x => x.2 == SmtSort.bool) = true ∧
       s' = ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), [2, 1],
-        ps.map (·.1) ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
+        ps.map codedBool ++ litOrder lits s.vars.length, List.range (s.vars.length + lits.length)⟩ := by
   unfold Script.absWith at h
   simp only [guard] at h
   by_cases h1 : s.funs.isEmpty = true
   · by_cases h2 : s.hasStrings lits = true
-    · cases hps : (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) s.asserts {}).1 with
+    · cases hps : (Term.scodesC s.datatypes s.vars (litVar lits s.vars.length) (s.asserts.map TTerm.raw) {}).1 with
       | none => simp [h1, h2, hps] at h
       | some ps =>
         by_cases h3 : (ps.all fun x => x.2 == SmtSort.bool) = true
@@ -707,16 +707,16 @@ def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n
 declarations (`WellSorted`), every assertion of its abstract variant holds in one for the variant's, whose declared
 variables hold the model's values with strings as codes, by one coding `c` and the script's sorts, and whose literals'
 variables hold Ints. -/
-theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = some s') (M : Model) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
+theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = some s') (M : Model) (hM : ∀ a ∈ s.asserts, (a.raw.denote M).toBool = true)
     (hS : WellSorted s.datatypes s.vars M) :
     ∃ (M' : Model) (c : String → Int),
       (∀ n σ, s.vars[n]? = some σ → M'.vars n = scodeV s.datatypes c σ (M.vars n)) ∧
       (∀ n, s.vars.length ≤ n → ∃ i, M'.vars n = .int i) ∧
-      WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.denote M').toBool = true := by
+      WellSorted s'.datatypes s'.vars M' ∧ ∀ a ∈ s'.asserts, (a.raw.denote M').toBool = true := by
   obtain ⟨ps, hps, hall, rfl⟩ := Script.absWith_some h
-  rw [(Term.scodesC_ok s.asserts {} SharedMap.ok_empty).1] at hps
+  rw [(Term.scodesC_ok (s.asserts.map TTerm.raw) {} SharedMap.ok_empty).1] at hps
   let base := s.vars.length
-  let S := "" :: lits ++ Term.sltStrss M s.asserts
+  let S := "" :: lits ++ Term.sltStrss M (s.asserts.map TTerm.raw)
   let litAt := litAtOf lits base
   have hlit : ∀ x i, litVar lits base x = some i → s.vars[i]? = none ∧ litAt i = some x := by
     intro x i hx
@@ -724,7 +724,7 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
     exact ⟨List.getElem?_eq_none hle, by simp [litAt, litAtOf, hle, hl]⟩
   have h0 : "" ∈ S := List.mem_cons_self ..
   have hlits : ∀ x ∈ lits, x ∈ S := fun x hx => List.mem_cons_of_mem _ (List.mem_append_left _ hx)
-  have hslt : ∀ x ∈ Term.sltStrss M s.asserts, x ∈ S := fun x hx => List.mem_cons_of_mem _ (List.mem_append_right _ hx)
+  have hslt : ∀ x ∈ Term.sltStrss M (s.asserts.map TTerm.raw), x ∈ S := fun x hx => List.mem_cons_of_mem _ (List.mem_append_right _ hx)
   have hv : ∀ n σ, s.vars[n]? = some σ → (scodedModel s.datatypes s.vars litAt S M).vars n =
       scodeV s.datatypes (codeOf S) σ (M.vars n) := fun n σ hn => by simp [scodedModel, hn]
   have hi : ∀ n, s.vars.length ≤ n → ∃ i, (scodedModel s.datatypes s.vars litAt S M).vars n = .int i :=
@@ -743,7 +743,8 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
   rcases List.mem_append.1 ha with ha | ha
   · -- an assertion's variant
     obtain ⟨p, hp, rfl⟩ := List.mem_map.1 ha
-    exact scodes_holds h0 hlit s.asserts ps hps (fun p hp => by simpa using List.all_eq_true.1 hall p hp) hM hslt p hp
+    exact scodes_holds h0 hlit (s.asserts.map TTerm.raw) ps hps (fun p hp => by simpa using List.all_eq_true.1 hall p hp)
+      (fun a ha => by obtain ⟨b, hb, rfl⟩ := List.mem_map.1 ha; exact hM b hb) hslt p hp
   · -- the literals' order
     obtain ⟨⟨x, y⟩, _, hxy⟩ := List.mem_filterMap.1 ha
     by_cases hlt : x < y
@@ -757,7 +758,7 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
     have e1 : (scodedModel s.datatypes s.vars litAt S M).vars i = .int (codeOf S x) := by simp [scodedModel, hv, hl]
     have e2 : (scodedModel s.datatypes s.vars litAt S M).vars i' = .int (codeOf S y) := by
       simp [scodedModel, hv', hl']
-    simp only [Term.denote, e1, e2, Val.toInt, Val.toBool, decide_eq_true_eq, codeOf, hx, hy, ite_true]
+    simp only [TTerm.lt, TTerm.var, Term.denote, e1, e2, Val.toInt, Val.toBool, decide_eq_true_eq, codeOf, hx, hy, ite_true]
     exact rank_lt hx hlt
 
 end Tazuna.Smt

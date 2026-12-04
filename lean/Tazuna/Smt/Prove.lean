@@ -197,8 +197,8 @@ structure TypedScript where
   datatypes : List Datatype
   tys : List Ty
   vars : List SmtSort
-  context : List Term
-  asserts : List Term
+  context : List (TTerm .bool)
+  asserts : List (TTerm .bool)
 
 /-- The script the solver reads: the context, then the question's assertions; a sat answer shows every variable. -/
 def TypedScript.script (q : TypedScript) : Script :=
@@ -411,13 +411,13 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
   let tys := stateTys v (shapes v) ++ inp.tys
   let vars ← tys.mapM fun ty => need (lacks ty) (L.srt? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf.raw, iwf.raw, ctx.below.raw, ctx.names.raw, t.out.case.raw, shape.raw] ++
-    (asking [boundsT L S.records S.machines, inputT L inp]).map TTerm.raw, []⟩⟩
+  pure ⟨t, side, held, ⟨dts, tys, vars, [ctx.wf, iwf, ctx.below, ctx.names, t.out.case, shape] ++
+    asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
 variable {L} in
 /-- A question about the input kind: the shared script with the question's own assertions. -/
 def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (TTerm .bool)) : TypedScript :=
-  { a.base with asserts := asserts.map TTerm.raw }
+  { a.base with asserts }
 
 end
 
@@ -446,9 +446,9 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   context : ∃ iwf shape, inp.wf L = some iwf ∧
     shapesT L senv.tys.records v.machines senv.tys.keys (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records = .ok shape ∧
-    a.base.context = [(stateContext coded).wf.raw, iwf.raw, (stateContext coded).below.raw,
-      (stateContext coded).names.raw, a.t.out.case.raw, shape.raw] ++
-      (asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]).map TTerm.raw
+    a.base.context = [(stateContext coded).wf, iwf, (stateContext coded).below,
+      (stateContext coded).names, a.t.out.case, shape] ++
+      asking [boundsT L (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines, inputT L inp]
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =
       .ok (rules, ci) ∧
@@ -501,21 +501,21 @@ def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
 /-- A decided question has no model: its goal is false in every one. -/
 theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
-    ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ HoldsRaw M a := by
+    ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
-  have hx : ∀ X, (a.script X).asserts = X.map TTerm.raw := fun _ => rfl
+  have hx : ∀ X, (a.script X).asserts = X := fun _ => rfl
   intro q hq' hd M
   simp only [List.mem_cons, List.mem_map] at hq'
   rcases hq' with rfl | ⟨g, -, rfl⟩
   · cases hd
   · simp only [beq_iff_eq, Option.map_eq_some_iff] at hd
     obtain ⟨w, hw, hwf⟩ := hd
-    refine ⟨(a.t.out.breaks inp.command? g).raw, ?_, ?_⟩
+    refine ⟨a.t.out.breaks inp.command? g, ?_, ?_⟩
     · simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
       exact .inr (by simp)
-    · simp [HoldsRaw, Term.const?_denote M _ hw, hwf]
+    · simp [Holds, Term.const?_denote M _ hw, hwf]
 
 theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
