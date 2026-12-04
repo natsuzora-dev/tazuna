@@ -67,83 +67,6 @@ inductive Term where
 deriving Repr, Inhabited
 
 mutual
-/-- Equality of terms. Deriving `DecidableEq` fails for a nested inductive, so it is written out. -/
-def Term.beq : Term → Term → Bool
-  | .var a, .var b => a == b
-  | .int a, .int b => a == b
-  | .str a, .str b => a == b
-  | .bool a, .bool b => a == b
-  | .not a, .not b | .len a, .len b => a.beq b
-  | .and a b, .and c d | .or a b, .or c d | .eq a b, .eq c d | .lt a b, .lt c d | .le a b, .le c d
-  | .add a b, .add c d | .sub a b, .sub c d | .mul a b, .mul c d | .div a b, .div c d | .mod a b, .mod c d
-  | .cat a b, .cat c d | .slt a b, .slt c d => a.beq c && b.beq d
-  | .ite a b c, .ite a' b' c' => a.beq a' && b.beq b' && c.beq c'
-  | .ctor d k as, .ctor d' k' bs => d == d' && k == k' && Term.beqs as bs
-  | .app f as, .app f' bs => f == f' && Term.beqs as bs
-  | .is d k a, .is d' k' b => d == d' && k == k' && a.beq b
-  | .sel d k j a, .sel d' k' j' b => d == d' && k == k' && j == j' && a.beq b
-  | .shared s h a, .shared s' h' b => s == s' && h == h' && a.beq b
-  | _, _ => false
-def Term.beqs : List Term → List Term → Bool
-  | [], [] => true
-  | a :: as, b :: bs => a.beq b && Term.beqs as bs
-  | _, _ => false
-end
-
-mutual
-theorem Term.beq_refl : (t : Term) → t.beq t = true
-  | .var _ | .int _ | .str _ | .bool _ => by simp [Term.beq]
-  | .not a | .len a => by simp [Term.beq, Term.beq_refl a]
-  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
-  | .cat a b | .slt a b => by simp [Term.beq, Term.beq_refl a, Term.beq_refl b]
-  | .ite a b c => by simp [Term.beq, Term.beq_refl a, Term.beq_refl b, Term.beq_refl c]
-  | .ctor _ _ as | .app _ as => by simp [Term.beq, Term.beqs_refl as]
-  | .is _ _ a | .sel _ _ _ a | .shared _ _ a => by simp [Term.beq, Term.beq_refl a]
-theorem Term.beqs_refl : (ts : List Term) → Term.beqs ts ts = true
-  | [] => rfl
-  | t :: ts => by simp [Term.beqs, Term.beq_refl t, Term.beqs_refl ts]
-end
-
-mutual
-theorem Term.eq_of_beq : (a b : Term) → a.beq b = true → a = b
-  | .var _, b, h | .int _, b, h | .str _, b, h | .bool _, b, h => by
-    cases b <;> try (simp [Term.beq] at h; done)
-    all_goals simp only [Term.beq, beq_iff_eq] at h; rw [h]
-  | .not a, b, h | .len a, b, h => by
-    cases b <;> try (simp [Term.beq] at h; done)
-    all_goals simp only [Term.beq] at h; rw [Term.eq_of_beq a _ h]
-  | .and a b, e, h | .or a b, e, h | .eq a b, e, h | .lt a b, e, h | .le a b, e, h | .add a b, e, h
-  | .sub a b, e, h | .mul a b, e, h | .div a b, e, h | .mod a b, e, h | .cat a b, e, h
-  | .slt a b, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    all_goals simp only [Term.beq, Bool.and_eq_true] at h; rw [Term.eq_of_beq a _ h.1, Term.eq_of_beq b _ h.2]
-  | .ite a b c, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true] at h
-    rw [Term.eq_of_beq a _ h.1.1, Term.eq_of_beq b _ h.1.2, Term.eq_of_beq c _ h.2]
-  | .ctor d k as, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1, h.1.2, Term.eq_of_beqs as _ h.2]
-  | .app f as, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1, Term.eq_of_beqs as _ h.2]
-  | .is d k a, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1, h.1.2, Term.eq_of_beq a _ h.2]
-  | .sel d k j a, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1.1, h.1.1.2, h.1.2, Term.eq_of_beq a _ h.2]
-  | .shared s g a, e, h => by
-    cases e <;> try (simp [Term.beq] at h; done)
-    simp only [Term.beq, Bool.and_eq_true, beq_iff_eq] at h; rw [h.1.1, h.1.2, Term.eq_of_beq a _ h.2]
-theorem Term.eq_of_beqs : (as bs : List Term) → Term.beqs as bs = true → as = bs
-  | [], [], _ => rfl
-  | a :: as, b :: bs, h => by
-    simp only [Term.beqs, Bool.and_eq_true] at h; rw [Term.eq_of_beq a b h.1, Term.eq_of_beqs as bs h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp [Term.beqs] at h
-end
-
-mutual
 /-- A hash of the term that reads a shared term's stored hash instead of its body, so it costs the term's size up to
 the shared terms in it. -/
 def Term.hash0 : Term → UInt64
@@ -646,10 +569,10 @@ def share {s : SmtSort} : TTerm s → TTerm s
 
 
 mutual
-/-- Equality of the erasures (`beq_eq`), read off the typed terms: sorts are compared only where the erasure keeps
-them, at shared terms. -/
+/-- Equality of terms with their sorts (`eq_of_beq`). Deriving `DecidableEq` fails for a nested inductive, so it is
+written out; sorts are compared where the constructor leaves them free and the arguments do not fix them. -/
 def beq {s s' : SmtSort} : TTerm s → TTerm s' → Bool
-  | .var a, .var b => a == b
+  | @TTerm.var s a, @TTerm.var s' b => s == s' && a == b
   | .int a, .int b => a == b
   | .str a, .str b => a == b
   | .bool a, .bool b => a == b
@@ -662,7 +585,7 @@ def beq {s s' : SmtSort} : TTerm s → TTerm s' → Bool
   | .ctor d k as, .ctor d' k' bs => d == d' && k == k' && TTerm.beqs as bs
   | .app f as, .app f' bs => f.num == f'.num && as.beqs bs
   | .is d k a, .is d' k' b => d == d' && k == k' && a.beq b
-  | .sel d k j a, .sel d' k' j' b => d == d' && k == k' && j == j' && a.beq b
+  | @TTerm.sel s d k j a, @TTerm.sel s' d' k' j' b => s == s' && d == d' && k == k' && j == j' && a.beq b
   | @TTerm.shared s h a, @TTerm.shared s' h' b => s == s' && h == h' && a.beq b
   | _, _ => false
 def beqs : List (Σ s, TTerm s) → List (Σ s, TTerm s) → Bool
@@ -676,29 +599,97 @@ def _root_.Tazuna.Smt.IntArgs.beqs {n m : Nat} : IntArgs n → IntArgs m → Boo
 end
 
 mutual
-theorem beq_eq {s s' : SmtSort} : (a : TTerm s) → (b : TTerm s') → a.beq b = a.raw.beq b.raw
-  | .var _, b | .int _, b | .str _, b | .bool _, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq]
-  | .not a, b | .len a, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a]
-  | .and a c, b | .or a c, b | .lt a c, b | .le a c, b | .add a c, b | .sub a c, b | .mul a c, b | .div a c, b
-  | .mod a c, b | .cat a c, b | .slt a c, b | .eq a c, b => by
-    cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a, beq_eq c]
-  | .ite x a c, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq x, beq_eq a, beq_eq c]
-  | .ctor _ _ as, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beqs_eq as]
-  | .app _ as, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, IntArgs.beqs_eq as]
-  | .is _ _ a, b | .sel _ _ _ a, b | .shared _ a, b => by cases b <;> simp [TTerm.beq, TTerm.raw, Term.beq, beq_eq a]
-theorem beqs_eq : (as bs : List (Σ s, TTerm s)) → TTerm.beqs as bs = Term.beqs (TTerm.raws as) (TTerm.raws bs)
-  | [], [] => rfl
-  | [], _ :: _ => rfl
-  | _ :: _, [] => rfl
-  | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs => by simp only [TTerm.beqs, TTerm.raws, Term.beqs, beq_eq a b, beqs_eq as bs]
-theorem _root_.Tazuna.Smt.IntArgs.beqs_eq {n m : Nat} : (as : IntArgs n) → (bs : IntArgs m) → as.beqs bs = Term.beqs as.raws bs.raws
-  | .nil, .nil => rfl
-  | .nil, .cons _ _ => rfl
-  | .cons _ _, .nil => rfl
-  | .cons a as, .cons b bs => by simp only [IntArgs.beqs, IntArgs.raws, Term.beqs, beq_eq a b, IntArgs.beqs_eq as bs]
+theorem beq_refl {s : SmtSort} : (t : TTerm s) → t.beq t = true
+  | .var _ | .int _ | .str _ | .bool _ => by simp [TTerm.beq]
+  | .not a | .len a => by simp [TTerm.beq, beq_refl a]
+  | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
+  | .cat a b | .slt a b => by simp [TTerm.beq, beq_refl a, beq_refl b]
+  | .ite a b c => by simp [TTerm.beq, beq_refl a, beq_refl b, beq_refl c]
+  | .ctor _ _ as => by simp [TTerm.beq, beqs_refl as]
+  | .app _ as => by simp [TTerm.beq, IntArgs.beqs_refl as]
+  | .is _ _ a | .sel _ _ _ a | .shared _ a => by simp [TTerm.beq, beq_refl a]
+theorem beqs_refl : (ts : List (Σ s, TTerm s)) → TTerm.beqs ts ts = true
+  | [] => rfl
+  | ⟨_, t⟩ :: ts => by simp [TTerm.beqs, beq_refl t, beqs_refl ts]
+theorem _root_.Tazuna.Smt.IntArgs.beqs_refl {n : Nat} : (as : IntArgs n) → as.beqs as = true
+  | .nil => rfl
+  | .cons a as => by simp [IntArgs.beqs, beq_refl a, IntArgs.beqs_refl as]
 end
 
-theorem beq_refl {s : SmtSort} (a : TTerm s) : a.beq a = true := by rw [beq_eq]; exact Term.beq_refl _
+theorem _root_.Tazuna.Smt.UFn.eq_of_num {n m : Nat} {f : UFn n} {g : UFn m} (h : f.num = g.num) :
+    (⟨n, f⟩ : Σ n, UFn n) = ⟨m, g⟩ := by
+  cases f <;> cases g <;> simp_all [UFn.num]
+
+mutual
+theorem eq_of_beq {s s' : SmtSort} : (a : TTerm s) → (b : TTerm s') → a.beq b = true →
+    (⟨s, a⟩ : Σ s, TTerm s) = ⟨s', b⟩
+  | .var _, b, h | .int _, b, h | .str _, b, h | .bool _, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    all_goals simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    all_goals obtain ⟨rfl, rfl⟩ := h; rfl
+  | .not a, b, h | .len a, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    all_goals simp only [TTerm.beq] at h; have e := eq_of_beq a _ h; obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e; rfl
+  | .and a c, b, h | .or a c, b, h | .eq a c, b, h | .lt a c, b, h | .le a c, b, h | .add a c, b, h
+  | .sub a c, b, h | .mul a c, b, h | .div a c, b, h | .mod a c, b, h | .cat a c, b, h
+  | .slt a c, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    all_goals
+      simp only [TTerm.beq, Bool.and_eq_true] at h
+      have e1 := eq_of_beq a _ h.1; have e2 := eq_of_beq c _ h.2
+      obtain ⟨⟨⟩, ⟨⟩⟩ := Sigma.mk.inj e1
+      obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e2; rfl
+  | .ite x a c, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true] at h
+    have e1 := eq_of_beq x _ h.1.1; have e2 := eq_of_beq a _ h.1.2; have e3 := eq_of_beq c _ h.2
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e1
+    obtain ⟨⟨⟩, ⟨⟩⟩ := Sigma.mk.inj e2
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e3; rfl
+  | .ctor d k as, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨rfl, rfl⟩, h⟩ := h
+    rw [eq_of_beqs as _ h]
+  | .app f as, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    have e2 := IntArgs.eq_of_beqs as _ h.2
+    obtain ⟨⟨⟩, ⟨⟩⟩ := Sigma.mk.inj (UFn.eq_of_num h.1)
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e2; rfl
+  | .is d k a, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    have e := eq_of_beq a _ h.2
+    obtain ⟨⟨rfl, rfl⟩, -⟩ := h
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e; rfl
+  | .sel d k j a, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    have e := eq_of_beq a _ h.2
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, -⟩ := h
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e; rfl
+  | .shared g a, b, h => by
+    cases b <;> try (simp [TTerm.beq] at h; done)
+    simp only [TTerm.beq, Bool.and_eq_true, beq_iff_eq] at h
+    have e := eq_of_beq a _ h.2
+    obtain ⟨⟨rfl, rfl⟩, -⟩ := h
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e; rfl
+theorem eq_of_beqs : (as bs : List (Σ s, TTerm s)) → TTerm.beqs as bs = true → as = bs
+  | [], [], _ => rfl
+  | ⟨_, a⟩ :: as, ⟨_, b⟩ :: bs, h => by
+    simp only [TTerm.beqs, Bool.and_eq_true] at h; rw [eq_of_beq a b h.1, eq_of_beqs as bs h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [TTerm.beqs] at h
+theorem _root_.Tazuna.Smt.IntArgs.eq_of_beqs {n m : Nat} : (as : IntArgs n) → (bs : IntArgs m) → as.beqs bs = true →
+    (⟨n, as⟩ : Σ n, IntArgs n) = ⟨m, bs⟩
+  | .nil, .nil, _ => rfl
+  | .cons a as, .cons b bs, h => by
+    simp only [IntArgs.beqs, Bool.and_eq_true] at h
+    have e1 := eq_of_beq a b h.1; have e2 := IntArgs.eq_of_beqs as bs h.2
+    obtain ⟨-, ⟨⟩⟩ := Sigma.mk.inj e1
+    obtain ⟨⟨⟩, ⟨⟩⟩ := Sigma.mk.inj e2; rfl
+  | .nil, .cons _ _, h | .cons _ _, .nil, h => by simp [IntArgs.beqs] at h
+end
 
 mutual
 /-- `TTerm.beq` that answers at once wherever two shared terms below are the same object in memory, with its
@@ -728,7 +719,7 @@ def beqS {s s' : SmtSort} : (a : TTerm s) → (b : TTerm s') → {r : Bool // r 
   | .ctor d k as, .ctor d' k' bs => ⟨d == d' && k == k' && (beqsS as bs).1, by simp [TTerm.beq, (beqsS as bs).2]⟩
   | .app f as, .app f' bs => ⟨f.num == f'.num && (as.beqsS bs).1, by simp [TTerm.beq, (as.beqsS bs).2]⟩
   | .is d k a, .is d' k' b => ⟨d == d' && k == k' && (beqS a b).1, by simp [TTerm.beq, (beqS a b).2]⟩
-  | .sel d k j a, .sel d' k' j' b => ⟨d == d' && k == k' && j == j' && (beqS a b).1,
+  | @TTerm.sel s d k j a, @TTerm.sel s' d' k' j' b => ⟨s == s' && d == d' && k == k' && j == j' && (beqS a b).1,
     by simp [TTerm.beq, (beqS a b).2]⟩
   | a, b => ⟨a.beq b, rfl⟩
 def beqsS : (as bs : List (Σ s, TTerm s)) → {r : Bool // r = TTerm.beqs as bs}
@@ -751,13 +742,10 @@ def same {s s' : SmtSort} (a : TTerm s) (b : TTerm s') : Bool :=
   if e : s = s' then withPtrEq (e ▸ a) b (fun _ => a.beq b) (fun p => by subst e; subst p; exact beq_refl a)
   else a.beq b
 
-theorem raw_eq_of_same {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.same b = true) : a.raw = b.raw := by
+theorem eq_of_same {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.same b = true) :
+    (⟨s, a⟩ : Σ s, TTerm s) = ⟨s', b⟩ := by
   have e : a.same b = a.beq b := by unfold same; split <;> rfl
-  exact Term.eq_of_beq _ _ ((beq_eq a b) ▸ e ▸ h)
-
-theorem denote_eq_of_raw (M : Model) {s s' : SmtSort} {a : TTerm s} {b : TTerm s'} (h : a.raw = b.raw) :
-    a.denote M = b.denote M := by
-  rw [← raw_denote, ← raw_denote, h]
+  exact eq_of_beq a b (e ▸ h)
 
 end TTerm
 
@@ -771,9 +759,9 @@ value once, kept by the stored hash and confirmed by `TTerm.same`, as extraction
 evaluating, coding and abstracting terms with sharing. -/
 abbrev SharedMap (α : Type) := Std.HashMap UInt64 (List ((Σ s, TTerm s) × α))
 
-/-- Every entry of the map is a shared term with what `P` says it keeps of its erasure. -/
-def SharedMap.Ok {α : Type} (P : Term → α → Prop) (c : SharedMap α) : Prop :=
-  ∀ (h : UInt64) (l : List ((Σ s, TTerm s) × α)), c[h]? = some l → ∀ p ∈ l, P p.1.2.raw p.2
+/-- Every entry of the map is a shared term with what `P` says it keeps of it. -/
+def SharedMap.Ok {α : Type} (P : (Σ s, TTerm s) → α → Prop) (c : SharedMap α) : Prop :=
+  ∀ (h : UInt64) (l : List ((Σ s, TTerm s) × α)), c[h]? = some l → ∀ p ∈ l, P p.1 p.2
 
 def SharedMap.find? {α : Type} {s : SmtSort} (c : SharedMap α) (h : UInt64) (t : TTerm s) : Option α :=
   match c[h]? with
@@ -786,20 +774,20 @@ def SharedMap.add {α : Type} {s : SmtSort} (c : SharedMap α) (h : UInt64) (t :
   | none => c.insert h [(⟨s, t⟩, a)]
 
 section
-variable {α : Type} {P : Term → α → Prop} {c : SharedMap α}
+variable {α : Type} {P : (Σ s, TTerm s) → α → Prop} {c : SharedMap α}
 
 theorem SharedMap.find?_ok (hc : c.Ok P) {h : UInt64} {s : SmtSort} {t : TTerm s} {a : α} (hf : c.find? h t = some a) :
-    P t.raw a := by
+    P ⟨s, t⟩ a := by
   unfold SharedMap.find? at hf
   split at hf
   · rename_i l hl
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hf
     have hs : p.1.2.same t = true := by simpa using List.find?_some hp
-    rw [← TTerm.raw_eq_of_same hs]
+    rw [← TTerm.eq_of_same hs]
     exact hc h l hl p (List.mem_of_find?_eq_some hp)
   · cases hf
 
-theorem SharedMap.add_ok (hc : c.Ok P) (h : UInt64) {s : SmtSort} {t : TTerm s} {a : α} (ht : P t.raw a) :
+theorem SharedMap.add_ok (hc : c.Ok P) (h : UInt64) {s : SmtSort} {t : TTerm s} {a : α} (ht : P ⟨s, t⟩ a) :
     (c.add h t a).Ok P := by
   intro h' l hl p hp
   unfold SharedMap.add at hl
@@ -828,7 +816,7 @@ end
 abbrev EvalCache := SharedMap Val
 
 /-- Every value in the cache is its term's in the model. -/
-abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.denote M) c
+abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.2.denote M) c
 
 namespace TTerm
 
@@ -884,12 +872,12 @@ theorem evalC_ok (M : Model) {s : SmtSort} : (t : TTerm s) → (c : EvalCache) �
   | .shared h t, c, hc => by
     unfold TTerm.evalC
     split
-    · rename_i w hf; exact ⟨(SharedMap.find?_ok hc hf).trans (raw_denote M t), hc⟩
+    · rename_i w hf; have e := SharedMap.find?_ok hc hf; exact ⟨e, hc⟩
     · have ih := evalC_ok M t c hc
       refine ⟨by simp [TTerm.denote, ih.1], ?_⟩
       simp only
       rw [ih.1]
-      exact SharedMap.add_ok ih.2 h (raw_denote M t).symm
+      exact SharedMap.add_ok ih.2 h rfl
   | .var _, c, hc | .int _, c, hc | .str _, c, hc | .bool _, c, hc => ⟨rfl, hc⟩
   | .not a, c, hc | .len a, c, hc | .is _ _ a, c, hc | .sel _ _ _ a, c, hc => by
     have ih := evalC_ok M a c hc

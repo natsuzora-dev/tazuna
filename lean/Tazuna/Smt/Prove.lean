@@ -515,7 +515,7 @@ theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v
     refine ⟨a.t.out.breaks inp.command? g, ?_, ?_⟩
     · simp only [Question.script, TypedScript.script, StepAsk.ask, List.mem_append, hx]
       exact .inr (by simp)
-    · simp [Holds, TTerm.const?_denote M hw, hwf]
+    · simp [Holds, TTerm.const?_denote M _ hw, hwf]
 
 theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by

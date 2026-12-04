@@ -189,11 +189,11 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
   simp only [showsAsk, hmay, ite_true] at hshow
   split at hshow
   · rename_i hk
-    cases hw : (kindHitT L T g inp a.t.out).raw.const? with
+    cases hw : (kindHitT L T g inp a.t.out).const? with
     | none => simp [hw] at hk
     | some w =>
       simp only [hw, Option.map_some, beq_iff_eq, Option.some.injEq] at hk
-      simp only [Holds, TTerm.const?_denote M hw, hk] at hh
+      simp only [Holds, TTerm.const?_denote M _ hw, hk] at hh
       cases hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 

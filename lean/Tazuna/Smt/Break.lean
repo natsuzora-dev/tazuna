@@ -85,7 +85,7 @@ def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : F
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
-        (breakT g inp a.t.out).raw.const?.map Val.toBool = some false)
+        (breakT g inp a.t.out).const?.map Val.toBool = some false)
 
 /-- What search shows of a depth for a run that breaks `g`. -/
 abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
@@ -285,12 +285,12 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       rcases hun hpk with hu | hu | hf0
       · exact hnone _ hu hbrk
       · exact hnone _ hu (breakAnyT_holds hbrk)
-      · cases hk : (breakT g inp a.t.out).raw.const? with
+      · cases hk : (breakT g inp a.t.out).const? with
         | none => rw [hk] at hf0; cases hf0
         | some w =>
           rw [hk] at hf0
           simp only [Option.map_some, Option.some.injEq] at hf0
-          simp only [Holds, TTerm.const?_denote M hk, hf0] at hbrk
+          simp only [Holds, TTerm.const?_denote M _ hk, hf0] at hbrk
           cases hbrk
     · exact h.1 f hf
   | @split ps hp _ ih =>

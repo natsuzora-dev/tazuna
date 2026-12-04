@@ -117,12 +117,12 @@ theorem Defs.le_add {s : SmtSort} (D : Defs) (h : UInt64) (t : TTerm s) (b : STe
   simp [Nat.ne_of_lt this, he]
 
 theorem Defs.find?_some {D : Defs} {h : UInt64} {s : SmtSort} {t : TTerm s} {i : Nat} (hf : D.find? h t = some i) :
-    ∃ o b, D.entries[i]? = some (o, b) ∧ o.2.raw = t.raw := by
+    ∃ b, D.entries[i]? = some (⟨s, t⟩, b) := by
   simp only [Defs.find?] at hf
   have hp := List.find?_some hf
   revert hp
   split
-  · rename_i o b he; intro hp; exact ⟨o, b, he, TTerm.raw_eq_of_same hp⟩
+  · rename_i o b he; intro hp; exact ⟨b, TTerm.eq_of_same hp ▸ he⟩
   · intro hp; cases hp
 
 theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : TTerm s) (b : STerm)
@@ -167,8 +167,8 @@ theorem extract_ok {s : SmtSort} : (t : TTerm s) → (D : Defs) → D.Wf → Ext
     unfold TTerm.extract
     split
     · rename_i i hf
-      obtain ⟨o, b, hb, ho⟩ := Defs.find?_some hf
-      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [TTerm.raw, Term.denote, STerm.denote, hM i o b hb, denote_eq_of_raw M ho]⟩
+      obtain ⟨b, hb⟩ := Defs.find?_some hf
+      exact ⟨hw, Defs.le_refl D, fun M hM => by simp [TTerm.raw, Term.denote, STerm.denote, hM i _ b hb]⟩
     · have ih := extract_ok t D hw
       refine ⟨Defs.wf_add ih.1 h t _ fun M hM => (ih.2.2 M hM).trans (raw_denote M t), Defs.le_trans ih.2.1 (Defs.le_add _ h t _), fun M hM => ?_⟩
       have := hM (t.extract D).2.entries.size ⟨_, t⟩ (t.extract D).1 (by simp [Defs.add])

@@ -111,7 +111,7 @@ abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, TTerm s.code))
 
 /-- Every entry of the cache is a shared term with its code. -/
 abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
-  SharedMap.Ok (fun t r => ∀ x, r = some x → t.scode dts vars lit = some (x.2.raw, x.1)) c
+  SharedMap.Ok (fun t r => ∀ x, r = some x → t.2.raw.scode dts vars lit = some (x.2.raw, x.1)) c
 
 namespace TTerm
 

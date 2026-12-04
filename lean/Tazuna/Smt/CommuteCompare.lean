@@ -50,7 +50,7 @@ end
 /-- Shared terms with their `Term.varBound`. -/
 abbrev VarsCache := SharedMap Nat
 
-abbrev VarsCache.Ok (c : VarsCache) : Prop := SharedMap.Ok (fun t n => t.varBound = n) c
+abbrev VarsCache.Ok (c : VarsCache) : Prop := SharedMap.Ok (fun t n => t.2.raw.varBound = n) c
 
 namespace TTerm
 
