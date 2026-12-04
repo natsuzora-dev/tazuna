@@ -230,7 +230,7 @@ theorem requestSlots_rel {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} 
           requestSlots_rel hP sd snd hshs hjs hE hPE dflt keyT S sv effs hS hh (fun y hy => hr y (by simp [hy]))
             (fun y hy => hat y (by simp [hy])) (fun y hy => hrq y (by simp [hy])) (fun _ => hK (by simp)) hn'
         rw [hz] at hx
-        have ht : t.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hx
+        have ht : t.denote M = z := by simpa [TTerm.denotes] using hx
         obtain ⟨kv, rfl, hkv⟩ := hK (by simp)
         obtain ⟨req, o, rfl, ho, y, hyrel, hpend⟩ := entry_rel (M := M) hP sd hshs hjs hE hPE kv hkv
           (hr x (by simp)) (hat x (by simp)) (hrq x (by simp)) (effT := (TTerm.share t).cast (by rw [← Layout.dtOf_eq hE]))

@@ -280,7 +280,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
             ((TTerm.share (.ite f rtT.share recordsT)).denote M) := by
-          simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hrec
+          simpa [TTerm.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
         rw [holds_ite_tt (b := false) (by simp [hf, Val.toBool])]
@@ -290,7 +290,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | true =>
         match evs, hev with
         | ev :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
-          have ht : yT.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hys.trans hz
+          have ht : yT.denote M = z := by simpa [TTerm.denotes] using hys.trans hz
           rw [holds_ite_tt (b := true) (by simp [hf, Val.toBool])]
           simp only [true_implies, eventsFit]
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) (yT.share.denote M) := by
@@ -323,7 +323,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
                 outs hms hor h5).2 hcm
               have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
                   ((TTerm.share (.ite f rtT.share recordsT)).denote M) := by
-                simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hrt hca
+                simpa [TTerm.denote, hf, Val.toBool] using hrt hca
               have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
                 (by simpa using hrel)
               have hre := react_eq (T := T) s ev
@@ -345,11 +345,11 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | false =>
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
             ((TTerm.share (.ite f rtT.share recordsT)).denote M) := by
-          simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hrec
+          simpa [TTerm.denote, hf, Val.toBool] using hrec
         have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
-        have hn' : (TTerm.share (.ite f nR nI)).denote M = .int n0 := by simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hn
-        have hq' : (TTerm.share (.ite f qR qI)).denote M = .int q0 := by simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hq
+        have hn' : (TTerm.share (.ite f nR nI)).denote M = .int n0 := by simpa [TTerm.denote, hf, Val.toBool] using hn
+        have hq' : (TTerm.share (.ite f qR qI)).denote M = .int q0 := by simpa [TTerm.denote, hf, Val.toBool] using hq
         obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (events_encode chk hshs hshp hap hca0 senv S sv hS evs
           (by simpa [Holds2, occupied] using hev) s hnow hrec' hms' h8).2 hn' hq' hc2
         refine ⟨r1, r2, r3, ?_, r5, ?_⟩
@@ -360,8 +360,8 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       | true =>
         match evs, hev with
         | ev :: evs, ⟨⟨z, hz, hez⟩, hrest⟩ =>
-          have ht : yT.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hys.trans hz
-          have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, Term.denote, TTerm.denote, hf, Val.toBool] using hc1
+          have ht : yT.denote M = z := by simpa [TTerm.denotes] using hys.trans hz
+          have hc1' : Holds M (andT ca (andT cm cr)) := by simpa [Holds, TTerm.denote, hf, Val.toBool] using hc1
           obtain ⟨hca, hcm, hcr⟩ : Holds M ca ∧ Holds M cm ∧ Holds M cr := by
             rw [holds_andT, holds_andT] at hc1'; exact hc1'
           have hevT : RelV L v.event (Ty.up _ v.event_data ev) (yT.share.denote M) := by
@@ -400,7 +400,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
               ((TTerm.share (.ite f rtT.share recordsT)).denote M) := by
-            simpa [Term.denote, TTerm.denote, hf, Val.toBool] using hrt
+            simpa [TTerm.denote, hf, Val.toBool] using hrt
           have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
             (by simpa using hrel)
           have e1 : (Step.reqsOf (startedBy T s recs' ev)).length =

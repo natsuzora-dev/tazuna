@@ -188,7 +188,7 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
   refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L v.event xs.1) (f := idsV v.event)
     (fun xs y ⟨z, hz, hyz⟩ => by
       obtain ⟨x0, ⟨⟩⟩ := xs
-      have hx0 : x0.denote M = z := by simpa [SlotItems.raws, SlotItems.denotes, Term.denotes, TTerm.denotes] using hz
+      have hx0 : x0.denote M = z := by simpa [SlotItems.raws, SlotItems.denotes, TTerm.denotes] using hz
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
   exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up T v.event v.event_data y i) evs).symm
 

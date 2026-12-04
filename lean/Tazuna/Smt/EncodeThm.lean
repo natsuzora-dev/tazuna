@@ -327,7 +327,7 @@ theorem encodeClauses_agrees {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : B
         cases pure_ok.1 h
         refine rel_ite? (need_ok.1 h5) _ ?_
         have hcr : Holds M cr := by simpa [holds_ite, hm, Val.toBool] using hc
-        simpa [Term.denote, TTerm.denote, hm, Val.toBool] using encodeClauses_agrees rest σ ρ hσ s x hs hx vr cr h4 hcr
+        simpa [TTerm.denote, hm, Val.toBool] using encodeClauses_agrees rest σ ρ hσ s x hs hx vr cr h4 hcr
 end
 
 end

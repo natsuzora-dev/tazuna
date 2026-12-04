@@ -1268,9 +1268,9 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
   have hx2w : ∀ ws, RelV L (.dsl .effect [v.event]) (EffectV.own x2) ((Mo ws).vars (commuteVar v + 1)) := fun ws => by
     rw [hbase ws _ (by omega)]; exact hx2
   have ht1w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := fun ws => by
-    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega), TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using ht1
+    simpa only [Holds, TTerm.denote, hbase ws _ (show commuteVar v < commuteVar v + 2 by omega), TTerm.denotes_eq_map] using ht1
   have ht2w : ∀ ws, Holds (Mo ws) (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := fun ws => by
-    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega), TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using ht2
+    simpa only [Holds, TTerm.denote, hbase ws _ (show commuteVar v + 1 < commuteVar v + 2 by omega), TTerm.denotes_eq_map] using ht2
   have hunfold := fun ws => commute_unfold chk hL senv hq (hM ws) (hsel ws) (hS ws) hsupp hsb
     (hb1 _ (PartialBijection.below_fixes _)) (hb2 _ (PartialBijection.below_fixes _)) (hx1w ws) (hx2w ws)
     (ht1w ws) (ht2w ws) hreach1 hreach2
@@ -1321,7 +1321,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     ⟨hcodes, (commute_fits chk senv hR hinv hqk (hx1w pick) (hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho
       hcodes).2 hf⟩
   exact commute_terms chk hv senv hR hinv hqk hsa (t1 := .var (commuteVar v)) (t2 := .var (commuteVar v + 1)) hb1 hb2
-    (hx1w pick) (by simpa [Term.denote, TTerm.denote] using hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2) hW
+    (hx1w pick) (by simpa [TTerm.denote] using hx2w pick) hreach1 hreach2 (ht1w pick) (ht2w pick) ho hcc.1 hcc.2 (ht htq hp1 hp2 hcc.1 hcc.2) hW
 
 end
 

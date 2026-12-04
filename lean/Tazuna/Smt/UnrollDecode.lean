@@ -168,7 +168,7 @@ theorem machinesRel_ite_pos {c : TTerm .bool} (h : Holds M c) : (ms : List (Mach
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
+    exact ⟨by simpa only [denote_ite_pos h] using h1, machinesRel_ite_pos h ms xs ys sms h2⟩
 
 theorem machinesRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) : (ms : List (MachineV v.records v.event)) →
     (a b : PerMachine (fun m => TTerm (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms b sms →
@@ -176,27 +176,27 @@ theorem machinesRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) : (ms : List (M
   | [], .nil, .nil, .nil, _ => trivial
   | _ :: ms, .cons _ xs, .cons _ ys, .cons _ sms, h' => by
     obtain ⟨h1, h2⟩ := h'
-    exact ⟨by simpa only [TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
+    exact ⟨by simpa only [denote_ite_neg h] using h1, machinesRel_ite_neg h ms xs ys sms h2⟩
 
 variable {shs : List (PendingShape v.event)}
 
 /-- Where `c` holds, the state whose components are `a`'s where `c` holds denotes what `a` denotes. -/
 theorem stateRel_ite_pos {c : TTerm .bool} (h : Holds M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
     (hR : StateRel M L T shs a s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.records
-  now := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.now
-  fresh := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.fresh
-  nextId := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.nextId
-  pending := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_pos h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.pending
+  records := by simpa only [SymState.ite, denote_ite_pos h] using hR.records
+  now := by simpa only [SymState.ite, denote_ite_pos h] using hR.now
+  fresh := by simpa only [SymState.ite, denote_ite_pos h] using hR.fresh
+  nextId := by simpa only [SymState.ite, denote_ite_pos h] using hR.nextId
+  pending := by simpa only [SymState.ite, denote_ite_pos h] using hR.pending
   machines := machinesRel_ite_pos h _ _ _ _ hR.machines
 
 theorem stateRel_ite_neg {c : TTerm .bool} (h : ¬ Holds M c) (a : SymState L v shs) {b : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs b s) : StateRel M L T shs (SymState.ite c a b) s where
-  records := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.records
-  now := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.now
-  fresh := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.fresh
-  nextId := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.nextId
-  pending := by simpa only [SymState.ite, TTerm.raw, TTerm.raws_eq, denote_ite_neg h, TTerm.raw_denote, TTerm.map_raw_denotes] using hR.pending
+  records := by simpa only [SymState.ite, denote_ite_neg h] using hR.records
+  now := by simpa only [SymState.ite, denote_ite_neg h] using hR.now
+  fresh := by simpa only [SymState.ite, denote_ite_neg h] using hR.fresh
+  nextId := by simpa only [SymState.ite, denote_ite_neg h] using hR.nextId
+  pending := by simpa only [SymState.ite, denote_ite_neg h] using hR.pending
   machines := machinesRel_ite_neg h _ _ _ _ hR.machines
 
 /-- A step that takes a counter and leaves the rest. -/

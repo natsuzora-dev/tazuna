@@ -342,7 +342,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS1 (evs := [])
           (by simpa using hh1) hrec hms hn hq h12 ((holds_andT _ _).1 hc).1
         simp only [Step.reactAll, Step.reqsOf, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil, Nat.add_zero] at p1 p2 p3 p4 p5 p6
-        refine ⟨hok', by simpa [Term.denote, TTerm.denote, hsh, hw] using hrv,
+        refine ⟨hok', by simpa [TTerm.denote, hsh, hw] using hrv,
           a.state.records, a.state.machines, a.state.fresh, [], [], [], fun ps hps => ?_, p1, p2, hfresh, p3, p4,
           by simpa using p5, p6, ⟨sv1, by rw [encodeEvents_events _ h12]; exact hS1, by simpa using hh1⟩⟩
         cases ps with

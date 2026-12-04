@@ -150,7 +150,7 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, n
       | x :: effs, ⟨⟨z, hz, hxz⟩, hh⟩ =>
         obtain ⟨sv', h1, h2⟩ := gateOwn_rel hE own S sv effs hS hh
         rw [hz] at hx
-        have ht : t.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hx
+        have ht : t.denote M = z := by simpa [TTerm.denotes] using hx
         have ho := isOwn_den (M := M) hE (t := t) (by rw [ht]; exact hxz)
         refine ⟨(own == !x.isRequest, [z]) :: sv', ⟨?_, by simp [ht], h1⟩, ?_⟩
         · cases own <;> simp [TTerm.denote, hf, ho, Val.toBool]
@@ -194,7 +194,7 @@ theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : Li
           simp [TTerm.denote_share, TTerm.denote, hq, hf, Val.toInt, Val.toBool]
         obtain ⟨h1, sv', zs, hS', hw, hh', hp⟩ := ownSlots_at S sv os hS hh hq'
         rw [hz] at hx
-        have ht : t.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hx
+        have ht : t.denote M = z := by simpa [TTerm.denotes] using hx
         refine ⟨by show (ownSlots S _).2.denote M = _; rw [h1]; simp; omega, (true, _) :: sv', (x, q0) :: zs,
           ⟨hf, rfl, hS'⟩, ?_, ⟨⟨z, by simp [hq, ht], hxz⟩, hh'⟩, ?_⟩
         · simp only [List.mem_cons, forall_eq_or_imp]

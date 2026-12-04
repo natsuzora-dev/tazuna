@@ -203,12 +203,12 @@ theorem holds_slotsCapT {α : Type} {ss : List SmtSort} {E : α → List Val →
 theorem one_term {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : SlotItems.denotes M xs = [z]) :
     xs.1.denote M = z := by
   obtain ⟨x, ⟨⟩⟩ := xs
-  simpa [Term.denotes, TTerm.denotes] using h
+  simpa [TTerm.denotes] using h
 
 theorem two_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {zk zv : Val} (h : SlotItems.denotes M xs = [zk, zv]) :
     xs.1.denote M = zk ∧ xs.2.1.denote M = zv := by
   obtain ⟨a, b, ⟨⟩⟩ := xs
-  simpa [Term.denotes, TTerm.denotes] using h
+  simpa [TTerm.denotes] using h
 
 theorem relDAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) →
     RelDAlts L d k vs y v → ∃ k' vals, k ≤ k' ∧ v = .ctor d k' vals

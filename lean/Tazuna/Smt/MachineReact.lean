@@ -133,7 +133,7 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     refine ⟨by simp [TTerm.denote, hv, Step.timerVal], fun dl' tg' h => ?_⟩
     simp only [Step.timerVal, Option.some.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨by simp [TTerm.denote, hv, hv7], by simpa [Term.denote, TTerm.denote, hv, hv7] using hvt⟩
+    exact ⟨by simp [TTerm.denote, hv, hv7], by simpa [TTerm.denote, hv, hv7] using hvt⟩
   | .inr (.inl ()) =>
     erw [Ty.up_inr 3 _ [Ty.timer m.state] [[]] m.timer_data hnone, Ty.up_inl 3 _ [] [] hnone rfl] at hra
     obtain ⟨vals, hv, -⟩ := hra
@@ -368,7 +368,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     have hstr : RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := hinit
     have hcx := ctx_rel m hkr (hst ▸ hstr) hrec hnow h7
     have hc3 : Holds M c3 := by
-      have := (holds_ite _ _ _).1 hc23'; simpa [Term.denote, TTerm.denote, hfd, Val.toBool] using this
+      have := (holds_ite _ _ _).1 hc23'; simpa [TTerm.denote, hfd, Val.toBool] using this
     have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 hc3)
     refine ⟨?_, rfl, ?_⟩
     · simp only [Step.enter]
@@ -398,7 +398,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
       have hnext : ot.denote M = .ctor N.d 0 [] := next_rel m N.h _ _ hot
       show RelV L m.state (Ty.up _ m.state_data i.state) _ ∧ i.key = i.key ∧ _
       refine ⟨?_, rfl, ?_⟩
-      · simpa [Term.denote, TTerm.denote, hfd, hnext, Val.toBool] using hold
+      · simpa [TTerm.denote, hfd, hnext, Val.toBool] using hold
       · simp [TTerm.denote, hfd, hnext, Val.toBool]
         exact hnil
     | inr x =>
@@ -411,13 +411,13 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
         have hcx := ctx_rel m hkr (by rw [hst]; exact hvsr) hrec hnow h7
         have hc3 : Holds M c3 := by
           have := (holds_ite _ _ _).1 hc23'
-          simpa [Term.denote, TTerm.denote, hfd, hvs, Val.toBool] using this
+          simpa [TTerm.denote, hfd, hvs, Val.toBool] using this
         have hxo := (rel_sorted (h := rfl) _).1 (hfx _ _ hcx _ _ h12 hc3)
         refine ⟨?_, rfl, ?_⟩
         · simp only [Step.enter]
           rw [hst]; exact hvsr
         · have hxo' : RelV L (.list (.dsl .effect [e])) _ (xo.denote M) := hxo
-          simpa [Term.denote, TTerm.denote, hfd, hvs, Val.toBool] using hxo'
+          simpa [TTerm.denote, hfd, hvs, Val.toBool] using hxo'
       | .inr y => nomatch y
 
 theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.next m.state)}

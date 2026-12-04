@@ -702,7 +702,7 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt 
     cases b with
     | true =>
       have hc1' : Holds M (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
-        simpa [Holds, Term.denote, TTerm.denote, hf, Val.toBool] using hc1
+        simpa [Holds, TTerm.denote, hf, Val.toBool] using hc1
       match pairs, hpr with
       | (key, val, ()) :: pairs', ⟨⟨z, hz, he⟩, hrest⟩ =>
         subst hz
@@ -711,7 +711,7 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt 
         obtain rfl := find_det hfd hf'
         subst e1 e2
         simp only [RelWiths] at e3; subst e3
-        have hx0 : x0.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hxs
+        have hx0 : x0.denote M = z := by simpa [TTerm.denotes] using hxs
         have hk' : RelV L k key ((TTerm.sel dp 0 0 x0 : TTerm (L.sort k)).denote M) := by
           rw [sel_ctorT 0 (hx0.trans ev)]; exact hzk
         have hv' : RelV L w val ((TTerm.sel dp 0 1 x0 : TTerm (L.sort w)).denote M) := by
@@ -1056,7 +1056,7 @@ theorem nthT_den {a : Ty} {s : SmtSort} (dv : TTerm s) (k : Nat) : {S : List (Sl
   | (f, xs) :: S, (false, vs) :: sv, ys, r, c, ⟨hf, _, hS⟩, hh, hr, hc, hk => by
     have ih := nthT_den (a := a) dv k (.share (.add r (.ite f (.int 1) (.int 0)))) c hS
       (by simpa [Holds2, occupied] using hh) (by simp [TTerm.denote, hr, hf, Val.toBool, Val.toInt]) hc hk
-    simpa [nthT, Term.denote, TTerm.denote, hf, Val.toBool] using ih
+    simpa [nthT, TTerm.denote, hf, Val.toBool] using ih
   | (f, xs) :: S, (true, vs) :: sv, y :: ys, r, c, ⟨hf, hx, hS⟩, hh, hr, hc, hk => by
     simp only [Holds2, occupied, ite_true, List.filterMap_cons, Forall2] at hh
     by_cases hck : c = k
@@ -1067,7 +1067,7 @@ theorem nthT_den {a : Ty} {s : SmtSort} (dv : TTerm s) (k : Nat) : {S : List (Sl
       simp only [List.cons.injEq] at hx
       have hself : (Val.int (c : Int) == Val.int (c : Int)) = true := by
         show Val.beq _ _ = true; simp [Val.beq]
-      simpa [nthT, Term.denote, TTerm.denote, hf, hr, Val.toBool, hx.1, hself] using hz
+      simpa [nthT, TTerm.denote, hf, hr, Val.toBool, hx.1, hself] using hz
     · have ih := nthT_den (a := a) dv k (.share (.add r (.ite f (.int 1) (.int 0)))) (c + 1) hS hh.2
         (by simp [TTerm.denote, hr, hf, Val.toBool, Val.toInt]) (by omega) (by simp at hk; omega)
       have hne : (Val.int (c : Int) == Val.int (k : Int)) = false := by

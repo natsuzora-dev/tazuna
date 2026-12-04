@@ -596,7 +596,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
       match xs, hx with
       | (n, bb, ()) :: xs, ⟨⟨z, hz, hxt⟩, hxs⟩ =>
         subst hz
-        have hy0 : y0.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hys
+        have hy0 : y0.denote M = z := by simpa [TTerm.denotes] using hys
         have ih := rules_broken_map hdm S sv hS xs hxs
         obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
         rw [hdm] at hf'; cases hf'

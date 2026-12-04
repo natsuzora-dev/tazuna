@@ -85,9 +85,9 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
   replace hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars (commuteVar v + 1)) := by
     rw [hbase _ (by omega)]; exact hx2
   replace ht1 : Holds M (.is senv.dE (L.ownCtor v.event p.1) (.var (commuteVar v))) := by
-    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega), TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using ht1
+    simpa only [Holds, TTerm.denote, hbase _ (show commuteVar v < commuteVar v + 2 by omega), TTerm.denotes_eq_map] using ht1
   replace ht2 : Holds M (.is senv.dE (L.ownCtor v.event p.2) (.var (commuteVar v + 1))) := by
-    simpa only [Holds, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega), TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using ht2
+    simpa only [Holds, TTerm.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega), TTerm.denotes_eq_map] using ht2
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hsupp hW.2 hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
   have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim

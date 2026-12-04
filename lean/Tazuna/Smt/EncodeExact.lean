@@ -196,7 +196,7 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         obtain rfl := find_det hfd hf'
         subst e1 e2
         simp only [RelWiths] at e3; subst e3
-        have hx0 : x0.denote M = z := by simpa [Term.denotes, TTerm.denotes] using hxs
+        have hx0 : x0.denote M = z := by simpa [TTerm.denotes] using hxs
         have hk' : RelV L k key ((TTerm.sel dp 0 0 x0 : TTerm (L.sort k)).denote M) := by
           rw [sel_ctorT 0 (hx0.trans ev)]; exact hzk
         have hv' : RelV L w val ((TTerm.sel dp 0 1 x0 : TTerm (L.sort w)).denote M) := by

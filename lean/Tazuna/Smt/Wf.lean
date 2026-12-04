@@ -251,7 +251,7 @@ theorem pairwise_forall2 {α β : Type} {E : α → β → Prop} {P : α → α 
 theorem singleton_terms {s : SmtSort} {xs : SlotItems [s]} {z : Val} (h : SlotItems.denotes M xs = [z]) :
     ∃ x, xs = (x, ()) ∧ x.denote M = z := by
   obtain ⟨x, ⟨⟩⟩ := xs
-  exact ⟨x, rfl, by simpa [Term.denotes, TTerm.denotes] using h⟩
+  exact ⟨x, rfl, by simpa [TTerm.denotes] using h⟩
 
 theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : SlotItems.denotes M xs = [a, b]) :
     ∃ x y, xs = (x, y, ()) ∧ x.denote M = a ∧ y.denote M = b := by

@@ -301,7 +301,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT cd
         (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -469,7 +469,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     case false => simp only [hok, hin, Val.toBool, Bool.false_eq_true, ite_false]
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2))) (andT c2 (andT c3 (andT c4 c5))) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]

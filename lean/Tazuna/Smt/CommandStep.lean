@@ -225,7 +225,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     simp only [hok, hin, Val.toBool, ite_true]
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
@@ -284,7 +284,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
       | cons r rs => rw [Step.admit, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt)) := by
-      simpa only [Holds, AdmitOut.gate, TTerm.raw, TTerm.raws_eq, Term.denote, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.raw_denote, TTerm.map_raw_denotes, TTerm.denotes_eq_map] using hc
+      simpa only [Holds, AdmitOut.gate, TTerm.denote, hok, hin, Val.toBool, ite_true, TTerm.denotes_eq_map] using hc
     rw [holds_andT] at hc'
     have hallT : ((allT (adm.rules.map (·.2))).denote M).toBool = true := by
       rw [toBool_allT_rules, hbr hc'.1, hb]; rfl

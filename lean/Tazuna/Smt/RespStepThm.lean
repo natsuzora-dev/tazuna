@@ -617,14 +617,14 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
   obtain ⟨fits, hfits, hq⟩ := bind_ok.1 hq
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (pure_ok.1 hq)
   have htrRel : RelV L v.event (Ty.up _ v.event_data tr) ((TTerm.var (s := L.sort v.event) (trigVar inp)).denote M) :=
-    decode_rel _ _ _ (by simpa [Term.denote, TTerm.denote] using htr)
+    decode_rel _ _ _ (by simpa [TTerm.denote] using htr)
   have own : ∀ goal, (∃ c ∈ ((a.ask goal).addVar v.event srt twf).script.asserts, ¬ Holds M c) → ¬ Holds M goal := by
     intro goal ⟨c', hc', hna⟩ hgH
     have hctx := stepAsk_context chk senv ha hS hsupp hkeys hx hcase hsb hxb [a.side, a.held, a.t.cond, goal]
     simp only [TypedScript.addVar, TypedScript.script, StepAsk.ask, StepAsk.script, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
     rcases hc' with (hc' | rfl) | rfl | rfl | rfl | rfl
     · exact hna (hctx c' hc')
-    · exact hna (wfT_of_decodeV (need_ok.1 htwf) (by simpa [Term.denote, TTerm.denote] using htr))
+    · exact hna (wfT_of_decodeV (need_ok.1 htwf) (by simpa [TTerm.denote] using htr))
     · exact hna hside
     · exact hna hheldH
     · exact hna hcond
@@ -1139,9 +1139,9 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     have := hM (trigVar inp) hlt
     rw [heq] at this
     exact sorted_of_varSorted hev this
-  obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (need_ok.1 htwf) (by simpa [Term.denote, TTerm.denote] using hsrt)
+  obtain ⟨tr, htr⟩ := decode_of_wf (M := M) (need_ok.1 htwf) (by simpa [TTerm.denote] using hsrt)
     (hctx twf (by simp [TypedScript.addVar]))
-  exact ⟨s, x, tr, hs, hx, by simpa [Term.denote, TTerm.denote] using htr⟩
+  exact ⟨s, x, tr, hs, hx, by simpa [TTerm.denote] using htr⟩
 
 /-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold
 after it. -/
@@ -1226,7 +1226,7 @@ theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded
     · exact .inl (.inl h)
     · exact .inr h)) hS hx
   have htrRel : RelV L v.event (Ty.up _ v.event_data tr) ((TTerm.var (s := L.sort v.event) (trigVar inp)).denote M) :=
-    decode_rel _ _ _ (by simpa [Term.denote, TTerm.denote] using htr)
+    decode_rel _ _ _ (by simpa [TTerm.denote] using htr)
   simp only [holds_andT] at hgoal
   obtain ⟨-, ⟨hca, hcq, hcd⟩, hcc, hG⟩ := hgoal
   simp only [respGoalT] at hg
