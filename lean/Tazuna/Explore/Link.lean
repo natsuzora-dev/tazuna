@@ -94,8 +94,8 @@ variable {σ σ' ω ω' : Nat → Nat} {δ δ' : Int} {A B W W' : Nat → Prop} 
 
 theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hsh : R.ctr.shift = (δ - δ')) {a b : Requester}
-    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ requesterCtrs a, A c)
-    (hy : ∀ c ∈ requesterCtrs b, B c) (h : requesterKey σ δ a = requesterKey σ' δ' b) : Requester.Rel R.ctr a b := by
+    (ha : ∀ n t k, a = .machine n ⟨t, k⟩ → t.comparable = true) (hx : ∀ c ∈ requesterLeaves ctrLeaf a, A c)
+    (hy : ∀ c ∈ requesterLeaves ctrLeaf b, B c) (h : requesterKey σ δ a = requesterKey σ' δ' b) : Requester.Rel R.ctr a b := by
   match a, b, h with
   | .machine n ⟨t, k⟩, .machine n' ⟨t', k'⟩, h =>
     simp only [requesterKey, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, and_true] at h
@@ -110,8 +110,8 @@ theorem requesterKey_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.c
 
 theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hW : ∀ w w', W w → W' w' → ω w = ω' w' → R.wire.rel w w') (hsh : R.ctr.shift = (δ - δ')) {e : Ty}
-    {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingCtrs p, A c)
-    (hy : ∀ c ∈ pendingCtrs q, B c) (hpw : W p.id) (hqw : W' q.id)
+    {p q : Pending e} (hp : PendingKeyable P p) (hq : PendingKeyable P q) (hx : ∀ c ∈ pendingLeaves ctrLeaf p, A c)
+    (hy : ∀ c ∈ pendingLeaves ctrLeaf q, B c) (hpw : W p.id) (hqw : W' q.id)
     (h : pendingKey σ ω δ p = pendingKey σ' ω' δ' q) : Pending.Rel R p q := by
   obtain ⟨id, snd, ext, name, input, output, rej, value, ens, onA⟩ := p
   obtain ⟨id', snd', ext', name', input', output', rej', value', ens', onA'⟩ := q
@@ -126,7 +126,7 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
       List.cons.injEq, and_true, reduceCtorEq] at h ⊢
     · rw [tyKey_inj _ _ h]
   obtain rfl := hopt rej rej' hrej
-  simp only [pendingCtrs, List.mem_append, List.mem_flatMap] at hx hy
+  simp only [pendingLeaves, List.mem_append, List.mem_flatMap] at hx hy
   refine ⟨hW _ _ hpw hqw hid, requesterKey_read hR hsh hp.requester (fun c h => hx c (.inl (.inl (.inl h))))
     (fun c h => hy c (.inl (.inl (.inl h)))) hsnd, rfl, .mk _ _ _ _ ?_ ?_ ?_⟩
   · exact keyBy_read hR hsh input hp.input value value' (fun c h => hx c (.inl (.inl (.inr h))))
@@ -145,8 +145,8 @@ theorem pendingKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', 
 theorem machines_read {r e : Ty} (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.ctr.rel c c')
     (hsh : R.ctr.shift = (δ - δ')) : {ms : List (MachineV r e)} →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) → (xs ys : Machines ms) →
-    (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, A c) →
-    (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state, B c) →
+    (∀ x ∈ xs.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, A c) →
+    (∀ x ∈ ys.toSigma, ∀ i ∈ x.2.1, ∀ c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state, B c) →
     (xs.toSigma.map fun ⟨m, insts⟩ =>
       ErlangTerm.list (insts.1.map fun (i : Instance m) => .tuple [Ty.canonBy σ δ m.key i.key, Ty.canonBy σ δ m.state i.state])) =
       (ys.toSigma.map fun ⟨m, insts⟩ =>
@@ -172,24 +172,24 @@ end Read
 section Ctrs
 variable {n : Node v} {c : Nat}
 
-theorem ctrs_records (h : c ∈ ctrsIn v.records n.state.records) : c ∈ n.ctrs := by
-  simp [Node.ctrs, stateCtrs, h]
+theorem ctrs_records (h : c ∈ leavesIn ctrLeaf v.records n.state.records) : c ∈ n.ctrs := by
+  simp [Node.ctrs, stateLeaves, machineLeaves, h]
 
 theorem ctrs_inst {x : (m : MachineV v.records v.event) × Instances m} (hx : x ∈ n.state.machines.toSigma)
-    {i : Instance x.1} (hi : i ∈ x.2.1) (h : c ∈ ctrsIn x.1.key i.key ++ ctrsIn x.1.state i.state) : c ∈ n.ctrs := by
-  simp only [Node.ctrs, stateCtrs, List.mem_append, List.mem_flatMap]
+    {i : Instance x.1} (hi : i ∈ x.2.1) (h : c ∈ leavesIn ctrLeaf x.1.key i.key ++ leavesIn ctrLeaf x.1.state i.state) : c ∈ n.ctrs := by
+  simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inl (.inr ⟨x, hx, i, hi, List.mem_append.1 h⟩)))
 
-theorem ctrs_pending {p : Pending v.event} (hp : p ∈ n.state.pending) (h : c ∈ pendingCtrs p) : c ∈ n.ctrs := by
-  simp only [Node.ctrs, stateCtrs, List.mem_append, List.mem_flatMap]
+theorem ctrs_pending {p : Pending v.event} (hp : p ∈ n.state.pending) (h : c ∈ pendingLeaves ctrLeaf p) : c ∈ n.ctrs := by
+  simp only [Node.ctrs, stateLeaves, machineLeaves, List.mem_append, List.mem_flatMap]
   exact .inl (.inl (.inr ⟨p, hp, h⟩))
 
-theorem ctrs_shown {x : IdV} (hx : x ∈ n.shown) (h : c ∈ ctrsIn .id x) : c ∈ n.ctrs := by
+theorem ctrs_shown {x : IdV} (hx : x ∈ n.shown) (h : c ∈ leavesIn ctrLeaf .id x) : c ∈ n.ctrs := by
   simp only [Node.ctrs, List.mem_append]
   exact .inr (List.mem_flatMap.2 ⟨x, hx, h⟩)
 
 theorem ctrs_watch {trs : List (v.event.den0 × Int)} (htrs : trs ∈ n.watch) {e : v.event.den0 × Int} (he : e ∈ trs)
-    (h : c ∈ ctrsIn v.event e.1) : c ∈ n.ctrs := by
+    (h : c ∈ leavesIn ctrLeaf v.event e.1) : c ∈ n.ctrs := by
   simp only [Node.ctrs, List.mem_append, List.mem_flatMap]
   exact .inl (.inr ⟨trs, htrs, e, he, h⟩)
 

@@ -77,7 +77,7 @@ def anonNames (named : List Str) (count : Nat) : List Str :=
 /-- The ids an input of a kind trying `count` anonymous outside ids may carry from a node: the shown ones, then the
 outside ones its state holds, the ones the spec names and the kind's anonymous ones, sorted and distinct. -/
 def Node.ids (sc : Tries) (n : Node v) (count : Nat) : List IdV :=
-  n.shown ++ sortIds ((stateIds n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
+  n.shown ++ sortIds ((stateLeaves idLeaf n.state).filter IdV.isNamed ++ (sc.named ++ anonNames sc.named count).map .named)
 
 /-- The instants the node holds: in its state's data, each timer's deadline and that plus its machine's firing bound,
 the latest time a clock line may come to while it waits, and the end of `within` for each trigger a response waits on.
@@ -90,7 +90,7 @@ def Node.held (n : Node v) : List Int :=
     | some b => insts.1.filterMap fun i => (timerOf s.records i).map (·.1 + b)
     | none => []
   let dues := (v.responses.zip n.watch).flatMap fun (resp, trs) => trs.map fun (_, t) => t + (resp.withinNat : Int)
-  stateInstants s ++ timers ++ bounds ++ dues
+  stateLeaves instantLeaf s ++ timers ++ bounds ++ dues
 
 /-- Each instant, and that instant plus and minus each of `spans`. -/
 def spread (spans refs : List Int) : List Int := refs ++ refs.flatMap fun r => spans.flatMap fun d => [r + d, r - d]
@@ -505,7 +505,7 @@ def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0
 /-- The ids shown after a step from the node with the result `r`: those shown before and those its out lines show
 that the service made, while the state still holds them. -/
 def shownNext (n : Node v) (r : Result v) : List IdV :=
-  sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateIds r.state).contains)
+  sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
 /-- The transition from the node by a step whose result is `r`. A step that ends in a state past a written bound of
 `w` is checked as any other, but explore keeps no node for that state, as prove's verdicts speak of no state past them
@@ -549,8 +549,8 @@ end
 
 /-- The step counters the node holds: in its state, in its waiting triggers and in its shown ids. -/
 def Node.ctrs (n : Node v) : List Nat :=
-  stateCtrs n.state ++ n.watch.flatMap (fun trs => trs.flatMap fun (ev, _) => ctrsIn v.event ev) ++
-    n.shown.flatMap (ctrsIn .id)
+  stateLeaves ctrLeaf n.state ++ n.watch.flatMap (fun trs => trs.flatMap fun (ev, _) => leavesIn ctrLeaf v.event ev) ++
+    n.shown.flatMap (leavesIn ctrLeaf .id)
 
 /-- How the node's key renames counters. -/
 def Node.ctrRen (n : Node v) : Nat → Nat := renameBelow (belowOf n.ctrs n.state.fresh) n.state.fresh

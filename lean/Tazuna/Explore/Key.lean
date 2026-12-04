@@ -12,65 +12,49 @@ namespace Tazuna.Explore
 open Tazuna.Ir Tazuna.Ir.Step
 
 mutual
-/-- The ids a value holds, in no particular order. -/
-def idsIn : (t : Ty) → t.den0 → List IdV
-  | .list t, xs | .bag t, xs => xs.flatMap (idsIn t)
-  | .tuple ts, x => idssIn ts x
-  | .adt _ _ vs, x => idsAltsIn vs x
-  | .table k v, x => x.1.flatMap fun e => idsIn k e.1 ++ idsIn v e.2
+/-- The leaves `leaf` reads from a value's scalars, in no particular order. -/
+def leavesIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (t : Ty) → t.den0 → List α
+  | .list t, xs | .bag t, xs => xs.flatMap (leavesIn leaf t)
+  | .tuple ts, x => leavessIn leaf ts x
+  | .adt _ _ vs, x => leavesAltsIn leaf vs x
+  | .table k v, x => x.1.flatMap fun e => leavesIn leaf k e.1 ++ leavesIn leaf v e.2
+  | .int, x => leaf .int x
+  | .str, x => leaf .str x
+  | .bool, x => leaf .bool x
+  | .fn ps r, x => leaf (.fn ps r) x
+  | .param k, x => leaf (.param k) x
+  | .point u, x => leaf (.point u) x
+  | .span, x => leaf .span x
+  | .id, x => leaf .id x
+  | .dsl k a, x => leaf (.dsl k a) x
+def leavessIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List α
+  | [], () => []
+  | t :: ts, (x, xs) => leavesIn leaf t x ++ leavessIn leaf ts xs
+def leavesAltsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) :
+    (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List α
+  | [], x => nomatch x
+  | fs :: _, .inl x => leavessIn leaf fs x
+  | _ :: vs, .inr y => leavesAltsIn leaf vs y
+end
+
+/-- An id leaf. -/
+def idLeaf : (t : Ty) → t.den0 → List IdV
   | .id, n => [n]
-  | .int, _ | .str, _ | .bool, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
-def idssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
-  | [], () => []
-  | t :: ts, (x, xs) => idsIn t x ++ idssIn ts xs
-def idsAltsIn : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
-  | [], x => nomatch x
-  | fs :: _, .inl x => idssIn fs x
-  | _ :: vs, .inr y => idsAltsIn vs y
-end
+  | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .bag _, _
+  | .table .., _ | .point _, _ | .span, _ | .dsl .., _ => []
 
-mutual
-/-- The instants a value holds, in no particular order. -/
-def instantsIn : (t : Ty) → t.den0 → List Int
-  | .list t, xs | .bag t, xs => xs.flatMap (instantsIn t)
-  | .tuple ts, x => instantssIn ts x
-  | .adt _ _ vs, x => instantsAltsIn vs x
-  | .table k v, x => x.1.flatMap fun e => instantsIn k e.1 ++ instantsIn v e.2
+/-- An instant leaf. -/
+def instantLeaf : (t : Ty) → t.den0 → List Int
   | .point .ms, d => [d]
-  | .int, _ | .str, _ | .bool, _ | .point .day, _ | .id, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
-def instantssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Int
-  | [], () => []
-  | t :: ts, (x, xs) => instantsIn t x ++ instantssIn ts xs
-def instantsAltsIn : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List Int
-  | [], x => nomatch x
-  | fs :: _, .inl x => instantssIn fs x
-  | _ :: vs, .inr y => instantsAltsIn vs y
-end
+  | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _ | .bag _, _
+  | .table .., _ | .point .day, _ | .span, _ | .id, _ | .dsl .., _ => []
 
-mutual
-/-- The step counters a value holds: of its fresh ids and its fresh-id sources, in no particular order. -/
-def ctrsIn : (t : Ty) → t.den0 → List Nat
-  | .list t, xs | .bag t, xs => xs.flatMap (ctrsIn t)
-  | .tuple ts, x => ctrssIn ts x
-  | .adt _ _ vs, x => ctrsAltsIn vs x
-  | .table k v, x => x.1.flatMap fun e => ctrsIn k e.1 ++ ctrsIn v e.2
+/-- A step-counter leaf: of a fresh id or a fresh-id source. -/
+def ctrLeaf : (t : Ty) → t.den0 → List Nat
   | .id, .fresh c _ => [c]
   | .dsl .fresh _, n => [show Nat from n]
-  | .id, .named _ | .int, _ | .str, _ | .bool, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ => []
-def ctrssIn : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Nat
-  | [], () => []
-  | t :: ts, (x, xs) => ctrsIn t x ++ ctrssIn ts xs
-def ctrsAltsIn : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List Nat
-  | [], x => nomatch x
-  | fs :: _, .inl x => ctrssIn fs x
-  | _ :: vs, .inr y => ctrsAltsIn vs y
-end
-
-section Key
-attribute [local instance] lexOrd
-
-
-end Key
+  | .id, .named _ | .int, _ | .str, _ | .bool, _ | .list _, _ | .tuple _, _ | .fn .., _ | .adt .., _ | .param _, _
+  | .bag _, _ | .table .., _ | .point _, _ | .span, _ | .dsl .., _ => []
 
 def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 
@@ -120,58 +104,30 @@ def pendingKey (σ : Nat → Nat) (ω : Nat → Nat) (δ : Int) {e : Ty} (p : Pe
     Ty.canonBy σ δ p.request.input p.request.value, ensuresKey σ δ p.request.ensures,
     funKey σ δ p.request.onAnswer]
 
-def requesterCtrs : Requester → List Nat
-  | .machine _ ⟨t, k⟩ => ctrsIn t k
+section Leaves
+variable {α : Type} (leaf : (t : Ty) → t.den0 → List α)
+
+def requesterLeaves : Requester → List α
+  | .machine _ ⟨t, k⟩ => leavesIn leaf t k
   | .reaction _ => []
 
-def funCtrs {t : Ty} (f : Fun t) : List Nat := ctrsIn (.tuple f.Γ) f.env
+/-- The leaves of the values a kept function captured. -/
+def funLeaves {t : Ty} (f : Fun t) : List α := leavesIn leaf (.tuple f.Γ) f.env
 
-def pendingCtrs {e : Ty} (p : Pending e) : List Nat :=
-  requesterCtrs p.requester ++ ctrsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funCtrs) ++
-    funCtrs p.request.onAnswer
+/-- The leaves a pending request holds: in its requester, its value and the values its kept functions captured. -/
+def pendingLeaves {e : Ty} (p : Pending e) : List α :=
+  requesterLeaves leaf p.requester ++ leavesIn leaf p.request.input p.request.value ++
+    (p.request.ensures.get?.toList.flatMap (funLeaves leaf)) ++ funLeaves leaf p.request.onAnswer
 
-def requesterIds : Requester → List IdV
-  | .machine _ ⟨t, k⟩ => idsIn t k
-  | .reaction _ => []
+/-- The leaves of the instances of machines `l`. -/
+def machineLeaves {r e : Ty} {ms : List (MachineV r e)} (l : Machines ms) : List α :=
+  l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => leavesIn leaf m.key i.key ++ leavesIn leaf m.state i.state
 
-/-- The ids a kept function captured. -/
-def funIds {t : Ty} (f : Fun t) : List IdV := idsIn (.tuple f.Γ) f.env
+/-- The leaves the state holds as data: in its records, its machines' instances and its pending requests. -/
+def stateLeaves {v : ServiceV} (s : State v) : List α :=
+  leavesIn leaf v.records s.records ++ machineLeaves leaf s.machines ++ s.pending.flatMap (pendingLeaves leaf)
 
-/-- The ids a pending request holds: in its requester, its value and the values its kept functions captured. -/
-def pendingIds {e : Ty} (p : Pending e) : List IdV :=
-  requesterIds p.requester ++ idsIn p.request.input p.request.value ++ (p.request.ensures.get?.toList.flatMap funIds) ++
-    funIds p.request.onAnswer
-
-variable {v : ServiceV}
-
-/-- The ids the state holds as data: in its records, its machines' instances and its pending requests. -/
-def stateIds (s : State v) : List IdV :=
-  idsIn v.records s.records ++
-    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state) ++
-    s.pending.flatMap pendingIds
-
-def requesterInstants : Requester → List Int
-  | .machine _ ⟨t, k⟩ => instantsIn t k
-  | .reaction _ => []
-
-def funInstants {t : Ty} (f : Fun t) : List Int := instantsIn (.tuple f.Γ) f.env
-
-/-- The instants a pending request holds: in its requester, its value and the values its kept functions captured. -/
-def pendingInstants {e : Ty} (p : Pending e) : List Int :=
-  requesterInstants p.requester ++ instantsIn p.request.input p.request.value ++
-    (p.request.ensures.get?.toList.flatMap funInstants) ++ funInstants p.request.onAnswer
-
-/-- The instants the state holds as data: in its records, its machines' instances and its pending requests. -/
-def stateInstants (s : State v) : List Int :=
-  instantsIn v.records s.records ++
-    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state) ++
-    s.pending.flatMap pendingInstants
-
-def stateCtrs (s : State v) : List Nat :=
-  ctrsIn v.records s.records ++
-    (s.machines.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => ctrsIn m.key i.key ++ ctrsIn m.state i.state) ++
-    s.pending.flatMap pendingCtrs
+end Leaves
 
 /-- Where `x` goes among the sorted `xs` between `lo` and `hi`: binary search. -/
 def rankGo (xs : Array Nat) (x : Nat) (lo hi : Nat) (h : hi ≤ xs.size) : Nat :=

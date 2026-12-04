@@ -20,75 +20,76 @@ theorem perm_flatMap_congr {α β : Type} {f g : α → List β} :
 section Ids
 variable {R : ValRen}
 
+variable {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
+
 mutual
-theorem idsIn_rel : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi (IdV.Rel R) (idsIn t x) (idsIn t y)
-  | .list t, _, _, h => Multi.flatMap (fun a b hab => idsIn_rel t a b hab) (Multi.of_forall2 h)
-  | .bag t, _, _, h => Multi.flatMap (fun a b hab => idsIn_rel t a b hab) h
-  | .table k v, _, _, h => Multi.flatMap (fun _ _ hab => (idsIn_rel k _ _ hab.1).append (idsIn_rel v _ _ hab.2)) h
-  | .tuple ts, x, y, h => idssIn_rel ts x y h
-  | .adt _ _ vs, x, y, h => idsAltsIn_rel vs x y h
-  | .id, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
-  | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _ | .dsl .., _, _, _ | .span, _, _, _ | .bool, _, _, _ =>
-    Multi.nil
-theorem idssIn_rel : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi (IdV.Rel R) (idssIn ts x) (idssIn ts y)
+/-- Related values hold related leaves, for a leaf that reads related scalars alike. -/
+theorem leavesIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
+    (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi Q (leavesIn leaf t x) (leavesIn leaf t y)
+  | .list t, _, _, h => Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) (Multi.of_forall2 h)
+  | .bag t, _, _, h => Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) h
+  | .table k v, _, _, h =>
+    Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf k _ _ hab.1).append (leavesIn_rel hleaf v _ _ hab.2)) h
+  | .tuple ts, x, y, h => leavessIn_rel hleaf ts x y h
+  | .adt _ _ vs, x, y, h => leavesAltsIn_rel hleaf vs x y h
+  | .int, x, y, h => hleaf .int x y h
+  | .str, x, y, h => hleaf .str x y h
+  | .bool, x, y, h => hleaf .bool x y h
+  | .fn ps r, x, y, h => hleaf (.fn ps r) x y h
+  | .param k, x, y, h => hleaf (.param k) x y h
+  | .point u, x, y, h => hleaf (.point u) x y h
+  | .span, x, y, h => hleaf .span x y h
+  | .id, x, y, h => hleaf .id x y h
+  | .dsl k a, x, y, h => hleaf (.dsl k a) x y h
+theorem leavessIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
+    (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
+    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi Q (leavessIn leaf ts x) (leavessIn leaf ts y)
   | [], (), (), _ => Multi.nil
-  | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (idsIn_rel t x y h).append (idssIn_rel ts xs ys hs)
-theorem idsAltsIn_rel : (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi (IdV.Rel R) (idsAltsIn vs x) (idsAltsIn vs y)
+  | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (leavesIn_rel hleaf t x y h).append (leavessIn_rel hleaf ts xs ys hs)
+theorem leavesAltsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
+    (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
+    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi Q (leavesAltsIn leaf vs x) (leavesAltsIn leaf vs y)
   | [], x, _, _ => nomatch x
-  | fs :: _, .inl x, .inl y, h => idssIn_rel fs x y h
-  | _ :: vs, .inr x, .inr y, h => idsAltsIn_rel vs x y h
+  | fs :: _, .inl x, .inl y, h => leavessIn_rel hleaf fs x y h
+  | _ :: vs, .inr x, .inr y, h => leavesAltsIn_rel hleaf vs x y h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 end
 
-mutual
-theorem instantsIn_rel : (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y →
-    Multi (R.point .ms) (instantsIn t x) (instantsIn t y)
-  | .list t, _, _, h => Multi.flatMap (fun a b hab => instantsIn_rel t a b hab) (Multi.of_forall2 h)
-  | .bag t, _, _, h => Multi.flatMap (fun a b hab => instantsIn_rel t a b hab) h
-  | .table k v, _, _, h =>
-    Multi.flatMap (fun _ _ hab => (instantsIn_rel k _ _ hab.1).append (instantsIn_rel v _ _ hab.2)) h
-  | .tuple ts, x, y, h => instantssIn_rel ts x y h
-  | .adt _ _ vs, x, y, h => instantsAltsIn_rel vs x y h
+theorem idLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (IdV.Rel R) (idLeaf t x) (idLeaf t y)
+  | .id, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
+  | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _
+  | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _
+  | .dsl .., _, _, _ => Multi.nil
+
+theorem instantLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (R.point .ms) (instantLeaf t x) (instantLeaf t y)
   | .point .ms, _, _, h => Multi.of_forall2 ⟨h, trivial⟩
-  | .int, _, _, _ | .str, _, _, _ | .point .day, _, _, _ | .id, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
-  | .dsl .., _, _, _ | .span, _, _, _ | .bool, _, _, _ => Multi.nil
-theorem instantssIn_rel : (ts : List Ty) → (x y : (Ty.semsWith Dsl.base ts).1) →
-    Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi (R.point .ms) (instantssIn ts x) (instantssIn ts y)
-  | [], (), (), _ => Multi.nil
-  | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (instantsIn_rel t x y h).append (instantssIn_rel ts xs ys hs)
-theorem instantsAltsIn_rel : (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
-    Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi (R.point .ms) (instantsAltsIn vs x) (instantsAltsIn vs y)
-  | [], x, _, _ => nomatch x
-  | fs :: _, .inl x, .inl y, h => instantssIn_rel fs x y h
-  | _ :: vs, .inr x, .inr y, h => instantsAltsIn_rel vs x y h
-  | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
-end
+  | .int, _, _, _ | .str, _, _, _ | .bool, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _
+  | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point .day, _, _, _
+  | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => Multi.nil
 
 variable (T : List TypeDecl)
 
 mutual
-theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (idsIn t x)
+theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (leavesIn idLeaf t x)
   | .list t, xs => by
-    simp only [Ir.idsOf, idsIn]
+    simp only [Ir.idsOf, leavesIn]
     exact perm_flatMap_congr xs fun a _ => idsOf_perm t a
   | .bag t, xs => by
-    simp only [Ir.idsOf, idsIn]
+    simp only [Ir.idsOf, leavesIn]
     exact ((List.mergeSort_perm _ _).flatMap_right _).trans (perm_flatMap_congr xs fun a _ => idsOf_perm t a)
   | .table k v, x => by
-    simp only [Ir.idsOf, idsIn]
+    simp only [Ir.idsOf, leavesIn]
     exact ((List.mergeSort_perm _ _).flatMap_right _).trans
       (perm_flatMap_congr x.1 fun a _ => (idsOf_perm k a.1).append (idsOf_perm v a.2))
   | .tuple ts, x => idsOfs_perm ts x
   | .adt _ _ vs, x => idsOfAlts_perm vs x
   | .id, _ => .refl _
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => .refl _
-theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs T ts x).Perm (idssIn ts x)
+theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs T ts x).Perm (leavessIn idLeaf ts x)
   | [], () => .refl _
   | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
 theorem idsOfAlts_perm : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (Ir.idsOfAlts T vs x).Perm (idsAltsIn vs x)
+    (Ir.idsOfAlts T vs x).Perm (leavesAltsIn idLeaf vs x)
   | [], x => nomatch x
   | fs :: _, .inl x => idsOfs_perm fs x
   | _ :: vs, .inr y => idsOfAlts_perm vs y
@@ -96,37 +97,38 @@ end
 
 theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
     Multi (IdV.Rel R) (Ir.idsOf T t x) (Ir.idsOf T t y) :=
-  ((idsIn_rel t x y h).perm_left (idsOf_perm T t x).symm).perm_right (idsOf_perm T t y).symm
+  ((leavesIn_rel idLeaf_rel _ _ _ h).perm_left (idsOf_perm T t x).symm).perm_right (idsOf_perm T t y).symm
 
 end Ids
 
-section StateIds
-variable {v : ServiceV} {R : Renaming}
+section StateLeaves
+variable {v : ServiceV} {R : Renaming} {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
+  (hleaf : ∀ t x y, Ty.rel0 R.ctr t x y → Multi Q (leaf t x) (leaf t y))
+include hleaf
 
-theorem machineIds_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
-    Multi (IdV.Rel R.ctr) (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => idsIn m.key i.key ++ idsIn m.state i.state)
+theorem machineLeaves_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
+    Machines.Renaming R.ctr l l' → Multi Q (machineLeaves leaf l) (machineLeaves leaf l')
   | [], .nil, .nil, _ => Multi.nil
   | _ :: _, .cons _ _, .cons _ _, h => by
-    simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    exact (Multi.flatMap (fun _ _ hab => (idsIn_rel _ _ _ hab.1).append (idsIn_rel _ _ _ hab.2))
-      (Multi.of_forall2 h.1)).append (machineIds_rel h.2)
+    simp only [machineLeaves, PerMachine.toSigma_cons, List.flatMap_cons]
+    exact (Multi.flatMap (fun _ _ hab => (leavesIn_rel hleaf _ _ _ hab.1).append (leavesIn_rel hleaf _ _ _ hab.2))
+      (Multi.of_forall2 h.1)).append (machineLeaves_rel h.2)
 
-theorem pendingIds_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
-    Multi (IdV.Rel R.ctr) (pendingIds p) (pendingIds q) := by
+theorem pendingLeaves_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
+    Multi Q (pendingLeaves leaf p) (pendingLeaves leaf q) := by
   obtain ⟨id, snd, ext, req⟩ := p
   obtain ⟨id', snd', ext', req'⟩ := q
   obtain ⟨-, hs, -, hr⟩ := h
-  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g → Multi (IdV.Rel R.ctr) (funIds f) (funIds g) := by
+  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g → Multi Q (funLeaves leaf f) (funLeaves leaf g) := by
     intro t f g hf
     obtain ⟨env', rfl, he⟩ := hf
-    exact idsIn_rel _ _ _ he
+    exact leavesIn_rel hleaf _ _ _ he
   refine ((Multi.append ?_ ?_).append ?_).append ?_
   · cases hs with
-    | machine n hk => cases hk with | mk hk => exact idsIn_rel _ _ _ hk
+    | machine n hk => cases hk with | mk hk => exact leavesIn_rel hleaf _ _ _ hk
     | reaction n => exact Multi.nil
   · cases hr with
-    | mk _ _ _ _ hv _ _ => exact idsIn_rel _ _ _ hv
+    | mk _ _ _ _ hv _ _ => exact leavesIn_rel hleaf _ _ _ hv
   · cases hr with
     | mk _ _ _ _ _ he _ =>
       cases he with
@@ -135,51 +137,11 @@ theorem pendingIds_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
   · cases hr with
     | mk _ _ _ _ _ _ ha => exact hfun ha
 
-theorem stateIds_rel {s s' : State v} (h : StateRen R s s') :
-    Multi (IdV.Rel R.ctr) (stateIds s) (stateIds s') :=
-  ((idsIn_rel _ _ _ h.1).append (machineIds_rel h.2.1)).append
-    (Multi.flatMap (fun _ _ hab => pendingIds_rel hab) (Multi.of_forall2 h.2.2.1))
+theorem stateLeaves_rel {s s' : State v} (h : StateRen R s s') : Multi Q (stateLeaves leaf s) (stateLeaves leaf s') :=
+  ((leavesIn_rel hleaf _ _ _ h.1).append (machineLeaves_rel hleaf h.2.1)).append
+    (Multi.flatMap (fun _ _ hab => pendingLeaves_rel hleaf hab) (Multi.of_forall2 h.2.2.1))
 
-theorem machineInstants_rel {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
-    Multi (R.ctr.point .ms)
-      (l.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
-      (l'.toSigma.flatMap fun ⟨m, insts⟩ => insts.1.flatMap fun i => instantsIn m.key i.key ++ instantsIn m.state i.state)
-  | [], .nil, .nil, _ => Multi.nil
-  | _ :: _, .cons _ _, .cons _ _, h => by
-    simp only [PerMachine.toSigma_cons, List.flatMap_cons]
-    exact (Multi.flatMap (fun _ _ hab => (instantsIn_rel _ _ _ hab.1).append (instantsIn_rel _ _ _ hab.2))
-      (Multi.of_forall2 h.1)).append (machineInstants_rel h.2)
-
-theorem pendingInstants_rel {e : Ty} {p q : Pending e} (h : Pending.Rel R p q) :
-    Multi (R.ctr.point .ms) (pendingInstants p) (pendingInstants q) := by
-  obtain ⟨id, snd, ext, req⟩ := p
-  obtain ⟨id', snd', ext', req'⟩ := q
-  obtain ⟨-, hs, -, hr⟩ := h
-  have hfun : ∀ {t : Ty} {f g : Fun t}, Fun.Rel R.ctr f g →
-      Multi (R.ctr.point .ms) (funInstants f) (funInstants g) := by
-    intro t f g hf
-    obtain ⟨env', rfl, he⟩ := hf
-    exact instantsIn_rel _ _ _ he
-  refine ((Multi.append ?_ ?_).append ?_).append ?_
-  · cases hs with
-    | machine n hk => cases hk with | mk hk => exact instantsIn_rel _ _ _ hk
-    | reaction n => exact Multi.nil
-  · cases hr with
-    | mk _ _ _ _ hv _ _ => exact instantsIn_rel _ _ _ hv
-  · cases hr with
-    | mk _ _ _ _ _ he _ =>
-      cases he with
-      | command => exact Multi.nil
-      | query he => simpa [Ensures.get?] using hfun he
-  · cases hr with
-    | mk _ _ _ _ _ _ ha => exact hfun ha
-
-theorem stateInstants_rel {s s' : State v} (h : StateRen R s s') :
-    Multi (R.ctr.point .ms) (stateInstants s) (stateInstants s') :=
-  ((instantsIn_rel _ _ _ h.1).append (machineInstants_rel h.2.1)).append
-    (Multi.flatMap (fun _ _ hab => pendingInstants_rel hab) (Multi.of_forall2 h.2.2.1))
-
-end StateIds
+end StateLeaves
 
 section Sorting
 variable {R : ValRen}
@@ -426,7 +388,7 @@ theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Trie
     obtain ⟨s, -, rfl⟩ := List.mem_map.1 hx
     exact .inl ⟨s, rfl, rfl⟩
   have hs := sortIds_rel hmo ((Multi.filter (p := IdV.isNamed) (q := IdV.isNamed)
-    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateIds_rel h.state)).append
+    (fun x y hxy => by rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (stateLeaves_rel idLeaf_rel h.state)).append
     (Multi.of_forall2 (forall2_refl_of hc)))
   exact forall2_append h.shown hs
 
@@ -514,7 +476,7 @@ theorem held_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) :
     Multi (R.ctr.point .ms) a.held b.held := by
   unfold Node.held
   simp only
-  refine ((stateInstants_rel h.state).append (Multi.of_forall2
+  refine ((stateLeaves_rel instantLeaf_rel h.state).append (Multi.of_forall2
     (timers_rel h.state.1 ho.equi.machines h.state.2.1))).append (Multi.of_forall2
     (bounds_rel h.state.1 ho.equi.machines h.state.2.1)) |>.append (Multi.of_forall2 ?_)
   refine forall2_flatMap2 (fun x y hxy => ?_) (forall2_zip_same v.responses h.watch)
@@ -863,7 +825,7 @@ theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
 
 theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
     (hr : ResultRen R r r') : Forall2 (IdV.Rel R.ctr) (shownNext T a r) (shownNext T b r') :=
-  sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateIds_rel hr.1) hxy)
+  sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateLeaves_rel idLeaf_rel hr.1) hxy)
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
 
