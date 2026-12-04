@@ -280,7 +280,7 @@ theorem rel_ofTerm : {t : Ty} → {x : Term} → {s : Code L t} → Code.ofTerm?
 
 theorem rel_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (v : t.den) :
     Rel M L t v (Code.ofSorted t x h) ↔ RelV L t v (x.raw.denote M) := by
-  rw [Code.ofSorted_eq]; exact rel_ofTerm Code.ofTerm?_eq v
+  exact rel_ofTerm Code.ofTerm?_ofSorted v
 
 theorem rel_share : {t : Ty} → {v : t.den} → {s : Code L t} → Rel M L t v s → Rel M L t v (Code.share t s)
   | .fn .., _, _, h => h

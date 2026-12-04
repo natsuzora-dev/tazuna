@@ -87,7 +87,7 @@ theorem react_at_exact (m : MachineV r e) (hpl : m.key.plain = true) (rc : React
   generalize N.view o = ot at *
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.raw.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
-    rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 hkr
+    exact (rel_ofSorted _).2 hkr
   obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
   rw [hfn, hold'] at *
   have hlook := lookup_eq (T := T) m hpl tbl hp k
@@ -275,7 +275,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   obtain ⟨slots, h12, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize hrcd' : Code.ofSorted r records hrT = rcd at h6
-  have h5 : Code.ofTerm? (L := L) e evT.raw = some (Code.ofTerm e evT.raw heT) := Code.ofTerm?_eq
+  have h5 : Code.ofTerm? (L := L) e evT.raw = some (Code.ofSorted e evT heT) := Code.ofTerm?_ofSorted
   have hx := reactExact_of (M := M) m (ofTerm_notFn h5) hcodes hcrc
   have hrcd : Smt.Rel M L r (Ty.up _ m.records_data recs) rcd := hrcd' ▸ (rel_ofSorted _).2 hrec
   have hevc : Smt.Rel M L e (Ty.up _ m.event_data ev) (Code.ofSorted e evT heT) := (rel_ofSorted _).2 hevT
@@ -284,7 +284,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     show Smt.Rel M L _ (Ty.up (.tuple [r]) hargs (recs, ())).1 rcd ∧ True
     erw [Ty.up_tuple _ _ _ m.records_data rfl]; exact ⟨hrcd, trivial⟩
   have hc0x : Holds M c0 ↔ m.instances.appFits L.count (recs, ()) :=
-    m.instances.app_exact g1 hc1 (by simpa using ofTerm_notFn (Code.ofTerm?_eq (L := L) (x := records.raw) (h := hrT))) _ _ hrels h6
+    m.instances.app_exact g1 hc1 (by simpa using ofTerm_notFn (Code.ofTerm?_ofSorted (L := L) (x := records) (h := hrT))) _ _ hrels h6
   rw [holds_andT, hc0x]
   refine and_congr_right fun hfit => ?_
   have hc0 := hc0x.2 hfit

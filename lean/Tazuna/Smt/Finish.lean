@@ -66,7 +66,7 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     obtain ⟨⟨o, c0⟩, h3, henc⟩ := bind_ok.1 henc
     obtain ⟨rest, h4, henc⟩ := bind_ok.1 henc
     cases pure_ok.1 henc
-    have h2 : Code.ofTerm? (L := L) r records.raw = some (Code.ofTerm r records.raw hrT) := Code.ofTerm?_eq
+    have h2 : Code.ofTerm? (L := L) r records.raw = some (Code.ofSorted r records hrT) := Code.ofTerm?_ofSorted
     have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
     have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
     have e1 := (m.instances.code_exact (M := M) h1).1
@@ -87,7 +87,7 @@ theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData 
   obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
   obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
-  have h1 : Code.ofTerm? (L := L) r records.raw = some (Code.ofTerm r records.raw hrT) := Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) r records.raw = some (Code.ofSorted r records hrT) := Code.ofTerm?_ofSorted
   have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
   exact f.app_exact hf hci (by simpa using ofTerm_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
 

@@ -15,13 +15,9 @@ open Tazuna.Ir
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {R : RulesD L}
 
-theorem ofTerm_ok {t : Ty} {x : Term} {h : t.termCoded = true} (ha : Avail L t) :
-    CodeOk L P ds H t (Code.ofTerm t x h) :=
-  codeOk_ofTerm Code.ofTerm?_eq ha
-
 theorem ofSorted_ok {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} (ha : Avail L t) :
-    CodeOk L P ds H t (Code.ofSorted t x h) := by
-  rw [Code.ofSorted_eq]; exact ofTerm_ok ha
+    CodeOk L P ds H t (Code.ofSorted t x h) :=
+  codeOk_ofTerm Code.ofTerm?_ofSorted ha
 
 
 theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk L P ds H (.fn ps r) f) {xs : Codes L ps}
@@ -479,16 +475,16 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
-theorem tupleCodes_ok (d : Nat) (x : Term) : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
+theorem tupleCodes_ok (d : Nat) (x : TTerm (.dt d)) : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) → (hf : Ty.holdsFns Γ = false) →
     (i : Nat) → (∀ u ∈ Γ, Avail L u) → CodesOk L P ds H Γ (tupleCodes d Γ hd hf x i)
   | [], _, _, _, _ => trivial
   | t :: Γ, hd, hf, i, ha =>
-    ⟨codeOk_ofTerm Code.ofTerm?_eq (ha t (by simp)),
+    ⟨codeOk_ofTerm Code.ofTerm?_ofSorted (ha t (by simp)),
       tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
 /-- The codes of a site's captured values read from a tuple field have no gap behind them, given the tuple's type. -/
 theorem capturedCodes_ok {Γ : List Ty} (hg : Got L (.tuple Γ)) (d : Nat) (hd : Ty.isDatas Γ = true)
-    (hf : Ty.holdsFns Γ = false) (x : Term) : CodesOk L P ds H Γ (tupleCodes d Γ hd hf x 0) :=
+    (hf : Ty.holdsFns Γ = false) (x : TTerm (.dt d)) : CodesOk L P ds H Γ (tupleCodes d Γ hd hf x 0) :=
   tupleCodes_ok d x Γ hd hf 0 fun u hu => avail_of_got (got_tuple hg u hu)
 
 theorem encodeOnAnswer_sound {e t : Ty} (he : Got L (.list e)) (EL : FoundColl L (.list e) [e]) {Γ : List Ty}

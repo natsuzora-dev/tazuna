@@ -209,7 +209,7 @@ theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (Pe
     obtain ⟨⟨d, nl, dt⟩, h7, henc⟩ := bind_ok.1 henc
     obtain ⟨⟨dU, nU⟩, h8, henc⟩ := bind_ok.1 henc
     exact reactionSlots_encode hP hshs senv recs tnow ev hrd hed hrec hnow hev h2
-      (Code.ofTerm?_ofSorted (t := Ty.reactionContext r)) (by rw [Code.ofSorted_eq]; exact Code.ofTerm?_eq) h7 (need_ok.1 h8) (x :: xs) hreach
+      (Code.ofTerm?_ofSorted (t := Ty.reactionContext r)) Code.ofTerm?_ofSorted h7 (need_ok.1 h8) (x :: xs) hreach
       hshaped henc
 
 end

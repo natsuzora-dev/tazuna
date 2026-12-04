@@ -121,7 +121,7 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
         · rw [hz] at hxs
           simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
           have hkt : Smt.Rel M L m.key y.1 (Code.ofSorted m.key tk hkT) := by
-            rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs.1 ▸ hyk)
+            exact (rel_ofSorted _).2 (hxs.1 ▸ hyk)
           have hp := prev_eqs m hkT hkt SB svB ysB hSB hyB he
           have ha := hall y (List.mem_cons_self ..)
           refine holds_or_of ?_
@@ -162,7 +162,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
         · rw [hz] at hxs
           simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
           have hkt : Smt.Rel M L m.key y (Code.ofSorted m.key t0 hkT) := by
-            rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
+            exact (rel_ofSorted _).2 (hxs ▸ hyz)
           have hl := (lookup_slots m hkt default So sv hits ys hS (mapM_ok _ _ _ hhits) hh).1
           have ha := hall y (List.mem_cons_self ..)
           exact holds_or_of ((congrArg Val.toBool hl).trans (by simpa [Val.toBool] using ha))

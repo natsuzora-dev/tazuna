@@ -276,7 +276,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     obtain ⟨rt⟩ := rtT
     have h1 : Code.ofTerm? (L := L) _ ctxT.raw = some rc := hrcE ▸ Code.ofTerm?_ofSorted (t := Ty.applyContext v.records)
     have h2 : Code.ofTerm? (L := L) v.event (Term.share (L.sort v.event) y) = some ec := by
-      rw [← hecE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
+      rw [← hecE]; exact Code.ofTerm?_ofSorted
     have h4 : Code.term? v.records r' = some rt := by
       rw [Code.term?_eq (h := senv.tys.records), ← Code.sorted_raw, hrtE]
     refine ⟨?_, fun {n0 q0} hn hq hc => ?_⟩

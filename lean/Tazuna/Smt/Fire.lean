@@ -285,7 +285,7 @@ theorem firesT_den (m : MachineV r e) (ho : m.key.ordered T = true) {dopt dtm : 
     obtain ⟨eq, g1, hf⟩ := bind_ok.1 hf
     cases pure_ok.1 hf
     have hkt : Smt.Rel M L m.key (Ty.up _ m.key_data i.key) (Code.ofSorted m.key key hkT) := by
-      rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 hki
+      exact (rel_ofSorted _).2 hki
     have heq := eqCode_rel hkt hk g1
     have hd : Ty.deq m.key (Ty.up _ m.key_data i.key) (Ty.up _ m.key_data k) =
         (Ty.semWith Dsl.base m.key).2 k i.key := by

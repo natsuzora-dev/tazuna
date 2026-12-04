@@ -131,7 +131,6 @@ terms and its condition. The codes' condition of the command or query is `ownCod
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : TTerm (L.sort v.records)) (now : Term) (fresh n q : TTerm .int) (eff : TTerm (.dt senv.dE)) (xs : PerMachine (fun m => TTerm (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
-  let sel (i : Nat) := Term.sel senv.dE (nR + j) i eff.raw
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   -- An unreached kind's terms are never read, so it takes constant terms.
   | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
@@ -140,7 +139,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ site.hΓ site.hF (sel 1) 0
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
     let (o, c) ← encodeOwnCommand L T v shs senv x hx cc (senv.own hk (by simp [htys]))
       (senv.own hk (by simp [htys])) site σ apply ks records now fresh n q ot (.sel senv.dE (nR + j) 0 eff) xs
     let fault : TTerm .bool := .or (.not o.callerOk)
@@ -152,7 +151,7 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     let ks ← need (.unencodable (.slots v.caller)) (callerTerms L x.data.origin x.callers)
     let ot := ownOriginT L senv.origin
     let D : Found L (.tuple Γ) := senv.own hk (by simp [htys])
-    let σ := tupleCodes D.d Γ site.hΓ site.hF (sel 1) 0
+    let σ := tupleCodes D.d Γ site.hΓ site.hF (.sel senv.dE (nR + j) 1 eff) 0
     let (o, c) ← encodeOwnQuery L T v shs senv x hx qc site σ apply ks records now n q ot (.sel senv.dE (nR + j) 0 eff) xs
     pure ⟨⟨.query x.name o, ⟨.or (.not o.callerOk) (.not (allT (o.rules.map (·.2)))), o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
@@ -349,8 +348,8 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff.raw) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (TTerm.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+      tupleCodes_rels _ _ _ [] vals' _ (by simp only [TTerm.sel]; rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
@@ -429,8 +428,8 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     subst e
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
-    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff.raw) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
+    have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (TTerm.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
+      tupleCodes_rels _ _ _ [] vals' _ (by simp only [TTerm.sel]; rw [hsel]; rfl) (relDs_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)

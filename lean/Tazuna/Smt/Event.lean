@@ -54,7 +54,7 @@ theorem wrap_encode {v : ServiceV} (i : Fin v.subscribes.length) (value : (v.sub
   cases pure_ok.1 henc
   rw [Code.sorted_raw]
   generalize hvcE : Code.ofSorted (L := L) _ sv (tys.subscribes _ (List.get_mem _ i)) = vc at h2
-  have h1 : Code.ofTerm? (L := L) _ sv.raw = some vc := by rw [← hvcE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
+  have h1 : Code.ofTerm? (L := L) _ sv.raw = some vc := by rw [← hvcE]; exact Code.ofTerm?_ofSorted
   have hvc : Smt.Rel M L _ (Ty.up _ ((v.eventData i)).value value) vc := (rel_ofTerm h1 _).2 hsv
   refine ⟨(v.subscribes.get i).wrap.app_exact hw hcw (by simpa using ofTerm_notFn h1) _ _
     (rels1 ((v.eventData i)).value ((v.eventData i)).wrapArgs hvc) h2, fun hc => ?_⟩

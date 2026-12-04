@@ -402,15 +402,9 @@ constructor shows it of. -/
 def Code.ofSorted (t : Ty) (x : TTerm (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
   (Code.ofSorted? t x).get (Code.ofSorted?_isSome t h x)
 
-theorem Code.ofSorted_eq {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
-    Code.ofSorted (L := L) t x h = Code.ofTerm t x.raw h := by
-  have e := Code.ofSorted?_eq (L := L) t x
-  simp only [Code.ofSorted, Code.ofTerm]
-  exact Option.get_congr e
-
 theorem Code.ofTerm?_ofSorted {t : Ty} {x : TTerm (L.sort t)} {h : t.termCoded = true} :
     Code.ofTerm? (L := L) t x.raw = some (Code.ofSorted t x h) := by
-  rw [Code.ofSorted_eq]; exact Code.ofTerm?_eq
+  rw [← Code.ofSorted?_eq]; simp [Code.ofSorted]
 
 /-- The codes of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, each read by a selector of its
 field type's sort, the sort the layout declares the field with; none where a field's values are no terms. -/

@@ -109,9 +109,9 @@ variable (L : Layout)
 variable {L} in
 /-- The codes of a tuple's items, each the selector of its field from `x` of the tuple datatype `d`: terms, since the
 items, captured values, hold no function. -/
-def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term → Nat → Codes L Γ
+def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → TTerm (.dt d) → Nat → Codes L Γ
   | [], _, _, _, _ => ()
-  | t :: Γ, hd, hf, x, i => (Code.ofTerm t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
+  | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
     tupleCodes d Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 x (i + 1))
 
 end
@@ -119,14 +119,14 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem tupleCodes_rels {d : Nat} {x : Term} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
-    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.denote M = .ctor d 0 (pre ++ vals) →
+theorem tupleCodes_rels {d : Nat} {x : TTerm (.dt d)} : (Γ : List Ty) → (hd : Ty.isDatas Γ = true) →
+    (hf : Ty.holdsFns Γ = false) → (pre vals : List Val) → (ρ : Ty.dens Γ) → x.raw.denote M = .ctor d 0 (pre ++ vals) →
     RelVs L Γ ρ vals → Rels M L Γ ρ (tupleCodes d Γ hd hf x pre.length)
   | [], _, _, _, _, _, _, _ => trivial
   | t :: Γ, hd, hf, pre, vals, (y, ys), hx, ⟨w, ws, hv, hw, hws⟩ => by
     subst hv
-    refine ⟨(rel_ofTerm Code.ofTerm?_eq _).2 ?_, ?_⟩
-    · rw [sel_ctor _ hx]; simpa using hw
+    refine ⟨(rel_ofTerm Code.ofTerm?_ofSorted _).2 ?_, ?_⟩
+    · simp only [TTerm.sel]; rw [sel_ctor _ hx]; simpa using hw
     · have := tupleCodes_rels Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (pre ++ [w]) ws ys (by simpa using hx) hws
       simpa using this
 

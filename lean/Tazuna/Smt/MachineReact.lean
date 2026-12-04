@@ -44,7 +44,7 @@ theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Cod
         simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
         obtain ⟨htk, hte⟩ := hxs
         have hkt : Smt.Rel M L m.key y.1 (Code.ofSorted m.key tk hkT) := by
-          rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (htk ▸ hyk)
+          exact (rel_ofSorted _).2 (htk ▸ hyk)
         have hq := eqCode_rel hkt hk h2
         refine ⟨?_, fun y' hy' => ?_⟩
         · simp only [TTerm.and] at ih1
@@ -345,7 +345,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
   refine ⟨_, rfl, hxs, ?_⟩
   have hkr : RelV L m.key (Ty.up _ m.key_data k) (kt.raw.denote M) := hxs ▸ hk
   have hkc : Smt.Rel M L m.key (Ty.up _ m.key_data k) (Code.ofSorted m.key kt hkT) := by
-    rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 hkr
+    exact (rel_ofSorted _).2 hkr
   obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
   rw [hfn, hold'] at *
   have hlook := lookup_eq (T := T) m hpl tbl hp k
@@ -471,7 +471,7 @@ theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code L 
         rw [hz] at hxs
         simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
         have hkt : Smt.Rel M L m.key y (Code.ofSorted m.key t0 hkT) := by
-          rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
+          exact (rel_ofSorted _).2 (hxs ▸ hyz)
         have he := eqCode_rel hkt hk h4
         simp only [List.map_cons, allT, TTerm.and, TTerm.not, Term.denote, hf, he, Val.toBool, Bool.true_and,
           List.any_cons]
@@ -581,7 +581,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
       subst hz
       simp only [SlotItems.raws, Term.denotes, List.cons.injEq, and_true] at hxs
       have hkc : Smt.Rel M L m.key y (Code.ofSorted m.key kt hkT) := by
-        rw [Code.ofSorted_eq]; exact (rel_ofTerm Code.ofTerm?_eq _).2 (hxs ▸ hyz)
+        exact (rel_ofSorted _).2 (hxs ▸ hyz)
       have hprev := prev_eqs m hkT hkc prevS svP ysP hSP hyP h2
       obtain ⟨svN, svX, E, hN, hl, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl rc hon recs tnow ev hrec hnow hev tbl hS
         hp hh N hinit dflt hfx hnil SB svB ysB _ _ (ysP ++ [y]) hSB hys hSP'

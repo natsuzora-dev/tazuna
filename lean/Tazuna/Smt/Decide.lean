@@ -298,7 +298,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
   generalize hrestE : Code.term (Ty.result (.list v.event) x.rejection) res rfl = rest
   generalize hrfcE : Code.ofSorted (L := L) v.records o1.records senv.tys.records = rfc at h14
   have h9 : Code.term? _ res = some rest := hrestE ▸ Code.term?_eq
-  have h13 : Code.ofTerm? (L := L) v.records o1.records.raw = some rfc := by rw [← hrfcE, Code.ofSorted_eq]; exact Code.ofTerm?_eq
+  have h13 : Code.ofTerm? (L := L) v.records o1.records.raw = some rfc := by rw [← hrfcE]; exact Code.ofTerm?_ofSorted
   have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
