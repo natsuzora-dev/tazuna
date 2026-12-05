@@ -6,6 +6,19 @@ import gleam/string
 import simplifile
 import tazuna/internal/engine_pin.{type Asset}
 
+/// The platform the launcher runs on: its name, as the release's assets
+/// name it, such as `darwin-arm64`, and its operating system.
+type Platform {
+  Platform(name: String, os: Os)
+}
+
+type Os {
+  Darwin
+  Windows
+  /// Linux and the other systems that keep caches where XDG says.
+  Xdg
+}
+
 pub fn locate() -> Result(String, String) {
   case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
@@ -13,17 +26,26 @@ pub fn locate() -> Result(String, String) {
   }
 }
 
-fn fetch(platform: String) -> Result(String, String) {
+fn platform() -> Platform {
+  let #(os, arch) = os_arch()
+  Platform(os <> "-" <> arch, case os {
+    "darwin" -> Darwin
+    "win32" -> Windows
+    _ -> Xdg
+  })
+}
+
+fn fetch(platform: Platform) -> Result(String, String) {
   case
-    list.find(engine_pin.pins, fn(pin) { pin.platform == platform }),
-    cache_root(platform)
+    list.find(engine_pin.pins, fn(pin) { pin.platform == platform.name }),
+    cache_root(platform.os)
   {
     Error(Nil), _ ->
       Error(
         "tazuna "
         <> engine_pin.version
         <> " has no engine for "
-        <> platform
+        <> platform.name
         <> "; set TAZUNA_ENGINE to the path of a tazuna-engine executable",
       )
     _, Error(Nil) ->
@@ -31,10 +53,10 @@ fn fetch(platform: String) -> Result(String, String) {
         "there is no user cache directory to keep the engine in (HOME, or LOCALAPPDATA on Windows, is not set)",
       )
     Ok(pin), Ok(root) -> {
-      let dir = root <> "/tazuna/" <> engine_pin.version <> "/" <> platform
-      let exe = case platform {
-        "win32-" <> _ -> ".exe"
-        _ -> ""
+      let dir = root <> "/tazuna/" <> engine_pin.version <> "/" <> platform.name
+      let exe = case platform.os {
+        Windows -> ".exe"
+        Darwin | Xdg -> ""
       }
       use _ <- result.try(install(dir, "z3" <> exe, pin.z3))
       install(dir, "tazuna-engine" <> exe, pin.engine)
@@ -42,13 +64,13 @@ fn fetch(platform: String) -> Result(String, String) {
   }
 }
 
-fn cache_root(platform: String) -> Result(String, Nil) {
+fn cache_root(os: Os) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
-  case platform, getenv("XDG_CACHE_HOME") {
-    "darwin-" <> _, _ -> home("/Library/Caches")
-    "win32-" <> _, _ -> getenv("LOCALAPPDATA")
-    _, Ok(dir) if dir != "" -> Ok(dir)
-    _, _ -> home("/.cache")
+  case os, getenv("XDG_CACHE_HOME") {
+    Darwin, _ -> home("/Library/Caches")
+    Windows, _ -> getenv("LOCALAPPDATA")
+    Xdg, Ok(dir) if dir != "" -> Ok(dir)
+    Xdg, _ -> home("/.cache")
   }
 }
 
@@ -101,8 +123,8 @@ fn write_executable_atomically(
 @external(erlang, "tazuna_launch_ffi", "getenv")
 fn getenv(name: String) -> Result(String, Nil)
 
-@external(erlang, "tazuna_launch_ffi", "platform")
-fn platform() -> String
+@external(erlang, "tazuna_launch_ffi", "os_arch")
+fn os_arch() -> #(String, String)
 
 @external(erlang, "tazuna_launch_ffi", "read_url")
 fn read_url(url: String) -> Result(BitArray, String)
