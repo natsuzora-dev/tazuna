@@ -39,9 +39,14 @@ type ModuleInfo {
     path: String,
     ast: g.Module,
     imports: Imports,
-    bits: BitArray,
-    starts: List(Int),
+    lines: Lines,
   )
+}
+
+/// A module's text, with the byte offset each line starts at, to turn a byte
+/// offset into a line and a column.
+type Lines {
+  Lines(bits: BitArray, starts: List(Int))
 }
 
 type TypeInfo {
@@ -103,23 +108,22 @@ const unread_syntax =
   "syntax the converter's Gleam parser does not read; write it another way: "
 
 fn load(s: Source) -> Result(ModuleInfo, Finding) {
-  let bits = bit_array.from_string(s.text)
-  let starts =
-    string.split(s.text, "\n")
-    |> list.scan(0, fn(acc, line) { acc + string.byte_size(line) + 1 })
-    |> list.prepend(0)
-  let m =
-    ModuleInfo(
-      s.module,
-      s.path,
-      g.Module([], [], [], [], []),
-      names.imports(s.module, []),
-      bits,
-      starts,
+  let lines =
+    Lines(
+      bit_array.from_string(s.text),
+      string.split(s.text, "\n")
+        |> list.scan(0, fn(acc, line) { acc + string.byte_size(line) + 1 })
+        |> list.prepend(0),
     )
   case g.module(s.text) {
     Ok(ast) ->
-      Ok(ModuleInfo(..m, ast:, imports: names.imports(s.module, ast.imports)))
+      Ok(ModuleInfo(
+        s.module,
+        s.path,
+        ast,
+        names.imports(s.module, ast.imports),
+        lines,
+      ))
     Error(g.UnexpectedEndOfInput) ->
       Error(Finding(
         kind.Restricted(kind.UnreadSyntax),
@@ -131,7 +135,7 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
       Error(Finding(
         kind.Restricted(kind.UnreadSyntax),
         s.path,
-        Some(position(m, p.byte_offset)),
+        Some(position(lines, p.byte_offset)),
         unread_syntax <> "glance does not expect this token here",
       ))
   }
@@ -176,16 +180,16 @@ fn spec_modules(
   }
 }
 
-fn position(m: ModuleInfo, offset: Int) -> ir.At {
+fn position(lines: Lines, offset: Int) -> ir.At {
   let #(line, start) =
-    list.fold(m.starts, #(0, 0), fn(acc, s) {
+    list.fold(lines.starts, #(0, 0), fn(acc, s) {
       case s <= offset {
         True -> #(acc.0 + 1, s)
         False -> acc
       }
     })
   let col =
-    bit_array.slice(m.bits, start, offset - start)
+    bit_array.slice(lines.bits, start, offset - start)
     |> result.try(bit_array.to_string)
     |> result.map(fn(s) { list.length(string.to_utf_codepoints(s)) })
     |> result.unwrap(0)
@@ -198,7 +202,12 @@ fn finding(
   span: g.Span,
   message: String,
 ) -> Finding {
-  Finding(kind.Restricted(k), m.path, Some(position(m, span.start)), message)
+  Finding(
+    kind.Restricted(k),
+    m.path,
+    Some(position(m.lines, span.start)),
+    message,
+  )
 }
 
 /// `gleam build` accepted the spec before the converter read it, so a place
@@ -207,7 +216,7 @@ fn disagrees(m: ModuleInfo, span: g.Span) -> Finding {
   Finding(
     kind.Internal(kind.Convert),
     m.path,
-    Some(position(m, span.start)),
+    Some(position(m.lines, span.start)),
     "the converter's typing rejects what gleam build accepted",
   )
 }
@@ -268,7 +277,7 @@ fn program(
           names.global(m.name, a.name),
           a.parameters,
           _,
-          position(m, a.location.start),
+          position(m.lines, a.location.start),
         ))
       })
     })
@@ -780,7 +789,7 @@ fn type_def(
     names.global(m.name, t.name),
     t.parameters,
     variants,
-    position(m, t.location.start),
+    position(m.lines, t.location.start),
   )
 }
 
@@ -1058,7 +1067,7 @@ fn expect(
 }
 
 fn at(cx: Context, span: g.Span) -> ir.At {
-  position(cx.m, span.start)
+  position(cx.m.lines, span.start)
 }
 
 fn instantiate(t: Ty, by: List(#(String, Ty))) -> Ty {
