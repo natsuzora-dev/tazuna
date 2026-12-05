@@ -71,3 +71,10 @@
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":"seen"}]},"model":"model"},"service":"keyed","step":"clock","target":{"tag":"cascade"}}
 {"kind":"Target.final","service":"keyed","target":{"rule":"in step","tag":"invariant"},"verdict":"Prove.withinBounds"}
 {"kind":"Target.final","service":"keyed","target":{"tag":"cascade"},"verdict":"Prove.withinBounds"}
+{"assumes":[],"kind":"Prove.notViolated","service":"seen","step":"initial","target":{"rule":"positive","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":"seen"}]},"model":"model"},"service":"seen","step":"command see","target":{"rule":"positive","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":"seen"}]},"model":"model"},"service":"seen","step":"command see","target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":"seen"}]},"model":"model"},"service":"seen","step":"clock","target":{"rule":"positive","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":"seen"}]},"model":"model"},"service":"seen","step":"clock","target":{"tag":"cascade"}}
+{"kind":"Target.final","service":"seen","target":{"rule":"positive","tag":"invariant"},"verdict":"Prove.withinBounds"}
+{"kind":"Target.final","service":"seen","target":{"tag":"cascade"},"verdict":"Prove.withinBounds"}
