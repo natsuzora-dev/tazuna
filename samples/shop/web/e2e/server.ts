@@ -2,63 +2,78 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { type Outcome, SimulatedPaygate } from "../src/server/fakes/paygate.ts";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
 import { ManualClock } from "../src/server/platform/clock.ts";
 import { recordedShop, webhookSecret } from "../tazuna/recorded-shop.ts";
+import { testShopHeader } from "./test-shop.ts";
 
 const port = Number(process.env.PORT ?? 4173);
 const traceDir = process.env.TRACE_DIR ?? "e2e-traces";
 const start = Date.UTC(2026, 0, 1, 9);
-const clock = new ManualClock(start);
 rmSync(traceDir, { recursive: true, force: true });
 
 function build(title: string) {
+  const clock = new ManualClock(start);
   const paygate = new SimulatedPaygate(
-    (event) => postWebhook(current.shop.app, event, webhookSecret).then(() => {}),
+    (event) => postWebhook(recorded.shop.app, event, webhookSecret).then(() => {}),
     "approve",
   );
-  return { title, paygate, ...recordedShop({ names: ["orders", "inventory", "payments"], clock, gateway: paygate }) };
+  const recorded = recordedShop({ names: ["orders", "inventory", "payments"], clock, gateway: paygate });
+  return { title, clock, paygate, ...recorded };
 }
 
-let current = build("before the first test");
+const shops = new Map<string, ReturnType<typeof build>>();
+
+function shopOf(c: Context) {
+  const test = c.req.header(testShopHeader);
+  const shop = test === undefined ? undefined : shops.get(test);
+  if (!shop) throw new HTTPException(400, { message: `no shop for the test the ${testShopHeader} header names` });
+  return shop;
+}
 
 const app = new Hono()
-  .post("/__test/reset", async (c) => {
+  .post("/__test/shop", async (c) => {
+    const test = c.req.header(testShopHeader);
+    if (test === undefined) throw new HTTPException(400, { message: `no ${testShopHeader} header` });
     const { title } = await c.req.json<{ title: string }>();
-    clock.set(start);
-    current = build(title);
+    shops.set(test, build(title));
     return c.body(null, 204);
   })
   .post("/__test/clock", async (c) => {
+    const { clock, shop } = shopOf(c);
     const { advanceMs } = await c.req.json<{ advanceMs: number }>();
     clock.advance(advanceMs);
-    await current.shop.tick();
-    await current.shop.settled();
+    await shop.tick();
+    await shop.settled();
     return c.body(null, 204);
   })
   .put("/__test/paygate", async (c) => {
     const { autoSettle } = await c.req.json<{ autoSettle: Outcome | null }>();
-    current.paygate.autoSettle = autoSettle ?? undefined;
+    shopOf(c).paygate.autoSettle = autoSettle ?? undefined;
     return c.body(null, 204);
   })
   .post("/__test/paygate/settle", async (c) => {
+    const { paygate, shop } = shopOf(c);
     const { outcome } = await c.req.json<{ outcome: Outcome }>();
-    await current.paygate.settle(outcome);
-    await current.shop.settled();
+    await paygate.settle(outcome);
+    await shop.settled();
     return c.body(null, 204);
   })
-  .post("/__test/traces", async (c) => {
-    await current.shop.settled();
-    for (const [service, recorder] of current.recorders) {
+  .delete("/__test/shop", async (c) => {
+    const { title, shop, recorders } = shopOf(c);
+    await shop.settled();
+    for (const [service, recorder] of recorders) {
       if (recorder.lines.length === 0) continue;
       mkdirSync(join(traceDir, service), { recursive: true });
-      writeFileSync(join(traceDir, service, `${current.title}.jsonl`), recorder.jsonl());
+      writeFileSync(join(traceDir, service, `${title}.jsonl`), recorder.jsonl());
     }
+    shops.delete(c.req.header(testShopHeader) ?? "");
     return c.body(null, 204);
   })
-  .all("/api/*", (c) => current.shop.app.fetch(c.req.raw))
+  .all("/api/*", (c) => shopOf(c).shop.app.fetch(c.req.raw))
   .use("/*", serveStatic({ root: "dist" }))
   .get("/*", serveStatic({ path: "dist/index.html" }));
 

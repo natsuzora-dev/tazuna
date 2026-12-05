@@ -1,11 +1,18 @@
-import { expect, type Page, test } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
+import { testShopHeader } from "./test-shop.ts";
 
-test.beforeEach(async ({ request }, testInfo) => {
-  await request.post("/__test/reset", { data: { title: testInfo.title } });
-});
-
-test.afterEach(async ({ request }) => {
-  await request.post("/__test/traces");
+const test = base.extend<{ shop: undefined }>({
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use, testInfo) => {
+    await use({ ...extraHTTPHeaders, [testShopHeader]: testInfo.testId });
+  },
+  shop: [
+    async ({ request }, use, testInfo) => {
+      await request.post("/__test/shop", { data: { title: testInfo.title } });
+      await use(undefined);
+      await request.delete("/__test/shop");
+    },
+    { auto: true },
+  ],
 });
 
 async function signIn(page: Page, role: "customer" | "staff") {

@@ -32,7 +32,7 @@ For development, run `npm run dev:api` and `npm run dev` side by side. Vite serv
 - `tazuna/mapping.ts` reads each service's boundary in the spec's terms: which route is which command or query, which published event is which spec event, and which webhook answers which request.
 - `tazuna/recorder.ts` records one trace per service. Each input to the service is an `in` line, and its answer, the events it publishes, and the requests it sends out are that input's `out` lines.
 - `tazuna/recorded-shop.ts` builds the services on in-memory databases with a recorder each.
-- `tazuna/replay.ts` feeds the spec's traces to one service at a time and writes the service's own trace. `e2e/server.ts` records every Playwright test, one trace per service.
+- `tazuna/replay.ts` feeds the spec's traces to one service at a time and writes the service's own trace. `e2e/server.ts` gives every Playwright test a shop of its own and records it, one trace per service.
 
 `npm run verify` replays `../spec/inputs` and `../spec/snapshots` into `traces/` and verifies them.
 After `npm run e2e`, `npm run verify:e2e` verifies the traces in `e2e-traces/`.
