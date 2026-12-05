@@ -31,7 +31,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
       )
     StockHeld(order:, lines:) ->
       Records(
-        stock: shift(records.stock, lines, -1),
+        stock: take_off_shelf(records.stock, lines),
         holds: table.insert(records.holds, order, lines),
       )
     StockHoldFailed(..) -> records
@@ -39,7 +39,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
       case table.get(records.holds, order) {
         Ok(found) ->
           Records(
-            stock: shift(records.stock, found, 1),
+            stock: put_back_on_shelf(records.stock, found),
             holds: table.delete(records.holds, order),
           )
         Error(Nil) -> records
@@ -57,14 +57,18 @@ pub fn units_of(stock: Table(String, Int), sku: String) -> Int {
   }
 }
 
-fn shift(
+fn take_off_shelf(
   stock: Table(String, Int),
   lines: Bag(Line),
-  sign: Int,
 ) -> Table(String, Int) {
-  table.map_values(stock, with: fn(sku, units) {
-    units + sign * wanted(lines, sku)
-  })
+  table.map_values(stock, with: fn(sku, units) { units - wanted(lines, sku) })
+}
+
+fn put_back_on_shelf(
+  stock: Table(String, Int),
+  lines: Bag(Line),
+) -> Table(String, Int) {
+  table.map_values(stock, with: fn(sku, units) { units + wanted(lines, sku) })
 }
 
 pub fn wanted(lines: Bag(Line), sku: String) -> Int {
@@ -78,6 +82,14 @@ pub fn invariants(records: Records) -> Rules {
     #(
       "no stock level is negative",
       table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 }),
+    ),
+    #(
+      "every held SKU has a stock level",
+      table.all(records.holds, satisfying: fn(_order, found) {
+        bag.all(found, satisfying: fn(line) {
+          table.get(records.stock, line.sku) != Error(Nil)
+        })
+      }),
     ),
     #(
       "every held quantity is positive",

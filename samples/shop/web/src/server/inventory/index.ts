@@ -18,7 +18,7 @@ export function inventoryService(deps: { db: InventoryDb; clock: Clock }): Servi
     routes: inventoryRoutes(inventory),
     ...consumer({
       "order.placed": on(placed, ({ orderId, lines }) => inventory.reserve(orderId, lines)),
-      "order.confirmed": on(aboutOrder, ({ orderId }) => inventory.commit(orderId)),
+      "order.confirmed": on(aboutOrder, ({ orderId }) => inventory.sell(orderId)),
       "order.cancelled": on(aboutOrder, ({ orderId }) => inventory.release(orderId)),
     }),
     wake: async () => [],

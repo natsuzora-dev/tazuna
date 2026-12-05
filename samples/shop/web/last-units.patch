@@ -1,6 +1,6 @@
 --- a/src/server/inventory/inventory.ts
 +++ b/src/server/inventory/inventory.ts
-@@ -87,7 +87,7 @@
+@@ -90,7 +90,7 @@
          );
          const available = [...wanted].every(([sku, units]) => {
            const have = onHand.get(sku);
