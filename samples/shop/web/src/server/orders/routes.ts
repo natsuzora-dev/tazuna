@@ -9,7 +9,7 @@ const newPrice = z.object({
   price: z.int().positive("A price must be more than zero"),
 });
 
-const newOrder = z.object({
+export const newOrder = z.object({
   email: z.email("Enter an email address"),
   lines: z
     .array(z.object({ sku: z.string(), quantity: z.int().min(1).max(10, "Order at most 10 of a product") }))

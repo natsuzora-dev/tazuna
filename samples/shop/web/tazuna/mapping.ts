@@ -1,56 +1,94 @@
-import type { Mail } from "../src/server/orders/index.ts";
-import type { WebhookEvent } from "../src/server/payments/index.ts";
+import { z } from "zod";
+import type { InventoryEvent } from "../src/server/inventory/index.ts";
+import {
+  type CancelReason,
+  cancelReasons,
+  type Mail,
+  newOrder,
+  type OrderStatus,
+  type OrdersEvent,
+  orderStatuses,
+} from "../src/server/orders/index.ts";
+import {
+  type PaymentStatus,
+  type PaymentsEvent,
+  paymentStatuses,
+  type WebhookEvent,
+} from "../src/server/payments/index.ts";
+import type { DomainEvent } from "../src/server/platform/outbox.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
+import type { ExternalAnswer, InLine, Json, Tagged, TraceId, Untimed } from "./trace.ts";
 
-// biome-ignore lint/suspicious/noExplicitAny: trace values are untyped JSON
-type Json = any;
+export type IdOf = (id: string) => TraceId;
 
-/**
- * An id as a trace writes it: `{ fresh: id }` for an id the service made, the id itself for one from outside. The
- * recorder knows which ids its service made (`makes`), so the app never sees the difference.
- */
-export type IdOf = (id: string) => Json;
+/** A command that runs only inside the service (`tazuna.Own`), which no route reaches. */
+interface OwnOp {
+  name: string;
+  route?: undefined;
+}
 
-export interface RequestOp {
+export interface RoutedOp {
   /** The spec's command or query. */
   name: string;
-  /** The app's route under `/api/<service>`. A command with none runs only inside the service (`tazuna.Own`). */
-  route?: { method: "GET" | "POST"; path: string };
+  /** The app's route under `/api/<service>`. */
+  route: { method: "GET" | "POST"; path: string };
+  /**
+   * Whether the request fails to parse at the app's boundary, such as a malformed address. Such a request never
+   * reaches the service, so it is no input of it and leaves no line in the trace.
+   */
+  unparsed?(body: Json): boolean;
   /** The spec's input, read off an HTTP request. */
-  input?(request: { params: Record<string, string>; query: URLSearchParams; body: Json }, id: IdOf): Json;
+  input(request: { params: Record<string, string | undefined>; query: URLSearchParams; body: Json }, id: IdOf): Json;
   /** The HTTP request for a spec input. */
-  request?(input: Json): { params?: Record<string, string>; query?: Record<string, string>; body?: Json };
+  request(input: Json): { params?: Record<string, string>; query?: Record<string, string>; body?: Json };
   /** A query's answer, read off its response. */
   output?(status: number, body: Json): Json;
   /** The spec's rule for each validation error path. */
   rules?: [RegExp, string][];
-  /**
-   * Validation error paths where the request fails to parse at the app's boundary, such as a malformed address. Such
-   * a request never reaches the service, so it is no input of it and leaves no line in the trace.
-   */
-  syntax?: RegExp[];
   /** The spec's rejection for each problem type. */
   rejections?: Record<string, string>;
 }
+
+export type RequestOp = RoutedOp | OwnOp;
+
+/**
+ * For an event the service publishes, the ids it makes (the service's own, which a trace writes as fresh) and the
+ * spec event, whose ids read as fresh once the made ones are noted.
+ */
+export type Publication = (event: DomainEvent) => { makes: string[]; value: (id: IdOf) => Tagged };
 
 export interface Inbound {
   /** The app's event type, and the spec's source and value tag. */
   type: string;
   source: string;
   tag: string;
-  toSpec(payload: Json, id: IdOf): Json;
-  fromSpec(value: Json): Json;
+  toSpec(payload: unknown, id: IdOf): Tagged;
+  fromSpec(value: Json): unknown;
 }
 
 export interface ServiceMapping {
   requests: RequestOp[];
-  /** The spec event for each event the service publishes. */
-  events: Record<string, (payload: Json, id: IdOf) => Json>;
+  publication: Publication;
   inbound: Inbound[];
   /** The spec machine for each kind of scheduled job, and the spec key for a job's key. */
-  timers: Record<string, { machine: string; key(jobKey: string, id: IdOf): Json }>;
-  /** The ids a published event makes: the service's own, which the trace writes as fresh. */
-  makes(type: string, payload: Json): string[];
+  timers: Record<string, { machine: string; key(jobKey: string, id: IdOf): TraceId }>;
+}
+
+type PayloadOf<E extends DomainEvent, T extends E["type"]> = Extract<E, { type: T }>["payload"];
+
+/**
+ * The publication of a service whose events are `E`. The outbox hands back what the service published, so its
+ * payloads are `E`'s.
+ */
+function publishes<E extends DomainEvent>(
+  events: { [T in E["type"]]: (payload: PayloadOf<E, T>, id: IdOf) => Tagged },
+  makes: (event: E) => string[] = () => [],
+): Publication {
+  return (event) => {
+    const toSpec = (events as Record<string, ((payload: unknown, id: IdOf) => Tagged) | undefined>)[event.type];
+    if (!toSpec) throw new Error(`the mapping does not know the published event ${event.type}`);
+    return { makes: makes(event as E), value: (id) => toSpec(event.payload, id) };
+  };
 }
 
 /** The spec's caller for each role the app signs in. */
@@ -62,8 +100,9 @@ export function roleOf(caller: string): Role {
   return role;
 }
 
-const line = ({ sku, quantity }: Json) => ({ tag: "Line", sku, quantity });
-const tag = (name: Json) => ({ tag: name });
+const lineFields = z.object({ sku: z.string(), quantity: z.number() });
+const line = ({ sku, quantity }: z.infer<typeof lineFields>) => ({ tag: "Line", sku, quantity });
+const tag = (name: string) => ({ tag: name });
 const some = (value: Json) => ({ tag: "Some", 0: value });
 const none = { tag: "None" };
 
@@ -80,7 +119,7 @@ const mailKinds: Record<Mail["template"], string> = {
   order_cancelled: "OrderCancellation",
 };
 
-export function specMail(mail: Mail, id: IdOf): Json {
+export function specMail(mail: Mail, id: IdOf): Tagged {
   return {
     tag: "Mail",
     to: specAddress(mail.to),
@@ -88,13 +127,16 @@ export function specMail(mail: Mail, id: IdOf): Json {
   };
 }
 
+const orderFields = z.object({ orderId: z.string() });
+const specOrderFields = z.object({ order: z.string() });
+
 function aboutOrder(type: string, source: string, specTag: string): Inbound {
   return {
     type,
     source,
     tag: specTag,
-    toSpec: (payload, id) => ({ tag: specTag, order: id(payload.orderId) }),
-    fromSpec: (value) => ({ orderId: value.order }),
+    toSpec: (payload, id) => ({ tag: specTag, order: id(orderFields.parse(payload).orderId) }),
+    fromSpec: (value) => ({ orderId: specOrderFields.parse(value).order }),
   };
 }
 
@@ -103,65 +145,93 @@ const ordersInbound: Inbound[] = [
     type: "order.placed",
     source: "order",
     tag: "OrderPlaced",
-    toSpec: (payload, id) => ({ tag: "OrderPlaced", order: id(payload.orderId), lines: payload.lines.map(line) }),
-    fromSpec: (value) => ({
-      orderId: value.order,
-      lines: value.lines.map(({ sku, quantity }: Json) => ({ sku, quantity })),
-    }),
+    toSpec: (payload, id) => {
+      const { orderId, lines } = orderFields.extend({ lines: z.array(lineFields) }).parse(payload);
+      return { tag: "OrderPlaced", order: id(orderId), lines: lines.map(line) };
+    },
+    fromSpec: (value) => {
+      const { order, lines } = specOrderFields.extend({ lines: z.array(lineFields) }).parse(value);
+      return { orderId: order, lines };
+    },
   },
   {
     type: "order.payment_requested",
     source: "order",
     tag: "PaymentRequested",
-    toSpec: (payload, id) => ({ tag: "PaymentRequested", order: id(payload.orderId), amount: payload.amount }),
-    fromSpec: (value) => ({ orderId: value.order, amount: value.amount }),
+    toSpec: (payload, id) => {
+      const { orderId, amount } = orderFields.extend({ amount: z.number() }).parse(payload);
+      return { tag: "PaymentRequested", order: id(orderId), amount };
+    },
+    fromSpec: (value) => {
+      const { order, amount } = specOrderFields.extend({ amount: z.number() }).parse(value);
+      return { orderId: order, amount };
+    },
   },
   aboutOrder("order.confirmed", "order", "OrderConfirmed"),
   aboutOrder("order.cancelled", "order", "OrderCancelled"),
 ];
 
-const shopReasons: Record<string, string> = {
+const shopReasons: Record<Exclude<CancelReason, "customer">, string> = {
   out_of_stock: "NoStock",
   payment_failed: "PaymentDeclined",
   payment_timeout: "NotPaidInTime",
 };
 
-const cancelReason = (reason: string) =>
+const cancelReason = (reason: CancelReason) =>
   reason === "customer" ? tag("ByCustomer") : { tag: "ByShop", reason: tag(shopReasons[reason]) };
 
-const orderStatuses: Record<string, string> = {
+const openStatuses: Record<Exclude<OrderStatus, "cancelled">, string> = {
   awaiting_stock: "AwaitingStock",
   awaiting_payment: "AwaitingPayment",
   confirmed: "Confirmed",
 };
 
-const orderStatus = ({ status, cancelReason: reason }: Json) =>
-  status === "cancelled" ? { tag: "Cancelled", reason: cancelReason(reason) } : tag(orderStatuses[status]);
+const orderView = z.object({ status: z.enum(orderStatuses), cancelReason: z.enum(cancelReasons).nullable() });
 
-const paymentStatus = ({ status, transactionId: transaction }: Json) =>
-  ({
+function orderStatus(body: Json): Tagged {
+  const { status, cancelReason: reason } = orderView.parse(body);
+  if (status !== "cancelled") return tag(openStatuses[status]);
+  if (reason === null) throw new Error("a cancelled order has no cancel reason");
+  return { tag: "Cancelled", reason: cancelReason(reason) };
+}
+
+const paymentView = z.object({ status: z.enum(paymentStatuses), transactionId: z.string().nullable() });
+
+function paymentStatus(body: Json): Tagged {
+  const { status, transactionId: transaction } = paymentView.parse(body);
+  const statuses: Record<PaymentStatus, Tagged> = {
     charging: tag("Charging"),
     captured: { tag: "Captured", transaction },
     declined: tag("Declined"),
     refunding: { tag: "Refunding", transaction },
     refunded: tag("Refunded"),
     refund_refused: { tag: "Refused", transaction },
-  })[status as string];
+  };
+  return statuses[status];
+}
 
 const byId = (method: "GET" | "POST", path: string) => ({
   route: { method, path },
-  input: ({ params }: { params: Record<string, string> }, id: IdOf) => id(params.id ?? ""),
-  request: (id: string) => ({ params: { id } }),
+  input: ({ params }: { params: Record<string, string | undefined> }, id: IdOf) => id(params.id ?? ""),
+  request: (input: Json) => ({ params: { id: z.string().parse(input) } }),
 });
 
-export const mappings: Record<string, ServiceMapping> = {
+/** The fields an HTTP request and the spec's input share, for each command with a body. */
+const newPriceFields = z.object({ sku: z.string(), price: z.number() });
+const newOrderFields = z.object({ email: z.string(), lines: z.array(lineFields) });
+const deliveryFields = z.object({ sku: z.string(), units: z.number() });
+
+export const serviceNames = ["orders", "inventory", "payments"] as const;
+export type ServiceName = (typeof serviceNames)[number];
+
+export const mappings: Record<ServiceName, ServiceMapping> = {
   orders: {
     requests: [
       {
         name: "set price",
         route: { method: "POST", path: "/prices" },
-        input: ({ body }) => ({ tag: "NewPrice", sku: body.sku, price: body.price }),
-        request: ({ sku, price }) => ({ body: { sku, price } }),
+        input: ({ body }) => ({ tag: "NewPrice", ...newPriceFields.parse(body) }),
+        request: (input) => ({ body: newPriceFields.parse(input) }),
         rules: [
           [/^sku$/, "sku is not empty"],
           [/^price$/, "price is positive"],
@@ -170,15 +240,19 @@ export const mappings: Record<string, ServiceMapping> = {
       {
         name: "place order",
         route: { method: "POST", path: "/orders" },
-        input: ({ body }) => ({ tag: "NewOrder", email: specAddress(body.email), lines: body.lines.map(line) }),
-        request: ({ email, lines }) => ({
-          body: { email: address(email), lines: lines.map(({ sku, quantity }: Json) => ({ sku, quantity })) },
-        }),
+        unparsed: (body) => !newOrder.pick({ email: true }).safeParse(body).success,
+        input: ({ body }) => {
+          const { email, lines } = newOrderFields.parse(body);
+          return { tag: "NewOrder", email: specAddress(email), lines: lines.map(line) };
+        },
+        request: (input) => {
+          const { email, lines } = newOrderFields.parse(input);
+          return { body: { email: address(email), lines } };
+        },
         rules: [
           [/^lines$/, "an order has a line"],
           [/^lines\.\d+\.quantity$/, "each quantity is 1 to 10"],
         ],
-        syntax: [/^email$/],
         rejections: { unknown_product: "NoSuchProduct" },
       },
       {
@@ -189,33 +263,36 @@ export const mappings: Record<string, ServiceMapping> = {
       {
         name: "order status",
         ...byId("GET", "/orders/:id"),
-        output: (status, body) => (status === 404 ? none : some(orderStatus(body))),
+        output: (status: number, body: Json) => (status === 404 ? none : some(orderStatus(body))),
       },
       { name: "request payment" },
       { name: "confirm order" },
       { name: "cancel order for reason" },
     ],
-    events: {
-      "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
-      "order.placed": ({ orderId, email, lines, total }, id) => ({
-        tag: "OrderPlaced",
-        order: id(orderId),
-        email: specAddress(email),
-        lines: lines.map(line),
-        total,
-      }),
-      "order.payment_requested": ({ orderId, amount }, id) => ({
-        tag: "PaymentRequested",
-        order: id(orderId),
-        amount,
-      }),
-      "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
-      "order.cancelled": ({ orderId, reason }, id) => ({
-        tag: "OrderCancelled",
-        order: id(orderId),
-        reason: cancelReason(reason),
-      }),
-    },
+    publication: publishes<OrdersEvent>(
+      {
+        "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
+        "order.placed": ({ orderId, email, lines, total }, id) => ({
+          tag: "OrderPlaced",
+          order: id(orderId),
+          email: specAddress(email),
+          lines: lines.map(line),
+          total,
+        }),
+        "order.payment_requested": ({ orderId, amount }, id) => ({
+          tag: "PaymentRequested",
+          order: id(orderId),
+          amount,
+        }),
+        "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
+        "order.cancelled": ({ orderId, reason }, id) => ({
+          tag: "OrderCancelled",
+          order: id(orderId),
+          reason: cancelReason(reason),
+        }),
+      },
+      (event) => (event.type === "order.placed" ? [event.payload.orderId] : []),
+    ),
     inbound: [
       aboutOrder("stock.reserved", "stock", "StockHeld"),
       aboutOrder("stock.reservation_failed", "stock", "StockHoldFailed"),
@@ -223,7 +300,6 @@ export const mappings: Record<string, ServiceMapping> = {
       aboutOrder("payment.declined", "payment", "ChargeDeclined"),
     ],
     timers: { payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) } },
-    makes: (type, payload) => (type === "order.placed" ? [payload.orderId] : []),
   },
 
   inventory: {
@@ -231,8 +307,8 @@ export const mappings: Record<string, ServiceMapping> = {
       {
         name: "restock product",
         route: { method: "POST", path: "/deliveries" },
-        input: ({ body }) => ({ tag: "Delivery", sku: body.sku, units: body.units }),
-        request: ({ sku, units }) => ({ body: { sku, units } }),
+        input: ({ body }) => ({ tag: "Delivery", ...deliveryFields.parse(body) }),
+        request: (input) => ({ body: deliveryFields.parse(input) }),
         rules: [
           [/^sku$/, "sku is not empty"],
           [/^units$/, "units are positive"],
@@ -242,19 +318,18 @@ export const mappings: Record<string, ServiceMapping> = {
         name: "stock level",
         route: { method: "GET", path: "/stock" },
         input: ({ query }) => query.get("sku") ?? "",
-        request: (sku) => ({ query: { sku } }),
-        output: (_status, body) => body.onHand,
+        request: (input) => ({ query: { sku: z.string().parse(input) } }),
+        output: (_status, body) => z.object({ onHand: z.number() }).parse(body).onHand,
       },
       { name: "hold stock" },
     ],
-    events: {
+    publication: publishes<InventoryEvent>({
       "stock.restocked": ({ sku, units }) => ({ tag: "ProductRestocked", sku, units }),
       "stock.reserved": ({ orderId, lines }, id) => ({ tag: "StockHeld", order: id(orderId), lines: lines.map(line) }),
       "stock.reservation_failed": ({ orderId }, id) => ({ tag: "StockHoldFailed", order: id(orderId) }),
-    },
+    }),
     inbound: ordersInbound,
     timers: {},
-    makes: () => [],
   },
 
   payments: {
@@ -262,12 +337,12 @@ export const mappings: Record<string, ServiceMapping> = {
       {
         name: "payment status",
         ...byId("GET", "/payments/:id"),
-        output: (status, body) => (status === 404 ? none : some(paymentStatus(body))),
+        output: (status: number, body: Json) => (status === 404 ? none : some(paymentStatus(body))),
       },
       { name: "start charge" },
       { name: "start refund" },
     ],
-    events: {
+    publication: publishes<PaymentsEvent>({
       "payment.charge_started": ({ orderId, amount }, id) => ({ tag: "ChargeStarted", order: id(orderId), amount }),
       "payment.captured": ({ orderId, transaction }, id) => ({
         tag: "ChargeCaptured",
@@ -283,23 +358,29 @@ export const mappings: Record<string, ServiceMapping> = {
       }),
       "payment.refunded": ({ orderId }, id) => ({ tag: "RefundCompleted", order: id(orderId) }),
       "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundRefused", order: id(orderId) }),
-    },
+    }),
     inbound: ordersInbound,
     timers: {},
-    makes: () => [],
   },
 };
 
 export const webhookRoute = { service: "payments", method: "POST", path: "/webhooks/paygate" } as const;
 
-const failures: Record<string, string> = {
+type FailureCode = Extract<WebhookEvent, { failureCode: string }>["failureCode"];
+
+const failures: Record<FailureCode, string> = {
   card_declined: "CardDeclined",
   insufficient_funds: "InsufficientFunds",
   refund_window_closed: "RefundWindowClosed",
 };
-const failureCodes = Object.fromEntries(Object.entries(failures).map(([code, tagName]) => [tagName, code]));
 
-export function gatewayAnswer(event: WebhookEvent): Json {
+function failureCode<C extends FailureCode>(answer: { error: Tagged }, codes: readonly C[]): C {
+  const code = codes.find((each) => failures[each] === answer.error.tag);
+  if (!code) throw new Error(`the gateway has no failure code for ${answer.error.tag}`);
+  return code;
+}
+
+export function gatewayAnswer(event: WebhookEvent): Untimed<Extract<InLine, { in: "answer" }>> {
   const to = event.reference;
   switch (event.type) {
     case "charge.succeeded":
@@ -312,14 +393,22 @@ export function gatewayAnswer(event: WebhookEvent): Json {
   }
 }
 
-export function gatewayWebhook(request: "charge" | "refund", answer: Json, reference: string): WebhookEvent {
-  const failure = (tagName: string) => failureCodes[tagName] as never;
-  if (request === "charge") {
-    return "ok" in answer
-      ? { type: "charge.succeeded", reference, transaction: answer.ok.transaction }
-      : { type: "charge.failed", reference, failureCode: failure(answer.error.tag) };
+export function gatewayWebhook(request: string, answer: ExternalAnswer, reference: string): WebhookEvent {
+  const transaction = z.object({ transaction: z.string() });
+  switch (request) {
+    case "charge":
+      return "ok" in answer
+        ? { type: "charge.succeeded", reference, transaction: transaction.parse(answer.ok).transaction }
+        : {
+            type: "charge.failed",
+            reference,
+            failureCode: failureCode(answer, ["card_declined", "insufficient_funds"]),
+          };
+    case "refund":
+      return "ok" in answer
+        ? { type: "refund.succeeded", reference }
+        : { type: "refund.failed", reference, failureCode: failureCode(answer, ["refund_window_closed"]) };
+    default:
+      throw new Error(`the gateway has no request ${request}`);
   }
-  return "ok" in answer
-    ? { type: "refund.succeeded", reference }
-    : { type: "refund.failed", reference, failureCode: failure(answer.error.tag) };
 }

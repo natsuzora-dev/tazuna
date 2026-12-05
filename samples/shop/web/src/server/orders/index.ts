@@ -5,9 +5,11 @@ import { consumer, on, type Service } from "../platform/service.ts";
 import { createOrders, type Mailer, type OrdersDb } from "./orders.ts";
 import { type OrdersApi, ordersRoutes } from "./routes.ts";
 
-export type { Mail, Mailer } from "./orders.ts";
+export type { OrdersEvent } from "./events.ts";
+export type { CancelReason, Mail, Mailer, OrderStatus } from "./orders.ts";
 export { openOrdersDb } from "./orders.ts";
-export type { OrdersApi } from "./routes.ts";
+export { newOrder, type OrdersApi } from "./routes.ts";
+export { cancelReasons, orderStatuses } from "./schema.ts";
 
 const aboutOrder = z.object({ orderId: z.string() });
 

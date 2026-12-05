@@ -21,6 +21,7 @@ export function openPaymentsDb(file = ":memory:") {
 export type PaymentsDb = ReturnType<typeof openPaymentsDb>;
 type Tx = Parameters<Parameters<PaymentsDb["transaction"]>[0]>[0];
 type Payment = typeof payments.$inferSelect;
+export type PaymentStatus = Payment["status"];
 type GatewayCall = () => Promise<void>;
 
 export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: Clock; gateway: PaymentGateway }) {

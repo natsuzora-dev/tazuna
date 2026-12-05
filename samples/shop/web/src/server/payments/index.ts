@@ -7,9 +7,10 @@ import { createPayments, type PaymentsDb } from "./payments.ts";
 import { type PaymentsApi, paymentsRoutes } from "./routes.ts";
 
 export type { PaymentGateway, WebhookEvent } from "./gateway.ts";
-export { sign, signatureHeader } from "./gateway.ts";
-export { openPaymentsDb } from "./payments.ts";
+export { sign, signatureHeader, webhookEvent } from "./gateway.ts";
+export { openPaymentsDb, type PaymentStatus, type PaymentsEvent } from "./payments.ts";
 export type { PaymentsApi } from "./routes.ts";
+export { paymentStatuses } from "./schema.ts";
 
 export function paymentsService(deps: {
   db: PaymentsDb;

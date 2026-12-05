@@ -1,46 +1,48 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import type { Mailer } from "../src/server/orders/index.ts";
-import type { PaymentGateway, WebhookEvent } from "../src/server/payments/index.ts";
+import { type PaymentGateway, webhookEvent } from "../src/server/payments/index.ts";
 import type { Clock } from "../src/server/platform/clock.ts";
 import type { Env } from "../src/server/platform/http.ts";
-import type { Message } from "../src/server/platform/outbox.ts";
+import type { DomainEvent, Message } from "../src/server/platform/outbox.ts";
 import type { Service } from "../src/server/platform/service.ts";
 import {
   callers,
   gatewayAnswer,
   type IdOf,
   mappings,
-  type RequestOp,
+  type RoutedOp,
   type ServiceMapping,
+  type ServiceName,
   specMail,
   webhookRoute,
 } from "./mapping.ts";
-
-export type Line = Record<string, unknown>;
+import { type Answer, type Header, type Json, type Line, parseJson, type Untimed } from "./trace.ts";
 
 export class Recorder {
-  readonly lines: Line[];
+  readonly header: Header;
+  readonly lines: Line[] = [];
   readonly mapping: ServiceMapping;
   readonly #clock: Clock;
   readonly #made = new Set<string>();
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor(service: string, clock: Clock) {
-    this.lines = [{ service, trace: 1 }];
-    const mapping = mappings[service];
-    if (!mapping) throw new Error(`no mapping for service ${service}`);
-    this.mapping = mapping;
+  constructor(service: ServiceName, clock: Clock) {
+    this.header = { service, trace: 1 };
+    this.mapping = mappings[service];
     this.#clock = clock;
   }
 
   readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
 
-  made(type: string, payload: unknown): void {
-    for (const id of this.mapping.makes(type, payload)) this.#made.add(id);
+  write(line: Untimed<Line>): void {
+    this.lines.push({ ...line, time: this.#clock.now() });
   }
 
-  write(line: Line): void {
-    this.lines.push({ ...line, time: this.#clock.now() });
+  writePublished(event: DomainEvent): void {
+    const { makes, value } = this.mapping.publication(event);
+    for (const id of makes) this.#made.add(id);
+    this.write({ out: "event", value: value(this.id) });
   }
 
   input<T>(work: () => Promise<T>): Promise<T> {
@@ -48,17 +50,24 @@ export class Recorder {
     this.#queue = run.catch(() => {});
     return run;
   }
+
+  jsonl(): string {
+    return [this.header, ...this.lines].map((line) => `${JSON.stringify(line)}\n`).join("");
+  }
 }
 
-type Body = { type?: string; errors?: { path: string }[] } | undefined;
+const validationFailure = z.object({
+  type: z.literal("validation_failed"),
+  errors: z.array(z.object({ path: z.string() })),
+});
 
-const invalidPaths = (status: number, body: Body) =>
-  status === 400 && body?.type === "validation_failed" ? (body.errors ?? []).map((error) => error.path) : [];
+const problemType = z.object({ type: z.string() });
 
-function specAnswer(op: RequestOp, status: number, body: Body): Line {
+function specAnswer(op: RoutedOp, status: number, body: Json): Answer {
   if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
-  const paths = invalidPaths(status, body);
-  if (paths.length > 0) {
+  const invalid = validationFailure.safeParse(body);
+  if (status === 400 && invalid.success) {
+    const paths = invalid.data.errors.map((error) => error.path);
     const rules = (op.rules ?? [])
       .filter(([pattern]) => paths.some((path) => pattern.test(path)))
       .map(([, rule]) => rule);
@@ -66,7 +75,8 @@ function specAnswer(op: RequestOp, status: number, body: Body): Line {
   }
   if (op.output) return { outcome: "answered", output: op.output(status, body) };
   if (status < 300) return { outcome: "accepted" };
-  const rejection = body?.type && op.rejections?.[body.type];
+  const problem = problemType.safeParse(body);
+  const rejection = problem.success ? op.rejections?.[problem.data.type] : undefined;
   if (rejection) return { outcome: "rejected", rejection: { tag: rejection } };
   throw new Error(`${op.name}: no spec answer for ${status} ${JSON.stringify(body)}`);
 }
@@ -79,10 +89,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
   function published() {
     for (const message of service.outbox.after(seen)) {
       seen = message.id;
-      const event = mapping.events[message.type];
-      if (!event) throw new Error(`${service.name} published ${message.type}, which the mapping does not know`);
-      recorder.made(message.type, message.payload);
-      recorder.write({ out: "event", value: event(message.payload, recorder.id) });
+      recorder.writePublished(message);
     }
   }
 
@@ -95,7 +102,9 @@ export function recordService(service: Service, recorder: Recorder): Service {
     .use(async (c, next) => {
       if (c.req.method === webhookRoute.method && c.req.path === webhook) {
         return recorder.input(async () => {
-          recorder.write(gatewayAnswer(JSON.parse(await c.req.text()) as WebhookEvent));
+          const event = webhookEvent.safeParse(JSON.parse(await c.req.text()));
+          if (!event.success) return next();
+          recorder.write(gatewayAnswer(event.data));
           await next();
           published();
         });
@@ -106,28 +115,16 @@ export function recordService(service: Service, recorder: Recorder): Service {
       const role = c.var.role;
       if (!route || !role) return next();
       await recorder.input(async () => {
-        const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
         const text = c.req.method === "GET" ? "" : await c.req.text();
-        const input = route.op.input?.(
-          {
-            params: params as Record<string, string>,
-            query: new URL(c.req.url).searchParams,
-            body: text ? JSON.parse(text) : undefined,
-          },
-          recorder.id,
-        );
+        const body = text ? parseJson(text) : null;
+        if (route.op.unparsed?.(body)) return next();
+        const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
+        const input = route.op.input({ params, query: new URL(c.req.url).searchParams, body }, recorder.id);
         const to = c.var.requestId;
-        const start = recorder.lines.length;
         recorder.write({ in: "request", id: to, name: route.op.name, caller: { tag: callers[role] }, input });
         await next();
         const answer = await c.res.clone().text();
-        const body: Body = answer ? JSON.parse(answer) : undefined;
-        const syntax = route.op.syntax ?? [];
-        if (invalidPaths(c.res.status, body).some((path) => syntax.some((pattern) => pattern.test(path)))) {
-          recorder.lines.splice(start);
-          return;
-        }
-        recorder.write({ out: "answer", to, ...specAnswer(route.op, c.res.status, body) });
+        recorder.write({ out: "answer", to, ...specAnswer(route.op, c.res.status, answer ? parseJson(answer) : null) });
         published();
       });
     })
@@ -136,11 +133,12 @@ export function recordService(service: Service, recorder: Recorder): Service {
   const unmapped = service.subscribes.filter((type) => !mapping.inbound.some((entry) => entry.type === type));
   if (unmapped.length > 0)
     throw new Error(`${service.name} consumes ${unmapped.join()}, which the mapping does not know`);
+  const specSubscriptions = mapping.inbound.map((entry) => entry.type);
 
   return {
     ...service,
     routes: recorded,
-    subscribes: mapping.inbound.map((entry) => entry.type),
+    subscribes: specSubscriptions,
     async handle(message: Message) {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
       if (!inbound) return service.handle(message);
@@ -184,7 +182,7 @@ export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
 }
 
 export function recordGateway(gateway: PaymentGateway, recorder: Recorder): PaymentGateway {
-  const out = (name: string, id: string, input: Line) =>
+  const out = (name: string, id: string, input: Json) =>
     recorder.write({ out: "request", external: "payment gateway", name, id, input });
   return {
     createCharge(request) {

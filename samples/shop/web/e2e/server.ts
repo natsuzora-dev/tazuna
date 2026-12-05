@@ -52,10 +52,9 @@ const app = new Hono()
   .post("/__test/traces", async (c) => {
     await current.shop.settled();
     for (const [service, recorder] of current.recorders) {
-      if (recorder.lines.length === 1) continue;
+      if (recorder.lines.length === 0) continue;
       mkdirSync(join(traceDir, service), { recursive: true });
-      const text = recorder.lines.map((line) => JSON.stringify(line)).join("\n");
-      writeFileSync(join(traceDir, service, `${current.title}.jsonl`), `${text}\n`);
+      writeFileSync(join(traceDir, service, `${current.title}.jsonl`), recorder.jsonl());
     }
     return c.body(null, 204);
   })

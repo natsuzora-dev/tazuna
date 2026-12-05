@@ -1,18 +1,52 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { z } from "zod";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
 import { ManualClock } from "../src/server/platform/clock.ts";
 import { signIns } from "../src/server/testing.ts";
-import { gatewayWebhook, roleOf } from "./mapping.ts";
+import { gatewayWebhook, roleOf, type ServiceName, serviceNames } from "./mapping.ts";
 import { recordedShop, webhookSecret } from "./recorded-shop.ts";
-import type { Line } from "./recorder.ts";
-
-// biome-ignore lint/suspicious/noExplicitAny: trace lines are untyped JSON
-type Json = any;
+import type { Recorder } from "./recorder.ts";
+import { type Json, type Line, parseTrace } from "./trace.ts";
 
 const start = Date.UTC(2026, 0, 1);
 
-async function replay(lines: Json[], service: string): Promise<Line[]> {
+const isFresh = (value: Json): value is { fresh: string } =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).join() === "fresh" &&
+  typeof value.fresh === "string";
+
+const freshIn = (value: Json): string[] =>
+  isFresh(value)
+    ? [value.fresh]
+    : typeof value === "object" && value !== null
+      ? (Array.isArray(value) ? value : Object.values(value)).flatMap(freshIn)
+      : [];
+
+const namesShown = (lines: Line[]): string[] => [
+  ...new Set(
+    lines.flatMap((line) => ("out" in line ? [...(line.out === "request" ? [line.id] : []), ...freshIn(line)] : [])),
+  ),
+];
+
+/**
+ * The service's name for each name a spec trace's out lines show (fresh ids and request ids). The spec and the
+ * service make the same things in the same order, each under its own names, so the n-th name of one is the n-th of
+ * the other.
+ */
+function ownNames(spec: Line[], own: Line[]): Map<string, string> {
+  const shown = namesShown(own);
+  return new Map(
+    namesShown(spec).flatMap((name, n): [string, string][] => {
+      const ownName = shown[n];
+      return ownName === undefined ? [] : [[name, ownName]];
+    }),
+  );
+}
+
+async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
   const clock = new ManualClock(start);
   const { shop, services, recorders } = recordedShop({ names: [service], clock });
   const recorder = recorders.get(service);
@@ -20,37 +54,23 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
   if (!recorder || !target) throw new Error(`unknown service ${service}`);
   const { mapping } = recorder;
 
-  const isFresh = (v: Json) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).join() === "fresh";
-  const freshIn = (v: Json): string[] =>
-    isFresh(v)
-      ? [v.fresh]
-      : v && typeof v === "object"
-        ? (Array.isArray(v) ? v : Object.values(v)).flatMap(freshIn)
-        : [];
-  const shown = (trace: Json[]) => [
-    ...new Set(
-      trace.flatMap((line) => (line.out ? [...(line.out === "request" ? [line.id] : []), ...freshIn(line)] : [])),
-    ),
-  ];
-  const ours = (spec: Json[], value: Json): Json => {
-    const specNames = shown(spec);
-    const own = shown(recorder.lines);
+  const ours = (before: Line[], value: Json): Json => {
+    const names = ownNames(before, recorder.lines);
     const go = (v: Json): Json => {
-      if (isFresh(v)) return own[specNames.indexOf(v.fresh)] ?? v.fresh;
+      if (isFresh(v)) return names.get(v.fresh) ?? v.fresh;
       return Array.isArray(v)
         ? v.map(go)
-        : v && typeof v === "object"
+        : typeof v === "object" && v !== null
           ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, go(x)]))
           : v;
     };
     return go(value);
   };
-  const ourRequest = (spec: Json[], to: string): string => shown(recorder.lines)[shown(spec).indexOf(to)] ?? to;
 
   const signIn = signIns(shop.app);
 
   for (const [index, line] of lines.entries()) {
-    if (!line.in) continue;
+    if (!("in" in line)) continue;
     clock.set(start + line.time);
     const before = lines.slice(0, index);
     const written = recorder.lines.length;
@@ -58,9 +78,8 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
         if (!op) throw new Error(`${service} has no request ${line.name}`);
-        if (!op.route || !op.request) throw new Error(`${service} has no route for ${line.name}`);
-        const input = ours(before, line.input);
-        const { params = {}, query, body } = op.request(input);
+        if (!op.route) throw new Error(`${service} has no route for ${line.name}`);
+        const { params = {}, query, body } = op.request(ours(before, line.input));
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";
         const headers: Record<string, string> = { cookie: await signIn(roleOf(line.caller.tag)) };
@@ -79,32 +98,32 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         break;
       }
       case "answer": {
-        const to = ourRequest(before, line.to);
-        const request = before.find((out) => out.out === "request" && out.id === line.to);
-        if (request?.external === "payment gateway") {
+        const to = ownNames(before, recorder.lines).get(line.to) ?? line.to;
+        const request = before.find((out) => "out" in out && out.out === "request" && out.id === line.to);
+        if (request && "external" in request && request.external === "payment gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);
         } else {
-          const { in: _, time: __, ...answer } = line;
-          await recorder.input(async () => recorder.write({ in: "answer", ...answer, to }));
+          const { time: _, ...answer } = line;
+          await recorder.input(async () => recorder.write({ ...answer, to }));
         }
         break;
       }
       case "clock": {
-        if (line.machine === undefined) {
+        if (!("machine" in line)) {
           await target.wake();
           break;
         }
         const timer = Object.entries(mapping.timers).find(([, entry]) => entry.machine === line.machine);
         if (!timer) throw new Error(`${service} has no timer ${line.machine}`);
-        await target.run({ timer: timer[0], key: ours(before, line.key) });
+        await target.run({ timer: timer[0], key: z.string().parse(ours(before, line.key)) });
         break;
       }
     }
-    if (!recorder.lines.slice(written).some((recorded) => recorded.in)) {
+    if (!recorder.lines.slice(written).some((recorded) => "in" in recorded)) {
       throw new Error(`${service} recorded no in line for ${JSON.stringify(line)}`);
     }
   }
-  return recorder.lines;
+  return recorder;
 }
 
 function* traces(dir: string): Generator<string> {
@@ -119,14 +138,11 @@ const [from, to] = process.argv.slice(2);
 if (!from || !to) throw new Error("usage: node tazuna/replay.ts <traces to replay> <directory to write>");
 rmSync(to, { recursive: true, force: true });
 for (const file of traces(from)) {
-  const [header, ...lines] = readFileSync(file, "utf8")
-    .trim()
-    .split("\n")
-    .map((text) => JSON.parse(text));
+  const { header, lines } = parseTrace(readFileSync(file, "utf8"));
   const out = join(to, relative(from, file));
   mkdirSync(dirname(out), { recursive: true });
-  const trace = await replay(lines, header.service).catch((error) => {
+  const recorder = await replay(lines, z.enum(serviceNames).parse(header.service)).catch((error) => {
     throw new Error(`${file}: ${error.message}`, { cause: error });
   });
-  writeFileSync(out, `${trace.map((line) => JSON.stringify(line)).join("\n")}\n`);
+  writeFileSync(out, recorder.jsonl());
 }

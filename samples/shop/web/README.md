@@ -42,7 +42,7 @@ The recorder relies on these facts about the app:
 - The spec's out events come from the outbox. An outbox event that `mapping.ts` does not name stops the recording.
 - A trace puts all of an input's out lines before the next `in` line. The app takes inputs concurrently, so the recorder lets one input at a time into each service.
 - Reads the spec does not model, such as the price list at `GET /api/orders/prices` and sign-in, are not recorded.
-- A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `syntax` in `mapping.ts` names the validation errors that mean so.
+- A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `unparsed` in `mapping.ts` tells such a request with the app's own schema.
 
 An answer from the mailer has no counterpart in the app, because the shop does not read delivery reports, so the replay writes its line itself.
 A command only the service runs, such as `hold stock` or `confirm order`, has no route, and no spec trace sends one from outside.

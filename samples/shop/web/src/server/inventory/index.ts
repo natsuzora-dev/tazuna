@@ -5,7 +5,7 @@ import { consumer, on, type Service } from "../platform/service.ts";
 import { createInventory, type InventoryDb } from "./inventory.ts";
 import { type InventoryApi, inventoryRoutes } from "./routes.ts";
 
-export { openInventoryDb } from "./inventory.ts";
+export { type InventoryEvent, openInventoryDb } from "./inventory.ts";
 export type { InventoryApi } from "./routes.ts";
 
 const aboutOrder = z.object({ orderId: z.string() });
