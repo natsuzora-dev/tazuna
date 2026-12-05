@@ -1056,8 +1056,11 @@ pub type YearMonthDay {
   YearMonthDay(year: Int, month: Month, day: Int)
 }
 
+/// 1970-01-01, the day dates count from, was a Thursday: index 3 from Monday.
+const epoch_weekday = 3
+
 pub fn weekday(date: Date) -> Weekday {
-  case floor_mod(epoch_day(date) + 3, 7) {
+  case floor_mod(epoch_day(date) + epoch_weekday, 7) {
     0 -> Monday
     1 -> Tuesday
     2 -> Wednesday
