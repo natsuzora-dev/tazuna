@@ -2,10 +2,7 @@ import layout/counter
 import tazuna
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(
-    services: [tazuna.erase_service(counter.service())],
-    externals: [],
-  )
+  tazuna.spec(services: [tazuna.any_service(counter.service())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {

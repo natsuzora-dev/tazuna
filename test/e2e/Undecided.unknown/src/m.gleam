@@ -23,7 +23,7 @@ pub type TaskEvent {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(cubes()), tazuna.erase_service(tasks())],
+    services: [tazuna.any_service(cubes()), tazuna.any_service(tasks())],
     externals: [],
   )
 }
@@ -34,8 +34,8 @@ pub fn model() -> tazuna.Model {
       service: cubes(),
       collections_at_most: 1,
       bounds: [],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: tasks(),
@@ -46,8 +46,8 @@ pub fn model() -> tazuna.Model {
           at_most: 2,
         ),
       ],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
   ])
 }
@@ -55,10 +55,10 @@ pub fn model() -> tazuna.Model {
 fn cubes() -> tazuna.Service(Records) {
   tazuna.service(
     name: "cubes",
-    init: Records(a: 1, b: 1, c: 1),
+    initial: Records(a: 1, b: 1, c: 1),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(set())],
+    declarations: [tazuna.declare_command(set())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) {
@@ -101,10 +101,10 @@ fn set() -> tazuna.Command(Records, Event, Caller, #(Int, Int, Int), Nil) {
 fn tasks() -> tazuna.Service(Tasks) {
   tazuna.service(
     name: "tasks",
-    init: Tasks(tasks: table.new()),
+    initial: Tasks(tasks: table.new()),
     apply: apply_task,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_records: Tasks) { [#("always", True)] },

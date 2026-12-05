@@ -124,10 +124,10 @@ def total : QueryV .int .int :=
     resolve := .closed (.lam (queryRecordsE (.var .here))) }
 
 def svc : ServiceV :=
-  { name := "sum", records := .int, event := .int, caller := .int, init := (0 : Int),
+  { name := "sum", records := .int, event := .int, caller := .int, initial := (0 : Int),
     apply := .closed (.lam (.bin .add (applyRecordsE (.var .here)) (.var (.there .here)))),
-    subscribes := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
-    declares := [.command add, .query total],
+    subscriptions := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
+    declarations := [.command add, .query total],
     machines := [watch], reactions := [], scenarios := [],
     invariants := .closed (.lam (ruleE "under 50" (.bin .lt (.var .here) (.int 50)))), responses := [],
     cascade := 2,
@@ -201,12 +201,12 @@ def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
 /-- A spec of the services without their subscriptions, so none needs a source's owner, each declaring what the
 externals declare. -/
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
-  ⟨vs.map fun v => { v with subscribes := [], declared := xs.flatMap fun x => x.declares.map (x.name, ·) }, xs, by simp,
+  ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
     by simp⟩
 -- Two services that list the same command and query break the owner rule, once for each.
 #guard ((SpecV.illegal prelude (specOf [svc, { svc with name := "other" }] []) [] [] fun _ => []) |>.filter (·.kind == .owner)).length == 2
 -- So does a service that declares an external's command.
-#guard ((SpecV.illegal prelude (specOf [{ svc with declares := [.externalCommand "ping" .str .int .str] }] []) [] [] fun _ => []) |>.filter
+#guard ((SpecV.illegal prelude (specOf [{ svc with declarations := [.externalCommand "ping" .str .int .str] }] []) [] [] fun _ => []) |>.filter
   (·.kind == .owner)).length == 1
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
@@ -261,8 +261,8 @@ def askingUntil : List (Input asking) :=
 -- with Int events, not the one whose `moved` carries text.
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] : List ServiceDecl), xs, ())
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩, ⟨"clock", [.source "moved" .int]⟩]).services.map fun v =>
-  v.subscribes.map (·.source)) == [[some "clock"]]
-#guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscribes.map (·.source)) == [[none]]
+  v.subscriptions.map (·.source)) == [[some "clock"]]
+#guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
 #guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
 -- Every input has one outcome.
 #guard (run prelude svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
@@ -280,10 +280,10 @@ def perKey : MachineV (.bag .int) .int :=
     on := .closed (.lam (enterE (.int 1))), timers := none, effect := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil))),
     invariants := .closed (.lam (.list .nil)) }
 def keyed : ServiceV :=
-  { name := "keyed", records := .bag .int, event := .int, caller := .int, init := ([] : List Int),
+  { name := "keyed", records := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
-    subscribes := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
-    declares := [], machines := [perKey], reactions := [],
+    subscriptions := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
+    declarations := [], machines := [perKey], reactions := [],
     scenarios := [], invariants := .closed (.lam (.list .nil)), responses := [],
     cascade := 2,
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.list .nil))))] }

@@ -76,7 +76,7 @@ pub type Subscription(event)
 /// The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.
 pub type Model
 
-/// How far prove, explore and search look in one service: the bounds of its collections, search's run length, and what explore covers.
+/// How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.
 pub type Scope
 
 /// The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.
@@ -109,10 +109,10 @@ pub type Requester
 /// Where a command's new ids come from.
 pub type Fresh
 
-/// A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.
+/// A service with its records type erased, so that a spec lists services of different records: `any_service` makes one.
 pub type AnyService
 
-/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.
+/// A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.
 pub type AnyMachine(records, event)
 
 /// Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.
@@ -123,6 +123,9 @@ pub type InputKind(records)
 
 /// What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.
 pub type Explore(records)
+
+/// What `search` covers in one service: the most inputs of a run it unrolls.
+pub type Search
 
 /// What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh.
 pub type CommandContext(records, caller, input) {
@@ -210,13 +213,13 @@ pub fn spec(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `init` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.
+/// A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.
 pub fn service(
   name _name: String,
-  init _init: records,
+  initial _initial: records,
   apply _apply: fn(ApplyContext(records), event) -> records,
-  subscribes _subscribes: List(Subscription(event)),
-  declares _declares: List(Declared(records, event, caller)),
+  declarations _declarations: List(Declared(records, event, caller)),
+  subscriptions _subscriptions: List(Subscription(event)),
   machines _machines: List(AnyMachine(records, event)),
   reactions _reactions: List(Reaction(records, event)),
   invariants _invariants: fn(records) -> Rules,
@@ -228,7 +231,7 @@ pub fn service(
 }
 
 /// The service with its records type erased, for a spec's list of services, whose records differ.
-pub fn erase_service(_service: Service(records)) -> AnyService {
+pub fn any_service(_service: Service(records)) -> AnyService {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -268,7 +271,7 @@ pub fn machine(
 }
 
 /// The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.
-pub fn erase_machine(
+pub fn any_machine(
   _machine: Machine(records, event, key, state),
 ) -> AnyMachine(records, event) {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -308,7 +311,7 @@ pub fn reaction(
 /// An external service: the commands, queries and sources it declares, which it owns.
 pub fn external(
   name _name: String,
-  declares _declares: List(
+  declarations _declarations: List(
     Declared(ExternalOwner, ExternalOwner, ExternalOwner),
   ),
 ) -> External {
@@ -423,13 +426,13 @@ pub fn model(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.
+/// How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); what `explore` covers (`explore`); and how far `search` runs (`search`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.
 pub fn scope(
   service _service: Service(records),
   collections_at_most _collections_at_most: Int,
   bounds _bounds: List(Bound(records)),
-  steps _steps: Int,
   explore _explore: Explore(records),
+  search _search: Search,
 ) -> Scope {
   panic as \"tazuna's built-ins run only in the engine\"
 }
@@ -441,6 +444,11 @@ pub fn explore(
   waits _waits: List(Duration),
   values _values: List(Values(records)),
 ) -> Explore(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// What `search` covers in a scope's service: it unrolls runs of up to `steps` inputs, at least 1.
+pub fn search(steps _steps: Int) -> Search {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
@@ -1238,11 +1246,11 @@ pub const builtins = [
   "tazuna/table.lookup",
   "tazuna.spec",
   "tazuna.service",
-  "tazuna.erase_service",
+  "tazuna.any_service",
   "tazuna.command",
   "tazuna.query",
   "tazuna.machine",
-  "tazuna.erase_machine",
+  "tazuna.any_machine",
   "tazuna.timers",
   "tazuna.no_timers",
   "tazuna.late_by_at_most",
@@ -1265,6 +1273,7 @@ pub const builtins = [
   "tazuna.model",
   "tazuna.scope",
   "tazuna.explore",
+  "tazuna.search",
   "tazuna.values",
   "tazuna.command_input",
   "tazuna.query_input",

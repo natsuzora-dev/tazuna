@@ -48,10 +48,10 @@ fn again() -> tazuna.Reaction(Records, Event) {
 fn mail(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(sent: 0),
+    initial: Records(sent: 0),
     apply: apply,
-    subscribes: [],
-    declares: [],
+    declarations: [],
+    subscriptions: [],
     machines: [],
     reactions: [again()],
     invariants: fn(_r) { [] },
@@ -62,5 +62,5 @@ fn mail(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(mail("mail"))], externals: [])
+  tazuna.spec(services: [tazuna.any_service(mail("mail"))], externals: [])
 }

@@ -30,10 +30,10 @@ fn rank() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(rank: fn(n: Int) { n }),
+    initial: Records(rank: fn(n: Int) { n }),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(rank())],
+    declarations: [tazuna.declare_command(rank())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_r) { [] },
@@ -44,5 +44,5 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [])
+  tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [])
 }

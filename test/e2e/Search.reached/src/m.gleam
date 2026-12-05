@@ -31,9 +31,9 @@ pub type Miss {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(counter()), tazuna.erase_service(probe())],
+    services: [tazuna.any_service(counter()), tazuna.any_service(probe())],
     externals: [
-      tazuna.external(name: "mail", declares: [
+      tazuna.external(name: "mail", declarations: [
         tazuna.declare_external_command(send()),
       ]),
     ],
@@ -46,14 +46,13 @@ pub fn model() -> tazuna.Model {
       service: counter(),
       collections_at_most: 1,
       bounds: [],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: probe(),
       collections_at_most: 1,
       bounds: [],
-      steps: 5,
       explore: tazuna.explore(depth: 5, states: 10_000, waits: [], values: [
         tazuna.values(of: tazuna.command_input(open()), try: [
           tazuna.ints([1]),
@@ -65,6 +64,7 @@ pub fn model() -> tazuna.Model {
           tazuna.ints([1]),
         ]),
       ]),
+      search: tazuna.search(steps: 5),
     ),
   ])
 }
@@ -72,10 +72,13 @@ pub fn model() -> tazuna.Model {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+    declarations: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(audit()),
+    ],
+    subscriptions: [],
     machines: [],
     reactions: [notify()],
     invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
@@ -141,14 +144,14 @@ fn notify() -> tazuna.Reaction(Records, Event) {
 fn probe() -> tazuna.Service(Marks) {
   tazuna.service(
     name: "probe",
-    init: Marks(h: None, at: None, hit: False),
+    initial: Marks(h: None, at: None, hit: False),
     apply: apply_mark,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(open()),
       tazuna.declare_command(mark()),
       tazuna.declare_command(check()),
     ],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_records: Marks) { [] },

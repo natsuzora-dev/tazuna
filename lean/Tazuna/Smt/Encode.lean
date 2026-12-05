@@ -243,7 +243,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .domain | .budget | .bound | .collection | .response
-  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore => .term
+  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore | .search => .term
 
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
@@ -1132,11 +1132,11 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
   -- The built-ins that build a spec, a model or a scenario: the encoded fragment holds none of them.
-  | p@.spec, _, _ | p@.service, _, _ | p@.eraseService, _, _ | p@.machine, _, _ | p@.eraseMachine, _, _ | p@.timers, _, _
+  | p@.spec, _, _ | p@.service, _, _ | p@.anyService, _, _ | p@.machine, _, _ | p@.anyMachine, _, _ | p@.timers, _, _
   | p@.noTimers, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
   | p@.declareExternalCommand, _, _ | p@.declareExternalQuery, _, _ | p@.subscribe, _, _ | p@.model, _, _
-  | p@.scope, _, _ | p@.explore, _, _ | p@.values, _, _ | p@.commandInput, _, _ | p@.queryInput, _, _ | p@.sourceInput, _, _
+  | p@.scope, _, _ | p@.explore, _, _ | p@.search, _, _ | p@.values, _, _ | p@.commandInput, _, _ | p@.queryInput, _, _ | p@.sourceInput, _, _
   | p@.externalCommandInput, _, _ | p@.externalQueryInput, _, _ | p@.ints, _, _ | p@.strings, _, _ | p@.dates, _, _ | p@.outsideIds, _, _
   | p@.budgetQuestions, _, _ | p@.budgetScriptBytes, _, _ | p@.budgetLargestScriptBytes, _, _
   | p@.budgetStates, _, _ | p@.budgetTransitions, _, _ | p@.budgetUndecided, _, _

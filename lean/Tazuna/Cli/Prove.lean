@@ -59,7 +59,7 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
     pure (.obj [("query", .str q.name), ("caller", ← wireOf T v.caller caller), ("input", ← wireOf T q.input input)])
   | .answer to ⟨t, value⟩ => do pure (.obj [("answer", .num to), ("value", ← wireOf T t value)])
   | .event i value => do
-    let x := v.subscribes.get i
+    let x := v.subscriptions.get i
     pure (.obj [("event", .str x.name), ("value", ← wireOf T x.event value)])
   | .clock time none => pure (.obj [("clock", .num time)])
   | .clock time (some t) => do

@@ -46,7 +46,7 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .command i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.commands.get i).input input
   | .query i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.queries.get i).input input
   | .answer _ ⟨t, value⟩ => Ir.idsOf T t value
-  | .event i value => Ir.idsOf T (v.subscribes.get i).event value
+  | .event i value => Ir.idsOf T (v.subscriptions.get i).event value
   | .clock _ none => []
   | .clock _ (some t) => Ir.idsOf T _ t.key
 

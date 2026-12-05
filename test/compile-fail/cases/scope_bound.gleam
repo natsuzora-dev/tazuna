@@ -18,10 +18,10 @@ pub type Event {
 fn orders() -> tazuna.Service(Orders) {
   tazuna.service(
     name: "orders",
-    init: Orders(open: table.new()),
+    initial: Orders(open: table.new()),
     apply: fn(ctx: tazuna.ApplyContext(Orders), _e: Event) { ctx.records },
-    subscribes: [],
-    declares: [],
+    declarations: [],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_r) { [] },
@@ -39,7 +39,7 @@ pub fn scope() -> tazuna.Scope {
     bounds: [
       tazuna.bound(of: tazuna.table_field(fn(s: Stock) { s.items }), at_most: 2),
     ],
-    steps: 1,
     explore: tazuna.explore(depth: 1, states: 10, waits: [], values: []),
+    search: tazuna.search(steps: 1),
   )
 }

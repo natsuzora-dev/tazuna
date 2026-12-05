@@ -34,10 +34,10 @@ fn label() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn svc() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tags",
-    init: Records(n: 0),
+    initial: Records(n: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(label())],
+    declarations: [tazuna.declare_command(label())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_r: Records) { [] },
@@ -48,5 +48,5 @@ fn svc() -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(svc())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(svc())], externals: [])
 }

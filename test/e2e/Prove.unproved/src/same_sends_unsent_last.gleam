@@ -19,7 +19,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(sets())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(sets())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -28,8 +28,8 @@ pub fn model() -> tazuna.Model {
       service: sets(),
       collections_at_most: 1,
       bounds: [],
-      steps: 2,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 2),
     ),
   ])
 }
@@ -37,10 +37,10 @@ pub fn model() -> tazuna.Model {
 fn sets() -> tazuna.Service(Records) {
   tazuna.service(
     name: "unsent_last",
-    init: Records(last: 0),
+    initial: Records(last: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(go()), tazuna.declare_command(set())],
+    declarations: [tazuna.declare_command(go()), tazuna.declare_command(set())],
+    subscriptions: [],
     machines: [],
     reactions: [on_went(), on_gone()],
     invariants: fn(_records: Records) { [] },

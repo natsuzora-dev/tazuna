@@ -15,7 +15,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(pairs())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(pairs())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -27,8 +27,8 @@ pub fn model() -> tazuna.Model {
         tazuna.bound(of: tazuna.table_field(small_table), at_most: 1),
         tazuna.bound(of: tazuna.table_field(big_table), at_most: 3),
       ],
-      steps: 3,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 3),
     ),
   ])
 }
@@ -36,10 +36,10 @@ pub fn model() -> tazuna.Model {
 fn pairs() -> tazuna.Service(Records) {
   tazuna.service(
     name: "pairs",
-    init: Records(small: table.new(), big: table.new()),
+    initial: Records(small: table.new(), big: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(drop())],
+    declarations: [tazuna.declare_command(drop())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) {

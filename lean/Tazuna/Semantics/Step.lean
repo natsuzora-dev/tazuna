@@ -113,7 +113,7 @@ inductive Input (v : ServiceV) where
   | query (i : Fin v.queries.length) (caller : v.caller.den0) (input : (v.queries.get i).input.den0)
   /-- The answer to the request whose wire id is `to`: an output or a rejection, of the types the request names. -/
   | answer (to : Nat) (value : WireVal)
-  | event (i : Fin v.subscribes.length) (value : (v.subscribes.get i).event.den0)
+  | event (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
   | clock (time : Int) (timer : Option (TimerRef v))
 
 /-- An invariant rule by its owner and name: a machine's (`machine` names it) or the service's (`machine` none). Rules
@@ -229,7 +229,7 @@ namespace Step
 variable {v : ServiceV}
 
 def State.init (v : ServiceV) : State v :=
-  { records := v.init, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
+  { records := v.initial, machines := PerMachine.ofFn (fun _ => ⟨[], .nil⟩) v.machines, pending := [], now := 0, fresh := 0,
     nextId := 0,
     pending_lt := by simp, pending_nodup := by simp }
 
@@ -688,7 +688,7 @@ def begin (s : State v) : Input v → Begun v
         | [] =>
           let s' := s.filterPending (·.id != to)
           .cascade (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
-  | .event i value => .cascade (applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())])
+  | .event i value => .cascade (applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
     | some why => .done (.refused why)
@@ -802,7 +802,7 @@ def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
       s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
       applyEvents T { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
-  | .event i value, a => applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = a
+  | .event i value, a => applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
   | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
       start { state := s' } effs = a
 

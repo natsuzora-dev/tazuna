@@ -38,10 +38,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
@@ -73,10 +73,10 @@ fn tally_add() -> tazuna.Command(Records, Tallied, Caller, Int, tazuna.Never) {
 fn tally() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tally",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: tally_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(tally_add())],
+    declarations: [tazuna.declare_command(tally_add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_r: Records) { [] },
@@ -88,7 +88,7 @@ fn tally() -> tazuna.Service(Records) {
 
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
-    services: [tazuna.erase_service(counter()), tazuna.erase_service(tally())],
+    services: [tazuna.any_service(counter()), tazuna.any_service(tally())],
     externals: [],
   )
 }
@@ -102,10 +102,10 @@ pub fn model() -> tazuna.Model {
         service: tally(),
         collections_at_most: 1,
         bounds: [],
-        steps: 1,
         explore: tazuna.explore(depth: 0, states: 1, waits: [], values: [
           tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
         ]),
+        search: tazuna.search(steps: 1),
       ),
     ],
   )

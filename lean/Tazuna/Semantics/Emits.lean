@@ -515,7 +515,7 @@ def quiet (i : Nat) : Bool :=
   v.commands.all (fun x => !x.input.mentions i && !x.rejection.mentions i && !(Ty.tuple x.decide.Γ).mentions i) &&
   v.queries.all (fun q => !q.output.mentions i) &&
   v.reactions.all (fun x => !(Ty.tuple x.react.Γ).mentions i) &&
-  v.subscribes.all (fun sub => !sub.event.mentions i && !(Ty.tuple sub.wrap.Γ).mentions i)
+  v.subscriptions.all (fun sub => !sub.event.mentions i && !(Ty.tuple sub.wrap.Γ).mentions i)
 
 /-- The constructors of the declaration `i` the cascade can build: each machine's `effect`, each reaction, and each
 command the service runs as `Own`. -/
@@ -535,7 +535,7 @@ structure Quiet (i : Nat) (v : ServiceV) : Prop where
     x.input.mentions i = false ∧ x.rejection.mentions i = false ∧ (Ty.tuple x.decide.Γ).mentions i = false
   queries : ∀ q ∈ v.queries, q.output.mentions i = false
   reactions : ∀ x ∈ v.reactions, (Ty.tuple x.react.Γ).mentions i = false
-  subscribes : ∀ sub ∈ v.subscribes, sub.event.mentions i = false ∧ (Ty.tuple sub.wrap.Γ).mentions i = false
+  subscriptions : ∀ sub ∈ v.subscriptions, sub.event.mentions i = false ∧ (Ty.tuple sub.wrap.Γ).mentions i = false
 
 theorem quiet_facts {v : ServiceV} {i : Nat} (h : v.quiet i = true) : Quiet i v := by
   simp only [ServiceV.quiet, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at h
@@ -871,7 +871,7 @@ def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .query .. => True
   | .answer _ ⟨t, _⟩ => t.mentions i = false ∧ ∀ s ∈ sitesOf P (.fn [t] (.list v.event)),
       (Ty.tuple s.1).mentions i = false ∧ ∀ n ∈ s.2.body.evs i (s.2.defs.evs i), okV n
-  | .event k _ => ∀ n ∈ (v.subscribes.get k).wrap.evs i, okV n
+  | .event k _ => ∀ n ∈ (v.subscriptions.get k).wrap.evs i, okV n
   | .clock _ _ => True
 
 def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
@@ -924,10 +924,10 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
-    have hsub : v.subscribes.get k ∈ v.subscribes := List.get_mem _ _
-    obtain ⟨hevt, hΓ⟩ := hq.subscribes _ hsub
-    have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
-      have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hsub : v.subscriptions.get k ∈ v.subscriptions := List.get_mem _ _
+    obtain ⟨hevt, hΓ⟩ := hq.subscriptions _ hsub
+    have hps : (Ty.tuple [(v.subscriptions.get k).event]).isData = true := by
+      have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Closure.ok_eval hi _ hx (oks_free _ hΓ _) _ (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   | clock time t =>

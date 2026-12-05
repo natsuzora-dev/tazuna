@@ -62,10 +62,9 @@ pub type SalePhase {
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "catalog",
-    init: Records(products: table.new(), sales: table.new()),
+    initial: Records(products: table.new(), sales: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(add_product()),
       tazuna.declare_command(change_price()),
       tazuna.declare_command(retire_product()),
@@ -74,7 +73,8 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(price_of()),
       tazuna.declare_source(shared.price_changed_events()),
     ],
-    machines: [tazuna.erase_machine(sale_clock())],
+    subscriptions: [],
+    machines: [tazuna.any_machine(sale_clock())],
     reactions: [],
     invariants: invariants,
     responses: [a_sale_ends_within_a_day()],
@@ -468,7 +468,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 2,
       ),
     ],
-    steps: 4,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Prices and a sale's percent take the values around the rules' limits.
       // "" is a SKU too short and a missing name, and two SKUs let two sales
@@ -493,5 +492,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.strings(["MUG-01", "TEA-02"]),
       ]),
     ]),
+    search: tazuna.search(steps: 4),
   )
 }

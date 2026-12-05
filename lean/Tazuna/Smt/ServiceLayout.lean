@@ -159,7 +159,7 @@ def useTys (v : ServiceV) (K : Layout) : List Ty :=
       .bag m.key, Ty.timerContext v.records m.key m.state]) ++
     v.commands.flatMap (fun x => [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input]) ++
     v.queries.flatMap (fun q => [Ty.queryContext v.records v.caller q.input, q.output, q.input]) ++
-    v.subscribes.map (·.event) ++
+    v.subscriptions.map (·.event) ++
     (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
     K.owns.flatMap OwnKey.stepTys
 
@@ -185,7 +185,7 @@ input, each answer and subscribed event, and each machine's key and state. A lis
 built only by literals, so its longest literal bounds it. -/
 def heldTys (v : ServiceV) : List Ty :=
   v.records :: v.caller :: v.commands.map (·.input) ++ v.queries.map (·.input) ++
-    (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++ v.subscribes.map (·.event) ++
+    (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++ v.subscriptions.map (·.event) ++
     v.machines.flatMap fun m => [m.key, m.state]
 
 /-- Whether a value the service takes from outside or keeps can hold a collection of the type. -/

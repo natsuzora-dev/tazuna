@@ -248,9 +248,9 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
     let [p] := ps | throw (.pendingMatches name ps.length)
     pure (.answer p.id w)
   | .event name ⟨ty, x⟩ => do
-    let some i := finIdx v.subscribes fun sub => sub.name == name && (Ty.same ty sub.event).isSome
+    let some i := finIdx v.subscriptions fun sub => sub.name == name && (Ty.same ty sub.event).isSome
       | throw (.unlisted "source" name)
-    let some ⟨h⟩ := Ty.same ty (v.subscribes.get i).event | throw (.unlisted "source" name)
+    let some ⟨h⟩ := Ty.same ty (v.subscriptions.get i).event | throw (.unlisted "source" name)
     pure (.event i (h ▸ x))
 
 /-- Why a scenario gives no run: step `step` faults, or names no input the state takes. -/

@@ -20,7 +20,7 @@ pub type Watch {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(tasks())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -32,8 +32,8 @@ pub fn model() -> tazuna.Model {
         tazuna.bound(of: tazuna.table_field(task_table), at_most: 2),
         tazuna.bound(of: tazuna.machine_instances(watch()), at_most: 2),
       ],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
   ])
 }
@@ -41,11 +41,11 @@ pub fn model() -> tazuna.Model {
 fn tasks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tasks",
-    init: Records(tasks: table.new()),
+    initial: Records(tasks: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
-    machines: [tazuna.erase_machine(watch())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
+    machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: invariants,
     responses: [every_task_is_titled()],

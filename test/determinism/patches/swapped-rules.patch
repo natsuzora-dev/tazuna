@@ -1,7 +1,7 @@
 --- m.gleam
 +++ m.gleam
 @@ -40,7 +40,7 @@
-     declares: [tazuna.declare_command(add())],
+     subscriptions: [],
      machines: [],
      reactions: [],
 -    invariants: fn(r: Records) { [#("a", r.total < 50), #("b", r.total < 60)] },

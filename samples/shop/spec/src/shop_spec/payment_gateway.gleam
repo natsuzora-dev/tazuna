@@ -23,7 +23,7 @@ pub type RefundRefusal {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "payment gateway", declares: [
+  tazuna.external(name: "payment gateway", declarations: [
     tazuna.declare_external_command(charge()),
     tazuna.declare_external_command(refund()),
   ])

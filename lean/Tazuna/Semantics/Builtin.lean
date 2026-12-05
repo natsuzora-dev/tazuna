@@ -146,7 +146,7 @@ theorem resolve_sourced (services : List ServiceDecl) (externals : List External
     (declared : List (String × ExternalDeclaredV)) :
     let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
     let vs := services.map (·.resolve declared (sourceOwner sources))
-    ∀ v ∈ vs, ∀ sub ∈ v.subscribes, ∀ o ∈ sub.source,
+    ∀ v ∈ vs, ∀ sub ∈ v.subscriptions, ∀ o ∈ sub.source,
       (o, sub.name, sub.event) ∈ vs.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries) := by
   intro sources vs v hv sub hsub o ho
   have hvs : vs.flatMap (·.sourceEntries) = services.flatMap (·.sourceEntries) := by
@@ -204,24 +204,23 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .spec, _, _ => fun (services, externals, ()) =>
     let services : List ServiceDecl := services
     let externals : List ExternalV := externals
-    let declared := externals.flatMap fun x => x.declares.map (x.name, ·)
+    let declared := externals.flatMap fun x => x.declarations.map (x.name, ·)
     let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
     ⟨services.map (·.resolve declared (sourceOwner sources)), externals, resolve_sourced services externals declared,
       by simp [ServiceDecl.resolve, declared]⟩
   | .service, args, h => let d := Prim.dataOf h rfl
-    fun (name, init, apply, subscribes, declares, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
+    fun (name, initial, apply, declarations, subscriptions, machines, reactions, invariants, responses, cascade, scenarios, ()) =>
     let R := (Ty.param 0).inst args
     let E := (Ty.param 1).inst args
     let C := (Ty.param 2).inst args
-    let declares : List (DeclaredV R E C) := declares
+    let declarations : List (DeclaredV R E C) := declarations
     let v : ServiceDecl :=
       { name := name.1, records := R, event := E, caller := C,
-        init := Prim.dn d (.param 0) rfl init, apply,
-        subscribes, machines, reactions,
-        declares,
+        initial := Prim.dn d (.param 0) rfl initial, apply,
+        declarations, subscriptions, machines, reactions,
         invariants, responses, cascade, scenarios }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
-  | .eraseService, _, _ => fun (v, ()) => v.1
+  | .anyService, _, _ => fun (v, ()) => v.1
   | .command, args, h => let d := Prim.dataOf h rfl
     fun (name, callers, accepts, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
@@ -248,11 +247,11 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
       instances, initial := Prim.dn d (.param 3) rfl initial, on, timers := tm, effect, invariants } ⟨rfl, rfl⟩
   | .timers, _, _ => fun (due, firing, ()) => some ⟨due, firing⟩
   | .noTimers, _, _ => fun () => none
-  | .eraseMachine, _, _ => fun (m, ()) => m.1
+  | .anyMachine, _, _ => fun (m, ()) => m.1
   | .lateByAtMost, _, _ => fun (late, ()) => .lateByAtMost late
   | .noBound, _, _ => fun () => .noBound
   | .reaction, _, _ => fun (name, react, ()) => { name := name.1, react }
-  | .external, _, _ => fun (name, declares, ()) => ⟨name.1, declares⟩
+  | .external, _, _ => fun (name, declarations, ()) => ⟨name.1, declarations⟩
   | .externalCommand, _, _ => fun (name, ()) => name.1
   | .externalQuery, _, _ => fun (name, ensures, ()) => (name.1, ensures)
   | .source, _, _ => fun (name, ()) => name.1
@@ -279,12 +278,13 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (resourceLimit, budgets, scopes, ()) => { scopes, resourceLimit, budgets }
-  | .scope, args, _ => fun (v, collectionsAtMost, bounds, steps, ex, ()) =>
+  | .scope, args, _ => fun (v, collectionsAtMost, bounds, ex, steps, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
     let ex : ExploreV := ex
     { service := v.1.name, records := (Ty.param 0).inst args, collectionsAtMost, bounds, steps, exploreDepth := ex.depth,
       exploreStates := ex.states, waits := ex.waits, values := ex.values }
   | .explore, _, _ => fun (depth, states, waits, vs, ()) => { depth, states, waits, values := vs }
+  | .search, _, _ => fun (steps, ()) => steps
   | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
   | .commandInput, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩
   | .queryInput, args, _ => fun (x, ()) => ⟨Ty.nil, (Ty.param 1).inst args, .query x.1⟩

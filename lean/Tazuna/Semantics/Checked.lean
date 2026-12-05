@@ -26,7 +26,7 @@ def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
 /-- The types whose values cross the wire into or out of the service: its own lines' (`lineTypes`), its subscriptions'
 events, the inputs, outputs and rejections of what it may request, and its machines' keys, which clock lines name. -/
 def _root_.Tazuna.Ir.ServiceV.wireTys (v : ServiceV) : List Ty :=
-  v.lineTypes.map (·.2) ++ v.subscribes.map (·.event) ++
+  v.lineTypes.map (·.2) ++ v.subscriptions.map (·.event) ++
     v.declared.flatMap (fun (_, d) => match d with
       | .externalCommand _ i o j => [i, o, j]
       | .externalQuery _ i o _ => [i, o]
@@ -69,7 +69,7 @@ structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop w
   /-- No two machines share a name, so a clock line's machine picks one. -/
   machineNames : (v.machines.map (·.name)).Nodup
   /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
-  idle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []
+  idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
   /-- Check's computedRuleName rule: every rule is named by a string literal, so the targets read every name a step
   can break off the source. -/
   literalRules : v.literalRules = true
@@ -327,7 +327,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   · exact none_of_ite (htables ("event", v.event) (by simp [ServiceV.lineTypes]))
   · exact none_of_ite (htables ("caller", v.caller) (by simp [ServiceV.lineTypes]))
   · exact nodup_of_duplicates (List.append_eq_nil_iff.1 (List.map_eq_nil_iff.1 hnames)).1
-  · have hx : ∀ x ∈ s.externals, (x.declares.map (·.name)).Nodup := fun x hx => nodup_of_duplicates
+  · have hx : ∀ x ∈ s.externals, (x.declarations.map (·.name)).Nodup := fun x hx => nodup_of_duplicates
       (List.map_eq_nil_iff.1 (external_nil h hx (r := ExternalFindings.wireNames) (by simp [ExternalFindings.rules])))
     have htop := (List.nodup_append.1 (nodup_of_duplicates
       (List.map_eq_nil_iff.1 (spec_nil h (r := SpecFindings.topNames) (by simp [SpecFindings.rules]))))).2.1
@@ -343,7 +343,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.subscriptionNames) (by simp [ServiceFindings.rules])))
   · exact nodup_of_duplicates (List.map_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.machineNames) (by simp [ServiceFindings.rules])))
   · have h := hinits m hm
-    cases he : (m.instances.fn (v.init, ())).isEmpty
+    cases he : (m.instances.fn (v.initial, ())).isEmpty
     · simp [he] at h
     · exact List.isEmpty_iff.1 he
 

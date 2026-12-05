@@ -16,6 +16,6 @@ pub fn gateway() -> tazuna.External {
   tazuna.external(
     name: "gateway",
     // mismatch
-    declares: [tazuna.declare_command(reset())],
+    declarations: [tazuna.declare_command(reset())],
   )
 }

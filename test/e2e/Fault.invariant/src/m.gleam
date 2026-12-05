@@ -13,19 +13,19 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
 }
 
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: fn(ctx: tazuna.ApplyContext(Records), event: Event) {
       let Added(n) = event
       Records(total: ctx.records.total + n)
     },
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) { [#("under 50", records.total < 50)] },

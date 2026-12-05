@@ -15,14 +15,16 @@ import tazuna/table
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "payments",
-    init: Records(payments: table.new()),
+    initial: Records(payments: table.new()),
     apply: state.apply,
-    subscribes: [tazuna.subscribe(to: events.order_events(), wrap: OrderNews)],
-    declares: [
+    declarations: [
       tazuna.declare_command(commands.start_charge()),
       tazuna.declare_command(commands.start_refund()),
       tazuna.declare_query(commands.payment_status()),
       tazuna.declare_source(events.payment_events()),
+    ],
+    subscriptions: [
+      tazuna.subscribe(to: events.order_events(), wrap: OrderNews),
     ],
     machines: [],
     reactions: [reactions.gateway()],
@@ -43,7 +45,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 2,
       ),
     ],
-    steps: 3,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       tazuna.values(of: tazuna.query_input(commands.payment_status()), try: [
         tazuna.outside_ids(1),
@@ -57,5 +58,6 @@ pub fn scope() -> tazuna.Scope {
         try: [tazuna.strings(["", "T-1"])],
       ),
     ]),
+    search: tazuna.search(steps: 3),
   )
 }

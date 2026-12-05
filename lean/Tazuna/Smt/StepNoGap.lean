@@ -420,8 +420,8 @@ structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × Exter
   reactions : ∀ x ∈ v.reactions, ReactionOk L P ds H shs v.declared x
   commands : ∀ x ∈ v.commands, CommandOk L P ds H v x
   queries : ∀ q ∈ v.queries, QueryOk L P ds H v q
-  subscribes : ∀ i : Fin v.subscribes.length, Avail L (v.subscribes.get i).event ∧
-    Sound (fun p => CodeOk L P ds H _ p.1) ((v.subscribes.get i).wrap.code L)
+  subscriptions : ∀ i : Fin v.subscriptions.length, Avail L (v.subscriptions.get i).event ∧
+    Sound (fun p => CodeOk L P ds H _ p.1) ((v.subscriptions.get i).wrap.code L)
   owns : ∀ key ∈ L.ownsOf v.event, OwnOk L P ds H v key
 
 theorem encodeEvents_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
@@ -648,8 +648,8 @@ theorem encodeCommand_sound {shs : List (PendingShape v.event)} (h : ServiceGot 
     _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv happ hinv _ _ _ _) fun _ _ => trivial
 
-theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)}
-    (hw : CodeOk L P ds H _ w) (hu : Avail L (v.subscribes.get i).event) (he : Avail L v.event) (value : Term (L.sort (v.subscribes.get i).event))
+theorem encodeWrap_sound {i : Fin v.subscriptions.length} {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)}
+    (hw : CodeOk L P ds H _ w) (hu : Avail L (v.subscriptions.get i).event) (he : Avail L v.event) (value : Term (L.sort (v.subscriptions.get i).event))
     {tys : TermTys v} : Sound (fun _ => True) (encodeWrap tys w value) := by
   unfold encodeWrap
   refine sound_bind (apply_sound hw ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hu, trivial⟩ he) fun _ _ => ?_
@@ -657,11 +657,11 @@ theorem encodeWrap_sound {i : Fin v.subscribes.length} {w : Code L (Ty.fn [(v.su
 
 theorem encodeEvent_sound {shs : List (PendingShape v.event)} (h : ServiceGot L P ds H v shs) (T : List TypeDecl)
     (senv : ServiceEnv L v shs) {fin : ServiceCode L v} (ha : CodeOk L P ds H _ fin.apply)
-    (hn : CodeOk L P ds H _ fin.invariants) {i : Fin v.subscribes.length}
-    {w : Code L (Ty.fn [(v.subscribes.get i).event] v.event)} (hw : CodeOk L P ds H _ w) (S : SymState L v shs) (value : Term (L.sort (v.subscribes.get i).event)) :
+    (hn : CodeOk L P ds H _ fin.invariants) {i : Fin v.subscriptions.length}
+    {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} (hw : CodeOk L P ds H _ w) (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) :
     Sound (fun _ => True) (encodeEvent L T P live v shs senv fin w S value) := by
   unfold encodeEvent
-  refine sound_bind (encodeWrap_sound hw (h.subscribes i).1 (avail_of_got h.event) _) fun _ _ => ?_
+  refine sound_bind (encodeWrap_sound hw (h.subscriptions i).1 (avail_of_got h.event) _) fun _ _ => ?_
   refine sound_bind (encodeEvents_sound h T senv ha _ _ _ _ _ _) fun _ _ => ?_
   exact sound_bind (encodeFinish_sound h T senv ha hn _ _ _ _) fun _ _ => trivial
 
@@ -847,7 +847,7 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
       sound_bind (sitesT_sound h) fun _ _ => trivial
   | unmatched t to value => trivial
   | event i value =>
-    refine sound_bind (h.subscribes i).2 fun _ hw => ?_
+    refine sound_bind (h.subscriptions i).2 fun _ hw => ?_
     exact sound_bind (encodeEvent_sound h T senv happ hinv hw _ _) fun ⟨_, _⟩ _ =>
       sound_bind (sitesT_sound h) fun _ _ => trivial
   | clock time tm =>
@@ -1224,7 +1224,7 @@ theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.
   · exact Closure.uses_sub hv (chk.reach.machines m hm).invariants
   · exact Closure.uses_sub hv (chk.reach.machines m hm).effect.site
   · exact Closure.uses_sub hv (chk.reach.reactions x hx).site
-  · exact Closure.uses_sub hv (chk.reach.subscribes x hx)
+  · exact Closure.uses_sub hv (chk.reach.subscriptions x hx)
   · exact Closure.uses_sub hv (chk.reach.responses x hx).after
   · exact Closure.uses_sub hv (chk.reach.responses x hx).then_
   · exact Closure.uses_sub hv (chk.reach.responses x hx).deadline
@@ -1446,7 +1446,7 @@ theorem serviceGot_ofService :
       ownersOk_ofService v,
       avail_use v (hu _ (by simp)), got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hev)⟩
   · exact ⟨avail_use v (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
-      Fun.code_ofService c hv _ (chk.reach.subscribes _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
+      Fun.code_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
 
 /-- The service's layout holds its step's datatypes and every machine's, so its service environment is found. -/
 theorem serviceEnv_ofService :

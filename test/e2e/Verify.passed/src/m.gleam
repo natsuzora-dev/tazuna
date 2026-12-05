@@ -30,8 +30,8 @@ pub type Phase {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
-    tazuna.external(name: "mail", declares: [
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
+    tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
@@ -40,16 +40,16 @@ pub fn spec() -> tazuna.Spec {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0, first: None, moved_at: None),
+    initial: Records(total: 0, first: None, moved_at: None),
     apply: apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(add()),
       tazuna.declare_query(total()),
       tazuna.declare_command(pair()),
       tazuna.declare_query(is_first()),
     ],
-    machines: [tazuna.erase_machine(watch())],
+    subscriptions: [],
+    machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: invariants,
     responses: [],

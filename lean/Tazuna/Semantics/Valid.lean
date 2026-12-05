@@ -42,7 +42,7 @@ def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
       Ty.rel0 P v.caller caller caller ∧ Ty.rel0 P (v.commands.get i).input input input
   | .query .. => True
   | .answer _ ⟨t, value⟩ => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value
-  | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value
+  | .event i value => ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value
   | .clock _ _ => True
 
 theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : RequestV.Rel R x x) :
@@ -111,15 +111,15 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter 
 
 /-- An event's step in progress, before its cascade, has its names below its counter. -/
 theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
-    (i : Fin v.subscribes.length) {value : (v.subscribes.get i).event.den0}
-    (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscribes.get i).event value value) {a : Acc v}
-    (happ : applyEvents T { state := s } [(v.subscribes.get i).wrap.fn (value, ())] = .ok a) :
+    (i : Fin v.subscriptions.length) {value : (v.subscriptions.get i).event.den0}
+    (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value) {a : Acc v}
+    (happ : applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a) :
     BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
-  have hevs : ∀ ev ∈ [(v.subscribes.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
+  have hevs : ∀ ev ∈ [(v.subscriptions.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
-    exact ((hv.self P).subscribes _ (List.get_mem _ _)).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩
+    exact ((hv.self P).subscriptions _ (List.get_mem _ _)).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩
   have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
   rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
 
@@ -282,7 +282,7 @@ theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) �
   | _ :: ms => ⟨Multi.nil, machines_empty P ms⟩
 
 theorem init_supp (hv : v.Equivariant) : StateBelowCounter (State.init v) :=
-  fun P _ => ⟨(hv.self P).init, machines_empty P v.machines, fun _ h => nomatch h⟩
+  fun P _ => ⟨(hv.self P).initial, machines_empty P v.machines, fun _ h => nomatch h⟩
 
 /-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one `run_lines` speaks
 about. -/

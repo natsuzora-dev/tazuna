@@ -419,7 +419,7 @@ end
 /-- A checked service's initial state has constant terms in its layout wherever its records have an SMT value: the
 pending table and the instance tables start empty. -/
 theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
-    (he : (embedV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data v.init)).isSome = true) :
+    (he : (embedV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data v.initial)).isSome = true) :
     (initState (Layout.ofService v bnd) v).isSome = true := by
   have hk := c.checked v hv
   have hs := stepTys_has (bnd := bnd) c.program.defs hk
@@ -492,7 +492,7 @@ theorem kindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v
     · exact hi'
   | unmatched t x y => exact absurd rfl (hu t x y)
   | event i x =>
-    have hi := avail_use (bnd := bnd) v (t := (v.subscribes.get i).event) (by
+    have hi := avail_use (bnd := bnd) v (t := (v.subscriptions.get i).event) (by
       simp only [useTys, List.mem_append, List.mem_map]
       exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩)))
     simp only [List.get_eq_getElem] at hi

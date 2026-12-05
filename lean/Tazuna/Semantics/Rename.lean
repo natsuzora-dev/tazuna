@@ -638,9 +638,9 @@ def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
 
 /-- A service's parts, whose subscriptions `sub` reads as written. -/
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
-  init : Ty.rel0 R v.records v.init v.init
+  initial : Ty.rel0 R v.records v.initial v.initial
   apply : Fun.Rel R v.apply v.apply
-  subscribes : ∀ s ∈ v.subscribes, Fun.Rel R (sub s).wrap (sub s).wrap
+  subscriptions : ∀ s ∈ v.subscriptions, Fun.Rel R (sub s).wrap (sub s).wrap
   commands : ∀ x ∈ v.commands, x.Self R
   queries : ∀ x ∈ v.queries, x.Self R
   machines : ∀ m ∈ v.machines, m.Self R

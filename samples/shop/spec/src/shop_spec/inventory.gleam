@@ -14,14 +14,16 @@ import tazuna/table
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "inventory",
-    init: Records(stock: table.new(), holds: table.new()),
+    initial: Records(stock: table.new(), holds: table.new()),
     apply: state.apply,
-    subscribes: [tazuna.subscribe(to: events.order_events(), wrap: OrderNews)],
-    declares: [
+    declarations: [
       tazuna.declare_command(commands.restock()),
       tazuna.declare_command(commands.hold()),
       tazuna.declare_query(commands.stock_level()),
       tazuna.declare_source(events.stock_events()),
+    ],
+    subscriptions: [
+      tazuna.subscribe(to: events.order_events(), wrap: OrderNews),
     ],
     machines: [],
     reactions: [reactions.holder()],
@@ -46,7 +48,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 2,
       ),
     ],
-    steps: 3,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       tazuna.values(of: tazuna.command_input(commands.restock()), try: [
         tazuna.strings(["MUG"]),
@@ -60,5 +61,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(2),
       ]),
     ]),
+    search: tazuna.search(steps: 3),
   )
 }

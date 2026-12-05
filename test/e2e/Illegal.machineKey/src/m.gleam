@@ -37,11 +37,11 @@ fn watch() -> tazuna.Machine(Records, Event, List(Int), Phase) {
 fn cells(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(open: []),
+    initial: Records(open: []),
     apply: apply,
-    subscribes: [],
-    declares: [],
-    machines: [tazuna.erase_machine(watch())],
+    declarations: [],
+    subscriptions: [],
+    machines: [tazuna.any_machine(watch())],
     reactions: [],
     invariants: fn(_r) { [] },
     responses: [],
@@ -51,5 +51,5 @@ fn cells(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(cells("cells"))], externals: [])
+  tazuna.spec(services: [tazuna.any_service(cells("cells"))], externals: [])
 }

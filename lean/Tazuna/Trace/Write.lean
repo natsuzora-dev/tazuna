@@ -119,7 +119,7 @@ theorem command_wire (i : Fin v.commands.length) : (v.commands.get i).input ∈ 
 theorem query_wire (i : Fin v.queries.length) : (v.queries.get i).input ∈ v.wireTys := by
   exact ServiceV.wire_of_line (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, List.get_mem _ _, List.mem_cons_self⟩))
 
-theorem subscribe_wire (i : Fin v.subscribes.length) : (v.subscribes.get i).event ∈ v.wireTys := by
+theorem subscribe_wire (i : Fin v.subscriptions.length) : (v.subscriptions.get i).event ∈ v.wireTys := by
   simp only [ServiceV.wireTys]
   exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, List.get_mem _ _, rfl⟩)))
 
@@ -168,7 +168,7 @@ def Run.inLine (chk : Ir.Checked P T v) (run : Run v) (hinv : PendingInv P run.s
           (fun j hj => wire_encodes chk (hs.2.2 j hj)) (h ▸ value)
         ⟨.answer run.state.now w a, ns, run.requests, none⟩
   | .event i value, _ =>
-    let sub := v.subscribes.get i
+    let sub := v.subscriptions.get i
     let (ns, w) := run.names.enc T (wire_encodes chk (subscribe_wire i)) value
     ⟨.event run.state.now (v.eventName sub) w, ns, run.requests, none⟩
   | .clock t none, _ => ⟨.clock t none, run.names, run.requests, none⟩

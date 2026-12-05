@@ -38,14 +38,14 @@ fn tick() -> tazuna.Source(Int) {
 fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(tasks: table.new()),
+    initial: Records(tasks: table.new()),
     apply: apply,
-    subscribes: [
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [
       tazuna.subscribe(to: tazuna.source(name: "tick"), wrap: fn(t: String) {
         Added(t)
       }),
     ],
-    declares: [tazuna.declare_command(add())],
     machines: [],
     reactions: [],
     invariants: fn(_r) { [] },
@@ -56,7 +56,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [
-    tazuna.external(name: "clock", declares: [tazuna.declare_source(tick())]),
+  tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [
+    tazuna.external(name: "clock", declarations: [tazuna.declare_source(tick())]),
   ])
 }

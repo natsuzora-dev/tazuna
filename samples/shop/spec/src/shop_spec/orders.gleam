@@ -18,13 +18,9 @@ import tazuna/table
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "orders",
-    init: Records(orders: table.new(), prices: table.new()),
+    initial: Records(orders: table.new(), prices: table.new()),
     apply: state.apply,
-    subscribes: [
-      tazuna.subscribe(to: events.stock_events(), wrap: StockNews),
-      tazuna.subscribe(to: events.payment_events(), wrap: PaymentNews),
-    ],
-    declares: [
+    declarations: [
       tazuna.declare_command(commands.set_price()),
       tazuna.declare_command(commands.place_order()),
       tazuna.declare_command(commands.cancel_order()),
@@ -34,7 +30,11 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(commands.order_status()),
       tazuna.declare_source(events.order_events()),
     ],
-    machines: [tazuna.erase_machine(machines.payment_deadline())],
+    subscriptions: [
+      tazuna.subscribe(to: events.stock_events(), wrap: StockNews),
+      tazuna.subscribe(to: events.payment_events(), wrap: PaymentNews),
+    ],
+    machines: [tazuna.any_machine(machines.payment_deadline())],
     reactions: [reactions.checkout()],
     invariants: state.invariants,
     responses: [
@@ -62,7 +62,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 2,
       ),
     ],
-    steps: 3,
     explore: tazuna.explore(depth: 6, states: 20_000, waits: [], values: [
       tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
         tazuna.strings(["MUG"]),
@@ -83,5 +82,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(1),
       ]),
     ]),
+    search: tazuna.search(steps: 3),
   )
 }

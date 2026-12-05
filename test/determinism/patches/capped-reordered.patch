@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -1,147 +1,147 @@
+@@ -1,150 +1,150 @@
  import gleam/option.{type Option, None, Some}
  import tazuna.{type CommandContext}
  
@@ -12,12 +12,12 @@
 +      service: counter(),
 +      collections_at_most: 1,
 +      bounds: [],
-+      steps: 3,
 +      explore: tazuna.explore(depth: 4, states: 12, waits: [], values: [
 +        tazuna.values(of: tazuna.command_input(add()), try: [
 +          tazuna.ints([1, 2]),
 +        ]),
 +      ]),
++      search: tazuna.search(steps: 3),
 +    ),
 +  ])
  }
@@ -26,8 +26,8 @@
 -  Added(amount: Int)
 -  Audited(amount: Int)
 +pub fn spec() -> tazuna.Spec {
-+  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
-+    tazuna.external(name: "mail", declares: [
++  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
++    tazuna.external(name: "mail", declarations: [
 +      tazuna.declare_external_command(send()),
 +    ]),
 +  ])
@@ -66,10 +66,13 @@
 +fn counter() -> tazuna.Service(Records) {
 +  tazuna.service(
 +    name: "counter",
-+    init: Records(total: 0, last: None),
++    initial: Records(total: 0, last: None),
 +    apply: apply,
-+    subscribes: [],
-+    declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())],
++    declarations: [
++      tazuna.declare_command(audit()),
++      tazuna.declare_command(add()),
++    ],
++    subscriptions: [],
 +    machines: [],
 +    reactions: [recheck(), notify()],
 +    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
@@ -163,10 +166,13 @@
 -fn counter() -> tazuna.Service(Records) {
 -  tazuna.service(
 -    name: "counter",
--    init: Records(total: 0, last: None),
+-    initial: Records(total: 0, last: None),
 -    apply: apply,
--    subscribes: [],
--    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+-    declarations: [
+-      tazuna.declare_command(add()),
+-      tazuna.declare_command(audit()),
+-    ],
+-    subscriptions: [],
 -    machines: [],
 -    reactions: [notify(), recheck()],
 -    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
@@ -191,8 +197,8 @@
  }
  
 -pub fn spec() -> tazuna.Spec {
--  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
--    tazuna.external(name: "mail", declares: [
+-  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
+-    tazuna.external(name: "mail", declarations: [
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
@@ -214,12 +220,12 @@
 -      service: counter(),
 -      collections_at_most: 1,
 -      bounds: [],
--      steps: 3,
 -      explore: tazuna.explore(depth: 4, states: 12, waits: [], values: [
 -        tazuna.values(of: tazuna.command_input(add()), try: [
 -          tazuna.ints([1, 2]),
 -        ]),
 -      ]),
+-      search: tazuna.search(steps: 3),
 -    ),
 -  ])
 +fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {

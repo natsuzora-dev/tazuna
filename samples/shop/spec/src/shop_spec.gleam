@@ -11,9 +11,9 @@ import tazuna
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      tazuna.erase_service(orders.service()),
-      tazuna.erase_service(inventory.service()),
-      tazuna.erase_service(payments.service()),
+      tazuna.any_service(orders.service()),
+      tazuna.any_service(inventory.service()),
+      tazuna.any_service(payments.service()),
     ],
     externals: [mailer.external(), payment_gateway.external()],
   )

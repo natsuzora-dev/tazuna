@@ -14,7 +14,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(lister())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(lister())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -23,8 +23,8 @@ pub fn model() -> tazuna.Model {
       service: lister(),
       collections_at_most: 1,
       bounds: [],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
   ])
 }
@@ -33,10 +33,10 @@ fn lister() -> tazuna.Service(Records) {
   let allowed = bag.from_list([0, 1, 2, 3, 4])
   tazuna.service(
     name: "lister",
-    init: Records(count: 0),
+    initial: Records(count: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(see())],
+    declarations: [tazuna.declare_command(see())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) {

@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -221,6 +221,10 @@
+@@ -249,6 +249,10 @@
      cascade: 1,
      scenarios: [],
    )
@@ -11,7 +11,7 @@
  }
  
  fn alarm_apply(
-@@ -237,7 +241,7 @@
+@@ -265,7 +269,7 @@
          armed: table.insert(
            records.armed,
            k,

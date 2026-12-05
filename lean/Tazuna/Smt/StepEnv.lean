@@ -60,7 +60,7 @@ structure TermTys (v : ServiceV) : Prop where
   keys : ∀ m ∈ v.machines, m.key.termCoded = true
   commands : ∀ x ∈ v.commands, x.input.termCoded = true
   queries : ∀ q ∈ v.queries, q.input.termCoded = true ∧ q.output.termCoded = true
-  subscribes : ∀ s ∈ v.subscribes, s.event.termCoded = true
+  subscriptions : ∀ s ∈ v.subscriptions, s.event.termCoded = true
   shapes : ∀ sh ∈ shapes v, sh.input.termCoded = true ∧ sh.output.termCoded = true
 
 /-- What every step encoding of the service `v` reads from the layout: the step environment at the pending shapes

@@ -17,7 +17,7 @@ pub type Undeliverable {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "mailer", declares: [
+  tazuna.external(name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }

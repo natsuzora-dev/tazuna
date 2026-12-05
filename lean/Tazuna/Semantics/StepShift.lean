@@ -582,7 +582,7 @@ inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
       Input.Renaming R (.query i c x) (.query i c' x')
   | answer {to to' : Nat} {w w' : WireVal} : R.wire.rel to to' → WireVal.Rel R.ctr w w' →
       Input.Renaming R (.answer to w) (.answer to' w')
-  | event (i : Fin v.subscribes.length) {x x' : (v.subscribes.get i).event.den0} :
+  | event (i : Fin v.subscriptions.length) {x x' : (v.subscriptions.get i).event.den0} :
       Ty.rel0 R.ctr _ x x' → Input.Renaming R (.event i x) (.event i x')
   | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : R.ctr.point .ms t t' → TimerRen R.ctr tm tm' →
       Input.Renaming R (.clock t tm) (.clock t' tm')
@@ -677,7 +677,7 @@ theorem begin_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : S
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
     simp only [begin]
     exact applyEvents_ren ho hmo (evs := [_]) (evs' := [_])
-      ⟨((ho.equi.self R.ctr).subscribes _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
+      ⟨((ho.equi.self R.ctr).subscriptions _ (List.get_mem _ _)).fn (y, ()) (y', ()) ⟨hx, trivial⟩, trivial⟩
       (AccRen.ofState ⟨hrec, hmach, hpend, hnow, hfr, hn⟩)
   | @clock t t' tm tm' ht htm =>
     simp only [begin]

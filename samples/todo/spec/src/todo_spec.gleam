@@ -42,7 +42,7 @@ pub type Phase {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(service())], externals: [
+  tazuna.spec(services: [tazuna.any_service(service())], externals: [
     mailer(),
   ])
 }
@@ -54,16 +54,16 @@ pub fn model() -> tazuna.Model {
 fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "todo",
-    init: Records(tasks: table.new()),
+    initial: Records(tasks: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(add()),
       tazuna.declare_command(complete()),
       tazuna.declare_command(remind()),
       tazuna.declare_query(open_tasks()),
     ],
-    machines: [tazuna.erase_machine(reminder())],
+    subscriptions: [],
+    machines: [tazuna.any_machine(reminder())],
     reactions: [mail()],
     invariants: invariants,
     responses: [an_added_task_is_reminded_or_done_in_time()],
@@ -326,7 +326,6 @@ fn scope() -> tazuna.Scope {
         at_most: 2,
       ),
     ],
-    steps: 3,
     explore: tazuna.explore(
       depth: 6,
       states: 10_000,
@@ -340,6 +339,7 @@ fn scope() -> tazuna.Scope {
         ]),
       ],
     ),
+    search: tazuna.search(steps: 3),
   )
 }
 
@@ -352,7 +352,7 @@ pub type Bounced {
 }
 
 fn mailer() -> tazuna.External {
-  tazuna.external(name: "mailer", declares: [
+  tazuna.external(name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }

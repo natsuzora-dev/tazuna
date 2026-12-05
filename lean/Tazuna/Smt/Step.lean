@@ -70,7 +70,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
     pure ⟨.answer o, c, fin.fits, ← sitesT L P v, fin⟩
   | .unmatched t to _ => pure ⟨.unmatched (answerUnmatchedT L senv.toStepEnv t S.pending to), tt, tt, tt, fin⟩
   | .event i value => do
-    let (w, cw) ← (v.subscribes.get i).wrap.code L
+    let (w, cw) ← (v.subscriptions.get i).wrap.code L
     let ⟨o, c⟩ ← encodeEvent L T P live v (shapes v) senv fin w S value
     pure ⟨.event o, c, andT cw fin.fits, ← sitesT L P v, fin⟩
   | .clock time tm => do
@@ -88,7 +88,7 @@ def kindCodesFit : PickKind v → Prop
     let x := v.commands.get i
     ((x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1) ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .query i => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
-  | .event i => ((v.subscribes.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+  | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .answer | .clock | .timer _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
 
 /-- Whether the codes of the functions a step of the symbolic input's kind applies fit their slots: an answer that
@@ -111,8 +111,8 @@ def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Pro
   | .query i caller input => queryFits S s (v.queries.get i) caller input
   | .answer to a => ∀ p, s.pending.find? (·.id == to) = some p → answerFits S w T shs s p to a
   | .event i value =>
-    let ev := (v.subscribes.get i).wrap.fn (value, ())
-    (v.subscribes.get i).wrap.appFits S (value, ()) ∧ eventsFit S T s [ev] ∧
+    let ev := (v.subscriptions.get i).wrap.fn (value, ())
+    (v.subscriptions.get i).wrap.appFits S (value, ()) ∧ eventsFit S T s [ev] ∧
       finishFits S w T shs (Step.applyEvents T { state := s } [ev])
   | .clock time t =>
     s.now ≤ time →
@@ -250,7 +250,7 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     have ex := fun hce => event_encode chk (fun _ => shapes_inSites chk.reach) (shapesHold_shapes chk.sites chk.reach) s hinv i value hfin
       ((holds_andT _ _).1 hce).2 hw ((holds_andT _ _).1 hce).1 hR hsv senv _ (fun _ hb => liveJ_site hb) (fun _ o _ hb ho h => liveJ_run T chk.reach hb o ho h)
       (fun _ h => liveJ_event T chk.reach i s value h) hev
-    refine ⟨by rw [holds_andT, ((v.subscribes.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
+    refine ⟨by rw [holds_andT, ((v.subscriptions.get i).wrap.code_exact hw).1, serviceCode_exact hfin]; exact Iff.rfl, fun hce hcs _ => ⟨(ex hce ((sitesT_exact hsit).1 hcs)).1, (ex hce ((sitesT_exact hsit).1 hcs)).2.1, fun hcond a hb => ?_⟩⟩
     exact (ex hce ((sitesT_exact hsit).1 hcs)).2.2 hcond a (Step.begins_inv T hb)
   | clock st tm' =>
     obtain ⟨time, tm, rfl, hst, htm⟩ := decode_clock hx

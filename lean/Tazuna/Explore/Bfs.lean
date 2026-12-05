@@ -375,7 +375,7 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × List 
       (.query, none, q.name, [(.caller, v.caller), (.input, q.input)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, some sh.external, sh.name, [(.input, answerTy sh.output sh.rejection)])) ++
-    v.subscribes.map fun sb => (.source, sb.source, sb.name, [(.input, sb.event)])
+    v.subscriptions.map fun sb => (.source, sb.source, sb.name, [(.input, sb.event)])
 
 /-- One field's values in an explore scope: its path, leaf type, and values by source. -/
 inductive FieldValues where
@@ -473,9 +473,9 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
     let t := answerTy p.request.output p.request.rejection
     (cands (domainOf sc n ts (requestKind p.request) (some p.external) p.request.name) .input t).map fun x =>
       .answer p.id ⟨t, x⟩
-  let events := (List.finRange v.subscribes.length).flatMap fun i =>
-    (cands (domainOf sc n ts .source (v.subscribes.get i).source (v.subscribes.get i).name) .input
-      (v.subscribes.get i).event).map (.event i ·)
+  let events := (List.finRange v.subscriptions.length).flatMap fun i =>
+    (cands (domainOf sc n ts .source (v.subscriptions.get i).source (v.subscriptions.get i).name) .input
+      (v.subscriptions.get i).event).map (.event i ·)
   commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section

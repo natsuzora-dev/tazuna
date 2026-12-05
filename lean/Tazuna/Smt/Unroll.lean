@@ -32,7 +32,7 @@ theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.
           ∃ i, i ∈ List.finRange v.queries.length ∧ (2, fun b => .query i (.var b) (.var (b + 1))) = p) ∨
         p ∈ (if ans then (List.finRange shs.length).flatMap fun k => (List.finRange n).map fun j =>
           (2, fun b => .answer k j (.var b) (.var (b + 1))) else [])) ∨
-        ∃ i, i ∈ List.finRange v.subscribes.length ∧ (1, fun b => .event i (.var b)) = p) ∨
+        ∃ i, i ∈ List.finRange v.subscriptions.length ∧ (1, fun b => .event i (.var b)) = p) ∨
       p = (1, fun b => .clock (.var b) none) ∨
         ∃ j, j ∈ v.timed ∧ (2, fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) = p := by
   simp only [unrollKinds, PickKind.all, List.flatMap_append, List.flatMap_map, List.flatMap_cons, List.flatMap_nil,
@@ -124,7 +124,7 @@ def SymInput.validT (fresh : Term .int) : SymInput L v (shapes v) n → Except E
   | .answer k _ _ value =>
     let t := answerTy (shapes v)[k].output (shapes v)[k].rejection
     need (lacksData t) (atomsT L (.names fresh) t value)
-  | .event i value => need (lacksData (v.subscribes.get i).event) (atomsT L (.names fresh) (v.subscribes.get i).event value)
+  | .event i value => need (lacksData (v.subscriptions.get i).event) (atomsT L (.names fresh) (v.subscriptions.get i).event value)
 
 /-- Every id the input's terms carry that the service made is the value of a position of `shown` whose condition
 holds (`Input.Shown`). -/
@@ -132,7 +132,7 @@ def SymInput.knownT (shown : List (Term .bool × Term (L.sort .id))) : SymInput 
   | .command i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.commands.get i).input input)
   | .query i caller input => andT (Smt.knownT L shown v.caller caller) (Smt.knownT L shown (v.queries.get i).input input)
   | .answer k _ _ value => Smt.knownT L shown (answerTy (shapes v)[k].output (shapes v)[k].rejection) value
-  | .event i value => Smt.knownT L shown (v.subscribes.get i).event value
+  | .event i value => Smt.knownT L shown (v.subscriptions.get i).event value
   | .clock _ (some ⟨j, k⟩) => Smt.knownT L shown (v.machines.get j).key k
   | .clock _ none | .unmatched .. => tt
 
@@ -207,7 +207,7 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
 
 /-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/
 def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
-  let r ← embedT L v.records (Ty.up _ v.records_data v.init)
+  let r ← embedT L v.records (Ty.up _ v.records_data v.initial)
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
   let tables ← tablesOf v.machines
   pure ⟨r, .int 0, .int 0, .int 0, p, tables⟩
@@ -302,7 +302,7 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
 /-- The run of no step: the initial state as constants, and the layout's datatypes. -/
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
   -- The initial records have a term where they fit the slots (`embedV`); else a bound is below them.
-  let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.init)).isSome then .layout (.type v.records)
+  let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.initial)).isSome then .layout (.type v.records)
     else .unencodable (.slots v.records)) (initState L v)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨dts, [], [], [], [], [], S0⟩

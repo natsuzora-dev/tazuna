@@ -62,7 +62,7 @@ def inputKind (s : State v) : Input v → Option InputKind
   | .command i _ x => some (.command (v.commands.get i).name (kindVariant T _ x))
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant T _ x))
   | .answer to w => (s.pending.find? (·.id == to)).map fun p => .answer p.external p.request.name (kindVariant T w.1 w.2)
-  | .event i x => some (.event (v.subscribes.get i).source (v.subscribes.get i).name (kindVariant T _ x))
+  | .event i x => some (.event (v.subscriptions.get i).source (v.subscriptions.get i).name (kindVariant T _ x))
   | .clock _ none => some (.clock none)
   | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
 
@@ -76,7 +76,7 @@ def inputKinds : List InputKind :=
   (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants T q.input).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (kindVariants T (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
-  (v.subscribes.flatMap fun sb => (kindVariants T sb.event).map (.event sb.source sb.name)) ++
+  (v.subscriptions.flatMap fun sb => (kindVariants T sb.event).map (.event sb.source sb.name)) ++
   .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not

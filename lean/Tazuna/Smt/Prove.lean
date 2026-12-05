@@ -53,7 +53,7 @@ def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
   | .query i .. => [(v.caller, .data), ((v.queries.get i).input, .data)]
   | .answer k .. => [(.int, .int), (answerTy shs[k].output shs[k].rejection, .data)]
   | .unmatched t .. => [(.int, .int), (t, .data)]
-  | .event i _ => [((v.subscribes.get i).event, .data)]
+  | .event i _ => [((v.subscriptions.get i).event, .data)]
   | .clock _ none => [(.int, .int)]
   | .clock _ (some ⟨j, _⟩) => [(.int, .int), ((v.machines.get j).key, .data)]
 
@@ -109,7 +109,7 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
     inp ∈ stepInputs v shs n b ↔
       (((∃ i, i ∈ List.finRange v.commands.length ∧ .command i (.var b) (.var (b + 1)) = inp) ∨
           ∃ k, k ∈ List.finRange shs.length ∧ ∃ j, j ∈ List.finRange n ∧ .answer k j (.var b) (.var (b + 1)) = inp) ∨
-        ∃ i, i ∈ List.finRange v.subscribes.length ∧ .event i (.var b) = inp) ∨
+        ∃ i, i ∈ List.finRange v.subscriptions.length ∧ .event i (.var b) = inp) ∨
         inp = .clock (.var b) none ∨ ∃ j, j ∈ v.timed ∧ .clock (.var b) (some ⟨j, .var (b + 1)⟩) = inp := by
   have mem (k : PickKind v) (f : Nat → SymInput L v shs n) (hw : k.writes = true) (hf : f ∈ k.inputs shs n true) :
       f b ∈ stepInputs v shs n b :=

@@ -56,16 +56,9 @@ const low_mark: Int = 5
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "inventory",
-    init: Records(stock: table.new(), reservations: table.new()),
+    initial: Records(stock: table.new(), reservations: table.new()),
     apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: OrderArrived),
-      tazuna.subscribe(
-        to: shared.order_cancelled_events(),
-        wrap: OrderWithdrawn,
-      ),
-    ],
-    declares: [
+    declarations: [
       tazuna.declare_command(restock()),
       tazuna.declare_command(reserve()),
       tazuna.declare_command(release()),
@@ -73,7 +66,14 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(stock_level()),
       tazuna.declare_source(shared.reservation_events()),
     ],
-    machines: [tazuna.erase_machine(low_stock())],
+    subscriptions: [
+      tazuna.subscribe(to: shared.order_placed_events(), wrap: OrderArrived),
+      tazuna.subscribe(
+        to: shared.order_cancelled_events(),
+        wrap: OrderWithdrawn,
+      ),
+    ],
+    machines: [tazuna.any_machine(low_stock())],
     reactions: [allocate()],
     invariants: invariants,
     responses: [an_arriving_order_is_answered_at_once()],
@@ -422,7 +422,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 3,
       ),
     ],
-    steps: 4,
     explore: tazuna.explore(depth: 6, states: 3000, waits: [], values: [
       // A restock's units take the values around the rule's limits, and 4 and 5,
       // as stock is low below 5; stock is never negative, so an order's lines,
@@ -454,5 +453,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(1),
       ]),
     ]),
+    search: tazuna.search(steps: 4),
   )
 }

@@ -217,7 +217,7 @@ inductive SymInput (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event
   | answer (k : Fin shs.length) (j : Fin slots) (to : Term .int)
       (value : Term (L.sort (answerTy shs[k].output shs[k].rejection)))
   | unmatched (t : Ty) (to : Term .int) (value : Term (L.sort t))
-  | event (i : Fin v.subscribes.length) (value : Term (L.sort (v.subscribes.get i).event))
+  | event (i : Fin v.subscriptions.length) (value : Term (L.sort (v.subscriptions.get i).event))
   /-- A clock line to `time` that names no timer, or the timer of the machine at `j` whose key is the term. Which
   machine a line names is fixed, so each has its own script. -/
   | clock (time : Term .int) (timer : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key)))
@@ -256,7 +256,7 @@ def SymInput.decode {shs : List (PendingShape v.event)} {n : Nat} (hc : v.caller
   | .query i caller input =>
     (decodeV L v.caller (caller.denote M)).bind fun c =>
     (decodeV L _ (input.denote M)).map fun x => .query i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data x)
-  | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscribes.get i).event_data x)
+  | .event i value => (decodeV L _ (value.denote M)).map fun x => .event i (Ty.down _ (v.subscriptions.get i).event_data x)
   | .clock time none => (intOf (time.denote M)).map (.clock · none)
   | .clock time (some ⟨j, k⟩) => (intOf (time.denote M)).bind fun t =>
     (decodeV L (v.machines.get j).key (k.denote M)).map fun x =>
@@ -271,7 +271,7 @@ inductive PickKind (v : ServiceV) where
   | command (i : Fin v.commands.length)
   | query (i : Fin v.queries.length)
   | answer
-  | event (i : Fin v.subscribes.length)
+  | event (i : Fin v.subscriptions.length)
   | clock
   | timer (j : Fin v.machines.length)
 deriving DecidableEq, Hashable
@@ -450,7 +450,7 @@ theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : S
 machine keys are ordered (what check requires): no assumption about the state is left. -/
 theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P)
     (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
-    (hidle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []) (is : List (Input v)) :
+    (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
     ∃ pv : PendingVal (shapes v), pv.list = (run T v (Step.State.init v) is).1.pending ∧
       ∀ vals, embedState L (run T v (Step.State.init v) is).1 pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
@@ -565,9 +565,9 @@ theorem decode_command {shs : List (PendingShape v.event)} {n : Nat} {hc : v.cal
 
 /-- `decode_run` for an event's input. -/
 theorem decode_event {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
-    {i : Fin v.subscribes.length} {sv : Term (L.sort (v.subscribes.get i).event)} {x : Input v}
+    {i : Fin v.subscriptions.length} {sv : Term (L.sort (v.subscriptions.get i).event)} {x : Input v}
     (h : (SymInput.event (shs := shs) (slots := n) i sv).decode M L hc = some x) :
-    ∃ value, x = .event i value ∧ RelV L (v.subscribes.get i).event (Ty.up _ (v.subscribes.get i).event_data value) (sv.denote M) := by
+    ∃ value, x = .event i value ∧ RelV L (v.subscriptions.get i).event (Ty.up _ (v.subscriptions.get i).event_data value) (sv.denote M) := by
   obtain ⟨y, h1, rfl⟩ := map_some.1 h
   exact ⟨_, rfl, by simpa [Ty.up_down] using decode_rel _ _ _ h1⟩
 
@@ -619,7 +619,7 @@ def SymInput.wf {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs
   | .query i caller input => (atomsT L .wf v.caller caller).bind fun c => (atomsT L .wf (v.queries.get i).input input).map (andT c)
   | .answer k _ to value => (atomsT L .wf (answerTy shs[k].output shs[k].rejection) value).map (andT (.le (.int 0) to))
   | .unmatched t to value => (atomsT L .wf t value).map (andT (.le (.int 0) to))
-  | .event i value => atomsT L .wf (v.subscribes.get i).event value
+  | .event i value => atomsT L .wf (v.subscriptions.get i).event value
   | .clock _ none => some tt
   | .clock _ (some ⟨j, k⟩) => atomsT L .wf (v.machines.get j).key k
 

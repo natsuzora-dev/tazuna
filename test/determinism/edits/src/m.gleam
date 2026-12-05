@@ -109,10 +109,13 @@ fn recheck() -> tazuna.Reaction(Records, Event) {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0, last: None),
+    initial: Records(total: 0, last: None),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
+    declarations: [
+      tazuna.declare_command(add()),
+      tazuna.declare_command(audit()),
+    ],
+    subscriptions: [],
     machines: [],
     reactions: [notify(), recheck()],
     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
@@ -123,8 +126,8 @@ fn counter() -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
-    tazuna.external(name: "mail", declares: [
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
+    tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])
@@ -136,8 +139,8 @@ pub fn model() -> tazuna.Model {
       service: counter(),
       collections_at_most: 1,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
+      search: tazuna.search(steps: 3),
     ),
   ])
 }

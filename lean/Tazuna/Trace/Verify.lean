@@ -155,10 +155,10 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
         .error (unreadable T b t (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some k := finIdx v.subscribes fun sub => v.eventName sub == name | throw (.unread <| .unlisted "source" name)
-    match dec T b.ids.keyOf (v.subscribes.get k).event w with
+    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted "source" name)
+    match dec T b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
-    | none => .error (unreadable T b (v.subscribes.get k).event w "event" name)
+    | none => .error (unreadable T b (v.subscriptions.get k).event w "event" name)
   | _ => .error (.unread .outLine)
 
 /-- The window an in line opens: the out lines up to the next in line. -/

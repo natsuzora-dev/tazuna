@@ -15,26 +15,28 @@
  fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
    let r = ctx.records
    case e {
-@@ -111,7 +119,10 @@
-     name: "counter",
-     init: Records(total: 0, last: None),
-     apply: apply,
--    subscribes: [],
-+    subscribes: [
+@@ -115,7 +123,10 @@
+       tazuna.declare_command(add()),
+       tazuna.declare_command(audit()),
+     ],
+-    subscriptions: [],
++    subscriptions: [
 +      tazuna.subscribe(to: ping_count(), wrap: fn(n: Int) { Added(n) }),
 +      tazuna.subscribe(to: ping_text(), wrap: fn(_t: String) { Audited(0) }),
 +    ],
-     declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
      machines: [],
      reactions: [notify(), recheck()],
-@@ -127,6 +138,10 @@
-     tazuna.external(name: "mail", declares: [
+     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+@@ -130,6 +141,12 @@
+     tazuna.external(name: "mail", declarations: [
        tazuna.declare_external_command(send()),
      ]),
-+    tazuna.external(name: "east", declares: [
++    tazuna.external(name: "east", declarations: [
 +      tazuna.declare_source(ping_count()),
 +    ]),
-+    tazuna.external(name: "west", declares: [tazuna.declare_source(ping_text())]),
++    tazuna.external(name: "west", declarations: [
++      tazuna.declare_source(ping_text()),
++    ]),
    ])
  }
  

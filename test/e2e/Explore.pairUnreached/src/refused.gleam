@@ -15,8 +15,8 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(scorer())], externals: [
-    tazuna.external(name: "bureau", declares: [
+  tazuna.spec(services: [tazuna.any_service(scorer())], externals: [
+    tazuna.external(name: "bureau", declarations: [
       tazuna.declare_external_query(score()),
     ]),
   ])
@@ -28,7 +28,6 @@ pub fn model() -> tazuna.Model {
       service: scorer(),
       collections_at_most: 1,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(
         depth: 2,
         states: 100,
@@ -40,6 +39,7 @@ pub fn model() -> tazuna.Model {
           ]),
         ],
       ),
+      search: tazuna.search(steps: 3),
     ),
   ])
 }
@@ -47,10 +47,10 @@ pub fn model() -> tazuna.Model {
 fn scorer() -> tazuna.Service(Records) {
   tazuna.service(
     name: "scorer",
-    init: Records(asked: 0, score: 0),
+    initial: Records(asked: 0, score: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(ask())],
+    declarations: [tazuna.declare_command(ask())],
+    subscriptions: [],
     machines: [],
     reactions: [lookup()],
     invariants: fn(_r: Records) { [] },

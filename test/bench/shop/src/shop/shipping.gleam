@@ -80,24 +80,24 @@ pub type Transit {
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "shipping",
-    init: Records(shipments: table.new()),
+    initial: Records(shipments: table.new()),
     apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: Expected),
-      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
-      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: CalledOff),
-      tazuna.subscribe(to: carrier.scan_events(), wrap: Scanned),
-    ],
-    declares: [
+    declarations: [
       tazuna.declare_command(change_address()),
       tazuna.declare_command(rebook()),
       tazuna.declare_command(report_late()),
       tazuna.declare_query(tracking()),
       tazuna.declare_source(shared.delivery_events()),
     ],
+    subscriptions: [
+      tazuna.subscribe(to: shared.order_placed_events(), wrap: Expected),
+      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: CalledOff),
+      tazuna.subscribe(to: carrier.scan_events(), wrap: Scanned),
+    ],
     machines: [
-      tazuna.erase_machine(booking()),
-      tazuna.erase_machine(delivery_watch()),
+      tazuna.any_machine(booking()),
+      tazuna.any_machine(delivery_watch()),
     ],
     reactions: [apologise()],
     invariants: invariants,
@@ -534,7 +534,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 3,
       ),
     ],
-    steps: 4,
     explore: tazuna.explore(depth: 6, states: 800, waits: [], values: [
       // Every parcel holds an item and has an address: 0 and 1 units, "" and an
       // address. Scans try the label's tracking number and another.
@@ -575,5 +574,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(1),
       ]),
     ]),
+    search: tazuna.search(steps: 4),
   )
 }

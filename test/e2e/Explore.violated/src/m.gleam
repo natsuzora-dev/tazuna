@@ -83,11 +83,11 @@ pub type GateCaller {
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      tazuna.erase_service(counter()),
-      tazuna.erase_service(alarms()),
-      tazuna.erase_service(ledger()),
-      tazuna.erase_service(replies()),
-      tazuna.erase_service(gate()),
+      tazuna.any_service(counter()),
+      tazuna.any_service(alarms()),
+      tazuna.any_service(ledger()),
+      tazuna.any_service(replies()),
+      tazuna.any_service(gate()),
     ],
     externals: [],
   )
@@ -104,7 +104,6 @@ pub fn model() -> tazuna.Model {
           at_most: 1,
         ),
       ],
-      steps: 3,
       explore: tazuna.explore(
         depth: 3,
         states: 100,
@@ -113,12 +112,12 @@ pub fn model() -> tazuna.Model {
           tazuna.values(of: tazuna.command_input(ask()), try: [tazuna.ints([1])]),
         ],
       ),
+      search: tazuna.search(steps: 3),
     ),
     tazuna.scope(
       service: counter(),
       collections_at_most: 1,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(
         depth: 3,
         states: 100,
@@ -127,6 +126,7 @@ pub fn model() -> tazuna.Model {
           tazuna.values(of: tazuna.command_input(add()), try: [tazuna.ints([1])]),
         ],
       ),
+      search: tazuna.search(steps: 3),
     ),
     tazuna.scope(
       service: alarms(),
@@ -141,7 +141,6 @@ pub fn model() -> tazuna.Model {
           at_most: 1,
         ),
       ],
-      steps: 5,
       explore: tazuna.explore(
         depth: 6,
         states: 1000,
@@ -153,24 +152,25 @@ pub fn model() -> tazuna.Model {
           tazuna.values(of: tazuna.command_input(arm()), try: [tazuna.ints([1])]),
         ],
       ),
+      search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: gate(),
       collections_at_most: 1,
       bounds: [],
-      steps: 2,
       explore: tazuna.explore(depth: 1, states: 10, waits: [], values: [
         tazuna.values(of: tazuna.command_input(start()), try: [tazuna.ints([1])]),
       ]),
+      search: tazuna.search(steps: 2),
     ),
     tazuna.scope(
       service: ledger(),
       collections_at_most: 1,
       bounds: [],
-      steps: 2,
       explore: tazuna.explore(depth: 1, states: 10, waits: [], values: [
         tazuna.values(of: tazuna.command_input(put()), try: [tazuna.ints([1])]),
       ]),
+      search: tazuna.search(steps: 2),
     ),
   ])
 }
@@ -178,10 +178,10 @@ pub fn model() -> tazuna.Model {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) { [#("below three", records.total < 3)] },
@@ -222,11 +222,14 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn alarms() -> tazuna.Service(AlarmRecords) {
   tazuna.service(
     name: "alarms",
-    init: AlarmRecords(opened: table.new(), armed: table.new()),
+    initial: AlarmRecords(opened: table.new(), armed: table.new()),
     apply: alarm_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(open()), tazuna.declare_command(arm())],
-    machines: [tazuna.erase_machine(alarm())],
+    declarations: [
+      tazuna.declare_command(open()),
+      tazuna.declare_command(arm()),
+    ],
+    subscriptions: [],
+    machines: [tazuna.any_machine(alarm())],
     reactions: [],
     invariants: fn(_records: AlarmRecords) { [] },
     responses: [
@@ -365,10 +368,13 @@ fn arming_deadline(
 fn ledger() -> tazuna.Service(LedgerRecords) {
   tazuna.service(
     name: "ledger",
-    init: LedgerRecords(last: 0),
+    initial: LedgerRecords(last: 0),
     apply: ledger_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(put()), tazuna.declare_command(write())],
+    declarations: [
+      tazuna.declare_command(put()),
+      tazuna.declare_command(write()),
+    ],
+    subscriptions: [],
     machines: [],
     reactions: [copy()],
     invariants: fn(_records: LedgerRecords) { [] },
@@ -450,11 +456,14 @@ fn copy() -> tazuna.Reaction(LedgerRecords, LedgerEvent) {
 fn replies() -> tazuna.Service(ReplyRecords) {
   tazuna.service(
     name: "replies",
-    init: ReplyRecords(asked: table.new()),
+    initial: ReplyRecords(asked: table.new()),
     apply: reply_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(ask()), tazuna.declare_command(reply())],
-    machines: [tazuna.erase_machine(replier())],
+    declarations: [
+      tazuna.declare_command(ask()),
+      tazuna.declare_command(reply()),
+    ],
+    subscriptions: [],
+    machines: [tazuna.any_machine(replier())],
     reactions: [],
     invariants: fn(_records: ReplyRecords) { [] },
     responses: [
@@ -581,15 +590,15 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
 fn gate() -> tazuna.Service(GateRecords) {
   tazuna.service(
     name: "gate",
-    init: GateRecords(open: True, last: 0),
+    initial: GateRecords(open: True, last: 0),
     apply: gate_apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(start()),
       tazuna.declare_command(close()),
       tazuna.declare_command(fan()),
       tazuna.declare_command(set()),
     ],
+    subscriptions: [],
     machines: [],
     reactions: [gate_reaction()],
     invariants: fn(_records: GateRecords) { [] },

@@ -7,19 +7,19 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -123,16 +124,31 @@
+@@ -126,16 +127,31 @@
  }
  
  pub fn spec() -> tazuna.Spec {
--  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [
--    tazuna.external(name: "mail", declares: [
+-  tazuna.spec(services: [tazuna.any_service(counter())], externals: [
+-    tazuna.external(name: "mail", declarations: [
 -      tazuna.declare_external_command(send()),
 -    ]),
 -  ])
 +  tazuna.spec(
-+    services: [tazuna.erase_service(counter()), tazuna.erase_service(ledger())],
++    services: [tazuna.any_service(counter()), tazuna.any_service(ledger())],
 +    externals: [
-+      tazuna.external(name: "mail", declares: [
++      tazuna.external(name: "mail", declarations: [
 +        tazuna.declare_external_command(send()),
 +      ]),
 +    ],
@@ -37,14 +37,14 @@
 +          at_most: 2,
 +        ),
 +      ],
-+      steps: 2,
 +      explore: tazuna.explore(depth: 1, states: 10, waits: [], values: []),
++      search: tazuna.search(steps: 2),
 +    ),
 +    tazuna.scope(
        service: counter(),
        collections_at_most: 1,
        bounds: [],
-@@ -141,3 +157,69 @@
+@@ -144,3 +160,69 @@
      ),
    ])
  }
@@ -62,7 +62,7 @@
 +fn ledger() -> tazuna.Service(Books) {
 +  tazuna.service(
 +    name: "ledger",
-+    init: Books(entries: table.new(), notes: []),
++    initial: Books(entries: table.new(), notes: []),
 +    apply: fn(ctx: tazuna.ApplyContext(Books), e: Booking) {
 +      case e {
 +        Booked(k, t) ->
@@ -74,8 +74,8 @@
 +        Sent(_) -> ctx.records
 +      }
 +    },
-+    subscribes: [],
-+    declares: [tazuna.declare_command(book())],
++    declarations: [tazuna.declare_command(book())],
++    subscriptions: [],
 +    machines: [],
 +    reactions: [mail_booking()],
 +    invariants: fn(_b: Books) {

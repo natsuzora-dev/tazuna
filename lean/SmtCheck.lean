@@ -379,7 +379,7 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
 /-- The builder's own kinds are the handles a function of the step makes, each with the `on_answer` sites that
 function writes: `once` sends `put` with its site, so `put` at that site is the only kind, even with `twice` listed
 too. -/
-def unsentSvc : ServiceV := { cascSvc 1 with declares := [.command { twiceC with name := "put" }, .command twiceC] }
+def unsentSvc : ServiceV := { cascSvc 1 with declarations := [.command { twiceC with name := "put" }, .command twiceC] }
 
 def ownKindsCheck : IO Bool := do
   let owns := (svcLayout unsentSvc 2).owns
@@ -419,7 +419,7 @@ def bothE : Expr bothG [] (.fn [Ty.reactionContext recordsT, .int] (.list (.dsl 
   .lam (.list (.cons (sendFromE (.there .here) 34) (.cons (sendFromE .here 35) .nil)))
 
 def bothSvc : ServiceV :=
-  { cascSvc 1 with declares := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
+  { cascSvc 1 with declarations := [.command { twiceC with name := "dbl" }, .command { twiceC with name := "inc" }],
                    reactions := [⟨"both", ⟨⟨[], ⟨⟨⟨"m.f33", 1⟩, ""⟩, _, bothDefs, rfl, rfl, bothE⟩, ()⟩, rfl, rfl⟩⟩] }
 
 def perSendCheck : IO Bool := do

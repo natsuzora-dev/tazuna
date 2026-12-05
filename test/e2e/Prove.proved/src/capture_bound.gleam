@@ -15,7 +15,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(seen())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(seen())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -24,8 +24,8 @@ pub fn model() -> tazuna.Model {
       service: seen(),
       collections_at_most: 1,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 3),
     ),
   ])
 }
@@ -34,10 +34,10 @@ fn seen() -> tazuna.Service(Records) {
   let allowed = bag.from_list([0, 1, 2, 3, 4])
   tazuna.service(
     name: "seen",
-    init: Records(seen: bag.from_list([])),
+    initial: Records(seen: bag.from_list([])),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(drop())],
+    declarations: [tazuna.declare_command(drop())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) {

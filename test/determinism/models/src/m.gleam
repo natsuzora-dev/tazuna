@@ -32,10 +32,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn tasks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tasks",
-    init: Records(tasks: table.new()),
+    initial: Records(tasks: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(r: Records) { [#("at most 2", table.size(r.tasks) <= 2)] },
@@ -46,7 +46,7 @@ fn tasks() -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(tasks())], externals: [])
 }
 
 fn scope(slots: Int) -> tazuna.Scope {
@@ -59,8 +59,8 @@ fn scope(slots: Int) -> tazuna.Scope {
         at_most: slots,
       ),
     ],
-    steps: 3,
     explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+    search: tazuna.search(steps: 3),
   )
 }
 

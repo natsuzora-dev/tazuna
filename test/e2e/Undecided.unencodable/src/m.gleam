@@ -17,7 +17,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(watcher())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(watcher())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -31,8 +31,8 @@ pub fn model() -> tazuna.Model {
           at_most: 2,
         ),
       ],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
   ])
 }
@@ -40,10 +40,10 @@ pub fn model() -> tazuna.Model {
 fn watcher() -> tazuna.Service(Records) {
   tazuna.service(
     name: "watcher",
-    init: Records(seen: table.new()),
+    initial: Records(seen: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(see())],
+    declarations: [tazuna.declare_command(see())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: invariants,

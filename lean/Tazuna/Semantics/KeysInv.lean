@@ -70,7 +70,7 @@ theorem KeysOk.congr {s s' : State v} (h : KeysOk T s) (hm : s'.machines = s.mac
   fun sm hsm => hr ▸ h sm (hm ▸ hsm)
 
 theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
-    (hidle : ∀ m ∈ v.machines, m.instances.fn (v.init, ()) = []) : KeysOk T (State.init v) := by
+    (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) : KeysOk T (State.init v) := by
   intro sm h
   simp only [State.init, PerMachine.toSigma_ofFn, List.mem_map] at h
   obtain ⟨m, hm, rfl⟩ := h

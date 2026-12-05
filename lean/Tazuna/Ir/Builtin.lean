@@ -125,12 +125,12 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | eraseService | command | query | machine | eraseMachine | timers | noTimers | lateByAtMost | noBound
+  | spec | service | anyService | command | query | machine | anyMachine | timers | noTimers | lateByAtMost | noBound
   | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe
-  | model | scope | explore | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
+  | model | scope | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | ints | strings | dates | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | bound | tableField | bagField | listField | machineInstances | response
@@ -253,17 +253,17 @@ def sig : Prim → PrimSig :=
       ret := .dsl .spec [] }
   | .service =>
     { name := "service",
-      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `init` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.",
+      doc := "A service. `apply` folds an event into the records: events are the only writes, so a time the records keep, such as a deadline, is written there from `ctx.now`. The service owns the commands, queries and sources it declares, and its scenarios run from `initial` at time 0. `cascade` is the most own commands and queries one step may run, each started by a `send_command` or `send_query` effect, the same bound for every input; a step that runs more faults with `Fault.cascadeLimit`. Once the step's cascade ends, `invariants` and every machine instance's are checked, and a broken rule faults the step with `Fault.invariant`. A step that faults leaves the state as it was.",
       tvars := ["records", "event", "caller"], dataArgs := true, needsEq := [2],
-      params := [l "name" .str, l "init" a, l "apply" (kept (.fn [.applyContext a, b] a)),
-        l "subscribes" (.list (.dsl .subscription [b])), l "declares" (.list (.dsl .declared [a, b, param 2])),
+      params := [l "name" .str, l "initial" a, l "apply" (kept (.fn [.applyContext a, b] a)),
+        l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
         l "machines" (.list (.dsl .anyMachine [a, b])),
         l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (kept (.fn [a] Ty.rules)),
         l "responses" (.list (.dsl .response [a, b])), l "cascade" .int,
         l "scenarios" (.list (.dsl .scenario [a, b, param 2]))],
       ret := .dsl .service [a] }
-  | .eraseService =>
-    { name := "erase_service",
+  | .anyService =>
+    { name := "any_service",
       doc := "The service with its records type erased, for a spec's list of services, whose records differ.",
       tvars := ["records"], dataArgs := true,
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
@@ -291,8 +291,8 @@ def sig : Prim → PrimSig :=
         l "effect" (keptEffects (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .effect [b])))),
         l "invariants" (kept (.fn [.machineContext a (param 2) (param 3)] Ty.rules))],
       ret := .dsl .machine [a, b, param 2, param 3] }
-  | .eraseMachine =>
-    { name := "erase_machine",
+  | .anyMachine =>
+    { name := "any_machine",
       doc := "The machine with its key and state types erased, for a service's list of machines, whose keys and states differ.",
       tvars := ["records", "event", "key", "state"], dataArgs := true,
       params := [p "machine" (.dsl .machine [a, b, param 2, param 3])], ret := .dsl .anyMachine [a, b] }
@@ -322,7 +322,7 @@ def sig : Prim → PrimSig :=
       ret := .dsl .reaction [a, b] }
   | .external =>
     { name := "external", doc := "An external service: the commands, queries and sources it declares, which it owns.", tvars := [],
-      params := [l "name" .str, l "declares" (.list (.dsl .declared [Ty.externalOwner, Ty.externalOwner, Ty.externalOwner]))],
+      params := [l "name" .str, l "declarations" (.list (.dsl .declared [Ty.externalOwner, Ty.externalOwner, Ty.externalOwner]))],
       ret := .dsl .external [] }
   | .externalCommand =>
     { name := "external_command", doc := "A command of an external, named by a string literal. The external that lists it owns it; check requires one to.",
@@ -402,10 +402,10 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); inputs per run that search unrolls (`steps`, at least 1); and what `explore` covers (`explore`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.",
+      doc := "How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); what `explore` covers (`explore`); and how far `search` runs (`search`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.",
       tvars := ["records"], dataArgs := true,
       params := [l "service" (.dsl .service [a]), l "collections_at_most" .int, l "bounds" (.list (.dsl .bound [a])),
-        l "steps" .int, l "explore" (.dsl .explore [a])],
+        l "explore" (.dsl .explore [a]), l "search" (.dsl .search [])],
       ret := .dsl .scope [] }
   | .explore =>
     { name := "explore",
@@ -413,6 +413,9 @@ def sig : Prim → PrimSig :=
       tvars := ["records"], dataArgs := true,
       params := [l "depth" .int, l "states" .int, l "waits" (.list .span), l "values" (.list (.dsl .values [a]))],
       ret := .dsl .explore [a] }
+  | .search =>
+    { name := "search", doc := "What `search` covers in a scope's service: it unrolls runs of up to `steps` inputs, at least 1.",
+      tvars := [], params := [l "steps" .int], ret := .dsl .search [] }
   | .values =>
     { name := "values",
       doc := "The values `explore` tries for an input of the kind `of` besides its fields' boundaries, one entry per leaf type in `try`: every Int field of the input takes the Ints, every String field the Strings, and every Date field the Dates. A field's boundaries are the values on both sides of each literal the kind's `accepts`, a command's `decide`, or a function they call compares the field with, such as 10 and 11 for `line.quantity <= 10`, so `try` lists no value at a limit the spec writes. A Duration field takes the Ints as milliseconds. An Id field takes the ids the service's out lines showed, the outside ids the state holds and those the spec names, and as many others as `outside_ids` says. Each explore line lists every field's values by source under `values`; a kind tries no input that holds a field with no value, nor an outside id the spec does not name without `outside_ids`, and each explore line lists such fields under `untried`.",
@@ -577,11 +580,11 @@ def module : Prim → DslModule
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
-  | .require | .spec | .service | .eraseService | .command | .query | .machine | .eraseMachine | .timers | .noTimers
+  | .require | .spec | .service | .anyService | .command | .query | .machine | .anyMachine | .timers | .noTimers
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
-  | .subscribe | .model | .scope | .explore | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
+  | .subscribe | .model | .scope | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
   | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent

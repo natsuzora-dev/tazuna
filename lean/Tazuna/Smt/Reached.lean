@@ -208,7 +208,7 @@ end
 command's input, each answer's value and each event. -/
 def inputTys (v : ServiceV) : List Ty :=
   v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
-    v.subscribes.map (·.event) ++ v.machines.map (·.key)
+    v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
 /-- Whether a collection type has its datatype with at least `n` slots: none bounds nothing, so no number of slots
 holds every collection. -/
@@ -404,7 +404,7 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
     left
     obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hfit _ (List.mem_append_left _
       (List.mem_append_right _ (List.mem_map_of_mem (List.mem_iff_get.2 ⟨i, rfl⟩))))
-      (v.subscribes.get i).event_data value hxb)
+      (v.subscriptions.get i).event_data value hxb)
     simp only [inputVals, hw, Option.map_some, Option.isSome_some]
   | clock time tm =>
     left

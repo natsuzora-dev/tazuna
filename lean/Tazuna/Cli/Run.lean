@@ -69,7 +69,7 @@ def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → String
   | .query i .. => "query " ++ (v.queries.get i).name
   | .answer k .. => an k
   | .unmatched .. => "unmatched answer"
-  | .event i _ => (InputKind.event (v.subscribes.get i).source (v.subscribes.get i).name none).text
+  | .event i _ => (InputKind.event (v.subscriptions.get i).source (v.subscriptions.get i).name none).text
   | .clock _ none => "clock"
   | .clock _ (some ⟨j, _⟩) => "clock firing " ++ (v.machines.get j).name
 

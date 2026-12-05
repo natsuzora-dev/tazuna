@@ -87,7 +87,7 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
   invariants : v.invariants.asSite ∈ P
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
-  subscribes : ∀ x ∈ v.subscribes, (sub x).wrap.asSite ∈ P
+  subscriptions : ∀ x ∈ v.subscriptions, (sub x).wrap.asSite ∈ P
   responses : ∀ r ∈ v.responses, r.Reach P
 
 abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s => s) v
@@ -381,8 +381,8 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     obtain rfl := Option.some.inj ht
     exact hf
   case noTimers => intro _ _ t ht; cases ht
-  case eraseMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
-  case eraseService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
+  case anyMachine => rintro ⟨m, ⟨⟩⟩ ⟨hm, -⟩; exact hm
+  case anyService => rintro ⟨v, ⟨⟩⟩ ⟨hv, -⟩; exact hv
   case reaction =>
     rintro ⟨name, react, ⟨⟩⟩ ⟨-, hr, -⟩
     exact hr
@@ -396,7 +396,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨f, ⟨⟩⟩ ⟨hf, -⟩
     exact hf
   case scope =>
-    rintro ⟨v, collectionsAtMost, bounds, steps, ex, ⟨⟩⟩ ⟨-, -, hc, -⟩
+    rintro ⟨v, collectionsAtMost, bounds, ex, search, ⟨⟩⟩ ⟨-, -, hc, -⟩
     exact hc
   case model =>
     rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
@@ -414,7 +414,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨name, wrap, ⟨⟩⟩ ⟨-, hw, -⟩
     exact hw
   case service =>
-    rintro ⟨name, init, apply, subs, decl, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hs, hd, hm, hx, hi, hr, hb, -⟩
+    rintro ⟨name, initial, apply, decl, subs, ms, xs, inv, resp, bnds, scs, ⟨⟩⟩ ⟨-, -, ha, hd, hs, hm, hx, hi, hr, hb, -⟩
     refine ⟨hm, hx, ha, hi, fun x hx' => ?_, fun x hx' => ?_, hs, hr⟩
     · obtain ⟨d, hdm, hdx⟩ := List.mem_filterMap.1 hx'
       match d, hdx, hd d hdm with
@@ -428,7 +428,7 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     have h : ServiceDecl.Reach P w := hs w hw
     refine ⟨h.machines, h.reactions, h.apply, h.invariants, h.commands, h.queries, fun x hx => ?_, h.responses⟩
     obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    exact h.subscribes y hy
+    exact h.subscriptions y hy
   case externalQuery =>
     rintro ⟨name, ens, ⟨⟩⟩ ⟨-, he, -⟩
     exact he

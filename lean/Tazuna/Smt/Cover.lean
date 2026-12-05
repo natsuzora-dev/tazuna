@@ -32,7 +32,7 @@ def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
   | .query .. => some []
   | .answer to ⟨t, value⟩ =>
     if h : t.isData = true then (embedV L t (Ty.up _ h value)).map fun w => [.int (Int.ofNat to), w] else none
-  | .event i value => (embedV L _ (Ty.up _ (v.subscribes.get i).event_data value)).map fun w => [w]
+  | .event i value => (embedV L _ (Ty.up _ (v.subscriptions.get i).event_data value)).map fun w => [w]
   | .clock time none => some [.int time]
   | .clock time (some t) =>
     (embedV L _ (Ty.up _ (v.machines.get t.machine).key_data t.key)).map fun w => [.int time, w]

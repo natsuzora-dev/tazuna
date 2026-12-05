@@ -11,7 +11,7 @@ inductive Dsl where
   | spec | service | command | query | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | budget | bound | collection | response | scenario | step | requester | fresh | closure | effectClosure
-  | anyService | anyMachine | timers | inputKind | explore
+  | anyService | anyMachine | timers | inputKind | explore | search
 deriving Repr, DecidableEq, Inhabited
 
 enum_list Dsl
@@ -43,7 +43,7 @@ def decl : Dsl → String × List String × String
   | .subscription => ("Subscription", ["event"], "Another service's event, received as one of this service's.")
   | .model => ("Model", [],
       "The scope prove, explore and search check the root module's `spec()` in. The scope changes which answers they can give, never what the spec means.")
-  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, search's run length, and what explore covers.")
+  | .scope => ("Scope", [], "How far prove, explore and search look in one service: the bounds of its collections, what explore covers, and how far search runs.")
   | .values => ("Values", ["records"], "The values `explore` tries for one input kind's fields besides their boundaries, by leaf type.")
   | .domain => ("Domain", [], "The values of one leaf type that `explore` tries: Ints, Strings or Dates.")
   | .budget => ("Budget", [], "At most how much of one measure a run of the model may spend.")
@@ -60,12 +60,13 @@ def decl : Dsl → String × List String × String
   | .effectClosure => ("EffectClosure", ["function"],
       "A function a structure value keeps that takes data and returns effects: Gleam writes it as the function type; Lean keeps its source.")
   | .anyService => ("AnyService", [],
-      "A service with its records type erased, so that a spec lists services of different records: `erase_service` makes one.")
+      "A service with its records type erased, so that a spec lists services of different records: `any_service` makes one.")
   | .anyMachine => ("AnyMachine", ["records", "event"],
-      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `erase_machine` makes one.")
+      "A machine with its key and state types erased, so that a service lists machines of different keys and states: `any_machine` makes one.")
   | .timers => ("Timers", ["records", "key", "state"],
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
   | .explore => ("Explore", ["records"], "What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.")
+  | .search => ("Search", [], "What `search` covers in one service: the most inputs of a run it unrolls.")
   | .inputKind => ("InputKind", ["records"],
       "A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.")
 

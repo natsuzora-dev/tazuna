@@ -7,10 +7,10 @@ import tazuna
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply.apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add.add())],
+    declarations: [tazuna.declare_command(add.add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: checks.invariants,
@@ -25,7 +25,7 @@ pub fn scope() -> tazuna.Scope {
     service: service(),
     collections_at_most: 1,
     bounds: [],
-    steps: 5,
     explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+    search: tazuna.search(steps: 5),
   )
 }

@@ -1099,7 +1099,7 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
     have hn1 : w.names.bind (Input.ids T (.event i value)) = ns1 := by simp only [Input.ids, e1]
     obtain ⟨value', hde, hse⟩ := dec_same (wire_ordered chk (subscribe_wire i)).1
       (wire_ordered chk (subscribe_wire i)).2 (named hn1 (.refl _)) he
-    have hfin : finIdx v.subscribes (fun sub => v.eventName sub == v.eventName (v.subscribes.get i)) = some i :=
+    have hfin : finIdx v.subscriptions (fun sub => v.eventName sub == v.eventName (v.subscriptions.get i)) = some i :=
       finIdx_eq (by simp) fun j hj => nodup_get_inj (f := v.eventName) chk.subscriptions (by simpa using hj)
     refine ⟨.event i value', hn1.symm, rfl, ?_, .event i hse,
       fun _ => noAnswer w.state _ (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h), fun a' b' => ?_⟩

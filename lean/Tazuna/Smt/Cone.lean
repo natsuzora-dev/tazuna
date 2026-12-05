@@ -38,7 +38,7 @@ def SymInput.evs (P : List AnySite) (i : Nat) : SymInput L v shs n → Option (L
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
   | .answer k _ _ _ => answerEvs P v i (answerTy shs[k].output shs[k].rejection)
   | .unmatched t _ _ => answerEvs P v i t
-  | .event k _ => if v.quiet i then some ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i) else none
+  | .event k _ => if v.quiet i then some ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i) else none
   | .clock .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
 
@@ -99,7 +99,7 @@ def SymInput.ownSites (P : List AnySite) (inp : SymInput L v shs n) : Option Kin
   let cs ← cascEvs P v i
   let casc := (v.liveSites i (fun j => cs.contains j) false).map (·.source.site)
   match inp with
-  | .event k _ => pure ⟨casc, reactionsOwnSites i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j)
+  | .event k _ => pure ⟨casc, reactionsOwnSites i (fun j => ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i).contains j)
       v.reactions⟩
   | .clock .. => pure ⟨casc, machinesOwnSites v.machines⟩
   | _ => none
@@ -315,9 +315,9 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L
       simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
-theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term (L.sort _)} (s : State v)
-    (value : (v.subscribes.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } [(v.subscribes.get k).wrap.fn (value, ())] = .ok a) :
+theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
+    (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
+    (h : Step.applyEvents T { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).LiveJ P a := by
   refine liveJ_apply T hv _ _ (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
@@ -328,10 +328,10 @@ theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term (L
     intro ev hev he
     simp only [List.mem_singleton] at hev
     subst hev
-    have hsub : v.subscribes.get k ∈ v.subscribes := List.get_mem _ _
-    obtain ⟨hevt, hΓ⟩ := hq.subscribes _ hsub
-    have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
-      have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+    have hsub : v.subscriptions.get k ∈ v.subscriptions := List.get_mem _ _
+    obtain ⟨hevt, hΓ⟩ := hq.subscriptions _ hsub
+    have hps : (Ty.tuple [(v.subscriptions.get k).event]).isData = true := by
+      have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     erw [Fun.fn_app _ hps he, Ty.up_down]
     exact Closure.ok_eval (eventDecl_some hi).1 _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
       (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
@@ -377,7 +377,7 @@ theorem ownSites_some {inp : SymInput L v shs n} {c : KindOwnSites} (h : inp.own
     ∃ i cs, eventDecl v = some i ∧ cascEvs P v i = some cs ∧
       c.casc = (v.liveSites i (fun j => cs.contains j) false).map (·.source.site) ∧
       ((∃ k sv, inp = .event k sv ∧
-        c.entry = reactionsOwnSites i (fun j => ((v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i).contains j) v.reactions) ∨
+        c.entry = reactionsOwnSites i (fun j => ((v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i).contains j) v.reactions) ∨
         ∃ t tm, inp = .clock t tm ∧ c.entry = machinesOwnSites v.machines) := by
   simp only [SymInput.ownSites, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
   obtain ⟨i, hi, cs, hcs, h⟩ := h
@@ -394,9 +394,9 @@ theorem ownSites_some {inp : SymInput L v shs n} {c : KindOwnSites} (h : inp.own
   | _ => cases h
 
 /-- The cascade of an event line starts with what its kind reads (`SymInput.ownSites`). -/
-theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Term (L.sort _)} (s : State v)
-    (value : (v.subscribes.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } [(v.subscribes.get k).wrap.fn (value, ())] = .ok a) :
+theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
+    (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
+    (h : Step.applyEvents T { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).KeepsQueue P a := by
   intro c hc
   obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := ownSites_some hc
@@ -408,15 +408,15 @@ theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscribes.length) {sv : Te
   obtain ⟨casc, entry⟩ := c
   simp only at hcasc hentry
   subst hcasc hentry
-  refine Step.event_queueOwnSites T hUser hq hv (okV := (· ∈ (v.subscribes.get k).wrap.evs i ++ v.cascadeEvs i))
+  refine Step.event_queueOwnSites T hUser hq hv (okV := (· ∈ (v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i))
     (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun m hm z hz => List.mem_map.2 ⟨z, by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hz⟩, rfl⟩) s _ ?_ h
   intro he
-  have hsub : v.subscribes.get k ∈ v.subscribes := List.get_mem _ _
-  obtain ⟨hevt, hΓ⟩ := hq.subscribes _ hsub
-  have hps : (Ty.tuple [(v.subscribes.get k).event]).isData = true := by
-    have := (v.subscribes.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
+  have hsub : v.subscriptions.get k ∈ v.subscriptions := List.get_mem _ _
+  obtain ⟨hevt, hΓ⟩ := hq.subscriptions _ hsub
+  have hps : (Ty.tuple [(v.subscriptions.get k).event]).isData = true := by
+    have := (v.subscriptions.get k).wrap.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
   erw [Fun.fn_app _ hps he, Ty.up_down]
   exact Closure.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)

@@ -19,7 +19,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tags())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(tags())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -28,8 +28,8 @@ pub fn model() -> tazuna.Model {
       service: tags(),
       collections_at_most: 2,
       bounds: [],
-      steps: 2,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 2),
     ),
   ])
 }
@@ -37,10 +37,10 @@ pub fn model() -> tazuna.Model {
 fn tags() -> tazuna.Service(Records) {
   tazuna.service(
     name: "tags",
-    init: Records(flip: False),
+    initial: Records(flip: False),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(go()), tazuna.declare_command(tag())],
+    declarations: [tazuna.declare_command(go()), tazuna.declare_command(tag())],
+    subscriptions: [],
     machines: [],
     reactions: [on_went()],
     invariants: fn(_records: Records) { [] },

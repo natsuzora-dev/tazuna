@@ -13,7 +13,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(counter())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -29,8 +29,8 @@ pub fn model() -> tazuna.Model {
         service: counter(),
         collections_at_most: 1,
         bounds: [],
-        steps: 3,
         explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+        search: tazuna.search(steps: 3),
       ),
     ],
   )
@@ -39,10 +39,10 @@ pub fn model() -> tazuna.Model {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(count: 0),
+    initial: Records(count: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: invariants,

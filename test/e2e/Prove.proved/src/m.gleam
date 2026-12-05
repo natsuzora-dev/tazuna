@@ -51,10 +51,10 @@ pub type JobPhase {
 pub fn spec() -> tazuna.Spec {
   tazuna.spec(
     services: [
-      tazuna.erase_service(counter()),
-      tazuna.erase_service(marks()),
-      tazuna.erase_service(calendar_checks()),
-      tazuna.erase_service(jobs()),
+      tazuna.any_service(counter()),
+      tazuna.any_service(marks()),
+      tazuna.any_service(calendar_checks()),
+      tazuna.any_service(jobs()),
     ],
     externals: [],
   )
@@ -66,15 +66,15 @@ pub fn model() -> tazuna.Model {
       service: counter(),
       collections_at_most: 1,
       bounds: [],
-      steps: 5,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: marks(),
       collections_at_most: 2,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 3),
     ),
     tazuna.scope(
       service: jobs(),
@@ -85,15 +85,15 @@ pub fn model() -> tazuna.Model {
           at_most: 1,
         ),
       ],
-      steps: 1,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 1),
     ),
     tazuna.scope(
       service: calendar_checks(),
       collections_at_most: 1,
       bounds: [],
-      steps: 1,
       explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      search: tazuna.search(steps: 1),
     ),
   ])
 }
@@ -101,10 +101,10 @@ pub fn model() -> tazuna.Model {
 fn counter() -> tazuna.Service(Records) {
   tazuna.service(
     name: "counter",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(add())],
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
@@ -146,10 +146,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
 fn marks() -> tazuna.Service(MarkRecords) {
   tazuna.service(
     name: "marks",
-    init: MarkRecords(last: None),
+    initial: MarkRecords(last: None),
     apply: apply_mark,
-    subscribes: [],
-    declares: [tazuna.declare_command(go()), tazuna.declare_command(mark())],
+    declarations: [tazuna.declare_command(go()), tazuna.declare_command(mark())],
+    subscriptions: [],
     machines: [],
     reactions: [twice()],
     invariants: fn(_records: MarkRecords) { [] },
@@ -220,10 +220,10 @@ fn send_mark() -> tazuna.Effect(MarkEvent) {
 fn calendar_checks() -> tazuna.Service(Records) {
   tazuna.service(
     name: "calendar",
-    init: Records(total: 0),
+    initial: Records(total: 0),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(check())],
+    declarations: [tazuna.declare_command(check())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_records: Records) { [] },
@@ -289,11 +289,14 @@ fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
 fn jobs() -> tazuna.Service(JobRecords) {
   tazuna.service(
     name: "jobs",
-    init: JobRecords(queued: table.new()),
+    initial: JobRecords(queued: table.new()),
     apply: job_apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(queue()), tazuna.declare_command(run())],
-    machines: [tazuna.erase_machine(runner())],
+    declarations: [
+      tazuna.declare_command(queue()),
+      tazuna.declare_command(run()),
+    ],
+    subscriptions: [],
+    machines: [tazuna.any_machine(runner())],
     reactions: [],
     invariants: fn(_records: JobRecords) { [] },
     responses: [],

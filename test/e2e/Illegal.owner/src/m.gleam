@@ -37,12 +37,12 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
 fn tasks(name: String) -> tazuna.Service(Records) {
   tazuna.service(
     name: name,
-    init: Records(tasks: table.new()),
+    initial: Records(tasks: table.new()),
     apply: apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(add()),
     ],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_r) { [] },
@@ -53,11 +53,11 @@ fn tasks(name: String) -> tazuna.Service(Records) {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(tasks("tasks"))], externals: [
-    tazuna.external(name: "mail", declares: [
+  tazuna.spec(services: [tazuna.any_service(tasks("tasks"))], externals: [
+    tazuna.external(name: "mail", declarations: [
       tazuna.declare_external_command(send()),
     ]),
-    tazuna.external(name: "post", declares: [
+    tazuna.external(name: "post", declarations: [
       tazuna.declare_external_command(send()),
     ]),
   ])

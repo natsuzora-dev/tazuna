@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -141,14 +141,14 @@
+@@ -143,14 +143,14 @@
        explore: tazuna.explore(
          depth: 2,
          states: 50,
@@ -18,4 +18,4 @@
 +          ]),
          ],
        ),
-     ),
+       search: tazuna.search(steps: 3),

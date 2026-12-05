@@ -401,7 +401,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact hx.2 (Subtype.ext (DeclaredV.query.inj h))
   | declareSource | declareExternalCommand | declareExternalQuery => intro _ _ _ _; trivial
   | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput => intro _ _ _; trivial
-  | model | explore => intro _ _ _; trivial
+  | model | explore | search => intro _ _ _; trivial
   | spec =>
     rintro ⟨vs, xs, ⟨⟩⟩ ⟨vs', xs', ⟨⟩⟩ ⟨hvs, -, -⟩ h
     have hm : vs = vs' := (ServiceDecl.decls_resolve _ _ _).symm.trans
@@ -410,18 +410,18 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     intro v hv
     obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hv
     have hs : ServiceDecl.Self R w := forall2_self hvs w hw rfl
-    refine ⟨hs.init, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.responses,
+    refine ⟨hs.initial, hs.apply, fun s hs' => ?_, hs.commands, hs.queries, hs.machines, hs.reactions, hs.responses,
       hs.invariants⟩
     obtain ⟨s0, hs0, rfl⟩ := List.mem_map.1 hs'
-    exact hs.subscribes s0 hs0
-  | eraseService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩ e; exact h (Subtype.ext e)
-  | eraseMachine => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
+    exact hs.subscriptions s0 hs0
+  | anyService => rintro ⟨v, ⟨⟩⟩ ⟨w, ⟨⟩⟩ ⟨h, -⟩ e; exact h (Subtype.ext e)
+  | anyMachine => rintro ⟨m, ⟨⟩⟩ ⟨m', ⟨⟩⟩ ⟨h, -⟩; exact h
   | service =>
-    rintro ⟨n, ini, app, subs, ds, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
-      ⟨n', ini', app', subs', ds', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
-      ⟨-, hini, happ, hsubs, hds, hms, hxs, hinv, hrsp, -⟩ h
+    rintro ⟨n, ini, app, ds, subs, ms, xs, inv, rsp, bnd, scs, ⟨⟩⟩
+      ⟨n', ini', app', ds', subs', ms', xs', inv', rsp', bnd', scs', ⟨⟩⟩
+      ⟨-, hini, happ, hds, hsubs, hms, hxs, hinv, hrsp, -⟩ h
     dsimp only [Prim.den] at h
-    obtain ⟨-, -, -, -, hini', rfl, hsubs', rfl, rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
+    obtain ⟨-, -, -, -, hini', rfl, rfl, hsubs', rfl, rfl, rfl, rfl, -⟩ := ServiceOf.mk.inj (congrArg Subtype.val h)
     clear h
     obtain rfl := eq_of_heq hsubs'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 0) rfl) hini

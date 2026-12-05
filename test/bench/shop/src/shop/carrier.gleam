@@ -22,7 +22,7 @@ pub type Scan {
 }
 
 pub fn external() -> tazuna.External {
-  tazuna.external(name: "carrier", declares: [
+  tazuna.external(name: "carrier", declarations: [
     tazuna.declare_external_command(book()),
     tazuna.declare_source(scan_events()),
   ])

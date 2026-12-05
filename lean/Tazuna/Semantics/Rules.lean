@@ -580,13 +580,13 @@ def tableKeyAdvice : String :=
 /-- The name a trace's event line gives the subscription: its source's name, or `owner.name` where the service
 subscribes to another source of that name, as two owners may list sources of one name with other event types. -/
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
-  if (v.subscribes.filter (·.name == sub.name)).length ≤ 1 then sub.name
+  if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
   else match sub.source with
     | some o => o ++ "." ++ sub.name
     | none => sub.name
 
 /-- The names the service's event lines give its subscriptions, in their order. -/
-def ServiceV.eventNames (v : ServiceV) : List String := v.subscribes.map v.eventName
+def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
 
 /-- Whether a service lists the command or query an own handle names, by the name and the types an own effect of it
 carries, as `Step.runOwn` looks it up. Other handles name nothing of the service. -/
@@ -640,7 +640,7 @@ def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
 /-- The structure rules the service `v` breaks, whose user types are `T`. -/
 def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
-  let inits := v.machines.filterMap fun m => if (m.instances.fn (v.init, ())).isEmpty then none else
+  let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
   let wireNames := (duplicates requests ++ duplicates (v.sources.map (·.1))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one request or source"))
@@ -650,7 +650,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     (Finding.of .wireName s!"{v.name}.{n} names more than one machine, so a clock line could not name its timer"))
   let reactionNames := (duplicates (v.reactions.map (·.name))).map (fun n =>
     (Finding.of .wireName s!"{v.name}.{n} names more than one reaction, so a line could not name the one a request waits for"))
-  let owners := v.declares.filterMap fun
+  let owners := v.declarations.filterMap fun
     | .externalCommand n .. | .externalQuery n .. =>
       some (Finding.of .owner s!"{v.name} declares {n}, an external's command or query")
     | _ => none
@@ -660,7 +660,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let stateList := ("records", v.records) :: v.machines.map fun m => (m.name ++ " state", m.state)
   let stateTypes := stateList.filterMap
     fun (what, t) => if t.wire then none else some (Finding.of .stateType s!"{v.name}: the {what} type is stored state, so it holds no functions")
-  let unknown := v.subscribes.filterMap fun sub =>
+  let unknown := v.subscriptions.filterMap fun sub =>
     if sub.source.isSome then none
     else some (Finding.of .unknownSource s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
@@ -712,7 +712,7 @@ def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindin
 
 /-- The structure rules the external `x` breaks. -/
 def ExternalV.findings (x : ExternalV) : ExternalFindings :=
-  let all := x.declares
+  let all := x.declarations
   let wireNames := (duplicates (all.map (·.name))).map fun n =>
     (Finding.of .wireName s!"{x.name}.{n} is declared more than once")
   let owners := all.filterMap fun
@@ -759,8 +759,8 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
   let topNames := (duplicates names).map fun n => (Finding.of .wireName s!"{n} names more than one service or external")
   -- Each entry as its owner, kind, name and types: the entries of services and externals are typed apart.
   let entries : List (String × HandleKey) :=
-    s.services.flatMap (fun v => v.declares.map fun d => (v.name, d.key)) ++
-      s.externals.flatMap fun x => x.declares.map fun d => (x.name, d.key)
+    s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key)) ++
+      s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key)
   let sharedOwners := (entries.zipIdx.filterMap fun ((o, key), k) =>
     match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
     | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name}")
@@ -800,8 +800,8 @@ theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : r
 external command or query whose answers it may receive. A command or query compares by its key, types included, so
 another service's command or query of the same name is none of the service's. -/
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
-  | .source n t => v.subscribes.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
-  | d@(.command _) | d@(.query _) => v.declares.any (·.key.same d.key)
+  | .source n t => v.subscriptions.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
+  | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
 /-- A declaration an input kind comes from as lines and messages name it: its kind, and its name after its owner's
@@ -816,7 +816,7 @@ types; none for `v`'s own command or query. Two owners may declare entries of on
 the types tell the owner. -/
 def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
   match vs.input with
-  | .source n t => (v.subscribes.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
+  | .source n t => (v.subscriptions.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
 /-- The input kind the value set is of, as lines and messages name it (`DeclKind.named`). -/
@@ -826,16 +826,17 @@ def ModelV.leasts (m : ModelV) : List Least :=
   ⟨"", "resource_limit", m.resourceLimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
     m.scopes.flatMap fun sc =>
     let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
-    [row "collections_at_most" sc.collectionsAtMost 0, row "steps" sc.steps 1] ++
+    [row "collections_at_most" sc.collectionsAtMost 0] ++
       sc.bounds.map (fun c => row (match c.of.text with
         | some t => s!"bound of {t} at_most"
         | none => "bound at_most") c.atMost 0) ++
       let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
       [ex "depth" sc.exploreDepth 0 false, ex "states" sc.exploreStates 1 false] ++
       sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1 true) ++
-      sc.values.flatMap fun vs => vs.domains.filterMap fun
+      (sc.values.flatMap fun vs => vs.domains.filterMap fun
         | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1 false)
-        | _ => none
+        | _ => none) ++
+      [⟨s!"{sc.service}, search", "steps", sc.steps, 1, false⟩]
 
 /-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each bound
 of a collection field or machine of the service and at most one per collection, and no number below its least value. -/
@@ -977,13 +978,13 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
   -- A name spelled exactly as a word a file path parts its names by is escaped (`leadName`, `pairName`, `andName`);
   -- one that is that word only once case is folded is not, so it is refused.
   let names := s.services.map (·.name) ++ s.externals.map (·.name) ++
-    s.externals.flatMap (fun x => x.declares.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
+    s.externals.flatMap (fun x => x.declarations.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
     s.services.flatMap fun v => v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.machines.map (·.name)
   let words := (names.eraseDups.filter fun n => ["event", "then", "and"].any fun w => n != w && n.toLower == w).map
     fun n => (Finding.of .caseName
       s!"{n} is a word trace files part their names by once case is folded, so a file system that folds case could read it as that word")
   words ++ twins "the spec" "service and external" (s.services.map (·.name) ++ s.externals.map (·.name)) ++
-    s.externals.flatMap (fun x => twins x.name "entry" (x.declares.map (·.name))) ++
+    s.externals.flatMap (fun x => twins x.name "entry" (x.declarations.map (·.name))) ++
     T.flatMap (fun d => twins d.name "variant" (d.variants.map (·.name))) ++
     s.services.flatMap fun v =>
       twins v.name "request" (v.commands.map (·.name) ++ v.queries.map (·.name)) ++

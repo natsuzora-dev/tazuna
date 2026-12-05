@@ -19,7 +19,7 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(seeded())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(seeded())], externals: [])
 }
 
 pub fn model() -> tazuna.Model {
@@ -28,12 +28,12 @@ pub fn model() -> tazuna.Model {
       service: seeded(),
       collections_at_most: 1,
       bounds: [],
-      steps: 3,
       explore: tazuna.explore(depth: 3, states: 100, waits: [], values: [
         tazuna.values(of: tazuna.command_input(tag()), try: [
           tazuna.strings(["a"]),
         ]),
       ]),
+      search: tazuna.search(steps: 3),
     ),
   ])
 }
@@ -41,10 +41,10 @@ pub fn model() -> tazuna.Model {
 fn seeded() -> tazuna.Service(Records) {
   tazuna.service(
     name: "seeded",
-    init: Records(tags: bag.from_list(["x", "y"])),
+    initial: Records(tags: bag.from_list(["x", "y"])),
     apply: apply,
-    subscribes: [],
-    declares: [tazuna.declare_command(tag())],
+    declarations: [tazuna.declare_command(tag())],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_records) { [] },

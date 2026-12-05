@@ -1,9 +1,9 @@
 --- m.gleam
 +++ m.gleam
-@@ -152,7 +152,14 @@
+@@ -156,7 +156,14 @@
+       service: counter(),
        collections_at_most: 1,
        bounds: [],
-       steps: 3,
 -      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
 +      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: [
 +        tazuna.values(of: tazuna.source_input(ping_count()), try: [
@@ -13,6 +13,6 @@
 +          tazuna.strings(["x"]),
 +        ]),
 +      ]),
+       search: tazuna.search(steps: 3),
      ),
    ])
- }

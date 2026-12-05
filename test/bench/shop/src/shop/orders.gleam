@@ -83,15 +83,9 @@ pub type Deadline {
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "orders",
-    init: Records(orders: table.new(), prices: table.new()),
+    initial: Records(orders: table.new(), prices: table.new()),
     apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.reservation_events(), wrap: StockNews),
-      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
-      tazuna.subscribe(to: shared.delivery_events(), wrap: DeliveryNews),
-      tazuna.subscribe(to: shared.price_changed_events(), wrap: PriceNews),
-    ],
-    declares: [
+    declarations: [
       tazuna.declare_command(place_order()),
       tazuna.declare_command(cancel_order()),
       tazuna.declare_command(cancel_for()),
@@ -100,7 +94,13 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_source(shared.order_placed_events()),
       tazuna.declare_source(shared.order_cancelled_events()),
     ],
-    machines: [tazuna.erase_machine(payment_deadline())],
+    subscriptions: [
+      tazuna.subscribe(to: shared.reservation_events(), wrap: StockNews),
+      tazuna.subscribe(to: shared.payment_outcome_events(), wrap: PaymentNews),
+      tazuna.subscribe(to: shared.delivery_events(), wrap: DeliveryNews),
+      tazuna.subscribe(to: shared.price_changed_events(), wrap: PriceNews),
+    ],
+    machines: [tazuna.any_machine(payment_deadline())],
     reactions: [follow_up()],
     invariants: invariants,
     responses: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
@@ -566,7 +566,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 3,
       ),
     ],
-    steps: 4,
     explore: tazuna.explore(depth: 6, states: 1000, waits: [], values: [
       // A line's units and price take the values around the rules' limits. One
       // string serves as SKU, customer, email and address, and "" as the
@@ -610,5 +609,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(1),
       ]),
     ]),
+    search: tazuna.search(steps: 4),
   )
 }

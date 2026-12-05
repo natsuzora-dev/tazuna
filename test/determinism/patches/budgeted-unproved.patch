@@ -9,8 +9,8 @@
 -      service: counter(),
 -      collections_at_most: 1,
 -      bounds: [],
--      steps: 5,
 -      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+-      search: tazuna.search(steps: 5),
 -    ),
 -  ])
 +  tazuna.model(
@@ -28,8 +28,8 @@
 +        service: counter(),
 +        collections_at_most: 1,
 +        bounds: [],
-+        steps: 5,
 +        explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
++        search: tazuna.search(steps: 5),
 +      ),
 +    ],
 +  )

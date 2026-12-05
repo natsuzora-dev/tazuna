@@ -74,14 +74,9 @@ const riskiest: Int = 80
 pub fn service() -> tazuna.Service(Records) {
   tazuna.service(
     name: "payments",
-    init: Records(payments: table.new()),
+    initial: Records(payments: table.new()),
     apply: apply,
-    subscribes: [
-      tazuna.subscribe(to: shared.order_placed_events(), wrap: Ordered),
-      tazuna.subscribe(to: shared.reservation_events(), wrap: StockHeld),
-      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: Withdrawn),
-    ],
-    declares: [
+    declarations: [
       tazuna.declare_command(start_screening()),
       tazuna.declare_command(retry_payment()),
       tazuna.declare_command(refund_payment()),
@@ -90,7 +85,12 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.declare_query(payment_state()),
       tazuna.declare_source(shared.payment_outcome_events()),
     ],
-    machines: [tazuna.erase_machine(gateway_call())],
+    subscriptions: [
+      tazuna.subscribe(to: shared.order_placed_events(), wrap: Ordered),
+      tazuna.subscribe(to: shared.reservation_events(), wrap: StockHeld),
+      tazuna.subscribe(to: shared.order_cancelled_events(), wrap: Withdrawn),
+    ],
+    machines: [tazuna.any_machine(gateway_call())],
     reactions: [charge_flow()],
     invariants: invariants,
     responses: [screening_ends_within_5_minutes()],
@@ -538,7 +538,6 @@ pub fn scope() -> tazuna.Scope {
         at_most: 3,
       ),
     ],
-    steps: 4,
     explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
       // Every amount is positive, a score up to 80 lets the charge go ahead, and
       // the gateway scores 0 to 100.
@@ -584,5 +583,6 @@ pub fn scope() -> tazuna.Scope {
         tazuna.outside_ids(1),
       ]),
     ]),
+    search: tazuna.search(steps: 4),
   )
 }

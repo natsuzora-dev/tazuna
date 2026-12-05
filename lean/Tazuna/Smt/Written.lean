@@ -131,7 +131,7 @@ def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInp
       (capT L L.written.atMost (v.queries.get i).input input)
   | .answer k _ _ value => capT L L.written.atMost (answerTy shs[k].output shs[k].rejection) value
   | .unmatched t _ value => capT L L.written.atMost t value
-  | .event i value => capT L L.written.atMost (v.subscribes.get i).event value
+  | .event i value => capT L L.written.atMost (v.subscriptions.get i).event value
   | .clock _ none => tt
   | .clock _ (some ⟨j, k⟩) => capT L L.written.atMost (v.machines.get j).key k
 

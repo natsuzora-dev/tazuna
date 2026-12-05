@@ -1,11 +1,14 @@
 --- m.gleam
 +++ m.gleam
-@@ -112,9 +112,9 @@
-     init: Records(total: 0, last: None),
+@@ -112,12 +112,12 @@
+     initial: Records(total: 0, last: None),
      apply: apply,
-     subscribes: [],
--    declares: [tazuna.declare_command(add()), tazuna.declare_command(audit())],
-+    declares: [tazuna.declare_command(audit()), tazuna.declare_command(add())],
+     declarations: [
+-      tazuna.declare_command(add()),
+       tazuna.declare_command(audit()),
++      tazuna.declare_command(add()),
+     ],
+     subscriptions: [],
      machines: [],
 -    reactions: [notify(), recheck()],
 +    reactions: [recheck(), notify()],

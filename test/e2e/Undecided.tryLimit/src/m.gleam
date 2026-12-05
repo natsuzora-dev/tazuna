@@ -13,20 +13,20 @@ pub type Caller {
 }
 
 pub fn spec() -> tazuna.Spec {
-  tazuna.spec(services: [tazuna.erase_service(pool())], externals: [])
+  tazuna.spec(services: [tazuna.any_service(pool())], externals: [])
 }
 
 fn pool() -> tazuna.Service(Records) {
   tazuna.service(
     name: "pool",
-    init: Records(made: 0),
+    initial: Records(made: 0),
     apply: apply,
-    subscribes: [],
-    declares: [
+    declarations: [
       tazuna.declare_command(make()),
       tazuna.declare_query(peek()),
       tazuna.declare_query(made()),
     ],
+    subscriptions: [],
     machines: [],
     reactions: [],
     invariants: fn(_records) { [] },
