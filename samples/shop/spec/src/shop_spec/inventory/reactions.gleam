@@ -2,7 +2,7 @@
 
 import shop_spec/inventory/commands
 import shop_spec/inventory/state.{type Event, type Records}
-import shop_spec/orders/events as orders_events
+import shop_spec/orders/order_events
 import tazuna.{type Reaction, type ReactionContext}
 
 pub fn stock_holding() -> Reaction(Records, Event) {
@@ -10,7 +10,7 @@ pub fn stock_holding() -> Reaction(Records, Event) {
     name: "stock holding",
     react: fn(_ctx: ReactionContext(Records), event) {
       case event {
-        state.OrderNews(news: orders_events.OrderPlaced(order:, lines:)) -> [
+        state.OrderNews(news: order_events.OrderPlaced(order:, lines:)) -> [
           tazuna.send_command(
             command: commands.hold_stock(),
             input: commands.Hold(order:, lines:),

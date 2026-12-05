@@ -2,8 +2,8 @@
 
 import shop_spec/caller.{type Caller}
 import shop_spec/inventory/state.{type Event, type Records}
-import shop_spec/orders/events.{type Line} as _orders_events
-import tazuna.{type Command, type CommandContext, type Id}
+import shop_spec/orders/order_events.{type Line}
+import tazuna.{type Command, type CommandContext, type Id, type Never}
 import tazuna/bag.{type Bag}
 import tazuna/table
 
@@ -20,7 +20,7 @@ pub type Hold {
   Hold(order: Id, lines: Bag(Line))
 }
 
-pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Rejection) {
+pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Never) {
   tazuna.command(
     name: "restock product",
     callers: [tazuna.Outside(caller.Staff)],

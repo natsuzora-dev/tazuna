@@ -1,15 +1,15 @@
 //// Orders' scenarios, compared with the snapshots in snapshots/orders/.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/inventory/events as inventory_events
+import shop_spec/inventory/stock_events
 import shop_spec/mailer
 import shop_spec/orders/commands
-import shop_spec/orders/events as orders_events
 import shop_spec/orders/machines
+import shop_spec/orders/order_events
 import shop_spec/orders/queries
 import shop_spec/orders/reactions
 import shop_spec/orders/state.{type Event, type Records}
-import shop_spec/payments/events as payments_events
+import shop_spec/payments/payment_events
 import tazuna.{type Scenario}
 import tazuna/bag
 import tazuna/duration
@@ -27,18 +27,18 @@ pub fn a_paid_order_is_confirmed() -> Scenario(Records, Event, Caller) {
         caller: caller.Customer,
         input: commands.NewOrder(
           email: "ann@example.com",
-          lines: bag.from_list([orders_events.Line(sku: "MUG", quantity: 2)]),
+          lines: bag.from_list([order_events.Line(sku: "MUG", quantity: 2)]),
         ),
       )
       let order = tazuna.fresh(placed, "order")
       [
         tazuna.step_event(
-          source: inventory_events.stock_events(),
-          value: inventory_events.StockHeld(order:),
+          source: stock_events.stock_events(),
+          value: stock_events.StockHeld(order:),
         ),
         tazuna.step_event(
-          source: payments_events.payment_events(),
-          value: payments_events.ChargeCaptured(order:),
+          source: payment_events.payment_events(),
+          value: payment_events.ChargeCaptured(order:),
         ),
         tazuna.step_query(
           query: queries.order_status(),
@@ -68,14 +68,14 @@ pub fn an_unpaid_order_is_cancelled() -> Scenario(Records, Event, Caller) {
         caller: caller.Customer,
         input: commands.NewOrder(
           email: "ann@example.com",
-          lines: bag.from_list([orders_events.Line(sku: "MUG", quantity: 1)]),
+          lines: bag.from_list([order_events.Line(sku: "MUG", quantity: 1)]),
         ),
       )
       let order = tazuna.fresh(placed, "order")
       [
         tazuna.step_event(
-          source: inventory_events.stock_events(),
-          value: inventory_events.StockHeld(order:),
+          source: stock_events.stock_events(),
+          value: stock_events.StockHeld(order:),
         ),
         tazuna.step_wait(for: duration.minutes(14)),
         tazuna.step_query(

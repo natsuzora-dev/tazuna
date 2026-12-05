@@ -1,8 +1,8 @@
 //// Orders' records, the events that write them, and the rules they keep.
 
-import shop_spec/inventory/events.{type StockEvent} as _inventory_events
-import shop_spec/orders/events.{type Line} as _orders_events
-import shop_spec/payments/events.{type PaymentEvent} as _payments_events
+import shop_spec/inventory/stock_events.{type StockEvent}
+import shop_spec/orders/order_events.{type Line}
+import shop_spec/payments/payment_events.{type PaymentEvent}
 import tazuna.{type ApplyContext, type Id, type Rules}
 import tazuna/bag.{type Bag}
 import tazuna/duration.{type Duration}

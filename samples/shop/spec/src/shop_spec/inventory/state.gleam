@@ -1,6 +1,6 @@
 //// Inventory's records, the events that write them, and the rules they keep.
 
-import shop_spec/orders/events.{type Line, type OrderEvent} as orders_events
+import shop_spec/orders/order_events.{type Line, type OrderEvent}
 import tazuna.{type ApplyContext, type Id, type Rules}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
@@ -35,7 +35,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         holds: table.insert(records.holds, order, lines),
       )
     StockHoldFailed(..) -> records
-    OrderNews(news: orders_events.OrderCancelled(order:)) ->
+    OrderNews(news: order_events.OrderCancelled(order:)) ->
       case table.get(records.holds, order) {
         Ok(found) ->
           Records(
@@ -44,7 +44,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           )
         Error(Nil) -> records
       }
-    OrderNews(news: orders_events.OrderConfirmed(order:)) ->
+    OrderNews(news: order_events.OrderConfirmed(order:)) ->
       Records(..records, holds: table.delete(records.holds, order))
     OrderNews(..) -> records
   }

@@ -1,6 +1,6 @@
 //// Payments' records, the events that write them, and the rules they keep.
 
-import shop_spec/orders/events.{type OrderEvent} as orders_events
+import shop_spec/orders/order_events.{type OrderEvent}
 import tazuna.{type ApplyContext, type Id, type Rules}
 import tazuna/table.{type Table}
 
@@ -57,7 +57,7 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           _ -> payment
         }
       })
-    OrderNews(news: orders_events.OrderCancelled(order:)) ->
+    OrderNews(news: order_events.OrderCancelled(order:)) ->
       update(records, order, fn(payment) { Payment(..payment, cancelled: True) })
     OrderNews(..) -> records
   }

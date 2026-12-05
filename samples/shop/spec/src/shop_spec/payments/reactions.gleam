@@ -1,6 +1,6 @@
 //// Payments' reaction: the payment processing that talks to the gateway.
 
-import shop_spec/orders/events as orders_events
+import shop_spec/orders/order_events
 import shop_spec/payment_gateway
 import shop_spec/payments/commands
 import shop_spec/payments/state.{type Event, type Records}
@@ -12,7 +12,7 @@ pub fn payment_processing() -> Reaction(Records, Event) {
     name: "payment processing",
     react: fn(ctx: ReactionContext(Records), event) {
       case event {
-        state.OrderNews(news: orders_events.PaymentRequested(order:, amount:)) -> [
+        state.OrderNews(news: order_events.PaymentRequested(order:, amount:)) -> [
           tazuna.send_command(
             command: commands.start_charge(),
             input: commands.PaymentRequest(order:, amount:),
@@ -47,7 +47,7 @@ pub fn payment_processing() -> Reaction(Records, Event) {
         ]
         state.ChargeCaptured(order:, ..) ->
           refund_if_cancelled(ctx.records, order)
-        state.OrderNews(news: orders_events.OrderCancelled(order:)) ->
+        state.OrderNews(news: order_events.OrderCancelled(order:)) ->
           refund_if_cancelled(ctx.records, order)
         _ -> []
       }

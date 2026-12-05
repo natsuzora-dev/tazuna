@@ -1,9 +1,9 @@
 //// Orders' commands, with the inputs they take and the rejections they give.
 
 import shop_spec/caller.{type Caller}
-import shop_spec/orders/events.{type Line} as _orders_events
+import shop_spec/orders/order_events.{type Line}
 import shop_spec/orders/state.{type Event, type Records, type ShopReason}
-import tazuna.{type Command, type CommandContext, type Id}
+import tazuna.{type Command, type CommandContext, type Id, type Never}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
@@ -29,7 +29,7 @@ pub type Cancellation {
   Cancellation(order: Id, reason: ShopReason)
 }
 
-pub fn set_price() -> Command(Records, Event, Caller, NewPrice, Rejection) {
+pub fn set_price() -> Command(Records, Event, Caller, NewPrice, Never) {
   tazuna.command(
     name: "set price",
     callers: [tazuna.Outside(caller.Staff)],
