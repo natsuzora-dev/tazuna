@@ -6,7 +6,7 @@ export PATH="$HOME/.elan/bin:$PATH"
 # Every Gleam source the repository holds is formatted: specs are what users copy. Tracked files only, since a spec
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')
-(cd gleam && gleam build --warnings-as-errors && gleam test)
+(cd gleam && gleam build --warnings-as-errors && gleam test && gleam run -m corpus_ir)
 unlinted=$(cd lean && grep -L '^import Tazuna\.' $(find Tazuna -name '*.lean' ! -path 'Tazuna/Linter*') *.lean || true)
 if [ -n "$unlinted" ]; then
   echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"

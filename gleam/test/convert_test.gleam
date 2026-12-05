@@ -1,27 +1,12 @@
+import corpus_ir.{reading, sources as corpus}
 import glance
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import simplifile
 import tazuna/internal/convert.{Source}
 import tazuna/internal/ir
 import tazuna/internal/kind.{type Restricted}
 import tazuna/internal/names
-
-fn corpus() -> List(convert.Source) {
-  ["shapes", "main"]
-  |> list.map(fn(name) {
-    let path = "test/corpus/" <> name <> ".gleam"
-    let assert Ok(text) = simplifile.read(path)
-    Source("corpus/" <> name, path, text)
-  })
-}
-
-fn reading(
-  sources: List(convert.Source),
-) -> fn(String) -> Result(convert.Source, Nil) {
-  fn(module) { list.find(sources, fn(s) { s.module == module }) }
-}
 
 fn convert_text(
   text: String,
@@ -29,12 +14,9 @@ fn convert_text(
   convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
 }
 
-/// Converts the corpus, which also prints every module back and compares, and
-/// leaves the IR where scripts/check hands it to the engine.
+/// Converting the corpus also prints every module back and compares.
 pub fn corpus_converts_and_prints_back_test() {
-  let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
-  let assert Ok(_) =
-    simplifile.write("build/corpus.ir.json", convert.ir_text(program))
+  let assert Ok(_) = convert.convert(reading(corpus()), "corpus/main")
 }
 
 pub fn round_trip_catches_a_same_type_label_swap_test() {
