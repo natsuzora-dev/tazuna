@@ -2,9 +2,10 @@
 
 import gleam/list
 import simplifile
-import tazuna/internal/convert.{Source}
+import tazuna/internal/convert
+import tazuna/internal/spec_source.{Source}
 
-pub fn sources() -> List(convert.Source) {
+pub fn sources() -> List(spec_source.Source) {
   ["shapes", "main"]
   |> list.map(fn(name) {
     let path = "test/corpus/" <> name <> ".gleam"
@@ -14,8 +15,8 @@ pub fn sources() -> List(convert.Source) {
 }
 
 pub fn reading(
-  sources: List(convert.Source),
-) -> fn(String) -> Result(convert.Source, Nil) {
+  sources: List(spec_source.Source),
+) -> fn(String) -> Result(spec_source.Source, Nil) {
   fn(module) { list.find(sources, fn(s) { s.module == module }) }
 }
 

@@ -4,11 +4,12 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import simplifile
-import tazuna/internal/convert.{type Finding, type Source, Source}
+import tazuna/internal/convert
 import tazuna/internal/engine
 import tazuna/internal/json
 import tazuna/internal/kind
 import tazuna/internal/protocol
+import tazuna/internal/spec_source.{type Finding, type Source, Source}
 
 pub fn main() -> Nil {
   unicode_stdout()

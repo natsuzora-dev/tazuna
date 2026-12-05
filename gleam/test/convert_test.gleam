@@ -3,15 +3,16 @@ import glance
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
-import tazuna/internal/convert.{Source}
+import tazuna/internal/convert
 import tazuna/internal/ir
 import tazuna/internal/kind.{type Restricted}
 import tazuna/internal/launch
 import tazuna/internal/names
+import tazuna/internal/spec_source.{Source}
 
 fn convert_text(
   text: String,
-) -> Result(ir.Program(ir.Ty), List(convert.Finding)) {
+) -> Result(ir.Program(ir.Ty), List(spec_source.Finding)) {
   convert.convert(reading([Source("m", "src/m.gleam", text)]), "m")
 }
 
@@ -147,7 +148,7 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
     let assert Error(findings) = convert_text(text)
     let found =
       list.map(findings, fn(f) {
-        let assert convert.Finding(found, "src/m.gleam", option_at, _) = f
+        let assert spec_source.Finding(found, "src/m.gleam", option_at, _) = f
         #(kind.name(found), case option_at {
           Some(at) -> at.line
           None -> 0
