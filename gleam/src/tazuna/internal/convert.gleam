@@ -6,6 +6,7 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set
 import gleam/string
 import tazuna/internal/dsl_source
 import tazuna/internal/ir.{type Annotation, At, Expr, Pat}
@@ -544,11 +545,72 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
       }
     })
   }
+  let own_type_names =
+    list.append(
+      own_types,
+      list.map(m.ast.type_aliases, fn(d) {
+        #(d.definition.name, d.definition.location)
+      }),
+    )
+  let labels =
+    list.append(
+      list.flat_map(m.ast.custom_types, fn(d) {
+        list.map(d.definition.variants, fn(v) {
+          #(
+            v.name,
+            d.definition.location,
+            list.filter_map(v.fields, fn(f) {
+              case f {
+                g.LabelledVariantField(_, label) -> Ok(label)
+                g.UnlabelledVariantField(_) -> Error(Nil)
+              }
+            }),
+          )
+        })
+      }),
+      list.map(m.ast.functions, fn(d) {
+        #(
+          d.definition.name,
+          d.definition.location,
+          list.filter_map(d.definition.parameters, fn(p) {
+            option.to_result(p.label, Nil)
+          }),
+        )
+      }),
+    )
   list.flatten([
     externals,
     shadowed(own_values, m.imports.values),
     shadowed(own_types, m.imports.types),
+    list.map(defined_twice(own_values), fn(o) {
+      ill_typed(m, o.1, o.0 <> " is defined twice in this module")
+    }),
+    list.map(defined_twice(own_type_names), fn(o) {
+      ill_typed(m, o.1, "type " <> o.0 <> " is defined twice in this module")
+    }),
+    list.flat_map(labels, fn(l) {
+      let #(owner, span, labels) = l
+      list.map(defined_twice(list.map(labels, fn(x) { #(x, span) })), fn(o) {
+        ill_typed(m, o.1, owner <> " has the label " <> o.0 <> " twice")
+      })
+    }),
   ])
+}
+
+/// Each name that an entry earlier in the source already has, at its later
+/// place.
+fn defined_twice(entries: List(#(String, g.Span))) -> List(#(String, g.Span)) {
+  let in_source_order =
+    list.sort(entries, fn(a, b) { int.compare({ a.1 }.start, { b.1 }.start) })
+  let #(_, twice) =
+    list.fold(in_source_order, #(set.new(), []), fn(acc, e) {
+      let #(seen, twice) = acc
+      case set.contains(seen, e.0) {
+        True -> #(seen, [e, ..twice])
+        False -> #(set.insert(seen, e.0), twice)
+      }
+    })
+  list.reverse(twice)
 }
 
 fn recursion(
@@ -879,10 +941,20 @@ fn constant_sig(
   c: g.Constant,
   annotation: g.Type,
 ) -> Result(#(String, Global), Finding) {
-  declared(env.type_arities, m, annotation)
-  |> result.map(fn(t) {
-    #(m.name <> "." <> c.name, GConst(expand(env.aliases, t), Some(t)))
-  })
+  use t <- result.try(declared(env.type_arities, m, annotation))
+  case tvars([], t) {
+    [] ->
+      Ok(#(m.name <> "." <> c.name, GConst(expand(env.aliases, t), Some(t))))
+    _ ->
+      Error(finding(
+        m,
+        AnnotationNeeded,
+        c.location,
+        "the type of constant "
+          <> c.name
+          <> " has a type variable; write the type its value has",
+      ))
+  }
 }
 
 /// A constant written without a type has its value's type, as Gleam infers it.

@@ -199,6 +199,34 @@ pub fn a_type_written_with_the_wrong_number_of_arguments_is_ill_typed_test() {
     )
 }
 
+pub fn a_name_or_label_defined_twice_is_ill_typed_test() {
+  let text =
+    "pub type T {\n  A(x: Int, x: Int)\n}\n\npub type T =\n  Int\n\npub type U {\n  A\n}\n\npub fn f(a x: Int, a y: Int) -> Int {\n  x + y\n}"
+  let assert Error(findings) = convert_text(text)
+  assert list.map(findings, fn(f) { #(kind.name(f.kind), f.at, f.message) })
+    == [
+      #("Restricted.illTyped", Some(ir.At(1, 1)), "A has the label x twice"),
+      #(
+        "Restricted.illTyped",
+        Some(ir.At(5, 1)),
+        "type T is defined twice in this module",
+      ),
+      #(
+        "Restricted.illTyped",
+        Some(ir.At(8, 1)),
+        "A is defined twice in this module",
+      ),
+      #("Restricted.illTyped", Some(ir.At(12, 1)), "f has the label a twice"),
+    ]
+}
+
+pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {
+  let text = "pub const empty: List(a) = []"
+  let assert Error([f]) = convert_text(text)
+  assert kind.name(f.kind) == "Restricted.annotationNeeded"
+  assert f.at == Some(ir.At(1, 1))
+}
+
 pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   let text = "pub const empty = []"
   let assert Error([f]) = convert_text(text)

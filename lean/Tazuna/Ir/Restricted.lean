@@ -6,9 +6,10 @@ inductive Tazuna.Restricted : Type
   tazuna` does not compile the spec's own package, so `gleam build` shows which: fix the error, or write the syntax
   another way. -/
   | unreadSyntax
-  /-- Code the converter's typing rejects: types that do not match, or a module, value, field or constructor it does not
-  find. `gleam run -m tazuna` does not compile the spec's own package, so `gleam build` shows Gleam's error. Where `gleam
-  build` accepts the spec, the finding is a tazuna bug to report. -/
+  /-- Code the converter's typing rejects: types that do not match, a module, value, field or constructor it does not
+  find, a type given the wrong number of arguments, or a name or label defined twice. `gleam run -m tazuna` does not
+  compile the spec's own package, so `gleam build` shows Gleam's error. Where `gleam build` accepts the spec, the
+  finding is a tazuna bug to report. -/
   | illTyped
   /-- A Float: SMT reals are not IEEE floats, so a spec counts in Int. -/
   | float
@@ -69,7 +70,7 @@ inductive Tazuna.Restricted : Type
   | constructorValue
   /-- A type the converter cannot infer alone: every parameter and the return type of a module function carry their
   annotation, as do a constant whose value leaves its type open, such as `[]`, and a value whose field is read before
-  anything fixes its type. -/
+  anything fixes its type. A constant's type, written or not, has no type variable. -/
   | annotationNeeded
   /-- The root module defines no `spec() -> tazuna.Spec`, or defines `spec` with another type. -/
   | rootSpec
