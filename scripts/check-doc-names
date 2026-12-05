@@ -52,8 +52,10 @@ done
 # A heading's anchor as GitHub writes it: lower case, punctuation but hyphens and underscores dropped, spaces as hyphens.
 anchors() { sed -n 's/^#\{1,6\} //p' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9 _-]//g; s/ /-/g'; }
 tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
-repo=https://github.com/natsuzora-dev/tazuna
-raw=https://raw.githubusercontent.com/natsuzora-dev/tazuna
+user=$(sed -n 's/^repository = .*user = "\([^"]*\)".*/\1/p' gleam/gleam.toml)
+repo_name=$(sed -n 's/^repository = .*repo = "\([^"]*\)".*/\1/p' gleam/gleam.toml)
+repo=https://github.com/$user/$repo_name
+raw=https://raw.githubusercontent.com/$user/$repo_name
 links=0
 for doc in $docs; do
   dir=$(dirname "$doc")
