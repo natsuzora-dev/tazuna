@@ -104,6 +104,11 @@ fn constructors(type_: String, info: TypeInfo) -> List(#(String, GlobalDef)) {
   })
 }
 
+const float_message = "Float: SMT reals are not IEEE floats; use Int"
+
+const bit_array_message =
+  "BitArray is outside the spec subset: hold the data as an Int, a String or a custom type"
+
 const unread_syntax =
   "syntax the converter's Gleam parser does not read; write it another way: "
 
@@ -700,20 +705,9 @@ fn type_global(
         | False, _, "Nil"
         | False, _, "Result"
         -> known(name)
-        False, _, "Float" ->
-          Error(finding(
-            m,
-            Float,
-            span,
-            "Float: SMT reals are not IEEE floats; use Int",
-          ))
+        False, _, "Float" -> Error(finding(m, Float, span, float_message))
         False, _, "BitArray" ->
-          Error(finding(
-            m,
-            BitArray,
-            span,
-            "BitArray is outside the spec subset: hold the data as an Int, a String or a custom type",
-          ))
+          Error(finding(m, BitArray, span, bit_array_message))
         False, _, _ ->
           Error(finding(
             m,
@@ -1176,19 +1170,13 @@ fn expr(
     g.Int(span, text) -> Ok(#(node(cx, span, int_ty, ir.IntLit(text)), st))
     g.String(span, text) ->
       Ok(#(node(cx, span, str_ty, ir.StrLit("\"" <> text <> "\"")), st))
-    g.Float(span, _) ->
-      restrict(Float, span, "Float: SMT reals are not IEEE floats; use Int")
+    g.Float(span, _) -> restrict(Float, span, float_message)
     g.Panic(span, _) ->
       restrict(Panic, span, "panic: a spec names its failures as rejections")
     g.Todo(span, _) -> restrict(Todo, span, "todo: finish the expression")
     g.Echo(span, _, _) ->
       restrict(Echo, span, "echo: debugging output is not part of a spec")
-    g.BitString(span, _) ->
-      restrict(
-        BitArray,
-        span,
-        "bit arrays are outside the spec subset: hold the data as an Int, a String or a custom type",
-      )
+    g.BitString(span, _) -> restrict(BitArray, span, bit_array_message)
     g.FnCapture(span, label, f, before, after) ->
       capture(cx, st, span, label, f, before, after)
     g.Variable(span, name) ->
@@ -1334,13 +1322,7 @@ fn binary(
     | g.AddFloat
     | g.SubFloat
     | g.MultFloat
-    | g.DivFloat ->
-      Error(finding(
-        cx.m,
-        Float,
-        span,
-        "Float arithmetic: SMT reals are not IEEE floats; use Int",
-      ))
+    | g.DivFloat -> Error(finding(cx.m, Float, span, float_message))
   }
 }
 
@@ -2290,7 +2272,7 @@ fn pattern(
       use st <- result.map(expect(cx, st, span, str_ty, t))
       #(#(pat(span, ir.PStr("\"" <> text <> "\"")), []), st)
     }
-    g.PatternFloat(span, _) -> restrict(Float, span, "Float pattern: use Int")
+    g.PatternFloat(span, _) -> restrict(Float, span, float_message)
     g.PatternDiscard(span, name) ->
       Ok(#(#(pat(span, ir.PDiscard("_" <> name)), []), st))
     g.PatternVariable(span, name) ->
@@ -2307,12 +2289,7 @@ fn pattern(
         span,
         "string prefix pattern is outside the spec subset: compare whole strings with ==, or keep the parts in fields of their own",
       )
-    g.PatternBitString(span, ..) ->
-      restrict(
-        BitArray,
-        span,
-        "bit array patterns are outside the spec subset: hold the data as an Int, a String or a custom type",
-      )
+    g.PatternBitString(span, ..) -> restrict(BitArray, span, bit_array_message)
     g.PatternAssignment(span, inner, name) -> {
       use #(#(q, bs), st) <- result.map(pattern(cx, st, inner, t))
       #(#(pat(span, ir.PAs(q, name)), list.append(bs, [#(name, t)])), st)
