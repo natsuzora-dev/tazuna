@@ -648,37 +648,24 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
   list.key_find(m.imports.aliases, alias)
 }
 
-fn type_global(
-  type_names: set.Set(Global),
+/// The global a reference written `alias.name` or `name` means: an alias
+/// names its module; a bare name is the module's own, else an unqualified
+/// import, else the prelude's.
+fn reference(
   m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
+  unqualified: List(#(String, Global)),
+  own: fn(Global) -> Bool,
 ) -> Result(Global, Finding) {
-  let known = fn(global) {
-    case set.contains(type_names, global), global {
-      True, _ -> Ok(global)
-      False, InModule(module, _) ->
-        Error(finding(
-          m,
-          ForeignType,
-          span,
-          "type "
-            <> name
-            <> " comes from "
-            <> module
-            <> "; a spec uses Int, String, Bool, Nil, List, Result, Option, tazuna's types and its own",
-        ))
-      False, Prelude(_) -> Error(disagrees(m, span))
-    }
-  }
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
         Error(_) -> Error(disagrees(m, span))
-        Ok(mm) -> {
-          let global = InModule(mm, name)
-          case list.any(m.imports.types, fn(u) { u.1 == global }) {
+        Ok(module) -> {
+          let global = InModule(module, name)
+          case list.any(unqualified, fn(u) { u.1 == global }) {
             True ->
               Error(finding(
                 m,
@@ -689,38 +676,60 @@ fn type_global(
                   <> name
                   <> " is also imported unqualified; write it unqualified",
               ))
-            False -> known(global)
+            False -> Ok(global)
           }
         }
       }
     None -> {
-      let own = InModule(m.name, name)
-      case
-        set.contains(type_names, own),
-        list.key_find(m.imports.types, name),
-        name
-      {
-        True, _, _ -> known(own)
-        False, Ok(global), _ -> known(global)
-        False, _, "Int"
-        | False, _, "String"
-        | False, _, "List"
-        | False, _, "Bool"
-        | False, _, "Nil"
-        | False, _, "Result"
-        -> known(Prelude(name))
-        False, _, "Float" -> Error(finding(m, Float, span, float_message))
-        False, _, "BitArray" ->
-          Error(finding(m, BitArray, span, bit_array_message))
-        False, _, _ ->
-          Error(finding(
-            m,
-            ForeignType,
-            span,
-            "type " <> name <> " is outside the spec subset",
-          ))
+      let mine = InModule(m.name, name)
+      case own(mine), list.key_find(unqualified, name) {
+        True, _ -> Ok(mine)
+        False, Ok(global) -> Ok(global)
+        False, Error(_) -> Ok(Prelude(name))
       }
     }
+  }
+}
+
+fn type_global(
+  type_names: set.Set(Global),
+  m: ModuleInfo,
+  span: g.Span,
+  module: Option(String),
+  name: String,
+) -> Result(Global, Finding) {
+  let known = set.contains(type_names, _)
+  use global <- result.try(reference(
+    m,
+    span,
+    module,
+    name,
+    m.imports.types,
+    known,
+  ))
+  case known(global), global {
+    True, _ -> Ok(global)
+    False, Prelude("Float") -> Error(finding(m, Float, span, float_message))
+    False, Prelude("BitArray") ->
+      Error(finding(m, BitArray, span, bit_array_message))
+    False, Prelude(_) ->
+      Error(finding(
+        m,
+        ForeignType,
+        span,
+        "type " <> name <> " is outside the spec subset",
+      ))
+    False, InModule(module, _) ->
+      Error(finding(
+        m,
+        ForeignType,
+        span,
+        "type "
+          <> name
+          <> " comes from "
+          <> module
+          <> "; a spec uses Int, String, Bool, Nil, List, Result, Option, tazuna's types and its own",
+      ))
   }
 }
 
@@ -1346,65 +1355,36 @@ fn value_global(
 ) -> Result(#(Global, GlobalDef), Finding) {
   let env = cx.env
   let m = cx.m
-  let found = fn(global) {
-    let builtin = list.contains(dsl_source.builtins, names.text(global))
-    let in_dsl = list.any(env.dsl_modules, names.in_module(global, _))
-    case dict.get(env.globals, global) {
-      Ok(GFn(..)) | Ok(GConst(..)) if in_dsl && !builtin ->
-        Error(finding(
-          m,
-          ForeignFunction,
-          span,
-          names.text(global)
-            <> " is not a built-in: a spec calls its own functions and tazuna's built-ins",
-        ))
-      Ok(gl) -> Ok(#(global, gl))
-      Error(_) ->
-        case list.any(dict.keys(env.mods), names.in_module(global, _)) {
-          True -> Error(disagrees(m, span))
-          False ->
-            Error(finding(
-              m,
-              ForeignFunction,
-              span,
-              names.text(global)
-                <> " is outside the spec: use tazuna/bag, tazuna/table, tazuna/string, tazuna/date, tazuna/duration or tazuna/instant, or write the function in src/",
-            ))
-        }
-    }
-  }
-  case module {
-    Some(alias) ->
-      case alias_module(m, alias) {
-        Error(_) -> Error(disagrees(m, span))
-        Ok(mm) -> {
-          let global = InModule(mm, name)
-          case list.any(m.imports.values, fn(u) { u.1 == global }) {
-            True ->
-              Error(finding(
-                m,
-                MixedReference,
-                span,
-                alias
-                  <> "."
-                  <> name
-                  <> " is also imported unqualified; write it unqualified",
-              ))
-            False -> found(global)
-          }
-        }
+  use global <- result.try(
+    reference(m, span, module, name, m.imports.values, dict.has_key(
+      env.globals,
+      _,
+    )),
+  )
+  let builtin = list.contains(dsl_source.builtins, names.text(global))
+  let in_dsl = list.any(env.dsl_modules, names.in_module(global, _))
+  case dict.get(env.globals, global) {
+    Ok(GFn(..)) | Ok(GConst(..)) if in_dsl && !builtin ->
+      Error(finding(
+        m,
+        ForeignFunction,
+        span,
+        names.text(global)
+          <> " is not a built-in: a spec calls its own functions and tazuna's built-ins",
+      ))
+    Ok(gl) -> Ok(#(global, gl))
+    Error(_) ->
+      case list.any(dict.keys(env.mods), names.in_module(global, _)) {
+        True -> Error(disagrees(m, span))
+        False ->
+          Error(finding(
+            m,
+            ForeignFunction,
+            span,
+            names.text(global)
+              <> " is outside the spec: use tazuna/bag, tazuna/table, tazuna/string, tazuna/date, tazuna/duration or tazuna/instant, or write the function in src/",
+          ))
       }
-    None -> {
-      let own = InModule(m.name, name)
-      case
-        dict.has_key(env.globals, own),
-        list.key_find(m.imports.values, name)
-      {
-        True, _ -> found(own)
-        False, Ok(global) -> found(global)
-        False, Error(_) -> found(Prelude(name))
-      }
-    }
   }
 }
 
