@@ -179,6 +179,12 @@ pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   assert f.at == Some(ir.At(1, 1))
 }
 
+pub fn constants_whose_values_stay_open_end_the_rounds_test() {
+  let text = "pub const a = []\n\npub const b = []"
+  let assert Error([f]) = convert_text(text)
+  assert kind.name(f.kind) == "Restricted.annotationNeeded"
+}
+
 pub fn findings_print_in_source_order_test() {
   let text =
     "pub fn a() -> Int {\n  panic\n}\n\npub fn b() -> Int {\n  todo\n}\n\npub fn c() -> Int {\n  echo 1\n}"

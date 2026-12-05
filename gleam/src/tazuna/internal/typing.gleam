@@ -539,10 +539,11 @@ fn infer_constants(
         Error(e) -> #(env, [p, ..left], [e, ..errors])
       }
     })
+  let left = list.reverse(left)
   case left, list.reverse(errors) {
     [], _ -> Ok(env)
     _, [e, ..] if left == pending -> Error(e)
-    _, _ -> infer_constants(env, list.reverse(left))
+    _, _ -> infer_constants(env, left)
   }
 }
 
