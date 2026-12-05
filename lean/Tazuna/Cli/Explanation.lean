@@ -43,7 +43,6 @@ def UsageKind.explanation : UsageKind → Explanation
 
 def Restricted.means : Restricted → String
   | .unreadSyntax => docOf% Restricted.unreadSyntax
-  | .illTyped => docOf% Restricted.illTyped
   | .float => docOf% Restricted.float
   | .highCodePoint => docOf% Restricted.highCodePoint
   | .bitArray => docOf% Restricted.bitArray

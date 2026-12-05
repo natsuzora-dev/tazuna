@@ -5,11 +5,6 @@ inductive Tazuna.Restricted : Type
   /-- Syntax the converter's Gleam parser does not read, though `gleam build` accepted it: syntax newer than the parser.
   Write it another way. -/
   | unreadSyntax
-  /-- Code the converter's typing rejects: types that do not match, a module, value, field or constructor it does not
-  find, a type given the wrong number of arguments, or a name or label defined twice. `gleam run -m tazuna` does not
-  compile the spec's own package, so `gleam build` shows Gleam's error. Where `gleam build` accepts the spec, the
-  finding is a tazuna bug to report. -/
-  | illTyped
   /-- A Float: SMT reals are not IEEE floats, so a spec counts in Int. -/
   | float
   /-- A String literal holding a code point above U+2FFFF: SMT-LIB strings stop there, so tazuna's strings do too. -/
@@ -56,7 +51,8 @@ inductive Tazuna.Restricted : Type
   argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns. A
   structure value holds functions, so it has no constant. -/
   | structureValue
-  /-- A name defined in a module and also imported unqualified into it: each name means one thing. -/
+  /-- A value (a function, constant or constructor) defined in a module and also imported unqualified into it: Gleam
+  lets the local one win with a warning, but in a spec each name means one thing. -/
   | shadowedImport
   /-- A module's value or type referred to both qualified and unqualified in one module: write it one way. -/
   | mixedReference
@@ -81,7 +77,7 @@ enum_table Restricted
 
 def byEngine : Restricted → Bool
   | highCodePoint | incomparable | keptCapture | structureValue => true
-  | unreadSyntax | illTyped | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
+  | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
   | mixedReference | multiVariantUpdate | variantField | constructorValue | annotationNeeded | rootSpec => false
 

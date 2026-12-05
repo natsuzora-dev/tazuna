@@ -68,7 +68,6 @@ pub fn ir_json_escapes_control_characters_test() {
 fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
-    kind.IllTyped -> #("pub fn f() -> Int {\n  1 + \"one\"\n}", 2)
     kind.Float -> #("pub fn f() -> Int {\n  let _ = 1.5\n  2\n}", 2)
     kind.BitArray -> #("pub fn f() -> Int {\n  let _ = <<1>>\n  1\n}", 2)
     kind.Panic -> #("pub fn f() -> Int {\n  panic\n}", 2)
@@ -155,51 +154,11 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
   })
 }
 
-pub fn a_type_alias_that_holds_itself_is_a_recursive_type_test() {
-  let text =
-    "pub type Loop =\n  List(Pair)\n\npub type Pair =\n  #(Int, Loop)\n\npub type Holder {\n  Holder(loop: Loop)\n}"
+pub fn a_place_the_converter_cannot_type_is_a_converter_bug_test() {
+  let text = "pub fn f() -> Int {\n  1 + \"one\"\n}"
   let assert Error([f]) = convert_text(text)
-  assert f
-    == convert.Finding(
-      kind.Restricted(kind.RecursiveType),
-      "src/m.gleam",
-      Some(ir.At(1, 1)),
-      "recursive type: m.Loop -> m.Pair -> m.Loop; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
-    )
-}
-
-pub fn a_type_written_with_the_wrong_number_of_arguments_is_ill_typed_test() {
-  let text =
-    "pub type Pair(a) =\n  #(a, a)\n\npub type Holder {\n  Holder(items: List(Int, Int), pair: Pair)\n}"
-  let assert Error([f]) = convert_text(text)
-  assert f
-    == convert.Finding(
-      kind.Restricted(kind.IllTyped),
-      "src/m.gleam",
-      Some(ir.At(5, 17)),
-      "List takes 1 type arguments, given 2",
-    )
-}
-
-pub fn a_name_or_label_defined_twice_is_ill_typed_test() {
-  let text =
-    "pub type T {\n  A(x: Int, x: Int)\n}\n\npub type T =\n  Int\n\npub type U {\n  A\n}\n\npub fn f(a x: Int, a y: Int) -> Int {\n  x + y\n}"
-  let assert Error(findings) = convert_text(text)
-  assert list.map(findings, fn(f) { #(kind.name(f.kind), f.at, f.message) })
-    == [
-      #("Restricted.illTyped", Some(ir.At(1, 1)), "A has the label x twice"),
-      #(
-        "Restricted.illTyped",
-        Some(ir.At(5, 1)),
-        "type T is defined twice in this module",
-      ),
-      #(
-        "Restricted.illTyped",
-        Some(ir.At(8, 1)),
-        "A is defined twice in this module",
-      ),
-      #("Restricted.illTyped", Some(ir.At(12, 1)), "f has the label a twice"),
-    ]
+  assert kind.name(f.kind) == "Internal.convert"
+  assert f.at == Some(ir.At(2, 7))
 }
 
 pub fn a_constant_whose_written_type_has_a_type_variable_needs_its_type_test() {

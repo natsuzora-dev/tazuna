@@ -14,9 +14,9 @@ import tazuna/internal/json
 import tazuna/internal/kind.{
   type Kind, type Restricted, AnnotationNeeded, Assert, BitArray,
   ConstructorValue, Echo, External, Float, ForeignFunction, ForeignType,
-  IllTyped, LetAssert, ListPattern, ListSpread, MixedReference,
-  MultiVariantUpdate, Panic, Recursion, RecursiveType, RootSpec, ShadowedImport,
-  StringPrefixPattern, Todo, VariantField,
+  LetAssert, ListPattern, ListSpread, MixedReference, MultiVariantUpdate, Panic,
+  Recursion, RecursiveType, RootSpec, ShadowedImport, StringPrefixPattern, Todo,
+  VariantField,
 }
 import tazuna/internal/names.{type Imports}
 import tazuna/internal/print
@@ -83,9 +83,9 @@ type Environment {
   Environment(
     dsl_modules: List(String),
     mods: Dict(String, ModuleInfo),
-    /// The number of type parameters of each type and alias, by global name,
-    /// which a declaration may write before its definition is read.
-    type_arities: Dict(String, Int),
+    /// Every type and alias, by global name, which a declaration may write
+    /// before its definition is read.
+    type_names: set.Set(String),
     types: Dict(String, TypeInfo),
     aliases: Dict(String, AliasDef),
     globals: Dict(String, GlobalDef),
@@ -217,8 +217,15 @@ fn finding(
   Finding(kind.Restricted(k), m.path, Some(position(m, span.start)), message)
 }
 
-fn ill_typed(m: ModuleInfo, span: g.Span, message: String) -> Finding {
-  finding(m, IllTyped, span, message)
+/// `gleam build` accepted the spec before the converter read it, so a place
+/// the converter's typing rejects is a converter bug.
+fn disagrees(m: ModuleInfo, span: g.Span) -> Finding {
+  Finding(
+    kind.Internal(kind.Convert),
+    m.path,
+    Some(position(m, span.start)),
+    "the converter's typing rejects what gleam build accepted",
+  )
 }
 
 pub fn convert(
@@ -243,24 +250,18 @@ fn program(
   )
   let all = list.append(dsls, mods)
   use <- bail(list.flat_map(mods, module_findings))
-  let type_arities =
-    dict.from_list(
+  let type_names =
+    set.from_list(
       list.flatten([
-        [#("Int", 0), #("String", 0), #("List", 1)],
-        list.map(prelude_types(), fn(t) { #(t.0, list.length({ t.1 }.params)) }),
+        ["Int", "String", "List"],
+        list.map(prelude_types(), fn(t) { t.0 }),
         list.flat_map(all, fn(m) {
           list.append(
             list.map(m.ast.custom_types, fn(d) {
-              #(
-                names.global(m.name, d.definition.name),
-                list.length(d.definition.parameters),
-              )
+              names.global(m.name, d.definition.name)
             }),
             list.map(m.ast.type_aliases, fn(a) {
-              #(
-                names.global(m.name, a.definition.name),
-                list.length(a.definition.parameters),
-              )
+              names.global(m.name, a.definition.name)
             }),
           )
         }),
@@ -269,7 +270,7 @@ fn program(
   let #(typedefs, type_findings) =
     list.flat_map(all, fn(m) {
       list.map(list.reverse(m.ast.custom_types), fn(d) {
-        type_def(type_arities, m, d.definition)
+        type_def(type_names, m, d.definition)
       })
     })
     |> partition
@@ -278,7 +279,7 @@ fn program(
     list.flat_map(all, fn(m) {
       list.map(list.reverse(m.ast.type_aliases), fn(d) {
         let a = d.definition
-        declared(type_arities, m, a.aliased)
+        declared(type_names, m, a.aliased)
         |> result.map(ir.Alias(
           names.global(m.name, a.name),
           a.parameters,
@@ -293,14 +294,6 @@ fn program(
     dict.from_list(
       list.map(aliases, fn(a) { #(a.name, AliasDef(a.params, a.ty)) }),
     )
-  use <- bail(first_type_cycle(
-    alias_graph(alias_defs),
-    list.flat_map(mods, fn(m) {
-      list.map(list.reverse(m.ast.type_aliases), fn(d) {
-        #(m, d.definition.name, d.definition.location)
-      })
-    }),
-  ))
   let types =
     dict.merge(
       dict.from_list(prelude_types()),
@@ -329,7 +322,7 @@ fn program(
     Environment(
       dsl_modules: list.map(dsls, fn(m) { m.name }),
       mods: dict.from_list(list.map(all, fn(m) { #(m.name, m) })),
-      type_arities:,
+      type_names:,
       types:,
       aliases: alias_defs,
       globals: dict.new(),
@@ -542,16 +535,11 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
         })
       }),
     ])
-  let own_types =
-    list.map(m.ast.custom_types, fn(d) {
-      #(d.definition.name, d.definition.location)
-    })
-  let shadowed = fn(
-    own: List(#(String, g.Span)),
-    imported: List(#(String, String)),
-  ) {
-    list.filter_map(own, fn(o) {
-      case list.key_find(imported, o.0) {
+  // Gleam accepts a local value that shadows an unqualified import, with a
+  // warning; a spec gives each name one meaning.
+  let shadowed =
+    list.filter_map(own_values, fn(o) {
+      case list.key_find(m.imports.values, o.0) {
         Ok(global) ->
           Ok(finding(
             m,
@@ -565,73 +553,7 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
         Error(_) -> Error(Nil)
       }
     })
-  }
-  let own_type_names =
-    list.append(
-      own_types,
-      list.map(m.ast.type_aliases, fn(d) {
-        #(d.definition.name, d.definition.location)
-      }),
-    )
-  let labels =
-    list.append(
-      list.flat_map(m.ast.custom_types, fn(d) {
-        list.map(d.definition.variants, fn(v) {
-          #(
-            v.name,
-            d.definition.location,
-            list.filter_map(v.fields, fn(f) {
-              case f {
-                g.LabelledVariantField(_, label) -> Ok(label)
-                g.UnlabelledVariantField(_) -> Error(Nil)
-              }
-            }),
-          )
-        })
-      }),
-      list.map(m.ast.functions, fn(d) {
-        #(
-          d.definition.name,
-          d.definition.location,
-          list.filter_map(d.definition.parameters, fn(p) {
-            option.to_result(p.label, Nil)
-          }),
-        )
-      }),
-    )
-  list.flatten([
-    externals,
-    shadowed(own_values, m.imports.values),
-    shadowed(own_types, m.imports.types),
-    list.map(defined_twice(own_values), fn(o) {
-      ill_typed(m, o.1, o.0 <> " is defined twice in this module")
-    }),
-    list.map(defined_twice(own_type_names), fn(o) {
-      ill_typed(m, o.1, "type " <> o.0 <> " is defined twice in this module")
-    }),
-    list.flat_map(labels, fn(l) {
-      let #(owner, span, labels) = l
-      list.map(defined_twice(list.map(labels, fn(x) { #(x, span) })), fn(o) {
-        ill_typed(m, o.1, owner <> " has the label " <> o.0 <> " twice")
-      })
-    }),
-  ])
-}
-
-/// Each name that an entry earlier in the source already has, at its later
-/// place.
-fn defined_twice(entries: List(#(String, g.Span))) -> List(#(String, g.Span)) {
-  let in_source_order =
-    list.sort(entries, fn(a, b) { int.compare({ a.1 }.start, { b.1 }.start) })
-  let #(_, twice) =
-    list.fold(in_source_order, #(set.new(), []), fn(acc, e) {
-      let #(seen, twice) = acc
-      case set.contains(seen, e.0) {
-        True -> #(seen, [e, ..twice])
-        False -> #(set.insert(seen, e.0), twice)
-      }
-    })
-  list.reverse(twice)
+  list.append(externals, shadowed)
 }
 
 fn first_reference_cycle(
@@ -681,12 +603,6 @@ fn named_types(t: Ty) -> List(String) {
   }
 }
 
-fn alias_graph(aliases: Dict(String, AliasDef)) -> Dict(String, List(String)) {
-  dict.map_values(aliases, fn(_, alias) {
-    list.filter(named_types(alias.body), dict.has_key(aliases, _))
-  })
-}
-
 fn first_type_cycle(
   graph: Dict(String, List(String)),
   declarations: List(#(ModuleInfo, String, g.Span)),
@@ -732,27 +648,16 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
 }
 
 fn type_global(
-  type_arities: Dict(String, Int),
+  type_names: set.Set(String),
   m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
-  given: Int,
 ) -> Result(String, Finding) {
   let known = fn(global) {
-    case dict.get(type_arities, global) {
-      Ok(arity) if arity == given -> Ok(global)
-      Ok(arity) ->
-        Error(ill_typed(
-          m,
-          span,
-          name
-            <> " takes "
-            <> int.to_string(arity)
-            <> " type arguments, given "
-            <> int.to_string(given),
-        ))
-      Error(_) ->
+    case set.contains(type_names, global) {
+      True -> Ok(global)
+      False ->
         Error(finding(
           m,
           ForeignType,
@@ -768,7 +673,7 @@ fn type_global(
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
-        Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
+        Error(_) -> Error(disagrees(m, span))
         Ok(mm) -> {
           let global = names.global(mm, name)
           case list.any(m.imports.types, fn(u) { u.1 == global }) {
@@ -789,7 +694,7 @@ fn type_global(
     None -> {
       let own = names.global(m.name, name)
       case
-        dict.has_key(type_arities, own),
+        set.contains(type_names, own),
         list.key_find(m.imports.types, name),
         name
       {
@@ -829,7 +734,7 @@ fn type_global(
 }
 
 fn declared(
-  type_arities: Dict(String, Int),
+  type_names: set.Set(String),
   m: ModuleInfo,
   t: g.Type,
 ) -> Result(Ty, Finding) {
@@ -838,22 +743,15 @@ fn declared(
     g.HoleType(span, _) ->
       Error(finding(m, AnnotationNeeded, span, "write the type here"))
     g.TupleType(_, items) ->
-      list.try_map(items, declared(type_arities, m, _)) |> result.map(Tuple)
+      list.try_map(items, declared(type_names, m, _)) |> result.map(Tuple)
     g.FunctionType(_, ps, r) -> {
-      use ps <- result.try(list.try_map(ps, declared(type_arities, m, _)))
-      use r <- result.map(declared(type_arities, m, r))
+      use ps <- result.try(list.try_map(ps, declared(type_names, m, _)))
+      use r <- result.map(declared(type_names, m, r))
       Fun(ps, r)
     }
     g.NamedType(span, name, module, args) -> {
-      use global <- result.try(type_global(
-        type_arities,
-        m,
-        span,
-        module,
-        name,
-        list.length(args),
-      ))
-      use args <- result.map(list.try_map(args, declared(type_arities, m, _)))
+      use global <- result.try(type_global(type_names, m, span, module, name))
+      use args <- result.map(list.try_map(args, declared(type_names, m, _)))
       Con(global, args)
     }
   }
@@ -876,7 +774,7 @@ fn expand(aliases: Dict(String, AliasDef), t: Ty) -> Ty {
 }
 
 fn type_def(
-  type_arities: Dict(String, Int),
+  type_names: set.Set(String),
   m: ModuleInfo,
   t: g.CustomType,
 ) -> Result(ir.TypeDef(Ty), Finding) {
@@ -885,10 +783,10 @@ fn type_def(
       list.try_map(v.fields, fn(f) {
         case f {
           g.LabelledVariantField(item, label) ->
-            declared(type_arities, m, item)
+            declared(type_names, m, item)
             |> result.map(fn(t) { #(Some(label), t) })
           g.UnlabelledVariantField(item) ->
-            declared(type_arities, m, item) |> result.map(fn(t) { #(None, t) })
+            declared(type_names, m, item) |> result.map(fn(t) { #(None, t) })
         }
       })
       |> result.map(ir.Variant(v.name, _))
@@ -937,13 +835,13 @@ fn function_sig(
   use ps <- result.try(
     list.try_map(f.parameters, fn(p) {
       case p.type_ {
-        Some(t) -> declared(env.type_arities, m, t)
+        Some(t) -> declared(env.type_names, m, t)
         None -> Error(needed)
       }
     }),
   )
   use r <- result.map(case f.return {
-    Some(t) -> declared(env.type_arities, m, t)
+    Some(t) -> declared(env.type_names, m, t)
     None -> Error(needed)
   })
   let written = Fun(ps, r)
@@ -960,7 +858,7 @@ fn constant_sig(
   c: g.Constant,
   annotation: g.Type,
 ) -> Result(#(String, GlobalDef), Finding) {
-  use t <- result.try(declared(env.type_arities, m, annotation))
+  use t <- result.try(declared(env.type_names, m, annotation))
   case tvars([], t) {
     [] ->
       Ok(#(
@@ -1164,23 +1062,6 @@ fn unify_all(
   }
 }
 
-fn show(st: InferState, t: Ty) -> String {
-  case prune(st, t) {
-    Con(n, []) -> n
-    Con(n, args) ->
-      n <> "(" <> string.join(list.map(args, show(st, _)), ", ") <> ")"
-    Fun(ps, r) ->
-      "fn("
-      <> string.join(list.map(ps, show(st, _)), ", ")
-      <> ") -> "
-      <> show(st, r)
-    Tuple(items) ->
-      "#(" <> string.join(list.map(items, show(st, _)), ", ") <> ")"
-    Var(n) -> n
-    Meta(_) -> "_"
-  }
-}
-
 fn expect(
   cx: Context,
   st: InferState,
@@ -1189,11 +1070,7 @@ fn expect(
   got: Ty,
 ) -> Result(InferState, Finding) {
   unify(st, want, got)
-  |> result.replace_error(ill_typed(
-    cx.m,
-    span,
-    "expected " <> show(st, want) <> ", found " <> show(st, got),
-  ))
+  |> result.replace_error(disagrees(cx.m, span))
 }
 
 fn at(cx: Context, span: g.Span) -> ir.At {
@@ -1388,7 +1265,7 @@ fn expr(
         Tuple(items) ->
           case list.drop(items, k) {
             [t, ..] -> Ok(#(node(cx, span, t, ir.Index(x, k)), st))
-            [] -> Error(ill_typed(cx.m, span, "tuple index out of range"))
+            [] -> Error(disagrees(cx.m, span))
           }
         Meta(_) ->
           restrict(
@@ -1396,7 +1273,7 @@ fn expr(
             span,
             "annotate the tuple's type so its element can be typed",
           )
-        t -> Error(ill_typed(cx.m, span, "tuple index on " <> show(st, t)))
+        _ -> Error(disagrees(cx.m, span))
       }
     }
     g.Call(span, f, args) -> {
@@ -1509,7 +1386,7 @@ fn value_global(
       Ok(gl) -> Ok(#(global, gl))
       Error(_) ->
         case dict.has_key(env.mods, names.parse(global).module) {
-          True -> Error(ill_typed(m, span, "unknown value " <> global))
+          True -> Error(disagrees(m, span))
           False ->
             Error(finding(
               m,
@@ -1524,7 +1401,7 @@ fn value_global(
   case module {
     Some(alias) ->
       case alias_module(m, alias) {
-        Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
+        Error(_) -> Error(disagrees(m, span))
         Ok(mm) -> {
           let global = names.global(mm, name)
           case list.any(m.imports.values, fn(u) { u.1 == global }) {
@@ -1675,7 +1552,7 @@ fn capture(
         st,
       ))
     }
-    _ -> Error(ill_typed(cx.m, span, "a capture is no call"))
+    _ -> Error(disagrees(cx.m, span))
   }
 }
 
@@ -1713,8 +1590,7 @@ fn field(
                   <> " has at the same place; match the variant with case",
               ))
           }
-        Error(_) ->
-          Error(ill_typed(cx.m, span, "field " <> label <> " of " <> type_))
+        Error(_) -> Error(disagrees(cx.m, span))
       }
     Meta(_) ->
       Error(finding(
@@ -1723,8 +1599,7 @@ fn field(
         span,
         "annotate the record's type so ." <> label <> " can be typed",
       ))
-    t ->
-      Error(ill_typed(cx.m, span, "field " <> label <> " of " <> show(st, t)))
+    _ -> Error(disagrees(cx.m, span))
   }
 }
 
@@ -1801,7 +1676,7 @@ fn update(
         }
       }
     }
-    _ -> Error(ill_typed(cx.m, span, ctor <> " is not a constructor"))
+    _ -> Error(disagrees(cx.m, span))
   }
 }
 
@@ -1814,8 +1689,7 @@ fn shorthand(
 ) -> Result(InferState, Finding) {
   case dict.get(cx.scope, label) {
     Ok(t) -> expect(cx, st, span, want, t)
-    Error(_) ->
-      Error(ill_typed(cx.m, span, "shorthand " <> label <> " names no variable"))
+    Error(_) -> Error(disagrees(cx.m, span))
   }
 }
 
@@ -1926,12 +1800,11 @@ fn annotation(
     }
     g.NamedType(span, name, module, args) -> {
       use global <- result.try(type_global(
-        cx.env.type_arities,
+        cx.env.type_names,
         cx.m,
         span,
         module,
         name,
-        list.length(args),
       ))
       use #(args, st) <- result.map(annotations(cx, st, args))
       #(
@@ -2115,11 +1988,7 @@ fn apply(
   })
   use placed <- result.try(
     place(labels, slots)
-    |> result.replace_error(ill_typed(
-      cx.m,
-      span,
-      "arguments do not fit the parameters",
-    )),
+    |> result.replace_error(disagrees(cx.m, span)),
   )
   let pairs = list.zip(placed, params)
   let phase = fn(st, done, which: fn(Slot) -> Bool) {
@@ -2297,7 +2166,7 @@ fn block(
     result.map(r, fn(p) { #(#([s, ..p.0.0], p.0.1), p.1) })
   }
   case stmts {
-    [] -> Error(ill_typed(cx.m, span, "empty block"))
+    [] -> Error(disagrees(cx.m, span))
     [g.Expression(e)] -> {
       use #(x, st) <- result.map(infer(cx, st, e))
       #(#([ir.Do(x)], x.ty), st)
@@ -2506,12 +2375,7 @@ fn pattern(
                         st,
                       )
                     }
-                    [] ->
-                      Error(ill_typed(
-                        cx.m,
-                        span,
-                        "too many fields in pattern " <> ctor,
-                      ))
+                    [] -> Error(disagrees(cx.m, span))
                   }
                 g.LabelledField(l, _, q) -> {
                   let assert Ok(ft) = list.key_find(fields, Some(l))
@@ -2542,7 +2406,7 @@ fn pattern(
             st,
           )
         }
-        _ -> Error(ill_typed(cx.m, span, ctor <> " is not a constructor"))
+        _ -> Error(disagrees(cx.m, span))
       }
     }
   }
