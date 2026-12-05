@@ -58,11 +58,11 @@ fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
   let url = engine_pin.release <> "/" <> asset.name
   io.println_error("tazuna: fetching " <> url)
   use gz <- result.try(
-    result.map_error(download(url), fn(e) {
+    result.map_error(read_url(url), fn(e) {
       "could not download " <> url <> ": " <> e
     }),
   )
-  let sha = sha256(gz)
+  let sha = sha256_hex(gz)
   use <- bool.guard(
     sha != asset.sha256,
     Error(
@@ -77,10 +77,10 @@ fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
   use bits <- result.try(
     result.map_error(gunzip(gz), fn(e) { url <> " does not unzip: " <> e }),
   )
-  write_executable(dir, path, bits)
+  write_executable_atomically(dir, path, bits)
 }
 
-fn write_executable(
+fn write_executable_atomically(
   dir: String,
   path: String,
   bits: BitArray,
@@ -104,11 +104,11 @@ fn getenv(name: String) -> Result(String, Nil)
 @external(erlang, "tazuna_launch_ffi", "platform")
 fn platform() -> String
 
-@external(erlang, "tazuna_launch_ffi", "download")
-fn download(url: String) -> Result(BitArray, String)
+@external(erlang, "tazuna_launch_ffi", "read_url")
+fn read_url(url: String) -> Result(BitArray, String)
 
-@external(erlang, "tazuna_launch_ffi", "sha256")
-fn sha256(bits: BitArray) -> String
+@external(erlang, "tazuna_launch_ffi", "sha256_hex")
+fn sha256_hex(bits: BitArray) -> String
 
 @external(erlang, "tazuna_launch_ffi", "gunzip")
 fn gunzip(bits: BitArray) -> Result(BitArray, String)

@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, download/1, sha256/1, gunzip/1, pid/0]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, read_url/1, sha256_hex/1, gunzip/1, pid/0]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -70,12 +70,12 @@ arch("aarch64" ++ _) -> <<"arm64">>;
 arch("arm64" ++ _) -> <<"arm64">>;
 arch(Other) -> unicode:characters_to_binary(hd(string:split(Other, "-"))).
 
-download(<<"file://", Path/binary>>) ->
+read_url(<<"file://", Path/binary>>) ->
     case file:read_file(Path) of
         {ok, Bits} -> {ok, Bits};
         {error, Reason} -> {error, atom_to_binary(Reason)}
     end;
-download(Url) ->
+read_url(Url) ->
     try
         {ok, _} = application:ensure_all_started(ssl),
         {ok, _} = application:ensure_all_started(inets),
@@ -95,7 +95,7 @@ download(Url) ->
 describe(Term) ->
     unicode:characters_to_binary(io_lib:format("~p", [Term])).
 
-sha256(Bits) ->
+sha256_hex(Bits) ->
     binary:encode_hex(crypto:hash(sha256, Bits), lowercase).
 
 gunzip(Bits) ->
