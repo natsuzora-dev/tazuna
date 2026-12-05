@@ -316,6 +316,46 @@ fn map_pat(p: Pat(a), f: fn(a) -> b) -> Pat(b) {
   Pat(p.at, f(p.ty), node)
 }
 
+/// Each reference to a function or constant in `e`, with its place, in the
+/// order it is written.
+pub fn references(e: Expr(t)) -> List(#(String, At)) {
+  let subs = list.flat_map(_, references)
+  let args = list.flat_map(_, fn(a) {
+    case a {
+      Positional(v) | Labelled(_, v) -> references(v)
+      Shorthand(..) -> []
+    }
+  })
+  case e.node {
+    IntLit(_) | StrLit(_) | Local(_) -> []
+    Ref(name, _) -> [#(name, e.at)]
+    Ctor(_, _, xs) -> args(xs)
+    Field(x, _) | Index(x, _) | Un(_, x) | Lam(_, _, x) -> references(x)
+    Update(_, _, record, xs) -> list.append(references(record), args(xs))
+    Call(f, xs) -> list.append(references(f), args(xs))
+    Capture(_, f, before, after) ->
+      list.flatten([references(f), args(before), args(after)])
+    Pipe(l, r) | Bin(_, l, r) -> list.append(references(l), references(r))
+    Block(stmts) ->
+      list.flat_map(stmts, fn(s) {
+        case s {
+          Let(value: v, ..) | Use(call: v, ..) | Do(v) -> references(v)
+        }
+      })
+    Case(subjects, clauses) ->
+      list.append(
+        subs(subjects),
+        list.flat_map(clauses, fn(c) {
+          list.append(
+            option.map(c.guard, references) |> option.unwrap([]),
+            references(c.body),
+          )
+        }),
+      )
+    ListOf(items) | TupleOf(items) -> subs(items)
+  }
+}
+
 pub fn to_json(p: Program(Ty)) -> Json {
   Object([
     #("tazuna_ir", json.Int(protocol.ir_version)),

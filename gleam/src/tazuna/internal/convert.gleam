@@ -363,39 +363,26 @@ fn program(
     )
     |> result.map_error(list.wrap),
   )
-  let st0 = InferState(dict.new(), 0, [])
-  let #(st, functions, constants, refs, findings) =
-    list.fold(mods, #(st0, [], [], [], []), fn(acc, m) {
+  let st0 = InferState(dict.new(), 0)
+  let #(st, functions, constants, findings) =
+    list.fold(mods, #(st0, [], [], []), fn(acc, m) {
       let acc =
         list.fold(list.reverse(m.ast.functions), acc, fn(acc, d) {
-          let #(st, fns, cs, refs, fs) = acc
-          case function(env, m, InferState(..st, refs: []), d.definition) {
-            Ok(#(f, st)) -> #(
-              st,
-              [f, ..fns],
-              cs,
-              [#(f.name, m, st.refs), ..refs],
-              fs,
-            )
-            Error(e) -> #(st, fns, cs, refs, [e, ..fs])
+          let #(st, fns, cs, fs) = acc
+          case function(env, m, st, d.definition) {
+            Ok(#(f, st)) -> #(st, [f, ..fns], cs, fs)
+            Error(e) -> #(st, fns, cs, [e, ..fs])
           }
         })
       list.fold(list.reverse(m.ast.constants), acc, fn(acc, d) {
-        let #(st, fns, cs, refs, fs) = acc
-        case constant(env, m, InferState(..st, refs: []), d.definition) {
-          Ok(#(c, st)) -> #(
-            st,
-            fns,
-            [c, ..cs],
-            [#(c.name, m, st.refs), ..refs],
-            fs,
-          )
-          Error(e) -> #(st, fns, cs, refs, [e, ..fs])
+        let #(st, fns, cs, fs) = acc
+        case constant(env, m, st, d.definition) {
+          Ok(#(c, st)) -> #(st, fns, [c, ..cs], fs)
+          Error(e) -> #(st, fns, cs, [e, ..fs])
         }
       })
     })
   use <- bail(list.reverse(findings))
-  use <- bail(first_reference_cycle(refs))
   let user = fn(name) {
     !list.contains(env.dsl_modules, names.parse(name).module)
   }
@@ -409,6 +396,7 @@ fn program(
       functions: list.reverse(functions),
       constants: list.reverse(constants),
     )
+  use <- bail(first_reference_cycle(inferred))
   let program = ir.map_types(inferred, resolve(st.solved, _))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
   use <- bail(root_findings(inferred, alias_defs))
@@ -554,26 +542,41 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
   list.append(externals, shadowed)
 }
 
-fn first_reference_cycle(
-  refs: List(#(String, ModuleInfo, List(#(String, g.Span)))),
-) -> List(Finding) {
+fn first_reference_cycle(p: ir.Program(Ty)) -> List(Finding) {
+  let definitions =
+    list.flat_map(p.sources, fn(source) {
+      let #(module, file) = source
+      let mine = fn(name) { names.parse(name).module == module }
+      list.append(
+        list.filter_map(p.functions, fn(f) {
+          case mine(f.name) {
+            True -> Ok(#(f.name, file, ir.references(f.body)))
+            False -> Error(Nil)
+          }
+        }),
+        list.filter_map(p.constants, fn(c) {
+          case mine(c.name) {
+            True -> Ok(#(c.name, file, ir.references(c.value)))
+            False -> Error(Nil)
+          }
+        }),
+      )
+    })
   let graph =
     dict.from_list(
-      list.map(refs, fn(r) {
-        #(r.0, list.reverse(list.map(r.2, fn(e) { e.0 })))
-      }),
+      list.map(definitions, fn(d) { #(d.0, list.map(d.2, fn(r) { r.0 })) }),
     )
-  list.reverse(refs)
-  |> list.find_map(fn(r) {
-    use path <- result.try(cycle(graph, r.0, [], r.0))
-    use #(_, span) <- result.map(case path {
-      [_, next, ..] -> list.find(list.reverse(r.2), fn(e) { e.0 == next })
+  list.find_map(definitions, fn(d) {
+    let #(name, file, refs) = d
+    use path <- result.try(cycle(graph, name, [], name))
+    use #(_, at) <- result.map(case path {
+      [_, next, ..] -> list.find(refs, fn(r) { r.0 == next })
       _ -> Error(Nil)
     })
-    finding(
-      r.1,
-      Recursion,
-      span,
+    Finding(
+      kind.Restricted(Recursion),
+      file,
+      Some(at),
       "recursion: "
         <> string.join(path, " -> ")
         <> "; Lean evaluates and encodes spec functions by unfolding, so references must not form a cycle",
@@ -908,7 +911,7 @@ fn constant_ty(
 ) -> Result(Ty, Finding) {
   use #(x, st) <- result.try(infer(
     Context(env, m, dict.new(), []),
-    InferState(dict.new(), 0, []),
+    InferState(dict.new(), 0),
     c.value,
   ))
   let t = solve(st.solved, x.ty)
@@ -953,7 +956,7 @@ type Stmt =
   ir.Stmt(Ty)
 
 type InferState {
-  InferState(solved: Dict(Int, Ty), next: Int, refs: List(#(String, g.Span)))
+  InferState(solved: Dict(Int, Ty), next: Int)
 }
 
 fn solve(solved: Dict(Int, Ty), t: Ty) -> Ty {
@@ -1445,7 +1448,6 @@ fn global_value(
   global: String,
   gl: GlobalDef,
 ) -> Inferred(Expr) {
-  let st = InferState(..st, refs: [#(global, span), ..st.refs])
   case gl {
     GFn(_, tvs, ty, _) -> {
       let #(metas, st) = fresh_many(st, list.length(tvs))
