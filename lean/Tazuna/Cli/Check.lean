@@ -16,20 +16,20 @@ structure Printed where
 abbrev CliM := ReaderT (IO.Ref Printed) IO
 
 def _root_.Tazuna.Kind.line (kind : Kind) (fields : List (LineField × Json)) : Except String String :=
-  let explained := kind.explanation.fields
-  let keys := LineField.keys fields
-  if let some (f, _) := fields.find? fun (f, _) => !explained.any fun e => e.key == f.key && e.holds == f.holds then
-    .error s!"a {kind.name} line has the field {f.key}, which its kind does not explain"
-  else if (keys.map (·.1)).eraseDups.length != keys.length then
-    .error s!"a {kind.name} line has two fields with one key"
-  else .ok (Json.mkObj (("kind", Json.str kind.name) :: keys)).compress
+  let keys := fields.map (·.1.toKey)
+  if keys.eraseDups.length != keys.length then .error s!"a {kind.name} line has two fields with one key"
+  else
+    let j := Json.mkObj (("kind", Json.str kind.name) :: fields.map fun (f, v) => (f.toKey, v))
+    match Kind.validate j with
+    | [] => .ok j.compress
+    | problem :: _ => .error s!"a {kind.name} line does not read as its kind explains: {problem}"
 
 def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := do
   let (kind, text) : Kind × String := match kind.line fields with
     | .ok text => (kind, text)
     | .error m =>
       let bug : Kind := .internal .engine
-      (bug, (Json.mkObj [("kind", Json.str bug.name), (LineField.message.key, Json.str m)]).compress)
+      (bug, (Json.mkObj [("kind", Json.str bug.name), (LineField.message.toKey, Json.str m)]).compress)
   IO.println text
   let undecided := match kind with
     | .undecided _ => 1
@@ -102,7 +102,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             | none, at_ => at_
             | some n, "" => s!"model {n}()"
             | some n, at_ => s!"model {n}(): {at_}"
-          [(.place, Json.str place), (.numberName, Json.str r.name), (.numberValue, Json.num r.value),
+          [(.where, Json.str place), (.number, Json.str r.name), (.value, Json.num r.value),
             (.least, Json.num r.least)]
       printLine (.illegal f.kind) ((.message, Json.str (context ++ f.message)) :: row)
   if hP : Ir.SitesUnique p.defs.sites then

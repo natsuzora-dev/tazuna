@@ -87,10 +87,12 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
+def fieldPath (path : String) : Json := Json.arr ((path.splitOn ".").map Json.str).toArray
+
 def sourcesJson {α : Type} (toJson : α → Json) (path ty : String) (s : Sources α) : Json :=
-  Json.mkObj [("field", Json.str path), ("type", Json.str ty),
-    ("boundaries", Json.arr (s.boundaries.map toJson).toArray),
-    ("model", Json.arr (s.model.map toJson).toArray)]
+  LineField.object [(.field, fieldPath path), (.type, Json.str ty),
+    (.boundaries, Json.arr (s.boundaries.map toJson).toArray),
+    (.modelValues, Json.arr (s.model.map toJson).toArray)]
 
 def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .ints path s => sourcesJson Lean.toJson path "Int" s
@@ -98,22 +100,22 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .dates path s => sourcesJson Lean.toJson path "Date" s
 
 def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV v.records) (tries : Tries)
-    (c : Coverage) (uses : List TimeUse) : List (String × Json) :=
+    (c : Coverage) (uses : List TimeUse) : List (LineField × Json) :=
   let sc := tries.scope
-  [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
-    ("exploreDepth", Lean.toJson sc.exploreDepth),
-    ("exploreStates", Lean.toJson sc.exploreStates),
-    ("itemsAtMost", Lean.toJson sc.itemsAtMost),
-    ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b ++
-  [("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
+  [(.model, Json.str name), (.depth, Lean.toJson c.depth), (.stopped, Json.str c.stopped.name),
+    (.exploreDepth, Lean.toJson sc.exploreDepth),
+    (.exploreStates, Lean.toJson sc.exploreStates),
+    (.itemsAtMost, Lean.toJson sc.itemsAtMost),
+    (.waits, Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b ++
+  [(.values, Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none
-      else some (Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map (·.json)).toArray),
-        ("outsideIds", Lean.toJson ids)])).toArray),
-    ("uncoveredTimes", Json.arr (uses.map (Json.str ·.name)).toArray),
-    ("untried", Json.arr ((untried T tries v).map fun (k, fs) =>
-      Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map fun (path, l) =>
-        Json.mkObj [("field", Json.str path), ("type", Json.str l.name)]).toArray)]).toArray)]
+      else some (LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map (·.json)).toArray),
+        (.outsideIds, Lean.toJson ids)])).toArray),
+    (.uncoveredTimes, Json.arr (uses.map (Json.str ·.name)).toArray),
+    (.untried, Json.arr ((untried T tries v).map fun (k, fs) =>
+      LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map fun (path, l) =>
+        LineField.object [(.field, fieldPath path), (.type, Json.str l.name)]).toArray)]).toArray)]
 
 structure ExploreSpent where
   states : Nat
@@ -218,7 +220,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let common (t : Target) := [(.service, Json.str v.name), targetField c.spec v.name t]
     let chk := c.checked v sv.mem
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
-    printLine (.explore .covered) [(.service, Json.str v.name), (.scope, Json.mkObj scope),
+    printLine (.explore .covered) [(.service, Json.str v.name), (.scope, LineField.object scope),
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)]
     let mut firstCheck := 0
     for pr in taken do
@@ -240,7 +242,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let met ← (found.responses.lookup j).mapM fun h => do
-            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [(.outcome, Json.str "late")])
+            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [(.outcome, Json.str lateTag)])
           pure ⟨met, .violated, .notViolated, Assumption.ofRuns.map .run⟩
         | .pair a b, _ => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
@@ -256,10 +258,11 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
         | .ok r => pure r
         | .error m => return ← stop m
       let (kind, fields) : ExploreKind × List (LineField × Json) := match row.met with
-        | some (_, steps, more) => (row.metKind, [(.written, Json.str file), (.steps, Lean.toJson steps)] ++ more)
+        | some (_, steps, more) =>
+          (row.metKind, [(.trace, Json.str (linePath (System.FilePath.mk dir / file))), (.steps, Lean.toJson steps)] ++ more)
         | none =>
-          if judgesUnmet v then (row.unmetKind, [(.scope, Json.mkObj scope), assumes row.assumes])
-          else (.inconclusive, [(.scope, Json.mkObj scope)])
+          if judgesUnmet v then (row.unmetKind, [(.scope, LineField.object scope), assumes row.assumes])
+          else (.inconclusive, [(.scope, LineField.object scope)])
       match row.met with
       | some (tr, _) => writeTrace dir file tr
       | none =>

@@ -1,4 +1,4 @@
-import Tazuna.Cli.Kind
+import Tazuna.Cli.Schema
 import Tazuna.Semantics.Rules
 
 namespace Tazuna
@@ -12,11 +12,6 @@ elab "docOf% " n:ident : term => do
   let some doc ← findDocString? (← getEnv) name | throwError "{name} has no doc comment for explain to print"
   return mkStrLit (" ".intercalate ((doc.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)))
 
-inductive Backing where
-  | theorems (names : List Name)
-  | definitional (why : String)
-  | notAVerdict
-
 def Backing.names : Backing → List Name
   | .theorems ns => ns
   | _ => []
@@ -24,22 +19,28 @@ def Backing.names : Backing → List Name
 structure Explanation where
   means : String
   backedBy : Backing
-  fields : List LineField
+  slots : List Slot
 
-open LineField
+open Slot
 
-def questionFields : List LineField := [service, target, step]
+def position : List Slot := [opt .line "where the error has a position", opt .col "where the error has a position"]
+
+def widenedSlot : Slot := opt .widened "on a commute line, where an own kind stands for any handle or site of its type"
+
+def questionTarget : Slot := opt .target "absent for a question about the bounds, which no target names"
 
 def InternalKind.explanation : InternalKind → Explanation
-  | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict, [file, line, col, message]⟩
-  | .convert => ⟨docOf% InternalKind.convert, .notAVerdict, [file, line, col, message]⟩
+  | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict,
+    [opt .file "where the error is in a module's file"] ++ position ++ [req .message]⟩
+  | .convert => ⟨docOf% InternalKind.convert, .notAVerdict,
+    [opt .file "where the error is in a module's file, not a crash"] ++ position ++ [req .message]⟩
   | .engine => ⟨docOf% InternalKind.engine,
     .theorems [`Tazuna.Smt.questions_decode, `Tazuna.Smt.commute_decode, `Tazuna.Smt.resp_decode,
-      `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti], [message]⟩
+      `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti], [req .message]⟩
 
 def UsageKind.explanation : UsageKind → Explanation
-  | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [message]⟩
-  | .system => ⟨docOf% UsageKind.system, .notAVerdict, [message]⟩
+  | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [req .message]⟩
+  | .system => ⟨docOf% UsageKind.system, .notAVerdict, [req .message]⟩
 
 def Restricted.means : Restricted → String
   | .unreadSyntax => docOf% Restricted.unreadSyntax
@@ -94,84 +95,104 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .outsideIdName => docOf% Ir.Illegal.outsideIdName
   | .model => docOf% Ir.Illegal.model
 
-def FaultKind.explanation : FaultKind → Explanation
-  | .invariant => ⟨docOf% Ir.Fault.invariant, ran, at_ ++ [rules]⟩
-  | .ensures => ⟨docOf% Ir.Fault.ensures, ran, at_ ++ [command, rules]⟩
-  | .cascadeLimit => ⟨docOf% Ir.Fault.cascadeLimit, ran, at_⟩
-  | .invalidEffect => ⟨docOf% Ir.Fault.invalidEffect, ran, at_ ++ [request, cause, rules]⟩
-where
-  at_ : List LineField := [service, scenario, step, trace, line]
-  ran : Backing := .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke"
+def FaultKind.explanation (k : FaultKind) : Explanation :=
+  let means := match k with
+    | .invariant => docOf% Ir.Fault.invariant
+    | .ensures => docOf% Ir.Fault.ensures
+    | .cascadeLimit => docOf% Ir.Fault.cascadeLimit
+    | .invalidEffect => docOf% Ir.Fault.invalidEffect
+  ⟨means, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke",
+    [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test", opt .trace "from verify",
+      opt .line "from verify"] ++ faultSlots k⟩
 
 def TestKind.explanation : TestKind → Explanation
   | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
       `Tazuna.Trace.replayAt_iff],
-    [service, scenario]⟩
+    [req .service, req .scenario]⟩
   | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires],
-    [service, scenario, path, line, expected, actual]⟩
+    [req .service, req .scenario, req .snapshot, req .line, req .expected, req .actual]⟩
   | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
       `Tazuna.Trace.replayAt_iff],
-    [service, scenario, path]⟩
+    [req .service, req .scenario, req .snapshot]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
     .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
-    [service, scenario, step, cause, what, handle, count, ms, rules]⟩
+    [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
+      onTag .what [.cause] named, onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
+      onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
+      onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name],
+      onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
+where
+  named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
 
 def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
-    questionFields ++ [assumes]⟩
+    [req .service, req .target, req .step, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
     .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
-    questionFields ++ [assumes, scope, widened]⟩
-  | .violated => ⟨docOf% ProveKind.violated, initEvaluated, questionFields ++ [fromField, state, LineField.violated, assumes]⟩
-  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, questionFields ++ [assumes]⟩
+    [req .service, req .target, req .step, req .assumes, req .scope, widenedSlot]⟩
+  | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
+    [req .service, req .target, req .step, req .from, req .state, req .violated, req .assumes]⟩
+  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .step, req .assumes]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
       `Tazuna.Ir.commute_violates],
-    questionFields ++ [fromField, state, input, after, outcome, out, first, second,
-      firstThenSecond, secondThenFirst, trigger, LineField.violated, assumes, widened]⟩
-  | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound], [service, target, assumes]⟩
+    [req .service, req .target, req .step, req .from, req .state, onTag .input target stepped,
+      onTag .after target stepped, onTag .outcome target stepped, onTag .out target stepped,
+      onTag .firstEffect target commute, onTag .secondEffect target commute,
+      onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
+      opt .trigger "for a response, unless the only part the step breaks is that a trigger has no deadline in time",
+      req .violated, req .assumes, widenedSlot]⟩
+  | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound],
+    [req .service, req .target, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
-    [service, target, assumes, scope]⟩
+    [req .service, req .target, req .assumes, req .scope]⟩
 where
   initEvaluated : Backing := .definitional
     "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts"
-
+  target : List LineField := [.target, .tag]
+  commute : List String := [Cli.Target.Tag.commute.name]
+  stepped : List String := Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name]
 
 def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
     .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
-    [service, target, written, steps]⟩
+    [req .service, req .target, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.reachCert_sound],
-    [service, target, scope, assumes]⟩
+    [req .service, req .target, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
-    [service, target, written, steps, outcome]⟩
+    [req .service, req .target, req .trace, req .steps, req .outcome]⟩
   | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.breakCert_sound],
-    [service, target, scope, assumes]⟩
+    [req .service, req .target, req .scope, req .assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
-    `Tazuna.Cli.traceFile_inj], [service, target, written, steps]⟩
+    `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.times_cover,
-    `Tazuna.Explore.clockTimes_cover], [service, target, scope, assumes]⟩
+    `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
     `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
-    [service, target, written, steps, outcome]⟩
+    [req .service, req .target, req .trace, req .steps,
+      onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name])]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
       `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
-    [service, target, scope, assumes]⟩
+    [req .service, req .target, req .scope, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
-    [service, target, written, steps]⟩
+    [req .service, req .target, req .trace, req .steps]⟩
   | .pairUnreached => ⟨docOf% ExploreKind.pairUnreached, .theorems [`Tazuna.Explore.explore_pairs_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover],
-    [service, target, scope, assumes]⟩
-  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [service, target, scope]⟩
-  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [service, scope, states, transitions]⟩
+    [req .service, req .target, req .scope, req .assumes]⟩
+  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .scope]⟩
+  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .states, req .transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
-  | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict, questionFields ++ [depth, cause, scope]⟩
-  | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict, questionFields ++ [LineField.gap]⟩
-  | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff], [trace, line, tries]⟩
+  | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
+    [req .service, questionTarget, opt .step "for prove, and for search where one input kind's step has the gap",
+      opt .depth "for search", narrowed .cause (Smt.Unknown.Tag.all.map (·.name)), req .scope, widenedSlot]⟩
+  | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
+    [req .service, questionTarget, opt .step "for prove, and for search where one input kind's step has the gap",
+      req .gap, widenedSlot]⟩
+  | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line, req .tries]⟩
 
 namespace Kind
 
@@ -183,33 +204,49 @@ def explanation : Kind → Explanation
   | restricted k => ⟨k.means,
     .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
-    [file, line, col, message]⟩
+    [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++ [req .message]⟩
   | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",
-    if k = .minimum then [message, place, numberName, numberValue, least] else [message]⟩
-  | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [service]⟩
+    if k = .minimum then [req .message, req .where, req .number, req .value, req .least] else [req .message]⟩
+  | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [req .service]⟩
   | fault k => k.explanation
   | test k => k.explanation
-  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [trace]⟩
+  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [req .trace]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
-    [trace, line, cause, expected, actual, rules]⟩
+    [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
+      onTag .actual [.cause] [windowTag], onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
   | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replayAt_iff],
-    [trace, line, cause, what, handle, string, freshName, time, now, service, message, lineKey, type, value]⟩
+    let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
+    [req .trace, req .line, narrowed .cause traceInvalidTags,
+      onTag .what [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
+      onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
+      onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
+      onTag .time [.cause] [Trace.Unread.Tag.time.name], onTag .now [.cause] [Trace.Unread.Tag.time.name],
+      onTag .service [.cause] [Cli.TraceFileError.Tag.unknownService.name],
+      onTag .message [.cause] [Cli.TraceFileError.Tag.notJson.name], onTag .key [.cause] lineKey,
+      onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name], onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]]⟩
   | prove k => k.explanation
   | search k => k.explanation
   | explore k => k.explanation
   | undecided k => k.explanation
   | explainKind => ⟨docOf% Kind.explainKind, .notAVerdict,
-    [LineField.name, LineField.means, LineField.exit, LineField.basis, LineField.backedBy, LineField.reason, LineField.fields]⟩
-  | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [LineField.version]⟩
+    [req .explained, req .means, req .exit, req .basis, req .backedBy,
+      onTag .reason [.basis] [Backing.Tag.definitional.name], req .fields]⟩
+  | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [req .version]⟩
   | budgetWithin => ⟨docOf% Kind.budgetWithin, .definitional "the line compares the run's measure with the model's budget",
-    [LineField.model, LineField.measure, LineField.spent, LineField.atMost]⟩
+    [req .model, req .measure, req .spent, req .budget]⟩
   | budgetOver => ⟨docOf% Kind.budgetOver, .definitional "the line compares the run's measure with the model's budget",
-    [LineField.model, LineField.measure, LineField.spent, LineField.atMost]⟩
-  | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict, [LineField.cause, LineField.targets]⟩
+    [req .model, req .measure, req .spent, req .budget]⟩
+  | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict,
+    [narrowed .cause (Smt.RunStop.Cause.Tag.all.map (·.name)), req .targets]⟩
   | targetFinal => ⟨docOf% Kind.targetFinal, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
       `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
-      [LineField.service, LineField.target, LineField.verdict]⟩
+      [req .service, req .target, req .verdict]⟩
+
+#guard all.all fun k => (Shape.slotProblems k.explanation.slots).isEmpty
+
+#guard let used := all.flatMap fun k => (Shape.obj k.explanation.slots).fields
+  LineField.all.all used.contains
 
 def backing : List Name := all.flatMap (·.explanation.backedBy.names)
 
@@ -218,16 +255,53 @@ def bare : List String := all.filterMap fun k =>
   | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => some k.name
   | _, _ => none
 
+/-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. -/
+def validate (j : Json) : List String :=
+  match j.getObjValAs? String "kind" with
+  | .error _ => ["no kind"]
+  | .ok name => match all.find? (·.name == name) with
+    | none => [s!"no kind is named {name}"]
+    | some k => checkSlots k "" ["kind"] k.explanation.slots j
+
+def _root_.Tazuna.Presence.json : Presence → Json
+  | .always => Json.str "always"
+  | .when [(path, tags)] => cond path tags
+  | .when conds => Json.arr (conds.map fun (path, tags) => cond path tags).toArray
+  | .forKinds ks => Json.mkObj [("kinds", Json.arr (ks.map (Json.str ·.name)).toArray)]
+  | .optional c => Json.mkObj [("optional", Json.str c)]
+where
+  cond (path : List LineField) (tags : List String) : Json :=
+    Json.mkObj [("when", Json.str (".".intercalate (path.map (·.toKey)))), ("is", Json.arr (tags.map Json.str).toArray)]
+
+mutual
+
+partial def _root_.Tazuna.Shape.json (narrow : Option (List String)) : Shape → Json
+  | .str => Json.str "string"
+  | .int => Json.str "integer"
+  | .wire => Json.str "wire"
+  | .null => Json.str "null"
+  | .schema => Json.str "schema"
+  | .enum tags => Json.mkObj [("enum", Json.arr ((Shape.narrowTo narrow tags).map Json.str).toArray)]
+  | .list s => Json.mkObj [("list", Shape.json none s)]
+  | .obj slots => Json.mkObj [("object", slotsJson slots)]
+  | .union arms => Json.mkObj [("union", Json.mkObj (arms.map fun (t, slots) => (t, slotsJson slots)))]
+  | .oneOf shapes => Json.mkObj [("oneOf", Json.arr (shapes.map (Shape.json narrow)).toArray)]
+
+/-- Each slot's field by its key, with what it holds, its shape and its presence. -/
+partial def slotsJson (slots : List Slot) : Json :=
+  Json.mkObj (slots.map fun s => (s.field.toKey, Json.mkObj [("holds", Json.str (LineField.spec s.field).holds),
+    ("shape", Shape.json s.narrow (LineField.spec s.field).shape), ("presence", s.presence.json)]))
+
+end
+
 def explainFields (k : Kind) : List (LineField × Json) :=
   let e := k.explanation
-  let (basis, reason) : String × Option String := match e.backedBy with
-    | .theorems _ => ("theorems", none)
-    | .definitional why => ("definitional", some why)
-    | .notAVerdict => ("notAVerdict", none)
-  [(.name, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
-    (.basis, Json.str basis), (.backedBy, Json.arr (e.backedBy.names.map (Json.str ·.toString)).toArray)] ++
-    (reason.map fun r => (.reason, Json.str r)).toList ++
-    [(.fields, Json.mkObj (e.fields.map fun f => (f.key, Json.str f.holds)))]
+  [(.explained, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
+    (.basis, Json.str e.backedBy.tag.name), (.backedBy, Json.arr (e.backedBy.names.map (Json.str ·.toString)).toArray)] ++
+    (match e.backedBy with
+      | .definitional why => [(.reason, Json.str why)]
+      | .theorems _ | .notAVerdict => []) ++
+    [(.fields, slotsJson e.slots)]
 
 end Kind
 

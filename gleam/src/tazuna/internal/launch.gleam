@@ -6,6 +6,7 @@ import gleam/string
 import simplifile
 import tazuna/internal/convert
 import tazuna/internal/engine
+import tazuna/internal/field
 import tazuna/internal/json
 import tazuna/internal/kind
 import tazuna/internal/protocol
@@ -112,29 +113,30 @@ fn run_engine(args: List(String)) -> Int {
 }
 
 fn fail(k: kind.Kind, message: String) -> Int {
-  io.println(line(k, [#("message", json.Str(message))]))
+  io.println(line(k, [field.Message(message)]))
   kind.exit_code([k])
 }
 
 pub fn finding_line(f: Finding) -> String {
   let at = case f.at {
-    Some(at) -> [#("line", json.Int(at.line)), #("col", json.Int(at.col))]
+    Some(at) -> [field.Line(at.line), field.Col(at.col)]
     None -> []
   }
   line(
     f.kind,
-    list.flatten([
-      [#("file", json.Str(f.file))],
-      at,
-      [#("message", json.Str(f.message))],
-    ]),
+    list.flatten([[field.File(f.file)], at, [field.Message(f.message)]]),
   )
 }
 
 /// Every line the launcher prints: its kind, then the fields `explain` names
 /// for the kind.
-fn line(k: kind.Kind, fields: List(#(String, json.Json))) -> String {
-  json.encode(json.Object([#("kind", json.Str(kind.name(k))), ..fields]))
+fn line(k: kind.Kind, fields: List(field.Field)) -> String {
+  json.encode(
+    json.Object([
+      #("kind", json.Str(kind.name(k))),
+      ..list.map(fields, field.pair)
+    ]),
+  )
 }
 
 @external(erlang, "tazuna_launch_ffi", "unicode_stdout")

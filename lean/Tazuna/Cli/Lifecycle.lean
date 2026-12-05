@@ -14,7 +14,7 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
     | some cause =>
       printLine .runUnfinished [(.cause, Json.str cause.name),
         (.targets, Json.arr (unfinished.eraseDups.map fun (s, t) =>
-          Json.mkObj (LineField.keys [(.service, Json.str s), targetField spec s t])).toArray)]
+          LineField.object [(.service, Json.str s), targetField spec s t]).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
   if runStop.deadline.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
@@ -63,7 +63,7 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
     let some v := spent | continue
     printLine (if (v : Int) ≤ b.atMost then .budgetWithin else .budgetOver)
       [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
-        (.atMost, Lean.toJson b.atMost)]
+        (.budget, Lean.toJson b.atMost)]
 
 def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let start ← IO.monoMsNow

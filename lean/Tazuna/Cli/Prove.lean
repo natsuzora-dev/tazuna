@@ -139,7 +139,7 @@ structure ServiceItems where
   targets : List Aimed
   items : List (Item (Obligation (Except String Report)))
   shows : List ShowsItem
-  scope : List (String × Json)
+  scope : List (LineField × Json)
   bare : Bool
   kinds : Nat
   gapKinds : List Nat
@@ -159,7 +159,7 @@ def initReports (targets : List Target) : List Report :=
     | .fault (.invariant none r) =>
       if broken.contains r then
         let st := (stateWire c.T s).run' {}
-        some ⟨v.name, .initial, .target g, .model [(.fromField, Json.str "initial"), (.state, st.toJson),
+        some ⟨v.name, .initial, .target g, .model [(.from, Json.str "initial"), (.state, st.toJson),
           (.violated, Json.arr ((nameSet broken).map Json.str).toArray)]⟩
       else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
@@ -186,7 +186,7 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
     | none => pure Json.null
   let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
-  pure [(.fromField, Json.str "validState"), (.state, st.toJson), (.input, inp.toJson), (.after, aft),
+  pure [(.from, Json.str "validState"), (.state, st.toJson), (.input, inp.toJson), (.after, aft),
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
 -- A step that does not reach its invariant check shows no rules broken there.
@@ -277,18 +277,20 @@ def answerName (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (Pe
   if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
-  | .request r => do pure (.obj [("request", .str r.name), ("input", ← wireOf T r.input r.value)])
-  | .own (.command name _ i _ value _) => do pure (.obj [("command", .str name), ("input", ← wireOf T i value)])
-  | .own (.query name _ i _ value _) => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
+  | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf T r.input r.value)])
+  | .own (.command name _ i _ value _) => do
+    pure (.obj [(LineField.command.toKey, .str name), (LineField.input.toKey, ← wireOf T i value)])
+  | .own (.query name _ i _ value _) => do
+    pure (.obj [(LineField.query.toKey, .str name), (LineField.input.toKey, ← wireOf T i value)])
 
 def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
-  | .error f => pure (.mkObj [("outcome", (Halt.fault f).json)])
+  | .error f => pure (LineField.object [(.outcome, (Halt.fault f).json)])
   | .ok a => do
     let st ← stateWire T a.state
     let evs ← a.events.mapM (wireOf T v.event)
     let own ← a.own.mapM (effectWire T ∘ EffectV.own)
-    pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
-      ("queued", .arr (own.map (·.toJson)).toArray)])
+    pure (LineField.object [(.outcome, Outcome.accepted.json), (.state, st.toJson),
+      (.events, .arr (evs.map (·.toJson)).toArray), (.queued, .arr (own.map (·.toJson)).toArray)])
 
 def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : List String :=
   let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
@@ -313,7 +315,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
         let w2 ← effectWire c.T (EffectV.own e2)
         let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
         let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
-        pure [(.fromField, Json.str "validState"), (.state, st.toJson), (.first, w1.toJson), (.second, w2.toJson),
+        pure [(.from, Json.str "validState"), (.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
           (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
       .ok (.model (shown ++ [(.violated, Json.arr (why.map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
@@ -446,8 +448,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
 end
 
 
-def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (String × Json)))
-    (whole : List (String × Json))
+def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (LineField × Json)))
+    (whole : List (LineField × Json))
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (LineField × Json))
   | ⟨s, .initial, .target g, .unsat⟩ =>
@@ -614,7 +616,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         if (scopes.find? (·.1 == s)).any (·.2.bare) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the bounds of a layout with no collection"
-  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List (String × Json))) × Bool) := []
+  let mut judged : List (String × ServiceItems × List Proved × (Bool → Option (List (LineField × Json))) × Bool) := []
   for (s, sc) in scopes do
     if cut.contains s then continue
     let rs := reports.filter (·.service == s)
@@ -622,8 +624,8 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let left (at? : LineStep → Bool) : Bool := rs.any fun
       | ⟨_, st, .bound, .model _⟩ | ⟨_, st, .bound, .undecided ..⟩ => at? st && st.index?.isSome
       | _ => false
-    let reach (here : Bool) : Option (List (String × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
-    let past (step : LineStep) : Option (List (String × Json)) := match step with
+    let reach (here : Bool) : Option (List (LineField × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
+    let past (step : LineStep) : Option (List (LineField × Json)) := match step with
       | .initial => none
       | .kind k _ => reach (left (·.index? == some k))
       | .commute .. => reach false

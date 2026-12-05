@@ -1,10 +1,10 @@
-{"kind":"Illegal.minimum","least":0,"message":"tasks: cascade is -1, below its least value 0","name":"cascade","value":-1,"where":"tasks"}
-{"kind":"Illegal.minimum","least":0,"message":"tasks.remind: late_by_at_most is -1 ms, below its least value 0 ms","name":"late_by_at_most","value":-1,"where":"tasks.remind"}
-{"kind":"Illegal.minimum","least":0,"message":"tasks, response added: within is -1 ms, below its least value 0 ms","name":"within","value":-1,"where":"tasks, response added"}
-{"kind":"Illegal.minimum","least":1,"message":"model model(): resource_limit is 0, below its least value 1","name":"resource_limit","value":0,"where":"model model()"}
-{"kind":"Illegal.minimum","least":0,"message":"model model(): undecided is -1, below its least value 0","name":"undecided","value":-1,"where":"model model()"}
-{"kind":"Illegal.minimum","least":0,"message":"model model(): counter, bounds: at_most is -1, below its least value 0","name":"at_most","value":-1,"where":"model model(): counter, bounds"}
-{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, explore: states is 0, below its least value 1","name":"states","value":0,"where":"model model(): counter, explore"}
-{"kind":"Illegal.minimum","least":0,"message":"model model(): counter, explore: items_at_most is -1, below its least value 0","name":"items_at_most","value":-1,"where":"model model(): counter, explore"}
-{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, explore: waits[2] is 0 ms, below its least value 1 ms","name":"waits[2]","value":0,"where":"model model(): counter, explore"}
-{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, search: steps is 0, below its least value 1","name":"steps","value":0,"where":"model model(): counter, search"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks: cascade is -1, below its least value 0","number":"cascade","value":-1,"where":"tasks"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks.remind: late_by_at_most is -1 ms, below its least value 0 ms","number":"late_by_at_most","value":-1,"where":"tasks.remind"}
+{"kind":"Illegal.minimum","least":0,"message":"tasks, response added: within is -1 ms, below its least value 0 ms","number":"within","value":-1,"where":"tasks, response added"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): resource_limit is 0, below its least value 1","number":"resource_limit","value":0,"where":"model model()"}
+{"kind":"Illegal.minimum","least":0,"message":"model model(): undecided is -1, below its least value 0","number":"undecided","value":-1,"where":"model model()"}
+{"kind":"Illegal.minimum","least":0,"message":"model model(): counter, bounds: at_most is -1, below its least value 0","number":"at_most","value":-1,"where":"model model(): counter, bounds"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, explore: states is 0, below its least value 1","number":"states","value":0,"where":"model model(): counter, explore"}
+{"kind":"Illegal.minimum","least":0,"message":"model model(): counter, explore: items_at_most is -1, below its least value 0","number":"items_at_most","value":-1,"where":"model model(): counter, explore"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, explore: waits[2] is 0 ms, below its least value 1 ms","number":"waits[2]","value":0,"where":"model model(): counter, explore"}
+{"kind":"Illegal.minimum","least":1,"message":"model model(): counter, search: steps is 0, below its least value 1","number":"steps","value":0,"where":"model model(): counter, search"}

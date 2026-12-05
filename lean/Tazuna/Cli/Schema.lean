@@ -1,0 +1,437 @@
+import Tazuna.Cli.Assumes
+import Tazuna.Cli.TargetFile
+import Tazuna.Smt.Solver
+import Tazuna.Explore.Bfs
+import Tazuna.Trace.Run
+import Tazuna.Trace.Verify
+
+namespace Tazuna
+
+open Lean (Json Name)
+
+inductive Backing where
+  | theorems (names : List Name)
+  | definitional (why : String)
+  | notAVerdict
+
+ctor_tags Backing
+
+namespace Cli
+
+inductive TraceFileError where
+  | empty
+  | headerOnly
+  | noHeader
+  | unknownService (name : String)
+  | notTraceLine (why : Trace.LineError)
+  | notJson (message : String)
+
+ctor_tags TraceFileError
+
+end Cli
+
+ctor_tags Trace.LineError
+ctor_tags Trace.Unread
+ctor_tags Trace.BadStep
+ctor_tags Smt.Unknown
+ctor_tags Smt.RunStop.Cause
+ctor_tags Explore.Stopped
+ctor_tags Ir.TimeUse
+ctor_tags Ir.FaultTarget
+ctor_tags Ir.BehaviorTarget
+ctor_tags Ir.InputKind
+ctor_tags Cli.RequestKind
+ctor_tags Cli.Target
+
+/-- When a slot's field is on its object. -/
+inductive Presence where
+  | always
+  /-- Present exactly when, for one of the conditions, the tag at the path from the slot's object is one of the tags. -/
+  | when (conds : List (List LineField × List String))
+  /-- Present exactly on lines of these kinds. -/
+  | forKinds (kinds : List Kind)
+  /-- Present or not by a value, as the condition says in words. -/
+  | optional (condition : String)
+
+/-- A field on an object, with when it is there and, for an enumeration, the tags it takes there if fewer. -/
+structure Slot where
+  field : LineField
+  presence : Presence := .always
+  narrow : Option (List String) := none
+
+inductive Shape where
+  | str
+  | int
+  /-- A value of the spec, as tazuna writes it in a trace (`Trace.Wire`). -/
+  | wire
+  | null
+  /-- Each field a line of a kind carries, keyed by its key, with what it holds, its shape and its presence. -/
+  | schema
+  | enum (tags : List String)
+  | list (of : Shape)
+  | obj (slots : List Slot)
+  /-- An object whose `tag` names its arm, and whose other fields are the arm's. -/
+  | union (arms : List (String × List Slot))
+  | oneOf (shapes : List Shape)
+
+structure FieldSpec where
+  holds : String
+  shape : Shape
+
+namespace Slot
+
+def req (f : LineField) : Slot := ⟨f, .always, none⟩
+
+def opt (f : LineField) (condition : String) : Slot := ⟨f, .optional condition, none⟩
+
+def onTag (f : LineField) (path : List LineField) (tags : List String) : Slot := ⟨f, .when [(path, tags)], none⟩
+
+def onKinds (f : LineField) (kinds : List Kind) : Slot := ⟨f, .forKinds kinds, none⟩
+
+def narrowed (f : LineField) (tags : List String) : Slot := ⟨f, .always, some tags⟩
+
+end Slot
+
+open Slot Ir Trace
+
+def inadmissibleTags : List String := Inadmissible.Tag.all.map (·.name)
+
+def notEnabledTags : List String := NotEnabled.Tag.all.map (·.name)
+
+def unacceptedTags : List String :=
+  Unaccepted.Tag.all.flatMap fun
+    | .inadmissible => inadmissibleTags
+    | t => [t.name]
+
+def badStepTags : List String :=
+  BadStep.Tag.all.flatMap fun
+    | .refused => notEnabledTags
+    | t => [t.name]
+
+def windowTag : String := "window"
+
+def differsTags : List String := windowTag :: notEnabledTags
+
+def traceInvalidTags : List String :=
+  Unread.Tag.all.map (·.name) ++ Cli.TraceFileError.Tag.all.flatMap fun
+    | .notTraceLine => LineError.Tag.all.map (·.name)
+    | t => [t.name]
+
+def causeTags : List String :=
+  (unacceptedTags ++ notEnabledTags ++ differsTags ++ badStepTags ++ traceInvalidTags ++
+    Smt.Unknown.Tag.all.map (·.name) ++ Smt.RunStop.Cause.Tag.all.map (·.name)).eraseDups
+
+def ExploreKind.scoped : List ExploreKind := [.covered, .unreached, .notViolated, .pairUnreached, .inconclusive]
+
+def exploreScoped : List Kind := ExploreKind.scoped.map .explore
+
+def boundsScoped : List Kind :=
+  [.prove .withinBounds, .prove .unreachableWithinBounds, .search .unreached, .search .unsettled] ++ exploreScoped
+
+def faultSlots : FaultKind → List Slot
+  | .invariant => [req .rules]
+  | .ensures => [req .command, req .rules]
+  | .cascadeLimit => []
+  | .invalidEffect => [req .request, narrowed .cause unacceptedTags,
+    onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
+
+def haltSlots : Halt.Tag → List Slot
+  | .answered | .rejected => []
+  | .invalid => [narrowed .cause inadmissibleTags, onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
+  | .refused => [narrowed .cause notEnabledTags, onTag .rules [.cause] [NotEnabled.Tag.answerBreaks.name]]
+  | .fault => [req .fault, onTag .command [.fault] [FaultKind.ensures.name],
+    onTag .request [.fault] [FaultKind.invalidEffect.name],
+    ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some unacceptedTags⟩,
+    ⟨.rules, .when [([.fault], [FaultKind.invariant.name, FaultKind.ensures.name]),
+      ([.cause], [Inadmissible.Tag.rules.name])], none⟩]
+
+def outcomeArms : List (String × List Slot) :=
+  Outcome.Tag.all.flatMap fun
+    | .accepted => [(Outcome.Tag.accepted.name, [])]
+    | .halted => Halt.Tag.all.map fun h => (h.name, haltSlots h)
+
+def lateTag : String := "late"
+
+def ruleShape : Shape := .obj [req .rule, opt .machine "for an invariant of a machine's instances"]
+
+def variantSlot : Slot := opt .variant "for a kind of one variant of the input's type"
+
+def inputKindShape : Shape := .union (InputKind.Tag.all.map fun t => (t.name, slots t))
+where
+  slots : InputKind.Tag → List Slot
+    | .command | .query => [req .name, variantSlot]
+    | .answer => [req .external, req .name, variantSlot]
+    | .event => [opt .source "where the service or an external lists the event's source", req .name, variantSlot]
+    | .clock => [opt .machine "for a clock line that fires a machine's timer"]
+
+def ownShape : Shape := .union (Cli.RequestKind.Tag.all.map fun t => (t.name,
+  [req .name, req .payload, opt .digest "where a kind of other content has its name and payload"]))
+
+def targetShape : Shape := .union (Cli.Target.Tag.all.flatMap fun
+  | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
+  | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
+  | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
+  | .commute => [(Cli.Target.Tag.commute.name, [req .firstOwn, req .secondOwn])]
+  | .pair => [(Cli.Target.Tag.pair.name, [req .firstInput, req .secondInput])])
+where
+  fault : FaultTarget.Tag → List Slot
+    | .invariant => [opt .machine "for an invariant of a machine's instances", req .rule]
+    | .ensures => [req .command, req .rule]
+    | .cascade => []
+    | .effect => [req .request]
+  behavior : BehaviorTarget.Tag → List Slot
+    | .accepted => [req .command]
+    | .rejected => [req .command, opt .variant "for a rejection of one variant"]
+    | .invalidCaller => [req .request]
+    | .invalid => [req .request, req .rule]
+    | .answered => [req .query]
+    | .event => [opt .variant "for an event of one variant"]
+    | .request => [req .external, req .name]
+
+def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
+  | .run => Step.Assumption.Tag.all.map fun t => (t.name, [req .checkedBy])
+  | .timerLate => [(Cli.Assumed.Tag.timerLate.name, [req .machine, req .lateBy, req .checkedBy])]
+  | .timerUnbounded => [(Cli.Assumed.Tag.timerUnbounded.name, [req .machine, req .checkedBy])]
+  | .invariantTaken => [(Cli.Assumed.Tag.invariantTaken.name,
+    [opt .machine "for an invariant of a machine's instances", req .rule, req .checkedBy])])
+
+def effectShape : Shape := .obj [opt .command "for an own command", opt .query "for an own query",
+  opt .request "for a request to an external", req .input]
+
+def orderShape : Shape :=
+  let accepted := [Outcome.Tag.accepted.name]
+  .obj [req .outcome, onTag .state [.outcome, .tag] accepted, onTag .events [.outcome, .tag] accepted,
+    onTag .queued [.outcome, .tag] accepted]
+
+def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
+  onKinds .stepsAtMost [.search .unreached, .search .unsettled], onKinds .resourceLimit [.undecided .unknown],
+  onKinds .depth exploreScoped, onKinds .stopped exploreScoped, onKinds .exploreDepth exploreScoped,
+  onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped, onKinds .waits exploreScoped,
+  onKinds .values exploreScoped, onKinds .uncoveredTimes exploreScoped, onKinds .untried exploreScoped]
+
+def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
+  opt .boundaries "in an entry of values, not of untried", opt .modelValues "in an entry of values, not of untried"])
+
+def kindNames : List String := Kind.all.map (·.name)
+
+def LineField.spec : LineField → FieldSpec
+  | .message => ⟨"what is wrong, in words", .str⟩
+  | .file => ⟨"the source file", .str⟩
+  | .line => ⟨"the line number in the file, the trace or the snapshot, from 1", .int⟩
+  | .col => ⟨"the column, from 1", .int⟩
+  | .service => ⟨"the service", .str⟩
+  | .scenario => ⟨"the scenario", .str⟩
+  | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
+  | .step => ⟨"the input kind the question is about", .str⟩
+  | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
+  | .snapshot => ⟨"the snapshot file", .str⟩
+  | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request), commute (two own kinds) or pair (two input kinds)", targetShape⟩
+  | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
+  | .rule => ⟨"a rule's name", .str⟩
+  | .machine => ⟨"a machine's name", .str⟩
+  | .command => ⟨"a command's name", .str⟩
+  | .query => ⟨"a query's name", .str⟩
+  | .request => ⟨"the name of a request: a command or query of the service, or an external's", .str⟩
+  | .external => ⟨"an external's name", .str⟩
+  | .name => ⟨"a handle's name: a command, a query, an external's request or a source's event", .str⟩
+  | .variant => ⟨"a variant's name", .str⟩
+  | .source => ⟨"the service or external that lists an event's source", .str⟩
+  | .response => ⟨"a response's name", .str⟩
+  | .within => ⟨"a response's time limit, in milliseconds", .int⟩
+  | .payload => ⟨"the literal parts of the payload an own kind's send writes, or (_)", .str⟩
+  | .digest => ⟨"the start of a digest of an own kind's site, which tells two kinds of one name and payload apart", .str⟩
+  | .firstOwn => ⟨"a commute target's first own kind", ownShape⟩
+  | .secondOwn => ⟨"a commute target's second own kind", ownShape⟩
+  | .firstInput => ⟨"a pair target's first input kind", inputKindShape⟩
+  | .secondInput => ⟨"a pair target's second input kind", inputKindShape⟩
+  | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
+  | .rules => ⟨"every rule broken, each once and in byte order (the order the spec lists them in shows nowhere), each naming the rule and, for an invariant of a machine's instances, the machine", .list ruleShape⟩
+  | .key => ⟨"the key of the trace line that is missing, extra or holds the wrong JSON type", .str⟩
+  | .jsonType => ⟨"the JSON type the line's kind gives the key: string, integer or list of strings", .str⟩
+  | .held => ⟨"the string a key that tells the line's kind holds", .str⟩
+  | .string => ⟨"a string of the line that holds a code point above U+2FFFF, outside tazuna's strings", .str⟩
+  | .fresh => ⟨"the name of a fresh id, {\"fresh\": name}, that the line holds and no out line before it showed", .str⟩
+  | .time => ⟨"the time the line names", .int⟩
+  | .now => ⟨"the time the trace's clock lines brought", .int⟩
+  | .what => ⟨"the kind of handle a step or line names: command, query, machine or source", .str⟩
+  | .handle => ⟨"the name the step or line gives the handle", .str⟩
+  | .count => ⟨"how many pending requests an answer step matches", .int⟩
+  | .ms => ⟨"the time a wait step waits, in milliseconds", .int⟩
+  | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces) or semantics (the spec's own semantics, judged on tazuna's other lines). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late) and invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove). Sorted in that order, then by machine and rule", .list assumedShape⟩
+  | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
+  | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
+  | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type", .list ownShape⟩
+  | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads", scopeShape⟩
+  | .model => ⟨"the model's name", .str⟩
+  | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .atMost, req .except]⟩
+  | .atMost => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩
+  | .«except» => ⟨"each bound of the scope in its order, by the field of the records or the machine whose instances it bounds", .list (.obj [opt .field "for a bound on a field of the records", opt .machine "for a bound on a machine's instances", req .atMost])⟩
+  | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or input", .list .str⟩
+  | .stepsAtMost => ⟨"the most inputs searched", .int⟩
+  | .resourceLimit => ⟨"the solver's resource limit per question", .int⟩
+  | .depth => ⟨"for explore, the most inputs of every run covered; for search, the number of inputs of the run searched when the solver gave up", .int⟩
+  | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, exploreStates, a level hit explore's states before its depth, or exploreDepth, it reached explore's depth with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
+  | .exploreDepth => ⟨"explore's cap on the inputs of a run", .int⟩
+  | .exploreStates => ⟨"explore's cap on the states it keeps", .int⟩
+  | .itemsAtMost => ⟨"the most items of a list, bag or table explore's inputs hold", .int⟩
+  | .waits => ⟨"the waits explore's inputs try, in milliseconds", .list .int⟩
+  | .values => ⟨"what explore's inputs try, per input kind: its fields that try a value and how many outside ids the spec does not name it tries", .list (.obj [req .inputKind, req .inputFields, req .outsideIds])⟩
+  | .inputKind => ⟨"an input kind", inputKindShape⟩
+  | .inputFields => ⟨"an input kind's Int, String, Date and Id fields, each with its type and, where it tries values, its boundaries and model values", inputFieldsShape⟩
+  | .type => ⟨"a field's type", .str⟩
+  | .boundaries => ⟨"the values on both sides of each literal the kind's rules compare the field with", .list .wire⟩
+  | .modelValues => ⟨"the values of the field's type the model's value set lists", .list .wire⟩
+  | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
+  | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: toMilliseconds (duration.to_milliseconds), durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, so a target it finds no run of gets Explore.inconclusive", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
+  | .untried => ⟨"each input kind with the fields that try no value, an Id field where it tries no such outside id, so explore tries no input of the kind that holds one", .list (.obj [req .inputKind, req .inputFields])⟩
+  | .«from» => ⟨"initial: from the initial state; validState: from any state of the right shape", .enum ["initial", "validState"]⟩
+  | .state => ⟨"the state, as wire values", .wire⟩
+  | .input => ⟨"an input's value, as wire values: the step's, or an effect's", .wire⟩
+  | .after => ⟨"the state the step reaches before its invariant check, null where the step does not reach it", .wire⟩
+  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace; late for a response explore broke", .oneOf [.union outcomeArms, .enum [lateTag]]⟩
+  | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
+  | .out => ⟨"the out lines of the step", .list .wire⟩
+  | .violated => ⟨"the rules broken, each once and in byte order, or what of the response or of the two orders breaks", .list .str⟩
+  | .firstEffect => ⟨"a commute line's first own effect, as the counterexample holds it", effectShape⟩
+  | .secondEffect => ⟨"a commute line's second own effect, as the counterexample holds it", effectShape⟩
+  | .firstThenSecond => ⟨"how the first step then the second ends", orderShape⟩
+  | .secondThenFirst => ⟨"how the second step then the first ends", orderShape⟩
+  | .events => ⟨"the events an order applied", .list .wire⟩
+  | .queued => ⟨"the own effects an order left waiting", .list effectShape⟩
+  | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
+  | .steps => ⟨"the number of inputs of the run", .int⟩
+  | .expected => ⟨"the line or lines the snapshot or the spec has there, null for none", .oneOf [.str, .list .str, .null]⟩
+  | .actual => ⟨"the line or lines the run or the trace has there, null for none", .oneOf [.str, .list .str, .null]⟩
+  | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩
+  | .tries => ⟨s!"the most tries verify makes to bind a trace's names to the spec's ids, a fixed number: {Trace.tryLimit}", .int⟩
+  | .explained => ⟨"the kind explained", .enum kindNames⟩
+  | .means => ⟨"what a line of the kind means", .str⟩
+  | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
+  | .basis => ⟨"what backs a line of the kind: theorems (backedBy), definitional (a Lean definition computes what it says), or notAVerdict (it judges nothing)", .enum (Backing.Tag.all.map (·.name))⟩
+  | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
+  | .reason => ⟨"for a definitional basis, why the kind names no theorem", .str⟩
+  | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
+  | .version => ⟨"the version", .str⟩
+  | .«where» => ⟨"where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit", .str⟩
+  | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
+  | .value => ⟨"the number written, a duration in milliseconds", .int⟩
+  | .least => ⟨"the least value the number may take", .int⟩
+  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.covered's states over every service), transitions (the sum of its transitions) or undecided (the Undecided lines)", .enum (Measure.all.map (·.name))⟩
+  | .spent => ⟨"the run's measure", .int⟩
+  | .budget => ⟨"the budget: the most the model allows", .int⟩
+  | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
+  | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
+  | .targets => ⟨"the targets the run left unfinished", .list (.obj [req .service, req .target])⟩
+  | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum kindNames⟩
+
+namespace Shape
+
+/-- The tags an enumeration takes on a slot: the slot's narrowing, or every tag where it narrows none. -/
+def narrowTo : Option (List String) → List String → List String
+  | some ts, _ => ts
+  | none, tags => tags
+
+/-- The tags at the end of `path` from an object of `slots`: an enumeration's, narrowed where the slot narrows it, or
+a union's arms for its `tag`. -/
+partial def tagsAt (slots : List Slot) : List LineField → Option (List String)
+  | [] => none
+  | f :: rest => do
+    let s ← slots.find? (·.field == f)
+    let rec go : Shape → Option (List String)
+      | .enum tags => if rest.isEmpty then some (narrowTo s.narrow tags) else none
+      | .obj inner => tagsAt inner rest
+      | .union arms =>
+        if rest == [.tag] then some (arms.map (·.1))
+        else (arms.findSome? fun (_, inner) => tagsAt inner rest)
+      | .oneOf shapes => shapes.findSome? go
+      | .list _ | .str | .int | .wire | .null | .schema => none
+    go (LineField.spec f).shape
+
+/-- What is wrong with a list of slots: a field twice, or a condition whose path reaches no tag or names a tag the
+field there does not take. -/
+def slotProblems (slots : List Slot) : List String :=
+  let fields := slots.map (·.field)
+  let twice := (fields.filter fun f => (fields.filter (· == f)).length > 1).eraseDups.map
+    (s!"{·.toKey} is listed twice")
+  twice ++ slots.flatMap fun s => match s.presence with
+    | .when conds => conds.flatMap fun (path, tags) =>
+      let at_ := ".".intercalate (path.map (·.toKey))
+      match tagsAt (slots ++ [Slot.req .tag]) path with
+      | none => [s!"{s.field.toKey}'s condition {at_} reaches no tag"]
+      | some ts => (tags.filter (!ts.contains ·)).map (s!"{s.field.toKey}'s condition names {·}, no tag of {at_}")
+    | .forKinds [] => [s!"{s.field.toKey} is present on no kind"]
+    | _ => []
+
+partial def problems : Shape → List String
+  | .obj slots => slotProblems slots ++ slots.flatMap fun s => problems (LineField.spec s.field).shape
+  | .union arms =>
+    (if (arms.map (·.1)).eraseDups.length != arms.length then ["a union names an arm twice"] else []) ++
+      arms.flatMap fun (_, slots) => slotProblems (Slot.req .tag :: slots)
+  | .list s => problems s
+  | .oneOf ss => ss.flatMap problems
+  | .str | .int | .wire | .null | .schema | .enum _ => []
+
+/-- Every field an object of the shape can carry, nested ones included. -/
+partial def fields : Shape → List LineField
+  | .obj slots => slots.flatMap fun s => s.field :: fields (LineField.spec s.field).shape
+  | .union arms => .tag :: arms.flatMap fun (_, slots) => fields (.obj slots)
+  | .list s => fields s
+  | .oneOf ss => ss.flatMap fields
+  | .str | .int | .wire | .null | .schema | .enum _ => []
+
+end Shape
+
+#guard LineField.all.all fun f => (Shape.problems (LineField.spec f).shape).isEmpty
+
+/-- The tag at `path` from the object `j`. -/
+def tagAt (j : Json) : List LineField → Option String
+  | [] => none
+  | [f] => (j.getObjValAs? String f.toKey).toOption
+  | f :: rest => (j.getObjVal? f.toKey).toOption.bind (tagAt · rest)
+
+def Presence.holds (kind : Kind) (j : Json) : Presence → Option Bool
+  | .always => some true
+  | .when conds => some (conds.any fun (path, tags) => (tagAt j path).any tags.contains)
+  | .forKinds ks => some (ks.any (·.name == kind.name))
+  | .optional _ => none
+
+mutual
+
+/-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/
+partial def Shape.check (kind : Kind) (at_ : String) (narrow : Option (List String)) : Shape → Json → List String
+  | .str, .str _ | .wire, _ | .null, .null | .schema, .obj _ => []
+  | .int, .num n => if n.exponent == 0 then [] else [s!"{at_} holds {n}, no integer"]
+  | .enum tags, .str t =>
+    let ts := Shape.narrowTo narrow tags
+    if ts.contains t then [] else [s!"{at_} holds {t}, none of {ts}"]
+  | .list s, .arr xs => xs.toList.zipIdx.flatMap fun (x, i) => Shape.check kind s!"{at_}[{i}]" none s x
+  | .obj slots, j@(.obj _) => checkSlots kind s!"{at_}." [] slots j
+  | .union arms, j@(.obj _) => match j.getObjValAs? String LineField.tag.toKey with
+    | .ok t => match arms.lookup t with
+      | some slots => checkSlots kind s!"{at_}." [LineField.tag.toKey] slots j
+      | none => [s!"{at_} has the tag {t}, none of {arms.map (·.1)}"]
+    | .error _ => [s!"{at_} has no tag"]
+  | .oneOf shapes, j =>
+    if shapes.any fun s => (Shape.check kind at_ narrow s j).isEmpty then [] else [s!"{at_} holds {j.compress}, of none of its shapes"]
+  | _, j => [s!"{at_} holds {j.compress}, not of its shape"]
+
+/-- What is wrong with the object `j` on a line of `kind` as an object of `slots`, whose keys `known` need no slot. -/
+partial def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Json) :
+    List String :=
+  let keys : List String := match j.getObj? with
+    | .ok kvs => kvs.keys
+    | .error _ => []
+  let unknown := (keys.filter fun k => !known.contains k && !slots.any (·.field.toKey == k)).map
+    (s!"{at_}{·} is no field of it")
+  unknown ++ slots.flatMap fun s =>
+    let key := s.field.toKey
+    match j.getObjVal? key, s.presence.holds kind j with
+    | .ok v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++
+      Shape.check kind s!"{at_}{key}" s.narrow (LineField.spec s.field).shape v
+    | .ok v, _ => Shape.check kind s!"{at_}{key}" s.narrow (LineField.spec s.field).shape v
+    | .error _, some true => [s!"{at_}{key} is missing"]
+    | .error _, _ => []
+
+end
+
+end Tazuna

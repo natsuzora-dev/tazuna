@@ -120,13 +120,13 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable →
   | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
   | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
 
-def writtenFields {r : Ty} (b : BoundsV r) : List (String × Json) :=
-  [("bounds", Json.mkObj [("atMost", Lean.toJson b.atMostNat), ("except", Json.arr (b.except.map fun c =>
-    Json.mkObj [(match c.of with
-      | .instances m _ _ => ("machine", Json.str m)
-      | col => ("field", Lean.toJson col.reads)), ("atMost", Lean.toJson c.atMostNat)]).toArray)])]
+def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
+  [(.bounds, LineField.object [(.atMost, Lean.toJson b.atMostNat), (.except, Json.arr (b.except.map fun c =>
+    LineField.object [(match c.of with
+      | .instances m _ _ => (.machine, Json.str m)
+      | col => (.field, Json.arr (col.reads.toList.map Json.str).toArray)), (.atMost, Lean.toJson c.atMostNat)]).toArray)])]
 
-def runScope (left fits : Bool) (scope : List (String × Json)) : Option (List (String × Json)) :=
+def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (List (LineField × Json)) :=
   if left || !fits then some scope else none
 
 def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (LineField × Json) :=
@@ -156,12 +156,12 @@ structure RunModel where
   name : String
   model : ModelV
 
-def RunModel.field (m : RunModel) (values : List (String × Json)) : LineField × Json :=
-  (.scope, Json.mkObj (("model", Json.str m.name) :: values))
+def RunModel.field (m : RunModel) (values : List (LineField × Json)) : LineField × Json :=
+  (.scope, LineField.object ((.model, Json.str m.name) :: values))
 
 def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
   match k with
-  | .undecided .unknown => fields ++ [m.field [("resourceLimit", Json.num m.model.resourceLimit)]]
+  | .undecided .unknown => fields ++ [m.field [(.resourceLimit, Json.num m.model.resourceLimit)]]
   | _ => fields
 
 def stop {α : Type} (message : String) : CliM (Option α) := do
@@ -272,46 +272,44 @@ def OwnName.text (o : OwnName) : String :=
   | none => s!"own {word} {o.name} {o.label}"
   | some d => s!"own {word} {o.name} {o.label} ~{d}"
 
-def variantField : Option String → List (String × Json)
-  | some k => [("variant", .str k)]
+def variantField : Option String → List (LineField × Json)
+  | some k => [(.variant, .str k)]
   | none => []
 
-def _root_.Tazuna.Ir.FaultTarget.json : FaultTarget → Json
-  | .invariant m r => .mkObj ([("tag", .str "invariant")] ++ (m.map (("machine", Json.str ·))).toList ++ [("rule", .str r)])
-  | .ensures c r => .mkObj [("tag", .str "ensures"), ("command", .str c), ("rule", .str r)]
-  | .cascade => .mkObj [("tag", .str "cascade")]
-  | .effect c => .mkObj [("tag", .str "effect"), ("request", .str c)]
+def _root_.Tazuna.Ir.FaultTarget.json (g : FaultTarget) : Json :=
+  LineField.object ((.tag, .str g.tag.name) :: match g with
+    | .invariant m r => (m.map ((.machine, Json.str ·))).toList ++ [(.rule, .str r)]
+    | .ensures c r => [(.command, .str c), (.rule, .str r)]
+    | .cascade => []
+    | .effect c => [(.request, .str c)])
 
-def _root_.Tazuna.Ir.BehaviorTarget.json : BehaviorTarget → Json
-  | .accepted c => .mkObj [("tag", .str "accepted"), ("command", .str c)]
-  | .rejected c k => .mkObj ([("tag", .str "rejected"), ("command", .str c)] ++ variantField k)
-  | .invalidCaller q => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "callers")]
-  | .invalid q r => .mkObj [("tag", .str "invalid"), ("request", .str q), ("cause", .str "rules"), ("rule", .str r)]
-  | .answered q => .mkObj [("tag", .str "answered"), ("query", .str q)]
-  | .event k => .mkObj ([("tag", .str "event")] ++ variantField k)
-  | .request x n => .mkObj [("tag", .str "request"), ("external", .str x), ("name", .str n)]
+def _root_.Tazuna.Ir.BehaviorTarget.json (g : BehaviorTarget) : Json :=
+  LineField.object ((.tag, .str g.tag.name) :: match g with
+    | .accepted c => [(.command, .str c)]
+    | .rejected c k => (.command, .str c) :: variantField k
+    | .invalidCaller q => [(.request, .str q)]
+    | .invalid q r => [(.request, .str q), (.rule, .str r)]
+    | .answered q => [(.query, .str q)]
+    | .event k => variantField k
+    | .request x n => [(.external, .str x), (.name, .str n)])
 
-def _root_.Tazuna.Ir.InputKind.json : InputKind → Json
-  | .command c k => .mkObj ([("tag", .str "command"), ("name", .str c)] ++ variantField k)
-  | .query q k => .mkObj ([("tag", .str "query"), ("name", .str q)] ++ variantField k)
-  | .answer x n k => .mkObj ([("tag", .str "answer"), ("external", .str x), ("name", .str n)] ++ variantField k)
-  | .event o n k =>
-    .mkObj ([("tag", .str "event")] ++ (o.map (("source", Json.str ·))).toList ++ [("name", .str n)] ++ variantField k)
-  | .clock m => .mkObj ([("tag", .str "clock")] ++ (m.map (("machine", Json.str ·))).toList)
+def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
+  LineField.object ((.tag, .str k.tag.name) :: match k with
+    | .command n v | .query n v => (.name, .str n) :: variantField v
+    | .answer x n v => [(.external, .str x), (.name, .str n)] ++ variantField v
+    | .event o n v => (o.map ((.source, Json.str ·))).toList ++ [(.name, .str n)] ++ variantField v
+    | .clock m => (m.map ((.machine, Json.str ·))).toList)
 
 def OwnName.json (o : OwnName) : Json :=
-  let kind := match o.kind with
-    | .command => "command"
-    | .query => "query"
-  .mkObj ([("request", .str kind), ("name", .str o.name), ("payload", .str o.label)] ++
-    (o.digest.map (("digest", Json.str ·))).toList)
+  LineField.object ([(.tag, .str o.kind.tag.name), (.name, .str o.name), (.payload, .str o.label)] ++
+    (o.digest.map ((.digest, Json.str ·))).toList)
 
 def Target.json : Target → Json
   | .fault g => g.json
-  | .response n => .mkObj [("tag", .str "response"), ("response", .str n)]
+  | .response n => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n)]
   | .behavior g => g.json
-  | .commute a b => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
-  | .pair a b => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
+  | .commute a b => LineField.object [(.tag, .str Target.Tag.commute.name), (.firstOwn, a.json), (.secondOwn, b.json)]
+  | .pair a b => LineField.object [(.tag, .str Target.Tag.pair.name), (.firstInput, a.json), (.secondInput, b.json)]
 
 def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
   (.target, match t with
@@ -319,9 +317,14 @@ def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
       let within := (spec.services.find? (·.name == s)).bind fun (v : ServiceV) =>
         (v.responses.map fun r => (r.name, r.within)).lookup n
       match within with
-      | some w => .mkObj [("tag", .str "response"), ("response", .str n), ("within", Lean.toJson w)]
+      | some w => LineField.object [(.tag, .str Target.Tag.response.name), (.response, .str n), (.within, Lean.toJson w)]
       | none => t.json
     | _ => t.json)
+
+/-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform
+(`System.FilePath` joins and walks with `\` on Windows). -/
+def linePath (p : System.FilePath) : String :=
+  "/".intercalate p.components
 
 def Target.text : Target → String
   | .fault g => g.text

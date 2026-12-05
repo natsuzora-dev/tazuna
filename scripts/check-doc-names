@@ -8,7 +8,7 @@
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
-kinds=$("$1" explain | sed 's/.*"name":"\([^"]*\)".*/\1/')
+kinds=$("$1" explain | sed 's/.*"explained":"\([^"]*\)".*/\1/')
 usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
 docs=$(git ls-files '*.md')
 [ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$docs" ] ||

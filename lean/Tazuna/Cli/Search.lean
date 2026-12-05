@@ -188,7 +188,7 @@ structure TargetJob where
   service : String
   target : Target
   file : String
-  scope : List (String × Json)
+  scope : List (LineField × Json)
   firing : List Assumed
   result : IO.Ref (Option (Except String Searched))
 
@@ -266,6 +266,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do
     let common := [(.service, Json.str job.service), targetField c.spec job.service job.target]
+    let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
     let res ← match ← job.result.get with
       | none =>
         if cut then
@@ -278,21 +279,21 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     | .reach (.found d tr) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
-      printLine (.search .reached) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d)])
+      printLine (.search .reached) (common ++ [written, (.steps, Lean.toJson d)])
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
-      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
+      printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson k)]),
         assumesField (Step.Assumption.ofRuns.map .run ++ job.firing)])
     | .brk (.found d (tr, f)) =>
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
-      printLine (.search .violated) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d),
+      printLine (.search .violated) (common ++ [written, (.steps, Lean.toJson d),
         (.outcome, (Halt.fault f).json)])
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)
-      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [("steps", Lean.toJson k)]),
+      printLine (.search .unsettled) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson k)]),
         assumesField (Step.Assumption.ofBreaks.map .run ++ job.firing)])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file

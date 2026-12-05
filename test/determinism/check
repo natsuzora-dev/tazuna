@@ -76,7 +76,7 @@ nonzero() {
   run=$1
   shift
   for measure in "$@"; do
-    grep -q "\"kind\":\"Budget.within\",\"measure\":\"$measure\",\"model\":\"model\",\"value\":[1-9]" "$work/$run/out.jsonl" ||
+    grep -q "\"kind\":\"Budget.within\",\"measure\":\"$measure\",\"model\":\"model\",\"spent\":[1-9]" "$work/$run/out.jsonl" ||
       fail "$run printed no Budget.within line with a non-zero $measure"
   done
 }
@@ -190,7 +190,7 @@ done
 # A value set is of one owner's source, told by its event type, so each owner's ping takes its own (sources-values).
 run sources-values sources-values explore m written
 for owner in east west; do
-  grep -q "\"input\":\"source $owner.ping\"" "$work/sources-values/out.jsonl" ||
+  grep -q "\"inputKind\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"}" "$work/sources-values/out.jsonl" ||
     fail "the sources-values case printed no value set of $owner's ping"
 done
 # A model's waits, its value sets and each set's values are sets: written in another order and with a value twice
@@ -250,7 +250,7 @@ same flat split "splitting the spec into modules"
 # same.
 run low e2e/Search.unsettled/src search m written
 run high default-limit search m written
-questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","value":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
+questions() { sed -n 's/.*"kind":"Budget.within","measure":"questions","model":"model","spent":\([0-9]*\)}$/\1/p' "$work/$1/out.jsonl"; }
 [ "$(questions low)" -gt "$(questions high)" ] || fail "Search.unsettled's low resource limit no longer splits a cube"
 for v in low high; do grep -v '"measure":"questions"' "$work/$v/out.jsonl" >"$work/$v/rest"; mv "$work/$v/rest" "$work/$v/out.jsonl"; done
 same low high "the resource limit that splits cubes"

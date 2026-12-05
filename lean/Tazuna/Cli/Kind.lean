@@ -260,40 +260,51 @@ def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
     | some m, some m' => m < m' || (m == m' && a.rule ≤ b.rule)
   (bs.mergeSort le).eraseDups
 
-def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json := match b.machine with
-  | some m => .mkObj [("machine", Json.str m), ("rule", Json.str b.rule)]
-  | none => .mkObj [("rule", Json.str b.rule)]
+def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json :=
+  LineField.object ((b.machine.map ((.machine, Json.str ·))).toList ++ [(.rule, Json.str b.rule)])
 
-def namesJson (ns : List String) : Json := Json.arr ((nameSet ns).map Json.str).toArray
+/-- Rules by name, each once and in byte order, as objects as an invariant's are. -/
+def rulesJson (ns : List String) : Json := Json.arr ((nameSet ns).map fun r => LineField.object [(.rule, Json.str r)]).toArray
 
-def Ir.Inadmissible.fields : Ir.Inadmissible → List (LineField × Json)
-  | .callers => [(.cause, Json.str "callers")]
-  | .rules rs => [(.cause, Json.str "rules"), (.rules, namesJson rs)]
+ctor_tags Ir.Inadmissible
 
-def Ir.NotEnabled.fields : Ir.NotEnabled → List (LineField × Json)
-  | .unmatched => [(.cause, Json.str "unmatched")]
-  | .answerBreaks rs => [(.cause, Json.str "answerBreaks"), (.rules, namesJson rs)]
-  | .clockBackwards => [(.cause, Json.str "clockBackwards")]
-  | .timerNotDue => [(.cause, Json.str "timerNotDue")]
-  | .timerLate => [(.cause, Json.str "timerLate")]
+ctor_tags Ir.NotEnabled
+
+ctor_tags Ir.Unaccepted
+
+ctor_tags Ir.Halt
+
+ctor_tags Ir.Outcome
+
+def Ir.Inadmissible.fields (w : Ir.Inadmissible) : List (LineField × Json) :=
+  (.cause, Json.str w.tag.name) :: match w with
+    | .callers => []
+    | .rules rs => [(.rules, rulesJson rs)]
+
+def Ir.NotEnabled.fields (w : Ir.NotEnabled) : List (LineField × Json) :=
+  (.cause, Json.str w.tag.name) :: match w with
+    | .answerBreaks rs => [(.rules, rulesJson rs)]
+    | .unmatched | .clockBackwards | .timerNotDue | .timerLate => []
+
+def Ir.Unaccepted.fields : Ir.Unaccepted → List (LineField × Json)
+  | .inadmissible w => w.fields
+  | w => [(.cause, Json.str w.tag.name)]
 
 def Ir.Fault.fields : Ir.Fault → List (LineField × Json)
   | .invariant bs => [(.rules, Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
-  | .ensures c rs => [(.command, Json.str c), (.rules, namesJson rs)]
+  | .ensures c rs => [(.command, Json.str c), (.rules, rulesJson rs)]
   | .cascadeLimit => []
-  | .invalidEffect n (.inadmissible w) => [(.request, Json.str n)] ++ w.fields
-  | .invalidEffect n .unlisted => [(.request, Json.str n), (.cause, Json.str "unlisted")]
-  | .invalidEffect n .undeclared => [(.request, Json.str n), (.cause, Json.str "undeclared")]
+  | .invalidEffect n w => (.request, Json.str n) :: w.fields
 
-def Ir.Halt.json : Ir.Halt → Json
-  | .answered _ => .mkObj [("tag", Json.str "answered")]
-  | .rejected _ => .mkObj [("tag", Json.str "rejected")]
-  | .invalid w => .mkObj ([("tag", Json.str "invalid")] ++ LineField.keys w.fields)
-  | .refused w => .mkObj ([("tag", Json.str "refused")] ++ LineField.keys w.fields)
-  | .fault f => .mkObj ([("tag", Json.str "fault"), ("fault", Json.str f.kind.name)] ++ LineField.keys f.fields)
+def Ir.Halt.json (h : Ir.Halt) : Json :=
+  LineField.object ((.tag, Json.str h.tag.name) :: match h with
+    | .answered _ | .rejected _ => []
+    | .invalid w => w.fields
+    | .refused w => w.fields
+    | .fault f => (.fault, Json.str f.kind.name) :: f.fields)
 
 def Ir.Outcome.json : Ir.Outcome → Json
-  | .accepted => .mkObj [("tag", Json.str "accepted")]
+  | .accepted => LineField.object [(.tag, Json.str Ir.Outcome.Tag.accepted.name)]
   | .halted h => h.json
 
 end

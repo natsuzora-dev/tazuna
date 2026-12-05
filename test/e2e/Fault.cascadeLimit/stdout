@@ -1,1 +1,1 @@
-{"kind":"Fault.cascadeLimit","scenario":"basic","service":"counter","step":1}
+{"kind":"Fault.cascadeLimit","scenario":"basic","scenarioStep":1,"service":"counter"}

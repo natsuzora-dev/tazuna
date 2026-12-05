@@ -46,7 +46,7 @@ run search search m inputs --jobs "$jobs"
 over=0
 for name in prove.cold prove.cached explore search; do
   grep '"kind":"Budget\.' "$work/$name.jsonl" |
-    sed "s/^{\"atMost\":\([0-9]*\),\"kind\":\"Budget\.\([a-z]*\)\",\"measure\":\"\([A-Za-z]*\)\".*\"value\":\([0-9]*\)}$/$name \3: \4 (budget \1, \2)/"
+    sed "s/^{\"budget\":\([0-9]*\),\"kind\":\"Budget\.\([a-z]*\)\",\"measure\":\"\([A-Za-z]*\)\".*\"spent\":\([0-9]*\)}$/$name \3: \4 (budget \1, \2)/"
   explored=explored
   [ "${name%%.*}" = prove ] && explored=
   "$here/check-budgets" "$spec/src/m.gleam" "$work/$name.jsonl" $explored >&2 || over=1

@@ -1,4 +1,5 @@
 import Tazuna.Cli.Kind
+import Tazuna.Semantics.Run
 
 namespace Tazuna.Cli
 
@@ -11,7 +12,7 @@ inductive CheckedBy where
 
 ctor_names CheckedBy
 
-ctor_names Step.Assumption
+ctor_tags Step.Assumption
 
 inductive Assumed where
   | run (a : Step.Assumption)
@@ -23,11 +24,12 @@ def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
   | .run .stepsTaken | .run .stepsBeforeLastTaken | .invariantTaken .. => .semantics
 
-ctor_names Assumed
+ctor_tags Assumed
 
-def Assumed.kind : Assumed → String
-  | .run a => a.ctorName
-  | a => a.ctorName
+/-- The assumption's tag: a run assumption's own constructor, else the `Assumed` one. -/
+def Assumed.tagName : Assumed → String
+  | .run a => a.tag.name
+  | a => a.tag.name
 
 def Assumed.key : Assumed → Nat × Nat × String × String
   | .run a => (0, a.ctorIdx, "", "")
@@ -36,12 +38,12 @@ def Assumed.key : Assumed → Nat × Nat × String × String
   | .invariantTaken (some m) r => (2, 0, m, r)
 
 def Assumed.json (a : Assumed) : Json :=
-  let about : List (String × Json) := match a with
+  let about : List (LineField × Json) := match a with
     | .run _ => []
-    | .timerLate m ms => [("machine", .str m), ("ms", Lean.toJson ms)]
-    | .timerUnbounded m => [("machine", .str m)]
-    | .invariantTaken m r => (m.map (("machine", Json.str ·))).toList ++ [("rule", .str r)]
-  .mkObj ([("kind", .str a.kind)] ++ about ++ [("checkedBy", .str a.checkedBy.ctorName)])
+    | .timerLate m ms => [(.machine, .str m), (.lateBy, Lean.toJson ms)]
+    | .timerUnbounded m => [(.machine, .str m)]
+    | .invariantTaken m r => (m.map ((.machine, Json.str ·))).toList ++ [(.rule, .str r)]
+  LineField.object ([(.tag, .str a.tagName)] ++ about ++ [(.checkedBy, .str a.checkedBy.ctorName)])
 
 def assumesField (as : List Assumed) : LineField × Json :=
   let _ : ∀ {α β : Type} [Ord α] [Ord β], Ord (α × β) := lexOrd

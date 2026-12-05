@@ -2,19 +2,16 @@ import Tazuna.Cli.Explain
 
 open Lean (Json)
 
+/-- What is wrong with a line as its kind explains it: the check `Kind.line` makes of every line the engine prints,
+which also reaches the lines the launcher prints. -/
 def unexplained (text : String) : List String :=
   match Json.parse text with
   | .error e => [s!"not JSON: {e}"]
-  | .ok j => match j.getObjValAs? String "kind" with
-    | .error _ => ["no kind"]
-    | .ok name => match Tazuna.Kind.all.find? (·.name == name) with
-      | none => [s!"no kind is named {name}"]
-      | some k =>
-        let known := k.explanation.fields.map (·.key)
-        let keys : List String := match j.getObj? with
-          | .ok kvs => kvs.keys
-          | .error _ => []
-        (keys.filter fun key => key != "kind" && !known.contains key).map (s!"{name} has a field {·} explain does not name")
+  | .ok j =>
+    let at_ := match j.getObjValAs? String "kind" with
+      | .ok kind => s!"{kind}: "
+      | .error _ => ""
+    (Tazuna.Kind.validate j).map (at_ ++ ·)
 
 def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
   let mut named : Array String := #[]

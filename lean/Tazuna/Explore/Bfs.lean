@@ -294,14 +294,15 @@ def instantsMaxAlt : List (List Ty) → Instants
   | ts :: vs => (instantsSum ts).max (instantsMaxAlt vs)
 end
 
-def inputTys (v : ServiceV) : List (DeclKind × Option String × String × List (Place × Ty)) :=
+def inputTys (v : ServiceV) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
   (v.commands.filter (hasOutside ·.callers)).map (fun x =>
-      (.command, none, x.name, [(.caller, v.caller), (.input, x.input)])) ++
+      (.command, none, x.name, .command x.name none, [(.caller, v.caller), (.input, x.input)])) ++
     (v.queries.filter (hasOutside ·.callers)).map (fun q =>
-      (.query, none, q.name, [(.caller, v.caller), (.input, q.input)])) ++
+      (.query, none, q.name, .query q.name none, [(.caller, v.caller), (.input, q.input)])) ++
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
-      (requestKindOf sh.rejection, some sh.external, sh.name, [(.input, answerTy sh.output sh.rejection)])) ++
-    v.subscriptions.map fun sb => (.source, sb.source, sb.name, [(.input, sb.event)])
+      (requestKindOf sh.rejection, some sh.external, sh.name, .answer sh.external sh.name none,
+        [(.input, answerTy sh.output sh.rejection)])) ++
+    v.subscriptions.map fun sb => (.source, sb.source, sb.name, .event sb.source sb.name none, [(.input, sb.event)])
 
 inductive FieldValues where
   | ints (path : String) (s : Sources Int)
@@ -321,17 +322,17 @@ def FieldValues.empty : FieldValues → Bool
 
 -- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
-def kindValues (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (String × List FieldValues × Nat) :=
-  let rows := (inputTys v).map fun (kind, owner, name, roots) =>
+def kindValues (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
+  let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
-    (kind.named owner name, (fieldsOf T roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
+    (kind.named owner name, k, (fieldsOf T roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
       (vs.map (·.outsideIds)).getD 0)
-  rows.mergeSort fun a b => decide (a.1 ≤ b.1)
+  (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 -- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
-def untried (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (String × List (String × Leaf)) :=
-  (inputTys v).filterMap fun (kind, owner, name, roots) =>
+def untried (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
+  (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
     let anon := ((vs.map (·.outsideIds)).getD 0) > 0
@@ -339,7 +340,7 @@ def untried (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (String × Li
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with
     | [] => none
-    | ms => some (kind.named owner name, ms)
+    | ms => some (k, ms)
 
 def stepFuns (v : ServiceV) : List AnyClosure :=
   rootFuns { v with responses := [] } ++
@@ -352,7 +353,7 @@ def keptTys (v : ServiceV) : List Ty :=
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
   TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
-    (if (inputTys v).any (fun (_, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
+    (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
 def judgesUnmet (v : ServiceV) : Bool := (timeUses v).isEmpty

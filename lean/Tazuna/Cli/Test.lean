@@ -5,41 +5,32 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Trace
 
-def _root_.Tazuna.Trace.Unread.fields : Unread → List (LineField × Json)
-  | .unlisted what name => [(.cause, Json.str "unlisted"), (.what, Json.str what), (.handle, Json.str name)]
-  | .notType what name => [(.cause, Json.str "notType"), (.what, Json.str what), (.handle, Json.str name)]
-  | .wideString str => [(.cause, Json.str "wideString"), (.string, Json.str str)]
-  | .unshownId name => [(.cause, Json.str "unshownId"), (.freshName, Json.str name)]
-  | .time t now => [(.cause, Json.str "time"), (.time, Json.num t), (.now, Json.num now)]
-  | .outLine => [(.cause, Json.str "outLine")]
-
-inductive TraceFileError where
-  | empty
-  | headerOnly
-  | noHeader
-  | unknownService (name : String)
-  | notTraceLine (why : LineError)
-  | notJson (message : String)
+def _root_.Tazuna.Trace.Unread.fields (u : Unread) : List (LineField × Json) :=
+  (.cause, Json.str u.tag.name) :: match u with
+    | .unlisted what name | .notType what name => [(.what, Json.str what), (.handle, Json.str name)]
+    | .wideString str => [(.string, Json.str str)]
+    | .unshownId name => [(.fresh, Json.str name)]
+    | .time t now => [(.time, Json.num t), (.now, Json.num now)]
+    | .outLine => []
 
 def TraceFileError.fields : TraceFileError → List (LineField × Json)
-  | .empty => [(.cause, Json.str "empty")]
-  | .noHeader => [(.cause, Json.str "noHeader")]
-  | .headerOnly => [(.cause, Json.str "headerOnly")]
-  | .unknownService name => [(.cause, Json.str "unknownService"), (.service, Json.str name)]
-  | .notTraceLine .notObject => [(.cause, Json.str "notObject")]
-  | .notTraceLine (.missingKey k) => [(.cause, Json.str "missingKey"), (.lineKey, Json.str k)]
-  | .notTraceLine (.keyType k t) => [(.cause, Json.str "keyType"), (.lineKey, Json.str k), (.type, Json.str t)]
-  | .notTraceLine (.unknownTag k v) => [(.cause, Json.str "unknownTag"), (.lineKey, Json.str k), (.value, Json.str v)]
-  | .notTraceLine (.extraKey k) => [(.cause, Json.str "extraKey"), (.lineKey, Json.str k)]
-  | .notJson m => [(.cause, Json.str "notJson"), (.message, Json.str m)]
+  | .notTraceLine e => (.cause, Json.str e.tag.name) :: match e with
+    | .notObject => []
+    | .missingKey k | .extraKey k => [(.key, Json.str k)]
+    | .keyType k t => [(.key, Json.str k), (.jsonType, Json.str t)]
+    | .unknownTag k v => [(.key, Json.str k), (.held, Json.str v)]
+  | e => (.cause, Json.str e.tag.name) :: match e with
+    | .unknownService name => [(.service, Json.str name)]
+    | .notJson m => [(.message, Json.str m)]
+    | .empty | .noHeader | .headerOnly | .notTraceLine _ => []
 
 def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (LineField × Json)
-  | .unlisted what name => [(.cause, Json.str "unlisted"), (.what, Json.str what), (.handle, Json.str name)]
-  | .otherType what name => [(.cause, Json.str "otherType"), (.what, Json.str what), (.handle, Json.str name)]
-  | .pendingMatches name n => [(.cause, Json.str "pendingMatches"), (.handle, Json.str name), (.count, Json.num n)]
-  | .negativeWait ms => [(.cause, Json.str "negativeWait"), (.ms, Json.num ms)]
   | .refused w => w.fields
-  | .unshownId => [(.cause, Json.str "unshownId")]
+  | w => (.cause, Json.str w.tag.name) :: match w with
+    | .unlisted what name | .otherType what name => [(.what, Json.str what), (.handle, Json.str name)]
+    | .pendingMatches name n => [(.handle, Json.str name), (.count, Json.num n)]
+    | .negativeWait ms => [(.ms, Json.num ms)]
+    | .refused _ | .unshownId => []
 
 def textLines (text : String) : List String := (text.splitOn "\n").filter (!·.isEmpty)
 
@@ -95,11 +86,6 @@ theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps
 
 end Scenario
 
-/-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform
-(`System.FilePath` joins and walks with `\` on Windows). -/
-def linePath (p : System.FilePath) : String :=
-  "/".intercalate p.components
-
 -- Report text: an absent line shows as empty or null.
 set_option linter.tazuna.silentDefault false in
 def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
@@ -107,9 +93,9 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
   let at_ := [(.service, Json.str v.name), (.scenario, Json.str sc.name)]
   match scenarioTrace (c.checked v hv) sc.steps with
   | .error (.fault k f) =>
-    printLine (.fault f.kind) (at_ ++ [(.step, Json.num k)] ++ f.fields)
+    printLine (.fault f.kind) (at_ ++ [(.scenarioStep, Json.num k)] ++ f.fields)
   | .error (.badStep k w) =>
-    printLine (.test .badStep) (at_ ++ [(.step, Json.num k)] ++ w.fields)
+    printLine (.test .badStep) (at_ ++ [(.scenarioStep, Json.num k)] ++ w.fields)
   | .ok tr =>
     let lines := tr.wires.map Wire.text
     let dir : System.FilePath := "snapshots" / v.name
@@ -117,18 +103,18 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
     if update then
       IO.FS.createDirAll dir
       Smt.writeWhole path (String.intercalate "\n" lines ++ "\n")
-      printLine (.test .written) (at_ ++ [(.path, Json.str (linePath path))])
+      printLine (.test .written) (at_ ++ [(.snapshot, Json.str (linePath path))])
       return
     let expected ← if ← path.pathExists then pure (some (textLines (← IO.FS.readFile path))) else pure none
     let some expected := expected | do
-      printLine (.test .changed) (at_ ++ [(.path, Json.str (linePath path)), (.line, Json.num 1),
+      printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num 1),
         (.expected, Json.null), (.actual, Json.str (lines.headD ""))])
     let n := max expected.length lines.length
     match (List.range n).find? fun i => expected[i]? != lines[i]? with
     | none => printLine (.test .passed) at_
     | some i =>
       let text (l : Option String) : Json := (l.map Json.str).getD Json.null
-      printLine (.test .changed) (at_ ++ [(.path, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
+      printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
         (.expected, text expected[i]?), (.actual, text lines[i]?)])
 
 def test (root path : String) (update : Bool) : CliM Unit := do
@@ -173,7 +159,7 @@ def verify (root dir path : String) : CliM Unit := do
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
           let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray
-          printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str "window"), (.expected, texts expected),
+          printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str windowTag), (.expected, texts expected),
             (.actual, texts actual)]
         | .refused n w =>
           printLine .verifyDiffers ([at_, (.line, Json.num n)] ++ w.fields)
