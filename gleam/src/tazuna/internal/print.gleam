@@ -103,7 +103,7 @@ fn without_spans(s: String) -> String {
   }
 }
 
-pub fn module(
+fn module(
   imports: Imports,
   types: List(ir.TypeDef(Ty)),
   aliases: List(ir.Alias(Ty)),
