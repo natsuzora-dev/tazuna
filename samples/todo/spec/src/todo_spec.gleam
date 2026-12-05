@@ -11,7 +11,12 @@ import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
 pub type Task {
-  Task(title: String, remind_at: Instant, reminded: Bool)
+  Task(title: String, reminder: Reminder)
+}
+
+pub type Reminder {
+  Pending(at: Instant)
+  Sent
 }
 
 /// The open tasks. Completing a task removes it.
@@ -78,8 +83,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
         id,
         Task(
           title: title,
-          remind_at: instant.add(ctx.now, time_to_remind()),
-          reminded: False,
+          reminder: Pending(at: instant.add(ctx.now, time_to_remind())),
         ),
       ))
     Completed(id) -> Records(tasks: table.delete(records.tasks, id))
@@ -89,7 +93,7 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           Records(tasks: table.insert(
             records.tasks,
             id,
-            Task(..task, reminded: True),
+            Task(..task, reminder: Sent),
           ))
         Error(Nil) -> records
       }
@@ -100,7 +104,7 @@ fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
+fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   tazuna.command(
     name: "add",
     callers: [tazuna.Outside(User)],
@@ -113,8 +117,7 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
           table.get(after.tasks, tazuna.fresh(ctx.fresh, "task"))
             == Ok(Task(
             title: ctx.input,
-            remind_at: instant.add(ctx.now, time_to_remind()),
-            reminded: False,
+            reminder: Pending(at: instant.add(ctx.now, time_to_remind())),
           )),
         ),
       ]
@@ -168,7 +171,9 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     name: "reminder",
     instances: fn(records: Records) {
       table.keys(
-        table.filter(records.tasks, keeping: fn(_id, task) { !task.reminded }),
+        table.filter(records.tasks, keeping: fn(_id, task) {
+          task.reminder != Sent
+        }),
       )
     },
     initial: Waiting,
@@ -176,8 +181,8 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
     timers: tazuna.timers(
       due: fn(ctx: TimerContext(Records, Id, Phase)) {
         case ctx.state, table.get(ctx.records.tasks, ctx.key) {
-          Waiting, Ok(task) ->
-            Some(tazuna.Timer(at: task.remind_at, enter: Due))
+          Waiting, Ok(Task(reminder: Pending(at:), ..)) ->
+            Some(tazuna.Timer(at:, enter: Due))
           _, _ -> None
         }
       },
@@ -253,12 +258,9 @@ fn an_added_task_is_reminded_or_done_in_time() -> tazuna.Response(
       case trigger {
         Added(task:, ..) ->
           case table.get(records.tasks, task) {
-            Ok(open) ->
-              case open.reminded {
-                True -> None
-                False -> Some(instant.add(open.remind_at, firing_bound()))
-              }
-            Error(Nil) -> None
+            Ok(Task(reminder: Pending(at:), ..)) ->
+              Some(instant.add(at, firing_bound()))
+            Ok(Task(reminder: Sent, ..)) | Error(Nil) -> None
           }
         _ -> None
       }

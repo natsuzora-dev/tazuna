@@ -46,7 +46,7 @@ No step breaks its target while the state fits the model's slots, but a step can
 
 The reminder runs as a job that a deployment schedules once a minute, so the machine's timer says `firing: tazuna.late_by_at_most(firing_bound())`.
 The response therefore promises 61 minutes, not an hour.
-To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(open.remind_at)`.
+To see why, set `within` to `time_to_remind()` and let `deadline` return `Some(at)`.
 The two clock lines then read `Prove.unproved`, since a clock line may move time past the hour while the reminder still waits.
 
 The run ends with one `Target.final` line per target. A response's target carries the time it was checked against, `within`, in milliseconds:
@@ -83,7 +83,7 @@ gleam run -m tazuna -- search todo_spec inputs
 The search stops at the `depth` of `explore`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":"tasks"}]},"depth":6,"exploreDepth":6,"exploreStates":10000,"itemsAtMost":2,"model":"model","stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,17,57,283,745,1596],"transitions":54937}
+{"kind":"Explore.covered","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":"tasks"}]},"depth":6,"exploreDepth":6,"exploreStates":10000,"itemsAtMost":2,"model":"model","stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,14,40,138,154,203],"transitions":25592}
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.

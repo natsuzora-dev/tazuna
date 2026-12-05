@@ -15,10 +15,12 @@ const made = (lines) =>
   );
 
 // The spec and the implementation make the same things in the same order, each under its own names, so the n-th
-// name the spec's trace made is the n-th the implementation's made.
+// name the spec's trace made is the n-th the implementation's made. A name the implementation has not made, as when a
+// broken one skips a reminder, stays the spec's: the replay goes on, and verify reports the difference.
 const ownNames = (spec, own) => {
   const ownMade = made(own);
-  return new Map(made(spec).flatMap((name, n) => (ownMade[n] === undefined ? [] : [[name, ownMade[n]]])));
+  const names = new Map(made(spec).flatMap((name, n) => (ownMade[n] === undefined ? [] : [[name, ownMade[n]]])));
+  return (specName) => names.get(specName) ?? specName;
 };
 
 const isFresh = (id) => typeof id === "object" && id !== null;
@@ -27,34 +29,33 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
   const [header, ...lines] = readFileSync(join(from, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const trace = [header];
   const madeTasks = new Set();
-  const wireTask = (task) => (madeTasks.has(task) ? { fresh: task } : task);
+  const traceId = (ownTask) => (madeTasks.has(ownTask) ? { fresh: ownTask } : ownTask);
   const todo = createTodo((line) => {
     if (line.out !== "event") return trace.push(line);
     if (line.value.tag === "Added") madeTasks.add(line.value.task);
-    trace.push({ ...line, value: { ...line.value, task: wireTask(line.value.task) } });
+    trace.push({ ...line, value: { ...line.value, task: traceId(line.value.task) } });
   });
 
   lines.forEach((line, index) => {
-    const names = ownNames(lines.slice(0, index), trace);
-    const ours = (name) => names.get(name) ?? name;
-    const task = (id) => (isFresh(id) ? ours(id.fresh) : id);
-    const wire = (id) => (isFresh(id) ? { fresh: task(id) } : id);
+    const ownName = ownNames(lines.slice(0, index), trace);
+    const ownTask = (specId) => (isFresh(specId) ? ownName(specId.fresh) : specId);
+    const ownTraceId = (specId) => (isFresh(specId) ? { fresh: ownTask(specId) } : specId);
     switch (line.in) {
       case "request": {
         const byTask = line.name === "complete";
-        trace.push(byTask ? { ...line, input: wire(line.input) } : line);
-        todo.request(byTask ? { ...line, input: task(line.input) } : line);
+        trace.push(byTask ? { ...line, input: ownTraceId(line.input) } : line);
+        todo.request(byTask ? { ...line, input: ownTask(line.input) } : line);
         break;
       }
       case "answer": {
-        const answer = { ...line, to: ours(line.to) };
+        const answer = { ...line, to: ownName(line.to) };
         trace.push(answer);
         todo.answer(answer);
         break;
       }
       case "clock": {
-        trace.push(line.machine === undefined ? line : { ...line, key: wire(line.key) });
-        todo.clock(line.time, line.machine === undefined ? undefined : task(line.key));
+        trace.push(line.machine === undefined ? line : { ...line, key: ownTraceId(line.key) });
+        todo.clock(line.time, line.machine === undefined ? undefined : ownTask(line.key));
         break;
       }
     }
