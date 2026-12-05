@@ -155,7 +155,7 @@ type Printer {
 }
 
 fn local(global: String) -> String {
-  names.split(global).1
+  names.parse(global).name
 }
 
 fn commas(items: List(String)) -> String {

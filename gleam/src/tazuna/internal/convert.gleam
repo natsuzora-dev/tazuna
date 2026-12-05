@@ -64,7 +64,7 @@ type TypeInfo {
   TypeInfo(params: List(String), variants: List(ir.Variant(Ty)))
 }
 
-type Global {
+type GlobalDef {
   GFn(
     labels: List(Option(String)),
     tvars: List(String),
@@ -88,7 +88,7 @@ type Environment {
     type_arities: Dict(String, Int),
     types: Dict(String, TypeInfo),
     aliases: Dict(String, AliasDef),
-    globals: Dict(String, Global),
+    globals: Dict(String, GlobalDef),
   )
 }
 
@@ -109,7 +109,7 @@ fn prelude_types() -> List(#(String, TypeInfo)) {
   ]
 }
 
-fn constructors(type_: String, info: TypeInfo) -> List(#(String, Global)) {
+fn constructors(type_: String, info: TypeInfo) -> List(#(String, GlobalDef)) {
   list.map(info.variants, fn(v) {
     #(names.constructor(type_, v.name), GCtor(type_, v.name))
   })
@@ -252,13 +252,13 @@ fn program(
           list.append(
             list.map(m.ast.custom_types, fn(d) {
               #(
-                m.name <> "." <> d.definition.name,
+                names.global(m.name, d.definition.name),
                 list.length(d.definition.parameters),
               )
             }),
             list.map(m.ast.type_aliases, fn(a) {
               #(
-                m.name <> "." <> a.definition.name,
+                names.global(m.name, a.definition.name),
                 list.length(a.definition.parameters),
               )
             }),
@@ -280,7 +280,7 @@ fn program(
         let a = d.definition
         declared(type_arities, m, a.aliased)
         |> result.map(ir.Alias(
-          m.name <> "." <> a.name,
+          names.global(m.name, a.name),
           a.parameters,
           _,
           position(m, a.location.start),
@@ -405,7 +405,9 @@ fn program(
     })
   use <- bail(list.reverse(findings))
   use <- bail(first_reference_cycle(refs))
-  let user = fn(name) { !list.contains(env.dsl_modules, names.split(name).0) }
+  let user = fn(name) {
+    !list.contains(env.dsl_modules, names.parse(name).module)
+  }
   let user_types = list.filter(typedefs, fn(t) { user(t.name) })
   let inferred =
     ir.Program(
@@ -426,7 +428,7 @@ fn root_findings(
   p: ir.Program(Ty),
   aliases: Dict(String, AliasDef),
 ) -> List(Finding) {
-  let #(module, _) = names.split(p.root)
+  let module = names.parse(p.root).module
   let path = list.key_find(p.sources, module) |> result.unwrap(module)
   case list.find(p.functions, fn(f) { f.name == p.root }) {
     Error(Nil) -> [
@@ -499,7 +501,7 @@ pub fn round_trip_module(
   imports: Imports,
   ast: g.Module,
 ) -> Result(Nil, String) {
-  let mine = fn(n) { names.split(n).0 == name }
+  let mine = fn(n) { names.parse(n).module == name }
   print.round_trip(
     imports,
     ast,
@@ -557,7 +559,7 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
             o.1,
             o.0
               <> " is defined here and imported from "
-              <> names.split(global).0
+              <> names.parse(global).module
               <> "; rename one so each name means one thing",
           ))
         Error(_) -> Error(Nil)
@@ -691,7 +693,7 @@ fn first_type_cycle(
 ) -> List(Finding) {
   list.find_map(declarations, fn(d) {
     let #(m, name, span) = d
-    let global = m.name <> "." <> name
+    let global = names.global(m.name, name)
     use path <- result.map(cycle(graph, global, [], global))
     finding(
       m,
@@ -758,7 +760,7 @@ fn type_global(
           "type "
             <> name
             <> " comes from "
-            <> names.split(global).0
+            <> names.parse(global).module
             <> "; a spec uses Int, String, Bool, Nil, List, Result, Option, tazuna's types and its own",
         ))
     }
@@ -768,7 +770,7 @@ fn type_global(
       case alias_module(m, alias) {
         Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
         Ok(mm) -> {
-          let global = mm <> "." <> name
+          let global = names.global(mm, name)
           case list.any(m.imports.types, fn(u) { u.1 == global }) {
             True ->
               Error(finding(
@@ -785,7 +787,7 @@ fn type_global(
         }
       }
     None -> {
-      let own = m.name <> "." <> name
+      let own = names.global(m.name, name)
       case
         dict.has_key(type_arities, own),
         list.key_find(m.imports.types, name),
@@ -893,7 +895,7 @@ fn type_def(
     }),
   )
   ir.TypeDef(
-    m.name <> "." <> t.name,
+    names.global(m.name, t.name),
     t.parameters,
     variants,
     position(m, t.location.start),
@@ -924,7 +926,7 @@ fn function_sig(
   env: Environment,
   m: ModuleInfo,
   f: g.Function,
-) -> Result(#(String, Global), Finding) {
+) -> Result(#(String, GlobalDef), Finding) {
   let needed =
     finding(
       m,
@@ -947,7 +949,7 @@ fn function_sig(
   let written = Fun(ps, r)
   let ty = expand(env.aliases, written)
   #(
-    m.name <> "." <> f.name,
+    names.global(m.name, f.name),
     GFn(list.map(f.parameters, fn(p) { p.label }), tvars([], ty), ty, written),
   )
 }
@@ -957,11 +959,14 @@ fn constant_sig(
   m: ModuleInfo,
   c: g.Constant,
   annotation: g.Type,
-) -> Result(#(String, Global), Finding) {
+) -> Result(#(String, GlobalDef), Finding) {
   use t <- result.try(declared(env.type_arities, m, annotation))
   case tvars([], t) {
     [] ->
-      Ok(#(m.name <> "." <> c.name, GConst(expand(env.aliases, t), Some(t))))
+      Ok(#(
+        names.global(m.name, c.name),
+        GConst(expand(env.aliases, t), Some(t)),
+      ))
     _ ->
       Error(finding(
         m,
@@ -991,7 +996,11 @@ fn infer_constants(
           #(
             Environment(
               ..env,
-              globals: dict.insert(env.globals, m.name <> "." <> c.name, global),
+              globals: dict.insert(
+                env.globals,
+                names.global(m.name, c.name),
+                global,
+              ),
             ),
             left,
             errors,
@@ -1214,7 +1223,7 @@ fn function(
   st: InferState,
   f: g.Function,
 ) -> Inferred(ir.Function(Ty)) {
-  let name = m.name <> "." <> f.name
+  let name = names.global(m.name, f.name)
   let assert Ok(GFn(_, tvs, Fun(ps, r), Fun(written_ps, written_r))) =
     dict.get(env.globals, name)
   let params =
@@ -1234,7 +1243,7 @@ fn constant(
   st: InferState,
   c: g.Constant,
 ) -> Inferred(ir.Constant(Ty)) {
-  let name = m.name <> "." <> c.name
+  let name = names.global(m.name, c.name)
   let assert Ok(GConst(t, written)) = dict.get(env.globals, name)
   let cx = Context(env, m, dict.new(), [])
   use #(value, st) <- result.map(check(cx, st, c.value, t))
@@ -1481,11 +1490,11 @@ fn value_global(
   span: g.Span,
   module: Option(String),
   name: String,
-) -> Result(#(String, Global), Finding) {
+) -> Result(#(String, GlobalDef), Finding) {
   let env = cx.env
   let m = cx.m
   let found = fn(global) {
-    let #(module, _) = names.split(global)
+    let module = names.parse(global).module
     let builtin = list.contains(dsl_source.builtins, global)
     let in_dsl = list.contains(env.dsl_modules, module)
     case dict.get(env.globals, global) {
@@ -1499,7 +1508,7 @@ fn value_global(
         ))
       Ok(gl) -> Ok(#(global, gl))
       Error(_) ->
-        case dict.has_key(env.mods, names.split(global).0) {
+        case dict.has_key(env.mods, names.parse(global).module) {
           True -> Error(ill_typed(m, span, "unknown value " <> global))
           False ->
             Error(finding(
@@ -1517,7 +1526,7 @@ fn value_global(
       case alias_module(m, alias) {
         Error(_) -> Error(ill_typed(m, span, "unknown module " <> alias))
         Ok(mm) -> {
-          let global = mm <> "." <> name
+          let global = names.global(mm, name)
           case list.any(m.imports.values, fn(u) { u.1 == global }) {
             True ->
               Error(finding(
@@ -1534,14 +1543,14 @@ fn value_global(
         }
       }
     None -> {
-      let own = m.name <> "." <> name
+      let own = names.global(m.name, name)
       case
         dict.has_key(env.globals, own),
         list.key_find(m.imports.values, name)
       {
         True, _ -> found(own)
         False, Ok(global) -> found(global)
-        False, Error(_) -> found("gleam." <> name)
+        False, Error(_) -> found(names.prelude_value(name))
       }
     }
   }
@@ -1582,7 +1591,7 @@ fn global_value(
   st: InferState,
   span: g.Span,
   global: String,
-  gl: Global,
+  gl: GlobalDef,
 ) -> Inferred(Expr) {
   let st = InferState(..st, refs: [#(global, span), ..st.refs])
   case gl {
@@ -1700,7 +1709,7 @@ fn field(
                 span,
                 label
                   <> " is not a field every variant of "
-                  <> names.split(type_).1
+                  <> names.parse(type_).name
                   <> " has at the same place; match the variant with case",
               ))
           }
@@ -1764,7 +1773,7 @@ fn update(
             MultiVariantUpdate,
             span,
             "record update on "
-              <> names.split(type_).1
+              <> names.parse(type_).name
               <> ", which has several variants: build the variant with its constructor",
           ))
         _ -> {
