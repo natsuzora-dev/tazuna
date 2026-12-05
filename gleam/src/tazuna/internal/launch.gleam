@@ -1,9 +1,10 @@
 import gleam/io
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import simplifile
-import tazuna/internal/convert.{type Source, Source}
+import tazuna/internal/convert.{type Finding, type Source, Source}
 import tazuna/internal/engine
 import tazuna/internal/json
 import tazuna/internal/kind
@@ -41,9 +42,7 @@ fn check(args: List(String), root: String) -> Int {
         Ok(0) -> convert_and_run(args, root)
         Ok(_) -> {
           let stop = kind.Build(kind.Failed)
-          io.println(
-            json.encode(json.Object([#("kind", json.Str(kind.name(stop)))])),
-          )
+          io.println(line(stop, []))
           kind.exit_code([stop])
         }
         Error(message) ->
@@ -63,7 +62,7 @@ fn check(args: List(String), root: String) -> Int {
 fn convert_and_run(args: List(String), root: String) -> Int {
   case convert.convert(source, root) {
     Error(findings) -> {
-      list.each(findings, fn(f) { io.println(convert.finding_line(f)) })
+      list.each(findings, fn(f) { io.println(finding_line(f)) })
       kind.exit_code(list.map(findings, fn(f) { f.kind }))
     }
     Ok(program) -> {
@@ -112,15 +111,29 @@ fn run_engine(args: List(String)) -> Int {
 }
 
 fn fail(k: kind.Kind, message: String) -> Int {
-  io.println(
-    json.encode(
-      json.Object([
-        #("kind", json.Str(kind.name(k))),
-        #("message", json.Str(message)),
-      ]),
-    ),
-  )
+  io.println(line(k, [#("message", json.Str(message))]))
   kind.exit_code([k])
+}
+
+pub fn finding_line(f: Finding) -> String {
+  let at = case f.at {
+    Some(at) -> [#("line", json.Int(at.line)), #("col", json.Int(at.col))]
+    None -> []
+  }
+  line(
+    f.kind,
+    list.flatten([
+      [#("file", json.Str(f.file))],
+      at,
+      [#("message", json.Str(f.message))],
+    ]),
+  )
+}
+
+/// Every line the launcher prints: its kind, then the fields `explain` names
+/// for the kind.
+fn line(k: kind.Kind, fields: List(#(String, json.Json))) -> String {
+  json.encode(json.Object([#("kind", json.Str(kind.name(k))), ..fields]))
 }
 
 @external(erlang, "tazuna_launch_ffi", "unicode_stdout")

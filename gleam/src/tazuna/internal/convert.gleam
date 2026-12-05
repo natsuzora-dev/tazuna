@@ -29,22 +29,6 @@ pub type Finding {
   Finding(kind: Kind, file: String, at: Option(ir.At), message: String)
 }
 
-pub fn finding_line(f: Finding) -> String {
-  let at = case f.at {
-    Some(at) -> [#("line", json.Int(at.line)), #("col", json.Int(at.col))]
-    None -> []
-  }
-  json.encode(
-    json.Object(
-      list.flatten([
-        [#("kind", json.Str(kind.name(f.kind))), #("file", json.Str(f.file))],
-        at,
-        [#("message", json.Str(f.message))],
-      ]),
-    ),
-  )
-}
-
 pub fn ir_text(p: ir.Program(ir.Ty)) -> String {
   json.encode(ir.to_json(p))
 }
