@@ -16,8 +16,6 @@ pub type PaymentRequest {
   PaymentRequest(order: Id, amount: Int)
 }
 
-/// Starts the charge for an order, once. An amount that is not positive is
-/// rejected, and no charge starts.
 pub fn start_charge() -> Command(
   Records,
   Event,
@@ -44,7 +42,6 @@ pub fn start_charge() -> Command(
   )
 }
 
-/// Starts the refund of a captured charge.
 pub fn start_refund() -> Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "start refund",

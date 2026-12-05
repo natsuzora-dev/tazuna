@@ -7,14 +7,11 @@ import tazuna.{type Id, type Machine, type MachineContext, type TimerContext}
 import tazuna/duration.{type Duration}
 import tazuna/table
 
-/// The phase of an open order's payment deadline.
 pub type Phase {
   Running
   Passed
 }
 
-/// One instance per open order. When its pay-by time passes, the order is
-/// cancelled.
 pub fn payment_deadline() -> Machine(Records, Event, Id, Phase) {
   tazuna.machine(
     name: "payment deadline",
@@ -58,9 +55,6 @@ pub fn payment_deadline() -> Machine(Records, Event, Id, Phase) {
   )
 }
 
-/// How late the scheduler runs a passed payment deadline at most. The web
-/// app's scheduler wakes every five seconds; a minute leaves room for a slow
-/// wake-up.
 pub fn firing_bound() -> Duration {
   duration.minutes(1)
 }

@@ -16,7 +16,6 @@ export function problem<S extends ContentfulStatusCode, T extends string>(
   return c.json({ type, title, status }, status, { "content-type": "application/problem+json" });
 }
 
-/** Validates one part of the request, and answers 400 with every issue found when it does not parse. */
 export function validate<T extends keyof ValidationTargets, S extends z.ZodType>(target: T, schema: S) {
   return zValidator(target, schema, (result, c) => {
     if (!result.success) {

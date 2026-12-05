@@ -15,7 +15,6 @@ interface Problem {
   errors?: { path: string; message: string }[];
 }
 
-/** An error answer from the API, with the messages to show. */
 export class ApiError extends Error {
   readonly problem: Problem;
 
@@ -25,7 +24,6 @@ export class ApiError extends Error {
   }
 }
 
-/** The body of a successful answer; throws ApiError for an error answer. */
 export async function body<T extends ClientResponse<unknown>>(response: T) {
   if (!response.ok) throw new ApiError((await response.json()) as Problem);
   return parseResponse(response);

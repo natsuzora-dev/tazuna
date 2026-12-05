@@ -117,7 +117,6 @@ pub fn cancel_order() -> Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-/// Asks payments for the total, once inventory holds the stock.
 pub fn request_payment() -> Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "request payment",
@@ -152,8 +151,6 @@ pub fn confirm_order() -> Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-/// Cancels an open order for a reason of the shop's: no stock, a declined
-/// payment, or no payment in time.
 pub fn cancel_order_for_reason() -> Command(
   Records,
   Event,

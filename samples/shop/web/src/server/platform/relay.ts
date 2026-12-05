@@ -1,10 +1,6 @@
 import type { Clock } from "./clock.ts";
 import type { Service } from "./service.ts";
 
-/**
- * Delivers each service's published events to the services that consume them, at least once, until no outbox holds
- * an unpublished event. A delivery that throws leaves its event unpublished for the next run.
- */
 export function createRelay(services: readonly Service[], clock: Clock) {
   let running: Promise<void> | undefined;
   let again = false;
@@ -25,7 +21,6 @@ export function createRelay(services: readonly Service[], clock: Clock) {
   }
 
   return {
-    /** Runs a delivery round soon, or once more after the one in progress. */
     schedule(): void {
       if (running) {
         again = true;
@@ -39,7 +34,6 @@ export function createRelay(services: readonly Service[], clock: Clock) {
         running = undefined;
       })();
     },
-    /** Resolves when no delivery round is running. */
     async settled(): Promise<void> {
       while (running) await running;
     },

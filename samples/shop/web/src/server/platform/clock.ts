@@ -1,11 +1,10 @@
-/** Milliseconds since the Unix epoch. Services read time only through a clock, so tests can move it. */
+/** Milliseconds since the Unix epoch. */
 export interface Clock {
   now(): number;
 }
 
 export const systemClock: Clock = { now: () => Date.now() };
 
-/** A clock that moves only when told to. */
 export class ManualClock implements Clock {
   #now: number;
 

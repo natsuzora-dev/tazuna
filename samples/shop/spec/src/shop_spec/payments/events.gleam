@@ -2,7 +2,6 @@
 
 import tazuna.{type Id, type Source}
 
-/// The outcome of the charge for an order.
 pub type PaymentEvent {
   ChargeCaptured(order: Id)
   ChargeDeclined(order: Id)

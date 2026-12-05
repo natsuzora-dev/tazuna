@@ -6,7 +6,6 @@ export { outbox } from "../platform/outbox.ts";
 export const orderStatuses = ["awaiting_stock", "awaiting_payment", "confirmed", "cancelled"] as const;
 export const cancelReasons = ["customer", "out_of_stock", "payment_failed", "payment_timeout"] as const;
 
-/** The price list, in cents. */
 export const prices = sqliteTable("prices", {
   sku: text().primaryKey(),
   priceCents: integer().notNull(),

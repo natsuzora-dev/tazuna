@@ -8,8 +8,6 @@ import shop_spec/payments/events as payments_events
 import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
 import tazuna/table
 
-/// Moves an order on when inventory or payments report, and mails the
-/// customer when it is confirmed or cancelled.
 pub fn checkout() -> Reaction(Records, Event) {
   tazuna.reaction(
     name: "checkout",

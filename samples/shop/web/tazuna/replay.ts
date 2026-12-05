@@ -1,7 +1,3 @@
-// Feeds the `in` lines of each spec trace under a directory (search's inputs or the scenarios' snapshots) to the
-// service the trace names, and writes the service's own trace of the run under another directory, for `verify`.
-// Usage: node tazuna/replay.ts <traces to replay> <directory to write>
-
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
@@ -14,7 +10,6 @@ import type { Line } from "./recorder.ts";
 // biome-ignore lint/suspicious/noExplicitAny: trace lines are untyped JSON
 type Json = any;
 
-// The service runs on a clock of its own, which starts at a real date; a spec trace counts time from 0.
 const start = Date.UTC(2026, 0, 1);
 
 async function replay(lines: Json[], service: string): Promise<Line[]> {
@@ -25,9 +20,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
   if (!recorder || !target) throw new Error(`unknown service ${service}`);
   const { mapping } = recorder;
 
-  // The fresh ids and request ids a run's out lines show, in order. A spec trace names them id1, r1, ...; the service
-  // names the same things in the same order its own way, so the n-th name of one is the n-th of the other. An id from
-  // outside is a plain string in both and stays as it is.
   const isFresh = (v: Json) => v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).join() === "fresh";
   const freshIn = (v: Json): string[] =>
     isFresh(v)
@@ -40,7 +32,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       trace.flatMap((line) => (line.out ? [...(line.out === "request" ? [line.id] : []), ...freshIn(line)] : [])),
     ),
   ];
-  // The spec's value as the app takes it, each fresh id the service's name for it.
   const ours = (spec: Json[], value: Json): Json => {
     const specNames = shown(spec);
     const own = shown(recorder.lines);
@@ -67,7 +58,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
         if (!op) throw new Error(`${service} has no request ${line.name}`);
-        // explore and search write no outside request to a command only the service runs, which has no route.
         if (!op.route || !op.request) throw new Error(`${service} has no route for ${line.name}`);
         const input = ours(before, line.input);
         const { params = {}, query, body } = op.request(input);
@@ -94,7 +84,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         if (request?.external === "payment gateway") {
           await postWebhook(shop.app, gatewayWebhook(request.name, line, to), webhookSecret);
         } else {
-          // The shop does not read the mail provider's delivery reports.
           const { in: _, time: __, ...answer } = line;
           await recorder.input(async () => recorder.write({ in: "answer", ...answer, to }));
         }
@@ -102,7 +91,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
       }
       case "clock": {
         if (line.machine === undefined) {
-          // The scheduler wakes, which moves the service's time; the trace runs each due job on a line of its own.
           await target.wake();
           break;
         }
@@ -112,8 +100,6 @@ async function replay(lines: Json[], service: string): Promise<Line[]> {
         break;
       }
     }
-    // An input the recorder missed leaves the recorded trace without it, and verify would pass a trace that checks
-    // nothing about that input.
     if (!recorder.lines.slice(written).some((recorded) => recorded.in)) {
       throw new Error(`${service} recorded no in line for ${JSON.stringify(line)}`);
     }

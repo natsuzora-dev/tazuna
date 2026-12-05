@@ -3,13 +3,11 @@ import type { z } from "zod";
 import type { Env } from "./http.ts";
 import type { Message, OutboxReader } from "./outbox.ts";
 
-/** One scheduled job that is due: the work of one timer (`timer`) for one of its keys. */
 export interface Job {
   timer: string;
   key: string;
 }
 
-/** What a service shows the rest of the shop: its HTTP API, the events it consumes, its scheduled work, and its outbox. */
 export interface Service<Routes extends Hono<Env> = Hono<Env>> {
   name: string;
   routes: Routes;
@@ -25,7 +23,6 @@ export interface Service<Routes extends Hono<Env> = Hono<Env>> {
 
 type Handlers = { [type: string]: { schema: z.ZodType; handle: (data: never) => void | Promise<void> } };
 
-/** Builds `handle` from one schema and handler per event type. Each consumer parses only the fields it reads. */
 export function consumer(handlers: Handlers): Pick<Service, "handle" | "subscribes"> {
   return {
     subscribes: Object.keys(handlers),

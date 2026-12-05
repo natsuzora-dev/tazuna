@@ -1,7 +1,3 @@
-// Feeds the in lines of each trace under a directory (search's inputs or a scenario's snapshot) to the implementation
-// and writes the implementation's own trace of the run to another directory, for `verify`.
-// Usage: node replay.mjs <traces to replay> <directory to write>
-
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createTodo } from "./todo.mjs";
@@ -9,8 +5,6 @@ import { createTodo } from "./todo.mjs";
 const [from, to] = process.argv.slice(2);
 mkdirSync(to, { recursive: true });
 
-// The names a run made, in order: task ids and mail request ids. A trace writes an id the service made as
-// `{"fresh": name}` and an id from outside as its name; the implementation only ever sees names.
 const made = (lines) =>
   lines.flatMap((line) =>
     line.out === "event" && line.value.tag === "Added"
@@ -20,7 +14,6 @@ const made = (lines) =>
         : [],
   );
 const isFresh = (id) => typeof id === "object" && id !== null;
-// Every event the implementation writes names a task it made.
 const tagged = (line) =>
   line.out === "event" ? { ...line, value: { ...line.value, task: { fresh: line.value.task } } } : line;
 
@@ -30,12 +23,9 @@ for (const file of readdirSync(from, { recursive: true }).filter((name) => name.
   const todo = createTodo((line) => trace.push(tagged(line)));
 
   lines.forEach((line, index) => {
-    // An in line names what the spec made by the spec's names (id1, r1). The implementation made the same things in
-    // the same order under its own names (task-1, mail-1), so the n-th name of one is the n-th of the other.
     const spec = made(lines.slice(0, index));
     const own = made(trace);
     const ours = (name) => own[spec.indexOf(name)] ?? name;
-    // A task id as the implementation knows it, and as its own trace writes it.
     const task = (id) => (isFresh(id) ? ours(id.fresh) : id);
     const wire = (id) => (isFresh(id) ? { fresh: task(id) } : id);
     switch (line.in) {

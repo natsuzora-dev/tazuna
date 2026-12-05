@@ -4,7 +4,6 @@ const port = 4173;
 
 export default defineConfig({
   testDir: "e2e",
-  // One server holds the shop the tests share, so the tests run one at a time.
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? "github" : "list",

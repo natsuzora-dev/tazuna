@@ -37,7 +37,6 @@ pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Rejection)
   )
 }
 
-/// Holds every line of an order, or reports that some product is short.
 pub fn hold_stock() -> Command(Records, Event, Caller, Hold, Rejection) {
   tazuna.command(
     name: "hold stock",

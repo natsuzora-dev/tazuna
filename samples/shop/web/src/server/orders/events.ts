@@ -1,6 +1,5 @@
 import type { CancelReason, Line } from "./orders.ts";
 
-/** The events orders publishes. Other services subscribe to them by type. */
 export type OrdersEvent =
   | { type: "price.set"; payload: { sku: string; price: number } }
   | { type: "order.placed"; payload: { orderId: string; email: string; lines: Line[]; total: number } }

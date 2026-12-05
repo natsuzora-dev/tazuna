@@ -13,7 +13,6 @@ async function signIn(page: Page, role: "customer" | "staff") {
   await expect(page.getByText(`Signed in as ${role}`)).toBeVisible();
 }
 
-/** Staff price mugs at $12.00 and put `units` of them on the shelf. */
 async function stockMugs(page: Page, units: number) {
   await page.goto("/staff");
   await signIn(page, "staff");
@@ -29,7 +28,6 @@ async function stockMugs(page: Page, units: number) {
   await expect(delivery.getByRole("status")).toHaveText(`${units} MUG on hand`);
 }
 
-/** A customer orders mugs and lands on the order's page. Returns the order's id. */
 async function orderMugs(page: Page, quantity: number) {
   await page.goto("/");
   await signIn(page, "customer");

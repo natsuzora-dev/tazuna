@@ -1,6 +1,3 @@
-// How each service's boundary reads in the spec's terms: which route is which command or query, which published
-// event is which spec event, and which gateway webhook is which answer. The app never sees these names.
-
 import type { Mail } from "../src/server/orders/index.ts";
 import type { WebhookEvent } from "../src/server/payments/index.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
@@ -59,7 +56,6 @@ export interface ServiceMapping {
 /** The spec's caller for each role the app signs in. */
 export const callers: Record<Role, string> = { customer: "Customer", staff: "Staff" };
 
-/** The role the app signs in for a spec caller. */
 export function roleOf(caller: string): Role {
   const role = roles.find((each) => callers[each] === caller);
   if (!role) throw new Error(`no role for the spec caller ${caller}`);
@@ -71,13 +67,9 @@ const tag = (name: Json) => ({ tag: name });
 const some = (value: Json) => ({ tag: "Some", 0: value });
 const none = { tag: "None" };
 
-// Any spec string stands for an address the app has parsed, such as the `MUG` that `explore` tries. A replay sends it
-// hex-coded at the reserved `.invalid` domain, which no real address uses, so it reads back as itself, and a real
-// address reads as itself.
 const replayAddress = /^a([0-9a-f]*)@replay\.invalid$/;
 const address = (spec: string) => `a${Buffer.from(spec).toString("hex")}@replay.invalid`;
 
-/** The spec's string for an address the app holds. */
 export function specAddress(held: string): string {
   const hex = replayAddress.exec(held)?.[1];
   return hex === undefined ? held : Buffer.from(hex, "hex").toString();
@@ -88,7 +80,6 @@ const mailKinds: Record<Mail["template"], string> = {
   order_cancelled: "OrderCancellation",
 };
 
-/** The spec's mail for one the app sends: who to, and what about, without the template's wording. */
 export function specMail(mail: Mail, id: IdOf): Json {
   return {
     tag: "Mail",
@@ -135,7 +126,6 @@ const shopReasons: Record<string, string> = {
   payment_timeout: "NotPaidInTime",
 };
 
-/** The spec's cancellation reason for the app's: the customer's, or one of the shop's. */
 const cancelReason = (reason: string) =>
   reason === "customer" ? tag("ByCustomer") : { tag: "ByShop", reason: tag(shopReasons[reason]) };
 
@@ -158,7 +148,6 @@ const paymentStatus = ({ status, transactionId: transaction }: Json) =>
     refund_refused: { tag: "Refused", transaction },
   })[status as string];
 
-/** A request whose input is the id in its path. */
 const byId = (method: "GET" | "POST", path: string) => ({
   route: { method, path },
   input: ({ params }: { params: Record<string, string> }, id: IdOf) => id(params.id ?? ""),
@@ -301,7 +290,6 @@ export const mappings: Record<string, ServiceMapping> = {
   },
 };
 
-/** The gateway's webhook route, which carries the answers to the shop's charge and refund requests. */
 export const webhookRoute = { service: "payments", method: "POST", path: "/webhooks/paygate" } as const;
 
 const failures: Record<string, string> = {
@@ -311,7 +299,6 @@ const failures: Record<string, string> = {
 };
 const failureCodes = Object.fromEntries(Object.entries(failures).map(([code, tagName]) => [tagName, code]));
 
-/** A gateway webhook as the spec's answer to the request it names. */
 export function gatewayAnswer(event: WebhookEvent): Json {
   const to = event.reference;
   switch (event.type) {
@@ -325,7 +312,6 @@ export function gatewayAnswer(event: WebhookEvent): Json {
   }
 }
 
-/** The webhook the gateway sends for a spec answer to a `charge` or `refund` request. */
 export function gatewayWebhook(request: "charge" | "refund", answer: Json, reference: string): WebhookEvent {
   const failure = (tagName: string) => failureCodes[tagName] as never;
   if (request === "charge") {

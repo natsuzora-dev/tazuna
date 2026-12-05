@@ -12,7 +12,6 @@ const webhookSecret = "test-webhook-secret";
 
 type Name = "orders" | "inventory" | "payments";
 
-/** Signs in to the app once per role, and gives the session cookie for a role. */
 export function signIns(app: { request(path: string, init: RequestInit): Response | Promise<Response> }) {
   const cookies = new Map<Role, string>();
   return async (role: Role) => {
@@ -29,10 +28,6 @@ export function signIns(app: { request(path: string, init: RequestInit): Respons
   };
 }
 
-/**
- * The shop on in-memory databases, a manual clock, and a gateway that answers only when told. With `only`, just
- * those services run, and a test plays the others by handing their events to `handle`.
- */
 export function testShop(only: Name[] = ["orders", "inventory", "payments"]) {
   const clock = new ManualClock(Date.UTC(2026, 0, 1));
   const mailer = new LoggingMailer(() => {});
@@ -47,7 +42,6 @@ export function testShop(only: Name[] = ["orders", "inventory", "payments"]) {
   });
   const signIn = signIns(shop.app);
 
-  /** Sends a request as a signed-in customer or member of staff. */
   async function call(role: Role, method: string, path: string, body?: unknown) {
     const headers: Record<string, string> = { cookie: await signIn(role) };
     if (body !== undefined) headers["content-type"] = "application/json";
@@ -62,7 +56,6 @@ export function testShop(only: Name[] = ["orders", "inventory", "payments"]) {
 
   const webhook = (event: WebhookEvent) => postWebhook(shop.app, event, webhookSecret);
 
-  /** The events a service published, oldest first. */
   const published = (service: { outbox: { after(id: number): { type: string; payload: unknown }[] } }) =>
     service.outbox.after(0).map(({ type, payload }) => ({ type, payload }));
 

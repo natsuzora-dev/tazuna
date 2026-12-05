@@ -1,6 +1,3 @@
-// Records one service's trace: each input at its boundary as an `in` line, and what the service does about it (its
-// HTTP answer, the events it publishes, the requests it sends out) as that input's `out` lines.
-
 import { Hono } from "hono";
 import type { Mailer } from "../src/server/orders/index.ts";
 import type { PaymentGateway, WebhookEvent } from "../src/server/payments/index.ts";
@@ -36,23 +33,16 @@ export class Recorder {
     this.#clock = clock;
   }
 
-  /** An id as the trace writes it: fresh where this service made it (`ServiceMapping.makes`), else from outside. */
   readonly id: IdOf = (id) => (this.#made.has(id) ? { fresh: id } : id);
 
-  /** Notes the ids a published event makes, before the event is written. */
   made(type: string, payload: unknown): void {
     for (const id of this.mapping.makes(type, payload)) this.#made.add(id);
   }
 
-  /** Writes a line at the service's clock time as it is: verify reads a trace's times from its first line's. */
   write(line: Line): void {
     this.lines.push({ ...line, time: this.#clock.now() });
   }
 
-  /**
-   * Runs one input to the end before the next starts, so its out lines follow its in line. The service itself takes
-   * inputs concurrently; the trace format needs each one's effects together.
-   */
   input<T>(work: () => Promise<T>): Promise<T> {
     const run = this.#queue.then(work);
     this.#queue = run.catch(() => {});
@@ -62,11 +52,9 @@ export class Recorder {
 
 type Body = { type?: string; errors?: { path: string }[] } | undefined;
 
-/** The paths a 400 validation failure names, or none for any other response. */
 const invalidPaths = (status: number, body: Body) =>
   status === 400 && body?.type === "validation_failed" ? (body.errors ?? []).map((error) => error.path) : [];
 
-/** The spec's answer to a request, read off the HTTP response. */
 function specAnswer(op: RequestOp, status: number, body: Body): Line {
   if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
   const paths = invalidPaths(status, body);
@@ -83,7 +71,6 @@ function specAnswer(op: RequestOp, status: number, body: Body): Line {
   throw new Error(`${op.name}: no spec answer for ${status} ${JSON.stringify(body)}`);
 }
 
-/** The service with each boundary recorded. */
 export function recordService(service: Service, recorder: Recorder): Service {
   const { mapping } = recorder;
   const prefix = `/api/${service.name}`;
@@ -137,8 +124,6 @@ export function recordService(service: Service, recorder: Recorder): Service {
         const body: Body = answer ? JSON.parse(answer) : undefined;
         const syntax = route.op.syntax ?? [];
         if (invalidPaths(c.res.status, body).some((path) => syntax.some((pattern) => pattern.test(path)))) {
-          // The in line goes first because the service's effects follow it. A request that fails to parse never
-          // reached the service and had no effects, so its line goes.
           recorder.lines.splice(start);
           return;
         }
@@ -155,7 +140,6 @@ export function recordService(service: Service, recorder: Recorder): Service {
   return {
     ...service,
     routes: recorded,
-    // The spec's subscription, not the service's: an event the service ignores is still one of the spec's inputs.
     subscribes: mapping.inbound.map((entry) => entry.type),
     async handle(message: Message) {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
@@ -167,7 +151,6 @@ export function recordService(service: Service, recorder: Recorder): Service {
         published();
       });
     },
-    // The scheduler waking moves the spec's time; each due job it runs is a clock line that names its timer.
     wake: () =>
       recorder.input(async () => {
         recorder.write({ in: "clock" });
@@ -184,7 +167,6 @@ export function recordService(service: Service, recorder: Recorder): Service {
   };
 }
 
-/** The mailer, with each mail recorded as a request to the spec's external `mailer`. */
 export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
   let sent = 0;
   return {
@@ -201,7 +183,6 @@ export function recordMailer(mailer: Mailer, recorder: Recorder): Mailer {
   };
 }
 
-/** The gateway, with each charge and refund recorded as a request to the spec's external `payment gateway`. */
 export function recordGateway(gateway: PaymentGateway, recorder: Recorder): PaymentGateway {
   const out = (name: string, id: string, input: Line) =>
     recorder.write({ out: "request", external: "payment gateway", name, id, input });

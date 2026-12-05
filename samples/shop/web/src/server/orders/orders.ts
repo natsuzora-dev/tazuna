@@ -15,12 +15,10 @@ export interface Line {
   quantity: number;
 }
 
-/** How long a customer has to pay after placing an order. */
 export const TIME_TO_PAY_MS = 15 * 60_000;
 
 const openStatuses: readonly OrderStatus[] = ["awaiting_stock", "awaiting_payment"];
 
-/** The order lifecycle: the statuses each move starts from, and the status it ends in. */
 const moves = {
   requestPayment: { from: ["awaiting_stock"], to: "awaiting_payment" },
   confirm: { from: ["awaiting_payment"], to: "confirmed" },
@@ -71,7 +69,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
   const mailCancelled = (order: OrderRow) => mail(order, "order_cancelled");
 
-  /** Cancels an open order for one of the shop's reasons, and tells the customer. */
   function cancelFor(orderId: string, reason: CancelReason) {
     const cancelled = db.transaction((tx) => {
       const order = find(tx, orderId);
@@ -144,7 +141,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       return view(order, lines);
     },
 
-    /** The customer cancels an order that still waits for stock or payment. */
     cancelOrder(id: string) {
       const result = db.transaction((tx) => {
         const order = find(tx, id);
@@ -156,7 +152,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       return result;
     },
 
-    /** Inventory holds the stock, so the order waits for payment. */
     stockReserved(orderId: string) {
       db.transaction((tx) => {
         const order = find(tx, orderId);
@@ -180,7 +175,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
 
     paymentFailed: (orderId: string) => cancelFor(orderId, "payment_failed"),
 
-    /** The open orders whose time to pay has run out, earliest first: one job each. */
     expiredOrders(): string[] {
       return db
         .select({ id: orders.id })
@@ -191,7 +185,6 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
         .map(({ id }) => id);
     },
 
-    /** Cancels the order if it is still open and its time to pay has run out. */
     expireUnpaidOrder(orderId: string) {
       const expired = db.transaction((tx) => {
         const order = find(tx, orderId);

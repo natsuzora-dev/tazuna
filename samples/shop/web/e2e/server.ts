@@ -1,6 +1,3 @@
-// The shop for the end-to-end tests: in-memory databases, a clock the tests move, a gateway the tests answer for,
-// and one recorded trace per service and test, written to TRACE_DIR for `tazuna verify`.
-
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";

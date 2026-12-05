@@ -10,7 +10,6 @@ export const webhookSecret = "trace-webhook-secret";
 
 const noGateway: PaymentGateway = { createCharge: async () => {}, createRefund: async () => {} };
 
-/** The shop, or some of its services, on in-memory databases, with one recorder per service. */
 export function recordedShop({
   names,
   clock,

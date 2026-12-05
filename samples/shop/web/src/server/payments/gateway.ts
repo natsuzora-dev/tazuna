@@ -25,7 +25,6 @@ export type WebhookEvent = z.infer<typeof webhookEvent>;
 
 export const signatureHeader = "paygate-signature";
 
-/** The webhook signature: an HMAC-SHA256 of the raw body with the shared secret, in hex. */
 export function sign(body: string, secret: string): string {
   return createHmac("sha256", secret).update(body).digest("hex");
 }

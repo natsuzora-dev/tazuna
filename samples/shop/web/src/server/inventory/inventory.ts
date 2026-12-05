@@ -10,7 +10,6 @@ export interface Line {
   quantity: number;
 }
 
-/** The events inventory publishes. */
 export type InventoryEvent =
   | { type: "stock.restocked"; payload: { sku: string; units: number } }
   | { type: "stock.reserved"; payload: { orderId: string; lines: Line[] } }
@@ -23,7 +22,6 @@ export function openInventoryDb(file = ":memory:") {
 export type InventoryDb = ReturnType<typeof openInventoryDb>;
 type Tx = Parameters<Parameters<InventoryDb["transaction"]>[0]>[0];
 
-/** Units per SKU that the lines ask for in all. */
 function unitsBySku(lines: Line[]): Map<string, number> {
   const units = new Map<string, number>();
   for (const { sku, quantity } of lines) units.set(sku, (units.get(sku) ?? 0) + quantity);
@@ -69,10 +67,6 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
       });
     },
 
-    /**
-     * Reserves every line of a placed order, or none of them when a product is short. An order is reserved once, and
-     * a line for no units or fewer is ignored as a malformed order.
-     */
     reserve(orderId: string, lines: Line[]) {
       db.transaction((tx) => {
         if (isReserved(tx, orderId) || lines.some((line) => line.quantity <= 0)) return;
@@ -104,7 +98,6 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
       });
     },
 
-    /** Puts a cancelled order's stock back on the shelf. */
     release(orderId: string) {
       db.transaction((tx) => {
         if (!isReserved(tx, orderId)) return;
@@ -113,7 +106,6 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
       });
     },
 
-    /** A confirmed order's stock is sold: the reservation ends and the units stay off the shelf. */
     commit(orderId: string) {
       db.delete(reservations).where(eq(reservations.orderId, orderId)).run();
     },

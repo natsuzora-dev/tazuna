@@ -2,10 +2,6 @@ import { asc, gt, inArray, isNull } from "drizzle-orm";
 import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-/**
- * Events a service publishes, written in the same transaction as the change they report (the transactional outbox
- * pattern). The relay delivers them to other services after the commit.
- */
 export const outbox = sqliteTable("outbox", {
   id: integer().primaryKey({ autoIncrement: true }),
   type: text().notNull(),
@@ -14,13 +10,11 @@ export const outbox = sqliteTable("outbox", {
   publishedAt: integer(),
 });
 
-/** A published event: its type names it, such as `order.placed`. */
 export interface DomainEvent {
   type: string;
   payload: unknown;
 }
 
-/** A published event as the outbox holds it. */
 export interface Message extends DomainEvent {
   id: number;
 }
@@ -34,7 +28,6 @@ export function publish(tx: Db, event: DomainEvent, now: number): void {
 export interface OutboxReader {
   unpublished(): Message[];
   markPublished(ids: number[], now: number): void;
-  /** Every message after `id`, published or not, in the order they were written. */
   after(id: number): Message[];
 }
 

@@ -6,10 +6,6 @@ type Request =
 
 export type Outcome = "approve" | "decline";
 
-/**
- * Stands in for the payment gateway, which this sample has no account with. It keeps each request until `settle`
- * answers it through the webhook, or answers at once when `autoSettle` names an outcome.
- */
 export class SimulatedPaygate implements PaymentGateway {
   readonly requests: Request[] = [];
   autoSettle: Outcome | undefined;
@@ -29,7 +25,6 @@ export class SimulatedPaygate implements PaymentGateway {
     this.#received({ kind: "refund", ...request });
   }
 
-  /** Answers the oldest unanswered request. */
   async settle(outcome: Outcome): Promise<void> {
     const request = this.requests.shift();
     if (request) await this.#deliver(this.#answer(request, outcome));

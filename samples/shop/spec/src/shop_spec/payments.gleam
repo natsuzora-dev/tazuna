@@ -1,8 +1,4 @@
 //// Payments: charges customers at the payment gateway, and refunds them.
-////
-//// When a `PaymentRequested` event arrives, payments charges the amount. If
-//// the order is cancelled, payments refunds a captured charge, including one
-//// the gateway captures after the cancellation.
 
 import shop_spec/orders/events as orders_events
 import shop_spec/payment_gateway

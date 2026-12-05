@@ -2,7 +2,6 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
-/** Opens a service's own SQLite database (`:memory:` in tests) and brings its schema up to date. */
 export function openDatabase<TSchema extends Record<string, unknown>>(
   file: string,
   schema: TSchema,

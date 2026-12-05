@@ -1,6 +1,3 @@
-// The todo service as an implementation, with its own names for tasks and mails. `record` receives every output as a
-// line of a tazuna trace.
-
 const hour = 3_600_000;
 const rejected = (tag) => ({ outcome: "rejected", rejection: { tag } });
 
@@ -44,13 +41,10 @@ export function createTodo(record) {
         case "open tasks":
           return answer(to, { outcome: "answered", output: tasks.size });
         default:
-          // Reminders run only from the clock, so `remind` has no route, and no spec trace sends it from outside.
           throw new Error(`no route for ${name}`);
       }
     },
 
-    // Time moves to `time`; where the clock names a task, that task's reminder runs if it is due, one reminder per
-    // clock line, as a job runner takes one due job at a time.
     clock(time, task) {
       now = time;
       const state = tasks.get(task);
@@ -60,7 +54,6 @@ export function createTodo(record) {
       }
     },
 
-    // The spec writes no event for the mailer's answer.
     answer() {},
   };
 }

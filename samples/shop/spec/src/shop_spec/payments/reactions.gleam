@@ -7,8 +7,6 @@ import shop_spec/payments/state.{type Event, type Records}
 import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
 import tazuna/table
 
-/// Charges what orders asks for, and refunds the charge of a cancelled
-/// order, whether the cancellation comes before or after the capture.
 pub fn payment_processing() -> Reaction(Records, Event) {
   tazuna.reaction(
     name: "payment processing",

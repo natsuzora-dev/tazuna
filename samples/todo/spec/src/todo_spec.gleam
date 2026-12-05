@@ -10,8 +10,6 @@ import tazuna/duration
 import tazuna/instant.{type Instant}
 import tazuna/table.{type Table}
 
-/// An open task: its title, when it is due for a reminder, and whether the
-/// reminder went out.
 pub type Task {
   Task(title: String, remind_at: Instant, reminded: Bool)
 }
@@ -35,7 +33,6 @@ pub type Rejection {
   NoSuchTask
 }
 
-/// The phase of an open task's reminder.
 pub type Phase {
   Waiting
   Due
@@ -99,7 +96,6 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-/// How long after a task is added its reminder is due.
 fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
@@ -167,9 +163,6 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
   )
 }
 
-/// One instance per open task whose reminder has not gone out. At the task's
-/// `remind_at`, the reminder runs `remind`, so the log shows the reminder as a
-/// `Reminded` event.
 fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
   tazuna.machine(
     name: "reminder",
@@ -212,7 +205,6 @@ fn firing_bound() -> duration.Duration {
   duration.minutes(1)
 }
 
-/// Each due reminder goes to the mailer.
 fn mail() -> tazuna.Reaction(Records, Event) {
   tazuna.reaction(name: "mail", react: fn(_ctx, event) {
     case event {

@@ -1,9 +1,4 @@
 //// Orders: staff set prices, and customers place and cancel orders.
-////
-//// An order waits for inventory to hold its stock, then for payments to
-//// capture its total. Fifteen minutes after it is placed, an order that is
-//// still waiting is cancelled. The customer gets a mail when the order is
-//// confirmed or cancelled.
 
 import shop_spec/inventory/events as inventory_events
 import shop_spec/orders/commands

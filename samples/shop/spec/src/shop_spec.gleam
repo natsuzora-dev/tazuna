@@ -19,7 +19,6 @@ pub fn spec() -> Spec {
   )
 }
 
-/// The model each commit is checked in.
 pub fn model() -> Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     orders.scope(),

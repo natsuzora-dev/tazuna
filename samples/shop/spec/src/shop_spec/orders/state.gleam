@@ -16,13 +16,11 @@ pub type Status {
   Cancelled(reason: Reason)
 }
 
-/// Why an order was cancelled: by the customer, or by the shop.
 pub type Reason {
   ByCustomer
   ByShop(reason: ShopReason)
 }
 
-/// Why the shop cancels an order.
 pub type ShopReason {
   NoStock
   PaymentDeclined
@@ -84,7 +82,6 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-/// How long a customer has to pay.
 pub fn time_to_pay() -> Duration {
   duration.minutes(15)
 }

@@ -13,14 +13,12 @@ export const paymentStatuses = [
   "refund_refused",
 ] as const;
 
-/** One charge per order, and its refund if the order is cancelled. */
 export const payments = sqliteTable(
   "payments",
   {
     orderId: text().primaryKey(),
     amountCents: integer().notNull(),
     status: text({ enum: paymentStatuses }).notNull(),
-    /** The gateway's id for the captured charge. */
     transactionId: text(),
     orderCancelled: integer({ mode: "boolean" }).notNull().default(false),
     chargeReference: text().notNull().unique(),

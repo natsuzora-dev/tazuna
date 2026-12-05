@@ -2,7 +2,6 @@
 
 import tazuna.{type Id, type Source}
 
-/// The outcome of holding an order's lines.
 pub type StockEvent {
   StockHeld(order: Id)
   StockHoldFailed(order: Id)

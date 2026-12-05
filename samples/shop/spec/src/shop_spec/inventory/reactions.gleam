@@ -5,7 +5,6 @@ import shop_spec/inventory/state.{type Event, type Records}
 import shop_spec/orders/events as orders_events
 import tazuna.{type Reaction, type ReactionContext}
 
-/// Tries to hold the lines of each order placed.
 pub fn stock_holding() -> Reaction(Records, Event) {
   tazuna.reaction(
     name: "stock holding",

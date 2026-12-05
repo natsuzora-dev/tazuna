@@ -5,10 +5,6 @@ import { z } from "zod";
 import type { Env } from "./http.ts";
 import { problem, validate } from "./http.ts";
 
-/**
- * Who is signed in. The sample signs anyone in as a customer or as staff on request; a real shop would put its
- * identity provider here and keep the rest unchanged.
- */
 export const roles = ["customer", "staff"] as const;
 export type Role = (typeof roles)[number];
 
@@ -39,7 +35,6 @@ export function sessionRoutes(secret: string) {
     });
 }
 
-/** Lets the request through only for the given roles. */
 export function requireRole(...allowed: Role[]) {
   return createMiddleware<Env>(async (c, next) => {
     const role = c.var.role;
