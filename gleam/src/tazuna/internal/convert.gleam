@@ -267,6 +267,14 @@ pub fn convert(
   use <- bail(alias_findings)
   let alias_defs =
     dict.from_list(list.map(aliases, fn(a) { #(a.name, #(a.params, a.ty)) }))
+  use <- bail(recursive_type(
+    alias_graph(alias_defs),
+    list.flat_map(mods, fn(m) {
+      list.map(list.reverse(m.ast.type_aliases), fn(d) {
+        #(m, d.definition.name, d.definition.location)
+      })
+    }),
+  ))
   let types =
     dict.merge(
       dict.from_list(prelude_types()),
@@ -283,7 +291,14 @@ pub fn convert(
         }),
       ),
     )
-  use <- bail(recursive_type(mods, user_graph(types)))
+  use <- bail(recursive_type(
+    user_graph(types),
+    list.flat_map(mods, fn(m) {
+      list.map(list.reverse(m.ast.custom_types), fn(d) {
+        #(m, d.definition.name, d.definition.location)
+      })
+    }),
+  ))
   let env1 =
     Environment(
       dsl: list.map(dsls, fn(m) { m.name }),
@@ -577,23 +592,30 @@ fn named_types(t: Ty) -> List(String) {
   }
 }
 
+fn alias_graph(
+  aliases: Dict(String, #(List(String), Ty)),
+) -> Dict(String, List(String)) {
+  dict.map_values(aliases, fn(_, alias) {
+    list.filter(named_types(alias.1), dict.has_key(aliases, _))
+  })
+}
+
 fn recursive_type(
-  mods: List(ModuleInfo),
   graph: Dict(String, List(String)),
+  declarations: List(#(ModuleInfo, String, g.Span)),
 ) -> List(Finding) {
-  list.find_map(mods, fn(m) {
-    list.find_map(list.reverse(m.ast.custom_types), fn(d) {
-      let name = m.name <> "." <> d.definition.name
-      use path <- result.map(cycle(graph, name, [], name))
-      finding(
-        m,
-        RecursiveType,
-        d.definition.location,
-        "recursive type: "
-          <> string.join(path, " -> ")
-          <> "; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
-      )
-    })
+  list.find_map(declarations, fn(d) {
+    let #(m, name, span) = d
+    let global = m.name <> "." <> name
+    use path <- result.map(cycle(graph, global, [], global))
+    finding(
+      m,
+      RecursiveType,
+      span,
+      "recursive type: "
+        <> string.join(path, " -> ")
+        <> "; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
+    )
   })
   |> result.map(list.wrap)
   |> result.unwrap([])

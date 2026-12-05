@@ -173,6 +173,19 @@ pub fn each_restricted_kind_is_found_where_it_is_written_test() {
   })
 }
 
+pub fn a_type_alias_that_holds_itself_is_a_recursive_type_test() {
+  let text =
+    "pub type Loop =\n  List(Pair)\n\npub type Pair =\n  #(Int, Loop)\n\npub type Holder {\n  Holder(loop: Loop)\n}"
+  let assert Error([f]) = convert_text(text)
+  assert f
+    == convert.Finding(
+      kind.Restricted(kind.RecursiveType),
+      "src/m.gleam",
+      Some(ir.At(1, 1)),
+      "recursive type: m.Loop -> m.Pair -> m.Loop; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
+    )
+}
+
 pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   let text = "pub const empty = []"
   let assert Error([f]) = convert_text(text)

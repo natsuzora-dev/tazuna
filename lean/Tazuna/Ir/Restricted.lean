@@ -42,7 +42,8 @@ inductive Tazuna.Restricted : Type
   | foreignType
   /-- A function that calls itself, directly or through others: evaluation must end, and the solver needs it unrolled. -/
   | recursion
-  /-- A type that holds itself, directly or through others: keep the nested values in a table keyed by an id. -/
+  /-- A type or a type alias that holds itself, directly or through others: keep the nested values in a table keyed by
+  an id. -/
   | recursiveType
   /-- `==` or `!=` on a type holding functions, also inside a generic function at the type it is called at, or a
   built-in that compares values of such a type, such as a table's keys: Gleam compares functions by reference, which
