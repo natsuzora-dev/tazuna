@@ -1,4 +1,4 @@
-{"assumes":[],"kind":"Prove.notViolated","service":"tasks","step":"init","target":{"rule":"at most 2","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"tasks","step":"initial","target":{"rule":"at most 2","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"},{"atMost":2,"machine":"watch"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"command add","target":{"response":"every task is titled","tag":"response","within":0}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"},{"atMost":2,"machine":"watch"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"command add","target":{"rule":"at most 2","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"tasks"},{"atMost":2,"machine":"watch"}],"collectionsAtMost":1,"model":"model"},"service":"tasks","step":"command add","target":{"tag":"cascade"}}
@@ -8,7 +8,7 @@
 {"kind":"Target.final","service":"tasks","target":{"rule":"at most 2","tag":"invariant"},"verdict":"Prove.withinBounds"}
 {"kind":"Target.final","service":"tasks","target":{"tag":"cascade"},"verdict":"Prove.withinBounds"}
 {"kind":"Target.final","service":"tasks","target":{"response":"every task is titled","tag":"response","within":0},"verdict":"Prove.withinBounds"}
-{"assumes":[],"kind":"Prove.notViolated","service":"sets","step":"init","target":{"rule":"five allowed","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"sets","step":"initial","target":{"rule":"five allowed","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"sets","step":"command go","target":{"rule":"five allowed","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"sets","step":"command go","target":{"request":"set","tag":"effect"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"sets","step":"command go","target":{"tag":"cascade"}}
@@ -37,7 +37,7 @@
 {"kind":"Target.final","service":"lists","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"lists","target":{"request":"tag","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"lists","target":{"first":{"name":"tag","payload":"(_)","request":"command"},"second":{"name":"tag","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
-{"assumes":[],"kind":"Prove.notViolated","service":"watcher","step":"init","target":{"rule":"in step","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"watcher","step":"initial","target":{"rule":"in step","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"},{"atMost":2,"field":"last"}],"collectionsAtMost":1,"model":"model"},"service":"watcher","step":"command see","target":{"rule":"in step","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"},{"atMost":2,"field":"last"}],"collectionsAtMost":1,"model":"model"},"service":"watcher","step":"command see","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"},{"atMost":2,"field":"last"}],"collectionsAtMost":1,"model":"model"},"service":"watcher","step":"clock","target":{"rule":"in step","tag":"invariant"}}
@@ -64,7 +64,7 @@
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"mark","payload":"(_)","request":"command"},"second":{"name":"tag","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"tag","payload":"(_)","request":"command"},"second":{"name":"mark","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"tag","payload":"(_)","request":"command"},"second":{"name":"tag","payload":"(_)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
-{"assumes":[],"kind":"Prove.notViolated","service":"keyed","step":"init","target":{"rule":"in step","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"keyed","step":"initial","target":{"rule":"in step","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"}],"collectionsAtMost":1,"model":"model"},"service":"keyed","step":"command see","target":{"rule":"in step","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"}],"collectionsAtMost":1,"model":"model"},"service":"keyed","step":"command see","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":[{"atMost":2,"field":"seen"}],"collectionsAtMost":1,"model":"model"},"service":"keyed","step":"clock","target":{"rule":"in step","tag":"invariant"}}

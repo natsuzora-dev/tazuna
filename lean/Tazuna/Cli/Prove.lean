@@ -77,12 +77,12 @@ def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
 /-- What a line's question is about: the initial state, an input kind by its index in `proveInputs` and its text, or
 a commute place by its index in `ServiceItems.places` and its target's text. -/
 inductive LineStep where
-  | init
+  | initial
   | kind (index : Nat) (text : String)
   | commute (place : Nat) (text : String)
 
 def LineStep.text : LineStep → String
-  | .init => "init"
+  | .initial => "initial"
   | .kind _ t | .commute _ t => t
 
 /-- The name `--only` reads a line by: the service, the target and, for a question about one step, the step, joined
@@ -187,7 +187,7 @@ structure ServiceItems where
   bounds (`proved_sound`). -/
   fits : Bool
   /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
-  does not, `items` holds only the `init` lines. -/
+  does not, `items` holds only the `initial` lines. -/
   initHolds : Bool
   /-- Each commute target with an own kind that only a send whose handle or `on_answer` is not written in place
   makes, with those kinds: such a send stands for every handle or site of its type, so no send may make the kind. -/
@@ -210,9 +210,9 @@ def initReports (targets : List Target) : List Report :=
     | .fault (.invariant none r) =>
       if broken.contains r then
         let st := (stateWire c.T s).run' {}
-        some ⟨v.name, .init, .target g, .model [(.fromField, Json.str "init"), (.state, st.toJson),
+        some ⟨v.name, .initial, .target g, .model [(.fromField, Json.str "initial"), (.state, st.toJson),
           (.violated, Json.arr ((nameSet broken).map Json.str).toArray)]⟩
-      else some ⟨v.name, .init, .target g, .unsat⟩
+      else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
 
 /-- The report of a question's answer: an unknown answer or a model with no Lean value is undecided and a failed
@@ -433,7 +433,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
-  -- invariants (`hinit`), so where the initial state breaks one only the `init` lines are printed.
+  -- invariants (`hinit`), so where the initial state breaks one only the `initial` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
@@ -516,7 +516,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
     (inputPairs c.T v).map fun (a, b) => ⟨.pair a b, ()⟩
   let init := (initReports c v (targets.map (·.target))).map fun r => match r.question.target? with
-    | some g => if only g (some .init) then Item.ready r else .skipped v.name .init g
+    | some g => if only g (some .initial) then Item.ready r else .skipped v.name .initial g
     | none => .ready r
   let fits := inputsFit L v && initFits L v
   let dead : List ShowsItem := (shows.getD []).map fun (g, asks) => { target := g, asks }
@@ -547,9 +547,9 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     (whole : List (String × Json))
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (LineField × Json))
-  | ⟨s, .init, .target g, .unsat⟩ =>
-    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.init.text),
-      assumes .init g])
+  | ⟨s, .initial, .target g, .unsat⟩ =>
+    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text),
+      assumes .initial g])
   | ⟨s, step, .target g, .unsat⟩ =>
     let common := [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text), assumes step g] ++
       widenedField g
@@ -565,7 +565,7 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
   | ⟨s, step, .target g, .model fields⟩ =>
     -- The initial state is the one state known to be reached; any other is a counterexample to induction.
     let kind : ProveKind := match step with
-      | .init => .violated
+      | .initial => .violated
       | _ => .unproved
     some (.prove kind, [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text)] ++ fields ++
       [assumes step g] ++ widenedField g)
@@ -584,7 +584,7 @@ where
     assumesField <| match g, step with
       | .commute .., _ => Step.Assumption.ofSteps.map .run
       | .response _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
-      | _, .init => []
+      | _, .initial => []
       | _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
 /-- What prove's lines leave of a target to explore and search. -/
@@ -761,7 +761,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     -- every input fits and the initial state does (`run_within`); the initial state's line rests on no input.
     let reach (here : Bool) : Option (List (String × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
     let past (step : LineStep) : Option (List (String × Json)) := match step with
-      | .init => none
+      | .initial => none
       | .kind k _ => reach (left (·.index? == some k))
       | .commute .. => reach false
     let kindStatus (k : Nat) : Option KindStatus :=
@@ -821,7 +821,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let verdict (t : Target) : Leaves × Option Kind :=
       match t with
       | .fault g =>
-        if (lines t).any fun r => r.step matches .init && r.answer matches .model _ then (.settled, some (.prove .violated))
+        if (lines t).any fun r => r.step matches .initial && r.answer matches .model _ then (.settled, some (.prove .violated))
         else if !sc.initHolds then (.open, none)
         else match faultVerdict g sc.fits statuses with
           | .proved => (.settled, some (.prove .proved))

@@ -9,7 +9,7 @@
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"calendar","step":"command check","target":{"command":"check","rule":"a week later is the same weekday","tag":"ensures"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"calendar","step":"command check","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"calendar","step":"clock","target":{"tag":"cascade"}}
-{"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"init","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"initial","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"response":"an add shows its own amount","tag":"response","within":0}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"command":"add","rule":"grows ≥ 1","tag":"ensures"}}
@@ -54,14 +54,14 @@
 {"kind":"Target.final","service":"marks","target":{"tag":"cascade"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"request":"mark","tag":"effect"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"marks","target":{"first":{"name":"mark","payload":"(Nil)","request":"command"},"second":{"name":"mark","payload":"(Nil)","request":"command"},"tag":"commute"},"verdict":"Prove.withinBounds"}
-{"assumes":[],"kind":"Prove.notViolated","service":"pairs","step":"init","target":{"rule":"never two small","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"pairs","step":"initial","target":{"rule":"never two small","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"pairs","step":"command drop","target":{"rule":"never two small","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"pairs","step":"command drop","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"pairs","step":"clock","target":{"rule":"never two small","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"pairs","step":"clock","target":{"tag":"cascade"}}
 {"kind":"Target.final","service":"pairs","target":{"rule":"never two small","tag":"invariant"},"verdict":"Prove.proved"}
 {"kind":"Target.final","service":"pairs","target":{"tag":"cascade"},"verdict":"Prove.proved"}
-{"assumes":[],"kind":"Prove.notViolated","service":"seen","step":"init","target":{"rule":"never three","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"seen","step":"initial","target":{"rule":"never three","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"seen","step":"command drop","target":{"rule":"never three","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"seen","step":"command drop","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"seen","step":"clock","target":{"rule":"never three","tag":"invariant"}}

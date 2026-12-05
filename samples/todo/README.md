@@ -38,7 +38,7 @@ gleam run -m tazuna -- prove todo_spec
 The first line says that the initial records keep the invariant `no title is empty`:
 
 ```json
-{"assumes":[],"kind":"Prove.notViolated","service":"todo","step":"init","target":{"rule":"no title is empty","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"todo","step":"initial","target":{"rule":"no title is empty","tag":"invariant"}}
 ```
 
 The step lines read `Prove.withinBounds`, and the command exits 0.

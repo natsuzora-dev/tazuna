@@ -1,4 +1,4 @@
-{"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"init","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"initial","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"tag":"cascade"}}
 {"assumes":[{"checkedBy":"verify","kind":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"clock","target":{"rule":"not negative","tag":"invariant"}}

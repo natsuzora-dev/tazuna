@@ -99,7 +99,7 @@ Every command but `explain` runs `check` first and stops at a finding.
 `test` runs each scenario from `init` at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of tries.
 
-`prove` prints one `init` line per service invariant and, for each target, one line per input kind whose step can break it.
+`prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose step can break it.
 A commute target gets one line per two own kinds it names instead.
 A step line asks the solver for a state where every invariant holds and an input whose step breaks the target.
 A commute line asks for any state of the right shape where the two orders of the two effects end differently.
