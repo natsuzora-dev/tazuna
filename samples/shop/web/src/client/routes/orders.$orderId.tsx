@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { CircleAlert, Clock } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { body, money, ordersApi } from "../api.ts";
 
 export const Route = createFileRoute("/orders/$orderId")({ component: OrderPage });
 
-const statusLabels = {
-  awaiting_stock: "Waiting for stock",
-  awaiting_payment: "Waiting for payment",
-  confirmed: "Confirmed",
-  cancelled: "Cancelled",
+const statuses = {
+  awaiting_stock: { label: "Waiting for stock", variant: "secondary" },
+  awaiting_payment: { label: "Waiting for payment", variant: "secondary" },
+  confirmed: { label: "Confirmed", variant: "default" },
+  cancelled: { label: "Cancelled", variant: "destructive" },
 } as const;
 
 const reasonLabels = {
@@ -32,31 +37,57 @@ function OrderPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["order", orderId] }),
   });
 
-  if (!order.data) return <p>{order.error ? order.error.message : "Loading…"}</p>;
+  if (!order.data) {
+    return order.error ? (
+      <Alert variant="destructive" className="mx-auto max-w-lg">
+        <CircleAlert aria-hidden />
+        <AlertDescription>{order.error.message}</AlertDescription>
+      </Alert>
+    ) : (
+      <p className="text-center text-sm text-muted-foreground">Loading…</p>
+    );
+  }
   const { status, cancelReason, total, lines, payBy } = order.data;
   const open = status === "awaiting_stock" || status === "awaiting_payment";
 
   return (
-    <section>
-      <h1>Order {orderId.slice(0, 8)}</h1>
-      <p role="status">
-        {statusLabels[status]}
-        {cancelReason && `: ${reasonLabels[cancelReason]}`}
-      </p>
-      <ul>
-        {lines.map((line) => (
-          <li key={line.position}>
-            {line.quantity} × {line.sku}
-          </li>
-        ))}
-      </ul>
-      <p>Total {money(total)}</p>
-      {open && <p>Pay by {new Date(payBy).toLocaleTimeString("en-US", { timeZone: "UTC" })} UTC</p>}
+    <Card className="mx-auto max-w-lg">
+      <CardHeader>
+        <CardTitle className="text-xl">
+          <h1>Order {orderId.slice(0, 8)}</h1>
+        </CardTitle>
+        <CardDescription role="status" className="flex flex-wrap items-center gap-2">
+          <Badge variant={statuses[status].variant}>{statuses[status].label}</Badge>
+          {cancelReason && <span>{` because ${reasonLabels[cancelReason]}`}</span>}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <ul className="divide-y rounded-lg border">
+          {lines.map((line) => (
+            <li key={line.position} className="flex justify-between px-3 py-2">
+              <span className="font-medium">{line.sku}</span>
+              <span className="text-muted-foreground">× {line.quantity}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-baseline justify-between">
+          <span className="text-muted-foreground">Total</span>
+          <span className="text-lg font-semibold">{money(total)}</span>
+        </div>
+        {open && (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <Clock className="size-4" aria-hidden />
+            Pay by {new Date(payBy).toLocaleTimeString("en-US", { timeZone: "UTC" })} UTC
+          </p>
+        )}
+      </CardContent>
       {open && (
-        <button type="button" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
-          Cancel order
-        </button>
+        <CardFooter className="justify-end">
+          <Button variant="destructive" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+            Cancel order
+          </Button>
+        </CardFooter>
       )}
-    </section>
+    </Card>
   );
 }

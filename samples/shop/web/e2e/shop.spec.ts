@@ -60,9 +60,9 @@ test("a paid order for the last units is confirmed", async ({ page }) => {
   await stockMugs(page, 2);
   const orderId = await orderMugs(page, 2);
   await expect(status(page)).toHaveText("Confirmed");
-  await expect(await paymentOf(page, orderId)).toHaveText("$24.00: Captured");
+  await expect(await paymentOf(page, orderId)).toHaveText("$24.00 Captured");
   await page.goto("/");
-  await expect(page.getByRole("row", { name: /MUG/ })).toContainText("0");
+  await expect(page.getByRole("listitem").filter({ hasText: "MUG" })).toContainText("0 in stock");
 });
 
 test("an incomplete order is refused with every reason", async ({ page }) => {
@@ -76,16 +76,16 @@ test("an incomplete order is refused with every reason", async ({ page }) => {
 test("an order for more than the stock is cancelled", async ({ page }) => {
   await stockMugs(page, 2);
   await orderMugs(page, 3);
-  await expect(status(page)).toHaveText("Cancelled: a product is out of stock");
+  await expect(status(page)).toHaveText("Cancelled because a product is out of stock");
 });
 
 test("a declined payment cancels the order and puts the stock back", async ({ page, request }) => {
   await request.put("/__test/paygate", { data: { autoSettle: "decline" } });
   await stockMugs(page, 5);
   await orderMugs(page, 2);
-  await expect(status(page)).toHaveText("Cancelled: the payment failed");
+  await expect(status(page)).toHaveText("Cancelled because the payment failed");
   await page.goto("/");
-  await expect(page.getByRole("row", { name: /MUG/ })).toContainText("5");
+  await expect(page.getByRole("listitem").filter({ hasText: "MUG" })).toContainText("5 in stock");
 });
 
 test("an unpaid order is cancelled when its 15 minutes run out", async ({ page, request }) => {
@@ -97,7 +97,7 @@ test("an unpaid order is cancelled when its 15 minutes run out", async ({ page, 
   await page.reload();
   await expect(status(page)).toHaveText("Waiting for payment");
   await request.post("/__test/clock", { data: { advanceMs: 1 } });
-  await expect(status(page)).toHaveText("Cancelled: it was not paid in time");
+  await expect(status(page)).toHaveText("Cancelled because it was not paid in time");
 });
 
 test("a payment the gateway takes after the customer cancels is refunded", async ({ page, request }) => {
@@ -106,10 +106,10 @@ test("a payment the gateway takes after the customer cancels is refunded", async
   const orderId = await orderMugs(page, 1);
   await expect(status(page)).toHaveText("Waiting for payment");
   await page.getByRole("button", { name: "Cancel order" }).click();
-  await expect(status(page)).toHaveText("Cancelled: you cancelled it");
+  await expect(status(page)).toHaveText("Cancelled because you cancelled it");
   await request.post("/__test/paygate/settle", { data: { outcome: "approve" } });
-  await expect(await paymentOf(page, orderId)).toHaveText("$12.00: Refunding");
+  await expect(await paymentOf(page, orderId)).toHaveText("$12.00 Refunding");
   await request.post("/__test/paygate/settle", { data: { outcome: "approve" } });
   await page.getByRole("button", { name: "Find" }).click();
-  await expect(page.getByRole("form", { name: "Find a payment" }).getByRole("status")).toHaveText("$12.00: Refunded");
+  await expect(page.getByRole("form", { name: "Find a payment" }).getByRole("status")).toHaveText("$12.00 Refunded");
 });
