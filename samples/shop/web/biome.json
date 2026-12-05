@@ -4,5 +4,43 @@
   "files": { "includes": ["**", "!src/client/routeTree.gen.ts", "!src/server/*/migrations", "!**/*.md"] },
   "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "overrides": [
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": { "patterns": [{ "group": ["**/tazuna/**"], "message": "The app never imports tazuna/." }] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/server/orders/**", "src/server/inventory/**", "src/server/payments/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  { "group": ["**/tazuna/**"], "message": "The app never imports tazuna/." },
+                  {
+                    "group": ["**/orders/**", "**/inventory/**", "**/payments/**"],
+                    "importNamePattern": "[A-Z].*",
+                    "invertImportNamePattern": true,
+                    "message": "A service never calls another's code. Import only the types it publishes."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
