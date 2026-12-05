@@ -1,5 +1,3 @@
-//// Converter corpus: every construct the converter maps, written for it.
-
 import corpus/shapes.{type Count, type Shape, Circle, Rect}
 import gleam/option.{type Option, None, Some}
 import tazuna
@@ -192,7 +190,6 @@ pub fn rules(n: Int, wait: Duration) -> tazuna.Rules {
   [#("positive", n > 0), #("waits", duration.to_milliseconds(wait) >= 0)]
 }
 
-/// A library of the tazuna package converts with the spec.
 pub fn library() -> Bool {
   calendar.weekday(date.from_epoch_day(0)) == calendar.Thursday
 }

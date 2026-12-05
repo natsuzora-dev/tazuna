@@ -1,5 +1,3 @@
-//// JSON text for the IR and for finding lines.
-
 import gleam/int
 import gleam/list
 import gleam/string

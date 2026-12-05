@@ -1019,12 +1019,8 @@ pub const libraries = [
     "tazuna/calendar.gleam",
     "//// Civil-calendar rules on dates, in the proleptic Gregorian calendar: the
 //// weekday, the year, month and day, month lengths, leap years and adding
-//// months. These rules never change, so a spec computes them itself; time
-//// zones, holidays and business days change, so an external answers them.
-////
-//// The module is written in the spec language, and a spec runs and proves it
-//// as its own code. The formulas are Howard Hinnant's days_from_civil and
-//// civil_from_days, with floor division written out because `/` truncates.
+//// months. The formulas are Howard Hinnant's days_from_civil and
+//// civil_from_days.
 
 import gleam/option.{type Option, None, Some}
 import tazuna/date.{type Date, days_between, from_epoch_day}
@@ -1061,7 +1057,6 @@ pub type YearMonthDay {
 }
 
 pub fn weekday(date: Date) -> Weekday {
-  // 1970-01-01, day 0, was a Thursday.
   case floor_mod(epoch_day(date) + 3, 7) {
     0 -> Monday
     1 -> Tuesday
@@ -1074,7 +1069,6 @@ pub fn weekday(date: Date) -> Weekday {
 }
 
 pub fn year_month_day(date: Date) -> YearMonthDay {
-  // Years start on March 1 here, so a leap day ends its year.
   let z = epoch_day(date) + 719_468
   let era = floor_div(z, 146_097)
   let day_of_era = z - era * 146_097
@@ -1143,7 +1137,6 @@ fn shift_month(ymd: YearMonthDay, months: Int) -> #(Int, Month) {
   #(floor_div(index, 12), month_of(floor_mod(index, 12) + 1))
 }
 
-/// The date of a day its month has.
 fn from_valid(year: Int, month: Month, day: Int) -> Date {
   let m = number_of(month)
   let #(y, from_march) = case m > 2 {
@@ -1179,7 +1172,6 @@ fn number_of(month: Month) -> Int {
   }
 }
 
-/// The month of a number from 1 to 12.
 fn month_of(number: Int) -> Month {
   case number {
     1 -> January
@@ -1197,7 +1189,6 @@ fn month_of(number: Int) -> Month {
   }
 }
 
-/// Division rounding down, for a positive divisor.
 fn floor_div(a: Int, b: Int) -> Int {
   case a >= 0 {
     True -> a / b

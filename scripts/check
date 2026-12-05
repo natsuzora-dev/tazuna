@@ -6,19 +6,13 @@ export PATH="$HOME/.elan/bin:$PATH"
 # Every Gleam source the repository holds is formatted: specs are what users copy. Tracked files only, since a spec
 # directory's build/ holds its dependencies' sources.
 gleam format --check $(git ls-files '*.gleam')
-# The converter and launcher keep their unit-tested behaviour. gleam test also leaves the converter corpus's IR in
-# gleam/build/corpus.ir.json.
 (cd gleam && gleam build --warnings-as-errors && gleam test)
-# The linters run only in modules that import them. A module with no tazuna import would miss them, so every module
-# but the linters' own imports one, and the modules that import nothing else of tazuna's import Tazuna.Linter.
 unlinted=$(cd lean && grep -L '^import Tazuna\.' $(find Tazuna -name '*.lean' ! -path 'Tazuna/Linter*') *.lean || true)
 if [ -n "$unlinted" ]; then
   echo "These Lean modules import no tazuna module, so the linters skip them. Import Tazuna.Linter: $unlinted"
   exit 1
 fi
-# Trust flows one way between the layers (pillar 4).
 scripts/layers
-# Every proof checks with no sorry or warning, and the generated DSL modules, kind table and trace doc are Lean's.
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
 
 gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
@@ -36,11 +30,9 @@ if [ "$gleam_version" != "$pin_version" ]; then
   exit 1
 fi
 
-# The engine reads every IR form the converter writes.
 lean/.lake/build/bin/tazuna-engine check corpus/main --ir gleam/build/corpus.ir.json ||
   { echo "The engine did not load the converter corpus."; exit 1; }
 
-# What the theorems leave to the solver and to unproved code agrees with z3 (lean/SmtCheck.lean).
 lean/.lake/build/bin/smt-check "$(command -v z3)" || { echo "The solver check failed (is z3 on PATH?)."; exit 1; }
 
 # A term built twice instead of shared grows the scripts without failing a proof, so the sizes have a
@@ -51,13 +43,9 @@ sizes=$(lean/.lake/build/bin/smt-check --sizes lean/sizes-budget.txt) || {
   exit 1
 }
 
-# Gleam's own types reject a wrong timer key, and a scope bounding or giving values to another service's records.
 test/compile-fail/check
 
-# Each kind of output line, run as a user runs it, prints its golden.
 test/e2e/check "$PWD/lean/.lake/build/bin/kinds" "$PWD/lean/.lake/build/bin/tazuna-engine" "$PWD/gleam/build/dev"
 
-# The docs name only what tazuna has.
 scripts/check-doc-names "$PWD/lean/.lake/build/bin/tazuna-engine"
-# No guard script passes a run that checked nothing.
 test/scripts/check

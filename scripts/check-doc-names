@@ -11,7 +11,6 @@ cd "$(dirname "$0")/.."
 kinds=$("$1" explain | sed 's/.*"name":"\([^"]*\)".*/\1/')
 usage=$("$1" help | sed 's/.*usage: //; s/"}$//')
 docs=$(git ls-files '*.md')
-# Each list is what the checks below compare against; an empty one would let every name through.
 [ -n "$kinds" ] && [ -n "$usage" ] && [ -n "$docs" ] ||
   { echo "check-doc-names: $1 printed no kinds or no usage, or git lists no Markdown file"; exit 1; }
 bad=""
@@ -25,7 +24,6 @@ for flag in $(grep -h 'tazuna -- ' $docs | grep -o -- ' --[a-z-]*' | sort -u) $(
 flag $flag" ;; esac
 done
 
-# Backticked words only, so prose, code blocks and JSON quotes are left out.
 names=$(grep -ho '`[A-Za-z_][A-Za-z0-9_.]*\(()\)\{0,1\}`' $docs | tr -d '`' | sed 's/()$//' | sort -u)
 groups=$(printf '%s\n' "$kinds" | sed 's/\..*//' | sort -u)
 modules=$(git ls-files 'gleam/src/tazuna/*.gleam' | sed 's|.*/||; s|\.gleam$||')
@@ -85,7 +83,6 @@ done
 [ "$links" -gt 0 ] || bad="$bad
 links: the docs hold none, so no link was checked"
 
-# The try limit's one home is the engine (Trace.tryLimit, printed in explain's tries field); the Limits section quotes it.
 tries=$("$1" explain Undecided.tryLimit | grep -o 'a fixed number: [0-9]*' | sed 's/.*: //')
 quoted=$(grep -o 'makes at most [0-9,]* tries' docs/guarantees.md | tr -dc '0-9')
 [ -n "$tries" ] && [ "$tries" = "$quoted" ] || bad="$bad

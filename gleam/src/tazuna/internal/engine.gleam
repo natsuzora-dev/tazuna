@@ -1,9 +1,3 @@
-//// Where the engine is. `TAZUNA_ENGINE` names one, such as an engine built
-//// from lean/. Otherwise the engine and z3 for this platform come from the
-//// release of the package's version on first run, each checked against the
-//// SHA-256 the package pins, and stay in the user cache directory for later
-//// runs. z3 goes beside the engine, where the engine looks for it.
-
 import gleam/bool
 import gleam/io
 import gleam/list
@@ -48,7 +42,6 @@ fn fetch(platform: String) -> Result(String, String) {
   }
 }
 
-/// The user cache directory, as Go's os.UserCacheDir finds it.
 fn cache_root(platform: String) -> Result(String, Nil) {
   let home = fn(under) { result.map(getenv("HOME"), fn(h) { h <> under }) }
   case platform, getenv("XDG_CACHE_HOME") {
@@ -59,8 +52,6 @@ fn cache_root(platform: String) -> Result(String, Nil) {
   }
 }
 
-/// A cached file is there only once it was checked: it is written under
-/// another name and renamed, so a run cut short leaves no file to trust.
 fn install(dir: String, name: String, asset: Asset) -> Result(String, String) {
   let path = dir <> "/" <> name
   use <- bool.guard(simplifile.is_file(path) == Ok(True), Ok(path))
@@ -110,15 +101,12 @@ fn write_executable(
 @external(erlang, "tazuna_launch_ffi", "getenv")
 fn getenv(name: String) -> Result(String, Nil)
 
-/// `<os>-<arch>` as Node names them, such as `darwin-arm64`.
 @external(erlang, "tazuna_launch_ffi", "platform")
 fn platform() -> String
 
-/// Gets an https:// URL, or reads a file:// URL.
 @external(erlang, "tazuna_launch_ffi", "download")
 fn download(url: String) -> Result(BitArray, String)
 
-/// In lowercase hex.
 @external(erlang, "tazuna_launch_ffi", "sha256")
 fn sha256(bits: BitArray) -> String
 

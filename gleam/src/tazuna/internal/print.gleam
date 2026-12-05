@@ -1,8 +1,3 @@
-//// Prints the IR of one module back as Gleam, and compares what glance reads
-//// from that text with what it read from the source. The converter runs the
-//// comparison on every conversion: a mapping that moved, dropped or relabelled
-//// anything prints different Gleam.
-
 import glance as g
 import gleam/int
 import gleam/list
@@ -15,7 +10,6 @@ import tazuna/internal/ir.{
 }
 import tazuna/internal/names.{type Imports}
 
-/// `Error` names the first definition that differs.
 pub fn round_trip(
   imports: Imports,
   source: g.Module,
@@ -96,7 +90,6 @@ fn same(
   }
 }
 
-/// Drops the offsets from every `Span(1, 2)` that `string.inspect` writes.
 fn without_spans(s: String) -> String {
   case string.split(s, "Span(") {
     [first, ..rest] ->
@@ -231,8 +224,6 @@ fn annotation(p: Printer, a: Annotation) -> String {
   }
 }
 
-/// A function or lambda body: a block node is the statements between the
-/// braces, anything else the one expression there.
 fn body(p: Printer, e: Expr(Ty)) -> String {
   case e.node {
     ir.Block(stmts) -> block(p, stmts)

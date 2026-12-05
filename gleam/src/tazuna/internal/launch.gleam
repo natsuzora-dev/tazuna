@@ -1,11 +1,3 @@
-//// The launcher behind `gleam run -m tazuna -- <command> <root> [...]`. It
-//// converts `src/<root>.gleam` and the modules it imports from `src/`,
-//// writes the IR to `build/tazuna/<root>.ir.json`, and runs the engine with
-//// the arguments as given plus `--ir <path>`, passing on its output and exit
-//// code; `tazuna/internal/engine` finds or fetches the engine. The engine
-//// owns what the arguments mean; the launcher reads only the root, and passes
-//// `explain` on as it is.
-
 import gleam/io
 import gleam/list
 import gleam/result
@@ -20,8 +12,6 @@ pub fn main() -> Nil {
   unicode_stdout()
   exit(case guard(fn() { run(argv()) }) {
     Ok(code) -> code
-    // A converter that crashes instead of reporting is a bug, as one that
-    // reports `Internal.convert` is.
     Error(reason) ->
       fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
   })
@@ -29,10 +19,8 @@ pub fn main() -> Nil {
 
 fn run(args: List(String)) -> Int {
   case args {
-    // explain reads no spec, so there is nothing to convert.
     ["explain", ..] -> run_engine(args)
     [_command, root, ..] -> check(args, root)
-    // No root: the engine prints its version or its usage.
     _ -> run_engine(args)
   }
 }
@@ -66,7 +54,6 @@ fn check(args: List(String), root: String) -> Int {
   }
 }
 
-/// The module's source under `src/`, when it has one.
 fn source(module: String) -> Result(Source, Nil) {
   let path = "src/" <> module <> ".gleam"
   simplifile.read(path)
@@ -98,7 +85,6 @@ fn run_engine(args: List(String)) -> Int {
   }
 }
 
-/// Prints the launcher's own line of the kind; the exit code it gives.
 fn fail(k: kind.Kind, message: String) -> Int {
   io.println(
     json.encode(
@@ -117,8 +103,6 @@ fn unicode_stdout() -> Nil
 @external(erlang, "tazuna_launch_ffi", "argv")
 fn argv() -> List(String)
 
-/// Runs the executable with its standard output passed through line by line
-/// and its standard error inherited, and returns its exit code.
 @external(erlang, "tazuna_launch_ffi", "spawn")
 fn spawn(path: String, args: List(String)) -> Result(Int, String)
 

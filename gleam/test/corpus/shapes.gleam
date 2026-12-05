@@ -1,5 +1,3 @@
-//// Converter corpus: types and helpers another module imports.
-
 pub type Shape {
   Circle(name: String, r: Int)
   Rect(name: String, w: Int, h: Int)

@@ -1,7 +1,3 @@
-//// How a module spells the globals it can see. A global's name is
-//// `module.name`; the prelude's types are bare (`Int`, `Result`) and its
-//// constructors live in `gleam` (`gleam.True`).
-
 import glance as g
 import gleam/list
 import gleam/option.{None, Some}
@@ -11,11 +7,8 @@ import gleam/string
 pub type Imports {
   Imports(
     module: String,
-    /// Module alias to module.
     aliases: List(#(String, String)),
-    /// Unqualified value name to global.
     values: List(#(String, String)),
-    /// Unqualified type name to global.
     types: List(#(String, String)),
   )
 }
@@ -46,7 +39,6 @@ fn last_segment(module: String) -> String {
   string.split(module, "/") |> list.last |> result.unwrap(module)
 }
 
-/// Splits `a/b.name` into `#("a/b", "name")`; a bare name has module "".
 pub fn split(global: String) -> #(String, String) {
   case string.split(global, ".") |> list.reverse {
     [name, ..rest] if rest != [] -> #(string.join(list.reverse(rest), "."), name)
@@ -62,8 +54,6 @@ pub fn spell_type(imports: Imports, global: String) -> Result(String, Nil) {
   spell(imports, imports.types, "", global)
 }
 
-/// The unqualified spelling wins over the qualified one; the converter
-/// refuses sources that write the qualified one instead.
 fn spell(
   imports: Imports,
   unqualified: List(#(String, String)),
@@ -81,7 +71,6 @@ fn spell(
   }
 }
 
-/// The global naming a constructor of `type_`.
 pub fn constructor(type_: String, variant: String) -> String {
   case split(type_) {
     #("", _) -> "gleam." <> variant

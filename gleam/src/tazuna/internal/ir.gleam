@@ -1,10 +1,6 @@
 //// The IR the converter hands to Lean: Gleam's syntax with names resolved and
 //// every node typed. Its JSON contract is the doc comment of
 //// lean/Tazuna/Ir/Surface.lean; `to_json` writes exactly that shape.
-////
-//// The syntax is generic over the type it labels nodes with: the converter
-//// infers with its own type, which has inference variables, and resolves
-//// every node into `Ty`, which has none, before it hands the program on.
 
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -21,7 +17,6 @@ pub type Ty {
   Var(name: String)
 }
 
-/// A type as the source wrote it in an annotation, names resolved.
 pub type Annotation {
   ACon(name: String, args: List(Annotation))
   AFun(params: List(Annotation), ret: Annotation)
@@ -44,7 +39,6 @@ pub type Node(t) {
   Index(tuple: Expr(t), index: Int)
   Update(type_: String, variant: String, record: Expr(t), fields: List(Arg(t)))
   Call(function: Expr(t), args: List(Arg(t)))
-  /// `f(before.., label: _, after..)`: a function of the one argument `_`.
   Capture(
     label: Option(String),
     function: Expr(t),
@@ -83,7 +77,6 @@ pub type UnOp {
   Not
 }
 
-/// The operator as Gleam writes it, which the IR's JSON carries.
 pub fn bin_symbol(op: BinOp) -> String {
   case op {
     And -> "&&"
@@ -167,7 +160,6 @@ pub type Variant(t) {
   Variant(name: String, fields: List(#(Option(String), t)))
 }
 
-/// `ty` is the aliased type as written; it may name other aliases.
 pub type Alias(t) {
   Alias(name: String, params: List(String), ty: t, at: At)
 }
@@ -186,7 +178,6 @@ pub type FnParam(t) {
   FnParam(label: Option(String), name: String, ty: t)
 }
 
-/// `annotation` is the type the source wrote, if it wrote one.
 pub type Constant(t) {
   Constant(name: String, annotation: Option(t), value: Expr(t), at: At)
 }
@@ -205,7 +196,6 @@ pub type Program(t) {
 /// The version of the JSON contract, `irVersion` in lean/Tazuna/Ir/Load.lean.
 pub const version = 2
 
-/// The program with every type label `f` of the one it had.
 pub fn map_types(p: Program(a), f: fn(a) -> b) -> Program(b) {
   Program(
     root: p.root,

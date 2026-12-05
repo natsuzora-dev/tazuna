@@ -1,7 +1,6 @@
 #!/bin/sh
 # Fails on a Lean import against the layer order. Trust flows one way, Gleam -> IR -> Lean semantics -> SMT, so a
-# directory of lean/Tazuna (or a module at its top) imports only itself and the ones its row lists. Smt, Explore and
-# Trace each read the semantics and import no other, except that explore writes the traces Trace defines.
+# directory of lean/Tazuna (or a module at its top) imports only itself and the ones its row lists.
 # Also fails when Tazuna/Axioms.lean does not reach every module through its imports: its checks see only those.
 set -eu
 cd "$(dirname "$0")/../lean"

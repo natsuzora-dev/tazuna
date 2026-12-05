@@ -1,10 +1,3 @@
-//// The converter: parses a spec's modules with glance, resolves names, types
-//// every node, and builds the IR. It decides no meaning; Lean does. Gleam
-//// outside the subset Lean gives meaning to is a `Restricted` finding.
-//// `gleam run -m tazuna` does not compile the spec's own package, so the
-//// converter is the first to type it: a name or type it cannot make sense
-//// of is `Restricted.illTyped`, which `gleam build` shows as Gleam's error.
-
 import glance as g
 import gleam/bit_array
 import gleam/dict.{type Dict}
@@ -36,7 +29,6 @@ pub type Finding {
   Finding(kind: Kind, file: String, at: Option(ir.At), message: String)
 }
 
-/// One JSON line, shaped like the engine's lines.
 pub fn finding_line(f: Finding) -> String {
   let at = case f.at {
     Some(at) -> [#("line", json.Int(at.line)), #("col", json.Int(at.col))]
@@ -72,8 +64,6 @@ type TypeInfo {
   TypeInfo(params: List(String), variants: List(ir.Variant(Ty)))
 }
 
-/// `ty` has its aliases expanded, for typing; `written` keeps them, for the IR
-/// and printing back. A constant written without a type has no `written`.
 type Global {
   GFn(labels: List(Option(String)), tvars: List(String), ty: Ty, written: Ty)
   GConst(ty: Ty, written: Option(Ty))
@@ -82,14 +72,12 @@ type Global {
 
 type Environment {
   Environment(
-    /// The names of the `tazuna` modules.
     dsl: List(String),
     mods: Dict(String, ModuleInfo),
     /// The global names of the types and aliases, which a declaration may
     /// write before their definitions are read.
     type_names: Set(String),
     types: Dict(String, TypeInfo),
-    /// Alias to its parameters and the type it stands for, as written.
     aliases: Dict(String, #(List(String), Ty)),
     globals: Dict(String, Global),
   )
@@ -156,11 +144,6 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
   }
 }
 
-/// The modules `queue` names and those they import, transitively, that
-/// `read` gives, each parsed once, then the libraries they import, directly
-/// or through each other, in the order the package lists them. A library is
-/// written in the spec language, so it converts as the spec's own modules do.
-/// A `tazuna` module is never read: the package's own text stands for it.
 fn spec_modules(
   read: fn(String) -> Result(Source, Nil),
   queue: List(String),
@@ -229,11 +212,6 @@ fn ill_typed(m: ModuleInfo, span: g.Span, message: String) -> Finding {
   finding(m, IllTyped, span, message)
 }
 
-/// Converts the root module and the modules it imports that `read` gives,
-/// and the libraries of the `tazuna` package they import, beside the `tazuna`
-/// modules, whose types and functions Lean owns. A module `read` does not
-/// give is reported where the spec uses it. The program's root is the root
-/// module's `spec() -> tazuna.Spec`.
 pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
@@ -403,8 +381,6 @@ pub fn convert(
   Ok(program)
 }
 
-/// The root module must define `spec() -> tazuna.Spec`, the function the
-/// engine evaluates.
 fn root_findings(
   p: ir.Program(Ty),
   aliases: Dict(String, #(List(String), Ty)),
@@ -447,8 +423,6 @@ fn partition(results: List(Result(a, e))) -> #(List(a), List(e)) {
   )
 }
 
-/// Stops with the findings, in the order the engine prints its refusals: by file, line and column, one without a
-/// position after those with one.
 fn bail(
   findings: List(Finding),
   next: fn() -> Result(a, List(Finding)),
@@ -478,8 +452,6 @@ fn round_trip(p: ir.Program(ir.Ty), m: ModuleInfo) -> Result(Finding, Nil) {
   }
 }
 
-/// Whether the declarations of the module `name` in the program print back to
-/// its source `ast`. `Error` names the first definition that differs.
 pub fn round_trip_module(
   p: ir.Program(ir.Ty),
   name: String,
@@ -497,7 +469,6 @@ pub fn round_trip_module(
   )
 }
 
-/// Findings about a module's declarations as a whole.
 fn module_findings(m: ModuleInfo) -> List(Finding) {
   let externals =
     list.filter_map(m.ast.functions, fn(d) {
@@ -559,8 +530,6 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
   ])
 }
 
-/// The first cycle of references between globals, reported at the reference
-/// that leaves the first global of the cycle in source order.
 fn recursion(
   refs: List(#(String, ModuleInfo, List(#(String, g.Span)))),
 ) -> List(Finding) {
@@ -590,7 +559,6 @@ fn recursion(
   |> result.unwrap([])
 }
 
-/// Each type to the types its fields name, after alias expansion.
 fn user_graph(types: Dict(String, TypeInfo)) -> Dict(String, List(String)) {
   dict.map_values(types, fn(_, info) {
     list.flat_map(info.variants, fn(v) {
@@ -609,7 +577,6 @@ fn named_types(t: Ty) -> List(String) {
   }
 }
 
-/// The first type, in source order, that refers to itself through its fields.
 fn recursive_type(
   mods: List(ModuleInfo),
   graph: Dict(String, List(String)),
@@ -632,8 +599,6 @@ fn recursive_type(
   |> result.unwrap([])
 }
 
-/// A path from `start` back to itself through `node`, trying each node's
-/// edges in order.
 fn cycle(
   graph: Dict(String, List(String)),
   start: String,
@@ -743,7 +708,6 @@ fn type_global(
   }
 }
 
-/// A type in a declaration: type variables are rigid, holes are refused.
 fn declared(
   type_names: Set(String),
   m: ModuleInfo,
@@ -768,8 +732,6 @@ fn declared(
   }
 }
 
-/// Replaces every alias by the type it stands for. `gleam build` has refused
-/// aliases that refer to themselves.
 fn expand(aliases: Dict(String, #(List(String), Ty)), t: Ty) -> Ty {
   case t {
     Con(n, args) -> {
@@ -944,8 +906,6 @@ fn open(t: Ty) -> Bool {
   }
 }
 
-/// A type during inference: `ir.Ty`'s forms, or an inference variable that
-/// `InferState.solved` may solve.
 type Ty {
   Con(name: String, args: List(Ty))
   Fun(params: List(Ty), ret: Ty)
@@ -1146,8 +1106,6 @@ fn constant(
   #(ir.Constant(name, written, value, at(cx, c.location)), st)
 }
 
-/// A function or lambda body: one expression stays itself, anything else is a
-/// block node, so printing it back gives the same statements.
 fn body(
   cx: Context,
   st: InferState,
@@ -1193,8 +1151,6 @@ const bool_ty = Con("Bool", [])
 
 const str_ty = Con("String", [])
 
-/// `hint` is the type the context wants; only a lambda uses it, to type its
-/// parameters before its body.
 fn expr(
   cx: Context,
   st: InferState,
@@ -1374,7 +1330,6 @@ fn binary(
   }
 }
 
-/// The module alias a `alias.name` container names, unless a local shadows it.
 fn module_alias(cx: Context, e: g.Expression) -> Option(String) {
   case e {
     g.Variable(_, a) ->
@@ -1470,7 +1425,6 @@ fn fields_of(
   #(info, fields)
 }
 
-/// The type of a constructor's value with fresh type arguments, and its fields' types at them.
 fn constructor_type(
   cx: Context,
   st: InferState,
@@ -1510,8 +1464,6 @@ fn global_value(
   }
 }
 
-/// A constructor as a value: itself when it has no fields, else a function
-/// of its fields, which Lean expands.
 fn constructor_value(
   cx: Context,
   span: g.Span,
@@ -1527,8 +1479,6 @@ fn constructor_value(
   node(cx, span, ty, ir.Ctor(type_, variant, []))
 }
 
-/// `f(before.., label: _, after..)`, typed as the call with `_` a fresh local
-/// and kept as a capture, which Lean expands into a function of `_`.
 fn capture(
   cx: Context,
   st: InferState,
@@ -1866,7 +1816,6 @@ type Callee {
   CCtor(type_: String, variant: String, span: g.Span)
 }
 
-/// A `use` callback: its patterns and the rest of the block.
 type Callback {
   Callback(span: g.Span, patterns: List(g.UsePattern), rest: List(g.Statement))
 }
@@ -1954,8 +1903,6 @@ fn is_lambda(s: Slot) -> Bool {
   }
 }
 
-/// A call. Returns the call node and, for a `use`, the callback's typed
-/// patterns and statements.
 fn apply(
   cx: Context,
   st: InferState,

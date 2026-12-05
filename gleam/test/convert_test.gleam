@@ -17,14 +17,12 @@ fn corpus() -> List(convert.Source) {
   })
 }
 
-/// The modules as `convert` reads them.
 fn reading(
   sources: List(convert.Source),
 ) -> fn(String) -> Result(convert.Source, Nil) {
   fn(module) { list.find(sources, fn(s) { s.module == module }) }
 }
 
-/// Converts the module `m`, written as `text`, alone.
 fn convert_text(
   text: String,
 ) -> Result(ir.Program(ir.Ty), List(convert.Finding)) {
@@ -39,8 +37,6 @@ pub fn corpus_converts_and_prints_back_test() {
     simplifile.write("build/corpus.ir.json", convert.ir_text(program))
 }
 
-/// Swapping the labels of two Int fields gives a well-typed program Lean would
-/// accept; printing it back is what tells it from the source.
 pub fn round_trip_catches_a_same_type_label_swap_test() {
   let assert Ok(program) = convert.convert(reading(corpus()), "corpus/main")
   let assert [_, main] = corpus()
@@ -87,7 +83,6 @@ pub fn ir_json_escapes_control_characters_test() {
   assert string.contains(text, "tab\\traw")
 }
 
-/// A source that triggers the kind, and the line the finding points at.
 fn example(k: Restricted) -> #(String, Int) {
   case k {
     kind.UnreadSyntax -> #("pub fn f() -> Int {\n  1 +\n}", 3)
