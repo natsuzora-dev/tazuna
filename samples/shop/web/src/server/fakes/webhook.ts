@@ -1,4 +1,4 @@
-import { sign, signatureHeader, type WebhookEvent } from "../payments/index.ts";
+import { sign, signatureHeader, type WebhookEvent, webhookPath } from "../payments/index.ts";
 
 export async function postWebhook(
   app: { request(path: string, init: RequestInit): Response | Promise<Response> },
@@ -6,7 +6,7 @@ export async function postWebhook(
   secret: string,
 ): Promise<Response> {
   const body = JSON.stringify(event);
-  return app.request("/api/payments/webhooks/paygate", {
+  return app.request(`/api/payments${webhookPath}`, {
     method: "POST",
     headers: { "content-type": "application/json", [signatureHeader]: sign(body, secret) },
     body,

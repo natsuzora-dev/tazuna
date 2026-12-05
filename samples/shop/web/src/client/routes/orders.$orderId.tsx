@@ -23,14 +23,16 @@ const reasonLabels = {
   payment_timeout: "it was not paid in time",
 } as const;
 
+const isOpen = (status: keyof typeof statuses | undefined) =>
+  status === "awaiting_stock" || status === "awaiting_payment";
+
 function OrderPage() {
   const { orderId } = Route.useParams();
   const queryClient = useQueryClient();
   const order = useQuery({
     queryKey: ["order", orderId],
     queryFn: () => ordersApi.orders[":id"].$get({ param: { id: orderId } }).then(body),
-    refetchInterval: (query) =>
-      ["awaiting_stock", "awaiting_payment"].includes(query.state.data?.status ?? "") ? 1000 : false,
+    refetchInterval: (query) => (isOpen(query.state.data?.status) ? 1000 : false),
   });
   const cancel = useMutation({
     mutationFn: () => ordersApi.orders[":id"].cancel.$post({ param: { id: orderId } }).then((r) => r.ok),
@@ -48,7 +50,7 @@ function OrderPage() {
     );
   }
   const { status, cancelReason, total, lines, payBy } = order.data;
-  const open = status === "awaiting_stock" || status === "awaiting_payment";
+  const open = isOpen(status);
 
   return (
     <Card className="mx-auto max-w-lg">

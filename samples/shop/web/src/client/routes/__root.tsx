@@ -1,11 +1,12 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
 import { ShoppingBag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { Role } from "../../server/platform/session.ts";
 import { body, sessionApi } from "../api.ts";
 
-export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Root });
+export const Route = createRootRoute({ component: Root });
 
 const navLink =
   "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-muted data-[status=active]:text-foreground";
@@ -14,7 +15,7 @@ function Root() {
   const queryClient = useQueryClient();
   const session = useQuery({ queryKey: ["session"], queryFn: () => sessionApi.index.$get().then(body) });
   const signIn = useMutation({
-    mutationFn: (role: "customer" | "staff") => sessionApi.index.$put({ json: { role } }).then(body),
+    mutationFn: (role: Role) => sessionApi.index.$put({ json: { role } }).then(body),
     onSuccess: () => queryClient.invalidateQueries(),
   });
   const role = session.data?.role;

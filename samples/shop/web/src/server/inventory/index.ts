@@ -3,7 +3,7 @@ import type { Clock } from "../platform/clock.ts";
 import { outboxReader } from "../platform/outbox.ts";
 import { consumer, on, type Service } from "../platform/service.ts";
 import { createInventory, type InventoryDb } from "./inventory.ts";
-import { type InventoryApi, inventoryRoutes } from "./routes.ts";
+import { inventoryRoutes } from "./routes.ts";
 
 export { type InventoryEvent, openInventoryDb } from "./inventory.ts";
 export type { InventoryApi } from "./routes.ts";
@@ -11,7 +11,7 @@ export type { InventoryApi } from "./routes.ts";
 const aboutOrder = z.object({ orderId: z.string() });
 const placed = aboutOrder.extend({ lines: z.array(z.object({ sku: z.string(), quantity: z.int() })) });
 
-export function inventoryService(deps: { db: InventoryDb; clock: Clock }): Service<InventoryApi> {
+export function inventoryService(deps: { db: InventoryDb; clock: Clock }): Service {
   const inventory = createInventory(deps);
   return {
     name: "inventory",

@@ -10,19 +10,20 @@ export interface PaymentGateway {
   createRefund(request: { reference: string; transaction: string; amount: number }): Promise<void>;
 }
 
+export const chargeFailures = z.enum(["card_declined", "insufficient_funds"]);
+export const refundFailures = z.enum(["refund_window_closed"]);
+
 export const webhookEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("charge.succeeded"), reference: z.string(), transaction: z.string() }),
-  z.object({
-    type: z.literal("charge.failed"),
-    reference: z.string(),
-    failureCode: z.enum(["card_declined", "insufficient_funds"]),
-  }),
+  z.object({ type: z.literal("charge.failed"), reference: z.string(), failureCode: chargeFailures }),
   z.object({ type: z.literal("refund.succeeded"), reference: z.string() }),
-  z.object({ type: z.literal("refund.failed"), reference: z.string(), failureCode: z.enum(["refund_window_closed"]) }),
+  z.object({ type: z.literal("refund.failed"), reference: z.string(), failureCode: refundFailures }),
 ]);
 
 export type WebhookEvent = z.infer<typeof webhookEvent>;
 
+/** Where the gateway posts its webhooks, under the payments service's `/api/payments`. */
+export const webhookPath = "/webhooks/paygate";
 export const signatureHeader = "paygate-signature";
 
 export function sign(body: string, secret: string): string {

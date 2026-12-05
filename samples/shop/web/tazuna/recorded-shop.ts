@@ -1,11 +1,8 @@
-import { createShop } from "../src/server/app.ts";
+import { createServices, createShop } from "../src/server/app.ts";
 import { LoggingMailer } from "../src/server/fakes/mailer.ts";
-import { inventoryService, openInventoryDb } from "../src/server/inventory/index.ts";
-import { openOrdersDb, ordersService } from "../src/server/orders/index.ts";
-import { openPaymentsDb, type PaymentGateway, paymentsService } from "../src/server/payments/index.ts";
+import type { PaymentGateway } from "../src/server/payments/index.ts";
 import type { Clock } from "../src/server/platform/clock.ts";
-import type { Service } from "../src/server/platform/service.ts";
-import type { ServiceName } from "./mapping.ts";
+import type { Service, ServiceName } from "../src/server/platform/service.ts";
 import { Recorder, recordGateway, recordMailer, recordService } from "./recorder.ts";
 
 export const webhookSecret = "trace-webhook-secret";
@@ -21,15 +18,24 @@ export function recordedShop({
   clock: Clock;
   gateway?: PaymentGateway;
 }) {
-  const build: Record<ServiceName, (recorder: Recorder) => Service> = {
-    orders: (recorder) =>
-      ordersService({ db: openOrdersDb(), clock, mailer: recordMailer(new LoggingMailer(() => {}), recorder) }),
-    inventory: () => inventoryService({ db: openInventoryDb(), clock }),
-    payments: (recorder) =>
-      paymentsService({ db: openPaymentsDb(), clock, gateway: recordGateway(gateway, recorder), webhookSecret }),
+  const recorders: Record<ServiceName, Recorder> = {
+    orders: new Recorder("orders", clock),
+    inventory: new Recorder("inventory", clock),
+    payments: new Recorder("payments", clock),
   };
-  const recorders = new Map(names.map((name) => [name, new Recorder(name, clock)] as const));
-  const services = [...recorders].map(([name, recorder]) => recordService(build[name](recorder), recorder));
-  const shop = createShop({ services, clock, sessionSecret: "trace-session-secret" });
-  return { shop, services, recorders };
+  const services = createServices({
+    clock,
+    mailer: recordMailer(new LoggingMailer(() => {}), recorders.orders),
+    gateway: recordGateway(gateway, recorders.payments),
+    webhookSecret,
+  });
+  const recorded = new Map<ServiceName, { service: Service; recorder: Recorder }>(
+    names.map((name) => [name, { service: recordService(services[name], recorders[name]), recorder: recorders[name] }]),
+  );
+  const shop = createShop({
+    services: [...recorded.values()].map(({ service }) => service),
+    clock,
+    sessionSecret: "trace-session-secret",
+  });
+  return { shop, recorded };
 }

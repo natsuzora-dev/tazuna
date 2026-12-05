@@ -7,6 +7,7 @@ import { HTTPException } from "hono/http-exception";
 import { type Outcome, SimulatedPaygate } from "../src/server/fakes/paygate.ts";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
 import { ManualClock } from "../src/server/platform/clock.ts";
+import { serviceNames } from "../src/server/platform/service.ts";
 import { recordedShop, webhookSecret } from "../tazuna/recorded-shop.ts";
 import { testShopHeader } from "./test-shop.ts";
 
@@ -21,7 +22,7 @@ function build(title: string) {
     (event) => postWebhook(recorded.shop.app, event, webhookSecret).then(() => {}),
     "approve",
   );
-  const recorded = recordedShop({ names: ["orders", "inventory", "payments"], clock, gateway: paygate });
+  const recorded = recordedShop({ names: serviceNames, clock, gateway: paygate });
   return { title, clock, paygate, ...recorded };
 }
 
@@ -63,9 +64,9 @@ const app = new Hono()
     return c.body(null, 204);
   })
   .delete("/__test/shop", async (c) => {
-    const { title, shop, recorders } = shopOf(c);
+    const { title, shop, recorded } = shopOf(c);
     await shop.settled();
-    for (const [service, recorder] of recorders) {
+    for (const [service, { recorder }] of recorded) {
       if (recorder.lines.length === 0) continue;
       mkdirSync(join(traceDir, service), { recursive: true });
       writeFileSync(join(traceDir, service, `${title}.jsonl`), recorder.jsonl());

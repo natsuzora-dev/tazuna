@@ -1,14 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { createShop } from "./app.ts";
+import { createServices, createShop } from "./app.ts";
 import { LoggingMailer } from "./fakes/mailer.ts";
 import { SimulatedPaygate } from "./fakes/paygate.ts";
 import { postWebhook } from "./fakes/webhook.ts";
-import { inventoryService, openInventoryDb } from "./inventory/index.ts";
-import { openOrdersDb, ordersService } from "./orders/index.ts";
-import { openPaymentsDb, paymentsService } from "./payments/index.ts";
 import { systemClock } from "./platform/clock.ts";
+import { serviceNames } from "./platform/service.ts";
 
 const env = {
   port: Number(process.env.PORT ?? 3000),
@@ -23,19 +21,17 @@ const paygate = new SimulatedPaygate(
   (event) => postWebhook(shop.app, event, env.webhookSecret).then(() => {}),
   "approve",
 );
+const services = createServices({
+  clock,
+  mailer: new LoggingMailer(),
+  gateway: paygate,
+  webhookSecret: env.webhookSecret,
+  dataDir: env.dataDir,
+});
 const shop = createShop({
   clock,
   sessionSecret: env.sessionSecret,
-  services: [
-    ordersService({ db: openOrdersDb(`${env.dataDir}/orders.db`), clock, mailer: new LoggingMailer() }),
-    inventoryService({ db: openInventoryDb(`${env.dataDir}/inventory.db`), clock }),
-    paymentsService({
-      db: openPaymentsDb(`${env.dataDir}/payments.db`),
-      clock,
-      gateway: paygate,
-      webhookSecret: env.webhookSecret,
-    }),
-  ],
+  services: serviceNames.map((name) => services[name]),
 });
 
 shop.app.use("/*", serveStatic({ root: "dist" })).get("/*", serveStatic({ path: "dist/index.html" }));

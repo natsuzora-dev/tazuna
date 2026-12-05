@@ -3,8 +3,9 @@ import { dirname, join, relative } from "node:path";
 import { z } from "zod";
 import { postWebhook } from "../src/server/fakes/webhook.ts";
 import { ManualClock } from "../src/server/platform/clock.ts";
+import { type ServiceName, serviceNames } from "../src/server/platform/service.ts";
 import { signIns } from "../src/server/testing.ts";
-import { gatewayWebhook, roleOf, type ServiceName, serviceNames } from "./mapping.ts";
+import { gatewayWebhook, roleOf } from "./mapping.ts";
 import { recordedShop, webhookSecret } from "./recorded-shop.ts";
 import type { Recorder } from "./recorder.ts";
 import { type Json, type Line, parseTrace } from "./trace.ts";
@@ -48,10 +49,10 @@ function ownNames(spec: Line[], own: Line[]): Map<string, string> {
 
 async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
   const clock = new ManualClock(start);
-  const { shop, services, recorders } = recordedShop({ names: [service], clock });
-  const recorder = recorders.get(service);
-  const [target] = services;
-  if (!recorder || !target) throw new Error(`unknown service ${service}`);
+  const { shop, recorded } = recordedShop({ names: [service], clock });
+  const entry = recorded.get(service);
+  if (!entry) throw new Error(`unknown service ${service}`);
+  const { service: target, recorder } = entry;
   const { mapping } = recorder;
 
   const ours = (before: Line[], value: Json): Json => {
@@ -78,7 +79,6 @@ async function replay(lines: Line[], service: ServiceName): Promise<Recorder> {
       case "request": {
         const op = mapping.requests.find((request) => request.name === line.name);
         if (!op) throw new Error(`${service} has no request ${line.name}`);
-        if (!op.route) throw new Error(`${service} has no route for ${line.name}`);
         const { params = {}, query, body } = op.request(ours(before, line.input));
         const path = op.route.path.replace(/:(\w+)/g, (_, name) => encodeURIComponent(params[name] ?? ""));
         const search = query ? `?${new URLSearchParams(query)}` : "";

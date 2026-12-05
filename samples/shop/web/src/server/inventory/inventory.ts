@@ -31,19 +31,10 @@ function unitsBySku(lines: Line[]): Map<string, number> {
 export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }) {
   const emit = (tx: Tx, event: InventoryEvent) => publish(tx, event, clock.now());
 
-  function takeOffShelf(tx: Tx, lines: Line[]) {
+  function moveShelf(tx: Tx, lines: Line[], move: "take off" | "put back") {
     for (const [sku, units] of unitsBySku(lines)) {
       tx.update(stock)
-        .set({ onHand: sql`${stock.onHand} - ${units}` })
-        .where(eq(stock.sku, sku))
-        .run();
-    }
-  }
-
-  function putBackOnShelf(tx: Tx, lines: Line[]) {
-    for (const [sku, units] of unitsBySku(lines)) {
-      tx.update(stock)
-        .set({ onHand: sql`${stock.onHand} + ${units}` })
+        .set({ onHand: sql`${stock.onHand} + ${move === "take off" ? -units : units}` })
         .where(eq(stock.sku, sku))
         .run();
     }
@@ -96,7 +87,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
           emit(tx, { type: "stock.reservation_failed", payload: { orderId } });
           return;
         }
-        takeOffShelf(tx, lines);
+        moveShelf(tx, lines, "take off");
         tx.insert(reservations).values({ orderId, reservedAt: clock.now() }).run();
         if (lines.length > 0) {
           tx.insert(reservationLines)
@@ -110,7 +101,7 @@ export function createInventory({ db, clock }: { db: InventoryDb; clock: Clock }
     release(orderId: string) {
       db.transaction((tx) => {
         if (!isReserved(tx, orderId)) return;
-        putBackOnShelf(tx, reservedLines(tx, orderId));
+        moveShelf(tx, reservedLines(tx, orderId), "put back");
         tx.delete(reservations).where(eq(reservations.orderId, orderId)).run();
       });
     },

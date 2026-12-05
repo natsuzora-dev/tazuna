@@ -4,10 +4,10 @@ import { outboxReader } from "../platform/outbox.ts";
 import { consumer, on, type Service } from "../platform/service.ts";
 import type { PaymentGateway } from "./gateway.ts";
 import { createPayments, type PaymentsDb } from "./payments.ts";
-import { type PaymentsApi, paymentsRoutes } from "./routes.ts";
+import { paymentsRoutes } from "./routes.ts";
 
 export type { PaymentGateway, WebhookEvent } from "./gateway.ts";
-export { sign, signatureHeader, webhookEvent } from "./gateway.ts";
+export { chargeFailures, refundFailures, sign, signatureHeader, webhookEvent, webhookPath } from "./gateway.ts";
 export { openPaymentsDb, type PaymentStatus, type PaymentsEvent } from "./payments.ts";
 export type { PaymentsApi } from "./routes.ts";
 export { paymentStatuses } from "./schema.ts";
@@ -17,7 +17,7 @@ export function paymentsService(deps: {
   clock: Clock;
   gateway: PaymentGateway;
   webhookSecret: string;
-}): Service<PaymentsApi> {
+}): Service {
   const payments = createPayments(deps);
   return {
     name: "payments",

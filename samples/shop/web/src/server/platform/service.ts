@@ -8,9 +8,12 @@ export interface Job {
   key: string;
 }
 
-export interface Service<Routes extends Hono<Env> = Hono<Env>> {
-  name: string;
-  routes: Routes;
+export const serviceNames = ["orders", "inventory", "payments"] as const;
+export type ServiceName = (typeof serviceNames)[number];
+
+export interface Service {
+  name: ServiceName;
+  routes: Hono<Env>;
   /** Handles one event another service published. Types the service does not consume are ignored. */
   handle(message: Message): Promise<void>;
   subscribes: readonly string[];

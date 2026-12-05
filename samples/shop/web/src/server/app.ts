@@ -1,10 +1,35 @@
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
+import { inventoryService, openInventoryDb } from "./inventory/index.ts";
+import { type Mailer, openOrdersDb, ordersService } from "./orders/index.ts";
+import { openPaymentsDb, type PaymentGateway, paymentsService } from "./payments/index.ts";
 import type { Clock } from "./platform/clock.ts";
 import type { Env } from "./platform/http.ts";
 import { createRelay } from "./platform/relay.ts";
-import type { Service } from "./platform/service.ts";
+import type { Service, ServiceName } from "./platform/service.ts";
 import { session, sessionRoutes } from "./platform/session.ts";
+
+/** The three services, each on its own database: a file in `dataDir`, or in memory without one. */
+export function createServices({
+  clock,
+  mailer,
+  gateway,
+  webhookSecret,
+  dataDir,
+}: {
+  clock: Clock;
+  mailer: Mailer;
+  gateway: PaymentGateway;
+  webhookSecret: string;
+  dataDir?: string;
+}): Record<ServiceName, Service> {
+  const file = (name: ServiceName) => (dataDir === undefined ? ":memory:" : `${dataDir}/${name}.db`);
+  return {
+    orders: ordersService({ db: openOrdersDb(file("orders")), clock, mailer }),
+    inventory: inventoryService({ db: openInventoryDb(file("inventory")), clock }),
+    payments: paymentsService({ db: openPaymentsDb(file("payments")), clock, gateway, webhookSecret }),
+  };
+}
 
 export function createShop({
   services,

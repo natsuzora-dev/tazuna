@@ -5,7 +5,7 @@ import { type PaymentGateway, webhookEvent } from "../src/server/payments/index.
 import type { Clock } from "../src/server/platform/clock.ts";
 import type { Env } from "../src/server/platform/http.ts";
 import type { DomainEvent, Message } from "../src/server/platform/outbox.ts";
-import type { Service } from "../src/server/platform/service.ts";
+import type { Service, ServiceName } from "../src/server/platform/service.ts";
 import {
   callers,
   gatewayAnswer,
@@ -13,7 +13,6 @@ import {
   mappings,
   type RoutedOp,
   type ServiceMapping,
-  type ServiceName,
   specMail,
   webhookRoute,
 } from "./mapping.ts";
@@ -93,9 +92,11 @@ export function recordService(service: Service, recorder: Recorder): Service {
     }
   }
 
-  const routes = mapping.requests.flatMap((op) =>
-    op.route ? [{ op, method: op.route.method, pattern: new URLPattern({ pathname: prefix + op.route.path }) }] : [],
-  );
+  const routes = mapping.requests.map((op) => ({
+    op,
+    method: op.route.method,
+    pattern: new URLPattern({ pathname: prefix + op.route.path }),
+  }));
   const webhook = service.name === webhookRoute.service ? prefix + webhookRoute.path : undefined;
 
   const recorded = new Hono<Env>()
@@ -141,9 +142,9 @@ export function recordService(service: Service, recorder: Recorder): Service {
     subscribes: specSubscriptions,
     async handle(message: Message) {
       const inbound = mapping.inbound.find((entry) => entry.type === message.type);
-      if (!inbound) return service.handle(message);
+      if (!inbound) throw new Error(`${service.name} got ${message.type}, which it does not subscribe to`);
       await recorder.input(async () => {
-        const value = inbound.toSpec(message.payload, recorder.id);
+        const value = { tag: inbound.tag, ...inbound.toSpec(message.payload, recorder.id) };
         recorder.write({ in: "event", name: inbound.source, value });
         await service.handle(message);
         published();

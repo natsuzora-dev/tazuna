@@ -3,7 +3,7 @@ import type { Clock } from "../platform/clock.ts";
 import { outboxReader } from "../platform/outbox.ts";
 import { consumer, on, type Service } from "../platform/service.ts";
 import { createOrders, type Mailer, type OrdersDb } from "./orders.ts";
-import { type OrdersApi, ordersRoutes } from "./routes.ts";
+import { ordersRoutes } from "./routes.ts";
 
 export type { OrdersEvent } from "./events.ts";
 export type { CancelReason, Mail, Mailer, OrderStatus } from "./orders.ts";
@@ -13,7 +13,7 @@ export { cancelReasons, orderStatuses } from "./schema.ts";
 
 const aboutOrder = z.object({ orderId: z.string() });
 
-export function ordersService(deps: { db: OrdersDb; clock: Clock; mailer: Mailer }): Service<OrdersApi> {
+export function ordersService(deps: { db: OrdersDb; clock: Clock; mailer: Mailer }): Service {
   const orders = createOrders(deps);
   return {
     name: "orders",

@@ -10,22 +10,20 @@ import {
   orderStatuses,
 } from "../src/server/orders/index.ts";
 import {
+  chargeFailures,
   type PaymentStatus,
   type PaymentsEvent,
   paymentStatuses,
+  refundFailures,
   type WebhookEvent,
+  webhookPath,
 } from "../src/server/payments/index.ts";
 import type { DomainEvent } from "../src/server/platform/outbox.ts";
+import type { ServiceName } from "../src/server/platform/service.ts";
 import { type Role, roles } from "../src/server/platform/session.ts";
 import type { ExternalAnswer, InLine, Json, Tagged, TraceId, Untimed } from "./trace.ts";
 
 export type IdOf = (id: string) => TraceId;
-
-/** A command that runs only inside the service (`tazuna.Own`), which no route reaches. */
-interface OwnOp {
-  name: string;
-  route?: undefined;
-}
 
 export interface RoutedOp {
   /** The spec's command or query. */
@@ -49,25 +47,26 @@ export interface RoutedOp {
   rejections?: Record<string, string>;
 }
 
-export type RequestOp = RoutedOp | OwnOp;
-
 /**
  * For an event the service publishes, the ids it makes (the service's own, which a trace writes as fresh) and the
  * spec event, whose ids read as fresh once the made ones are noted.
  */
 export type Publication = (event: DomainEvent) => { makes: string[]; value: (id: IdOf) => Tagged };
 
+/** A spec value's fields, without the `tag` that names its variant. */
+export type Fields = Record<string, Json>;
+
 export interface Inbound {
   /** The app's event type, and the spec's source and value tag. */
   type: string;
   source: string;
   tag: string;
-  toSpec(payload: unknown, id: IdOf): Tagged;
+  toSpec(payload: unknown, id: IdOf): Fields;
   fromSpec(value: Json): unknown;
 }
 
 export interface ServiceMapping {
-  requests: RequestOp[];
+  requests: RoutedOp[];
   publication: Publication;
   inbound: Inbound[];
   /** The spec machine for each kind of scheduled job, and the spec key for a job's key. */
@@ -135,7 +134,7 @@ function aboutOrder(type: string, source: string, specTag: string): Inbound {
     type,
     source,
     tag: specTag,
-    toSpec: (payload, id) => ({ tag: specTag, order: id(orderFields.parse(payload).orderId) }),
+    toSpec: (payload, id) => ({ order: id(orderFields.parse(payload).orderId) }),
     fromSpec: (value) => ({ orderId: specOrderFields.parse(value).order }),
   };
 }
@@ -147,7 +146,7 @@ const ordersInbound: Inbound[] = [
     tag: "OrderPlaced",
     toSpec: (payload, id) => {
       const { orderId, lines } = orderFields.extend({ lines: z.array(lineFields) }).parse(payload);
-      return { tag: "OrderPlaced", order: id(orderId), lines: lines.map(line) };
+      return { order: id(orderId), lines: lines.map(line) };
     },
     fromSpec: (value) => {
       const { order, lines } = specOrderFields.extend({ lines: z.array(lineFields) }).parse(value);
@@ -160,7 +159,7 @@ const ordersInbound: Inbound[] = [
     tag: "PaymentRequested",
     toSpec: (payload, id) => {
       const { orderId, amount } = orderFields.extend({ amount: z.number() }).parse(payload);
-      return { tag: "PaymentRequested", order: id(orderId), amount };
+      return { order: id(orderId), amount };
     },
     fromSpec: (value) => {
       const { order, amount } = specOrderFields.extend({ amount: z.number() }).parse(value);
@@ -221,9 +220,6 @@ const newPriceFields = z.object({ sku: z.string(), price: z.number() });
 const newOrderFields = z.object({ email: z.string(), lines: z.array(lineFields) });
 const deliveryFields = z.object({ sku: z.string(), units: z.number() });
 
-export const serviceNames = ["orders", "inventory", "payments"] as const;
-export type ServiceName = (typeof serviceNames)[number];
-
 export const mappings: Record<ServiceName, ServiceMapping> = {
   orders: {
     requests: [
@@ -265,9 +261,6 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         ...byId("GET", "/orders/:id"),
         output: (status: number, body: Json) => (status === 404 ? none : some(orderStatus(body))),
       },
-      { name: "request payment" },
-      { name: "confirm order" },
-      { name: "cancel order for reason" },
     ],
     publication: publishes<OrdersEvent>(
       {
@@ -321,7 +314,6 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         request: (input) => ({ query: { sku: z.string().parse(input) } }),
         output: (_status, body) => z.object({ onHand: z.number() }).parse(body).onHand,
       },
-      { name: "hold stock" },
     ],
     publication: publishes<InventoryEvent>({
       "stock.restocked": ({ sku, units }) => ({ tag: "ProductRestocked", sku, units }),
@@ -339,8 +331,6 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
         ...byId("GET", "/payments/:id"),
         output: (status: number, body: Json) => (status === 404 ? none : some(paymentStatus(body))),
       },
-      { name: "start charge" },
-      { name: "start refund" },
     ],
     publication: publishes<PaymentsEvent>({
       "payment.charge_started": ({ orderId, amount }, id) => ({ tag: "ChargeStarted", order: id(orderId), amount }),
@@ -364,7 +354,7 @@ export const mappings: Record<ServiceName, ServiceMapping> = {
   },
 };
 
-export const webhookRoute = { service: "payments", method: "POST", path: "/webhooks/paygate" } as const;
+export const webhookRoute = { service: "payments", method: "POST", path: webhookPath } as const;
 
 type FailureCode = Extract<WebhookEvent, { failureCode: string }>["failureCode"];
 
@@ -402,12 +392,12 @@ export function gatewayWebhook(request: string, answer: ExternalAnswer, referenc
         : {
             type: "charge.failed",
             reference,
-            failureCode: failureCode(answer, ["card_declined", "insufficient_funds"]),
+            failureCode: failureCode(answer, chargeFailures.options),
           };
     case "refund":
       return "ok" in answer
         ? { type: "refund.succeeded", reference }
-        : { type: "refund.failed", reference, failureCode: failureCode(answer, ["refund_window_closed"]) };
+        : { type: "refund.failed", reference, failureCode: failureCode(answer, refundFailures.options) };
     default:
       throw new Error(`the gateway has no request ${request}`);
   }
