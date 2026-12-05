@@ -44,9 +44,8 @@ function OrderPage() {
         {cancelReason && `: ${reasonLabels[cancelReason]}`}
       </p>
       <ul>
-        {lines.map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: an order's lines never change or move
-          <li key={index}>
+        {lines.map((line) => (
+          <li key={line.position}>
             {line.quantity} × {line.sku}
           </li>
         ))}

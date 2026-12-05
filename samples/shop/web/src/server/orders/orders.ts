@@ -77,7 +77,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
     if (cancelled) mailCancelled(cancelled);
   }
 
-  function view(order: OrderRow, lines: Line[]) {
+  function view(order: OrderRow, lines: (Line & { position: number })[]) {
     const { id, email, totalCents, status, cancelReason, placedAt, payBy } = order;
     return { id, email, lines, total: totalCents, status, cancelReason, placedAt, payBy };
   }
@@ -121,11 +121,12 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
           payBy: now + TIME_TO_PAY_MS,
         };
         tx.insert(orders).values(order).run();
+        const numbered = lines.map((line, position) => ({ position, ...line }));
         tx.insert(orderLines)
-          .values(lines.map((line, position) => ({ orderId: order.id, position, ...line })))
+          .values(numbered.map((line) => ({ orderId: order.id, ...line })))
           .run();
         emit(tx, { type: "order.placed", payload: { orderId: order.id, email, lines, total: order.totalCents } });
-        return { ok: true, order: view(order, lines) } as const;
+        return { ok: true, order: view(order, numbered) } as const;
       });
     },
 
@@ -133,7 +134,7 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
       const order = find(db, id);
       if (!order) return undefined;
       const lines = db
-        .select({ sku: orderLines.sku, quantity: orderLines.quantity })
+        .select({ position: orderLines.position, sku: orderLines.sku, quantity: orderLines.quantity })
         .from(orderLines)
         .where(eq(orderLines.orderId, id))
         .orderBy(asc(orderLines.position))
