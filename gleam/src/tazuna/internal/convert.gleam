@@ -116,7 +116,7 @@ fn constructors(type_: String, info: TypeInfo) -> List(#(String, GlobalDef)) {
 }
 
 const unread_syntax =
-  "syntax the converter's Gleam parser does not read; fix it where gleam build reports an error, else write it another way: "
+  "syntax the converter's Gleam parser does not read; write it another way: "
 
 fn load(s: Source) -> Result(ModuleInfo, Finding) {
   let bits = bit_array.from_string(s.text)

@@ -28,29 +28,49 @@ fn run(args: List(String)) -> Int {
 fn check(args: List(String), root: String) -> Int {
   let path = "src/" <> root <> ".gleam"
   case simplifile.is_file(path) {
+    // Gleam owns Gleam's rules, so the converter reads only a package that
+    // builds; on a failure, Gleam's errors are the report.
     Ok(True) ->
-      case convert.convert(source, root) {
-        Error(findings) -> {
-          list.each(findings, fn(f) { io.println(convert.finding_line(f)) })
-          kind.exit_code(list.map(findings, fn(f) { f.kind }))
+      case gleam_build() {
+        Ok(0) -> convert_and_run(args, root)
+        Ok(_) -> {
+          let stop = kind.Build(kind.Failed)
+          io.println(
+            json.encode(json.Object([#("kind", json.Str(kind.name(stop)))])),
+          )
+          kind.exit_code([stop])
         }
-        Ok(program) -> {
-          let ir = "build/tazuna/" <> root <> ".ir.json"
-          case write(ir, convert.ir_text(program)) {
-            Ok(Nil) -> run_engine(list.append(args, ["--ir", ir]))
-            Error(e) ->
-              fail(
-                kind.Usage(kind.System),
-                "could not write " <> ir <> ": " <> simplifile.describe_error(e),
-              )
-          }
-        }
+        Error(message) ->
+          fail(
+            kind.Usage(kind.System),
+            "could not run gleam build: " <> message,
+          )
       }
     _ ->
       fail(
         kind.Usage(kind.Arguments),
         "There is no root module " <> path <> ".",
       )
+  }
+}
+
+fn convert_and_run(args: List(String), root: String) -> Int {
+  case convert.convert(source, root) {
+    Error(findings) -> {
+      list.each(findings, fn(f) { io.println(convert.finding_line(f)) })
+      kind.exit_code(list.map(findings, fn(f) { f.kind }))
+    }
+    Ok(program) -> {
+      let ir = "build/tazuna/" <> root <> ".ir.json"
+      case write(ir, convert.ir_text(program)) {
+        Ok(Nil) -> run_engine(list.append(args, ["--ir", ir]))
+        Error(e) ->
+          fail(
+            kind.Usage(kind.System),
+            "could not write " <> ir <> ": " <> simplifile.describe_error(e),
+          )
+      }
+    }
   }
 }
 
@@ -102,6 +122,9 @@ fn unicode_stdout() -> Nil
 
 @external(erlang, "tazuna_launch_ffi", "argv")
 fn argv() -> List(String)
+
+@external(erlang, "tazuna_launch_ffi", "gleam_build")
+fn gleam_build() -> Result(Int, String)
 
 @external(erlang, "tazuna_launch_ffi", "spawn")
 fn spawn(path: String, args: List(String)) -> Result(Int, String)

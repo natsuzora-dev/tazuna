@@ -158,7 +158,7 @@ The entries are sorted, so a line depends on no order the run took.
 You trust these programs and documents.
 Everything between them is proved or checked.
 
-- Gleam, as the language a spec is written in. `gleam run -m tazuna` does not compile the spec's own package, so the converter types the spec itself and refuses what does not type as `Restricted.illTyped`, and Lean elaborates the IR with its own types. Run `gleam build` for Gleam's own checks, such as an exhaustive `case`.
+- Gleam, as the language a spec is written in. The launcher runs `gleam build` on the spec's package before it reads the spec, so every spec tazuna converts passes Gleam's own checks, such as its types and an exhaustive `case`, and Lean elaborates the IR with its own types.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine.
 - Lean's JSON printer and parser stand between wire values and a trace's text. A date crosses as its day number, so no calendar stands there.

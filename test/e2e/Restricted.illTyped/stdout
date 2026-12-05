@@ -1,1 +1,0 @@
-{"kind":"Restricted.illTyped","file":"src/m.gleam","line":73,"col":70,"message":"expected Int, found String"}

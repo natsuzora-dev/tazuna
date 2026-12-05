@@ -2,9 +2,8 @@ import Tazuna.Linter
 import Tazuna.Enum
 
 inductive Tazuna.Restricted : Type
-  /-- Syntax the converter's Gleam parser does not read: a syntax error, or syntax newer than the parser. `gleam run -m
-  tazuna` does not compile the spec's own package, so `gleam build` shows which: fix the error, or write the syntax
-  another way. -/
+  /-- Syntax the converter's Gleam parser does not read, though `gleam build` accepted it: syntax newer than the parser.
+  Write it another way. -/
   | unreadSyntax
   /-- Code the converter's typing rejects: types that do not match, a module, value, field or constructor it does not
   find, a type given the wrong number of arguments, or a name or label defined twice. `gleam run -m tazuna` does not

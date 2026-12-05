@@ -8,6 +8,7 @@ import gleam/list
 pub type Kind {
   Internal(Internal)
   Usage(Usage)
+  Build(Build)
   Restricted(Restricted)
 }
 
@@ -20,6 +21,10 @@ pub type Internal {
 pub type Usage {
   Arguments
   System
+}
+
+pub type Build {
+  Failed
 }
 
 pub type Restricted {
@@ -85,6 +90,7 @@ pub fn name(kind: Kind) -> String {
     Internal(Engine) -> "Internal.engine"
     Usage(Arguments) -> "Usage.arguments"
     Usage(System) -> "Usage.system"
+    Build(Failed) -> "Build.failed"
     Restricted(UnreadSyntax) -> "Restricted.unreadSyntax"
     Restricted(IllTyped) -> "Restricted.illTyped"
     Restricted(Float) -> "Restricted.float"
@@ -133,6 +139,7 @@ fn outcome(kind: Kind) -> #(Int, Int) {
     Internal(Engine) -> #(5, 4)
     Usage(Arguments) -> #(4, 3)
     Usage(System) -> #(4, 3)
+    Build(Failed) -> #(2, 1)
     Restricted(UnreadSyntax) -> #(2, 1)
     Restricted(IllTyped) -> #(2, 1)
     Restricted(Float) -> #(2, 1)

@@ -1,5 +1,5 @@
 -module(tazuna_launch_ffi).
--export([unicode_stdout/0, argv/0, getenv/1, spawn/2, exit/1, guard/1, platform/0, read_url/1, sha256_hex/1, gunzip/1, pid/0]).
+-export([unicode_stdout/0, argv/0, getenv/1, spawn/2, gleam_build/0, exit/1, guard/1, platform/0, read_url/1, sha256_hex/1, gunzip/1, pid/0]).
 
 %% Every line the launcher prints is UTF-8, whatever the locale: with none set, Erlang's standard output reads text as
 %% Latin-1 and prints each character past it as \x{...}.
@@ -24,6 +24,30 @@ spawn(Path, Args) ->
     catch
         error:Reason ->
             {error, unicode:characters_to_binary(io_lib:format("~p", [Reason]))}
+    end.
+
+%% Runs `gleam build` in the current directory. Gleam's own lines reach the user as Gleam prints them: its standard
+%% error is the launcher's, and what it prints on standard output goes to standard error, since the launcher's standard
+%% output holds only its JSON lines.
+gleam_build() ->
+    case os:find_executable("gleam") of
+        false -> {error, <<"there is no gleam on PATH">>};
+        Gleam ->
+            try open_port({spawn_executable, Gleam}, [{args, ["build"]}, exit_status, binary, use_stdio]) of
+                Port -> {ok, to_stderr(Port)}
+            catch
+                error:Reason ->
+                    {error, unicode:characters_to_binary(io_lib:format("~p", [Reason]))}
+            end
+    end.
+
+to_stderr(Port) ->
+    receive
+        {Port, {data, Data}} ->
+            ok = file:write(standard_error, Data),
+            to_stderr(Port);
+        {Port, {exit_status, Status}} ->
+            Status
     end.
 
 %% Prints whole lines only, so a UTF-8 sequence split across reads stays intact.

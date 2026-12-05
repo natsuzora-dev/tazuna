@@ -160,15 +160,18 @@ inductive Tazuna.UsageKind : Type
   option or kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no
   scenario, `verify` on a directory with no `.jsonl` file, or an `--only` prefix that keeps no target. -/
   | arguments
-  /-- The system refused what the command needs: a file or directory to read or write, a program to run (the engine,
-  z3), or the engine and z3 the launcher fetches on first run from the release of its version (none for the platform,
-  a failed download, or a SHA-256 other than the one the package pins). -/
+  /-- The system refused what the command needs: a file or directory to read or write, a program to run (gleam, the
+  engine, z3), or the engine and z3 the launcher fetches on first run from the release of its version (none for the
+  platform, a failed download, or a SHA-256 other than the one the package pins). -/
   | system
 deriving DecidableEq
 
 inductive Tazuna.Kind : Type
   | internal (k : Tazuna.InternalKind)
   | usage (k : Tazuna.UsageKind)
+  /-- `gleam build` rejected the spec's package, which the launcher builds before it reads the spec: Gleam's errors are
+  on standard error, as Gleam prints them, and tazuna judged nothing. The spec must change. -/
+  | buildFailed
   /-- Gleam outside the spec subset, which the launcher reports before Lean sees the spec, or elaboration where meaning
   decides it: the spec must change. -/
   | restricted (k : Tazuna.Restricted)
@@ -310,6 +313,7 @@ namespace Kind
 def name : Kind → String
   | internal k => "Internal." ++ k.name
   | usage k => "Usage." ++ k.name
+  | buildFailed => "Build.failed"
   | restricted k => "Restricted." ++ k.name
   | illegal k => "Illegal." ++ k.name
   | checkPassed => "Check.passed"
@@ -330,7 +334,7 @@ def name : Kind → String
   | targetFinal => "Target.final"
 
 def all : List Kind :=
-  InternalKind.all.map internal ++ UsageKind.all.map usage ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
+  InternalKind.all.map internal ++ UsageKind.all.map usage ++ [buildFailed] ++ Restricted.all.map restricted ++ Ir.Illegal.all.map illegal ++ [checkPassed] ++ FaultKind.all.map fault ++ TestKind.all.map test ++
     [verifyPassed, verifyDiffers, traceInvalid] ++ ProveKind.all.map prove ++
     SearchKind.all.map search ++ ExploreKind.all.map explore ++ UndecidedKind.all.map undecided ++ [explainKind, engineVersion, budgetWithin, budgetOver, runUnfinished, targetFinal]
 
@@ -349,16 +353,16 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | _ => simp [all]
 
 def e2e : Kind → Bool
-  | restricted k => k.byEngine || k == .illTyped
+  | restricted k => k.byEngine
   | internal .convert | internal .engine => false
-  | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
+  | internal .invalidIr | usage _ | buildFailed | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided _
   | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
 
 def exit : Kind → Exit
   | internal _ => .internal
   | usage _ => .usage
-  | restricted _ | illegal _ | fault _ | verifyDiffers | traceInvalid => .violation
+  | buildFailed | restricted _ | illegal _ | fault _ | verifyDiffers | traceInvalid => .violation
   | test .passed | test .written => .ok
   | test .changed | test .badStep => .violation
   | checkPassed | verifyPassed | explainKind | engineVersion => .ok

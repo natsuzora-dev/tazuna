@@ -179,6 +179,8 @@ namespace Kind
 def explanation : Kind → Explanation
   | internal k => k.explanation
   | usage k => k.explanation
+  | buildFailed => ⟨docOf% Kind.buildFailed,
+    .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error", []⟩
   | restricted k => ⟨k.means,
     .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),

@@ -135,7 +135,7 @@ def embedded (texts : List String) : String :=
 def converterRestricted : List Restricted := Restricted.all.filter (!·.byEngine)
 
 def launcherGroups : List (String × List Tazuna.Kind) :=
-  [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage),
+  [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage), ("Build", [.buildFailed]),
     ("Restricted", converterRestricted.map .restricted)]
 
 def kindVariant (k : Tazuna.Kind) : String :=
