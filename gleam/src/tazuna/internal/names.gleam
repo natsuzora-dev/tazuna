@@ -4,33 +4,32 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 
-/// A module-level name, which the IR spells `module.name`. A prelude type has
-/// no module, `Int`, while a prelude value is in the module `gleam`,
-/// `gleam.True`.
+/// A module-level name: one of the prelude's, `Int` or `True`, or one a module
+/// defines.
 pub type Global {
-  Global(module: String, name: String)
+  Prelude(name: String)
+  InModule(module: String, name: String)
 }
 
-const prelude_type_module = ""
-
-const prelude_value_module = "gleam"
-
-pub fn global(module: String, name: String) -> String {
-  case module {
-    "" -> name
-    _ -> module <> "." <> name
+/// The IR's spelling: `Int`, `module.name`.
+pub fn text(global: Global) -> String {
+  case global {
+    Prelude(name) -> name
+    InModule(module, name) -> module <> "." <> name
   }
 }
 
-pub fn prelude_value(name: String) -> String {
-  global(prelude_value_module, name)
+/// The name without its module, as its own module writes it.
+pub fn bare(global: Global) -> String {
+  case global {
+    Prelude(name) | InModule(_, name) -> name
+  }
 }
 
-pub fn parse(text: String) -> Global {
-  case string.split(text, ".") |> list.reverse {
-    [name, ..rest] if rest != [] ->
-      Global(string.join(list.reverse(rest), "."), name)
-    _ -> Global(prelude_type_module, text)
+pub fn in_module(global: Global, module: String) -> Bool {
+  case global {
+    InModule(m, _) -> m == module
+    Prelude(_) -> False
   }
 }
 
@@ -38,8 +37,8 @@ pub type Imports {
   Imports(
     module: String,
     aliases: List(#(String, String)),
-    values: List(#(String, String)),
-    types: List(#(String, String)),
+    values: List(#(String, Global)),
+    types: List(#(String, Global)),
   )
 }
 
@@ -53,7 +52,7 @@ pub fn imports(module: String, defs: List(g.Definition(g.Import))) -> Imports {
     }
     let unqualified = fn(us: List(g.UnqualifiedImport)) {
       list.map(us, fn(u) {
-        #(option.unwrap(u.alias, u.name), global(imp.module, u.name))
+        #(option.unwrap(u.alias, u.name), InModule(imp.module, u.name))
       })
     }
     Imports(
@@ -69,34 +68,32 @@ fn last_segment(module: String) -> String {
   string.split(module, "/") |> list.last |> result.unwrap(module)
 }
 
-pub fn spell_value(imports: Imports, target: String) -> Result(String, Nil) {
-  spell(imports, imports.values, prelude_value_module, target)
+pub fn spell_value(imports: Imports, target: Global) -> Result(String, Nil) {
+  spell(imports, imports.values, target)
 }
 
-pub fn spell_type(imports: Imports, target: String) -> Result(String, Nil) {
-  spell(imports, imports.types, prelude_type_module, target)
+pub fn spell_type(imports: Imports, target: Global) -> Result(String, Nil) {
+  spell(imports, imports.types, target)
 }
 
 fn spell(
   imports: Imports,
-  unqualified: List(#(String, String)),
-  prelude: String,
-  target: String,
+  unqualified: List(#(String, Global)),
+  target: Global,
 ) -> Result(String, Nil) {
-  let Global(module, name) = parse(target)
-  case list.find(unqualified, fn(u) { u.1 == target }) {
-    _ if module == imports.module -> Ok(name)
-    Ok(#(local, _)) -> Ok(local)
-    Error(_) if module == prelude -> Ok(name)
-    Error(_) ->
+  case target, list.find(unqualified, fn(u) { u.1 == target }) {
+    InModule(module, name), _ if module == imports.module -> Ok(name)
+    _, Ok(#(local, _)) -> Ok(local)
+    Prelude(name), Error(_) -> Ok(name)
+    InModule(module, name), Error(_) ->
       list.find(imports.aliases, fn(a) { a.1 == module })
       |> result.map(fn(a) { a.0 <> "." <> name })
   }
 }
 
-pub fn constructor(type_: String, variant: String) -> String {
-  case parse(type_).module {
-    module if module == prelude_type_module -> prelude_value(variant)
-    module -> global(module, variant)
+pub fn constructor(type_: Global, variant: String) -> Global {
+  case type_ {
+    Prelude(_) -> Prelude(variant)
+    InModule(module, _) -> InModule(module, variant)
   }
 }

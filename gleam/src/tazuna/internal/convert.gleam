@@ -18,7 +18,7 @@ import tazuna/internal/kind.{
   Recursion, RecursiveType, RootSpec, ShadowedImport, StringPrefixPattern, Todo,
   VariantField,
 }
-import tazuna/internal/names.{type Imports}
+import tazuna/internal/names.{type Global, type Imports, InModule, Prelude}
 import tazuna/internal/print
 
 pub type Source {
@@ -61,7 +61,7 @@ type GlobalDef {
     written: Ty,
   )
   GConst(expanded: Ty, written: Option(Ty))
-  GCtor(type_: String, variant: String)
+  GCtor(type_: Global, variant: String)
 }
 
 type AliasDef {
@@ -74,31 +74,31 @@ type Environment {
     mods: Dict(String, ModuleInfo),
     /// Every type and alias, by global name, which a declaration may write
     /// before its definition is read.
-    type_names: set.Set(String),
-    types: Dict(String, TypeInfo),
-    aliases: Dict(String, AliasDef),
-    globals: Dict(String, GlobalDef),
+    type_names: set.Set(Global),
+    types: Dict(Global, TypeInfo),
+    aliases: Dict(Global, AliasDef),
+    globals: Dict(Global, GlobalDef),
   )
 }
 
-const option_type = "gleam/option.Option"
+const option_type = InModule("gleam/option", "Option")
 
-fn prelude_types() -> List(#(String, TypeInfo)) {
+fn prelude_types() -> List(#(Global, TypeInfo)) {
   let v = fn(name, fields) {
     ir.Variant(name, list.map(fields, fn(t) { #(None, t) }))
   }
   [
-    #("Bool", TypeInfo([], [v("True", []), v("False", [])])),
-    #("Nil", TypeInfo([], [v("Nil", [])])),
+    #(Prelude("Bool"), TypeInfo([], [v("True", []), v("False", [])])),
+    #(Prelude("Nil"), TypeInfo([], [v("Nil", [])])),
     #(
-      "Result",
+      Prelude("Result"),
       TypeInfo(["a", "e"], [v("Ok", [Var("a")]), v("Error", [Var("e")])]),
     ),
     #(option_type, TypeInfo(["a"], [v("Some", [Var("a")]), v("None", [])])),
   ]
 }
 
-fn constructors(type_: String, info: TypeInfo) -> List(#(String, GlobalDef)) {
+fn constructors(type_: Global, info: TypeInfo) -> List(#(Global, GlobalDef)) {
   list.map(info.variants, fn(v) {
     #(names.constructor(type_, v.name), GCtor(type_, v.name))
   })
@@ -251,15 +251,15 @@ fn program(
   let type_names =
     set.from_list(
       list.flatten([
-        ["Int", "String", "List"],
+        list.map(["Int", "String", "List"], Prelude),
         list.map(prelude_types(), fn(t) { t.0 }),
         list.flat_map(all, fn(m) {
           list.append(
             list.map(m.ast.custom_types, fn(d) {
-              names.global(m.name, d.definition.name)
+              InModule(m.name, d.definition.name)
             }),
             list.map(m.ast.type_aliases, fn(a) {
-              names.global(m.name, a.definition.name)
+              InModule(m.name, a.definition.name)
             }),
           )
         }),
@@ -279,7 +279,7 @@ fn program(
         let a = d.definition
         declared(type_names, m, a.aliased)
         |> result.map(ir.Alias(
-          names.global(m.name, a.name),
+          InModule(m.name, a.name),
           a.parameters,
           _,
           position(m.lines, a.location.start),
@@ -383,14 +383,13 @@ fn program(
       })
     })
   use <- bail(list.reverse(findings))
-  let user = fn(name) {
-    !list.contains(env.dsl_modules, names.parse(name).module)
-  }
+  let user = fn(name) { !list.any(env.dsl_modules, names.in_module(name, _)) }
   let user_types = list.filter(typedefs, fn(t) { user(t.name) })
+  let mods_sources = list.map(mods, fn(m) { #(m.name, m.path) })
   let inferred =
     ir.Program(
-      root: root_module <> ".spec",
-      sources: list.map(mods, fn(m) { #(m.name, m.path) }),
+      root: InModule(root_module, "spec"),
+      sources: mods_sources,
       types: user_types,
       aliases: list.filter(aliases, fn(a) { user(a.name) }),
       functions: list.reverse(functions),
@@ -399,16 +398,17 @@ fn program(
   use <- bail(first_reference_cycle(inferred))
   let program = ir.map_types(inferred, resolve(st.solved, _))
   use <- bail(list.filter_map(mods, round_trip(program, _)))
-  use <- bail(root_findings(inferred, alias_defs))
+  let root_path =
+    list.key_find(mods_sources, root_module) |> result.unwrap(root_module)
+  use <- bail(root_findings(inferred, alias_defs, root_path))
   Ok(program)
 }
 
 fn root_findings(
   p: ir.Program(Ty),
-  aliases: Dict(String, AliasDef),
+  aliases: Dict(Global, AliasDef),
+  path: String,
 ) -> List(Finding) {
-  let module = names.parse(p.root).module
-  let path = list.key_find(p.sources, module) |> result.unwrap(module)
   case list.find(p.functions, fn(f) { f.name == p.root }) {
     Error(Nil) -> [
       Finding(
@@ -420,7 +420,7 @@ fn root_findings(
     ]
     Ok(f) ->
       case f.params, expand(aliases, f.ret) {
-        [], Con("tazuna.Spec", []) -> []
+        [], Con(InModule("tazuna", "Spec"), []) -> []
         _, _ -> [
           Finding(
             kind.Restricted(RootSpec),
@@ -480,7 +480,7 @@ pub fn round_trip_module(
   imports: Imports,
   ast: g.Module,
 ) -> Result(Nil, String) {
-  let mine = fn(n) { names.parse(n).module == name }
+  let mine = names.in_module(_, name)
   print.round_trip(
     imports,
     ast,
@@ -526,17 +526,17 @@ fn module_findings(m: ModuleInfo) -> List(Finding) {
   let shadowed =
     list.filter_map(own_values, fn(o) {
       case list.key_find(m.imports.values, o.0) {
-        Ok(global) ->
+        Ok(InModule(module, _)) ->
           Ok(finding(
             m,
             ShadowedImport,
             o.1,
             o.0
               <> " is defined here and imported from "
-              <> names.parse(global).module
+              <> module
               <> "; rename one so each name means one thing",
           ))
-        Error(_) -> Error(Nil)
+        _ -> Error(Nil)
       }
     })
   list.append(externals, shadowed)
@@ -546,7 +546,7 @@ fn first_reference_cycle(p: ir.Program(Ty)) -> List(Finding) {
   let definitions =
     list.flat_map(p.sources, fn(source) {
       let #(module, file) = source
-      let mine = fn(name) { names.parse(name).module == module }
+      let mine = names.in_module(_, module)
       list.append(
         list.filter_map(p.functions, fn(f) {
           case mine(f.name) {
@@ -578,7 +578,7 @@ fn first_reference_cycle(p: ir.Program(Ty)) -> List(Finding) {
       file,
       Some(at),
       "recursion: "
-        <> string.join(path, " -> ")
+        <> string.join(list.map(path, names.text), " -> ")
         <> "; Lean evaluates and encodes spec functions by unfolding, so references must not form a cycle",
     )
   })
@@ -586,7 +586,7 @@ fn first_reference_cycle(p: ir.Program(Ty)) -> List(Finding) {
   |> result.unwrap([])
 }
 
-fn user_graph(types: Dict(String, TypeInfo)) -> Dict(String, List(String)) {
+fn user_graph(types: Dict(Global, TypeInfo)) -> Dict(Global, List(Global)) {
   dict.map_values(types, fn(_, info) {
     list.flat_map(info.variants, fn(v) {
       list.flat_map(v.fields, fn(f) { named_types(f.1) })
@@ -595,7 +595,7 @@ fn user_graph(types: Dict(String, TypeInfo)) -> Dict(String, List(String)) {
   })
 }
 
-fn named_types(t: Ty) -> List(String) {
+fn named_types(t: Ty) -> List(Global) {
   case t {
     Con(n, args) -> [n, ..list.flat_map(args, named_types)]
     Tuple(items) -> list.flat_map(items, named_types)
@@ -605,19 +605,19 @@ fn named_types(t: Ty) -> List(String) {
 }
 
 fn first_type_cycle(
-  graph: Dict(String, List(String)),
+  graph: Dict(Global, List(Global)),
   declarations: List(#(ModuleInfo, String, g.Span)),
 ) -> List(Finding) {
   list.find_map(declarations, fn(d) {
     let #(m, name, span) = d
-    let global = names.global(m.name, name)
+    let global = InModule(m.name, name)
     use path <- result.map(cycle(graph, global, [], global))
     finding(
       m,
       RecursiveType,
       span,
       "recursive type: "
-        <> string.join(path, " -> ")
+        <> string.join(list.map(path, names.text), " -> ")
         <> "; a spec walks values without recursion, so keep the nested values in a table keyed by an id",
     )
   })
@@ -626,11 +626,11 @@ fn first_type_cycle(
 }
 
 fn cycle(
-  graph: Dict(String, List(String)),
-  start: String,
-  path: List(String),
-  node: String,
-) -> Result(List(String), Nil) {
+  graph: Dict(a, List(a)),
+  start: a,
+  path: List(a),
+  node: a,
+) -> Result(List(a), Nil) {
   case dict.get(graph, node) {
     Error(_) -> Error(Nil)
     Ok(out) ->
@@ -649,16 +649,16 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
 }
 
 fn type_global(
-  type_names: set.Set(String),
+  type_names: set.Set(Global),
   m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
-) -> Result(String, Finding) {
+) -> Result(Global, Finding) {
   let known = fn(global) {
-    case set.contains(type_names, global) {
-      True -> Ok(global)
-      False ->
+    case set.contains(type_names, global), global {
+      True, _ -> Ok(global)
+      False, InModule(module, _) ->
         Error(finding(
           m,
           ForeignType,
@@ -666,9 +666,10 @@ fn type_global(
           "type "
             <> name
             <> " comes from "
-            <> names.parse(global).module
+            <> module
             <> "; a spec uses Int, String, Bool, Nil, List, Result, Option, tazuna's types and its own",
         ))
+      False, Prelude(_) -> Error(disagrees(m, span))
     }
   }
   case module {
@@ -676,7 +677,7 @@ fn type_global(
       case alias_module(m, alias) {
         Error(_) -> Error(disagrees(m, span))
         Ok(mm) -> {
-          let global = names.global(mm, name)
+          let global = InModule(mm, name)
           case list.any(m.imports.types, fn(u) { u.1 == global }) {
             True ->
               Error(finding(
@@ -693,7 +694,7 @@ fn type_global(
         }
       }
     None -> {
-      let own = names.global(m.name, name)
+      let own = InModule(m.name, name)
       case
         set.contains(type_names, own),
         list.key_find(m.imports.types, name),
@@ -707,7 +708,7 @@ fn type_global(
         | False, _, "Bool"
         | False, _, "Nil"
         | False, _, "Result"
-        -> known(name)
+        -> known(Prelude(name))
         False, _, "Float" -> Error(finding(m, Float, span, float_message))
         False, _, "BitArray" ->
           Error(finding(m, BitArray, span, bit_array_message))
@@ -724,7 +725,7 @@ fn type_global(
 }
 
 fn declared(
-  type_names: set.Set(String),
+  type_names: set.Set(Global),
   m: ModuleInfo,
   t: g.Type,
 ) -> Result(Ty, Finding) {
@@ -747,7 +748,7 @@ fn declared(
   }
 }
 
-fn expand(aliases: Dict(String, AliasDef), t: Ty) -> Ty {
+fn expand(aliases: Dict(Global, AliasDef), t: Ty) -> Ty {
   case t {
     Con(n, args) -> {
       let args = list.map(args, expand(aliases, _))
@@ -764,7 +765,7 @@ fn expand(aliases: Dict(String, AliasDef), t: Ty) -> Ty {
 }
 
 fn type_def(
-  type_names: set.Set(String),
+  type_names: set.Set(Global),
   m: ModuleInfo,
   t: g.CustomType,
 ) -> Result(ir.TypeDef(Ty), Finding) {
@@ -783,7 +784,7 @@ fn type_def(
     }),
   )
   ir.TypeDef(
-    names.global(m.name, t.name),
+    InModule(m.name, t.name),
     t.parameters,
     variants,
     position(m.lines, t.location.start),
@@ -814,7 +815,7 @@ fn function_sig(
   env: Environment,
   m: ModuleInfo,
   f: g.Function,
-) -> Result(#(String, GlobalDef), Finding) {
+) -> Result(#(Global, GlobalDef), Finding) {
   let needed =
     finding(
       m,
@@ -837,7 +838,7 @@ fn function_sig(
   let written = Fun(ps, r)
   let ty = expand(env.aliases, written)
   #(
-    names.global(m.name, f.name),
+    InModule(m.name, f.name),
     GFn(list.map(f.parameters, fn(p) { p.label }), tvars([], ty), ty, written),
   )
 }
@@ -847,14 +848,11 @@ fn constant_sig(
   m: ModuleInfo,
   c: g.Constant,
   annotation: g.Type,
-) -> Result(#(String, GlobalDef), Finding) {
+) -> Result(#(Global, GlobalDef), Finding) {
   use t <- result.try(declared(env.type_names, m, annotation))
   case tvars([], t) {
     [] ->
-      Ok(#(
-        names.global(m.name, c.name),
-        GConst(expand(env.aliases, t), Some(t)),
-      ))
+      Ok(#(InModule(m.name, c.name), GConst(expand(env.aliases, t), Some(t))))
     _ ->
       Error(finding(
         m,
@@ -886,7 +884,7 @@ fn infer_constants(
               ..env,
               globals: dict.insert(
                 env.globals,
-                names.global(m.name, c.name),
+                InModule(m.name, c.name),
                 global,
               ),
             ),
@@ -939,7 +937,7 @@ fn open(t: Ty) -> Bool {
 }
 
 type Ty {
-  Con(name: String, args: List(Ty))
+  Con(name: Global, args: List(Ty))
   Fun(params: List(Ty), ret: Ty)
   Tuple(items: List(Ty))
   Var(name: String)
@@ -980,7 +978,7 @@ fn resolve(solved: Dict(Int, Ty), t: Ty) -> ir.Ty {
     Meta(id) ->
       case dict.get(solved, id) {
         Ok(u) -> resolve(solved, u)
-        Error(_) -> ir.Con("Nil", [])
+        Error(_) -> ir.Con(Prelude("Nil"), [])
       }
     Con(n, args) -> ir.Con(n, list.map(args, resolve(solved, _)))
     Fun(ps, r) -> ir.Fun(list.map(ps, resolve(solved, _)), resolve(solved, r))
@@ -1090,7 +1088,7 @@ fn function(
   st: InferState,
   f: g.Function,
 ) -> Inferred(ir.Function(Ty)) {
-  let name = names.global(m.name, f.name)
+  let name = InModule(m.name, f.name)
   let assert Ok(GFn(_, tvs, Fun(ps, r), Fun(written_ps, written_r))) =
     dict.get(env.globals, name)
   let params =
@@ -1110,7 +1108,7 @@ fn constant(
   st: InferState,
   c: g.Constant,
 ) -> Inferred(ir.Constant(Ty)) {
-  let name = names.global(m.name, c.name)
+  let name = InModule(m.name, c.name)
   let assert Ok(GConst(t, written)) = dict.get(env.globals, name)
   let cx = Context(env, m, dict.new(), [])
   use #(value, st) <- result.map(check(cx, st, c.value, t))
@@ -1156,11 +1154,11 @@ fn node(cx: Context, span: g.Span, ty: Ty, n: ir.Node(Ty)) -> Expr {
   Expr(at(cx, span), ty, n)
 }
 
-const int_ty = Con("Int", [])
+const int_ty = Con(Prelude("Int"), [])
 
-const bool_ty = Con("Bool", [])
+const bool_ty = Con(Prelude("Bool"), [])
 
-const str_ty = Con("String", [])
+const str_ty = Con(Prelude("String"), [])
 
 fn expr(
   cx: Context,
@@ -1224,7 +1222,7 @@ fn expr(
           #(list.append(acc.0, [x]), st)
         }),
       )
-      #(node(cx, span, Con("List", [t]), ir.ListOf(items)), st)
+      #(node(cx, span, Con(Prelude("List"), [t]), ir.ListOf(items)), st)
     }
     g.Fn(span, params, ret, stmts) ->
       lambda(cx, st, span, params, ret, stmts, hint)
@@ -1345,32 +1343,31 @@ fn value_global(
   span: g.Span,
   module: Option(String),
   name: String,
-) -> Result(#(String, GlobalDef), Finding) {
+) -> Result(#(Global, GlobalDef), Finding) {
   let env = cx.env
   let m = cx.m
   let found = fn(global) {
-    let module = names.parse(global).module
-    let builtin = list.contains(dsl_source.builtins, global)
-    let in_dsl = list.contains(env.dsl_modules, module)
+    let builtin = list.contains(dsl_source.builtins, names.text(global))
+    let in_dsl = list.any(env.dsl_modules, names.in_module(global, _))
     case dict.get(env.globals, global) {
       Ok(GFn(..)) | Ok(GConst(..)) if in_dsl && !builtin ->
         Error(finding(
           m,
           ForeignFunction,
           span,
-          global
+          names.text(global)
             <> " is not a built-in: a spec calls its own functions and tazuna's built-ins",
         ))
       Ok(gl) -> Ok(#(global, gl))
       Error(_) ->
-        case dict.has_key(env.mods, names.parse(global).module) {
+        case list.any(dict.keys(env.mods), names.in_module(global, _)) {
           True -> Error(disagrees(m, span))
           False ->
             Error(finding(
               m,
               ForeignFunction,
               span,
-              global
+              names.text(global)
                 <> " is outside the spec: use tazuna/bag, tazuna/table, tazuna/string, tazuna/date, tazuna/duration or tazuna/instant, or write the function in src/",
             ))
         }
@@ -1381,7 +1378,7 @@ fn value_global(
       case alias_module(m, alias) {
         Error(_) -> Error(disagrees(m, span))
         Ok(mm) -> {
-          let global = names.global(mm, name)
+          let global = InModule(mm, name)
           case list.any(m.imports.values, fn(u) { u.1 == global }) {
             True ->
               Error(finding(
@@ -1398,14 +1395,14 @@ fn value_global(
         }
       }
     None -> {
-      let own = names.global(m.name, name)
+      let own = InModule(m.name, name)
       case
         dict.has_key(env.globals, own),
         list.key_find(m.imports.values, name)
       {
         True, _ -> found(own)
         False, Ok(global) -> found(global)
-        False, Error(_) -> found(names.prelude_value(name))
+        False, Error(_) -> found(Prelude(name))
       }
     }
   }
@@ -1413,7 +1410,7 @@ fn value_global(
 
 fn fields_of(
   cx: Context,
-  type_: String,
+  type_: Global,
   variant: String,
 ) -> #(TypeInfo, List(#(Option(String), Ty))) {
   let assert Ok(info) = dict.get(cx.env.types, type_)
@@ -1427,7 +1424,7 @@ fn fields_of(
 fn constructor_type(
   cx: Context,
   st: InferState,
-  type_: String,
+  type_: Global,
   variant: String,
 ) -> #(Ty, List(#(Option(String), Ty)), TypeInfo, InferState) {
   let #(info, fields) = fields_of(cx, type_, variant)
@@ -1445,7 +1442,7 @@ fn global_value(
   cx: Context,
   st: InferState,
   span: g.Span,
-  global: String,
+  global: Global,
   gl: GlobalDef,
 ) -> Inferred(Expr) {
   case gl {
@@ -1465,7 +1462,7 @@ fn global_value(
 fn constructor_value(
   cx: Context,
   span: g.Span,
-  type_: String,
+  type_: Global,
   variant: String,
   t: Ty,
   fields: List(#(Option(String), Ty)),
@@ -1563,7 +1560,7 @@ fn field(
                 span,
                 label
                   <> " is not a field every variant of "
-                  <> names.parse(type_).name
+                  <> names.bare(type_)
                   <> " has at the same place; match the variant with case",
               ))
           }
@@ -1625,7 +1622,7 @@ fn update(
             MultiVariantUpdate,
             span,
             "record update on "
-              <> names.parse(type_).name
+              <> names.bare(type_)
               <> ", which has several variants: build the variant with its constructor",
           ))
         _ -> {
@@ -1808,7 +1805,7 @@ fn annotations(
 
 type Callee {
   CFn(function: Expr, labels: List(Option(String)))
-  CCtor(type_: String, variant: String, span: g.Span)
+  CCtor(type_: Global, variant: String, span: g.Span)
 }
 
 type Callback {

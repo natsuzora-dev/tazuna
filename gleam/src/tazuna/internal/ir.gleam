@@ -5,6 +5,7 @@
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import tazuna/internal/json.{type Json, Array, Object, Str}
+import tazuna/internal/names.{type Global}
 import tazuna/internal/protocol
 
 pub type At {
@@ -12,14 +13,14 @@ pub type At {
 }
 
 pub type Ty {
-  Con(name: String, args: List(Ty))
+  Con(name: Global, args: List(Ty))
   Fun(params: List(Ty), ret: Ty)
   Tuple(items: List(Ty))
   Var(name: String)
 }
 
 pub type Annotation {
-  ACon(name: String, args: List(Annotation))
+  ACon(name: Global, args: List(Annotation))
   AFun(params: List(Annotation), ret: Annotation)
   ATuple(items: List(Annotation))
   AVar(name: String)
@@ -34,11 +35,11 @@ pub type Node(t) {
   IntLit(text: String)
   StrLit(text: String)
   Local(name: String)
-  Ref(name: String, targs: List(#(String, t)))
-  Ctor(type_: String, variant: String, args: List(Arg(t)))
+  Ref(name: Global, targs: List(#(String, t)))
+  Ctor(type_: Global, variant: String, args: List(Arg(t)))
   Field(record: Expr(t), label: String)
   Index(tuple: Expr(t), index: Int)
-  Update(type_: String, variant: String, record: Expr(t), fields: List(Arg(t)))
+  Update(type_: Global, variant: String, record: Expr(t), fields: List(Arg(t)))
   Call(function: Expr(t), args: List(Arg(t)))
   Capture(
     label: Option(String),
@@ -138,7 +139,7 @@ pub type PatNode(t) {
   PInt(text: String)
   PStr(text: String)
   PTuple(items: List(Pat(t)))
-  PCtor(type_: String, variant: String, args: List(PatArg(t)), spread: Bool)
+  PCtor(type_: Global, variant: String, args: List(PatArg(t)), spread: Bool)
   PAs(pattern: Pat(t), name: String)
 }
 
@@ -150,7 +151,7 @@ pub type PatArg(t) {
 
 pub type TypeDef(t) {
   TypeDef(
-    name: String,
+    name: Global,
     params: List(String),
     variants: List(Variant(t)),
     at: At,
@@ -162,12 +163,12 @@ pub type Variant(t) {
 }
 
 pub type Alias(t) {
-  Alias(name: String, params: List(String), ty: t, at: At)
+  Alias(name: Global, params: List(String), ty: t, at: At)
 }
 
 pub type Function(t) {
   Function(
-    name: String,
+    name: Global,
     params: List(FnParam(t)),
     ret: t,
     body: Expr(t),
@@ -180,12 +181,12 @@ pub type FnParam(t) {
 }
 
 pub type Constant(t) {
-  Constant(name: String, annotation: Option(t), value: Expr(t), at: At)
+  Constant(name: Global, annotation: Option(t), value: Expr(t), at: At)
 }
 
 pub type Program(t) {
   Program(
-    root: String,
+    root: Global,
     sources: List(#(String, String)),
     types: List(TypeDef(t)),
     aliases: List(Alias(t)),
@@ -318,7 +319,7 @@ fn map_pat(p: Pat(a), f: fn(a) -> b) -> Pat(b) {
 
 /// Each reference to a function or constant in `e`, with its place, in the
 /// order it is written.
-pub fn references(e: Expr(t)) -> List(#(String, At)) {
+pub fn references(e: Expr(t)) -> List(#(Global, At)) {
   let subs = list.flat_map(_, references)
   let args = list.flat_map(_, fn(a) {
     case a {
@@ -359,7 +360,7 @@ pub fn references(e: Expr(t)) -> List(#(String, At)) {
 pub fn to_json(p: Program(Ty)) -> Json {
   Object([
     #("tazuna_ir", json.Int(protocol.ir_version)),
-    #("root", Str(p.root)),
+    #("root", name_json(p.root)),
     #(
       "sources",
       Array(
@@ -373,7 +374,7 @@ pub fn to_json(p: Program(Ty)) -> Json {
       Array(
         list.map(p.types, fn(t) {
           Object([
-            #("name", Str(t.name)),
+            #("name", name_json(t.name)),
             #("params", Array(list.map(t.params, Str))),
             #(
               "variants",
@@ -403,7 +404,7 @@ pub fn to_json(p: Program(Ty)) -> Json {
       Array(
         list.map(p.aliases, fn(a) {
           Object([
-            #("name", Str(a.name)),
+            #("name", name_json(a.name)),
             #("params", Array(list.map(a.params, Str))),
             #("ty", ty_json(a.ty)),
             #("at", at_json(a.at)),
@@ -416,7 +417,7 @@ pub fn to_json(p: Program(Ty)) -> Json {
       Array(
         list.map(p.functions, fn(f) {
           Object([
-            #("name", Str(f.name)),
+            #("name", name_json(f.name)),
             #(
               "params",
               Array(
@@ -442,7 +443,7 @@ pub fn to_json(p: Program(Ty)) -> Json {
       Array(
         list.map(p.constants, fn(c) {
           Object([
-            #("name", Str(c.name)),
+            #("name", name_json(c.name)),
             #("ty", ty_json(option.unwrap(c.annotation, c.value.ty))),
             #("value", expr_json(c.value)),
             #("at", at_json(c.at)),
@@ -463,6 +464,10 @@ fn label(
   }
 }
 
+fn name_json(name: Global) -> Json {
+  Str(names.text(name))
+}
+
 fn at_json(at: At) -> Json {
   Array([json.Int(at.line), json.Int(at.col)])
 }
@@ -470,7 +475,7 @@ fn at_json(at: At) -> Json {
 fn ty_json(t: Ty) -> Json {
   case t {
     Con(n, args) ->
-      Object([#("con", Str(n)), #("args", Array(list.map(args, ty_json)))])
+      Object([#("con", name_json(n)), #("args", Array(list.map(args, ty_json)))])
     Fun(ps, r) ->
       Object([#("fn", Array(list.map(ps, ty_json))), #("ret", ty_json(r))])
     Tuple(items) -> Object([#("tuple", Array(list.map(items, ty_json)))])
@@ -482,7 +487,7 @@ fn annotation_json(a: Annotation) -> Json {
   case a {
     ACon(n, args) ->
       Object([
-        #("con", Str(n)),
+        #("con", name_json(n)),
         #("args", Array(list.map(args, annotation_json))),
       ])
     AFun(ps, r) ->
@@ -518,12 +523,12 @@ fn expr_json(e: Expr(Ty)) -> Json {
     Local(name) -> [#("op", Str("var")), #("name", Str(name))]
     Ref(name, targs) -> [
       #("op", Str("ref")),
-      #("name", Str(name)),
+      #("name", name_json(name)),
       #("targs", Object(list.map(targs, fn(t) { #(t.0, ty_json(t.1)) }))),
     ]
     Ctor(type_, variant, xs) -> [
       #("op", Str("ctor")),
-      #("type", Str(type_)),
+      #("type", name_json(type_)),
       #("variant", Str(variant)),
       #("args", args(xs)),
     ]
@@ -539,7 +544,7 @@ fn expr_json(e: Expr(Ty)) -> Json {
     ]
     Update(type_, variant, record, xs) -> [
       #("op", Str("update")),
-      #("type", Str(type_)),
+      #("type", name_json(type_)),
       #("variant", Str(variant)),
       #("record", sub(record)),
       #("fields", args(xs)),
@@ -666,7 +671,7 @@ fn pat_json(p: Pat(Ty)) -> Json {
     ]
     PCtor(type_, variant, args, spread) -> [
       #("p", Str("ctor")),
-      #("type", Str(type_)),
+      #("type", name_json(type_)),
       #("variant", Str(variant)),
       #(
         "args",

@@ -27,7 +27,9 @@ pub fn round_trip_catches_a_same_type_label_swap_test() {
   let swapped =
     list.map(program.functions, fn(f) {
       case f.name, f.body.node {
-        "corpus/main.generics", ir.Block([ir.Let(at, p, a, value), ..rest]) -> {
+        names.InModule("corpus/main", "generics"),
+          ir.Block([ir.Let(at, p, a, value), ..rest])
+        -> {
           let assert ir.Ctor(t, v, [ir.Labelled(l1, x), ir.Labelled(l2, y)]) =
             value.node
           let value =

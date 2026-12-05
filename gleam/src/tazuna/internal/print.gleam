@@ -8,7 +8,7 @@ import tazuna/internal/ir.{
   type Annotation, type Arg, type Expr, type Pat, type PatArg, type Stmt,
   type Ty,
 }
-import tazuna/internal/names.{type Imports}
+import tazuna/internal/names.{type Global, type Imports}
 
 pub fn round_trip(
   imports: Imports,
@@ -114,11 +114,11 @@ fn module(
   list.flatten([
     list.map(types, type_def(p, _)),
     list.map(aliases, fn(a) {
-      "type " <> applied(local(a.name), a.params) <> " = " <> ty(p, a.ty)
+      "type " <> applied(names.bare(a.name), a.params) <> " = " <> ty(p, a.ty)
     }),
     list.map(constants, fn(c) {
       "const "
-      <> local(c.name)
+      <> names.bare(c.name)
       <> case c.annotation {
         Some(t) -> ": " <> ty(p, t)
         None -> ""
@@ -128,7 +128,7 @@ fn module(
     }),
     list.map(functions, fn(f) {
       "fn "
-      <> local(f.name)
+      <> names.bare(f.name)
       <> "("
       <> commas(
         list.map(f.params, fn(q) {
@@ -154,20 +154,18 @@ type Printer {
   Printer(imports: Imports)
 }
 
-fn local(global: String) -> String {
-  names.parse(global).name
-}
-
 fn commas(items: List(String)) -> String {
   string.join(items, ", ")
 }
 
-fn value(p: Printer, global: String) -> String {
-  names.spell_value(p.imports, global) |> result.unwrap("?" <> global)
+fn value(p: Printer, global: Global) -> String {
+  names.spell_value(p.imports, global)
+  |> result.unwrap("?" <> names.text(global))
 }
 
-fn type_name(p: Printer, global: String) -> String {
-  names.spell_type(p.imports, global) |> result.unwrap("?" <> global)
+fn type_name(p: Printer, global: Global) -> String {
+  names.spell_type(p.imports, global)
+  |> result.unwrap("?" <> names.text(global))
 }
 
 fn applied(head: String, args: List(String)) -> String {
@@ -179,7 +177,7 @@ fn applied(head: String, args: List(String)) -> String {
 
 fn type_def(p: Printer, t: ir.TypeDef(Ty)) -> String {
   "type "
-  <> applied(local(t.name), t.params)
+  <> applied(names.bare(t.name), t.params)
   <> " {\n"
   <> string.join(
     list.map(t.variants, fn(v) {
