@@ -186,6 +186,19 @@ pub fn a_type_alias_that_holds_itself_is_a_recursive_type_test() {
     )
 }
 
+pub fn a_type_written_with_the_wrong_number_of_arguments_is_ill_typed_test() {
+  let text =
+    "pub type Pair(a) =\n  #(a, a)\n\npub type Holder {\n  Holder(items: List(Int, Int), pair: Pair)\n}"
+  let assert Error([f]) = convert_text(text)
+  assert f
+    == convert.Finding(
+      kind.Restricted(kind.IllTyped),
+      "src/m.gleam",
+      Some(ir.At(5, 17)),
+      "List takes 1 type arguments, given 2",
+    )
+}
+
 pub fn a_constant_whose_value_leaves_its_type_open_needs_its_type_test() {
   let text = "pub const empty = []"
   let assert Error([f]) = convert_text(text)

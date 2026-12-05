@@ -6,7 +6,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
-import gleam/set.{type Set}
 import gleam/string
 import tazuna/internal/dsl_source
 import tazuna/internal/ir.{type Annotation, At, Expr, Pat}
@@ -74,9 +73,9 @@ type Environment {
   Environment(
     dsl: List(String),
     mods: Dict(String, ModuleInfo),
-    /// The global names of the types and aliases, which a declaration may
-    /// write before their definitions are read.
-    type_names: Set(String),
+    /// The number of type parameters of each type and alias, by global name,
+    /// which a declaration may write before its definition is read.
+    type_arities: Dict(String, Int),
     types: Dict(String, TypeInfo),
     aliases: Dict(String, #(List(String), Ty)),
     globals: Dict(String, Global),
@@ -226,17 +225,24 @@ pub fn convert(
   )
   let all = list.append(dsls, mods)
   use <- bail(list.flat_map(mods, module_findings))
-  let type_names =
-    set.from_list(
+  let type_arities =
+    dict.from_list(
       list.flatten([
-        list.map(prelude_types(), fn(t) { t.0 }),
+        [#("Int", 0), #("String", 0), #("List", 1)],
+        list.map(prelude_types(), fn(t) { #(t.0, list.length({ t.1 }.params)) }),
         list.flat_map(all, fn(m) {
           list.append(
             list.map(m.ast.custom_types, fn(d) {
-              m.name <> "." <> d.definition.name
+              #(
+                m.name <> "." <> d.definition.name,
+                list.length(d.definition.parameters),
+              )
             }),
             list.map(m.ast.type_aliases, fn(a) {
-              m.name <> "." <> a.definition.name
+              #(
+                m.name <> "." <> a.definition.name,
+                list.length(a.definition.parameters),
+              )
             }),
           )
         }),
@@ -245,7 +251,7 @@ pub fn convert(
   let #(typedefs, type_findings) =
     list.flat_map(all, fn(m) {
       list.map(list.reverse(m.ast.custom_types), fn(d) {
-        type_def(type_names, m, d.definition)
+        type_def(type_arities, m, d.definition)
       })
     })
     |> partition
@@ -254,7 +260,7 @@ pub fn convert(
     list.flat_map(all, fn(m) {
       list.map(list.reverse(m.ast.type_aliases), fn(d) {
         let a = d.definition
-        declared(type_names, m, a.aliased)
+        declared(type_arities, m, a.aliased)
         |> result.map(ir.Alias(
           m.name <> "." <> a.name,
           a.parameters,
@@ -303,7 +309,7 @@ pub fn convert(
     Environment(
       dsl: list.map(dsls, fn(m) { m.name }),
       mods: dict.from_list(list.map(all, fn(m) { #(m.name, m) })),
-      type_names:,
+      type_arities:,
       types:,
       aliases: alias_defs,
       globals: dict.new(),
@@ -645,16 +651,27 @@ fn alias_module(m: ModuleInfo, alias: String) -> Result(String, Nil) {
 }
 
 fn type_global(
-  type_names: Set(String),
+  type_arities: Dict(String, Int),
   m: ModuleInfo,
   span: g.Span,
   module: Option(String),
   name: String,
+  given: Int,
 ) -> Result(String, Finding) {
   let known = fn(global) {
-    case set.contains(type_names, global) {
-      True -> Ok(global)
-      False ->
+    case dict.get(type_arities, global) {
+      Ok(arity) if arity == given -> Ok(global)
+      Ok(arity) ->
+        Error(ill_typed(
+          m,
+          span,
+          name
+            <> " takes "
+            <> int.to_string(arity)
+            <> " type arguments, given "
+            <> int.to_string(given),
+        ))
+      Error(_) ->
         Error(finding(
           m,
           ForeignType,
@@ -691,7 +708,7 @@ fn type_global(
     None -> {
       let own = m.name <> "." <> name
       case
-        set.contains(type_names, own),
+        dict.has_key(type_arities, own),
         list.key_find(m.imports.types, name),
         name
       {
@@ -703,7 +720,7 @@ fn type_global(
         | False, _, "Bool"
         | False, _, "Nil"
         | False, _, "Result"
-        -> Ok(name)
+        -> known(name)
         False, _, "Float" ->
           Error(finding(
             m,
@@ -731,7 +748,7 @@ fn type_global(
 }
 
 fn declared(
-  type_names: Set(String),
+  type_arities: Dict(String, Int),
   m: ModuleInfo,
   t: g.Type,
 ) -> Result(Ty, Finding) {
@@ -740,15 +757,22 @@ fn declared(
     g.HoleType(span, _) ->
       Error(finding(m, AnnotationNeeded, span, "write the type here"))
     g.TupleType(_, items) ->
-      list.try_map(items, declared(type_names, m, _)) |> result.map(Tuple)
+      list.try_map(items, declared(type_arities, m, _)) |> result.map(Tuple)
     g.FunctionType(_, ps, r) -> {
-      use ps <- result.try(list.try_map(ps, declared(type_names, m, _)))
-      use r <- result.map(declared(type_names, m, r))
+      use ps <- result.try(list.try_map(ps, declared(type_arities, m, _)))
+      use r <- result.map(declared(type_arities, m, r))
       Fun(ps, r)
     }
     g.NamedType(span, name, module, args) -> {
-      use global <- result.try(type_global(type_names, m, span, module, name))
-      use args <- result.map(list.try_map(args, declared(type_names, m, _)))
+      use global <- result.try(type_global(
+        type_arities,
+        m,
+        span,
+        module,
+        name,
+        list.length(args),
+      ))
+      use args <- result.map(list.try_map(args, declared(type_arities, m, _)))
       Con(global, args)
     }
   }
@@ -771,7 +795,7 @@ fn expand(aliases: Dict(String, #(List(String), Ty)), t: Ty) -> Ty {
 }
 
 fn type_def(
-  type_names: Set(String),
+  type_arities: Dict(String, Int),
   m: ModuleInfo,
   t: g.CustomType,
 ) -> Result(ir.TypeDef(Ty), Finding) {
@@ -780,10 +804,10 @@ fn type_def(
       list.try_map(v.fields, fn(f) {
         case f {
           g.LabelledVariantField(item, label) ->
-            declared(type_names, m, item)
+            declared(type_arities, m, item)
             |> result.map(fn(t) { #(Some(label), t) })
           g.UnlabelledVariantField(item) ->
-            declared(type_names, m, item) |> result.map(fn(t) { #(None, t) })
+            declared(type_arities, m, item) |> result.map(fn(t) { #(None, t) })
         }
       })
       |> result.map(ir.Variant(v.name, _))
@@ -832,13 +856,13 @@ fn function_sig(
   use ps <- result.try(
     list.try_map(f.parameters, fn(p) {
       case p.type_ {
-        Some(t) -> declared(env.type_names, m, t)
+        Some(t) -> declared(env.type_arities, m, t)
         None -> Error(needed)
       }
     }),
   )
   use r <- result.map(case f.return {
-    Some(t) -> declared(env.type_names, m, t)
+    Some(t) -> declared(env.type_arities, m, t)
     None -> Error(needed)
   })
   let written = Fun(ps, r)
@@ -855,7 +879,7 @@ fn constant_sig(
   c: g.Constant,
   annotation: g.Type,
 ) -> Result(#(String, Global), Finding) {
-  declared(env.type_names, m, annotation)
+  declared(env.type_arities, m, annotation)
   |> result.map(fn(t) {
     #(m.name <> "." <> c.name, GConst(expand(env.aliases, t), Some(t)))
   })
@@ -1804,11 +1828,12 @@ fn annotation(
     }
     g.NamedType(span, name, module, args) -> {
       use global <- result.try(type_global(
-        cx.env.type_names,
+        cx.env.type_arities,
         cx.m,
         span,
         module,
         name,
+        list.length(args),
       ))
       use #(args, st) <- result.map(annotations(cx, st, args))
       #(
