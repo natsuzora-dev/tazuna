@@ -49,7 +49,7 @@ function OrderPage() {
       <p className="text-center text-sm text-muted-foreground">Loading…</p>
     );
   }
-  const { status, cancelReason, total, lines, payBy } = order.data;
+  const { status, total, lines, payBy } = order.data;
   const open = isOpen(status);
 
   return (
@@ -60,7 +60,7 @@ function OrderPage() {
         </CardTitle>
         <CardDescription role="status" className="flex flex-wrap items-center gap-2">
           <Badge variant={statuses[status].variant}>{statuses[status].label}</Badge>
-          {cancelReason && <span>{` because ${reasonLabels[cancelReason]}`}</span>}
+          {order.data.status === "cancelled" && <span>{` because ${reasonLabels[order.data.cancelReason]}`}</span>}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">

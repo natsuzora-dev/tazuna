@@ -11,7 +11,7 @@ import {
   gatewayAnswer,
   type IdOf,
   mappings,
-  type RoutedOp,
+  type RequestOp,
   type ServiceMapping,
   specMail,
   webhookRoute,
@@ -62,17 +62,17 @@ const validationFailure = z.object({
 
 const problemType = z.object({ type: z.string() });
 
-function specAnswer(op: RoutedOp, status: number, body: Json): Answer {
+function specAnswer(op: RequestOp, status: number, body: Json): Answer {
   if (status === 401 || status === 403) return { outcome: "invalid", cause: "callers" };
   const invalid = validationFailure.safeParse(body);
   if (status === 400 && invalid.success) {
     const paths = invalid.data.errors.map((error) => error.path);
-    const rules = (op.rules ?? [])
+    const rules = (op.kind === "command" ? (op.rules ?? []) : [])
       .filter(([pattern]) => paths.some((path) => pattern.test(path)))
       .map(([, rule]) => rule);
     return { outcome: "invalid", cause: "rules", rules };
   }
-  if (op.output) return { outcome: "answered", output: op.output(status, body) };
+  if (op.kind === "query") return { outcome: "answered", output: op.output(status, body) };
   if (status < 300) return { outcome: "accepted" };
   const problem = problemType.safeParse(body);
   const rejection = problem.success ? op.rejections?.[problem.data.type] : undefined;
@@ -118,7 +118,7 @@ export function recordService(service: Service, recorder: Recorder): Service {
       await recorder.input(async () => {
         const text = c.req.method === "GET" ? "" : await c.req.text();
         const body = text ? parseJson(text) : null;
-        if (route.op.unparsed?.(body)) return next();
+        if (route.op.kind === "command" && route.op.unparsed?.(body)) return next();
         const params = route.pattern.exec({ pathname: c.req.path })?.pathname.groups ?? {};
         const input = route.op.input({ params, query: new URL(c.req.url).searchParams, body }, recorder.id);
         const to = c.var.requestId;

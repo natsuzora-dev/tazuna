@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OrdersEvent } from "../orders/index.ts";
 import type { Clock } from "../platform/clock.ts";
 import { outboxReader } from "../platform/outbox.ts";
 import { consumer, on, type Service } from "../platform/service.ts";
@@ -17,12 +18,12 @@ export function paymentsService(deps: {
   clock: Clock;
   gateway: PaymentGateway;
   webhookSecret: string;
-}): Service {
+}): Service<never> {
   const payments = createPayments(deps);
   return {
     name: "payments",
     routes: paymentsRoutes(payments, deps.webhookSecret),
-    ...consumer({
+    ...consumer<OrdersEvent>({
       "order.payment_requested": on(z.object({ orderId: z.string(), amount: z.int() }), ({ orderId, amount }) =>
         payments.charge(orderId, amount),
       ),

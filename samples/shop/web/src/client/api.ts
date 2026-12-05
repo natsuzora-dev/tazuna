@@ -1,4 +1,5 @@
 import { type ClientResponse, hc, parseResponse } from "hono/client";
+import { z } from "zod";
 import type { InventoryApi } from "../server/inventory/index.ts";
 import type { OrdersApi } from "../server/orders/index.ts";
 import type { PaymentsApi } from "../server/payments/index.ts";
@@ -9,11 +10,12 @@ export const ordersApi = hc<OrdersApi>("/api/orders");
 export const inventoryApi = hc<InventoryApi>("/api/inventory");
 export const paymentsApi = hc<PaymentsApi>("/api/payments");
 
-interface Problem {
-  type: string;
-  title: string;
-  errors?: { path: string; message: string }[];
-}
+const problem = z.object({
+  type: z.string(),
+  title: z.string(),
+  errors: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+});
+type Problem = z.infer<typeof problem>;
 
 export class ApiError extends Error {
   readonly problem: Problem;
@@ -25,7 +27,7 @@ export class ApiError extends Error {
 }
 
 export async function body<T extends ClientResponse<unknown>>(response: T) {
-  if (!response.ok) throw new ApiError((await response.json()) as Problem);
+  if (!response.ok) throw new ApiError(problem.parse(await response.json()));
   return parseResponse(response);
 }
 

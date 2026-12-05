@@ -35,7 +35,8 @@ const namesShown = (lines: Line[]): string[] => [
 /**
  * The service's name for each name a spec trace's out lines show (fresh ids and request ids). The spec and the
  * service make the same things in the same order, each under its own names, so the n-th name of one is the n-th of
- * the other.
+ * the other. A name the service has not made, as when a broken service skips a request, stays the spec's: the replay
+ * goes on, and verify reports the difference.
  */
 function ownNames(spec: Line[], own: Line[]): Map<string, string> {
   const shown = namesShown(own);

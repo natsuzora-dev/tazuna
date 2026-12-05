@@ -10,6 +10,11 @@ import { type cancelReasons, orderLines, type orderStatuses, orders, prices } fr
 export type OrderStatus = (typeof orderStatuses)[number];
 export type CancelReason = (typeof cancelReasons)[number];
 
+/** Where an order stands. Only a cancelled order has a reason; the table's check says the same of its rows. */
+export type OrderState =
+  | { status: Exclude<OrderStatus, "cancelled">; cancelReason: null }
+  | { status: "cancelled"; cancelReason: CancelReason };
+
 export interface Line {
   sku: string;
   quantity: number;
@@ -22,8 +27,7 @@ const openStatuses: readonly OrderStatus[] = ["awaiting_stock", "awaiting_paymen
 const moves = {
   requestPayment: { from: ["awaiting_stock"], to: "awaiting_payment" },
   confirm: { from: ["awaiting_payment"], to: "confirmed" },
-  cancel: { from: openStatuses, to: "cancelled" },
-} as const satisfies Record<string, { from: readonly OrderStatus[]; to: OrderStatus }>;
+} as const satisfies Record<string, { from: readonly OrderStatus[]; to: OrderState["status"] }>;
 
 /** A mail the provider writes from one of its templates, which hold the wording, and the values it fills in. */
 export interface Mail {
@@ -44,19 +48,28 @@ export type OrdersDb = ReturnType<typeof openOrdersDb>;
 type Tx = Parameters<Parameters<OrdersDb["transaction"]>[0]>[0];
 type OrderRow = typeof orders.$inferSelect;
 
+function state({ id, status, cancelReason }: OrderRow): OrderState {
+  if (status !== "cancelled") return { status, cancelReason: null };
+  if (cancelReason === null) throw new Error(`order ${id} is cancelled without a reason`);
+  return { status, cancelReason };
+}
+
 export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock; mailer: Mailer }) {
   const emit = (tx: Tx, event: OrdersEvent) => publish(tx, event, clock.now());
 
   const find = (tx: Tx | OrdersDb, id: string) => tx.select().from(orders).where(eq(orders.id, id)).get();
 
-  function move(tx: Tx, order: OrderRow, name: keyof typeof moves, cancelReason: CancelReason | null = null) {
-    if (!(moves[name].from as readonly OrderStatus[]).includes(order.status)) return false;
-    tx.update(orders).set({ status: moves[name].to, cancelReason }).where(eq(orders.id, order.id)).run();
+  function update(tx: Tx, order: OrderRow, from: readonly OrderStatus[], to: OrderState) {
+    if (!from.includes(order.status)) return false;
+    tx.update(orders).set(to).where(eq(orders.id, order.id)).run();
     return true;
   }
 
+  const move = (tx: Tx, order: OrderRow, name: keyof typeof moves) =>
+    update(tx, order, moves[name].from, { status: moves[name].to, cancelReason: null });
+
   function cancel(tx: Tx, order: OrderRow, reason: CancelReason) {
-    if (!move(tx, order, "cancel", reason)) return false;
+    if (!update(tx, order, openStatuses, { status: "cancelled", cancelReason: reason })) return false;
     emit(tx, { type: "order.cancelled", payload: { orderId: order.id, reason } });
     return true;
   }
@@ -78,8 +91,8 @@ export function createOrders({ db, clock, mailer }: { db: OrdersDb; clock: Clock
   }
 
   function view(order: OrderRow, lines: (Line & { position: number })[]) {
-    const { id, email, totalCents, status, cancelReason, placedAt, payBy } = order;
-    return { id, email, lines, total: totalCents, status, cancelReason, placedAt, payBy };
+    const { id, email, totalCents, placedAt, payBy } = order;
+    return { id, email, lines, total: totalCents, ...state(order), placedAt, payBy };
   }
 
   return {
