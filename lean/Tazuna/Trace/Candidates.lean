@@ -1,17 +1,9 @@
 import Tazuna.Trace.Pairs
 
-/-! The bindings verify still holds possible, one name space at a time: blocks of keys and names, where a block's keys
-are its names in some one to one way (`SpaceCandidates.Has`). A block of one key is a decided binding. Verify narrows the blocks
-as lines tell keys apart (`refineBy`, exact by `refineBy_has`) and splits a key off when it must choose (`narrow`, exact
-by `narrow_has`), so it never enumerates the bindings of alike ids a window shows; a later line that names one of them
-decides it then. Ids and wire ids are two spaces (`Candidates`), so no block mixes them; a window's keys and names,
-which mix them, split by space where they reach the blocks. -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-/-- A binding of the spec's ids and wire ids to the trace's names: ids to id names, wire ids to wire names. -/
 structure Binding where
   ids : IdV → String
   wires : Nat → String
@@ -21,7 +13,6 @@ def Binding.name (β : Binding) : Key → Name
   | .id x => .id (β.ids x)
   | .wire n => .wire (β.wires n)
 
-/-- The name a binding gives a key, within the key's space. -/
 def Binding.str (β : Binding) : Key → String
   | .id x => β.ids x
   | .wire n => β.wires n
@@ -35,7 +26,6 @@ theorem nodup_map_of_inj {α β : Type} {f : α → β} : {l : List α} → l.No
     exact ⟨fun a ha he => h.1 (by have := hi a (by simp [ha]) x (by simp) he; subst this; exact ha),
       nodup_map_of_inj h.2 fun a ha b hb => hi a (by simp [ha]) b (by simp [hb])⟩
 
-/-- A list without repeats inside another of the same length without repeats holds the same items. -/
 theorem perm_of_subset {α : Type} {a b : List α} (ha : a.Nodup) (hb : b.Nodup) (hs : a ⊆ b)
     (hl : a.length = b.length) : a.Perm b := by
   classical
@@ -51,7 +41,6 @@ theorem perm_of_subset {α : Type} {a b : List α} (ha : a.Nodup) (hb : b.Nodup)
 
 abbrev Block (κ ν : Type) := List κ × List ν
 
-/-- The bindings verify still holds possible in one space, whose keys are `κ` and names `ν`. -/
 structure SpaceCandidates (κ ν : Type) where
   blocks : List (Block κ ν) := []
 
@@ -63,13 +52,11 @@ def keys (C : SpaceCandidates κ ν) : List κ := C.blocks.flatMap (·.1)
 
 def names (C : SpaceCandidates κ ν) : List ν := C.blocks.flatMap (·.2)
 
-/-- No key or name lies in two blocks or twice in one, and a block has as many keys as names. -/
 structure Ok (C : SpaceCandidates κ ν) : Prop where
   keys : C.keys.Nodup
   names : C.names.Nodup
   len : ∀ b ∈ C.blocks, b.1.length = b.2.length
 
-/-- The binding `f` is one the blocks hold possible: each block's keys are its names. -/
 def Has (f : κ → ν) (C : SpaceCandidates κ ν) : Prop := ∀ b ∈ C.blocks, (b.1.map f).Perm b.2
 
 variable {C : SpaceCandidates κ ν} {f : κ → ν}
@@ -125,13 +112,11 @@ theorem mem_names {b : Block κ ν} (hb : b ∈ C.blocks) {s : ν} (hs : s ∈ b
 
 variable [DecidableEq κ] [DecidableEq ν]
 
-/-- The blocks with key `k` bound to name `s`: the block that holds them splits into the pair and the rest. -/
 def narrow (C : SpaceCandidates κ ν) (k : κ) (s : ν) : SpaceCandidates κ ν :=
   ⟨C.blocks.flatMap fun b =>
     if b.1.contains k then ([k], [s]) :: if (b.1.erase k).isEmpty then [] else [(b.1.erase k, b.2.erase s)]
     else [b]⟩
 
-/-- Binding a key to one of its block's names keeps the bindings that bind it so, and only those. -/
 theorem narrow_has (hC : C.Ok) {b : Block κ ν} (hb : b ∈ C.blocks) {k : κ} {s : ν} (hk : k ∈ b.1) (hs : s ∈ b.2) :
     (C.narrow k s).Has f ↔ C.Has f ∧ f k = s := by
   have only : ∀ b' ∈ C.blocks, k ∈ b'.1 → b' = b := fun b' hb' hk' => hC.block_unique hb' hb hk' hk
@@ -179,13 +164,10 @@ def outK (K : List κ) (b : Block κ ν) : List κ := b.1.filter (!K.contains ·
 def inN (N : List ν) (b : Block κ ν) : List ν := b.2.filter (N.contains ·)
 def outN (N : List ν) (b : Block κ ν) : List ν := b.2.filter (!N.contains ·)
 
-/-- The parts of a block one window fact `(K, N)` splits it into: its keys among `K` with its names among `N`, and the
-rest; none if they cannot match. -/
 def splitBy (K : List κ) (N : List ν) (b : Block κ ν) : Option (List (Block κ ν)) :=
   if (inK K b).length = (inN N b).length then some ([(inK K b, inN N b), (outK K b, outN N b)].filter (!·.1.isEmpty))
   else none
 
-/-- The blocks narrowed by one window fact; none if it contradicts them. -/
 def refine1 (C : SpaceCandidates κ ν) (c : List κ × List ν) : Option (SpaceCandidates κ ν) :=
   (C.blocks.mapM (splitBy c.1 c.2)).map fun bss => ⟨bss.flatten⟩
 
@@ -256,8 +238,6 @@ theorem splitBy_flat {K : List κ} {N : List ν} {b : Block κ ν} {ps : List (B
       simp [h1, h2, e2]
     · simp [h1, h2]
 
-/-- One window fact narrows the blocks exactly: the bindings left are those the blocks held possible that bind the
-fact's keys to its names. -/
 theorem refine1_has (hC : C.Ok) {K : List κ} {N : List ν} (hK : K.Nodup) (hN : N.Nodup) (hKs : K ⊆ C.keys)
     (hKN : K.length = N.length) {C' : SpaceCandidates κ ν} (h : C.refine1 (K, N) = some C') :
     C'.Ok ∧ C'.keys.Perm C.keys ∧ C'.names.Perm C.names ∧ (C'.Has f ↔ C.Has f ∧ (K.map f).Perm N) := by
@@ -361,25 +341,20 @@ def blockOf (C : SpaceCandidates κ ν) (k : κ) : Option (Block κ ν) := C.blo
 
 def blockOfName (C : SpaceCandidates κ ν) (s : ν) : Option (Block κ ν) := C.blocks.find? (·.2.contains s)
 
-/-- A key's skeleton label: its block's first key, the same for every key and name of the block. -/
 def lab (C : SpaceCandidates κ ν) (k : κ) : Option κ := (C.blockOf k).bind (·.1.head?)
 
 def labName (C : SpaceCandidates κ ν) (s : ν) : Option κ := (C.blockOfName s).bind (·.1.head?)
 
-/-- Whether a label's block is undecided: two or more keys. -/
 def undecided (C : SpaceCandidates κ ν) : Option κ → Bool
   | some k => (C.blockOf k).any (2 ≤ ·.1.length)
   | none => false
 
-/-- The names of an undecided key's block, which verify decides the key by. -/
 def choices (C : SpaceCandidates κ ν) (k : κ) : Option (List ν) :=
   (C.blockOf k).bind fun b => if 2 ≤ b.1.length then some b.2 else none
 
-/-- The keys of an undecided name's block, which verify decides the name by. -/
 def undecidedOf (C : SpaceCandidates κ ν) (s : ν) : Option (List κ) :=
   (C.blockOfName s).bind fun b => if 2 ≤ b.1.length then some b.1 else none
 
-/-- `k` is a key of an undecided block and `s` one of the block's names. -/
 def Choice (C : SpaceCandidates κ ν) (k : κ) (s : ν) : Prop := ∃ b ∈ C.blocks, k ∈ b.1 ∧ s ∈ b.2 ∧ 2 ≤ b.1.length
 
 omit [DecidableEq κ] [DecidableEq ν] in
@@ -422,12 +397,10 @@ theorem lab_some (hC : C.Ok) {k : κ} (hk : k ∈ C.keys) : ∃ k0, C.lab k = so
   obtain ⟨k0, hk0⟩ := head_some hkb
   exact ⟨k0, by simp only [lab, blockOf_eq hC hb hkb, Option.bind_some, hk0]⟩
 
-/-- A binding the blocks hold possible keeps each key in its block. -/
 theorem Has.lab (hC : C.Ok) (h : C.Has f) {k : κ} (hk : k ∈ C.keys) : C.labName (f k) = C.lab k := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
   simp only [SpaceCandidates.lab, labName, blockOf_eq hC hb hkb, blockOfName_eq hC hb ((h b hb).mem_iff.1 (List.mem_map_of_mem hkb))]
 
-/-- A binding the blocks hold possible binds a decided block's key to its name. -/
 theorem Has.decided (hC : C.Ok) (h : C.Has f) {k : κ} {s : ν} (hk : k ∈ C.keys) (hs : s ∈ C.names)
     (hl : C.lab k = C.labName s) (hu : C.undecided (C.lab k) = false) : f k = s := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
@@ -456,7 +429,6 @@ theorem choices_some {k : κ} {ns : List ν} (h : C.choices k = some ns) : ∀ s
   · cases h
 
 omit [DecidableEq ν] in
-/-- A key whose label is undecided has its block's names to decide it by, one of them its name. -/
 theorem choices_of_undecided (hC : C.Ok) (h : C.Has f) {k : κ} (hk : k ∈ C.keys)
     (hu : C.undecided (C.lab k) = true) : ∃ ns, C.choices k = some ns ∧ f k ∈ ns := by
   obtain ⟨b, hb, hkb⟩ := List.mem_flatMap.1 hk
@@ -486,7 +458,6 @@ theorem undecidedOf_has (h : C.Has f) {s : ν} {ks : List κ} (hu : C.undecidedO
   · cases hu
 
 omit [DecidableEq κ] in
-/-- A name of a decided block is the name of its one key. -/
 theorem undecidedOf_none (hC : C.Ok) {s : ν} (h : C.undecidedOf s = none) (hsC : s ∈ C.names) :
     ∃ k, ([k], [s]) ∈ C.blocks := by
   obtain ⟨b, hb, hsb⟩ := List.mem_flatMap.1 hsC
@@ -555,7 +526,6 @@ theorem sum_flatMap {α γ : Type} (T : α → List γ) (w : γ → Nat) : (l : 
   | [] => rfl
   | x :: l => by simp [List.flatMap_cons, List.sum_append, sum_flatMap T w l]
 
-/-- Items without repeats, in order of their last appearance. -/
 def nub {α : Type} [DecidableEq α] : List α → List α
   | [] => []
   | x :: xs => if x ∈ nub xs then nub xs else x :: nub xs
@@ -611,10 +581,8 @@ namespace SpaceCandidates
 
 variable {κ ν : Type} [DecidableEq κ] [DecidableEq ν] {C : SpaceCandidates κ ν} {f : κ → ν}
 
-/-- How undecided the blocks are: the keys of blocks with two or more. Deciding a key lowers it. -/
 def weight (C : SpaceCandidates κ ν) : Nat := (C.blocks.map fun b => if 2 ≤ b.1.length then b.1.length else 0).sum
 
-/-- Deciding a key of an undecided block lowers the weight. -/
 theorem narrow_lt {k : κ} {s : ν} (hc : C.Choice k s) : (C.narrow k s).weight < C.weight := by
   obtain ⟨b, hb, hk, -, h2⟩ := hc
   let w : Block κ ν → Nat := fun b => if 2 ≤ b.1.length then b.1.length else 0
@@ -651,9 +619,6 @@ def newKeys (C : SpaceCandidates κ ν) (ks : List κ) : List κ := nub (ks.filt
 
 def newNames (C : SpaceCandidates κ ν) (ns : List ν) : List ν := nub (ns.filter (!C.names.contains ·))
 
-/-- The blocks with a block of a window's new keys and new names: keys the window shows that no block holds, and names
-its trace lines hold that no block holds. None if the counts differ, as no one-to-one binding can then read the
-window. -/
 def addNew (C : SpaceCandidates κ ν) (ks : List κ) (ns : List ν) : Option (SpaceCandidates κ ν) :=
   if (C.newKeys ks).length = (C.newNames ns).length then
     some ⟨C.blocks ++ if (C.newKeys ks).isEmpty then [] else [(C.newKeys ks, C.newNames ns)]⟩
@@ -702,8 +667,6 @@ theorem addNew_ok (hC : C.Ok) {ks : List κ} {ns : List ν} {C' : SpaceCandidate
       by_cases hc : s ∈ C.names <;> simp [hc]
   · cases h
 
-/-- Where a binding the blocks hold possible binds the window's new keys one to one onto its new names, the new blocks
-hold it possible. -/
 theorem addNew_complete (h : C.Has f) {ks : List κ} {ns : List ν}
     (hinj : ∀ a ∈ C.keys ++ ks, ∀ b ∈ C.keys ++ ks, f a = f b → a = b) (hks : ∀ k ∈ ks, f k ∈ ns)
     (hns : ∀ s ∈ ns, ∃ k ∈ C.keys ++ ks, f k = s) :
@@ -731,7 +694,6 @@ theorem addNew_complete (h : C.Has f) {ks : List κ} {ns : List ν}
     · simp at hb
     · simp only [List.mem_singleton] at hb; subst hb; exact part
 
-/-- Deciding a key keeps the keys and names, and the blocks' form. -/
 theorem narrow_ok (hC : C.Ok) {k : κ} {s : ν} (hc : C.Choice k s) :
     (C.narrow k s).Ok ∧ (C.narrow k s).keys.Perm C.keys ∧ (C.narrow k s).names.Perm C.names := by
   obtain ⟨b, hb, hk, hs, -⟩ := hc
@@ -782,7 +744,6 @@ theorem narrow_ok (hC : C.Ok) {k : κ} {s : ν} (hc : C.Choice k s) :
   exact T b' hb' p hp
 
 omit [DecidableEq κ] [DecidableEq ν] in
-/-- Blocks in form hold some binding possible: each block's keys to its names in order. -/
 theorem Ok.exists_has [Inhabited ν] (hC : C.Ok) : ∃ f : κ → ν, C.Has f := by
   classical
   let L := C.blocks.flatMap fun b => b.1.zip b.2
@@ -804,7 +765,6 @@ theorem Ok.exists_has [Inhabited ν] (hC : C.Ok) : ∃ f : κ → ν, C.Has f :=
 
 end SpaceCandidates
 
-/-- The bindings verify still holds possible: the ids' blocks and the wire ids' blocks. -/
 structure Candidates where
   ids : SpaceCandidates IdV String := {}
   wires : SpaceCandidates Nat String := {}
@@ -819,7 +779,6 @@ theorem Binding.wires_name (β : Binding) (K : List Key) : Name.wires (K.map β.
   | nil => rfl
   | cons k K ih => cases k <;> simp [Name.wires, Key.wires, Binding.name] at ih ⊢ <;> exact ih
 
-/-- A binding binds keys to names exactly when it does so space by space. -/
 theorem Binding.perm_iff (β : Binding) (K : List Key) (N : List Name) : (K.map β.name).Perm N ↔
     ((Key.ids K).map β.ids).Perm (Name.ids N) ∧ ((Key.wires K).map β.wires).Perm (Name.wires N) := by
   constructor
@@ -875,12 +834,10 @@ theorem Has.congr {β' : Binding} (hβ : ∀ k ∈ C.keys, β.name k = β'.name 
   ⟨h.1.congr fun x hx => by simpa [Binding.name] using hβ (.id x) (by simpa using hx),
     h.2.congr fun n hn => by simpa [Binding.name] using hβ (.wire n) (by simpa using hn)⟩
 
-/-- The blocks with key `k` bound to the name `s` of its space. -/
 def narrow (C : Candidates) : Key → String → Candidates
   | .id x, s => { C with ids := C.ids.narrow x s }
   | .wire n, s => { C with wires := C.wires.narrow n s }
 
-/-- `k` is a key of an undecided block and `s` one of the block's names. -/
 def Choice (C : Candidates) : Key → String → Prop
   | .id x, s => C.ids.Choice x s
   | .wire n, s => C.wires.Choice n s
@@ -909,13 +866,11 @@ theorem narrow_lt : ∀ {k : Key} {s : String}, C.Choice k s → (C.narrow k s).
   | .id _, _, hc => by have := SpaceCandidates.narrow_lt hc; simp only [weight, narrow]; omega
   | .wire _, _, hc => by have := SpaceCandidates.narrow_lt hc; simp only [weight, narrow]; omega
 
-/-- The blocks narrowed by one window fact, its keys and names split by space; none if it contradicts them. -/
 def refine1 (C : Candidates) (c : List Key × List Name) : Option Candidates :=
   if (Key.ids c.1).length = (Name.ids c.2).length ∧ (Key.wires c.1).length = (Name.wires c.2).length then do
     pure ⟨← C.ids.refine1 (Key.ids c.1, Name.ids c.2), ← C.wires.refine1 (Key.wires c.1, Name.wires c.2)⟩
   else none
 
-/-- The blocks narrowed by every fact a window gave; none if they contradict the blocks. -/
 def refineBy (C : Candidates) (cs : Cons) : Option Candidates := cs.foldlM refine1 C
 
 theorem refine1_has (hC : C.Ok) {K : List Key} {N : List Name} (hK : K.Nodup) (hN : N.Nodup) (hKs : K ⊆ C.keys)
@@ -939,7 +894,6 @@ theorem refine1_has (hC : C.Ok) {K : List Key} {N : List Name} (hK : K.Nodup) (h
     exact ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, c⟩, b, d⟩, fun ⟨⟨a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
   · cases h
 
-/-- Every fact of a window narrows the blocks exactly. -/
 theorem refineBy_has : (cs : Cons) → {C C' : Candidates} → C.Ok →
     (∀ c ∈ cs, c.1.Nodup ∧ c.2.Nodup ∧ c.1 ⊆ C.keys) → C.refineBy cs = some C' →
     C'.Ok ∧ C'.keys.Perm C.keys ∧ C'.names.Perm C.names ∧ (C'.Has β ↔ C.Has β ∧ ∀ c ∈ cs, (c.1.map β.name).Perm c.2)
@@ -960,7 +914,6 @@ theorem refineBy_has : (cs : Cons) → {C C' : Candidates} → C.Ok →
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1, h2, h3⟩
     · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1, h2⟩, h3⟩
 
-/-- Where some binding the blocks hold possible meets every fact, narrowing by them succeeds. -/
 theorem refineBy_some : (cs : Cons) → {C : Candidates} → C.Ok →
     (∀ c ∈ cs, c.1.Nodup ∧ c.2.Nodup ∧ c.1 ⊆ C.keys) → C.Has β →
     (∀ c ∈ cs, (c.1.map β.name).Perm c.2) → ∃ C', C.refineBy cs = some C'
@@ -991,7 +944,6 @@ theorem refineBy_some : (cs : Cons) → {C : Candidates} → C.Ok →
       fun c' hc' => hp c' (by simp [hc'])
     exact ⟨C', by simp only [refineBy, List.foldlM_cons, h1]; exact h2⟩
 
-/-- A key's skeleton label: its block's first key. -/
 def lab (C : Candidates) : Key → Option Key
   | .id x => (C.ids.lab x).map .id
   | .wire n => (C.wires.lab n).map .wire
@@ -1005,12 +957,10 @@ def undecided (C : Candidates) : Option Key → Bool
   | some (.wire n) => C.wires.undecided (some n)
   | none => false
 
-/-- The names of an undecided key's block, which verify decides the key by. -/
 def choices (C : Candidates) : Key → Option (List String)
   | .id x => C.ids.choices x
   | .wire n => C.wires.choices n
 
-/-- The first of the names that lies in an undecided block, with the block's keys, which verify decides it by. -/
 def undecidedIn (C : Candidates) (ns : List Name) : Option (List Key × String) :=
   ns.findSome? fun
     | .id s => (C.ids.undecidedOf s).map fun ks => (ks.map .id, s)
@@ -1022,7 +972,6 @@ theorem undecided_map_id {o : Option IdV} : C.undecided (o.map .id) = C.ids.unde
 theorem undecided_map_wire {o : Option Nat} : C.undecided (o.map .wire) = C.wires.undecided o := by
   cases o <;> rfl
 
-/-- A binding the blocks hold possible respects them, as `pairs_iff` needs. -/
 theorem resp (hC : C.Ok) (h : C.Has β) : Resp C.lab C.labName C.undecided β.name (· ∈ C.keys) (· ∈ C.names) := by
   refine ⟨fun k hk => ?_, fun k s hk hs hl hu => ?_⟩
   · cases k with
@@ -1104,7 +1053,6 @@ theorem undecidedIn_wire {ns : List Name} (h : C.undecidedIn ns = none) {s : Str
     C.wires.undecidedOf s = none := by
   simpa using List.findSome?_eq_none_iff.1 h _ hs
 
-/-- The blocks with a block of a window's new keys and new names for each space. -/
 def addNew (C : Candidates) (ks : List Key) (ns : List Name) : Option Candidates := do
   pure ⟨← C.ids.addNew (Key.ids ks) (Name.ids ns), ← C.wires.addNew (Key.wires ks) (Name.wires ns)⟩
 
@@ -1123,8 +1071,6 @@ theorem addNew_ok (hC : C.Ok) {ks : List Key} {ns : List Name} {C' : Candidates}
     | id t => simpa using i3 t
     | wire t => simpa using w3 t
 
-/-- Where a binding the blocks hold possible binds the window's new keys one to one onto its new names, the new blocks
-hold it possible. -/
 theorem addNew_complete (h : C.Has β) {ks : List Key} {ns : List Name}
     (hinj : ∀ a ∈ C.keys ++ ks, ∀ b ∈ C.keys ++ ks, β.name a = β.name b → a = b) (hks : ∀ k ∈ ks, β.name k ∈ ns)
     (hns : ∀ s ∈ ns, ∃ k ∈ C.keys ++ ks, β.name k = s) :
@@ -1156,15 +1102,11 @@ theorem Ok.exists_has (hC : C.Ok) : ∃ β : Binding, C.Has β := by
   obtain ⟨g, hg⟩ := hC.wires.exists_has
   exact ⟨⟨f, g⟩, hf, hg⟩
 
-/-- What a window's trees do to the blocks. -/
 inductive Narrowed where
   | done (C' : Candidates)
   | differs
-  /-- Items of the window tie undecided keys: decide `k` first, by each name `ns` of its block. -/
   | decide (k : Key) (ns : List String)
 
-/-- The blocks narrowed by a window, whose spec trees are `es` and trace trees `ws`, all their keys and names in the
-blocks. -/
 def window (C : Candidates) (es : List (Tree Key)) (ws : List (Tree Name)) : Narrowed :=
   if Tree.Same ((Tree.bag es).map C.lab) ((Tree.bag ws).map C.labName) then
     match pairs C.lab C.labName C.undecided (.bag es) (.bag ws) with
@@ -1184,8 +1126,6 @@ theorem pairs_cons {es : List (Tree Key)} {ws : List (Tree Name)} {cs : Cons} (h
   obtain ⟨a, -, d, e, -⟩ := pairs_ok _ _ _ h c hc
   exact ⟨d, e, fun k hk => hes k (by simpa [Tree.leaves] using a hk)⟩
 
-/-- A window narrows the blocks exactly: the bindings left are those the blocks held possible under which the window's
-trees are the trace's. -/
 theorem window_done (hC : C.Ok) {es : List (Tree Key)} {ws : List (Tree Name)} (hes : ∀ k ∈ Tree.leavess es, k ∈ C.keys)
     (hws : ∀ s ∈ Tree.leavess ws, s ∈ C.names) {C' : Candidates} (h : C.window es ws = .done C') :
     C'.Ok ∧ C'.keys.Perm C.keys ∧ C'.names.Perm C.names ∧
@@ -1213,8 +1153,6 @@ theorem window_done (hC : C.Ok) {es : List (Tree Key)} {ws : List (Tree Name)} (
       · cases h
   · cases h
 
-/-- Where the blocks hold possible a binding under which the window's trees are the trace's, the window narrows to
-blocks that keep it, or asks to decide a key of an undecided block by names that include the binding's. -/
 theorem window_complete (hC : C.Ok) {es : List (Tree Key)} {ws : List (Tree Name)}
     (hes : ∀ k ∈ Tree.leavess es, k ∈ C.keys) (hws : ∀ s ∈ Tree.leavess ws, s ∈ C.names) (h : C.Has β)
     (hs : Tree.Same ((Tree.bag es).map β.name) (Tree.bag ws)) :

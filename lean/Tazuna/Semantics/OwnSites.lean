@@ -1,17 +1,7 @@
 import Tazuna.Semantics.Emits
 
-/-! Which own effects one run of a function that returns effects can start together, and with which inputs. A list of
-effects a reaction returns holds the effects of one path through its code: a `case` takes one clause, and a list
-written in place holds each of its items once. So two own effects the run starts at different places of the list are
-answered at a pair of sites one path writes (`OwnSites.pairs`), and an own effect is answered at a site the path writes, with
-an input whose constructors and integer literals the `send_command` or `send_query` writes (`OwnSites.items`, `SPat`). Where
-the code is any other expression, the run can start any number of effects of any site the expression writes, with any
-input (`OwnSites.any`, read off `ExprAt.reach_live`). `ExprAt.ownSites_ok` proves the reading for the variables of a run, which hold
-data. -/
-
 namespace Tazuna.Ir
 
-/-- The site of the kept function an own effect runs at its answer. -/
 def OwnEffectV.site {e : Ty} : OwnEffectV e → SiteId
   | .command _ _ _ _ _ f => f.source.site
   | .query _ _ _ _ _ f => f.source.site
@@ -48,7 +38,6 @@ end
 instance : DecidableEq SPat := SPat.decEq
 
 mutual
-/-- Whether a value is what the pattern says. -/
 def SPat.Fits : SPat → (t : Ty) → t.den → Prop
   | .int n, .int, x => x = n
   | .ctor k fs, .adt _ _ vs, x => ∃ v y, x = Alts.inj v y ∧ v.val = k ∧ SPat.Fitss fs (vs.get v) y
@@ -58,7 +47,6 @@ def SPat.Fitss : List SPat → (ts : List Ty) → Ty.dens ts → Prop
   | _, _, _ => True
 end
 
-/-- What every pattern of `ps` allows: the pattern where they are all the same, else anything. -/
 def SPat.common : List SPat → SPat
   | [] => .any
   | p :: ps => if ps.all (fun q => decide (q = p)) then p else .any
@@ -81,7 +69,6 @@ theorem SPat.common_fits {ps : List SPat} {p : SPat} (hp : p ∈ ps) {t : Ty} {x
         exact this ▸ h
     · exact SPat.fits_any
 
-/-- The input of an own effect is what the pattern says. -/
 def OwnEffectV.Fits {e : Ty} : OwnEffectV e → SPat → Prop
   | .command _ _ i _ value _, p => ∀ h : i.isData = true, p.Fits i (Ty.up i h value)
   | .query _ _ i _ value _, p => ∀ h : i.isData = true, p.Fits i (Ty.up i h value)
@@ -97,7 +84,6 @@ section
 variable {G : List Ty}
 
 mutual
-/-- What the value an expression builds can be (`SPat`). -/
 def ExprAt.spat {Γ : List Ty} {t : Ty} : Expr G Γ t → SPat
   | .int n => .int n
   | .bool b => .ctor (if b then 0 else 1) []
@@ -108,7 +94,6 @@ def ExprsAt.spats {Γ ts : List Ty} : Exprs G Γ ts → List SPat
   | .cons e es => ExprAt.spat e :: ExprsAt.spats es
 end
 
-/-- What the `k`th expression builds can be. -/
 def ExprsAt.spatAt {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → SPat
   | _, .nil, _ => .any
   | _, .cons e _, 0 => e.spat
@@ -144,26 +129,21 @@ def sites (c : OwnSites) : List SiteId := c.items.map (·.1)
 
 def empty : OwnSites := ⟨[], []⟩
 
-/-- One effect answered at one of `ss`, with any input. -/
 def one (ss : List SiteId) : OwnSites := ⟨ss.map (·, .any), []⟩
 
-/-- Any number of own effects answered at the kept functions `ss`, with any inputs. -/
 def any (ss : List AnySite) : OwnSites :=
   let ids := ss.map (·.source.site)
   ⟨ids.map (·, .any), ids.flatMap fun a => ids.map (a, ·)⟩
 
 def union (a b : OwnSites) : OwnSites := ⟨a.items ++ b.items, a.pairs ++ b.pairs⟩
 
-/-- What `a` holds followed by what `b` holds. -/
 def append (a b : OwnSites) : OwnSites :=
   ⟨a.items ++ b.items, a.pairs ++ b.pairs ++ a.sites.flatMap fun x => b.sites.map (x, ·)⟩
 
-/-- Whether two own effects answered at `s1` and `s2` can be at two places. -/
 def Rel (c : OwnSites) (s1 s2 : SiteId) : Prop := (s1, s2) ∈ c.pairs ∨ (s2, s1) ∈ c.pairs
 
 end OwnSites
 
-/-- The own effects of `xs` are as an item of `c` says, and two of them at different places at a pair of `c`. -/
 def OwnSitesOk {e : Ty} (c : OwnSites) (xs : List (EffectV e)) : Prop :=
   (∀ x ∈ xs, ∀ o, x.own? = some o → ∃ p, (o.site, p) ∈ c.items ∧ o.Fits p) ∧
     xs.Pairwise fun x y => ∀ o1 o2, x.own? = some o1 → y.own? = some o2 → c.Rel o1.site o2.site
@@ -220,11 +200,9 @@ theorem OwnSitesOk.send {s : SiteId} {p : SPat} {x : EffectV e} (h : ∀ o, x.ow
 
 theorem OwnSitesOk.empty : OwnSitesOk (e := e) OwnSites.empty [] := ⟨fun _ h => (by cases h), List.Pairwise.nil⟩
 
-/-- `OwnSitesOk` where the items are effects; nothing for items of another type. -/
 def OwnSitesOkList (c : OwnSites) (t : Ty) (xs : List t.den) : Prop :=
   ∀ e (h : t = .dsl .effect [e]), OwnSitesOk c (cast (congrArg (fun t => List t.den) h) xs)
 
-/-- `OwnSitesOk` where the value is a list of effects, or an optional effect; nothing for a value of another type. -/
 def OwnSitesOkValue (c : OwnSites) (t : Ty) (x : t.den) : Prop :=
   (∀ u (h : t = .list u), OwnSitesOkList c u (cast (congrArg Ty.den h) x)) ∧
     ∀ u (h : t = Ty.option u), OwnSitesOkList c u (Ty.toOption (cast (congrArg Ty.den h) x)).toList
@@ -247,7 +225,6 @@ theorem OwnSitesOkList.append {a b : OwnSites} {t : Ty} {xs ys : List t.den} (ha
 
 theorem OwnSitesOkList.empty {t : Ty} : OwnSitesOkList OwnSites.empty t [] := fun _ h => by subst h; exact OwnSitesOk.empty
 
-/-- An effect that reaches `P` is answered at a site of `P`. -/
 theorem own_site_of_reach {P : List AnySite} {x : EffectV e} (h : x.Reach P) :
     ∀ o, x.own? = some o → o.site ∈ P.map (·.source.site) := by
   intro o ho
@@ -289,7 +266,6 @@ def ExprAt.oneOwnSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : OwnSites :=
     else OwnSites.one ((e.liveSites i ok D).map (·.source.site))
   | e => OwnSites.one ((e.liveSites i ok D).map (·.source.site))
 
-/-- What the fields an expression builds hold, each one effect. -/
 def ExprsAt.oneOwnSitess {Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → OwnSites
   | _, .nil => OwnSites.empty
   | _, .cons x xs => (x.oneOwnSites i ok D).append (ExprsAt.oneOwnSitess xs)
@@ -321,8 +297,6 @@ end
 theorem Prim.sends_eq {p : Prim} (h : p.sends = true) : p = .sendCommand ∨ p = .sendQuery := by
   cases p <;> simp_all [Prim.sends]
 
-/-- A `send_command` or `send_query` whose `on_answer` is written in place starts an effect answered there, with an
-input its second argument builds. -/
 theorem send_fits {G Γ ps : List Ty} {ev : Ty} (D : Defs G) (f : Expr G Γ (.fn ps (.dsl .effect [ev])))
     (args : Exprs G Γ ps) (hs : sendPrim f = true) {s : SiteId} (hc : args.closeSiteAt? 2 = some s)
     (ρ : Ty.dens Γ) :
@@ -358,8 +332,6 @@ include hi hok
 
 set_option linter.unusedSectionVars false
 
-/-- Where its variables hold data built with allowed constructors, an expression's value reaches only the kept
-functions it writes (`ExprAt.liveSites`). -/
 theorem ExprAt.reach_liveSites {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
     (ρ : Ty.dens Γ) (hρ : ∀ P, Reaches P Γ ρ) (hoρ : Oks i okV Γ ρ) :
     Reach (e.liveSites i ok D) t (e.eval D D.eval ρ) :=
@@ -391,8 +363,6 @@ theorem ExprAt.coAny_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t)
   OwnSitesOkValue.any (ExprAt.reach_liveSites (D := D) hi hok e ρ hρ hoρ)
 
 mutual
-/-- Where its variables hold data built with allowed constructors, the list of effects an expression returns holds
-what `ExprAt.ownSites` reads off it. -/
 theorem ExprAt.ownSites_ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) →
     (ρ : Ty.dens Γ) → (∀ P, Reaches P Γ ρ) → Oks i okV Γ ρ →
     OwnSitesOkValue (e.ownSites i ok D) t (e.eval D D.eval ρ)
@@ -471,7 +441,6 @@ section
 variable {i : Nat}
 
 mutual
-/-- Every value is `Ok` where every constructor is allowed. -/
 theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
   | .int, _ | .str, _ | .param _, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => trivial
   | .list t, _ => fun x _ => ok_true t x
@@ -511,14 +480,11 @@ end
 
 end
 
-/-- What a function that returns effects starts for allowed arguments (`ExprAt.ownSites` of a function written in place). -/
 def EffectFun.ownSites (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : OwnSites :=
   match f.source.body with
   | .lam body => body.ownSites i ok f.source.defs
   | body => OwnSites.any (body.uses sitesC f.source.defs)
 
-/-- A function that returns effects starts, for allowed arguments, what `EffectFun.ownSites` reads off it, where the values
-it captured are allowed. -/
 theorem EffectFun.ownSites_ok {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {ps : List Ty} {r : Ty}
     (f : EffectFun ps r) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env))
@@ -545,9 +511,6 @@ def reactionsOwnSites (i : Nat) (ok : Nat → Bool) {r e : Ty} : List (ReactionV
 
 namespace Step
 
-/-- The waiting own effects of a step in progress: each answered at a site of `C` (whose effects a step may start any
-number of, with any input) or as an item of `c` says, and two of them, where neither is answered at a site of `C`, at
-a pair `c` allows. -/
 def QueueOwnSites {v : ServiceV} (C : List SiteId) (c : OwnSites) (a : Acc v) : Prop :=
   (∀ o ∈ a.own, o.site ∈ C ∨ ∃ p, (o.site, p) ∈ c.items ∧ o.Fits p) ∧
     a.own.Pairwise fun o1 o2 => o1.site ∈ C ∨ o2.site ∈ C ∨ c.Rel o1.site o2.site
@@ -585,8 +548,6 @@ include hi hq hv hok
 
 set_option linter.unusedSectionVars false
 
-/-- An instance entering a state starts effects answered at the sites its machine's `effect` writes in a step without
-a clock line (`MachineV.liveSites`). -/
 theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0) (now : Int)
     (key : m.key.den0) (st : m.state.den0) (hst : ∀ j ns, m.enters = some (j, ns) →
       ∀ h : m.state.isData = true, Ok j (· ∈ ns) m.state (Ty.up _ h st)) :
@@ -603,7 +564,6 @@ theorem enter_machine {m : MachineV v.records v.event} (records : v.records.den0
     simp only [MachineV.liveSites, hen]
     exact MachineV.reach_live_effectAt m hen (fun _ h => h) key st records now (hst j ns hen) eff heff
 
-/-- One event's reactions start, together, what `reactionsOwnSites` reads off them. -/
 theorem reactions_ownSites (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
     (records : v.records.den0) (now : Int) : (ys : List (ReactionV v.records v.event)) → (∀ y ∈ ys, y ∈ v.reactions) →
     OwnSitesOk (reactionsOwnSites i ok ys) (ys.flatMap fun y => y.effectsAt ev records now)
@@ -617,8 +577,6 @@ theorem reactions_ownSites (ev : v.event.den0) (hev : ∀ h : v.event.isData = t
         simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))).1 _ rfl _ rfl
 
-/-- The cascade of one event, from a step in progress with nothing waiting, starts with own effects a machine's
-`effect` writes (`C` holds their sites) or that the reactions start together (`reactionsOwnSites`). -/
 theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
     (s : State v) (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
     {a : Acc v} (h : applyEvents T { state := s } [ev] = .ok a) :
@@ -680,7 +638,6 @@ def _root_.Tazuna.Ir.machinesOwnSites {r e : Ty} (ms : List (MachineV r e)) : Ow
   ⟨ms.flatMap fun m => (m.effect.ownSites prelude.length (fun _ => true)).items,
     ms.flatMap fun m => (m.effect.ownSites prelude.length (fun _ => true)).pairs⟩
 
-/-- An instance entering a state starts what its machine's `effect` reads off its code. -/
 theorem effectAt_ownSites {m : MachineV v.records v.event} (key : m.key.den0) (st : m.state.den0)
     (records : v.records.den0) (now : Int) :
     OwnSitesOk (m.effect.ownSites prelude.length (fun _ => true)) (m.effectAt key st records now) :=
@@ -688,8 +645,6 @@ theorem effectAt_ownSites {m : MachineV v.records v.event} (key : m.key.den0) (s
     (fun _ => ⟨fun _ => rfl, fun _ => trivial⟩) m.effect (oks_true _ _)
     (.inl (records, key, st, now, ()), ()) (oks_true _ _)).1 _ rfl _ rfl
 
-/-- The cascade of a clock line starts with effects as `machinesOwnSites` reads them: those of one instance entering a
-state. -/
 theorem clock_queueOwnSites {C : List SiteId}
     (s : State v) (t : Option (TimerRef v)) {s' : State v} {effs : List (Requester × EffectV v.event)}
     (hf : fire s t = some (s', effs)) {a : Acc v} (h : start { state := s' } effs = .ok a) :
@@ -722,8 +677,6 @@ include hi hq hv hok
 
 set_option linter.unusedSectionVars false
 
-/-- An internal step of the cascade keeps `QueueOwnSites`: the effects it starts are answered at sites the cascade's
-functions write for the events it can apply (`C` holds their sites), however many. -/
 theorem queueOwnSites_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : OwnSites}
     (hC : ∀ s ∈ v.liveSites i ok false, s.source.site ∈ C) {a : Acc v} (ha : QueueOwnSites C c a) {j : Nat}
     (hj : j < a.own.length) (he : EffectOk i okV (EffectV.own a.own[j])) {a' : Acc v}
@@ -756,8 +709,6 @@ def _root_.Tazuna.Ir.answerSites (P : List AnySite) (e : Ty) : List AnySite :=
     | .fn [_] r => (Ty.same r (.list e)).isSome
     | _ => false
 
-/-- An effect whose `on_answer` is written at an answer site that captures no value of the declaration `i` and
-builds only allowed constructors returns only allowed events. -/
 theorem effectOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi : UserDecl i)
     (hP : ∀ s ∈ answerSites P v.event, (Ty.tuple s.1).mentions i = false ∧
       ∀ k ∈ s.source.body.evs i (s.source.defs.evs i), okV k)

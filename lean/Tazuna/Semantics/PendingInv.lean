@@ -1,15 +1,8 @@
 import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Fire
 
-/-! What every state a step reaches keeps: every pending request's kept functions are records of the program's sites
-`P`, and so are the machines' effect functions. The symbolic state codes only such states: a pending table holds
-closures by their site. `step_inv` proves each step keeps the invariant, so it holds of every state a
-run reaches (`run_inv`). -/
-
 namespace Tazuna.Ir
 
-/-- An effect from a requester the service's states can name (an instance of one of its machines by its key, or one of
-its reactions) whose kept functions are sites that requester can reach. -/
 def FromRequester (v : ServiceV) (x : Requester × EffectV v.event) : Prop :=
   ∃ ks sd S, ⟨ks, sd, S⟩ ∈ requesterShapes v ∧ (Ty.tuple ks).isData = true ∧ (∃ kv, x.1 = sd.requester kv) ∧ x.2.Reach S
 
@@ -19,7 +12,6 @@ theorem ownerIn_mem {e : Ty} {r : RequestV e} {ds : List (String × ExternalDecl
   obtain ⟨⟨x', d⟩, hf, rfl⟩ := h
   exact ⟨d, List.mem_of_find?_eq_some hf, List.find?_some hf⟩
 
-/-- A request of a shape of the service's, with its requester's key and its fields, is of the service's shapes. -/
 theorem atShapes_of {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) (hv : v.Reach P0) {P : List AnySite}
     {ks : List Ty} {sd : RequesterShape ks}
     (hsd : ⟨ks, sd, P⟩ ∈ requesterShapes v) (hks : (Ty.tuple ks).isData = true) {rq : RequestShape v.event}
@@ -34,8 +26,6 @@ theorem atShapes_of {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) (hv
   rw [pendingOf_inj]
   rfl
 
-/-- A request an effect of the service starts is of the service's shapes: its requester is one the service names, its
-kept functions are sites that requester reaches, and the external that lists it declares its types. -/
 theorem atShapes_start {v : ServiceV} {P0 : List AnySite} (hP : SitesUnique P0) (hv : v.Reach P0) {snd : Requester} {r : RequestV v.event} (hs : FromRequester v (snd, .request r))
     {x : String} (hx : r.ownerIn v.declared = some x) (id : Nat) :
     AtShapes (shapes v) ⟨id, snd, x, r⟩ := by
@@ -102,7 +92,6 @@ variable (P : List AnySite) {v : ServiceV}
 
 structure PendingInv (s : State v) : Prop where
   reach : ∀ p ∈ s.pending, (EffectV.request p.request).Reach P
-  /-- Every pending request is of the service's shapes, so a symbolic state can hold it. -/
   shaped : ∀ p ∈ s.pending, AtShapes (shapes v) p
 
 variable {P}
@@ -113,10 +102,8 @@ theorem PendingInv.congr {s s' : State v} (h : PendingInv P s) (hp : s'.pending 
 theorem init_inv : PendingInv P (State.init v) :=
   ⟨by simp [State.init], by simp [State.init]⟩
 
-/-- Effects whose kept functions are records of `P`. -/
 def EffectsReach (P : List AnySite) {e : Ty} (effs : List (Requester × EffectV e)) : Prop := ∀ x ∈ effs, x.2.Reach P
 
-/-- Effects from requesters the service names, holding sites their requesters reach. -/
 def EffectsFrom (v : ServiceV) (effs : List (Requester × EffectV v.event)) : Prop := ∀ x ∈ effs, FromRequester v x
 
 theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k : m.key.den0)
@@ -192,7 +179,6 @@ theorem machineStep_reach {r e : Ty} (T : List TypeDecl) (records : r.den0) (now
   obtain ⟨_, ⟨k, -, rfl⟩, hx⟩ := hx
   exact reactKey_reach m hm insts.1 records now ev k x hx
 
-/-- The machines after an event are each machine's step, and their effects are the steps' effects in turn. -/
 theorem reactMachines_toSigma {r e : Ty} (T : List TypeDecl) (records : r.den0) (now : Int) (ev : e.den0) :
     {ms : List (MachineV r e)} → (xs : Machines ms) →
     (reactMachines T records now ev xs).1.toSigma =
@@ -260,7 +246,6 @@ theorem applyEvents_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P
       obtain ⟨hs, he, hf⟩ := react_inv T hv a.state ev ha
       exact ih a1 (start_inv hP hv _ _ hs he hf h1) h
 
-/-- What a command leaves: its events applied after the fresh counter advances, or that alone on a rejection. -/
 theorem execCommand_acc (T : List TypeDecl) (a : Acc v) (x : CommandV v.records v.event v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {r : Ran v x.rejection} (h : execCommand T a x caller input = .ok r)
     (a' : Acc v) (ha' : r = .accepted a' ∨ ∃ j, r = .rejected a' j) :
@@ -331,8 +316,6 @@ theorem finish_inv (T : List TypeDecl) (hP : SitesUnique P) (hv : v.Reach P) (s0
         exact settle_keeps T (fun a => PendingInv P a.state)
           (fun a eff rest _ ha b h => runOwn_inv T hP hv { a with own := rest } ha eff h) _ a0 (hx a0 rfl) _ ha
 
-/-- The own queue holds own commands and queries whose kept functions are records of `P`: an internal step runs
-each at the site its `on_answer` names. -/
 def QueueOk (P : List AnySite) (a : Acc v) : Prop := ∀ x ∈ a.own, x.Reach P
 
 theorem start_queue (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a')
@@ -422,7 +405,6 @@ end Step
 
 open Step
 
-/-- A cascade starts from a step in progress that keeps the step invariant. -/
 theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (hP : SitesUnique P) (hv : v.Reach P) {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v} (h : begins T s x = some a) :
     PendingInv P a.state := by
@@ -441,7 +423,6 @@ theorem Step.begins_stepInv (T : List TypeDecl) {P : List AnySite} {v : ServiceV
     have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) t hf
     exact start_inv hP hv { state := s' } effs hf'.1 hf'.2.1 hf'.2.2 h
 
-/-- A cascade starts with a queue of the sites `P`. -/
 theorem Step.begins_queue (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (hP : SitesUnique P) (hv : v.Reach P) {s : State v} (hs : PendingInv P s) {x : Input v} {a : Acc v}
     (h : begins T s x = some a) : QueueOk P a := by
@@ -465,19 +446,16 @@ theorem Step.begins_queue (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     have hf' := fire_inv hv.1 { s with now := time } (PendingInv.congr hs rfl) _ hf
     exact start_queue { state := s' } effs h (hnil _) hf'.2.1
 
-/-- Every step keeps the invariant. -/
 theorem step_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hP : SitesUnique P) (hv : v.Reach P) (s : State v)
     (hs : PendingInv P s) (i : Input v) : PendingInv P (step T v s i).state :=
   step_keeps T (PendingInv P) hs (PendingInv.congr hs rfl) fun s0 e h0 hb =>
     finish_inv T hP hv s0 h0 e (fun _ ha => Step.begins_stepInv T hP hv hs (begins_of_cascade T (ha ▸ hb)))
 
-/-- Every state a run reaches from an invariant state keeps the invariant. -/
 theorem run_inv (T : List TypeDecl) {P : List AnySite} {v : ServiceV} (hP : SitesUnique P) (hv : v.Reach P) :
     (s : State v) → PendingInv P s → (is : List (Input v)) → PendingInv P (run T v s is).1
   | _, hs, [] => hs
   | s, hs, i :: is => run_inv T hP hv _ (step_inv T hP hv s hs i) is
 
-/-- Dropping pending requests keeps the step invariant. -/
 theorem Step.PendingInv.filterPending {P : List AnySite} {v : ServiceV} {s : State v} (h : Step.PendingInv P s) (q : Step.Pending v.event → Bool) :
     Step.PendingInv P (s.filterPending q) :=
   ⟨fun p hp => h.reach p ((List.mem_filter.1 hp).1),

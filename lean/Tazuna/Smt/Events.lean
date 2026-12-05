@@ -4,19 +4,10 @@ import Tazuna.Smt.Reactions
 import Tazuna.Smt.EventMachines
 import Tazuna.Smt.Admit
 
-/-! A list of events in one step, as a command's events, an answer's or one event: each event in turn is applied, every
-machine reacts to it, then every reaction, and the requests they start are written at the next wire ids. The encoding
-runs over the list's slots (`encodeEvents`); an occupied slot takes the records, instance tables and next id the slot
-before it left, an empty one passes them on, and its requests' flags are and-ed with its own, so whatever its free
-item holds starts nothing. The invariants are the caller's: a step checks them once, after all its events. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- What a list of events encodes: the records and instance tables after them, the next wire id after the requests
-they start, those requests' pending slots, the own slots of the own commands and queries they queue, the queue
-place after them, and the slots of the events applied, in order. -/
 structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   records : Term (L.sort v.records)
   tables : PerMachine (fun m => Term (L.sort m.table)) v.machines
@@ -26,17 +17,12 @@ structure EventsOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
   queued : Term .int
   events : List (Slot [L.sort v.event])
 
-/-- The slots with each flag and-ed with `f`. -/
 def gateSlots {ss : List SmtSort} (f : Term .bool) (S : List (Slot ss)) : List (Slot ss) :=
   S.map fun (g, xs) => (Term.share (.and f g), xs)
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- The events of a list's slots in turn, from the records, instance tables, next id and queue place terms: each
-occupied slot's event is applied, every machine reacts, its starts are ranked from the next id (requests) and the queue
-place (own commands and queries), then every reaction's effects follow; the condition asks for each occupied slot's
-applications. -/
 def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term .int) :
     List (Slot [L.sort v.event]) → (records : Term (L.sort v.records)) → (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) → (n q : Term .int) →
@@ -56,8 +42,6 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     pure (⟨o.records, o.tables, o.nextId, gatePending f (news ++ rnews) ++ o.news, gateOwns f (oS ++ rown) ++ o.owns,
       o.queued, (f, y, ()) :: o.events⟩, andT (.ite f (andT ca (andT cm cr)) tt) c)
 
-/-- The slots of the events `on_answer` returns for the answer's code `ans`, from the site's code over the codes `σ`
-of the values it captured, with the condition that its source fits and the condition that its application fits. -/
 def encodeOnAnswer {e t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e)))
     (σ : Codes L Γ) (ans : Code L t) : Except EncodeGap (List (Slot [L.sort e]) × Term .bool × Term .bool) := do
   let (oa, c1) ← site.code L σ
@@ -69,9 +53,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-/-- `on_answer` at the answer `a`: the first condition holds exactly when the closure record's source fits, the second,
-where the first holds, exactly when its application to `a` fits, and where both hold the slots hold the events it
-returns. -/
 theorem onAnswer_slots {t : Ty} {Γ : List Ty} (EL : FoundColl L (.list e) [e]) (site : DataSite Γ (Ty.fn [t] (.list e))) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ site.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) (he : e.isData = true)
     (ht : t.isData = true) (hnf : t.isFn = false) {a : t.den0} {ac : Code L t} (hac : Rel M L t (Ty.up _ ht a) ac)
@@ -123,7 +104,6 @@ theorem newsRel_gate {shs : List (PendingShape e)} {ds : List (String × Externa
   obtain ⟨sv, zs, hS, hw, hh, xs, hp, hq⟩ := h
   exact ⟨sv, zs, gatePending_true hf hS, hw, hh, xs, hp, hq⟩
 
-/-- Slots gated by a false flag hold nothing. -/
 theorem newsRel_gate_false {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)} {f : Term .bool}
     (hf : f.denote M = .bool false) {S : List (PendingSlot L shs)} (n0 : Nat) :
     NewsRel M L shs ds (gatePending f S) [] n0 := by
@@ -146,7 +126,6 @@ theorem ownRel_gate {f : Term .bool} (hf : f.denote M = .bool true) {S : List (O
   obtain ⟨sv, zs, hS, hw, hh, hp⟩ := h
   exact ⟨sv, zs, gateOwns_true hf hS, hw, hh, hp⟩
 
-/-- Own slots gated by a false flag hold nothing. -/
 theorem ownRel_gate_false {f : Term .bool} (hf : f.denote M = .bool false) {S : List (OwnSlot L e)}
     (q0 : Nat) : OwnRel M L (gateOwns f S) ([] : List (OwnEffectV e)) q0 := by
   have hS : SlotsDen M ((gateOwns f S).map OwnSlot.slot) (S.map fun s => (false, SlotItems.denotes M s.slot.2)) := by
@@ -162,7 +141,6 @@ theorem ownRel_gate_false {f : Term .bool} (hf : f.denote M = .bool false) {S : 
   obtain ⟨sl, -, rfl⟩ := List.mem_map.1 hp
   simp [OwnSlot.slot]
 
-/-- Tables picked by a flag denote the first tables where it is true and the second where it is false. -/
 theorem machinesRel_pick {v : ServiceV} {f : Term .bool} {b : Bool} (hf : f.denote M = .bool b) :
     (ms : List (MachineV v.records v.event)) → (as xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
     (sms : Step.Machines ms) → MachinesRel M L T ms (if b then as else xs) sms →
@@ -188,7 +166,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- The events loop's event slots are the slots it ran over. -/
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → {records : Term (L.sort v.records)} → {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → {n q : Term .int} →
@@ -207,8 +184,6 @@ theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {
     cases pure_ok.1 h
     rw [encodeEvents_events S h8]
 
-/-- Whether the functions a list of events applies fit, event by event on the state the events before it left: the
-records' `apply`, every machine's reaction and every reaction. -/
 def eventsFit (S : Ty → Nat) (T : List TypeDecl) : State v → List v.event.den0 → Prop
   | _, [] => True
   | s, ev :: evs =>
@@ -218,11 +193,6 @@ def eventsFit (S : Ty → Nat) (T : List TypeDecl) : State v → List v.event.de
         x.react.appFits S (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ∧
     eventsFit S T (Step.react T s ev).1 evs
 
-/-- A list of events: the condition holds exactly when the functions every event applies fit, on the state the
-events before it left (`eventsFit`); wherever it holds, the records and instance table terms denote the state after
-every event's reaction in turn, the next id term the id after the requests they start, the pending slots hold, where
-flagged, those requests at the ids from `n0`, the queue place term the place after the own commands and queries they
-start, and the own slots hold those at the places from `q0`. -/
 theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply, ca0))

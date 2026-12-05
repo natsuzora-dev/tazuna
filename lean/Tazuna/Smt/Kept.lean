@@ -1,10 +1,6 @@
 import Tazuna.Smt.Wf
 import Tazuna.Semantics.Sites
 
-/-! The code of a function a structure value keeps: its source's encoding over the program's definitions, with each
-captured value as the constant that embeds it. `Closure.code_rel` (`encode_exact` at the kept source) proves the code relates to
-the function the step applies, so a step encoding built from these codes rests on no assumed relation. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -19,7 +15,6 @@ theorem holdsFns_cons {t : Ty} {ts : List Ty} (h : Ty.holdsFns (t :: ts) = false
     t.holdsFn = false ∧ Ty.holdsFns ts = false := by
   simpa [Ty.holdsFns] using h
 
-/-- Captured values' types hold no function, so none is one. -/
 theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t ∈ Γ, t.isFn = false
   | [], _ => by simp
   | t :: Γ, h => by
@@ -29,9 +24,6 @@ theorem notFn_of_holdsFns : {Γ : List Ty} → Ty.holdsFns Γ = false → ∀ t 
     · exact notFn_of_holdsFns (holdsFns_cons h).2 u hu
 
 
-/-- The codes of captured values: each one's embedding, a term, since no captured value holds a function. The service's
-layout gives each captured collection's type its slots (`reachCaps`), so a captured value of a type with a sort embeds
-(`envCodes_sound`). -/
 def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Ty.dens Γ → Except EncodeGap (Codes L Γ)
   | [], _, _, () => .ok ()
   | t :: Γ, hd, hf, (x, xs) => do
@@ -39,11 +31,9 @@ def envCodes : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = fals
     pure (Code.ofSorted t y (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),
       ← envCodes Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 xs)
 
-/-- The code of a source over the codes of the values it captured. -/
 def _root_.Tazuna.Ir.Source.code {Γ : List Ty} {t : Ty} (s : Source Γ t) (σ : Codes L Γ) : Enc (Code L t) :=
   encode L (s.defs.encode L) s.body σ
 
-/-- A closure record's code and condition: its source's code over the embeddings of the values it captured. -/
 def _root_.Tazuna.Ir.Closure.code {t : Ty} (f : Closure t) : Enc (Code L t) := do
   let σ ← envCodes L f.Γ f.source.hΓ f.source.hF (Ty.up _ f.source.hΓ f.env)
   f.source.code L σ
@@ -76,8 +66,6 @@ section
 variable (L : Layout)
 
 variable {L} in
-/-- The codes of a tuple's items, each the selector of its field from `x` of the tuple datatype `d`: terms, since the
-items, captured values, hold no function. -/
 def tupleCodes (d : Nat) : (Γ : List Ty) → Ty.isDatas Γ = true → Ty.holdsFns Γ = false → Term (.dt d) → Nat → Codes L Γ
   | [], _, _, _, _ => ()
   | t :: Γ, hd, hf, x, i => (Code.ofSorted t (.sel d 0 i x) (Ty.termCoded_of_data (isDatas_cons hd).1 (holdsFns_cons hf).1),

@@ -1,12 +1,8 @@
 import Lean
 import Tazuna.Linter
 
-/-! Tables of an enumeration's constructors, which output kinds and check's findings print by name. -/
-
 open Lean Elab Command
 
-/-- `T.all`, the constructors of the enumeration `n` in declaration order, and `T.mem_all`, that every value is among them;
-the constructors' names, for `enum_table`. -/
 def enumList (t : Syntax) : CommandElabM (Name × Array Name) := do
   let n ← liftCoreM <| realizeGlobalConstNoOverload t
   let some (.inductInfo i) := (← getEnv).find? n | throwError "{n} is no inductive type"

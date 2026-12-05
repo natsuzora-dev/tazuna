@@ -2,40 +2,24 @@ import Tazuna.Smt.Decide
 import Tazuna.Smt.Query
 import Tazuna.Semantics.Settle
 
-/-! One internal step: an own command or query the step queued runs as `Step.runCommand` or `Step.runQuery` does. A
-command's origin (`Own`) and `accepts` rules admit the input, `decide` accepts with events or rejects, the events run through
-the events loop from the running records, tables, next id and queue place, `ensures` is checked on the records they
-leave, and `on_answer` (the program's site at the values the effect captured) turns the answer into events that run
-through the loop again. Requests the loops start are not written into the pending table here: the step writes every
-internal step's requests once, at its end. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of an own command's internal step: whether the origin is listed and the `accepts` rules, `decide` and
-what follows it, and what the events loop leaves after `on_answer`'s events. -/
 structure OwnCommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) extends AdmitOut where
   decided : DecideOut L v shs rej
   answered : EventsOut L v shs
 
-/-- What an own command's internal step leaves: the loop after `on_answer`, with the news, own and event slots of
-both loops. -/
 def OwnCommandOut.done {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {rej : Ty} (o : OwnCommandOut L v shs rej) : EventsOut L v shs :=
   { o.answered with news := o.decided.after.news ++ o.answered.news, owns := o.decided.after.owns ++ o.answered.owns,
                     events := o.decided.after.events ++ o.answered.events }
 
-/-- The terms of an own query's internal step: whether the origin is listed, the `accepts` rules, and what the
-events loop leaves after `on_answer`'s events. -/
 structure OwnQueryOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) extends AdmitOut where
   answered : EventsOut L v shs
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- An own command's internal step terms and condition, from the codes of the command and of its `on_answer` site
-over the captured values `σ`, the terms of the running state, the caller and the input, and the listed callers'
-constants. The condition asks only for what the internal step computes. -/
 def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x) (N : Found L Ty.nil)
     (R : Found L (Ty.result Ty.nil x.rejection)) {Γ : List Ty}
@@ -56,10 +40,6 @@ def encodeOwnCommand (v : ServiceV) (shs : List (PendingShape v.event)) (senv : 
     a.gate c1 (andT cd (.ite (.and dc.ok (.not (allT (dc.ensures.map (·.2))))) tt (andT c5 (andT c6 c7)))))
 
 
-/-- An own query's internal step terms and condition, from the codes of the query and of its `on_answer` site over
-the captured values `σ`, the terms of the running state, the caller and the input, and the listed callers'
-constants: the caller and the `accepts` rules admit the input, `resolve` answers, and `on_answer`'s events run
-through the events loop. -/
 def encodeOwnQuery (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : QueryV v.records v.caller) (hx : x ∈ v.queries) (qc : QueryCode L x) {Γ : List Ty}
     (site : DataSite Γ (Ty.fn [x.output] (.list v.event)))
@@ -98,15 +78,10 @@ theorem up_err {j : Ty} (h : (Ty.result Ty.nil j).isData = true) (hj : j.isData 
   show Sum.inl _ = Sum.inl _
   exact congrArg _ (Ty.up_tuple _ _ _ hj rfl _)
 
-/-- Whether `on_answer`'s part of an internal step fits from `s`: its source, its application to the answer `ans`
-and the answer's events in turn. -/
 def onAnswerFits {t : Ty} (S : Ty → Nat) (T : List TypeDecl) (s : State v) (oa : Fun (Ty.fn [t] (.list v.event)))
     (ans : t.den0) : Prop :=
   (oa.fits S).1 ∧ oa.appFits S ⟨ans, ()⟩ ∧ eventsFit S T s (oa.fn ⟨ans, ()⟩)
 
-/-- Whether what an own command's internal step does after `decide` fits, for what `decide` returned: what follows it
-(`decideFits`) and, on acceptance unless `ensures` broke a rule, `on_answer`'s part for `Ok(Nil)` from the state the
-events leave; on a rejection, `on_answer`'s part for the rejection. -/
 def ownDecidedFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
     (ctx : (Ty.commandContext v.records v.caller x.input).den0) (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
@@ -117,11 +92,6 @@ def ownDecidedFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : Comma
   | .inr (.inl (j, ())) => onAnswerFits S T s oa (.inr (.inl (j, ())))
   | .inr (.inr e) => e.elim
 
-/-- An own command's internal step: the condition holds exactly when, for a listed origin, `accepts` fits at the input
-and, where its rules hold, `decide` fits at the context and what follows it fits (`ownDecidedFits`). Wherever it
-holds, an unlisted origin or a broken `accepts` rule is `Fault.invalidEffect`, a broken `ensures` rule after an
-acceptance is `Fault.ensures`, and otherwise the internal step runs to its end with what the terms denote (`AccRel`),
-the fresh counter advanced. -/
 theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {cc : CommandCode L x}
@@ -365,10 +335,6 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
         exact H
 
 variable {L : Layout} in
-/-- An own query's internal step: the condition holds exactly when, for a listed origin, `accepts` fits at the input
-and, where its rules hold, `resolve` fits at the context and `on_answer`'s part for the output fits. Wherever it holds,
-an unlisted origin or a broken `accepts` rule is `Fault.invalidEffect`, and otherwise the internal step runs to its
-end with what the terms denote (`AccRel`), the fresh counter advanced as for a command. -/
 theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x = .ok (qc, cq)) (hcq : Holds M cq)

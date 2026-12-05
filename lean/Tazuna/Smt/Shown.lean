@@ -1,18 +1,10 @@
 import Tazuna.Smt.Names
 import Tazuna.Smt.Unsat
 
-/-! The ids a value holds, as terms: each id position of the value's term with the condition under which the value
-holds an id there (`idsT`). A position under a constructor the value was not built with, or in a free slot, has a
-false condition, so the positions whose conditions hold are exactly the ids the value holds (`ids_exact`, against
-`idsV`, which `Ir.idsOf` agrees with up to order, `idsOf_up`). A type without a datatype in the layout has no
-position: a value of it has no term, so nothing is lost and no gap arises. An unrolled run asks of each input that
-every id it carries that the service made is one an earlier step's out lines showed (`knownT`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The positions with each condition and-ed with `g`. -/
 def guardIds {L : Layout} (g : Term .bool) (ps : List (Term .bool × Term (L.sort .id))) : List (Term .bool × Term (L.sort .id)) := ps.map fun p => (andT g p.1, p.2)
 
 section
@@ -21,7 +13,6 @@ variable (L : Layout)
 -- A type with no datatype in the layout has no value with a term, so it has no id position.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Each id position of the value `x` of type `t`, with the condition under which the value holds an id there. -/
 def idsT : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id))
   | .id, x => [(tt, x)]
   | .adt i a vs, x => match L.find? (.adt i a vs) with
@@ -42,18 +33,14 @@ def idsT : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id
         guardIds sl.1 (idsT k sl.2.1 ++ idsT w sl.2.2.1)
     | none => []
   | _, _ => []
-/-- The fields' id positions, from field `j` of constructor `k` of datatype `d`. -/
 def idsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → List (Term .bool × Term (L.sort .id))
   | [], _, _ => []
   | t :: ts, x, j => idsT t (.sel d k j x) ++ idsFields d k ts x (j + 1)
-/-- The id positions of each constructor from `k`, each under the condition that it built `x`. -/
 def idsAlts (d : Nat) : Nat → List (List Ty) → Term (.dt d) → List (Term .bool × Term (L.sort .id))
   | _, [], _ => []
   | k, fs :: vs, x => guardIds (Term.is d k x) (idsFields d k fs x 0) ++ idsAlts d (k + 1) vs x
 end
 
-/-- Every id the value `x` of type `t` holds that the service made is the value of a position of `shown` whose
-condition holds. -/
 def knownT (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match L.find? .id with
   | some (_, _) => allT ((idsT L t x).map fun p =>
@@ -63,7 +50,6 @@ def knownT (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (
 end
 
 mutual
-/-- The ids a value holds, as a data value at the structure level holds them. -/
 def idsV : (t : Ty) → t.den → List IdV
   | .id, x => [x]
   | .list t, xs => xs.flatMap (idsV t)
@@ -81,8 +67,6 @@ def idsAltsV : (vs : List (List Ty)) → Ty.alts vs → List IdV
   | _ :: vs, .inr y => idsAltsV vs y
 end
 
-/-- The positions whose conditions hold are exactly the ids `l` holds: each such position's value is one of them, and
-each of them is some such position's value. -/
 def IdsExact (M : Model) (L : Layout) (ps : List (Term .bool × Term (L.sort .id))) (l : List IdV) : Prop :=
   (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
     ∀ i ∈ l, ∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)
@@ -120,8 +104,6 @@ theorem IdsExact.guard_neg {g : Term .bool} (hg : ¬ Holds M g) (ps : List (Term
   obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp
   exact absurd ((holds_andT _ _).1 hc).1 hg
 
-/-- Exact positions name each id they hold by one value: a position whose condition holds and whose value is `i`'s is
-one exactly when `i` is held. -/
 theorem relV_id_inj {i j : IdV} {w : Val} (h : RelV L .id i w) (h' : RelV L .id j w) : i = j := by
   obtain ⟨d, n, hf, e⟩ := h
   obtain ⟨d', n', hf', e'⟩ := h'
@@ -132,8 +114,6 @@ theorem IdsExact.held {ps : List (Term .bool × Term (L.sort .id))} {l : List Id
     (∃ p ∈ ps, Holds M p.1 ∧ RelV L .id i (p.2.denote M)) ↔ i ∈ l :=
   ⟨fun ⟨p, hp, hc, e⟩ => let ⟨_, hj, e'⟩ := h.1 p hp hc; relV_id_inj e e' ▸ hj, h.2 i⟩
 
-/-- The slot-wise part of the positions: where the slots hold the items `ys`, each slot's positions guarded by its
-flag are exactly the ids the items hold. -/
 theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Term .bool × Term (L.sort .id))} {E : α → List Val → Prop}
     {f : α → List IdV} (hg : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → IdsExact M L (g xs) (f y)) :
     (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
@@ -157,7 +137,6 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Te
           (slots_ids hg S sv hS ys hy2)
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-/-- No position of the constructors from `k` on holds once `x` is built by an earlier one. -/
 theorem idsAlts_none {d' j : Nat} {x : Term (.dt d')} {vals : List Val} (hx : x.denote M = .ctor d' j vals) :
     (k : Nat) → j < k → (vs : List (List Ty)) → IdsExact M L (idsAlts L d' k vs x) []
   | _, _, [] => .nil
@@ -177,7 +156,6 @@ theorem mem_flatMap_map {α β γ : Type} {g : α → List γ} {h : β → List 
   exact ⟨fun ⟨a, ha, hc⟩ => ⟨f a, ⟨a, ha, rfl⟩, (e a).1 hc⟩, fun ⟨_, ⟨a, ha, rfl⟩, hc⟩ => ⟨a, ha, (e a).2 hc⟩⟩
 
 mutual
-/-- The positions of a value's term whose conditions hold are exactly the ids the value holds. -/
 theorem ids_exact : (t : Ty) → (x : Term (L.sort t)) → {v : t.den} → RelV L t v (x.denote M) →
     IdsExact M L (idsT L t x) (idsV t v)
   | .id, x, v, hx => by
@@ -257,7 +235,6 @@ section
 variable (T : List TypeDecl)
 
 mutual
-/-- The trace writer's ids of a data value are the ids it holds at the structure level, up to order. -/
 theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf T t x ↔ i ∈ idsV t (Ty.up t h x))
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
@@ -311,8 +288,6 @@ end
 section
 variable {M : Model} {L : Layout}
 
-/-- The input check is exact: where `shown` is exact for `seen`, `knownT` holds exactly when every id the value holds
-is from outside or among `seen`. -/
 theorem knownT_iff {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen) {t : Ty}
     {x : Term (L.sort t)} {v : t.den} (hv : RelV L t v (x.denote M)) : Holds M (knownT L shown t x) ↔ ∀ i ∈ idsV t v, i.Known seen := by
   have hx := ids_exact t x hv

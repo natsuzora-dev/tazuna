@@ -2,7 +2,6 @@ import Tazuna.Cli.Explain
 
 open Lean (Json)
 
-/-- The fields of a printed line that `explain` does not name for its kind, or why the line names no kind. -/
 def unexplained (text : String) : List String :=
   match Json.parse text with
   | .error e => [s!"not JSON: {e}"]
@@ -31,10 +30,6 @@ def targetsWithoutOneFinal (texts : List String) : List String := Id.run do
   return ((named ++ finals).toList.eraseDups.filter (count · != 1)).map
     fun key => s!"{key} ends with {count key} Target.final lines, not one"
 
-/-- Checks the test/e2e goldens it is given: each line names a kind and carries only fields `explain` names for it
-(machine-readable output that explain documents); each target an explore or search line names, and any other with a
-final line, ends with exactly one `Target.final` (one verdict per target); and every kind test/e2e covers shows on some
-line (no kind of output goes untested end to end). -/
 def main (files : List String) : IO UInt32 := do
   let mut ok := true
   let mut shown : Array String := #[]

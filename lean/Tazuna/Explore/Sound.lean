@@ -3,19 +3,12 @@ import Tazuna.Explore.CommuteSound
 import Std.Data.HashSet.Lemmas
 import Std.Data.HashMap.Lemmas
 
-/-! What `explore` covers: every transition of every run of the scope's inputs within the coverage it reports shows
-only classes, faults and broken responses it lists (`explore_sound`). A breadth-first search keeps one node per key;
-nodes with equal keys are related (`key_link`), and related nodes move alike (`link_move`), so a run through a node
-it did not keep moves as one through the node it kept. -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
 variable {T : List TypeDecl} {v : ServiceV} {w : Written} {sc : Tries} {checks : List (Ir.OwnKey × Ir.OwnKey)}
 
-/-- The nodes explore reaches from the initial one in `k` transitions on the scope's inputs, faulting nowhere and
-passing no state past the written bounds `w`, the initial one included. -/
 inductive Reach (T : List TypeDecl) (w : Written) (sc : Tries) : Nat → Node v → Prop
   | init : w.state (State.init v) = true → Reach T w sc 0 (Node.init v)
   | step {k : Nat} {n n' : Node v} {x : Input v} : Reach T w sc k n → x ∈ inputsOf sc n →
@@ -49,7 +42,6 @@ theorem machineIds_self {r e : Ty} : {ms : List (MachineV r e)} → {l l' : Mach
     exact (Multi.flatMap (fun _ _ hab => (leavesIn_rel idLeaf_rel _ _ _ hab.1).append (leavesIn_rel idLeaf_rel _ _ _ hab.2)) h.1).append
       (machineIds_self h.2)
 
-/-- Every id a state whose names are below its counter holds is kept by each renaming that keeps those counters. -/
 theorem stateIds_self {s : State v} (hs : StateBelowCounter s) {a : IdV} (ha : a ∈ stateLeaves idLeaf s) :
     Below (fun P a => IdV.Rel P a a) s.fresh a := by
   obtain ⟨h1, h2, h3⟩ := hs _ (PartialBijection.below_fixes s.fresh)
@@ -65,8 +57,6 @@ theorem mem_sortIds {xs : List IdV} {a : IdV} (h : a ∈ sortIds xs) : a ∈ xs 
   rw [List.mem_eraseDups, List.mem_mergeSort] at h
   exact h
 
-/-- Every input explore tries from a node whose state's names are below its counter and whose shown ids its state
-holds is valid: an id it carries is a shown one, below the counter, or from outside. -/
 theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} (hi : PendingInv P n.state)
     (hs : StateBelowCounter n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
     x.Valid n.state := by
@@ -111,7 +101,6 @@ theorem move_next_shown {n n' : Node v} {x : Input v} (h : (move T w n x).next =
     · cases h; rfl
     · cases h
 
-/-- Every node explore reaches has its names below its counter and holds the ids it shows, as its inputs are valid. -/
 theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) {k : Nat}
     {n : Node v} (h : Reach T w sc k n) : StateBelowCounter n.state ∧ ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state := by
   induction h with
@@ -130,9 +119,6 @@ end Valid
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
-/-- The search keeps the transition from `n` on `x`: each class it shows, the fault it ends in and each response it
-breaks; its kind as a pair's first, at the key it reaches, where it is accepted and changes the key; and its kind as a
-pair's second, at the key of `n`, where it takes place. -/
 structure Recorded (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes T v x (move T w n x).result, st.classes.has c = true
   faults : ∀ f, (move T w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
@@ -146,7 +132,6 @@ structure Recorded (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey �
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
-/-- `st'` keeps everything `st` keeps. -/
 structure Extends (st st' : BfsState v) : Prop where
   classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
   faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
@@ -178,7 +163,6 @@ theorem Recorded.mono {st st' : BfsState v} (h : Extends st st') {n : Node v} {x
     fun b hk hf => h.pairOut _ b (hr.pairOut b hk hf),
     fun ha c k1 k2 hc hb => h.commutes c (hr.commutes ha c k1 k2 hc hb)⟩
 
-/-- What the search keeps true: every key it holds is a kept node's, and every node it keeps is reached. -/
 structure Good (T : List TypeDecl) (w : Written) (sc : Tries) (st : BfsState v) : Prop where
   seen : ∀ key, st.seen.contains key = true → ∃ i, ∃ h : i < st.nodes.size, (st.nodes[i]).1.key = key
   reach : ∀ i (h : i < st.nodes.size), ∃ k, Reach T w sc k (st.nodes[i]).1
@@ -220,8 +204,6 @@ end AddHit
 section Visit
 variable {cap k i : Nat} {n : Node v} {st : BfsState v} {x : Input v}
 
-/-- What `keep` does: keeps the keys, keeps the nodes or adds the node reached, and holds its key unless the level hit
-the cap. -/
 theorem keep_spec (next : Option (Node v)) :
     (∀ key, st.seen.contains key = true → (keep cap i x st (next.map fun n' => (n', n'.key))).2.1.contains key = true) ∧
     ((keep cap i x st (next.map fun n' => (n', n'.key))).1 = st.nodes ∧
@@ -273,8 +255,6 @@ theorem mem_getD_append_self {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
-/-- A transition keeps every pair entry, adds its kind as a first at the key it reaches where it is accepted and
-changes the key, and as a second at the node's key where it takes place. -/
 theorem visit_pairs :
     (∀ key e, e ∈ st.pairIn.getD key [] → e ∈ (visit T w checks cap k i n n.key st x).pairIn.getD key []) ∧
     (∀ key b, b ∈ st.pairOut.getD key [] → b ∈ (visit T w checks cap k i n n.key st x).pairOut.getD key []) ∧
@@ -387,7 +367,6 @@ theorem foldl_spec {α σ : Type} (f : σ → α → σ) (I : σ → Prop) (E : 
     · exact hQ _ _ _ h5 h3
     · exact h6 b hb
 
-/-- The transition from `n` on `x` is kept, and the node it reaches is kept unless the level hit the cap. -/
 def Done (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (st : BfsState v) (n : Node v) (x : Input v) : Prop :=
   Recorded T w checks st n x ∧ ∀ n', (move T w n x).next = some n' → st.full = true ∨ st.seen.contains n'.key = true
 
@@ -430,10 +409,8 @@ end Visit
 section Sim
 variable {P : List AnySite}
 
-/-- Linked nodes of states with the step invariant. -/
 def LinkInv (P : List AnySite) (a b : Node v) : Prop := Link a b ∧ PendingInv P a.state ∧ PendingInv P b.state
 
-/-- Nodes a chain of links relates: no run tells them apart. -/
 inductive Sim (P : List AnySite) : Node v → Node v → Prop
   | refl (a : Node v) : Sim P a a
   | tail {a b c : Node v} : Sim P a b → LinkInv P b c → Sim P a c
@@ -445,7 +422,6 @@ theorem Sim.trans {a b c : Node v} (h1 : Sim P a b) (h2 : Sim P b c) : Sim P a c
   | refl => exact h1
   | tail _ hl ih => exact .tail ih hl
 
-/-- A chain of links read backwards is one: no run tells the nodes apart either way. -/
 theorem Sim.symm {a b : Node v} (h : Sim P a b) : Sim P b a := by
   induction h with
   | refl => exact .refl _
@@ -455,7 +431,6 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
   | none => .none
   | some a => .some (hr a)
 
-/-- Related nodes move alike, through any chain of links. -/
 theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
       (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
@@ -486,8 +461,6 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered T v) {a b : Node v} (h :
       cases f4 with
       | some hl' => exact .some (.tail hs ⟨hl', hb' _ rfl, hc' _ rfl⟩)
 
-/-- A transition from a node related to a kept node whose transitions reach kept keys reaches a node related to a
-kept node. -/
 theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good T w sc st) {i : Nat}
     (hi : i < st.nodes.size)
     (hcl : ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move T w (st.nodes[i]).1 x).next = some n' →
@@ -511,7 +484,6 @@ theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v}
     exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.sites chk.reach) (hk'.inv chk.sites chk.reach) hkey.symm,
       hn''.inv chk.sites chk.reach, hk'.inv chk.sites chk.reach⟩⟩
 
-/-- Where every kept node's transitions are kept and reach kept keys, every node reached relates to a kept node. -/
 theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good T w sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move T w (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
@@ -524,14 +496,9 @@ theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState 
     obtain ⟨i, hi, hs⟩ := ih
     exact sim_step chk hv hg hi (hcl i hi) hs hx hn
 
-/-- Every transition from `n` is kept. -/
 def Closed (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (st : BfsState v) (n : Node v) : Prop :=
   ∀ x ∈ inputsOf sc n, Recorded T w checks st n x
 
-/-- What the search's end covers, given the inputs of the runs it covered (`covered`, or any where it stopped `exhausted`): every
-node a run reaches within them relates to a kept node whose transitions are all kept, and one input short of them the
-kept node can be picked so that each of its transitions reaches the key of a kept node whose transitions are all kept
-too. -/
 def Covers (P : List AnySite) (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (st : BfsState v) (covered : Nat)
     (stopped : Stopped) : Prop :=
   Good T w sc st ∧
@@ -541,8 +508,6 @@ def Covers (P : List AnySite) (T : List TypeDecl) (w : Written) (checks : List (
       ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move T w (st.nodes[i]).1 x).next = some n' →
         ∃ i', ∃ h' : i' < st.nodes.size, (st.nodes[i']).1.key = n'.key ∧ Closed T w checks sc st (st.nodes[i']).1)
 
-/-- Where the search stops with the nodes below `lo` closed and `k` levels covered, and the nodes below `pl` reaching
-only keys of nodes below `lo`: what it covers. -/
 theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
     (hg : Good T w sc st) (hhi : hi = st.nodes.size) (hpl : pl ≤ lo)
     (hC : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
@@ -581,7 +546,6 @@ theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v
       obtain ⟨i', hi', hk⟩ := hg.seen _ ((hC i hi (ha i hi) x hx).2 n' hn)
       exact ⟨i', hi', hk, hcl i' hi' (ha i' hi')⟩
 
-/-- What the levels from `k` on cover (`Covers`). -/
 theorem levels_spec (chk : Ir.Checked P T v) (hv : v.Equivariant) {depth cap : Nat} :
     (fuel k : Nat) → (st : BfsState v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
     Good T w sc st → hi = st.nodes.size → pl ≤ lo → lo ≤ hi →
@@ -699,7 +663,6 @@ theorem good_init : Good T w sc (BfsState.init v w) := by
     · simp [BfsState.init, h0] at h
     · simp [BfsState.init, h0] at h
 
-/-- What the whole search covers (`Covers`). -/
 theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (depth cap : Nat) :
     Covers P T w checks sc (levels T w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
@@ -717,7 +680,6 @@ theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equ
       cases hm with
       | init h0 => exact ⟨0, by simp [BfsState.init, h0], by simpa [BfsState.init, h0] using .refl _⟩)
 
-/-- search's result is read off the state `levels` ends in, which covers the coverage the result reports. -/
 theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
     ∃ st, st = (levels T w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
         #[(BfsState.init v w).nodes.size]).st ∧
@@ -736,8 +698,6 @@ theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivaria
   obtain ⟨st, sizes, covered, stopped⟩ := r
   exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Every transition from a node reached within the coverage shows only classes, faults and broken responses the search
-kept. -/
 theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
@@ -757,10 +717,6 @@ theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiv
   · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.responses r (e3 ▸ hr'))
     exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
-/-- explore covers what it reports: every transition of a run of the scope's inputs that faults nowhere and stays within
-the written bounds before it, from a node reached within `coverage.depth` transitions, or at any depth where
-`coverage.stopped` is `exhausted` (no state was left), shows only classes of out line among `classes` and faults only by
-a fault among `faults`. -/
 theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
@@ -774,18 +730,14 @@ theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiva
 section Watch
 variable (resp : ResponseV v.records v.event)
 
-/-- Whether watching from the waiting triggers `trs` some step breaks the response. -/
 def watchBreaks : List (v.event.den0 × Int) → List (Moment v.event) → Bool
   | _, [] => false
   | trs, m :: ms => (watchStep resp m trs).1 || watchBreaks (watchStep resp m trs).2 ms
 
-/-- A waiting trigger comes due: some step comes past its deadline with no step before answering it. -/
 def LateFrom (trs : List (v.event.den0 × Int)) (ms : List (Moment v.event)) : Prop :=
   ∃ p ∈ trs, ∃ j, ∃ hj : j < ms.length, ms[j].time > p.2 + (resp.withinNat : Int) ∧
     ∀ l (hl : l < j), resp.answers p.1 ms[l] = false
 
-/-- The watch misses no violation: a run that violates the response, or lets a waiting trigger come due, breaks it at
-some step. -/
 theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.den0 × Int)) →
     resp.Violated ms ∨ LateFrom resp trs ms → watchBreaks resp trs ms = true
   | [], _, h => by
@@ -824,8 +776,6 @@ theorem watchBreaks_of : (ms : List (Moment v.event)) → (trs : List (v.event.d
 
 end Watch
 
-/-- The inputs `xs` run from `n` as explore runs them: each among those it tries, none faulting or ending past the
-written bounds `w`. -/
 inductive Path (T : List TypeDecl) (w : Written) (sc : Tries) : Node v → List (Input v) → Prop
   | nil (n : Node v) : Path T w sc n []
   | cons {n n' : Node v} {x : Input v} {xs : List (Input v)} : x ∈ inputsOf sc n → (move T w n x).next = some n' →
@@ -872,10 +822,6 @@ theorem path_breaks {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivari
         simp only [watchNext, List.getElem?_map, hsteps]
         rfl
 
-/-- explore's responses cover what it reports: no run of the scope's inputs within the coverage, from the initial
-state, faulting nowhere and staying within the written bounds, the initial state included, violates a response the search did not see broken, as
-`ResponseV.Violated` defines it. A clock line past a firing bound is refused, so it leaves the state and the moments as
-they were. -/
 theorem explore_response_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     (hp : Path T w sc (Node.init v) xs) (hcov : xs.length ≤ (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)
@@ -889,12 +835,6 @@ end Sim
 
 section Commutes
 
-/-- explore's commute checks cover every node a run of the scope's inputs reaches within the coverage: where some
-order of the cascade of an accepted transition from such a node reaches, within its fuel, a step in progress with two
-waiting own effects of a commute target's kinds whose orders show that they do not commute, the target is among the
-search's `commutes`. The check misses no such step in progress (`commuteBreak_of`), the node relates, by a chain of the
-renamings `step_ren` takes, to a kept node whose accepted transitions all had their cascades checked, and related
-transitions break the same targets (`commuteBreak_ren`). -/
 theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨
@@ -916,14 +856,6 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
   obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
-/-- explore's commute verdicts speak for every order of the cascades they cover: from a node a run of the scope's
-inputs reaches within the coverage, on an accepted input explore tries, where every two own effects that wait together
-at a step in progress some order of the cascade reaches within its fuel are of the kinds of a commute target the search
-did not find broken, every order of the cascade ends as `settle` does, up to renaming the names it made, or both
-fault. The inputs explore tries are valid, so the node's names stay below its counter (`Reach.supp`). The search
-checks every such step in progress (`explore_commute_covers`), orders it reads as not violated commute
-(`commuteOrders_sound`), and effects that commute in twos wherever they wait give every order one end
-(`cascade_agrees`). -/
 theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries)
     (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j < (bfs T v w sc depth cap checks).coverage.depth ∨
@@ -985,7 +917,6 @@ end Pairs
 section PairsFound
 variable {T : List TypeDecl} {v : ServiceV}
 
-/-- The step `kindPairs` takes for the second kind `b` after the first kind's entry `(a, i, x)`. -/
 theorem kindPairs_step (a b : InputKind) (i : Nat) (x : Input v) (acc : Std.HashMap (InputKind × InputKind) (Nat × Input v))
     (k : InputKind × InputKind) :
     (acc.contains k = true → (match acc.get? (a, b) with
@@ -1010,7 +941,6 @@ theorem kindPairs_step (a b : InputKind) (i : Nat) (x : Input v) (acc : Std.Hash
 
 -- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
 set_option linter.tazuna.silentDefault false in
-/-- Where a kept node's key holds `a` as a first and `b` as a second, `kindPairs` holds the pair. -/
 theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) {a b : InputKind} {i : Nat}
     {x : Input v} (hin : (a, i, x) ∈ st.pairIn.getD (st.nodes[j]).1.key [])
     (hout : b ∈ st.pairOut.getD (st.nodes[j]).1.key []) : (kindPairs st).contains (a, b) = true := by
@@ -1040,10 +970,6 @@ theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) 
     exact foldl_contains_of_mem _ (fun acc b' k h => (kindPairs_step a b' i x acc k).1 h) (y := b)
       (fun acc => (kindPairs_step a b i x acc (a, b)).2) _ hout acc
 
-/-- explore's pairs of input kinds miss no run of its coverage: from a node reached in `j` inputs, where `j + 2`
-inputs are within `coverage.depth` or no state was left, an accepted input of kind `a` that changes the state (no
-chain of renamings relates the states before and after it) followed by an input of kind `b` whose step takes place
-(neither faults nor is refused) is a pair the search kept. So a pair it did not keep (`Explore.pairUnreached`) has no such run within the coverage. -/
 theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach T w sc j m)
     (hcov : j + 1 < (bfs T v w sc depth cap checks).coverage.depth ∨ (bfs T v w sc depth cap checks).coverage.stopped = .exhausted)

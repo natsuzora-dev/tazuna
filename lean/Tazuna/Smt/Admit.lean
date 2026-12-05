@@ -1,10 +1,6 @@
 import Tazuna.Smt.EncodeExact
 import Tazuna.Smt.State
 
-/-! A request's admission, which commands and queries share before they differ: whether the origin is listed and the
-`accepts` rules' terms (`encodeAdmit`, `admit_rel`, `admit_exact`), the contexts their functions read (`encodeContext`,
-`encodeQueryContext`), and the rules' terms every step kind reads (`ruleTerms`, `brokenIn`). -/
-
 namespace Tazuna.Smt
 
 variable {T : List Ir.TypeDecl}
@@ -13,8 +9,6 @@ open Tazuna.Ir
 
 namespace Term
 
-/-- A subterm of `a` with the value of field `j` of constructor `k` of datatype `d` of `a` in every model: an argument
-of a constructor term, reached through shared terms and selectors on constructor terms. -/
 def field (d k j : Nat) {s : SmtSort} : (a : Term s) → Option {x : Σ s', Term s' // sizeOf x.2 < sizeOf a}
   | .ctor d' k' args =>
     if d' = d ∧ k' = k then
@@ -74,9 +68,6 @@ decreasing_by
     omega
 
 mutual
-/-- The value a term has in every model: literals, constructors of such terms, a selector on a constructor term (its
-argument, whatever the others are), connectives one argument decides, and branches the condition decides or whose
-truth values agree. -/
 def const? {s : SmtSort} : Term s → Option Val
   | .int n => some (.int n)
   | .str x => some (.str x)
@@ -110,7 +101,6 @@ decreasing_by
     try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
     try have := x.2
     omega
-/-- The values every model gives the terms, when each has one. -/
 def consts? : List (Σ s, Term s) → Option (List Val)
   | [] => some []
   | ⟨_, t⟩ :: ts => match t.const? with
@@ -206,21 +196,13 @@ end
 
 end Term
 
-/-! Reading constants with sharing. `Term.const?` follows the tree, so a term whose shared parts nest costs time
-exponential in the nesting, as `Term.denote` does. `Term.constC` reads each shared term once, kept by the stored hash
-and confirmed by `Term.same`, as `Term.evalC` does; `constC_ok` proves it is `Term.const?`, and
-`const?_eq_constFast` makes compiled code use it. -/
-
-/-- `Term.const?` of shared terms already read. -/
 abbrev ConstCache := SharedMap (Option Val)
 
-/-- Every entry of the cache is its term's `Term.const?`. -/
 abbrev ConstCache.Ok (c : ConstCache) : Prop := SharedMap.Ok (fun t v => v = t.2.const?) c
 
 namespace Term
 
 mutual
-/-- `Term.const?` with each shared term read once. -/
 def constC {s : SmtSort} : Term s → ConstCache → Option Val × ConstCache
   | .shared h a, c => match c.find? h a with
     | some v => (v, c)
@@ -260,7 +242,6 @@ decreasing_by
     try simp only [Term.not.sizeOf_spec, Term.and.sizeOf_spec, Term.or.sizeOf_spec, Term.ite.sizeOf_spec, Term.ctor.sizeOf_spec, Term.sel.sizeOf_spec, Term.shared.sizeOf_spec]
     try have := x.2
     omega
-/-- `Term.consts?` with each shared term read once. -/
 def constsC : List (Σ s, Term s) → ConstCache → Option (List Val) × ConstCache
   | [], c => (some [], c)
   | ⟨_, t⟩ :: ts, c => let r := t.constC c
@@ -341,17 +322,13 @@ termination_by ts => sizeOf ts
 decreasing_by all_goals simp only [List.cons.sizeOf_spec, Sigma.mk.sizeOf_spec]; omega
 end
 
-/-- `Term.const?`, each shared term in it read once. -/
 def constFast {s : SmtSort} (t : Term s) : Option Val := (t.constC {}).1
 
-/-- Compiled code reads constants with sharing (`csimp`, as `Term.denote_eq_denoteFast`). The theorems are about
-`Term.const?`, which this makes the code compute. -/
 @[csimp] theorem const?_eq_constFast : @Term.const? = @Term.constFast := by
   funext s t
   exact (constC_ok t {} SharedMap.ok_empty).1.symm
 
-/-- A formula false in every model by `const?`, so a question asserting it is settled without the solver. It sits
-after `const?_eq_constFast` so its compiled code reads shared terms once. -/
+/-- It sits after `const?_eq_constFast` so its compiled code reads shared terms once. -/
 def isFalse (t : Term .bool) : Bool := t.const?.map Val.toBool == some false
 
 theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true) : (t.denote M).toBool ≠ true := by
@@ -362,38 +339,31 @@ theorem not_holds_of_isFalse (M : Model) {t : Term .bool} (h : t.isFalse = true)
 
 end Term
 
-/-- A collection type the layout lists with its items: its datatype index, slot count and slots' datatype, with the
-lookup that found them. -/
 structure FoundColl (L : Layout) (t : Ty) (items : List Ty) where
   d : Nat
   n : Nat
   dt : Nat
   h : collD L t items = .ok (d, n, dt)
 
-/-- The collection type's lookup in the layout. -/
 def FoundColl.of (L : Layout) (t : Ty) (items : List Ty) : Except EncodeGap (FoundColl L t items) :=
   match h : collD L t items with
   | .ok (d, n, dt) => .ok ⟨d, n, dt, h⟩
   | .error r => .error r
 
-/-- The value a type's free slots hold in the layout, with the lookup that found it. -/
 structure FoundDefault (L : Layout) (t : Ty) where
   term : Term (L.sort t)
   h : defaultS L t = some term
 
-/-- The type's default in the layout, a gap when the layout lacks it. -/
 def FoundDefault.of (L : Layout) (t : Ty) : Except EncodeGap (FoundDefault L t) :=
   match h : defaultS L t with
   | some x => .ok ⟨x, h⟩
   | none => .error (lacks t)
 
-/-- The lookup of a type the layout lists. -/
 def Found.ofSome {L : Layout} {t : Ty} (h : (L.find? t).isSome = true) : Found L t :=
   match e : L.find? t, h with
   | some (d, n), _ => ⟨d, n, e⟩
   | none, h => absurd h (by simp)
 
-/-- The lookup of each item's type, a gap at the first item whose type the layout lacks. -/
 def Found.all (L : Layout) {α : Type} (t : α → Ty) (xs : List α) : Except EncodeGap (∀ x ∈ xs, Found L (t x)) :=
   match h : xs.find? fun x => (L.find? (t x)).isNone with
   | some x => .error (lacks (t x))
@@ -431,28 +401,20 @@ theorem FoundDefault.of_eq {L : Layout} {t : Ty} {x : Term (L.sort t)} (h : defa
 section
 variable (L : Layout)
 
-/-- The constants of the callers a definition lists. -/
 def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List (Term (L.sort c))) :=
   callers.mapM fun x => embedT L c (Ty.up c hc x)
 
-/-- Where the layout holds the rules' list and its `(name, holds)` items. -/
 structure RulesLayout where
   list : FoundColl L Ty.rules [.tuple [.str, Ty.bool]]
   item : Found L (.tuple [.str, Ty.bool])
 
-/-- The rules' list in the layout. -/
 def RulesLayout.of : Except EncodeGap (RulesLayout L) := do
   pure ⟨← FoundColl.of L Ty.rules [.tuple [.str, Ty.bool]], ← Found.of L (.tuple [.str, Ty.bool])⟩
 
-/-- The terms of the rules' names and of whether each holds, one per slot of the rules' list: a free slot's rule
-holds, so it is never broken. -/
 def slotRules (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : List (Term .str × Term .bool) :=
   (slotsOf (L.dtOf Ty.rules) R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
     (.sel R.item.d 0 0 sl.2.1, .or (.not sl.1) (Term.sel (s := .bool) R.item.d 0 1 sl.2.1))
 
-/-- The rules' literal names with their holds terms: a rule whose holds term is true in every model is never broken,
-so it is left out; any other rule's name term has a string in every model, the literal check lets a rule be named by,
-and a name term without one is a gap, as a handle's name is (`dynamicName`). -/
 def litRules : List (Term .str × Term .bool) → Except EncodeGap (List (String × Term .bool))
   | [] => .ok []
   | (n, b) :: rs => do
@@ -462,33 +424,23 @@ def litRules : List (Term .str × Term .bool) → Except EncodeGap (List (String
       | some (.str s) => pure ((s, b) :: rest)
       | _ => throw (.unencodable .dynamicName)
 
-/-- Each rule's literal name and whether it holds, one per rule of the list that may be broken. -/
 def ruleTerms (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : Except EncodeGap (List (String × Term .bool)) :=
   litRules (slotRules L R rs)
 
-/-- The terms of a request's admission, which commands and queries share: whether the origin is listed and the
-`accepts` rules. -/
 structure AdmitOut where
   callerOk : Term .bool
   rules : List (String × Term .bool)
 
-/-- Whether the request is admitted: its origin is listed and every `accepts` rule holds. -/
 abbrev AdmitOut.admitted (a : AdmitOut) : Term .bool := andT a.callerOk (allT (a.rules.map (·.2)))
 
-/-- Where the request is admitted and `rest` holds. -/
 abbrev AdmitOut.admittedAnd (a : AdmitOut) (rest : Term .bool) : Term .bool :=
   andT a.callerOk (andT (allT (a.rules.map (·.2))) rest)
 
-/-- Where the request is refused: its origin is not listed or an `accepts` rule fails. -/
 abbrev AdmitOut.refused (a : AdmitOut) : Term .bool := .or (.not a.callerOk) (.not (allT (a.rules.map (·.2))))
 
-/-- A step's condition behind its admission: the admission's own condition `c` where the origin is listed, and `rest`
-only where the rules hold too. -/
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
-/-- A request's admission terms and `accepts`' condition, from its code, the constants of the listed callers, and the
-terms of the caller and the input. -/
 def encodeAdmit {i c : Ty} (R : RulesLayout L) (hi : i.termCoded = true) (hc : c.termCoded = true)
     (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
@@ -499,35 +451,27 @@ def encodeAdmit {i c : Ty} (R : RulesLayout L) (hi : i.termCoded = true) (hc : c
   let rules ← ruleTerms L R rs
   pure (⟨anyT eqs, rules⟩, c1)
 
-/-- The term of the origin `Outside(caller)`, from the caller's term. -/
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : Term (L.sort (Ty.origin c)) :=
   O.term (.ctor O.d 0 [⟨_, caller⟩])
 
-/-- The term of the origin `Own`. -/
 def ownOriginT {c : Ty} (O : Found L (Ty.origin c)) : Term (L.sort (Ty.origin c)) := O.term (.ctor O.d 1 [])
 
-/-- The context a command's functions read, from the terms of the records, the input, the caller, the time and the
-fresh counter. -/
 def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records : Term (L.sort r)) (now : Term .int) (fresh : Term .int) (caller : Term (L.sort (Ty.origin c))) (input : Term (L.sort i)) :
     Code L (Ty.commandContext r c i) :=
   Code.ofSorted (Ty.commandContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
-/-- The context a query's `resolve` reads: a command's without the fresh counter, since a query makes no ids. -/
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : Term (L.sort r)) (now : Term .int) (caller : Term (L.sort (Ty.origin c))) (input : Term (L.sort i)) :
     Code L (Ty.queryContext r c i) :=
   Code.ofSorted (Ty.queryContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩])))
 
 end
 
-/-- The names of the rules that do not hold in the model, as their name terms give them. -/
 def termsBroken (M : Model) (rules : List (Term .str × Term .bool)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some (n.denote M).toStr
 
-/-- The names of the rules that do not hold in the model. -/
 def brokenIn (M : Model) (rules : List (String × Term .bool)) : List String :=
   rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
 
-/-- What the admission terms say in the model: Invalid with the reasons, or none where the request is admitted. -/
 def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
   if (o.callerOk.denote M).toBool then
     match brokenIn M o.rules with
@@ -535,7 +479,6 @@ def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
     | n :: ns => some (.rules (n :: ns))
   else some .callers
 
-/-- Leaving out the rules that always hold and reading the names' literals keeps the broken names. -/
 theorem litRules_broken (M : Model) : (raw : List (Term .str × Term .bool)) → {rules : List (String × Term .bool)} →
     litRules raw = .ok rules → brokenIn M rules = termsBroken M raw
   | [], _, h => by cases h; rfl
@@ -567,7 +510,6 @@ theorem brokenIn_nil (rules : List (String × Term .bool)) :
     simp only [brokenIn, List.filterMap_cons, List.map_cons, List.all_cons, Bool.and_eq_true] at ih ⊢
     split <;> simp_all
 
-/-- The rules' conjunction holds exactly when none is broken. -/
 theorem allT_rules (rules : List (String × Term .bool)) :
     (allT (rules.map (·.2))).denote M = .bool (brokenIn M rules).isEmpty := by
   rw [allT_denote]
@@ -583,7 +525,6 @@ theorem toBool_allT_rules (rules : List (String × Term .bool)) :
     ((allT (rules.map (·.2))).denote M).toBool = decide (brokenIn M rules = []) := by
   rw [allT_rules]; cases brokenIn M rules <;> rfl
 
-/-- The callers' test: an equality term per listed origin, any of which holds when the origin is listed. -/
 theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {caller : c.den0} {cc : Code L c}
     (hcc : Smt.Rel M L c (Ty.up c hc caller) cc) : (callers : List c.den0) → (ks : List (Term (L.sort c))) →
     callerTerms L hc callers = some ks → (eqs : List (Term .bool)) →
@@ -641,7 +582,6 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-/-- The rules' terms: each name and holds term denotes the rule's name and whether it holds. -/
 theorem rules_broken {R : RulesLayout L} {rs : Term (L.sort Ty.rules)} {rules : List (String × Term .bool)} (hr : ruleTerms L R rs = .ok rules)
     (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
     brokenIn M rules = Step.broken xs := by
@@ -650,7 +590,6 @@ theorem rules_broken {R : RulesLayout L} {rs : Term (L.sort Ty.rules)} {rules : 
   erw [Ty.up_list _ _ rfl] at hh
   exact rules_broken_map R.item.h _ sv hS xs hh
 
-/-- The context a step builds for a command, read at the level codes relate to. -/
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin c).isData = true) (h : (Ty.commandContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
@@ -668,7 +607,6 @@ theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData
   refine (Ty.up_tuple _ _ _ rfl (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ (by simp [Ty.isData]) rfl _)
 
-/-- The context a step builds for a query, read at the level codes relate to. -/
 theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin c).isData = true) (h : (Ty.queryContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
@@ -693,7 +631,6 @@ theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = t
   congr 1
   exact Ty.up_tuple _ _ _ hc rfl _
 
-/-- A constructor of a custom type is the one at its found datatype. -/
 theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found L (.adt i args vs)) (k : Nat)
     (fs : List (Σ s, Term s)) : Smt.ctorOf L (.adt i args vs) k fs = .ok (O.term (.ctor O.d k fs)) := by
   simp only [Smt.ctorOf, adtCtor]
@@ -701,7 +638,6 @@ theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (List Ty)} (O : Found
   · rename_i d n h; rw [O.h] at h; cases h; rfl
   · rename_i h; rw [O.h] at h; cases h
 
-/-- The origin term of a request line denotes `Outside` of the caller its term denotes. -/
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
     {x : c.den0} {sc : Term (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).denote M) := by
@@ -716,7 +652,6 @@ theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
   show Sum.inr _ = Sum.inr _
   congr 1
 
-/-- The origin term of an own effect denotes `Own`. -/
 theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c)) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).denote M) := by
   have hr := ctorOf_rel (L := L) (M := M) (vs := [[c], []]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
@@ -727,8 +662,6 @@ theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true)
   show Smt.Rel M L _ (Ty.up (.tuple [a]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ ha rfl]; exact ⟨hx, trivial⟩
 
-/-- What a request's admission terms say: whether the origin is listed, and the rules `accepts` breaks wherever its
-condition holds. -/
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
     (accepts : Fun (Ty.fn [i] Ty.rules)) (hA : (Ty.fn [i] Ty.rules).isData = true) {ac : Code L (Ty.fn [i] Ty.rules)}
@@ -752,7 +685,6 @@ theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCo
   erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hacc
   exact rules_broken h5 _ hacc
 
-/-- A command's context code denotes the context at the state the terms denote. -/
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {fresh : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
@@ -772,7 +704,6 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
   erw [Found.denote_term, Term.denote_share]
   exact hctxT
 
-/-- A query's context code denotes the query context at the state the terms denote. -/
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : i.den0) {records : Term (L.sort v.records)} {now : Term .int} {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
@@ -813,7 +744,6 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
   show Smt.Rel M L _ (Ty.up (.tuple [b]) (by simp [Ty.isData, Ty.isDatas, hb]) (y, ())).1 cy ∧ True
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
-/-- `accepts`' condition in a request's admission is exact. -/
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
     (accepts : Fun (Ty.fn [i] Ty.rules))
     {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)

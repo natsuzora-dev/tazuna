@@ -1,18 +1,10 @@
 import Tazuna.Smt.FaultVerdict
 import Tazuna.Smt.Runs
 
-/-! How `prove` reads a commute target's verdict. Kinds of one content share their names, so a target has one place
-per two of their kinds, and `run_lines` rests on every place of the service and on every input kind's encoding, not on
-one line. The verdict reads each place's statuses and each kind's (`commuteVerdict`), and `commuteVerdict_lines` says
-that a reading within the bounds names exactly the hypotheses `run_lines` takes. A commute line never reads proved:
-`run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- What one commute place's lines said: no question (`Layout.commuteAsk` gives none), or its bound question's
-status and its target question's, the target's unsat where the two kinds are alone and it is not asked. -/
 inductive PairStatus where
   | unasked
   | asked (bound target : Status)
@@ -26,7 +18,6 @@ def PairStatus.target : PairStatus → Status
   | .unasked => .unsat
   | .asked _ t => t
 
-/-- The verdict of a commute target, as `prove`'s answers give it. -/
 inductive CommuteVerdict where
   | withinBounds
   /-- A target question of one of its places has a model: a counterexample to induction. -/
@@ -40,8 +31,6 @@ inductive CommuteVerdict where
   | othersUnproved
 deriving DecidableEq, Repr
 
-/-- The verdict of a commute target from the statuses of its own places `mine`, of every commute place of the service
-`all`, and of each input kind, in the order of `proveInputs`: none for a kind whose encoding has a gap. -/
 def commuteVerdict (mine all : List PairStatus) (ks : List (Option KindStatus)) : CommuteVerdict :=
   if mine.any (·.target == .sat) then .unproved
   else if ks.any Option.isNone || boundUndecided ks ||
@@ -54,8 +43,6 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
   {coded : StateCoded L v}
 
-/-- The status reads the place `p`'s questions: unasked only where `Layout.commuteAsk` gives none, and a target status
-unsat only where the questions were built and the target question is unsat or the two kinds are alone. -/
 def PairStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
     (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v)
     (p : OwnPlace L v.event × OwnPlace L v.event) : PairStatus → Prop
@@ -63,13 +50,10 @@ def PairStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Se
   | .asked _ t => t = .unsat → ∃ bq tq, commuteQuestions L T P v senv coded p.1 p.2 = .ok (bq, tq) ∧
       (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true)
 
-/-- The statuses read the service's commute places: every place has one that reads its questions. -/
 def PairsRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)) : Prop :=
   ∀ p ∈ L.commutePlaces v.event, ∃ st, (p, st) ∈ ps ∧ st.Reads L T P v senv coded p
 
-/-- A within-the-bounds reading names `run_lines`' hypotheses: every input kind's step question was built, and every
-commute place's line holds (`CommuteOk`) where the codes of its two kinds and `apply` fit and `F` holds. -/
 theorem commuteVerdict_lines {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv coded ps)
@@ -114,12 +98,6 @@ theorem commuteVerdict_lines {mine : List PairStatus}
       obtain ⟨bq, tq, hq, htq⟩ := hreads ht
       exact .inl ⟨bq, tq, hq, htq, .inr (hcf p hpl)⟩
 
-/-- `run_lines` behind a commute target's within-the-bounds verdict: where `commuteVerdict` reads it within the bounds from
-statuses that read the service's questions, take a run from the initial state on valid inputs. Every cascade a step of
-the run starts, at a state and an input within the bounds where the step fits, ends in every order as `settle` does, up
-to renaming the names the cascade made, or both fault, wherever the codes of every commute place's two kinds and
-`apply` fit, every order of the cascade runs within the bounds (`CascadeFits`), and every step in progress it reaches
-fits them (`cascade_lines`). -/
 theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} (hinit : Step.invariants (Step.State.init v) = [])
     {mine : List PairStatus}

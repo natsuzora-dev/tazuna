@@ -1,17 +1,8 @@
 import Tazuna.Ir.Canonical
 import Tazuna.Sha256
 
-/-! What a kept function is, apart from where it is written: its content, as Unison and git name a definition by a
-digest of what it says. A site's content is its body over the values it captures, with every global it calls inlined
-and each call of a function written in place reduced, so extracting a helper or inlining one changes no content; a
-send's content adds the payload and the captured values as written at the send, with the variables they read numbered
-by first use. Elaboration has already removed names and positions. Content names things and orders them: it never
-decides a verdict, so the reduction needs no proof, only to be deterministic. -/
-
 namespace Tazuna.Ir.Content
 
-/-- What a node of a content term is, by the expression form it comes from. A pattern and an operator are held as
-their canonical text, which is all content reads of them. -/
 inductive Head where
   | int (n : Int)
   | str (s : String)
@@ -35,9 +26,6 @@ inductive Head where
   | clause (pat : String)
   | guarded (pat : String)
 
-/-- A term without types: `var` reads a local by de Bruijn index, `bind n` binds `n` locals in its body, `close`
-holds a kept function's captured values (over the outer locals) and its body (over the captures alone), and `gref`
-reads the definition at that index, the oldest first. -/
 inductive ContentTerm where
   | var (i : Nat)
   | node (head : Head) (kids : List ContentTerm)
@@ -46,7 +34,6 @@ inductive ContentTerm where
   | gref (k : Nat)
 deriving Inhabited
 
-/-- The type with every declared type's index set to 0, so it is its arguments and its variants' field types alone. -/
 partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
   | .adt _ args vs => .adt 0 (args.map Ty.unindexed) (vs.map (·.map Ty.unindexed))
   | .list t => .list t.unindexed
@@ -57,20 +44,13 @@ partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
   | .dsl k args => .dsl k (args.map Ty.unindexed)
   | t => t
 
-/-- A type as content (`Canonical.ty`), with no name and no index: a declared type is its arguments and its variants'
-field types, as Unison names a type by its structure. The index is the type's place among the program's types sorted
-by their module-qualified names, so with it, moving a type to another module or declaring another type anywhere in the
-spec would change a content. -/
 def tyText (t : Ty) : String := Canonical.ty t.unindexed ""
 
-/-- A declared type as content: its name without its module, its parameters' count, and each variant's name and its
-fields' labels and types (`tyText`). -/
 def declText (d : TypeDecl) : String :=
   Canonical.typeDecl { d with
     name := shortName d.name
     variants := d.variants.map fun var => { var with fields := var.fields.map fun f => { f with ty := f.ty.unindexed } } } ""
 
-/-- The head as a digest reads it. -/
 def Head.tag : Head → String
   | .int n => s!"int {n}"
   | .str s => s!"str {s.length}:{s}"
@@ -94,7 +74,6 @@ def Head.tag : Head → String
   | .clause pat => s!"clause {pat}"
   | .guarded pat => s!"guarded {pat}"
 
-/-- The built-ins whose third argument is the `on_answer` of the payload they send or request. -/
 def awaitsAnswer : Prim → Bool
   | .sendCommand | .sendQuery | .requestCommand | .requestQuery => true
   | _ => false
@@ -152,12 +131,10 @@ end
 
 end
 
-/-- Every definition's term, the oldest first. -/
 def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array ContentTerm
   | [], .nil => #[]
   | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T SiteId.toSiteName body)
 
-/-- The term with `d` added to each local at or past `c`. -/
 partial def shift (d c : Nat) : ContentTerm → ContentTerm
   | .var i => .var (if i < c then i else i + d)
   | .node h kids => .node h (kids.map (shift d c))
@@ -165,8 +142,6 @@ partial def shift (d c : Nat) : ContentTerm → ContentTerm
   | .close s caps env body => .close s caps (env.map (shift d c)) body
   | .gref k => .gref k
 
-/-- The term over `n` more locals with the `n` innermost of them, past `c`, replaced by `args` (the first argument
-for the innermost). -/
 partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentTerm
   | .var i =>
     if i < c then .var i
@@ -177,7 +152,6 @@ partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentT
   | .close s caps env body => .close s caps (env.map (inst args c)) body
   | .gref k => .gref k
 
-/-- The term with each call of a function written in place reduced, as long as `fuel` lasts. -/
 partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
   | .node .call (f :: args) =>
     let args := args.map (reduce fuel)
@@ -193,7 +167,6 @@ partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
 
 -- A definition reads only older ones, which `inlined` has already put in `defs`.
 set_option linter.tazuna.silentDefault false in
-/-- The term with each definition it reads put in place, `defs` holding each definition's own. -/
 partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
   | .gref k => defs[k]?.getD (.gref k)
   | .node h kids => .node h (kids.map (inline defs))
@@ -201,11 +174,9 @@ partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
   | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
   | .var i => .var i
 
-/-- Each definition with what it reads in place and reduced; a definition reads only older ones. -/
 def inlined (raw : Array ContentTerm) : Array ContentTerm :=
   raw.foldl (fun done t => done.push (reduce 10000 (inline done t))) #[]
 
-/-- The terms with the locals they read from outside (at or past `c`) numbered by first use. -/
 partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
   | .var i => do
     if i < c then return .var i
@@ -218,7 +189,6 @@ partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
   | .close s caps env body => return .close s caps (← env.mapM (renumber c)) body
   | .gref k => return .gref k
 
-/-- The text a digest reads: each tag length-prefixed, so no tag reads as a delimiter; sites leave no trace. -/
 partial def text : ContentTerm → String → String
   | .var i, out => out ++ s!"v{i} "
   | .node h kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{h.tag.length}:{h.tag} {kids.length} ")
@@ -227,8 +197,6 @@ partial def text : ContentTerm → String → String
     text body (env.foldl (fun o k => text k o) (out ++ s!"c{caps.length}:{caps} {env.length} "))
   | .gref k, out => out ++ s!"g{k} "
 
-/-- The literal parts of a payload, as its label shows them: the payload where it is a literal, else the literal
-parts of a constructor's or a tuple's fields; nothing else is read. -/
 partial def literals : ContentTerm → List String
   | .node (.ctor name) [] => [name]
   | .node (.ctor _) kids | .node .tuple kids => kids.flatMap literals
@@ -237,13 +205,10 @@ partial def literals : ContentTerm → List String
   | .node (.str s) _ => [s!"\"{s}\""]
   | _ => []
 
-/-- What a site's content gives the names of the own kinds it answers: the payload's label and the digest. -/
 structure Info where
   label : String
   digest : String
 
-/-- The kept functions and sends of a term: each site with its content, and each send's or external request's payload
-and captured values beside its `on_answer` site. -/
 partial def collect : ContentTerm → List (SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm))
   | .node .call (.node (.prim p _) [] :: kids) =>
     let here := if awaitsAnswer p then
@@ -258,8 +223,6 @@ partial def collect : ContentTerm → List (SiteName × String × ContentTerm ×
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
-/-- A site `collect` found, with its content (`Info`), `full` holding each definition's term with what it reads in
-place (`inlined`). -/
 def info (full : Array ContentTerm) : SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm) → SiteName × Info
   | (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
@@ -274,8 +237,6 @@ def info (full : Array ContentTerm) : SiteName × String × ContentTerm × Optio
         | ls => s!"({", ".intercalate ls})"
       (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
 
-/-- Each site of the definitions with its content (`Info`). Two sites have one digest exactly when, past a SHA-256
-collision, their content is the same. -/
 def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteName × Info) :=
   let raw := ofDefs T d
   (raw.toList.flatMap collect).map (info (inlined raw))

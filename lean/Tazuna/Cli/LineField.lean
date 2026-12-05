@@ -1,11 +1,7 @@
 import Tazuna.Trace.Verify
 
-/-! The fields an output line can carry. `printLine` takes them and `explain` describes them, so a field's key is
-written once. -/
-
 namespace Tazuna
 
-/-- A field a line can carry, and what it holds. -/
 structure LineField where
   key : String
   holds : String
@@ -14,7 +10,6 @@ namespace LineField
 
 open Lean (Json)
 
-/-- The fields as an object's keys: an object a line nests, such as an outcome, carries a line's fields too. -/
 def keys (fs : List (LineField × Json)) : List (String × Json) := fs.map fun (f, j) => (f.key, j)
 
 def message : LineField := ⟨"message", "what is wrong, in words"⟩

@@ -1,56 +1,36 @@
 import Tazuna.Smt.MachineStarts
 
-/-! Own commands and queries among the effects a step starts. A request goes out at once with the next wire id; an
-own command or query waits in the own queue and runs later as an internal step, in the order the step started it
-(`Step.start`). The effect datatype codes the request kinds first and the own kinds after them, so a term tells an own
-effect by its variant (`isOwnT`). Each place where effects start splits its slots by that test: the requests' slots
-are the ones the pending write reads, and the own slots hold each own effect with its place in the queue (`OwnRel`),
-numbered as wire ids are. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- Whether the effect value `t` of the effect datatype `dE` is an own command or query: one of the `nO` variants
-after the `nR` request variants. -/
 def isOwnT (L : Layout) (e : Ty) (nR nO : Nat) (t : Term (L.sort (.dsl .effect [e]))) : Term .bool :=
   anyT ((List.range nO).map fun k => .is (L.dtOf (.dsl .effect [e])) (nR + k) t)
 
-/-- A slot of the own queue a step writes: whether it holds an own command or query, its place in the queue and the
-effect. -/
 structure OwnSlot (L : Layout) (e : Ty) where
   flag : Term .bool
   place : Term .int
   effect : Term (L.sort (.dsl .effect [e]))
 
-/-- An own slot as a slot of its place and effect. -/
 def OwnSlot.slot {L : Layout} {e : Ty} (s : OwnSlot L e) : Slot [.int, L.sort (.dsl .effect [e])] := (s.flag, s.place, s.effect, ())
 
-/-- The own slots with each flag and-ed with `f`. -/
 def gateOwns {L : Layout} {e : Ty} (f : Term .bool) (S : List (OwnSlot L e)) : List (OwnSlot L e) :=
   S.map fun s => { s with flag := Term.share (.and f s.flag) }
 
-/-- A list's effect slots as own slots, each occupied slot at the place `q` plus the occupied slots before it, and the
-place after them. -/
 def ownSlots {L : Layout} {e : Ty} : List (Slot [L.sort (.dsl .effect [e])]) → Term .int → List (OwnSlot L e) × Term .int
   | [], q => ([], q)
   | (f, x, ()) :: S, q =>
     let rest := ownSlots S (Term.share (.add q (.ite f (.int 1) (.int 0))))
     (⟨f, q, x⟩ :: rest.1, rest.2)
 
-/-- The slots with each flag and-ed with whether its effect is a request (`own` false) or an own command or query. -/
 def gateOwn (L : Layout) (e : Ty) (nR nO : Nat) (own : Bool) (S : List (Slot [L.sort (.dsl .effect [e])])) :
     List (Slot [L.sort (.dsl .effect [e])]) :=
   S.map fun (f, x, ()) => let o := isOwnT L e nR nO x; (Term.share (.and f (if own then o else .not o)), x, ())
 
-/-- An effect list's slots split into the requests' and the own commands' and queries' (`gateOwn`). With no own kinds
-every effect is a request, and the slots are used as they are: splitting them anyway grows such a service's scripts. -/
 def splitItems (L : Layout) (e : Ty) (nR nO : Nat) (noOwn : Bool) (S : List (Slot [L.sort (.dsl .effect [e])])) :
     List (Slot [L.sort (.dsl .effect [e])]) × List (Slot [L.sort (.dsl .effect [e])]) :=
   if noOwn then (S, []) else (gateOwn L e nR nO false S, gateOwn L e nR nO true S)
 
-/-- The own effect at the queue place `k`: whether a flagged own slot holds that place, and its effect (`dflt`, any
-term of the effect's sort, where none does). An internal step runs the own effect at its place. -/
 def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .effect [e]))) (S : List (OwnSlot L e)) (k : Int) :
     Term .bool × Term (L.sort (.dsl .effect [e])) :=
   (anyT (S.map fun s => .and s.flag (.eq s.place (.int k))),
@@ -59,11 +39,9 @@ def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .effect [e]))) (S :
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-/-- An own command or query with its place in the queue, and its own slot's items. -/
 def EOwn (L : Layout) (e : Ty) : EffectV e × Nat → List Val → Prop :=
   fun x vs => ∃ zx, vs = [.int (x.2 : Int), zx] ∧ RelV L (.dsl .effect [e]) x.1 zx
 
-/-- The own slots hold, where flagged, the effects of `xs` each with its place in the queue, in some order. -/
 def OwnAt (M : Model) (L : Layout) (S : List (OwnSlot L e)) (xs : List (EffectV e × Nat)) : Prop :=
   ∃ sv zs, SlotsDen M (S.map OwnSlot.slot) sv ∧ (∀ p ∈ sv, p.2.length = 2) ∧ Holds2 (EOwn L e) zs sv ∧ zs.Perm xs
 
@@ -82,7 +60,6 @@ theorem ownAt_append {S S' : List (OwnSlot L e)} {xs xs' : List (EffectV e × Na
     · exact hw' p hp
   · unfold Holds2 at *; rw [occupied_append]; exact forall2_append hh hh'
 
-/-- The own effects own slots hold are coded by the slots' values. -/
 theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0)) :
     ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [e]) y z := by
   intro y hy
@@ -93,7 +70,6 @@ theorem ownAt_coded {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} 
   obtain ⟨vs, -, zx, -, hz⟩ := forall2_mem_left hh _ hm
   exact ⟨zx, hz⟩
 
-/-- The variant test reads whether an effect is an own command or query. -/
 theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)) {x : EffectV e}
     {t : Term (L.sort (.dsl .effect [e]))} (h : RelV L (.dsl .effect [e]) x (t.denote M)) :
     (isOwnT L e (L.effectsOf e).length (L.ownsOf e).length t).denote M = .bool (!x.isRequest) := by
@@ -119,7 +95,6 @@ theorem isOwn_den {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)
     rw [List.any_eq_true]
     exact ⟨k, List.mem_range.2 hlt, by simp⟩
 
-/-- With no own kinds every effect value the layout codes is a request. -/
 theorem request_of_rel (ho : L.ownsOf e = []) {x : EffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) x z) :
     x.isRequest = true := by
   cases x with
@@ -129,8 +104,6 @@ theorem request_of_rel (ho : L.ownsOf e = []) {x : EffectV e} {z : Val} (h : Rel
     rw [ho] at hk; cases hk
 
 
-/-- An effect list's slots gated by the variant test hold, where occupied, the requests (`own` false) or the own
-commands and queries among the effects, in order. -/
 theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE)) (own : Bool) :
     (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) → (effs : List (EffectV e)) →
     SlotsDen M S sv → Holds2 (EBag L (.dsl .effect [e])) effs sv →
@@ -167,8 +140,6 @@ theorem gateOwn_rel {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, n
             exact ⟨⟨z, rfl, hxz⟩, h2⟩
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-/-- `step_encode` for an effect list's own slots: the own slots hold, where occupied, the effects in list order at the places from
-`q0`, and the place term after them denotes the place after them. -/
 theorem ownSlots_at : (S : List (Slot [L.sort (.dsl .effect [e])])) → (sv : List (Bool × List Val)) →
     (os : List (EffectV e)) → SlotsDen M S sv →
     Holds2 (EBag L (.dsl .effect [e])) os sv → {q : Term .int} → {q0 : Nat} → q.denote M = .int q0 →
@@ -256,8 +227,6 @@ theorem queueAt_slots (dflt : Term (L.sort (.dsl .effect [e]))) {k : Term .int} 
             exact hzx
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-/-- `step_encode` for the queue's head at place `q0 + i`: a flagged own slot holds that place exactly when the queue has an `i`-th
-own effect, and then the effect term denotes it. -/
 theorem queueAt_at (dflt : Term (L.sort (.dsl .effect [e]))) {S : List (OwnSlot L e)} {os : List (EffectV e)} {q0 : Nat} (h : OwnAt M L S (os.zipIdx q0))
     {k : Int} (i : Nat) (hk : k = ((q0 + i : Nat) : Int)) :
     (queueAt dflt S k).1.denote M = .bool (decide (i < os.length)) ∧
@@ -296,8 +265,6 @@ theorem queueAt_at (dflt : Term (L.sort (.dsl .effect [e]))) {S : List (OwnSlot 
     rw [hzeq] at this
     exact this
 
-/-- The own slots hold, where flagged, the own commands and queries `os` with their places in the queue from `q0`, in
-some order. -/
 abbrev OwnRel (M : Model) (L : Layout) (S : List (OwnSlot L e)) (os : List (OwnEffectV e)) (q0 : Nat) : Prop :=
   OwnAt M L S ((os.map EffectV.own).zipIdx q0)
 

@@ -2,17 +2,6 @@ import Tazuna.Smt.OwnCoded
 import Tazuna.Smt.Unsat
 import Tazuna.Semantics.Settle
 
-/-! `run_lines` from the commute lines' answers, scoped to the slots, as every verdict is: where each listed commute target
-reads `Prove.withinBounds` and the steps it names fit, every order of a cascade ends as `settle`
-does, up to renaming, or both fault, for every cascade that starts with waiting own effects some value codes and every
-state of which, in any order, fits the slots (`cascade_lines`). The commute questions are asked over a free symbolic
-state, so no order of the cascade needs encoding: what each state reached in any order must meet is the questions'
-preconditions, which the states of a cascade keep (`CascadeKeeps`): names below the counter, pending requests below
-the next id and of the program's sites, waiting effects of its sites, instances in the step's form; and its waiting
-effects stay coded (`coded_preserved`), since the bound question of each effect's kind with itself makes its step fit,
-or the line's scope does. Nothing here proves that every state of the cascade fits the slots, so a commute line reads
-`Prove.withinBounds`. A clock line fires the one timer it names, so timers leave no order. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -20,8 +9,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {v : ServiceV}
 
-/-- What a cascade's states keep and a commute question assumes of its state: names below the counter, the counters'
-invariants, the program's sites, and instances in the step's form. -/
 structure CascadeKeeps (T : List TypeDecl) (P : List AnySite) (a : Step.Acc v) : Prop where
   supp : Step.BelowCounter a
   inv : Step.PendingInv P a.state
@@ -38,8 +25,6 @@ theorem keeps_preserved {T : List TypeDecl} {P : List AnySite} (hv : v.Equivaria
     Step.runOwn_queue T hP hr { a with own := a.own.eraseIdx i } ha.inv hq' _ hb,
     Step.runOwn_keys T { a with own := a.own.eraseIdx i } ha.keys _ hb⟩
 
-/-- A cascade's step from a step in progress it keeps, whose state fits the slots and whose waiting own effects are
-coded, keeps them coded where the commute lines speak for the step (`coded_step`). -/
 theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {a b : Step.Acc v} {i : Nat}
     (ha : CascadeKeeps T P a) (hW : Within L (shapes v) a.state) (hc : QueueCoded L a) (hi : i < a.own.length)
@@ -48,8 +33,6 @@ theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P 
   simp only [Step.ownSys, Fin.getElem_fin] at hb
   exact coded_step chk hL senv ha.keys hW ha.inv ha.supp ha.queue hc hi hcf hb
 
-/-- At a step in progress a cascade keeps, which fits the slots, two of its waiting effects meet a commute question's
-preconditions with the rest of the queue as the step in progress. -/
 theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha : CascadeKeeps T P a) {i j : Nat}
     (hi : i < a.own.length) (hj : j < a.own.length) :
     Step.KeysOk T { a with own := Step.dropTwo a.own i j }.state ∧
@@ -61,20 +44,11 @@ theorem commute_pre {T : List TypeDecl} {P : List AnySite} {a : Step.Acc v} (ha 
     fun P hP => (ha.supp P hP).sub_own fun _ hx => Step.mem_dropTwo hx,
     ha.queue _ (List.getElem_mem hi), ha.queue _ (List.getElem_mem hj)⟩
 
-/-- What `Prove.withinBounds` names for a cascade: every step in progress it reaches in any order runs each of its
-waiting effects, and every two of them in either order, within the bounds. -/
 def CascadeFits (L : Layout) (T : List TypeDecl) (a : Step.Acc v) : Prop :=
   ∀ b, Diamond.Reach (Step.ownSys T v) a b → (∀ i (hi : i < b.own.length), ownFits L.count T b.state b.own[i]) ∧
     ∀ i j (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j →
       CommuteFits L.count T { b with own := Step.dropTwo b.own i j } b.own[i] b.own[j]
 
-/-- `run_lines` from the commute lines, scoped to the slots: where every listed commute target's bound question is unsat, or its
-codes fit and the cascade fits (`CascadeFits`), every order of a cascade from a step in progress it keeps, whose waiting
-own effects are coded and are among those an input kind can queue (`SymInput.LiveJ`), ends as `settle` does, up to
-renaming the names the cascade made, or both fault, wherever every step in progress the cascade reaches in any order
-fits the slots. The effects it queues stay coded (`coded_preserved`), among the kind's (`liveJ_pick`) and as the kind
-reads them together (`keepsQueue_pick`), so two effects of kinds no input kind can have waiting together (`Layout.alone`)
-never wait. -/
 theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (ha : CascadeKeeps c.T c.P a) (hcoded : QueueCoded L a)
     (hlive : ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ c.P a ∧ inp.KeepsQueue c.P a)

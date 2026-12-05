@@ -1,17 +1,10 @@
 import Tazuna.Smt.State
 import Tazuna.Semantics.OwnSites
 
-/-! The cone of influence of a step of an input kind, read off the code it runs: the constructors of the event it can
-apply (`SymInput.evs`, behind `Step.step_events`), and the answer sites of the own effects its cascade can queue
-(`SymInput.live`, behind `Step.begins_live`). Dead targets read the first; the cascade's encoding reads the second and
-asks only for the own kinds the step can queue, and a commute target no kind can queue together gets no target question
-(`coQueued`, `Layout.alone`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The declaration of the service's event type, where it is a custom type of the program's own. -/
 def eventDecl (v : ServiceV) : Option Nat :=
   match v.event with
   | .adt i _ _ => if UserDecl i then some i else none
@@ -24,16 +17,12 @@ def SymInput.isClock : SymInput L v shs n → Bool
   | .clock .. => true
   | _ => false
 
-/-- The constructors of the event declaration `i` an answer of the type `t` can apply: its `on_answer`, a site of that
-type, and the cascade's; none where a value the step starts from can hold an event. -/
 def answerEvs (P : List AnySite) (v : ServiceV) (i : Nat) (t : Ty) : Option (List Nat) :=
   let ss := sitesOf P (.fn [t] (.list v.event))
   if v.quiet i && !t.mentions i && ss.all (fun s => !(Ty.tuple s.1).mentions i) then
     some (ss.flatMap (fun s => s.2.body.evs i (s.2.defs.evs i)) ++ v.cascadeEvs i)
   else none
 
-/-- The constructors of the event declaration `i` a step of the kind can apply, read off the functions it runs
-(`Step.step_events`); none where a value the step starts from can hold an event, or for a query. -/
 def SymInput.evs (P : List AnySite) (i : Nat) : SymInput L v shs n → Option (List Nat)
   | .command k _ _ => if v.quiet i then some ((v.commands.get k).decide.evs i ++ v.cascadeEvs i) else none
   | .answer k _ _ _ => answerEvs P v i (answerTy shs[k].output shs[k].rejection)
@@ -42,21 +31,15 @@ def SymInput.evs (P : List AnySite) (i : Nat) : SymInput L v shs n → Option (L
   | .clock .. => if v.quiet i then some (v.cascadeEvs i) else none
   | .query .. => none
 
-/-- The answer sites of the own effects a step of the kind can queue: what `ServiceV.liveSites` writes for the events
-the kind can apply and, but at a clock line, the machine states it can enter. None where the code cannot bound them,
-and then the cascade asks for every own kind. -/
 def SymInput.live (P : List AnySite) (inp : SymInput L v shs n) : Option (List SiteId) :=
   match eventDecl v with
   | some i => (inp.evs P i).map fun ns => (v.liveSites i (fun k => ns.contains k) inp.isClock).map (·.source.site)
   | none => none
 
-/-- What the cascade of a step of the kind keeps (`Step.LiveOk`), where the kind bounds its own effects. -/
 def SymInput.LiveJ (P : List AnySite) (inp : SymInput L v shs n) (a : Step.Acc v) : Prop :=
   ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
     Step.LiveOk i (· ∈ ns) (v.liveSites i (fun k => ns.contains k) inp.isClock) a
 
-/-- Whether a step of the kind can queue an own effect answered at `s`: the own effects it can queue
-(`SymInput.live`) take the site, or it cannot bound them. -/
 def SymInput.queues (P : List AnySite) (inp : SymInput L v shs n) (s : SiteId) : Bool :=
   match inp.live P with
   | some l => decide (s ∈ l)
@@ -69,31 +52,19 @@ theorem SymInput.queues_of {P : List AnySite} {inp : SymInput L v shs n} {s : Si
   | none => rfl
   | some l => exact decide_eq_true (h l hl)
 
-/-- The events the cascade's internal steps can apply: those its functions build (`ServiceV.cascadeEvs`) and those an
-`on_answer` returns, read off every answer site; none where a value a step starts from or an answer site captures can
-hold an event. -/
 def cascEvs (P : List AnySite) (v : ServiceV) (i : Nat) : Option (List Nat) :=
   let ss := answerSites P v.event
   if v.quiet i && ss.all (fun s => !(Ty.tuple s.1).mentions i) then
     some (v.cascadeEvs i ++ ss.flatMap fun s => s.source.body.evs i (s.source.defs.evs i))
   else none
 
-/-- What effects a step of a kind can have waiting together: any number answered at the sites whose effects its
-cascade's internal steps can start (`casc`), and the others as its first run of the code starts them together
-(`entry`). -/
 structure KindOwnSites where
   casc : List SiteId
   entry : OwnSites
 
-/-- Whether effects answered at `s1` and `s2` can wait together in a step of the kind. -/
 def KindOwnSites.rel (c : KindOwnSites) (s1 s2 : SiteId) : Bool :=
   s1 ∈ c.casc || s2 ∈ c.casc || (s1, s2) ∈ c.entry.pairs || (s2, s1) ∈ c.entry.pairs
 
-/-- What a step of the kind can have waiting together. An event line applies one event, so its reactions run once
-on it and start what `reactionsOwnSites` reads off them; a clock line's timer starts the effects of one run of one
-machine's `effect`, as its code builds them (`machinesOwnSites`); what the cascade's internal steps start is read off
-the events they can apply (`cascEvs`). None for any other kind, whose own effects may wait together in any number,
-with any input. -/
 def SymInput.ownSites (P : List AnySite) (inp : SymInput L v shs n) : Option KindOwnSites := do
   let i ← eventDecl v
   let cs ← cascEvs P v i
@@ -104,23 +75,17 @@ def SymInput.ownSites (P : List AnySite) (inp : SymInput L v shs n) : Option Kin
   | .clock .. => pure ⟨casc, machinesOwnSites v.machines⟩
   | _ => none
 
-/-- What a step of the kind keeps of its waiting effects (`Step.QueueOwnSites`), where the kind bounds them. -/
 def SymInput.KeepsQueue (P : List AnySite) (inp : SymInput L v shs n) (a : Step.Acc v) : Prop :=
   ∀ c, inp.ownSites P = some c → Step.QueueOwnSites c.casc c.entry a
 
-/-- Whether some kind of `inps` can have effects answered at `s1` and `s2` waiting together: it can queue both and its
-steps can start the two together (`SymInput.ownSites`). -/
 def coQueued (P : List AnySite) (inps : List (SymInput L v shs n)) (s1 s2 : SiteId) : Bool :=
   inps.any fun inp => (inp.queues P s1 && inp.queues P s2) && match inp.ownSites P with
     | some c => c.rel s1 s2
     | none => true
 
-/-- What an effect answered at `s` sends in a step of the kind: anything where the cascade's internal steps can start
-it, else what the kind's items for `s` allow (`SPat.common`). -/
 def KindOwnSites.pat (c : KindOwnSites) (s : SiteId) : SPat :=
   if s ∈ c.casc then .any else SPat.common ((c.entry.items.filter (·.1 = s)).map (·.2))
 
-/-- What an effect answered at `s` sends in any step of `inps` that can queue it: what every such kind allows. -/
 def sendPat (P : List AnySite) (inps : List (SymInput L v shs n)) (s : SiteId) : SPat :=
   SPat.common (inps.filterMap fun inp =>
     if inp.queues P s then
@@ -177,7 +142,6 @@ theorem answerEvs_some {P : List AnySite} {i : Nat} {t : Ty} {ns : List Nat} (h 
     exact List.mem_append_left _ (List.mem_flatMap.2 ⟨s, hs', hk⟩)
   · cases h
 
-/-- What `SymInput.evs` reads is what `Step.step_events` needs of every input the kind decodes to. -/
 theorem evs_entry {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : List Nat} (h : inp.evs P i = some ns)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Quiet i v ∧ (∀ k ∈ v.cascadeEvs i, k ∈ ns) ∧ Step.EntryOk P i (· ∈ ns) x ∧ x.isClock = inp.isClock := by
@@ -239,7 +203,6 @@ theorem evs_quiet {P : List AnySite} {i : Nat} {inp : SymInput L v shs n} {ns : 
 
 variable {P : List AnySite}
 
-/-- An own effect the cascade of a sliced kind queues has its answer site among the kind's. -/
 theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a) :
     ∀ o ∈ a.own, ∀ l, inp.live P = some l → o.site ∈ l := by
   intro o ho l hl
@@ -253,7 +216,6 @@ theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P
     | query _ _ _ _ _ f => exact List.mem_map.2 ⟨_, hr.1, rfl⟩
   · cases hl
 
-/-- An internal step keeps what the cascade of a sliced kind keeps. -/
 theorem liveJ_run (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
     (o : OwnEffectV v.event) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn T a o = .ok a') : inp.LiveJ P a' := by
   intro i ns hi hns
@@ -261,7 +223,6 @@ theorem liveJ_run (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (
   exact Step.liveOk_runOwn T (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha i ns hi hns) o ((ha i ns hi hns).1.own o ho) h
 
-/-- So does a step of the cascade, which runs a waiting effect from the queue without it. -/
 theorem liveJ_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a) {j : Nat}
     (hj : j < a.own.length) {a' : Step.Acc v} (h : Step.runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') :
     inp.LiveJ P a' := by
@@ -337,8 +298,6 @@ theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term
       (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
   · cases hns
 
-/-- So does the cascade of an answer of the type `t` that a kept function of the program applies, where the kind reads
-the constructors such an answer can apply. -/
 theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
     (hevs : ∀ i ns, inp.evs P i = some ns → answerEvs P v i t = some ns)
     (f : Fun (.fn [t] (.list v.event))) (hf : f.asSite ∈ P) (s : State v) (value : t.den0) {a : Step.Acc v}
@@ -393,7 +352,6 @@ theorem ownSites_some {inp : SymInput L v shs n} {c : KindOwnSites} (h : inp.own
     exact ⟨rfl, .inr ⟨t, tm, rfl, rfl⟩⟩
   | _ => cases h
 
-/-- The cascade of an event line starts with what its kind reads (`SymInput.ownSites`). -/
 theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
     (h : Step.applyEvents T { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
@@ -421,7 +379,6 @@ theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv :
   exact Closure.ok_eval hUser _ (fun k hk => List.mem_append_left _ hk) (oks_free _ hΓ _) _
     (oks_free _ (by simp only [Ty.mentionsL, hevt]; rfl) _)
 
-/-- The cascade of a clock line starts with what its kind reads. -/
 theorem keepsQueue_clock {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hf : Step.fire s t = some (s', effs)) {a : Step.Acc v}
     (h : Step.start { state := s' } effs = .ok a) : (SymInput.clock (shs := shs) (slots := n) time tm).KeepsQueue P a := by
@@ -434,7 +391,6 @@ theorem keepsQueue_clock {time : Term .int} {tm : Option ((j : Fin v.machines.le
     subst hentry
     exact Step.clock_queueOwnSites s t hf h
 
-/-- A step of the cascade keeps what its kind reads. -/
 theorem keepsQueue_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.KeepsQueue P a)
     (hqk : Step.QueueOk P a) {j : Nat} (hj : j < a.own.length) {a' : Step.Acc v}
     (h : Step.runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : inp.KeepsQueue P a' := by
@@ -450,8 +406,6 @@ theorem keepsQueue_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Ac
     hcas (fun z hz => List.mem_map.2 ⟨z, hz, rfl⟩) hac hj
     (Step.effectOk_of_answer hUser hans (hqk _ (List.getElem_mem hj))) h
 
-/-- Two waiting effects at different places of a step in progress that keeps `Step.QueueOwnSites` are answered at sites
-the kind relates. -/
 theorem queueOwnSites_rel {C : List SiteId} {c : OwnSites} {a : Step.Acc v} (h : Step.QueueOwnSites C c a) {i j : Nat}
     (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) :
     KindOwnSites.rel ⟨C, c⟩ a.own[i].site a.own[j].site = true := by
@@ -469,15 +423,12 @@ theorem queueOwnSites_rel {C : List SiteId} {c : OwnSites} {a : Step.Acc v} (h :
     · exact .inr h1
     · exact .inl (.inr h1)
 
-/-- Two waiting effects at different places of a cascade of a kind of `inps` are answered at sites some kind can
-have waiting together (`coQueued`). -/
 theorem coQueued_at {inps : List (SymInput L v shs n)} {inp : SymInput L v shs n} (hm : inp ∈ inps) {a : Step.Acc v}
     (hl : inp.LiveJ P a) (hc : inp.KeepsQueue P a) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) :
     coQueued P inps a.own[i].site a.own[j].site = true :=
   coQueued_of hm (fun l h => ⟨liveJ_site hl _ (List.getElem_mem hi) l h, liveJ_site hl _ (List.getElem_mem hj) l h⟩)
     fun c h => queueOwnSites_rel (hc c h) hi hj hij
 
-/-- A waiting effect of a cascade of a kind of `inps` sends what `sendPat` allows for its site. -/
 theorem fits_at {inps : List (SymInput L v shs n)} {inp : SymInput L v shs n} (hm : inp ∈ inps) {a : Step.Acc v}
     (hl : inp.LiveJ P a) (hc : inp.KeepsQueue P a) {o : OwnEffectV v.event} (ho : o ∈ a.own) :
     o.Fits (sendPat P inps o.site) := by

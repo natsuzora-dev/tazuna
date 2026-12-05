@@ -1,21 +1,10 @@
 import Tazuna.Semantics.Uses
 
-/-! The places a program writes kept functions, and the pending requests a state can hold. A kept function is a
-closure record (`Fun`): a site's source with the values it captured. A pending request holds such records, so the
-requests a program's states can hold are finitely many shapes: who sent it, which external command or query of the
-service's `declared` it asks for, and which sites its `on_answer` and its query's `ensures` come from: the shape of
-the effect that started it (`RequestShape`) with its requester. A shape's fields are the data that varies (the requester's key, the input, the captured values), so a pending request is a shape
-with its fields (`PendingShape.pending`), the form a symbolic state holds it in. -/
-
 namespace Tazuna.Ir
 
-/-- The data sites of the type `t`, in the order of their content (`SiteId.digest`), so the pending shapes they give
-and every variant number those take in a script follow what the sites are, not where the program writes them: two
-case clauses in the other order write the same sites. -/
 def sitesOf (sites : List AnySite) (t : Ty) : List ((Γ : List Ty) × DataSite Γ t) :=
   byName (·.2.site.digest) ((dataSites sites).filterMap fun ⟨Γ, u, s⟩ => (Ty.same u t).map fun ⟨h⟩ => ⟨Γ, h ▸ s⟩)
 
-/-- A site is one of the sites of its type exactly when its source is one of `sites`. -/
 theorem mem_sitesOf {sites : List AnySite} {t : Ty} {x : (Γ : List Ty) × DataSite Γ t} :
     x ∈ sitesOf sites t ↔ x.2.any ∈ sites := by
   obtain ⟨Γ, s⟩ := x
@@ -37,7 +26,6 @@ theorem mem_sitesOf_self {sites : List AnySite} {t : Ty} {f : Fun t} (h : (⟨f.
     (⟨f.Γ, f.toDataSite⟩ : (Γ : List Ty) × DataSite Γ t) ∈ sitesOf sites t :=
   mem_sitesOf.2 h
 
-/-- What sent a pending request, with the types of what varies: a machine's instance by its key, or a reaction. -/
 inductive RequesterShape : List Ty → Type where
   | machine (name : String) (key : Ty) : RequesterShape [key]
   | reaction (name : String) : RequesterShape []
@@ -46,33 +34,26 @@ def RequesterShape.requester : {ks : List Ty} → RequesterShape ks → (Ty.tupl
   | _, .machine n k, (key, ()) => .machine n ⟨k, key⟩
   | _, .reaction n, () => .reaction n
 
-/-- The types of the values a query's `ensures` site captures; none for a command, which has no `ensures`. -/
 def Ensures.capturedΓ {i o : Ty} : {j : Option Ty} → Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j → List Ty
   | _, .command => []
   | _, .query s => s.1
 
-/-- The `ensures` closure record of the site with the captured values `env`. -/
 def Ensures.fn {i o : Ty} : {j : Option Ty} → (k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) →
     (Ty.tuple k.capturedΓ).den0 → Ensures Fun i o j
   | _, .command, _ => .command
   | _, .query ⟨_, s⟩, env => .query (s.fn env)
 
-/-- One shape of request an effect makes: the external command or query of the service's `declared` it asks for,
-and the sites of its `on_answer` and, for a query, of its `ensures`. -/
 structure RequestShape (e : Ty) where
   external : String
   name : String
   input : Ty
   output : Ty
   rejection : Option Ty
-  /-- A query's `ensures` site, with the types of the values it captured. -/
   ensures : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) input output rejection
   answerΓ : List Ty
   onAnswer : DataSite answerΓ (Ty.fn [answerTy output rejection] (.list e))
-  /-- What varies, each value data: the input, and the values each site captured. -/
   hfields : (Ty.tuple [input, .tuple ensures.capturedΓ, .tuple answerΓ]).isData = true
 
-/-- An answer is data: the `on_answer` site's type takes it, and a site's type is data. -/
 theorem RequestShape.answer_data {e : Ty} (sh : RequestShape e) : (answerTy sh.output sh.rejection).isData = true := by
   have h := sh.onAnswer.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
@@ -90,19 +71,15 @@ theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun 
   | command => cases h
   | query f => cases h; rfl
 
-/-- The types of the values the `ensures` captured; none without one. -/
 abbrev RequestShape.ensuresΓ {e : Ty} (sh : RequestShape e) : List Ty := sh.ensures.capturedΓ
 
-/-- The types of what varies among the requests of a shape, as an effect value holds them. -/
 def RequestShape.fields {e : Ty} (sh : RequestShape e) : List Ty := [sh.input, .tuple sh.ensuresΓ, .tuple sh.answerΓ]
 
-/-- One shape of pending request: an effect's request shape with its requester. -/
 structure PendingShape (e : Ty) extends RequestShape e where
   ks : List Ty
   requester : RequesterShape ks
   hks : (Ty.tuple ks).isData = true
 
-/-- The types of what varies among the requests of a shape: the requester's key, then the request's fields. -/
 def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toRequestShape.fields
 
 theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
@@ -110,7 +87,6 @@ theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields)
   simp only [PendingShape.fields, RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at h1 h2 ⊢
   exact ⟨h1, h2⟩
 
-/-- The pending request of the shape with the wire id `id` and the fields `x`. -/
 def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens sh.fields) : Step.Pending e :=
   let y := Ty.down (.tuple sh.fields) sh.hdata x
   ⟨id, sh.requester.requester y.1, sh.external,
@@ -118,15 +94,10 @@ def PendingShape.pending {e : Ty} (sh : PendingShape e) (id : Nat) (x : Ty.dens 
       ensures := sh.ensures.fn y.2.2.1, onAnswer := sh.onAnswer.fn y.2.2.2.1 }⟩
 
 
-/-- The requesters a service's states can name, each with the kept functions its requests can hold: a machine's
-instance by its key, or a reaction, with the sites its effect function can reach. -/
 def requesterShapes (v : ServiceV) : List ((ks : List Ty) × RequesterShape ks × List AnySite) :=
   v.machines.map (fun m => ⟨[m.key], .machine m.name m.key, m.effect.uses sitesC⟩) ++
     v.reactions.map fun x => ⟨[], .reaction x.name, x.react.uses sitesC⟩
 
-/-- Every shape of request the effects of the event type `e` can make, given the program's sites: each external
-command or query `declared` lists, and each site of the type its `on_answer` and `ensures` must have, whose fields
-are data. -/
 def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (sites : List AnySite) : List (RequestShape e) :=
   declared.flatMap fun (x, d) =>
     let mk (name : String) (i o : Ty) (j : Option Ty) (ens : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j) :
@@ -140,24 +111,18 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
     | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] Ty.rules)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
-/-- Every shape of request a service's effects can make, given the program's sites. -/
 def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=
   requestShapesAt v.declared v.event sites
 
-/-- Each shape of pending request a service can hold, as often as its requesters reach its sites: each requester whose
-key is data, with each request shape of the sites it can reach. -/
 def allShapes (v : ServiceV) : List (PendingShape v.event) :=
   (requesterShapes v).flatMap fun ⟨ks, snd, sites⟩ =>
     if h : (Ty.tuple ks).isData = true then (requestShapes v sites).map fun r => { r with ks, requester := snd, hks := h }
     else []
 
-/-- A requester shape by its name and, for a machine's instance, its key type. -/
 def RequesterShape.key : {ks : List Ty} → RequesterShape ks → String × Option Ty
   | _, .machine n k => (n, some k)
   | _, .reaction n => (n, none)
 
-/-- What a pending request tells of its shape: its requester, external, name and types, and its sites' ids with the
-types of the values they captured. Among a program's sites (`SitesUnique`) it fixes the shape. -/
 structure ShapeKey where
   requester : String × Option Ty
   external : String
@@ -173,19 +138,14 @@ def PendingShape.key {e : Ty} (sh : PendingShape e) : ShapeKey :=
   ⟨sh.requester.key, sh.external, sh.name, sh.input, sh.output, sh.rejection,
     sh.ensures.get?.map (fun s => (s.2.site, s.1)), (sh.onAnswer.site, sh.answerΓ)⟩
 
-/-- Every shape of pending request a service can hold, each once by its key: a site two of a requester's paths reach
-gives one shape, so a pending request has one shape to be coded by. -/
 def shapes (v : ServiceV) : List (PendingShape v.event) :=
   dedupBy (fun a b => decide (a.key = b.key)) (allShapes v)
 
 theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
-/-- The index of the type that codes pending requests: past any type table a program declares. -/
 def pendingDecl : Nat := 1000000
 
-/-- The type that codes a pending request of the shapes `shs`: one variant per shape, holding its fields. Its index
-names no type of the program; the variants tell it apart. -/
 def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt pendingDecl [] (shs.map PendingShape.fields)
 
 theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isData = true := by
@@ -196,11 +156,8 @@ theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry
     simp only [pendingEntry, Ty.isData, List.map_cons, Ty.isDatass, Bool.and_eq_true] at ih h ⊢
     exact ⟨h, ih⟩
 
-/-- The table type that codes pending requests of the shapes: wire ids to entries. Wire ids are naturals, as the
-fresh counter's values are, so the keys have the counter's type. -/
 def pendingTable {e : Ty} (shs : List (PendingShape e)) : Ty := .table (.dsl .fresh []) (pendingEntry shs)
 
-/-- The pending request a value of `pendingEntry shs` codes, with the wire id `id`. -/
 def pendingOf {e : Ty} : (shs : List (PendingShape e)) → Nat → Ty.alts (shs.map PendingShape.fields) → Step.Pending e
   | sh :: _, id, .inl x => sh.pending id x
   | _ :: shs, id, .inr y => pendingOf shs id y
@@ -213,7 +170,6 @@ theorem pendingOf_id {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
 section
 variable {e : Ty}
 
-/-- The value of the pending entry type for the shape `sh` at index `j`, with the fields `fx`. -/
 def pendingInj : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} → shs[j]? = some sh →
     Ty.dens sh.fields → Ty.alts (shs.map PendingShape.fields)
   | _ :: _, 0, _, h, fx => .inl ((Option.some.inj h).symm ▸ fx)
@@ -228,7 +184,6 @@ theorem pendingOf_inj (id : Nat) : (shs : List (PendingShape e)) → (j : Nat) �
 
 end
 
-/-- A pending request is of one of the shapes: some value of the shapes' entry type codes it. -/
 def AtShapes {e : Ty} (shs : List (PendingShape e)) (p : Step.Pending e) : Prop :=
   ∃ x, pendingOf shs p.id x = p
 
@@ -239,12 +194,9 @@ theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) �
     obtain ⟨sh, hm, fx, h⟩ := pendingOf_mem shs id y
     exact ⟨sh, List.mem_cons_of_mem _ hm, fx, h⟩
 
-/-- The sites a shape names are sites of `P`. -/
 def PendingShape.InSites {e : Ty} (P : List AnySite) (sh : PendingShape e) : Prop :=
   sh.onAnswer.any ∈ P ∧ ∀ s ∈ sh.ensures.get?, s.2.any ∈ P
 
-/-- Where each shape a service's states can hold comes from: a requester, whose key types it holds and whose reached
-sites it names, and an external command or query of the service's `declared`, whose wire types hold its input. -/
 theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allShapes v) :
     ∃ x ∈ requesterShapes v, sh.ks = x.1 ∧ sh.InSites x.2.2 ∧ ∃ xd ∈ v.declared, sh.input ∈ xd.2.wireTypes := by
   simp only [allShapes, List.mem_flatMap] at h
@@ -282,7 +234,6 @@ theorem shapes_from {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ allSh
     · cases hrq
   · cases h
 
-/-- Whether the expression is a built-in that builds a scenario or one of its steps, which no step of a service runs. -/
 def ExprAt.scenarioPrim {G Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
   | .prim p _ _ => p.scenarioPart
   | _ => false

@@ -1,8 +1,5 @@
 import Tazuna.Linter
 
-/-! What a String means: code points up to U+2FFFF. SMT-LIB's strings (Z3's) stop there, so a value outside cannot be
-built, and every string a theorem speaks of is one the solver searched. -/
-
 namespace Tazuna
 
 /-- The largest code point an SMT-LIB string holds. -/
@@ -10,7 +7,6 @@ def maxChar : Nat := 0x2FFFF
 
 def inDomain (s : String) : Bool := s.toList.all (·.toNat ≤ maxChar)
 
-/-- A string of tazuna's domain. -/
 abbrev Str := { s : String // inDomain s = true }
 
 theorem inDomain_append (a b : String) : inDomain (a ++ b) = (inDomain a && inDomain b) := by
@@ -30,7 +26,6 @@ instance : Inhabited Str := ⟨⟨"", rfl⟩⟩
 
 @[simp] theorem Str.default_val : (default : Str).1 = "" := rfl
 
-/-- A string literal as a `Str`, its domain checked by `decide`. -/
 macro "str! " s:str : term => `((⟨$s, by decide⟩ : Str))
 
 end Tazuna

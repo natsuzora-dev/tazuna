@@ -4,35 +4,21 @@ import Tazuna.Smt.Names
 import Tazuna.Smt.Shape
 import Tazuna.Semantics.FaultTarget
 
-/-! The questions `prove` asks the solver. A target is one named rule: a service invariant, a machine's instance
-invariant, or a command's `ensures`. For each kind of input that can break it, one question asks for a state of the
-right shape (its slots well-formed, every wire id below the next, every invariant holding) and an input whose step
-breaks the target: induction's step, with the counterexample to induction read from the model (Ivy, Apalache's
-`--inv` induction checks). The initial state is concrete, so the base case is evaluation, not a question. A second
-question per input kind asks whether such a state can make the step leave the slots or a side condition fail; then
-the step questions do not cover every step, and the verdict cannot be Proved. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The names of the rules, each once, in their order. -/
 def ruleNames (rules : List (String × Term .bool)) : List String := dedupBy (· == ·) (rules.map (·.1))
 
-/-- Whether a rule of the name `sel` is broken. -/
 def brokenT (sel : String) (rules : List (String × Term .bool)) : Term .bool :=
   anyT (rules.filterMap fun r => if r.1 = sel then some (.not r.2) else none)
 
-/-- Whether an instance's rule of the name `sel` is broken. -/
 def instBrokenT (sel : String) (checks : List InstanceChecks) : Term .bool :=
   anyT (checks.flatMap fun cs => cs.slots.map fun c => .and c.occupied (brokenT sel c.rules))
 
-/-- Whether every instance's rules hold. -/
 def instHoldT (checks : InstanceChecks) : Term .bool :=
   allT (checks.slots.map fun c => .or (.not c.occupied) (allT (c.rules.map (·.2))))
 
-/-- The invariant targets of a step's end: the names of the service's rules, then each machine's. They are read from
-the end, not from the state before, since a rule broken there is what the step's fault names. -/
 def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List FaultTarget :=
   (ruleNames rules).map (.invariant none) ++
@@ -41,13 +27,10 @@ def invariantTargets {v : ServiceV} (rules : List (String × Term .bool)) (check
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- What an input's constant holds: an Int the step reads, an answer's wire id or a clock line's time, or a value,
-whose well-formedness `SymInput.wf` asserts. -/
 inductive SlotRole where
   | int | data
 deriving DecidableEq
 
-/-- The types of an input's terms, in the order of its constants, each with what it holds. -/
 def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
   | .command i .. => [(v.caller, .data), ((v.commands.get i).input, .data)]
   | .query i .. => [(v.caller, .data), ((v.queries.get i).input, .data)]
@@ -57,17 +40,14 @@ def SymInput.slots : SymInput L v shs n → List (Ty × SlotRole)
   | .clock _ none => [(.int, .int)]
   | .clock _ (some ⟨j, _⟩) => [(.int, .int), ((v.machines.get j).key, .data)]
 
-/-- The types of an input's terms, in the order of its constants. -/
 def SymInput.tys (inp : SymInput L v shs n) : List Ty := inp.slots.map (·.1)
 
-/-- The types of an input's values, whose well-formedness `SymInput.wf` asserts. -/
 def SymInput.dataTys (inp : SymInput L v shs n) : List Ty := (inp.slots.filter (·.2 == .data)).map (·.1)
 
 theorem SymInput.mem_tys_of_dataTys {inp : SymInput L v shs n} {t : Ty} (h : t ∈ inp.dataTys) : t ∈ inp.tys := by
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h
   exact List.mem_map_of_mem (List.mem_filter.1 hx).1
 
-/-- The terms of an input, in the order of `SymInput.tys`. -/
 def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .command _ caller input | .query _ caller input => [⟨_, caller⟩, ⟨_, input⟩]
   | .answer _ _ to value | .unmatched _ to value => [⟨_, to⟩, ⟨_, value⟩]
@@ -75,7 +55,6 @@ def SymInput.terms : SymInput L v shs n → List (Σ s, Term s)
   | .clock time none => [⟨_, time⟩]
   | .clock time (some ⟨_, k⟩) => [⟨_, time⟩, ⟨_, k⟩]
 
-/-- Every kind a selector tells apart, in selector order. -/
 def PickKind.all (v : ServiceV) : List (PickKind v) :=
   (List.finRange _).map .command ++ (List.finRange _).map .query ++ [.answer] ++ (List.finRange _).map .event ++
     .clock :: (List.finRange _).map .timer
@@ -83,8 +62,6 @@ def PickKind.all (v : ServiceV) : List (PickKind v) :=
 theorem PickKind.mem_all {v : ServiceV} (k : PickKind v) : k ∈ PickKind.all v := by
   cases k <;> simp [PickKind.all]
 
-/-- The symbolic inputs of a kind, each with its terms from a given constant on: an answer at each pending shape and
-slot where requests can wait (`answers`), a clock line that names a timer only for a machine with one. -/
 def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.event)) (n : Nat) (answers : Bool) :
     PickKind v → List (Nat → SymInput L v shs n)
   | .command i => [fun b => .command i (.var b) (.var (b + 1))]
@@ -95,13 +72,10 @@ def PickKind.inputs {L : Layout} {v : ServiceV} (shs : List (PendingShape v.even
   | .clock => [fun b => .clock (.var b) none]
   | .timer j => if (v.machines.get j).timers.isSome then [fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)] else []
 
-/-- Whether a kind's step can break a rule: every kind but a query, which leaves the state as it is. -/
 def PickKind.writes {v : ServiceV} : PickKind v → Bool
   | .query _ => false
   | _ => true
 
-/-- The inputs whose step can break a rule, with their terms the constants from `v<b>` on: each kind's family but a
-query's, an answer at each pending shape and slot. -/
 def stepInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   ((PickKind.all v).filter PickKind.writes).flatMap fun k => (k.inputs shs n true).map (· b)
 
@@ -132,14 +106,10 @@ theorem mem_stepInputs {v : ServiceV} {shs : List (PendingShape v.event)} {n b :
     · exact mem .clock (fun b => .clock (.var b) none) rfl (List.mem_singleton_self _)
     · exact mem (.timer j) (fun b => .clock (.var b) (some ⟨j, .var (b + 1)⟩)) rfl (by simp only [PickKind.inputs, (List.mem_filter.1 hj).2, ite_true, List.mem_singleton])
 
-/-- Whether an input is no answer at a slot after the first. -/
 def SymInput.atFirst : SymInput L v shs n → Bool
   | .answer _ j _ _ => j.1 == 0
   | _ => true
 
-/-- The inputs `prove` asks about: `stepInputs` with an answer at each pending shape only at the first slot. No step
-reads where its request waits, so moving the request an answer names to the first slot (`State.front`) keeps the
-step (`covered_front`). -/
 def proveInputs (v : ServiceV) (shs : List (PendingShape v.event)) (n b : Nat) : List (SymInput L v shs n) :=
   (stepInputs v shs n b).filter SymInput.atFirst
 
@@ -149,20 +119,16 @@ theorem proveInputs_sub {v : ServiceV} {shs : List (PendingShape v.event)} {n b 
 
 end
 
-/-- Where a step gets to the check of its end, so a rule broken there is the step's fault: a command admitted,
-accepted and with its `ensures` holding; an answer whose rules hold; a clock line forward whose timer is found. -/
 def StepOut.reached {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Term .bool
   | .command o => o.admittedAnd (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))
   | .answer o => allT (o.rules.map (·.2))
   | .clock o => o.taken
   | _ => tt
 
-/-- Where a command is admitted and decided and breaks its `ensures` rule `rule`. -/
 abbrev AdmitOut.ensuresBroken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {rej : Ty} (a : AdmitOut)
     (d : DecideOut L v shs rej) (rule : String) : Term .bool :=
   a.admittedAnd (andT d.ok (brokenT rule d.ensures))
 
-/-- The end of the step, where it has one. -/
 def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} : StepOut L v shs k → Option (FinishOut L v shs)
   | .command o => some o.finish
   | .answer o => some o.finish
@@ -170,18 +136,15 @@ def StepOut.finish? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.even
   | .clock o => some o.finish
   | _ => none
 
-/-- The rules of the machine `name` the checks of a step's end read. -/
 def machineChecks {v : ServiceV} (name : String) (checks : PerMachine (fun _ => InstanceChecks) v.machines) :
     List InstanceChecks :=
   checks.toSigma.filterMap fun ⟨m, cs⟩ => if m.name = name then some cs else none
 
-/-- Whether a step's end breaks the invariant rule `rule` of the service (`mach` none) or of the machine `mach`. -/
 def FinishOut.broken {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (mach : Option String) (rule : String) : Term .bool :=
   match mach with
   | none => brokenT rule fo.invariants
   | some m => instBrokenT rule (machineChecks m fo.checks)
 
-/-- The invariant targets of a step's terms: those of its end. -/
 def StepOut.invTargets {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) : List FaultTarget :=
   match o.finish? with
   | some fo => invariantTargets fo.invariants fo.checks
@@ -190,12 +153,10 @@ def StepOut.invTargets {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
 section
 variable {L : Layout} {v : ServiceV}
 
-/-- What an own kind's internal step can break: its `ensures` rules, and its input, caller or presence. -/
 def OwnKindOut.targets {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → List FaultTarget
   | .command name o => (ruleNames o.decided.ensures).map (.ensures name) ++ [.effect name]
   | .query name _ | .missing name => [.effect name]
 
-/-- Whether the internal step breaks the target, as its fault names it (`OwnKindOut.fault?`). -/
 def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKindOut L v shs → FaultTarget → Term .bool
   | .command name o, .ensures c rule =>
     if name = c then o.ensuresBroken o.decided rule
@@ -205,24 +166,18 @@ def OwnKindOut.breaks {L : Layout} {shs : List (PendingShape v.event)} : OwnKind
   | .missing name, .effect c => if name = c then tt else .bool false
   | _, _ => .bool false
 
-/-- What the cascade can break: the targets of each own kind the step can queue (`ownLive`, the cone of influence of
-its effects), in the order of the kinds, and its bound. -/
 def SettleOut.targets {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : List FaultTarget :=
   o.steps.flatMap (fun st => st.2.kinds.flatMap (·.2.targets)) ++ [.cascade]
 
-/-- Whether the cascade faults by the target: a place past the bound is occupied, or an internal step that runs
-breaks it in the kind its effect is. -/
 def SettleOut.breaks {L : Layout} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : FaultTarget → Term .bool
   | .cascade => o.over
   | g => anyT (o.steps.map fun st => andT st.1 (anyT (st.2.kinds.map fun k => andT k.1 (k.2.breaks g))))
 
-/-- What the input itself can break, where it is the command `cmd`: the command's `ensures` rules. -/
 def StepOut.topTargets {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : List FaultTarget :=
   match o, cmd with
   | .command co, some c => (ruleNames co.decided.ensures).map (.ensures c)
   | _, _ => []
 
-/-- Whether the input itself breaks the target. -/
 def StepOut.topBreaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → List (Term .bool)
   | .ensures c rule => match o with
     | .command co => if cmd = some c then
@@ -231,14 +186,11 @@ def StepOut.topBreaks {L : Layout} {shs : List (PendingShape v.event)} {k : Step
     | _ => []
   | _ => []
 
-/-- What the step can break, where its input is the command `cmd`. -/
 def StepOut.targets {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : List FaultTarget :=
   o.invTargets ++ o.topTargets cmd ++ match o.finish? with
     | some fo => fo.settle.targets
     | none => []
 
-/-- Whether the step breaks the target, where its input is the command `cmd`: an invariant at the step's end, or a
-fault of the input itself or of the cascade once the step gets to its end. -/
 def StepOut.breaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKind} (o : StepOut L v shs k) (cmd : Option String) : FaultTarget → Term .bool
   | .invariant mach rule => match o.finish? with
     | some fo => andT o.reached (andT (.not fo.settle.faultT) (fo.broken mach rule))
@@ -249,14 +201,10 @@ def StepOut.breaks {L : Layout} {shs : List (PendingShape v.event)} {k : StepKin
 
 end
 
-/-- The command an input names. -/
 def SymInput.command? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Option String
   | .command i .. => some (v.commands.get i).name
   | _ => none
 
-/-- A question's script with the types its variables hold, and the context its family assumes kept apart from the
-question's own assertions: `Unsat` reads the types from it, and smt-check asks the context alone to be sat. The
-builders declare `vars` as the sorts of `tys`. -/
 structure TypedScript where
   datatypes : List Datatype
   tys : List Ty
@@ -264,51 +212,36 @@ structure TypedScript where
   context : List (Term .bool)
   asserts : List (Term .bool)
 
-/-- The script the solver reads: the context, then the question's assertions; a sat answer shows every variable. -/
 def TypedScript.script (q : TypedScript) : Script :=
   { datatypes := q.datatypes, vars := q.vars, asserts := q.context ++ q.asserts, shows := List.range q.tys.length }
 
-/-- The script of the context alone. -/
 def TypedScript.contextScript (q : TypedScript) : Script := { q.script with asserts := q.context }
 
-/-- One question to the solver: the input kind it is about, the target it asks to break (none: whether a step of
-the kind can leave the slots or a side condition fail), and its script. -/
 structure Question (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (n : Nat) where
   input : SymInput L v shs n
   target : Option FaultTarget
   ask : TypedScript
-  /-- The goal is false in every model, so the question has none (`questions_decided`) and needs no solver. -/
   decided : Bool
 
 abbrev Question.script {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} (q : Question L v shs n) : Script :=
   q.ask.script
 
-/-- The types of the state's terms, in the order of `SymState.vars`. -/
 def stateTys (v : ServiceV) (shs : List (PendingShape v.event)) : List Ty :=
   StateField.all.map (StateField.ty v shs) ++ v.machines.map (·.table)
 
-/-- How many variables the state takes: an input's variables, and a commute question's effects, come after them. -/
 def stateWidth (v : ServiceV) : Nat := (stateTys v (shapes v)).length
 
 theorem stateWidth_eq (v : ServiceV) : stateWidth v = StateField.all.length + v.machines.length := by
   simp [stateWidth, stateTys]
 
-/-- The gap of a lookup that needs a value term of the type `t` (its well-formedness, its names): the limit that
-it has none where `t` holds a function, a type variable or a structure value, or a table whose key is no plain value;
-else a gap. -/
 def lacksData (t : Ty) : EncodeGap :=
   if !t.embeddable then .unencodable (.unsortable t) else if !t.plainKeys then .unencodable (.tableKey t) else .layout (.type t)
 
-/-- The gap of a lookup over values of the types `ts`: the first one's that has no term (`lacksData`), else a
-gap. -/
 def lacksDatas (ts : List Ty) : EncodeGap :=
   match ts.find? fun t => !(t.embeddable && t.plainKeys) with
   | some t => lacksData t
   | none => .layout (.type (.tuple ts))
 
-/-- What a question asserts of the symbolic state, as every state on valid inputs has it: well-formed slots, every
-pending wire id below the next (`State.pending_lt`) and names below the counter (`Step.run_supp`), so each model decodes and
-no fresh name meets one the state holds. -/
 structure StateContext where
   wf : Term .bool
   below : Term .bool
@@ -325,8 +258,6 @@ theorem namesStateT_isSome (coded : StateCoded L v) (S : SymState L v (shapes v)
     (fun m hm => ⟨coded.has _ (table_mem_stepTys hm), (hms m hm).1, nofun⟩) S.machines)
   simp [namesStateT, h1, h2]
 
-/-- The context of the symbolic state at `v0`, built in a layout that codes the state, so none of its terms is
-missing. -/
 def stateContext (coded : StateCoded L v) : StateContext :=
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   ⟨(S.wf L).get (wf_isSome coded S),
@@ -343,7 +274,6 @@ theorem stateContext_ok (coded : StateCoded L v) :
     | .ok _, _ => rfl
   exact get _ _
 
-/-- The state's context holds wherever the symbolic state decodes to a state whose names are below its counter. -/
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
     (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateBelowCounter s) :
@@ -358,12 +288,6 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
-/-- What every question about an input kind shares, from the state at `v0` on and the input's terms after it: the
-step's terms, the side conditions (the codes and sites fit, the invariants' codes and instance checks run), the
-invariants holding on the state, and the script around a question's own assertions. Its context asserts the state's
-(`stateContext`), the input's well-formed slots, an instance for exactly the keys `instances` gives at the records
-(`shapesT`, as every state a run reaches has, `Step.KeysOk`), the case the questions are about, and the state and the
-input within the written bounds (`boundsT`, `inputT`). -/
 structure StepAsk (v : ServiceV) (k : StepKind) where
   t : EncodedStep L v k
   side : Term .bool
@@ -388,7 +312,6 @@ def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : E
     asking [boundsT L S.records S.machines, inputT L inp], []⟩⟩
 
 variable {L} in
-/-- A question about the input kind: the shared script with the question's own assertions. -/
 def StepAsk.script {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (asserts : List (Term .bool)) : TypedScript :=
   { a.base with asserts }
 
@@ -408,8 +331,6 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
     cases pure_ok.1 h
     simp [need_ok.1 hx, mapM_need hys]
 
-/-- What `stepAsk` built an input kind's questions from, by name: the step's terms, the script's variables and
-datatypes, its context's parts, and the invariants' terms that `held` and `side` read. -/
 structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
   step : encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok a.t
@@ -450,19 +371,11 @@ section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
 variable {L} in
-/-- The bound question of an input kind: the side conditions fail or, with the invariants, the step's condition. -/
 def StepAsk.bound {w : ServiceV} {k : StepKind} (a : StepAsk L w k) : TypedScript := a.script [.or (.not a.side) (andT a.held (.not a.t.cond))]
 
 variable {L} in
-/-- A question that the step from a state whose invariants hold, within the side conditions and the step's
-condition, does what `goal` says. -/
 def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (goal : Term .bool) : TypedScript := a.script [a.side, a.held, a.t.cond, goal]
 
-/-- The targets of a service and their questions for one input kind: the bound question, and for each target the
-step's terms name (`StepOut.targets`: the invariants of its end, its command's `ensures` rules, the targets of the own
-kinds its cascade can queue and the cascade bound) a step question that the step breaks it. So where every question
-is unsat, no state of that shape with its invariants holding has a step of the kind that breaks the target. Which
-targets get a question is read off the step's structure; a goal false by its terms only marks its question decided. -/
 def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
     Except EncodeGap (List FaultTarget × List (Question L v (shapes v) senv.nT)) := do
   let a ← stepAsk L T P v senv coded inp
@@ -471,7 +384,6 @@ def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
-/-- A decided question has no model: its goal is false in every one. -/
 theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
     {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by

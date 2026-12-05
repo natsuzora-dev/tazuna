@@ -3,12 +3,10 @@ import Tazuna.Enum
 import Tazuna.Ir.Restricted
 import Tazuna.Cli.LineField
 
-/-- A step that cannot happen in a correct spec, by kind (`Tazuna.Ir.Fault` without its details). -/
 inductive Tazuna.FaultKind : Type
   | invariant | ensures | cascadeLimit | invalidEffect
 deriving DecidableEq
 
-/-- What `test` found for one scenario. -/
 inductive Tazuna.TestKind : Type
   /-- The trace equals the snapshot, and verify passes it. -/
   | passed
@@ -22,7 +20,6 @@ inductive Tazuna.TestKind : Type
   | badStep
 deriving DecidableEq
 
-/-- What `prove` found for one question. -/
 inductive Tazuna.ProveKind : Type
   /-- No step of the input kind from a state of the right shape within the scope's written bounds breaks the target,
   and no step of any kind from such a state, on an input within them, goes past them, while the initial state is within
@@ -69,7 +66,6 @@ inductive Tazuna.ProveKind : Type
   | unreachableWithinBounds
 deriving DecidableEq
 
-/-- What `search` found for one target explore left to it. -/
 inductive Tazuna.SearchKind : Type
   /-- A run from the initial state whose last step shows the target's class of out line: its trace is written. -/
   | reached
@@ -87,7 +83,6 @@ inductive Tazuna.SearchKind : Type
   | unsettled
 deriving DecidableEq
 
-/-- What `explore` found for one target, or covered of one service. -/
 inductive Tazuna.ExploreKind : Type
   /-- A run from the initial state on the scope's inputs whose last step shows the target's class of out line: its
   trace is written, the first such run explore met, so one of the fewest inputs. -/
@@ -133,7 +128,6 @@ inductive Tazuna.ExploreKind : Type
   | covered
 deriving DecidableEq
 
-/-- Why a question or a trace has no verdict. -/
 inductive Tazuna.UndecidedKind : Type
   /-- The solver answered unknown: its resource limit ran out, or it could not decide the question. What makes a
   question hard is in the spec: `*`, `/` or `%` between two values neither of which is a literal (nonlinear
@@ -151,7 +145,6 @@ inductive Tazuna.UndecidedKind : Type
   | tryLimit
 deriving DecidableEq
 
-/-- A bug of tazuna's own: a spec that reaches it has found a tazuna bug, to report. -/
 inductive Tazuna.InternalKind : Type
   /-- The IR the launcher handed over does not load, though it breaks no rule of the spec subset: a converter bug. -/
   | invalidIr
@@ -162,7 +155,6 @@ inductive Tazuna.InternalKind : Type
   | engine
 deriving DecidableEq
 
-/-- Why a command did not run as asked; the spec is not judged. -/
 inductive Tazuna.UsageKind : Type
   /-- The command line names no command, or its arguments do not read as the command's: a missing root, an unknown
   option or kind. Or they leave the command nothing to judge, which would read as a pass: `test` on a spec with no
@@ -174,7 +166,6 @@ inductive Tazuna.UsageKind : Type
   | system
 deriving DecidableEq
 
-/-- Every kind of line tazuna writes to stdout, the launcher's included. -/
 inductive Tazuna.Kind : Type
   | internal (k : Tazuna.InternalKind)
   | usage (k : Tazuna.UsageKind)
@@ -232,9 +223,6 @@ enum_table InternalKind
 
 enum_table UsageKind
 
-/-- What a command's run comes to, by its worst line: the exit code. A later constructor outranks an earlier one.
-Undecided ranks below a violation: one violated line decides the run. An unfinished run ranks above both, as its lines
-leave targets out: a violation it printed still stands, but no line speaks for the targets it left. -/
 inductive Exit : Type
   | ok | undecided | violation | unfinished | usage | internal
 
@@ -259,11 +247,8 @@ def Ir.Fault.kind : Ir.Fault → FaultKind
 section
 open Lean (Json)
 
-/-- Names each once, in byte order: a fault and a refusal name rules as a set, so the order a spec lists its rules in
-shows in no output. -/
 def nameSet (ns : List String) : List String := (ns.mergeSort (· ≤ ·)).eraseDups
 
-/-- Broken invariant rules each once, the service's first, then by machine and name. -/
 def Ir.InvariantRule.set (bs : List Ir.InvariantRule) : List Ir.InvariantRule :=
   let le (a b : Ir.InvariantRule) : Bool := match a.machine, b.machine with
     | none, some _ => true
@@ -278,12 +263,10 @@ def Ir.InvariantRule.json (b : Ir.InvariantRule) : Json := match b.machine with
 
 def namesJson (ns : List String) : Json := Json.arr ((nameSet ns).map Json.str).toArray
 
-/-- Why a request is Invalid, as fields: `cause` and, for rules, `rules`. -/
 def Ir.Inadmissible.fields : Ir.Inadmissible → List (LineField × Json)
   | .callers => [(.cause, Json.str "callers")]
   | .rules rs => [(.cause, Json.str "rules"), (.rules, namesJson rs)]
 
-/-- Why a step refuses an input, as fields: `cause` and, for an answer that breaks its query's ensures, `rules`. -/
 def Ir.NotEnabled.fields : Ir.NotEnabled → List (LineField × Json)
   | .unmatched => [(.cause, Json.str "unmatched")]
   | .answerBreaks rs => [(.cause, Json.str "answerBreaks"), (.rules, namesJson rs)]
@@ -291,7 +274,6 @@ def Ir.NotEnabled.fields : Ir.NotEnabled → List (LineField × Json)
   | .timerNotDue => [(.cause, Json.str "timerNotDue")]
   | .timerLate => [(.cause, Json.str "timerLate")]
 
-/-- What a fault names, as fields beside its kind. -/
 def Ir.Fault.fields : Ir.Fault → List (LineField × Json)
   | .invariant bs => [(.rules, Json.arr ((Ir.InvariantRule.set bs).map (·.json)).toArray)]
   | .ensures c rs => [(.command, Json.str c), (.rules, namesJson rs)]
@@ -300,7 +282,6 @@ def Ir.Fault.fields : Ir.Fault → List (LineField × Json)
   | .invalidEffect n .unlisted => [(.request, Json.str n), (.cause, Json.str "unlisted")]
   | .invalidEffect n .undeclared => [(.request, Json.str n), (.cause, Json.str "undeclared")]
 
-/-- A step's outcome as an output line shows it: a tag and its fields. An answer's value shows on its out line. -/
 def Ir.Halt.json : Ir.Halt → Json
   | .answered _ => .mkObj [("tag", Json.str "answered")]
   | .rejected _ => .mkObj [("tag", Json.str "rejected")]
@@ -326,7 +307,6 @@ enum_table UndecidedKind
 
 namespace Kind
 
-/-- The name a line carries as its `kind`, such as `Illegal.wireName`. -/
 def name : Kind → String
   | internal k => "Internal." ++ k.name
   | usage k => "Usage." ++ k.name
@@ -368,18 +348,13 @@ theorem mem_all (k : Kind) : k ∈ all := by
   | undecided k => simp [all, UndecidedKind.mem_all]
   | _ => simp [all]
 
-/-- Whether some test/e2e case prints a line of the kind. A Restricted kind the converter reports has its unit test in
-gleam/test/convert_test.gleam instead, one per kind of the launcher's generated table; a converter bug has no input that
-reaches it. -/
 def e2e : Kind → Bool
-  -- An ill-typed spec also has a case, run through the launcher as `gleam run -m tazuna` runs it, without compiling it.
   | restricted k => k.byEngine || k == .illTyped
   | internal .convert | internal .engine => false
   | internal .invalidIr | usage _ | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided _
   | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
 
-/-- The outcome a line of the kind gives its command; the command exits with its worst line's (`Exit.max`). -/
 def exit : Kind → Exit
   | internal _ => .internal
   | usage _ => .usage

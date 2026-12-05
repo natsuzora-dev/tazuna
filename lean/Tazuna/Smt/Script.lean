@@ -2,13 +2,6 @@ import Tazuna.Smt.Share
 import Tazuna.Smt.Syntax
 import Tazuna.Sha256
 
-/-! A script is one question to the solver in standard SMT-LIB 2.6: declarations, definitions of its shared terms,
-assertions, a plain `(check-sat)`, the solver's reason where it answers unknown, and, for a sat answer, the values of
-the variables it asks for. The answer names each value by its variable, so a caller reads values by name, never by
-position. A script declares only the datatypes it reads, numbered by first use in its text (`DatatypeNames`), so its text
-does not change when the spec adds, drops or reorders a type the script does not read; the answer's values are read
-back to the encoder's numbers (`Answer.named` with `DatatypeNames.back`). -/
-
 namespace Tazuna.Smt
 
 def SmtSort.text : SmtSort → String
@@ -17,7 +10,6 @@ def SmtSort.text : SmtSort → String
   | .str => "String"
   | .dt i => s!"D{i}"
 
-/-- Declarations are S-expressions printed by `SExp.print`, the printer `SExp.parse_print` speaks of. -/
 def SmtSort.sexp (s : SmtSort) : SExp := .sym s.text
 
 def Datatype.sexp (i : Nat) (d : Datatype) : SExp :=
@@ -27,17 +19,10 @@ def Datatype.sexp (i : Nat) (d : Datatype) : SExp :=
 
 def Datatype.text (i : Nat) (d : Datatype) : String := (d.sexp i).print
 
-/-- The datatypes a script declares and the number each has in its text: those its text reads, through fields too,
-numbered in the order a depth-first walk of the text finishes them (the variables' sorts, then each definition and
-assertion in turn), so a datatype comes after the datatypes of its fields and is declared before its first use, and
-the numbers depend on what the script reads, never on where the encoder's list put a datatype. -/
 structure DatatypeNames where
-  /-- `D<l>` in the text is datatype `back[l]` of the encoder's list. -/
   back : Array Nat
-  /-- The number in the text of each datatype of the encoder's list the script reaches. -/
   num : Array (Option Nat)
 
-/-- The names after the walk reaches the sort, `fuel` bounding its depth (datatypes refer only to earlier ones). -/
 def DatatypeNames.visit (dts : List Datatype) : Nat → DatatypeNames → SmtSort → DatatypeNames
   | fuel + 1, nm, .dt g =>
     match nm.num[g]?.join, dts[g]? with
@@ -47,10 +32,8 @@ def DatatypeNames.visit (dts : List Datatype) : Nat → DatatypeNames → SmtSor
     | _, _ => nm
   | _, nm, _ => nm
 
-/-- The names after the walk reaches the sort. -/
 def DatatypeNames.reachSort (dts : List Datatype) (nm : DatatypeNames) (s : SmtSort) : DatatypeNames := nm.visit dts (dts.length + 1) s
 
-/-- The names after the walk reaches the term's datatypes, in the order the term is printed. -/
 def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → DatatypeNames
   | nm, .not a | nm, .len a => nm.reach dts a
   | nm, .and a b | nm, .or a b | nm, .eq a b | nm, .lt a b | nm, .le a b | nm, .add a b | nm, .sub a b
@@ -61,7 +44,6 @@ def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → Data
   | nm, .app _ args => args.attach.foldl (fun nm ⟨a, _⟩ => nm.reach dts a) nm
   | nm, _ => nm
 
-/-- The names of a script's variables' sorts. -/
 def DatatypeNames.of (dts : List Datatype) (vars : List SmtSort) : DatatypeNames :=
   vars.foldl (DatatypeNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
 
@@ -111,24 +93,17 @@ def Val.renames (f : Nat → Nat) : List Val → List Val
   | v :: vs => v.rename f :: Val.renames f vs
 end
 
-/-- The declaration lines of the datatypes the names number from `k` on, in their numbers' order. -/
 def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat) : List String :=
   (nm.back.toList.zipIdx.drop k).filterMap fun (g, l) =>
     dts[g]?.map fun d => (Datatype.mk (d.ctors.map (·.map (SmtSort.rename nm.name)))).text l
 
 structure Script where
-  /-- Datatype `i` may refer only to datatypes before it. -/
   datatypes : List Datatype := []
-  /-- The sort of each variable `v<n>`, by `n`. -/
   vars : List SmtSort := []
-  /-- Whether it is an abstract variant, which declares every function (`UFn.all`). -/
   abstract : Bool := false
   asserts : List (Term .bool) := []
-  /-- The variables whose values a sat answer reports. -/
   shows : List Nat := []
 
-/-- The lines defining `s<i>`, `s<i+1>`, ... as the bodies `ds` of their sorts, each after the declarations of the
-datatypes it reads first, with the names after them. -/
 def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, Term s) × STerm) → List String × DatatypeNames
   | nm, _, [] => ([], nm)
   | nm, i, ((⟨srt, _⟩, b)) :: ds =>
@@ -138,8 +113,6 @@ def defineLines (dts : List Datatype) : DatatypeNames → Nat → List ((Σ s, T
     let (rest, nm'') := defineLines dts nm' (i + 1) ds
     (nm'.linesFrom dts nm.back.size ++ line :: rest, nm'')
 
-/-- A script's text in three parts, each a run of whole lines: the header, declarations and definitions; the
-assertions; the check and the values asked for. -/
 structure TextParts where
   head : String
   body : String
@@ -147,19 +120,10 @@ structure TextParts where
 
 def TextParts.text (p : TextParts) : String := p.head ++ p.body ++ p.tail
 
-/-- Lines as text, each ended by a line break. -/
 def linesText (ls : List String) : String := String.join (ls.map (· ++ "\n"))
 
-/-- Strings joined so the parts can be read back: each prefixed by its length. -/
 def frame (parts : List String) : String := String.join (parts.map fun p => s!"{p.length}:{p}")
 
-/-- A script's text written so far, for scripts that add assertions to it: the script, the definitions of its shared
-terms with their sorts, its text in parts, and the SHA-256 of the framed text, the answer cache's key. A script is
-written from its declarations (`Script.start`) by adding its assertions (`ScriptPrefix.extend`), and scripts that
-share their first assertions share the prefix that writes them, so there is one way to write a script's text
-(`extend_append`). The assertions are to be merged into one object per equal subterm first (`shareCommon'`, the
-identity on values), with whatever builds the goals added later, so finding a goal's shared terms among them stops at
-equal objects. -/
 structure ScriptPrefix where
   script : Script
   names : DatatypeNames
@@ -167,7 +131,6 @@ structure ScriptPrefix where
   parts : TextParts
   digest : String
 
-/-- The script's declarations and the solver's header lines, before any assertion. -/
 def Script.start (s : Script) (header : List String) : ScriptPrefix :=
   let nm := DatatypeNames.of s.datatypes s.vars
   let parts : TextParts :=
@@ -182,11 +145,6 @@ def Script.start (s : Script) (header : List String) : ScriptPrefix :=
         [s!"(get-value ({" ".intercalate (s.shows.map fun n => (Name.var n).text)}))"])) }
   ⟨{ s with asserts := [] }, nm, {}, parts, Sha256.hex (frame [parts.head, parts.body, parts.tail]).toUTF8⟩
 
-/-- The prefix with `goal` as its next assertion: its shared terms not yet defined, defined after the prefix's
-definitions at the sorts they were built at, each after the declarations of the datatypes it reads first, and the goal
-asserted after the prefix's assertions, with shared terms as references (`Term.extract`), after the declarations of the
-datatypes it reads first. The digest covers the prefix's digest and the two new pieces, so it names the whole text
-without hashing the prefix's again. -/
 def ScriptPrefix.add (p : ScriptPrefix) (goal : Term .bool) : ScriptPrefix :=
   let (g, D) := goal.extract p.defs
   let n := p.defs.entries.size
@@ -198,17 +156,11 @@ def ScriptPrefix.add (p : ScriptPrefix) (goal : Term .bool) : ScriptPrefix :=
   ⟨{ p.script with asserts := p.script.asserts ++ [goal] }, nm', D,
     ⟨p.parts.head ++ defs, p.parts.body ++ asserts, p.parts.tail⟩, Sha256.hex (frame [p.digest, defs, asserts]).toUTF8⟩
 
-/-- The prefix with `goals` as its next assertions, added one at a time, so writing a prefix and then goals after it
-writes the whole script (`extend_append`). -/
 def ScriptPrefix.extend (p : ScriptPrefix) (goals : List (Term .bool)) : ScriptPrefix := goals.foldl ScriptPrefix.add p
 
-/-- The script written in full: its declarations extended by its assertions, merged into one object per equal subterm
-first (`shareCommon'`, hash-consing; it is the identity on values), so two equal shared terms are one object and
-`Term.same` answers at once, wherever and however often the encoder built them. -/
 def Script.written (s : Script) (header : List String) : ScriptPrefix :=
   (s.start header).extend (ShareCommon.shareCommon' s.asserts)
 
-/-- The script's text after the solver's header lines. -/
 def Script.text (s : Script) (header : List String) : String := (s.written header).parts.text
 
 /-- Why the solver said unknown, read from its `:reason-unknown` text, whose wording differs between z3 builds: the
@@ -240,35 +192,26 @@ def ofText (text : String) : Unknown :=
 
 end Unknown
 
-/-- What the solver printed for a script. -/
 inductive Answer where
-  /-- Satisfiable, with the value of each variable asked for. -/
   | sat (values : List (Nat × Val))
   /-- Satisfiable, but a value is a string holding a code point that is no Unicode scalar value (a surrogate):
   SMT-LIB's strings hold one and no Lean string does, so the model has no Lean value to read. -/
   | satNoLeanValue
   | unsat
-  /-- No verdict: the solver said unknown, for the reason its `:reason-unknown` text names. The limit and the seeds,
-  set in the script's header, decide it the same way on every machine. -/
   | solverUnknown (reason : Unknown)
-  /-- Output that does not read as an answer, such as a crash's, which depends on the machine: an engine fault, never
-  a spec's undecided line. -/
   | failed (output : String)
 deriving Repr
 
 -- The solver names only the datatypes the script declares, so the default is never read.
 set_option linter.tazuna.silentDefault false in
-/-- The answer with each datatype's number in the script's text read as the encoder's (`DatatypeNames`). -/
 def Answer.named (back : Array Nat) : Answer → Answer
   | .sat vs => .sat (vs.map fun (n, v) => (n, v.rename fun l => back[l]?.getD l))
   | a => a
 
-/-- Whether the answer is a function of the script's text and the z3 build alone, so the cache keeps it. -/
 def Answer.decided : Answer → Bool
   | .sat _ | .satNoLeanValue | .unsat | .solverUnknown .resourceLimit | .solverUnknown .incomplete => true
   | .solverUnknown .other | .failed _ => false
 
-/-- The reason in the solver's reply to `(get-info :reason-unknown)`. -/
 def reasonOf (line : String) : Option String := do
   let t := line.trimAscii.toString
   guard (t.startsWith "(:reason-unknown " && t.endsWith ")")
@@ -276,8 +219,6 @@ def reasonOf (line : String) : Option String := do
   | some [.str r] => some r
   | _ => none
 
-/-- The answer a sat reply's values give: they must name exactly the variables `shows` asked for, in order, or the reply
-does not read. A string with a non-scalar escape reads as the empty string here only to check the reply's form. -/
 def satOf (values : String) (shows : List Nat) : Option Answer := do
   let ts ← lex values
   let pair : SExp → Option (Nat × Val)
@@ -293,8 +234,6 @@ def satOf (values : String) (shows : List Nat) : Option Answer := do
   guard (vs.map (·.1) == shows)
   pure (if ts.contains .nonScalar then .satNoLeanValue else .sat vs)
 
-/-- Reads the solver's output for a script that asks for the values of `shows`: the answer on the first line, the
-reason line, then the values a sat answer gives. -/
 def Answer.parse (text : String) (shows : List Nat) : Answer :=
   match text.splitOn "\n" with
   | verdict :: info :: rest =>
@@ -307,8 +246,6 @@ def Answer.parse (text : String) (shows : List Nat) : Answer :=
     | _, _ => .failed text
   | _ => .failed text
 
--- z3's replies: an unknown with its reason and the error its get-value gets, a sat with values, a sat whose string
--- holds a surrogate, and a crash. A sat reply that leaves out a value asked for, or adds one, does not read.
 #guard match Answer.parse "unknown\n(:reason-unknown \"canceled\")\n(error \"model is not available\")\n" [0] with
   | .solverUnknown .resourceLimit => true
   | _ => false

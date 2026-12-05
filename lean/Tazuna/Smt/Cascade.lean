@@ -1,37 +1,24 @@
 import Tazuna.Smt.InternalDispatch
 
-/-! The cascade: the internal steps one input takes, unrolled up to `cascade`. Internal step `i` runs the own
-effect at queue place `k + i` (`queueAt` over every own slot so far) when the place is occupied and no earlier internal
-step faulted; each internal step's own slots join the queue, as `Step.settleFrom` walks a queue that is never popped.
-A place past the bound that is occupied is `Fault.cascadeLimit`, exactly as the semantics says. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of the cascade: each internal step's flag (it runs) and terms, whether a place past the bound is
-occupied, and the step terms after the last internal step, whose slots are every internal step's news, own and event
-slots. -/
 structure SettleOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   steps : List (Term .bool × OwnStepOut L v shs)
   over : Term .bool
   terms : StepTerms L v shs
 
-/-- The fault the model names: the first running internal step that faults, else the bound when a place past it is
-occupied. -/
 def SettleOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) (o : SettleOut L v shs) : Option Fault :=
   match o.steps.find? fun s => (s.1.denote M).toBool && (s.2.terms.fault.denote M).toBool with
   | some s => s.2.fault? M
   | none => if (o.over.denote M).toBool then some .cascadeLimit else none
 
-/-- Whether the cascade faults: an internal step it runs faults, or a place past the bound is occupied. -/
 def SettleOut.faultT {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (o : SettleOut L v shs) : Term .bool := .or o.terms.fault o.over
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- The cascade from queue place `k` with `fuel` internal steps left, over the own slots `S` and the step terms `t`
-(its slots are not read): its terms and its condition (each internal step's, where it runs). -/
 def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (dflt : Term (L.sort (.dsl .effect [v.event]))) (now : Term .int) :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → Except EncodeGap (Encoded (SettleOut L v shs))
@@ -68,7 +55,6 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool}
     SettleOut.fault? M ⟨(act, o) :: steps, over, t⟩ = SettleOut.fault? M ⟨steps, over, t'⟩ := by
   simp only [SettleOut.fault?, List.find?_cons, h]
 
-/-- Once an internal step faulted, the cascade's fault term stays true. -/
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
@@ -91,15 +77,12 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
     exact h3
 
-/-- Whether the cascade from queue place `k` with `fuel` internal steps left fits from `a`: each internal step it runs,
-until one faults. -/
 def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v → Prop
   | 0, _, _ => True
   | f + 1, k, a => match a.own[k]? with
     | none => True
     | some eff => ownFits S T a.state eff ∧ ∀ a', Step.runOwn T a eff = .ok a' → settleFits S T f (k + 1) a'
 
-/-- After a fault no internal step runs, so the cascade's condition asks for nothing. -/
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
@@ -121,9 +104,6 @@ theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)}
     simp only [pickTerms, Term.denote_share, Term.denote, hact, toBool_bool, Bool.false_eq_true, ite_false]
     exact htf
 
-/-- The cascade: where, if an internal step may run, every own kind's functions fit, the condition holds exactly when every internal step the cascade
-runs fits (`settleFits`), and wherever it holds the fault the model names is `Step.settleFrom`'s, and otherwise the
-cascade runs to its end with what the terms denote (`AccRel`, own effects queued from `a`'s queue length). -/
 theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
@@ -339,17 +319,9 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
 
 end
 
-/-! The cascade's codes condition is exact, as every side condition is: it fails only where a function the step really
-applies outgrows a slot. It reads no state, so a step builds it once (`sitesT`): it holds exactly when the cascade may
-run (a positive `cascade` bound) only where every own command's and query's functions fit their slots (`SitesFit`). A
-script that asserts it loses no real step, and one where it fails is a bound reached, never a false proof. -/
-
-/-- Whether every own kind of the layout runs functions that fit, wherever the cascade may run. -/
 def SitesFit (L : Layout) (P : List AnySite) (v : ServiceV) : Prop :=
   v.cascadeNat ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)
 
-/-- The cascade's codes condition: every own kind's (`ownCodesT`), where the cascade may run. A step builds it after
-its end, whose cascade builds every own kind's codes at each place it may run, so its gaps are the end's. -/
 def sitesT (L : Layout) (P : List AnySite) (v : ServiceV) : Except EncodeGap (Term .bool) :=
   if v.cascadeNat = 0 then pure tt else do pure (allT (← (L.ownsOf v.event).mapM (ownCodesT L P v)))
 

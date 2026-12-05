@@ -3,26 +3,20 @@ import Tazuna.Semantics.Checked
 import Tazuna.Explore.KeyRead
 import Tazuna.Semantics.StepShift
 
-/-! Nodes with equal keys are related by a renaming `step_ren` takes (`key_link`): the renaming that relates the
-counters, and the wire ids, each key renames alike, with instants moved from one state's time to the other's. -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
 variable {v : ServiceV}
 
-/-- Waiting triggers related by `R`, item by item, the times moved by its shift. -/
 def WatchRel (R : ValRen) : List (List (v.event.den0 × Int)) → List (List (v.event.den0 × Int)) → Prop :=
   Forall2 (Forall2 fun a b => Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2)
 
-/-- Nodes related by `R`: their states, their shown ids and their waiting triggers. -/
 structure NodeRen (R : Renaming) (a b : Node v) : Prop where
   state : StateRen R a.state b.state
   shown : Forall2 (IdV.Rel R.ctr) a.shown b.shown
   watch : WatchRel R.ctr a.watch b.watch
 
-/-- Nodes related by a renaming that keeps the counters' order: no step tells them apart (`step_ren`). -/
 def Link (a b : Node v) : Prop := ∃ R : Renaming, R.ctr.Mono ∧ NodeRen R a b
 
 section Inverse
@@ -32,15 +26,12 @@ theorem nodeRen_inv {a b : Node v} (h : NodeRen R a b) : NodeRen R.inv b a := by
   refine ⟨stateRen_inv h.state, h.shown.inv fun _ _ => IdV.rel_inv.1, ?_⟩
   exact h.watch.inv fun _ _ hw => hw.inv fun _ _ hp => ⟨Ty.rel0_inv.1 hp.1, ValRen.point_inv.1 hp.2⟩
 
-/-- Linked nodes are linked the other way round, by the inverse renaming. -/
 theorem Link.symm {a b : Node v} (h : Link a b) : Link b a :=
   let ⟨R, hmo, hr⟩ := h
   ⟨R.inv, mono_inv hmo, nodeRen_inv hr⟩
 
 end Inverse
 
-/-- What a pending request's key reads back from: the types of its values are comparable, and its kept functions
-are records of the sites `P` capturing values of comparable types. -/
 structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop where
   requester : ∀ n t k, p.requester = .machine n ⟨t, k⟩ → t.comparable = true
   input : p.request.input.comparable = true
@@ -70,7 +61,6 @@ theorem ensuresFn_comparable {i o : Ty} {j : Option Ty} : (k : Ensures (fun t =>
   | .command, _, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, hc, _, hf => by cases hf; exact hc
 
-/-- The pending requests of a checked service's reachable states read back from their keys. -/
 theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
@@ -205,9 +195,6 @@ theorem renameBelow_from {cs : Array Nat} {base : Nat} (k : Nat) : renameBelow c
   rw [ite_eq_right_iff.2 (fun h => absurd h (by omega))]
   omega
 
-/-- Nodes of reachable states with equal keys are related by a renaming that keeps the counters' order: the renaming
-relating the counters, and the wire ids, each key renames alike, with instants moved from one state's time to the
-other's. -/
 theorem key_link {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     (hv : v.Equivariant) {a b : Node v} (ha : PendingInv P a.state) (hb : PendingInv P b.state) (h : a.key = b.key) : Link a b := by
   have hca := belowOf_sorted a.ctrs a.state.fresh

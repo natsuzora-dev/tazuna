@@ -1,14 +1,6 @@
 import Tazuna.Semantics.FaultTarget
 import Tazuna.Semantics.StepReorder
 
-/-! The targets a fault breaks, read off a service's declarations (`faultTargetsOf`), and the theorem that they miss no
-rule a step can break (`faultTargets_literal`), the fault analogue of `targets_cover`: every rule a fault names is a
-service or machine invariant's or a command's `ensures` rule, so its owner is declared and its name is a literal the
-source writes, the only names check lets a rule have; and the cascade bound's fault is the cascade target's. An own
-effect's fault names the effect, and the effect targets are the handles the service's sends name (`sentHandles`), which
-check reads off the source. No theorem says every own effect's handle is among them: one whose handle the source passes
-as a value names no listed effect. -/
-
 namespace Tazuna.Ir
 
 open Step
@@ -26,18 +18,14 @@ def faultTargetsOf (v : ServiceV) : List FaultTarget :=
 section
 variable {v : ServiceV}
 
-/-- Where a rule a fault names comes from: a rule the service's or a declared machine's invariants break, or a rule a
-declared command's `ensures` breaks; the cascade bound and an effect's acceptance need nothing. -/
 def AtomFrom (v : ServiceV) : FaultTarget → Prop
   | .invariant none r => ∃ x, r ∈ broken (v.invariants.fn x)
   | .invariant (some m) r => ∃ mm ∈ v.machines, mm.name = m ∧ ∃ x, r ∈ broken (mm.invariants.fn x)
   | .ensures c r => ∃ x ∈ v.commands, x.name = c ∧ ∃ y, r ∈ broken (x.ensures.fn y)
   | .cascade | .effect _ => True
 
-/-- Every rule the fault names comes from a declaration. -/
 def FaultFrom (v : ServiceV) (f : Fault) : Prop := ∀ a ∈ f.atoms, AtomFrom v a
 
-/-- Every error of the computation is a fault whose rules come from declarations. -/
 def ErrFrom (v : ServiceV) {α : Type} (e : Except Fault α) : Prop := ∀ f, e = .error f → FaultFrom v f
 
 theorem errFrom_ok {α : Type} (a : α) : ErrFrom v (.ok a : Except Fault α) := fun _ h => nomatch h
@@ -193,7 +181,6 @@ theorem finish_from (s0 : State v) (x : Except Fault (Step.Acc v)) (hx : ErrFrom
       obtain ⟨b', hb', rfl⟩ := ht
       exact invariants_from _ b' (hinv ▸ hb')
 
-/-- Every rule a step's fault names comes from a declaration of the service. -/
 theorem step_from (s : State v) (x : Input v) :
     ∀ f, (step T v s x).outcome = .halted (.fault f) → FaultFrom v f := by
   refine Step.step_cases T (fun r hb f hf => ?_) (fun a hb => finish_from T _ a ?_)
@@ -221,7 +208,6 @@ theorem step_from (s : State v) (x : Input v) :
 
 end
 
-/-- The fault targets miss no rule where every rule is named by a literal (`faultTargets_cover` for a checked service). -/
 theorem faultTargets_literal (T : List TypeDecl) {v : ServiceV} (hl : v.literalRules = true) (s : State v)
     (x : Input v) (f : Fault) (hf : (step T v s x).outcome = .halted (.fault f)) :
     ∀ a ∈ f.atoms, a ∈ faultTargetsOf v ∨ ∃ n, a = .effect n := by

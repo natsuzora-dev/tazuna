@@ -1,13 +1,7 @@
 import SmtCheck.Fixtures
 
-/-! `smt-check --sizes`: the size of each step script as the solver reads it, against a budget. -/
-
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-- A chain of `depth` levels where each level builds the same shared term twice as two objects, each over both
-copies of the level below: what an encoder does when it shares a term at each use instead of where it is built.
-Comparing the two copies as trees takes time exponential in depth. Its script has one definition per level, and it
-holds a string and declares the id datatype, so the solver's abstract variant codes its strings (`Script.absWith`). -/
 def reshared (depth : Nat) : Script :=
   let level (p : Term .bool × Term .bool) : Term .bool × Term .bool :=
     ((Term.and p.1 p.2).share, (Term.and p.2 p.1).share)
@@ -15,21 +9,15 @@ def reshared (depth : Nat) : Script :=
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
-/-! The unrolled run of the example service `sum` (Semantics/StepExamples). -/
-
-/-- The unrolled run of `d` inputs with the goal its steps give as its last assertion. -/
 def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
     (goal : List (UnrollStep L v senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
   let B ← unrollBase L T P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
-/-- A script's size as the solver reads it: the number of applications in its declarations, definitions of shared
-terms and assertions, without the fixed lines that ask for the answer, its reason and the values. -/
 def nodes (s : Script) : Except String Nat := do
   let p := s.written []
   pure <| (p.parts.head ++ p.parts.body).foldl (fun n c => if c == '(' then n + 1 else n) 0
 
-/-- The unrolled run of `sum` at depth `d` with no goal: each state is one shared term, which keeps it linear in `d`. -/
 def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
@@ -37,9 +25,6 @@ def unrolledSum (d : Nat) : Except String Script := do
   let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 
-/-- The step scripts whose sizes are measured, each as a function of the slots (or the bound, or the levels). A whole
-step's row is the bound question `prove` asks for its input kind; an encoder's row is that encoder's assertions over
-the state. -/
 def sizeRows : List (String × (Nat → Except String Script)) :=
   let twice (L : Layout) : Except EncodeGap (Term (L.sort (.dsl .effect [dispSvc.event]))) := ownT L twiceKey (.int 3) [⟨.int, .int 5⟩]
   let queue := [twice, fun L => ownT L nextKey (.int 3) []]
@@ -60,10 +45,6 @@ def sizeRows : List (String × (Nat → Except String Script)) :=
    ("re-shared chain (levels, not slots)", fun k => pure (reshared k)),
    ("unrolled run of sum (depth, not slots)", unrolledSum)]
 
-/-- Prints the step scripts' sizes at 2, 4, 8 and 16, one row each. With a budget file, whose rows have the same form,
-a size above its budget, a row without a budget or a budget without a row fails: the size of what the solver reads is
-part of what a change must explain. A row stops at its first size over budget, since a term that is no longer shared
-can grow exponentially and the larger scripts would not finish. -/
 def sizes (budget : Option System.FilePath) : IO UInt32 := do
   let budgets ← match budget with
     | none => pure []

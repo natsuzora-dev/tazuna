@@ -1,14 +1,5 @@
 import Tazuna.Smt.Cube
 
-/-! search's search for a run that breaks one of prove's targets that a fault falls under (an invariant, an `ensures`
-rule, an own effect's acceptance, the cascade bound): steps from the initial state that fault nowhere, then one step
-that faults by a fault the target covers. Its depths are cubes as `noModel_cubes` splits them, but the last step of a
-cube is a break step (`breakAfter`): an unrolled step whose assertion says the step breaks the target
-(`StepGoal.breaks`) in place of saying it does not fault. Where the cubes cover a depth with no model, no such run of
-that many inputs exists (`noModel_breaks`). A cube needs no question where the step question (`stepAsk`) whether a step
-breaks the target is unsat for every kind of its last step's pick (`BreakDead`): no state a run reaches has a step of
-that kind that breaks the target. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -16,13 +7,9 @@ open Tazuna.Ir
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Whether a step of the kind faults by a fault that falls under `g`, by its terms: `g` is one of its targets and it
-breaks it (`StepOut.breaks`, the terms prove's questions ask about). -/
 def breakT {L : Layout} (g : FaultTarget) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT (((out.targets inp.command?).filter (· == g)).map (out.breaks inp.command?))
 
-/-- Where a step's terms say what its result is and the result faults by a fault `g` covers, the step's break term
-holds. -/
 theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
     {inp : SymInput L v shs n} {out : StepOut L v shs inp.stepKind} {x : Input v} {f : Fault} {g : FaultTarget}
     (hcmd : ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name)
@@ -32,8 +19,6 @@ theorem breakT_holds {M : Model} {L : Layout} {T : List TypeDecl} {s : State v}
   obtain ⟨g', hg', hm', hb⟩ := rel_faults hcmd hrel ho g (List.contains_iff_mem.1 hg)
   exact (holds_anyT _).2 ⟨_, List.mem_map_of_mem (List.mem_filter.2 ⟨hg', by simp [hm']⟩), hb⟩
 
-/-- Whether a step of the kind faults by a fault that falls under any target a fault breaks, by its terms. One question
-with this goal per input kind rules the kind out for every such target at once where it is unsat. -/
 def breakAnyT {L : Layout} (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind) : Term .bool :=
   anyT ((out.targets inp.command?).map (out.breaks inp.command?))
 
@@ -45,31 +30,22 @@ theorem breakAnyT_holds {L : Layout} {M : Model} {g : FaultTarget} {inp : SymInp
 
 end
 
-/-- A break step breaks `g` (`breakT`) in place of not faulting. -/
 def StepGoal.breaks {L : Layout} {v : ServiceV} {n : Nat} (g : FaultTarget) : StepGoal L v n := fun _ inp out => breakT g inp out
 
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
 
-/-- The break step after the run `B`, from the state its last step leaves, with its pick fixed to `k`: an unrolled
-step whose kinds assert that the step breaks `g` (`StepGoal.breaks`). The state after it is never read: no step
-follows. -/
 def breakAfter (B : UnrollBase L v senv.nT) (k : PickKind v) (g : FaultTarget) : StepPart L v senv.nT :=
   unrollOne L T P v senv (.breaks g) B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length (some k)
 
 end
 
-/-- What a break cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps before the last,
-which `B` adds to `Bj`, and the break step's (`breakAfter`). -/
 def breakGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (brk : List (Term .bool)) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) (allT brk)
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-/-- A leaf of the search for a run that breaks `g`: the break cube `ps` (its picks in step order, the break step's
-last) has no model, as an unsat answer to its question (`cubeAsk` with `breakGoal`) or a goal false by its shape says,
-and has no encoding gap. -/
 def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   ∃ k Bj Bd B, ps.getLast? = some k ∧ unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
@@ -78,16 +54,12 @@ def BreakLeaf (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (d : Nat) (ps
     (Unsat L (cubeAsk Bj Bd (breakGoal Bj B (breakAfter L T P v senv B k g).asserts)) ∨
       (breakGoal Bj B (breakAfter L T P v senv B k g).asserts).isFalse = true)
 
-/-- A dead pick of the search for a run that breaks `g`: for every kind of the pick, the step question (`stepAsk`)
-whether its step breaks `g` (`breakT`), or any target a fault breaks (`breakAnyT`), is unsat, or `breakT` is false by
-its terms. -/
 def BreakDead (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (k : PickKind v) : Prop :=
   v.Equivariant ∧ Step.invariants (Step.State.init v) = [] ∧ initFits L v = true ∧
     ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a ∧
       (inp.kind = k → Unsat L (a.ask (breakT g inp a.t.out)) ∨ Unsat L (a.ask (breakAnyT inp a.t.out)) ∨
         (breakT g inp a.t.out).isFalse = true)
 
-/-- What search shows of a depth for a run that breaks `g`. -/
 abbrev BreakCover (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (g : FaultTarget) (d : Nat) : List
     (PickKind v) → Prop :=
   Cover v d (BreakLeaf (T := T) (P := P) senv g d) (BreakDead (T := T) (P := P) senv coded g)
@@ -100,7 +72,6 @@ theorem shownRun_last {x : Input v} : (ys : List (Input v)) → (seen : List IdV
     have ih := shownRun_last ys _ _ h2
     exact ⟨⟨h1, ih.1⟩, by simpa [runSeen, run] using ih.2⟩
 
-/-- A run of `n + 1` steps has the constants of a run of `n` steps and then one unrolled step's. -/
 theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Option (PickKind v))} {B Bd : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hBd : unrollBase L T P v senv (List.replicate (fs.length + 1) none) = .ok Bd)
     (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (p : Option (PickKind v)) :
@@ -122,10 +93,6 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (T := T) (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-/-- `breakCert_sound` for a break target at depth `d`: where search's break cubes cover the depth (`BreakCover` from no fixed step),
-no run from the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the bounds and
-whose steps before the last fault nowhere, faults at its last step by a fault `g` covers. search's "unsettled within
-k steps" is this at every depth up to k (`noModel_breaks_upto`). -/
 theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (T := T) (P := P) senv coded g d [])
@@ -295,9 +262,6 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-/-- search's "unsettled within k steps" (Search.unsettled): where its break cubes cover every depth from 1 to `k` with
-no model, no run from the initial state of at most `k` inputs within the bounds, on valid inputs, whose steps before
-the last fault nowhere, faults at its last step by a fault the target covers: `noModel_breaks` at the run's length. -/
 theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (T := T) (P := P) senv coded g d [])

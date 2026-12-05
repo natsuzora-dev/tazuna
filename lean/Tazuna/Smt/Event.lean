@@ -1,19 +1,14 @@
 import Tazuna.Smt.Finish
 
-/-! The event step: the subscription wraps the received value into an event, the events loop applies it (machines and
-reactions react), and the step ends (`encodeFinish`). `event_encode` proves `step_encode` and the exactness of the condition. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- An event step's types are data, as the `service` and `subscription` built-ins demand. -/
 structure EventData (v : ServiceV) (i : Fin v.subscriptions.length) : Prop where
   records : v.records.isData = true
   event : v.event.isData = true
   value : (v.subscriptions.get i).event.isData = true
 
-/-- An event step's types are data, since the service's `apply` and the subscription's wrap are. -/
 theorem _root_.Tazuna.Ir.ServiceV.eventData (v : ServiceV) (i : Fin v.subscriptions.length) : EventData v i :=
   ⟨v.records_data, v.event_data, (v.subscriptions.get i).event_data⟩
 
@@ -30,7 +25,6 @@ section
 variable (L : Layout)
 
 variable {L} in
-/-- The event a subscription wraps the received value into, with its condition. -/
 def encodeWrap {v : ServiceV} {i : Fin v.subscriptions.length} (tys : TermTys v)
     (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)) (value : Term (L.sort (v.subscriptions.get i).event)) :
     Except EncodeGap (Term (L.sort v.event) × Term .bool) := do
@@ -42,8 +36,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model}
 
-/-- The wrap: its condition holds exactly when the wrap fits at the value, and wherever it holds the event term
-denotes the event the wrap gives. -/
 theorem wrap_encode {v : ServiceV} (i : Fin v.subscriptions.length) (value : (v.subscriptions.get i).event.den0)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw))
     (hcw : Holds M cw) {sv : Term (L.sort _)} (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M)) {et : Term (L.sort v.event)} {c : Term .bool}
@@ -66,8 +58,6 @@ end
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- An event step's end terms and its condition, from the service's codes, the subscription's
-wrap code and the terms of the state and the received value. -/
 def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
@@ -81,9 +71,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- An event step: where the codes' condition holds, its condition holds exactly when the wrap fits at the value, the
-event's applications fit and the step's end fits, and wherever it holds the step ends as the end terms say and the
-cascade it starts waits only on own effects the own slots code. -/
 theorem event_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (i : Fin v.subscriptions.length)

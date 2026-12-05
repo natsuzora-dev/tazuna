@@ -1,9 +1,6 @@
 import Tazuna.Linter
 import Tazuna.Enum
 
-/-- Gleam outside the subset Lean gives meaning to, by kind: the spec must change. The converter reports what it reads
-off the syntax, and elaboration (`Tazuna.Ir.Elab`) what meaning decides (`byEngine`), so each rule is decided in one
-place. The launcher's copy of the converter's kinds is generated (`lake exe gen-dsl`). -/
 inductive Tazuna.Restricted : Type
   /-- Syntax the converter's Gleam parser does not read: a syntax error, or syntax newer than the parser. `gleam run -m
   tazuna` does not compile the spec's own package, so `gleam build` shows which: fix the error, or write the syntax
@@ -81,8 +78,6 @@ namespace Tazuna.Restricted
 
 enum_table Restricted
 
-/-- Whether elaboration reports the kind, not the converter: rules about types and captures, which the elaborated
-program decides. -/
 def byEngine : Restricted → Bool
   | highCodePoint | incomparable | keptCapture | structureValue => true
   | unreadSyntax | illTyped | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern

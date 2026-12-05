@@ -1,8 +1,5 @@
 import Tazuna.Smt.MachineInvariants
 
-/-! A machine's reaction to an event as the step runs it: each slot's terms denote the instance the step reaches at
-its key, and its condition is exact (`react_at`); the new table with its start slots is the step's (`react_step`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -10,8 +7,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
-/-- Looking a key up in the old table's slots: some occupied slot's key equals it exactly when the table's entries
-hold it, and the picked entry is the first such entry's. -/
 theorem lookup_slots (m : MachineV r e) {hkT : m.key.termCoded = true} {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) (dflt : Term (L.sort m.state)) :
     (So : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) →
@@ -64,7 +59,6 @@ theorem beq_symm_plain {t : Ty} (h : t.plain = true) (a b : t.den0) :
     (Ty.semWith Dsl.base t).2 a b = (Ty.semWith Dsl.base t).2 b a := by
   rw [Bool.eq_iff_iff, Ty.beq_plain t h, Ty.beq_plain t h]; exact eq_comm
 
-/-- The old table's entries looked up by a key, in any order of them, find the instance the step finds. -/
 theorem lookup_eq (m : MachineV r e) (hpl : m.key.plain = true) (tbl : m.table.den0)
     {ys : List (m.key.den × m.state.den)} (hp : ys.Perm (Ty.up _ m.table_data tbl).1) (k : m.key.den0) :
     ys.find? (fun y => Ty.deq m.key y.1 (Ty.up _ m.key_data k)) =
@@ -99,7 +93,6 @@ theorem lookup_eq (m : MachineV r e) (hpl : m.key.plain = true) (tbl : m.table.d
   rw [hf]
   rfl
 
-/-- What the terms of a timer value read: whether there is one, and its deadline and the state it enters. -/
 theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     (h1 : L.find? (Ty.option (Ty.timer m.state)) = some (dopt, n1)) (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (a : (Ty.option (Ty.timer m.state)).den0) {tm : Term (.dt dopt)} (ha : RelV L _ (Ty.up _ m.timer_data a) (tm.denote M)) :
@@ -143,7 +136,6 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
 theorem any_find? {α : Type} (p : α → Bool) (l : List α) : l.any p = (l.find? p).isSome := by
   rw [Bool.eq_iff_iff, List.any_eq_true, List.find?_isSome]
 
-/-- What `on` answers, as its value's constructor: Stay is constructor 0, Enter(s) constructor 1 with the state. -/
 theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.state) = some (dn, nn))
     (x : (Ty.next m.state).den0) (w : Val) (h : RelV L _ (Ty.up _ m.next_data x) w) :
     match x with
@@ -179,7 +171,6 @@ theorem ctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.sor
   rw [← up_mctx m m.ctx_data] at hctx
   exact hctx
 
-/-- The timer context of an instance, read at the level codes relate to. -/
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
     Ty.up _ m.tctx_data (.inl (recs, k, st, ()) : (Ty.timerContext r m.key m.state).den0) =
       Alts.inj (vs := [[r, m.key, m.state]]) ⟨0, by simp⟩
@@ -211,7 +202,6 @@ theorem tctx_rels (m : MachineV r e) {x : (Ty.timerContext r m.key m.state).den0
   show Smt.Rel M L _ (Ty.up (.tuple [Ty.timerContext r m.key m.state]) h (x, ())).1 cx ∧ True
   erw [Ty.up_tuple _ _ _ m.tctx_data rfl]; exact ⟨hcx, trivial⟩
 
-/-- A `due` code applied to an instance's timer context. -/
 theorem due_app (m : MachineV r e) (t : TimersV m.key m.state r)
     {tc : Code L (Ty.fn [Ty.timerContext r m.key m.state] (Ty.option (Ty.timer m.state)))}
     (htc : Smt.Rel M L _ (Ty.up _ t.due.ht t.due.fn) tc) {x : (Ty.timerContext r m.key m.state).den0}
@@ -222,7 +212,6 @@ theorem due_app (m : MachineV r e) (t : TimersV m.key m.state r)
   erw [Ty.up_fn _ _ _ hargs m.timer_data] at this
   exact this
 
-/-- The on code applied to an instance's context and the event. -/
 theorem on_app (m : MachineV r e) {oc : Code L (Ty.fn [Ty.machineContext r m.key m.state, e] (Ty.next m.state))}
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) oc) {x : (Ty.machineContext r m.key m.state).den0} {ev : e.den0}
     {cx : Code L _} (hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx) {evc : Code L e}
@@ -241,8 +230,6 @@ theorem on_app (m : MachineV r e) {oc : Code L (Ty.fn [Ty.machineContext r m.key
   erw [Ty.up_fn _ _ _ hargs m.next_data] at this
   exact this
 
-/-- The effects the instance of key `k` starts on an event, as the effect code returns them: the effects of the
-state it enters (an instance starts at `initial`, or `on` gives Enter), else none. -/
 def startedOf (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0)
     (k : m.key.den0) : List (EffectV e) :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
@@ -251,7 +238,6 @@ def startedOf (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0
     | _ => []
   | none => m.effect.apply (.inl (recs, k, m.initial, tnow, ()), ())
 
-/-- The effects the step starts for the key `k` are those `startedOf` gives, sent by the instance of `k`. -/
 theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : List (Step.Instance m)) (recs : r.den0)
     (tnow : Int) (ev : e.den0) (k : m.key.den0) :
     (Step.reactKey m insts recs tnow ev k).2 =
@@ -271,7 +257,6 @@ theorem reactKey_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : 
       | .inl (s, ()) => rfl
       | .inr y => nomatch y
 
-/-- The effect code relates to the machine's effect at every context. -/
 def EffectCodeRel (m : MachineV r e) (xc : Code L (Ty.fn [Ty.machineContext r m.key m.state] (.list (.dsl .effect [e]))))
     : Prop :=
   ∀ (x : (Ty.machineContext r m.key m.state).den0) (cx : Code L _), Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
@@ -286,7 +271,6 @@ theorem effect_codeRel (m : MachineV r e) {xc : Code L _} {c : Term .bool} (h : 
     erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
   exact m.effect.code_apply h hc (x, ()) (cx, ()) hrels ho hc'
 
-/-- The empty list of effects and its term. -/
 theorem nil_rel {nilT : Term (L.sort (.list (.dsl .effect [e])))} {c : Term .bool}
     (h : listOf L (.dsl .effect [e]) [] = .ok (nilT, c)) : RelV L (.list (.dsl .effect [e])) [] (nilT.denote M) := by
   have hc : Holds M c := by
@@ -297,15 +281,12 @@ theorem nil_rel {nilT : Term (L.sort (.list (.dsl .effect [e])))} {c : Term .boo
     exact holds_tt
   exact listOf_rel (xs := []) (ts := []) trivial h hc
 
-/-- The term of a machine's initial state denotes it. -/
 theorem initial_rel (m : MachineV r e) {init : Term (L.sort m.state)}
     (h : embedT L m.state (Ty.up _ m.state_data m.initial) = some init) :
     RelV L m.state (Ty.up _ m.state_data m.initial) (init.denote M) := by
   obtain ⟨w, hw, hiw⟩ := embedT_denote h M
   rw [hiw]; exact embed_rel _ _ _ hw
 
-/-- Whether the functions the step applies to the key `k` fit: `on` where an instance has the key, and `effect` at
-the state the instance enters (`initial` for a new one), only where it enters one. -/
 def keyFits (S : Ty → Nat) (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int)
     (ev : e.den0) (k : m.key.den0) : Prop :=
   match insts.find? ((Ty.semWith Dsl.base m.key).2 k ·.key) with
@@ -315,7 +296,6 @@ def keyFits (S : Ty → Nat) (m : MachineV r e) (insts : List (Step.Instance m))
     | _ => True
   | none => m.effect.appFits S (.inl (recs, k, m.initial, tnow, ()), ())
 
-/-- The exactness of the two codes a reaction slot applies, at related arguments. -/
 structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
   on : ∀ (x : (Ty.machineContext r m.key m.state).den0) (ev : e.den0) cx evc,
     Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx → Smt.Rel M L e (Ty.up _ m.event_data ev) evc →
@@ -323,9 +303,6 @@ structure ReactExact (m : MachineV r e) (rc : ReactCode L m) : Prop where
   effect : ∀ (x : (Ty.machineContext r m.key m.state).den0) cx, Smt.Rel M L _ (Ty.up _ m.ctx_data x) cx →
     ∀ o c, rc.effect (cx, ()) = .ok (o, c) → (Holds M c ↔ m.effect.appFits L.count (x, ()))
 
-/-- One occupied slot of the instances bag, holding the key `k`. Where its condition holds, its new table slot holds
-`k` and the entry of the instance the step gives that key. Where the codes it applies are exact, its condition holds
-exactly when the functions the step applies to `k` fit. -/
 theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on)
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
@@ -469,14 +446,12 @@ theorem reactAt_shape (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.n
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
 
-/-- Deduplicating one more value under a symmetric `eq`: it is kept when no earlier value equals it. -/
 theorem dedupBy_append_one {α : Type} {eq : α → α → Bool} (hsymm : ∀ a b, eq a b = eq b a) (xs : List α) (x : α) :
     dedupBy eq (xs ++ [x]) = if (dedupBy eq xs).any (eq x) then dedupBy eq xs else dedupBy eq xs ++ [x] := by
   have e : (fun k' => eq x k' || eq k' x) = eq x := funext fun k' => by rw [hsymm k' x, Bool.or_self]
   simp only [dedupBy, List.foldl_append, List.foldl_cons, List.foldl_nil, dedupStep, e]
   split <;> rename_i h <;> simp [h]
 
-/-- The terms that no earlier occupied slot holds the key: each earlier occupied item compared with it. -/
 theorem prev_eqs (m : MachineV r e) (hkT : m.key.termCoded = true) {kc : Code L m.key} {k : m.key.den}
     (hk : Smt.Rel M L m.key k kc) :
     (prevS : List (Slot [L.sort m.key])) → (svP : List (Bool × List Val)) → (ysP : List m.key.den) →
@@ -529,22 +504,17 @@ theorem holds2_append_occupied {α : Type} {E : α → List Val → Prop} {ys : 
   rw [show occupied (sv ++ [(true, vs)]) = occupied sv ++ [vs] by simp [occupied, List.filterMap_append]]
   exact forall2_append_one hy h
 
-/-- A key's new entry, as a table's slot relates to it: the key and the entry of the instance the step gives it. -/
 def entryUp (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0)
     (k : m.key.den0) : m.key.den × m.state.den :=
   (Ty.up _ m.key_data k, Ty.up _ m.state_data (Step.reactKey m insts recs tnow ev k).1.state)
 
-/-- An item's start, as a start slot relates to it: its key `κ` and the effects `F` it starts. -/
 def EList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e)) :
     α → List Val → Prop := fun a vs => ∃ zk z, vs = [zk, z] ∧ RelV L m.key (Ty.up _ m.key_data (κ a)) zk ∧
       RelV L (.list (.dsl .effect [e])) (F a) z
 
-/-- A key's start on an event: the effects the step starts for it. -/
 abbrev EStart (m : MachineV r e) (insts : List (Step.Instance m)) (recs : r.den0) (tnow : Int) (ev : e.den0) :
     m.key.den0 → List Val → Prop := EList (L := L) m id (startedOf m insts recs tnow ev)
 
-/-- The new table's slots for the bag's slots after `prevS`: occupied, in order, by the keys whose first occurrence
-they hold, each with the entry the step gives it; the start slots alike, each with the effects it starts. -/
 theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.termCoded = true} (rc : ReactCode L m)
     (hon : Smt.Rel M L _ (Ty.up _ m.on.ht m.on.fn) rc.on) 
     (recs : r.den0) (tnow : Int) (ev : e.den0) {records : Term (L.sort r)} {now : Term .int}
@@ -673,8 +643,6 @@ theorem slotsDen_replicate {ss : List SmtSort} (b : Bool) (ts : SlotItems ss)
   | 0 => trivial
   | j + 1 => ⟨hb, rfl, slotsDen_replicate b ts hb j⟩
 
-/-- `step_encode` for a machine's reaction to an event: wherever the condition holds, the new table term denotes a table whose
-instances, in key order, are the machine's instances after the step. -/
 theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : ReactCode L m}
     {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
     {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
@@ -777,7 +745,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     rcases List.mem_append.1 hp with hp | hp
     · exact hwN p hp
     · obtain ⟨-, rfl⟩ := List.mem_replicate.1 hp; rfl
-  · -- The new entries are the step's, in another order.
+  ·
     have hup : (Ty.up _ m.table_data (m.tableOf S)).1 =
         (instEntries m S.1).map fun p => (Ty.up _ hkd p.1, Ty.up _ m.state_data p.2) :=
       Ty.up_table m.key m.state m.table_data hkd m.state_data (m.tableOf S)

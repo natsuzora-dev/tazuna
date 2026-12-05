@@ -1,13 +1,11 @@
 import Tazuna.Semantics.Start
 
-/-! Every event's reaction in turn from a state (`reactAll`), and the parts of the state the reactions leave as they were. -/
 namespace Tazuna.Ir
 
 namespace Step
 
 variable {v : ServiceV} (T : List TypeDecl)
 
-/-- Every event's reaction in turn, from `s`: the state after them and the effects they start, in the step's order. -/
 def reactAll (s : State v) : List v.event.den0 → State v × List (Requester × EffectV v.event)
   | [] => (s, [])
   | ev :: evs => ((reactAll (react T s ev).1 evs).1, (react T s ev).2 ++ (reactAll (react T s ev).1 evs).2)
@@ -17,7 +15,6 @@ theorem react_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀
     react T { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } ev =
       ({ (react T s ev).1 with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd }, (react T s ev).2) := rfl
 
-/-- The reactions read neither the pending requests nor the next id. -/
 theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : ∀ p ∈ ps, p.id < n)
     (hnd : (ps.map (·.id)).Nodup) : (evs : List v.event.den0) →
     reactAll T { s with pending := ps, nextId := n, pending_lt := h, pending_nodup := hnd } evs =
@@ -27,7 +24,6 @@ theorem reactAll_with (s : State v) (ps : Bag (Pending v.event)) (n : Nat) (h : 
     simp only [reactAll]
     rw [react_with, reactAll_with _ _ _ _ _ evs]
 
-/-- The reactions change only the records and the machines. -/
 theorem reactAll_keeps (s : State v) : (evs : List v.event.den0) →
     (reactAll T s evs).1 = { s with records := (reactAll T s evs).1.records, machines := (reactAll T s evs).1.machines }
   | [] => rfl
@@ -53,8 +49,6 @@ def Acc.reacted (a : Acc v) (evs : List v.event.den0) : Acc v :=
   { a with state := (reactAll T a.state evs).1, events := a.events ++ evs,
            out_lt := fun o ho => (reactAll_nextId T a.state evs).symm ▸ a.out_lt o ho }
 
-/-- Events whose machines and reactions start requests that externals list: the records and machines react to each in
-turn, the requests are written at the next ids and sent, and the own commands and queries are queued. -/
 theorem applyEvents_requests : (evs : List v.event.den0) → (a : Acc v) → (ps : List (Pending v.event)) →
     (hps : Tazuna.Ir.Forall2 (Writes v.declared) ((reqsOf (reactAll T a.state evs).2).zipIdx a.state.nextId) ps) →
     applyEvents T a evs = .ok (((a.reacted T evs).wrote ps (a.state.nextId + (reqsOf (reactAll T a.state evs).2).length)

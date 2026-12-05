@@ -1,12 +1,5 @@
 import Tazuna.Smt.Sorts
 
-/-! Decoding never fails on a model the solver may give: for every question family whose models `prove` reads
-back (an input kind's step and bound questions, a commute target's; a response's is `resp_decode`), every model whose variables
-hold values of their sorts and that satisfies the family's context decodes. The context asserts the well-formedness
-of each value it reads (`SymState.wf`, `SymInput.wf`, `atomsT`, `ownAtoms`), and for values of the right sort
-well-formedness is exactly decoding (`wf_iff`). So the CLI's "does not decode" lines are unreachable while the solver
-answers as SMT-LIB says. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -18,8 +11,6 @@ theorem decode_of_wf {t : Ty} {x : Term (L.sort t)} {c : Term .bool} (hc : atoms
     (h : Holds M c) : ∃ y, decodeV L t (x.denote M) = some y :=
   Option.isSome_iff_exists.1 ((wf_iff t x c hc hs).1 h)
 
-/-- A data type's variable holds a value of its sort as `Sorted` reads it: only an effect type's is read otherwise,
-and an effect type is no data. -/
 theorem sorted_of_varSorted {t : Ty} {w : Val} (ht : t.isData = true) (h : VarSorted L t w) : Sorted L t w := by
   unfold VarSorted at h
   split at h
@@ -42,7 +33,6 @@ theorem sorted_append_right {A B : List Ty} (hM : ∀ n (h : n < (A ++ B).length
   simp only [Nat.add_sub_cancel_left] at hs
   exact sorted_of_varSorted (hB _ (List.getElem_mem h)) hs
 
-/-- Terms that are the constants from `v<b>` on, whose values have the types' sorts. -/
 theorem forall2_vars : (tys : List Ty) → (ts : List (Σ s, Term s)) → (b : Nat) →
     ts.map (·.2.varNum?) = (List.range tys.length).map (fun i => some (b + i)) →
     (∀ n (h : n < tys.length), Sorted L tys[n] (M.vars (b + n))) →
@@ -71,8 +61,6 @@ theorem machinesSorted_vars {v : ServiceV} : (ms : List (MachineV v.records v.ev
     simp only [List.getElem_cons_succ] at this
     simpa [Nat.add_assoc, Nat.add_comm 1 i] using this
 
-/-- A state whose constants from `v<b>` on hold values of their sorts and satisfy the state's well-formedness and the
-bound on its pending wire ids decodes. -/
 theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event)) {c : Term .bool} {cb : Term .bool}
     (hw : (SymState.vars (L := L) (v := v) (shs := shs) b).wf L = some c) (hH : Holds M c)
     (hb : pendingBelowT L shs (SymState.vars (L := L) (v := v) (shs := shs) b).pending (SymState.vars (L := L) (v := v) (shs := shs) b).nextId = .ok cb)
@@ -101,8 +89,6 @@ theorem vars_decode (b : Nat) (T : List TypeDecl) {v : ServiceV} (shs : List (Pe
     (by simpa [SymState.vars, Term.denote] using h2) (by simpa [SymState.vars, Term.denote] using h3)
     fun _ hps _ hn => (pendingBelow_iff (decode_pending shs hps) hn hb).1 hbH).1 hH)
 
-/-- An input whose terms hold values of their types' sorts and satisfy the input's well-formedness decodes, where
-its types are data. -/
 theorem SymInput.decode_total {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
     (hc : v.caller.isData = true) {inp : SymInput L v shs n} (hin : ∀ t ∈ inp.tys, t.isData = true) {c : Term .bool}
     (hw : inp.wf L = some c) (hH : Holds M c) (hs : Forall2 (fun t x => Sorted L t (x.2.denote M)) inp.tys inp.terms) :
@@ -159,8 +145,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-/-- An input kind's step and bound questions never yield a model that does not decode: a model of their context
-whose variables hold values of their sorts decodes to a state and an input. -/
 theorem questions_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v
     (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true) {gs : List FaultTarget}
@@ -215,8 +199,6 @@ theorem isDatas_mem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, 
     · exact isDatas_mem h.2 _ hm
 
 
-/-- A model's effect of a kind the program builds, of its sort, at the kind's variant, with well-formed fields,
-decodes. -/
 theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {i : Nat} (hz : EffectSorted L v.event (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {c : Term .bool} (hw : ownAtoms L v.event d .wf k (.var i) = some c)
@@ -276,8 +258,6 @@ theorem decodeOwn_total (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .e
       exact ⟨_, by simp [hs, hx1, hx2]; rfl⟩
 
 
-/-- A commute target's questions never yield a model that does not decode: a model of their context whose variables
-hold values of their sorts decodes to a state and two own effects. -/
 theorem commute_decode (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {k1 k2 : OwnPlace L v.event}
     {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) {q : TypedScript} (hqm : q = bq ∨ q = tq)

@@ -1,15 +1,8 @@
 import Tazuna.Ir.Surface
 import Tazuna.Ir.Ty
 
-/-! Everything the `tazuna` Gleam module declares: its types, its aliases and its built-in functions. This table is the
-one source: elaboration reads the signatures, `Tazuna.Semantics.Builtin` gives each function its meaning, and
-`lake exe gen-dsl` writes the Gleam declarations, whose bodies only panic. The set stays general: a date is a day
-number, and the calendar rules on it are `tazuna/calendar`, a library written in the spec language; no time zones or
-formats. -/
-
 namespace Tazuna.Ir
 
-/-- A module of the `tazuna` package that Lean declares: gen-dsl writes each one. -/
 inductive DslModule where
   | tazuna | bag | table | date | duration | instant | string
 deriving Repr, DecidableEq
@@ -18,7 +11,6 @@ enum_list DslModule
 
 namespace DslModule
 
-/-- The module's name, as a Gleam import and a global name write it. -/
 def name : DslModule → String
   | .tazuna => "tazuna"
   | .bag => "tazuna/bag"
@@ -30,7 +22,6 @@ def name : DslModule → String
 
 end DslModule
 
-/-- A type `tazuna` declares without variants: Lean gives it a meaning of its own. -/
 structure OpaqueType where
   module : DslModule
   name : String
@@ -54,15 +45,11 @@ def opaqueTypes : List OpaqueType :=
   (Dsl.all.filter (!·.kept)).map fun k => ⟨.tazuna, k.name, k.decl.2.1, k.decl.2.2,
     fun args => if args.length == k.decl.2.1.length then some (.dsl k args) else none⟩
 
-/-- The type a global name such as `tazuna/bag.Bag` names at `args`, when a `tazuna` module declares it opaque. -/
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
   (opaqueTypes.find? (fun t => t.module.name ++ "." ++ t.name == name)).bind (·.make args)
 
 -- Message text: a type index past the table prints as `type<i>`.
 set_option linter.tazuna.silentDefault false in
-/-- The global name a type's head goes by and the arguments it applies to, the inverse of the tables that read a
-written type (`opaqueTy?`, the built-in `Int`, `String` and `List`, the type table `T`), so each name is written once.
-A tuple, a function and a type variable have no name. -/
 def Ty.head? (T : List TypeDecl) : Ty → Option (String × List Ty)
   | .int => some ("Int", [])
   | .str => some ("String", [])
@@ -79,14 +66,11 @@ def Ty.head? (T : List TypeDecl) : Ty → Option (String × List Ty)
     (opaqueTypes.find? fun o => (o.make args).any fun u => (Ty.same u t).isSome).map fun o =>
       (o.module.name ++ "." ++ o.name, args)
 
-/-- A global name without its module, as code inside the module, or one that imports the type unqualified, writes it. -/
 def shortName (n : String) : String := (n.splitOn ".").getLast!
 
-/-- A name applied to the written arguments, as Gleam writes a type. -/
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
 
-/-- The documentation gen-dsl writes above a prelude type a `tazuna` module declares, if any. -/
 def PreludeTy.doc : PreludeTy → Option String
   | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."
   | .applyContext => some "What `apply` sees: the records before the event, and the time of the step that applies it."
@@ -100,8 +84,6 @@ def PreludeTy.doc : PreludeTy → Option String
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .bool | .nil | .result | .option | .next | .pickError => none
 
-/-- A type of the prelude as the IR writes it, through the names `Ty.head?` gives, so an alias's body is printed from
-its `Ty`. -/
 partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
   match t with
   | .tuple ts => .tuple (ts.map Ty.surface)
@@ -110,7 +92,6 @@ partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
     | some (n, args) => .con n (args.map Ty.surface)
     | none => .hole (reprStr t)
 
-/-- Aliases `tazuna` declares, with their documentation. -/
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
       "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).") ]
@@ -150,9 +131,7 @@ structure PrimSig where
   tvars : List String
   params : List PrimParam
   ret : Ty
-  /-- The type variables `==` must work on (`Ty.comparable`), by index. -/
   needsEq : List Nat := []
-  /-- Whether every type variable must be data (`Ty.isData`): a structure value holds data of those types. -/
   dataArgs : Bool := false
 
 namespace Prim
@@ -165,9 +144,7 @@ def sig : Prim → PrimSig :=
   let v := param 1
   let p (n : String) (t : Ty) : PrimParam := ⟨none, n, t⟩
   let l (lab : String) (t : Ty) : PrimParam := ⟨some lab, lab, t⟩
-  -- A function the structure value keeps, closed over the data it captures.
   let kept (t : Ty) : Ty := .dsl .closure [t]
-  -- A kept function that takes data and returns effects.
   let keptEffects (t : Ty) : Ty := .dsl .effectClosure [t]
   fun
   | .length => ⟨"length", "The number of code points, where `gleam/string.length` counts graphemes.", [], [p "string" .str], .int, [], false⟩
@@ -563,20 +540,16 @@ def sig : Prim → PrimSig :=
       tvars := [], params := [p "name" .str], ret := .id }
 
 
-/-- The generic type, with `param k` for the `k`-th type variable. -/
 def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 
 -- A missing type argument is not comparable, so the check fails.
 set_option linter.tazuna.silentDefault false in
-/-- Whether the type arguments meet the signature's demands. -/
 def ok (p : Prim) (args : List Ty) : Bool :=
   args.length == p.sig.tvars.length && p.sig.needsEq.all (fun k => (args[k]?.map Ty.comparable).getD false) &&
     (!p.sig.dataArgs || args.all Ty.isData)
 
-/-- The module of the `tazuna` package that declares the built-in: data built-ins sit beside their type, as
-`gleam/dict` holds `Dict`'s functions. -/
 def module : Prim → DslModule
   | .bagFromList | .bagInsert | .bagSize | .bagFilter | .bagMap | .bagCount | .bagSum | .bagAny | .bagAll
   | .bagContains | .bagMinBy | .bagMaxBy => .bag
@@ -597,19 +570,15 @@ def module : Prim → DslModule
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 
-/-- Whether the built-in builds a scenario, one of its steps or a step's requester, which only `test` runs. -/
 def scenarioPart (p : Prim) : Bool := p.sig.ret.ofScenario
 
 
-/-- The global name, such as `tazuna/bag.filter`. -/
 def global (p : Prim) : String := p.module.name ++ "." ++ p.sig.name
 
 def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim
 
-/-- Whether gen-dsl can write the type with `n` type variables in scope: each variable is one of them, each custom type
-is the prelude's, and each head has a name. -/
 partial def Ty.writable (n : Nat) : Ty → Bool
   | .tuple ts => ts.all (Ty.writable n)
   | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
@@ -619,7 +588,6 @@ partial def Ty.writable (n : Nat) : Ty → Bool
     | some (_, args) => args.all (Ty.writable n)
     | none => false
 
--- Every type gen-dsl writes, so its fallbacks for a type variable or a head without a name never print.
 #guard Prim.all.all fun p =>
   (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length) &&
     p.sig.needsEq.all (· < p.sig.tvars.length)

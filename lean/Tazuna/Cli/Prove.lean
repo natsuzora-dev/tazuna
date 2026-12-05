@@ -13,22 +13,15 @@ import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Semantics.FaultCover
 
-/-! The prove stage: for each target of each service, the base case by evaluating the initial state and one
-question per input kind for the step, one line per question. A response is a target too: its target question per input
-kind (`respQuestions`) asks whether the step breaks one of the three facts the induction over steps rests on, and its
-bound question whether the response's functions can miss their slots there. -/
-
 namespace Tazuna.Cli
 
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- The invariant a target is, as an assumption a line takes where the run did not prove it. -/
 def Target.invariantTaken? : Target → Option Assumed
   | .fault (.invariant m r) => some (.invariantTaken m r)
   | _ => none
 
-/-- Wire forms of values, naming ids in order of appearance; a value without a wire form shows as null. -/
 abbrev Show := StateM Bind
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
@@ -66,7 +59,6 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
     let m := v.machines.get t.machine
     pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf T m.key t.key)])
 
-/-- The rules of the target the state `s` breaks, by the spec's functions. -/
 def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
   | .invariant none _ => broken (v.invariants.fn (s.records, ()))
   | .invariant (some name) _ => s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
@@ -74,8 +66,6 @@ def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
     else []
   | _ => []
 
-/-- What a line's question is about: the initial state, an input kind by its index in `proveInputs` and its text, or
-a commute place by its index in `ServiceItems.places` and its target's text. -/
 inductive LineStep where
   | initial
   | kind (index : Nat) (text : String)
@@ -85,13 +75,10 @@ def LineStep.text : LineStep → String
   | .initial => "initial"
   | .kind _ t | .commute _ t => t
 
-/-- The name `--only` reads a line by: the service, the target and, for a question about one step, the step, joined
-by `/`. -/
 def lineKey (service : String) (target : Target) : Option LineStep → String
   | some step => s!"{service}/{target.text}/{step.text}"
   | none => s!"{service}/{target.text}"
 
-/-- Whether `--only` keeps the line of the service, target and step: its prefix starts the line's `lineKey`. -/
 def Options.keeps (o : Options) (service : String) (target : Target) (step : Option LineStep) : Bool :=
   match o.only with
   | some p => p.isPrefixOf (lineKey service target step)
@@ -101,13 +88,9 @@ def LineStep.index? : LineStep → Option Nat
   | .kind k _ => some k
   | _ => none
 
-/-- The question a line of the report answers about its step. -/
 inductive LineQuestion where
-  /-- Whether a step of the kind leaves the bounds; for a step whose questions have an encoding gap, all of them. -/
   | bound
-  /-- Whether the step (the initial state) breaks the target, or two orders of a commute target's effects differ. -/
   | target (g : Target)
-  /-- Whether a step of the kind makes the functions of the response `g` miss their slots. -/
   | respBound (g : Target)
 deriving DecidableEq
 
@@ -115,94 +98,60 @@ def LineQuestion.ofTarget : Option Target → LineQuestion
   | some g => .target g
   | none => .bound
 
-/-- The target a question is about, none for a bound question. -/
 def LineQuestion.target? : LineQuestion → Option Target
   | .bound => none
   | .target g | .respBound g => some g
 
-/-- A question's answer: no model; a model, with what its line shows of it (nothing for a bound question's); or no
-verdict, the solver's or a gap of the encoding. -/
 inductive LineAnswer where
   | unsat
   | model (fields : List (LineField × Json))
   | undecided (kind : Kind) (fields : List (LineField × Json))
 
-/-- One line of the report, with what decides the verdicts of the targets it is about. -/
 structure Report where
   service : String
   step : LineStep
   question : LineQuestion
   answer : LineAnswer
 
-/-- A line of the report in its place: known at once, left out by `--only`, or the answer to a question, which `a`
-asks (an obligation, then the job that answers it). -/
 inductive Item (α : Type) where
   | ready (r : Report)
   | ask (service : String) (question : LineQuestion) (a : α)
-  /-- A question `--only` leaves out: it prints nothing, and its target is not proved. -/
   | skipped (service : String) (step : LineStep) (target : Target)
 
 def Item.service {α : Type} : Item α → String
   | .ready r => r.service
   | .skipped s _ _ | .ask s _ _ => s
 
-/-- A dead-target question family: one of the behavior targets and, per input kind, its place (`SymInput.place`) and the
-question whether its step shows a class the target aims at (`showsAsk`), none where the code or the kind's terms rule
-it out. The question is built only when its family's job needs it, so a cached answer builds none. -/
 structure ShowsItem where
   target : BehaviorTarget
   asks : List (String × Thunk (Option TypedScript))
 
-/-- What explore searches for where a target stands for more than its name: a response's index in the service's
-responses, and each pair of own kinds a commute target stands for, in the order of `commutePlaces`. -/
 @[reducible] def Target.Objects : Target → Type
   | .response _ => Nat
   | .commute .. => List (Ir.OwnKey × Ir.OwnKey)
   | _ => Unit
 
-/-- A target with the objects it stands for, which prove resolves and explore reads. -/
 structure Aimed where
   target : Target
   objects : target.Objects
 
-/-- What `prove` asks of one service, and its targets. -/
 structure ServiceItems where
-  /-- Every target of the service, once, in the order its later lines print: each behavior target, each target a
-  fault breaks (`faultTargetsOf`, then any other an input kind's step names), each response, each commute target
-  and each pair of input kinds. A target no input kind's step can break is in it with no question about it. -/
   targets : List Aimed
   items : List (Item (Obligation (Except String Report)))
-  /-- The dead-target questions, empty where an input kind's questions have a gap or the initial state breaks an
-  invariant: `unshown_within` rests on every kind's questions and on the initial state's invariants. -/
   shows : List ShowsItem
-  /-- The written bounds of the service's scope (`writtenFields`). -/
   scope : List (String × Json)
-  /-- Whether the layout holds no list, bag or table, so no step can leave the bounds. -/
   bare : Bool
-  /-- How many input kinds `proveInputs` gives, whose bound questions keep every state a run reaches within the bounds. -/
   kinds : Nat
-  /-- The input kinds whose questions' encoding has a gap, by index. -/
   gapKinds : List Nat
-  /-- Whether every value an input within the written bounds carries fits the slots and the initial state is within the
-  bounds (`proved_sound`). -/
   fits : Bool
-  /-- Whether the initial state keeps every invariant, which every theorem behind a step line starts from; where it
-  does not, `items` holds only the `initial` lines. -/
   initHolds : Bool
-  /-- Each commute target with an own kind that only a send whose handle or `on_answer` is not written in place
-  makes, with those kinds: such a send stands for every handle or site of its type, so no send may make the kind. -/
   widened : List (Target × List OwnName)
-  /-- Each commute place, by the index its lines carry: its target, and whether it gets no question
-  (`Layout.commuteAsk`, `CommuteOk`). Kinds of one content share their names, so places can share a target. -/
   places : List (Target × Bool)
-  /-- How late the service's machines fire their timers (`ServiceV.timerAssumptions`), which every step line assumes. -/
   firing : List Assumed
 
 section
 variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 
-/-- The base case: the initial state breaks no rule of a service invariant target. Machines have no instances
-there. -/
 def initReports (targets : List Target) : List Report :=
   let s := Step.State.init v
   let broken := Step.broken (v.invariants.fn (s.records, ()))
@@ -215,8 +164,6 @@ def initReports (targets : List Target) : List Report :=
       else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
 
-/-- The report of a question's answer: an unknown answer or a model with no Lean value is undecided and a failed
-solver an engine fault for every question; `unsat` and a model are the question's own. -/
 def reportOf (service : String) (step : LineStep) (question : LineQuestion)
     (sat : List (Nat × Val) → Except String LineAnswer) : Smt.Answer → Except String Report
   | .unsat => .ok ⟨service, step, question, .unsat⟩
@@ -229,8 +176,6 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
 
 -- A step that does not reach its end shows no state after it.
 set_option linter.tazuna.silentDefault false in
-/-- A step's fields in a line: the state, the input, the state after it, its outcome and its out lines. A state a
-model decodes to keeps the step invariant (`decode_inv`), so its out lines have wire forms. -/
 def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
   let r := step c.T v s x
@@ -268,24 +213,17 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
-/-- The report of a bound question's answer: whether a step of the kind `step` can leave the bounds. -/
 def boundReport (service : String) (step : LineStep) : Smt.Answer → Except String Report :=
   reportOf service step .bound fun _ => .ok (.model [])
 
-/-- A part of a response a step breaks, as its line names it. -/
 def _root_.Tazuna.Ir.ResponseV.Part.text : ResponseV.Part → String
   | .opensLate => "a trigger has no deadline within its time"
   | .movesLater => "an open deadline goes or moves later without its answer"
   | .passes => "a clock line passes an open deadline"
 
-/-- The report of a response bound question's answer: whether a step of the kind can make the response's functions
-miss their slots. -/
 def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answer → Except String Report :=
   reportOf service step (.respBound g) fun _ => .ok (.model [])
 
-/-- The report of a response's target question (`respQuestions`): a model is a state, an input and a trigger whose step
-breaks the response, recomputed in Lean (`ResponseV.breaks`). Every model breaks a part (`resp_cti`), so a model that breaks
-none is an engine bug. -/
 def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String Report :=
@@ -306,14 +244,11 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
       -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
       | [] => .error s!"a model of {name} breaks no part of the response"
       | bs =>
-        -- The trigger is the waiting one the second and third parts read; the first part's trigger is in `out`.
         let shownTrigger := if bs == [.opensLate] then [] else [trigger]
         .ok (.model (fields ++ shownTrigger ++
           [(.violated, Json.arr (bs.map (Json.str ·.text)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-/-- An own kind's digest: SHA-256 of its request and the content of its send (`SiteId.digest`), so kinds of one
-content have one digest wherever their sends are written. -/
 def ownDigest (key : OwnKey) : String :=
   let word := match key with
     | .command .. => "command"
@@ -322,8 +257,6 @@ def ownDigest (key : OwnKey) : String :=
 
 -- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
-/-- An own kind's name (`OwnName`) among the service's own kinds `owns`: its label, and where kinds of other content
-share the label, the abbreviated digest that tells it from them. -/
 def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key : OwnKey) : OwnName :=
   let kind : RequestKind := match key with
     | .command .. => .command
@@ -335,8 +268,6 @@ def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key :
 
 -- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
-/-- An answer shape's name: its request and requester, the literal parts of the request's payload as an own kind's label
-(`ownName`), and where shapes of other content share those, the abbreviated digest of its send's content. -/
 def answerName (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     String :=
   let base (sh : PendingShape e) : String :=
@@ -350,7 +281,6 @@ def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .own (.command name _ i _ value _) => do pure (.obj [("command", .str name), ("input", ← wireOf T i value)])
   | .own (.query name _ i _ value _) => do pure (.obj [("query", .str name), ("input", ← wireOf T i value)])
 
-/-- Where one order of two own effects ends: its fault, or the state with the events it applied and the own effects it queued. -/
 def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
   | .error f => pure (.mkObj [("outcome", (Halt.fault f).json)])
   | .ok a => do
@@ -360,8 +290,6 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (.mkObj [("outcome", Outcome.accepted.json), ("state", st.toJson), ("events", .arr (evs.map (·.toJson)).toArray),
       ("queued", .arr (own.map (·.toJson)).toArray)])
 
-/-- What a commute line's `violated` says of the two orders: where both end and differ only in the functions they keep,
-it says so. -/
 def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : List String :=
   let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
     | .ok A, .ok C => sameDataUpToSwap a0.state.fresh a0.state.nextId A C
@@ -370,10 +298,6 @@ def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event
     ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
   else ["steps do not commute"]
 
-/-- The report of a commute target's target question (`commuteQuestions`): a model is a state and two own effects whose two orders
-the solver finds different, the other order run with the effects' counters as they get them in the first order and
-as they get them in the other. Every model is two effects whose orders, as Lean runs them, show that they do not
-commute (`commute_cti`, `commute_violates`). -/
 def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) :
     Smt.Answer → Except String Report :=
   reportOf v.name step (.target g) fun vs =>
@@ -395,15 +319,11 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
-/-- The line of an encoding gap of the step's questions about `g` (none: all of the step's). -/
 def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : Unencodable) :
     List (Item (Obligation (Except String Report))) :=
   let (k, fields) := gapLine c.T L r
   [.ready ⟨v.name, step, .ofTarget g, .undecided k fields⟩]
 
-/-- The lines of a question family with one target and two questions (a timer machine, a commute target): its
-bound question and its target question where `--only` keeps the target, else the target skipped; `place` tells the
-family apart where `step` may not, for the questions' names. -/
 def familyItems (L : Layout) (only : Target → Option LineStep → Bool) (g : Target) (step : LineStep) (place : String)
     (built : Except Unencodable (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List (Item (Obligation (Except String Report)))) :=
@@ -417,8 +337,6 @@ def familyItems (L : Layout) (only : Target → Option LineStep → Bool) (g : T
 
 -- The bound question has no target, and its name says so.
 set_option linter.tazuna.silentDefault false in
-/-- Every line of the service in order: the base case, then each input kind's questions, then each commute target';
-and the service's targets. -/
 def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → Bool) : Except String ServiceItems := do
   let v := sv.v
   let L := sv.L
@@ -432,8 +350,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let an := answerName info (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
-  -- Every theorem behind a step, commute, response or dead-target line starts its induction from the initial state's
-  -- invariants (`hinit`), so where the initial state breaks one only the `initial` lines are printed.
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
@@ -445,7 +361,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       | some acc, .ok ⟨a, _⟩ =>
         some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
       | _, _ => none
-    -- Each response's questions about the kind (`respQuestions`); where the kind's questions have a gap, its line is.
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
@@ -468,10 +383,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       let kept := qs.filter fun q => match q.target with
         | some g => only (.fault g) (some step)
         | none => true
-      -- The bound questions of every input kind decide together whether the service's lines say proved or within
-      -- the bounds (`proved_sound`), so each is asked whatever `--only` keeps.
       let asked := if kept.any (·.target.isSome) then kept else kept.filter (·.target.isNone)
-      -- A decided question has no model (`questions_decided`): its line is the one an unsat answer gives.
       items := items ++ asked.map (fun q =>
           if q.decided then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
           else .ask v.name (.ofTarget (q.target.map .fault)) ⟨match q.target with
@@ -484,7 +396,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut ownPairs : List (OwnName × OwnName × Ir.OwnKey × Ir.OwnKey) := []
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × Bool) := []
-  -- In the order of the targets' names, which no place of a send in the source decides.
   let pairText (ks : Fin owns.length × Fin owns.length) : String :=
     (ownName info owns owns[ks.1]).text ++ " and " ++ (ownName info owns owns[ks.2]).text
   for ((k1, k2), place) in ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx do
@@ -496,8 +407,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     ownPairs := ownPairs ++ [(ownName info owns key1, ownName info owns key2, key1, key2)]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
     let step := LineStep.commute place ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
-    -- Two effects no input kind's step can have waiting together never run in either order (`CommuteOk`, `run_lines`):
-    -- the target gets no target question, and no question at all where neither kind is the other's.
     let ask := L.commuteAsk c.P v senv k1 k2
     places := places ++ [(g, decide (ask = .none))]
     if ask = .none then
@@ -507,7 +416,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
         ((Sound.get (commuteQuestions L c.T c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
-  -- Kinds of one content share their names, so their pairs are one target.
   let commutes : List Aimed := (ownPairs.map fun (a, b, _) => (a, b)).eraseDups.map fun (a, b) =>
     ⟨.commute a b, ownPairs.filterMap fun (a', b', k) => if a' == a && b' == b then some k else none⟩
   let declared := faultTargetsOf v
@@ -538,11 +446,6 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
 end
 
 
-/-- The line of a report, given the service's targets not proved, the bounds each of its input kinds' step can go
-past (none: the bound question was unsat), every bound of the service, and the responses a bound question of which
-did not read unsat. A bound question prints no line of its own: it decides whether its kind's target lines say proved
-or within the bounds, and a response's whether its lines do. A commute line says within every bound of the service:
-`run_lines` holds where every order of the cascade stays within the bounds, which no question proves. -/
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineStep → Option (List (String × Json)))
     (whole : List (String × Json))
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
@@ -563,7 +466,6 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
   | ⟨_, _, .bound, .unsat⟩ | ⟨_, _, .bound, .model _⟩ | ⟨_, _, .respBound _, .unsat⟩ | ⟨_, _, .respBound _, .model _⟩ =>
     none
   | ⟨s, step, .target g, .model fields⟩ =>
-    -- The initial state is the one state known to be reached; any other is a counterexample to induction.
     let kind : ProveKind := match step with
       | .initial => .violated
       | _ => .unproved
@@ -573,13 +475,8 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
       [(.step, Json.str step.text)] ++ fields ++ q.target?.toList.flatMap widenedField))
 where
-  /-- A commute line's own kinds that stand for any handle or site of their type, where it has any. -/
   widenedField (g : Target) : List (LineField × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
-  /-- What a line's question assumes: for a step's, `Step.Assumption.ofSteps`, which keeps every name of a state below
-  its counter as the question's state has them, the machines' firing bounds, which the step keeps, and the invariants
-  on the state before the step; for the initial state's, nothing, as Lean evaluates the rule there; for a commute
-  line's, `Step.Assumption.ofSteps` and no invariant. -/
   assumes (step : LineStep) (g : Target) : LineField × Json :=
     assumesField <| match g, step with
       | .commute .., _ => Step.Assumption.ofSteps.map .run
@@ -587,29 +484,18 @@ where
       | _, .initial => []
       | _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
-/-- What prove's lines leave of a target to explore and search. -/
 inductive Leaves where
-  /-- Its lines end it: proved, violated by the initial state, or unreachable. -/
   | settled
-  /-- It holds, or no step shows it, within the bounds: explore looks past them, and search, whose runs stay within
-  them, has nothing to add. -/
   | pastSlots
-  /-- A step from a state of the right shape breaks it or may show it, a question about it has no answer, the
-  initial state breaks another invariant so prove printed no step line, or prove asks nothing about it: explore, then
-  search where search encodes it. -/
   | open
 deriving DecidableEq
 
-/-- The stage whose line ends a target: prove's, explore's, or explore's where it finds a run and else search's. -/
 inductive Route where
   | prove
   | explore
   | search
 deriving DecidableEq
 
-/-- Which stage ends a target, by its kind and what prove's lines leave of it. A pair of input kinds is explore's alone,
-search encodes no response and no commute target, and search's runs stay within the bounds, so a target that holds
-within them goes to explore alone. -/
 def Target.route : Target → Leaves → Route
   | .pair .., _ => .explore
   | _, .settled => .prove
@@ -617,14 +503,10 @@ def Target.route : Target → Leaves → Route
   | _, .pastSlots => .explore
   | .fault _, .open | .behavior _, .open => .search
 
-/-- What prove's lines say of one target: what they leave of it, and the kind of the verdict they give it where they
-judge it. -/
 structure Proved extends Aimed where
   leaves : Leaves
   verdict : Option Kind
 
-/-- One run of `prove`, `explore` or `search`: its checked model and the model's name, its options, and its solver,
-which holds the run's stop and tally. -/
 structure Run where
   cm : CheckedModel
   name : String
@@ -633,39 +515,27 @@ structure Run where
 
 def Run.rm (r : Run) : RunModel := ⟨r.name, r.cm.model⟩
 
-/-- What a stage after prove gives the run's end: the targets the deadline left it, and the kind of each line it
-printed about a target. -/
 structure StageOut where
   unfinished : List (String × Target)
   verdicts : List (String × Target × Kind)
 
-/-- What the prove stage gives the later stages of a run. -/
 structure Proven where
-  /-- Each service whose lines prove printed, with each of its targets. -/
   services : List (String × List Proved)
-  /-- The services a question the deadline cut off kept from printing. -/
   cut : List String
-  /-- The targets of those services that prove would have judged. -/
   unfinished : List (String × Target)
-  /-- What the direct keys of the run's questions are built from, and the answer cache, which search shares. -/
   inputs : List String
   cache : System.FilePath
 
-/-- What a report says of its question: no model, a model, or no answer. -/
 def Report.status (r : Report) : Status :=
   match r.answer with
   | .unsat => .unsat
   | .model _ => .sat
   | .undecided .. => .undecided
 
-/-- The prove stage: its lines, and what they leave of each target. A run whose `--only` keeps no question and no
-target the run's stages judge (a pair of input kinds only where `explores`) stops before asking anything, since its
-lines would judge nothing. -/
 def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let { cm, opts, solver, .. } := r
   let c := cm.checked
   let rm := r.rm
-  -- The engine's own digest names this build in the direct keys; it is read while the questions are built.
   let engine ← IO.asTask (prio := .dedicated) do return Sha256.hex (← IO.FS.readBinFile (← IO.appPath))
   let z3 ← IO.asTask (prio := .dedicated) solver.digest
   let mut scopes : List (String × ServiceItems) := []
@@ -692,8 +562,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         nothing: a target reads as <service>/<target>{such}")]
       return none
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
-  -- What builds every question's script, for the direct keys: the engine and the program it loaded, from which it
-  -- computes everything else a script holds, the solver's header included.
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
@@ -722,8 +590,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         questions := questions.push j
         placed := placed.push (.ask s g r)
   runAll solver opts.jobs questions
-  -- A line reads every question of its service (the bound questions and which targets are proved), so a service
-  -- with a question the run's deadline cut off prints none, and its targets are listed as unfinished.
   let stopped? ← solver.stopped
   let mut cut : List String := []
   for p in placed do
@@ -753,12 +619,9 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     if cut.contains s then continue
     let rs := reports.filter (·.service == s)
     let skips := (skipped.filter (·.1 == s)).map (·.2)
-    -- A bound question with no verdict leaves its kind's lines within the bounds too.
     let left (at? : LineStep → Bool) : Bool := rs.any fun
       | ⟨_, st, .bound, .model _⟩ | ⟨_, st, .bound, .undecided ..⟩ => at? st && st.index?.isSome
       | _ => false
-    -- A line rests on the states runs reach. They stay within the bounds only where no input kind's step leaves them,
-    -- every input fits and the initial state does (`run_within`); the initial state's line rests on no input.
     let reach (here : Bool) : Option (List (String × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
     let past (step : LineStep) : Option (List (String × Json)) := match step with
       | .initial => none
@@ -779,7 +642,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
             | _ => none
         some { bound, about }
     let statuses := (List.range sc.kinds).map kindStatus
-    -- A kind's bound question or encoding gap with no answer leaves every verdict that reads it undecided.
     let boundOpen := rs.any fun
       | ⟨_, st, .bound, .undecided ..⟩ => st.index?.isSome
       | _ => false
@@ -787,13 +649,10 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | ⟨_, st, q, .undecided k _⟩ => if about q.target? || (q.target?.isNone && st.index?.isSome) then some k else none
       | _ => none
     let lines (t : Target) := rs.filter (·.question.target? == some t)
-    -- A response bound question with a model or no answer leaves the response's lines within the bounds.
     let respLeft (t : Target) : Bool := rs.any fun r => match r.question, r.answer with
       | .respBound t', .model _ => t' == t
       | q, .undecided .. => q.target? == some t
       | _, _ => false
-    -- Each input kind's statuses about the response `t` (`responseVerdict`); an encoding gap is no answer. A gap
-    -- gives one undecided line for both of the kind's questions, so a question with no line of its own takes it.
     let respStatus (t : Target) (k : Nat) : RespStatus :=
       let about (r : Report) : Option Status :=
         if r.step.index? == some k && r.question.target? == some t then some r.status else none
@@ -806,12 +665,10 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       else
         ⟨statusOf (rs.find? fun r => (about r).isSome && r.question matches .respBound _),
           statusOf (rs.find? fun r => (about r).isSome && r.question matches .target _)⟩
-    -- Each commute place's statuses, by the index its lines carry (`commuteVerdict`).
     let pairStatus (k : Nat) (unasked : Bool) : PairStatus :=
       let here (st : LineStep) := match st with
         | .commute k' _ => k' == k
         | _ => false
-      -- A place with no line of the question is one `--only` left out.
       let statusOf (about : Report → Bool) : Status := match rs.find? fun r => about r && here r.step with
         | some r => r.status
         | none => .skipped
@@ -839,8 +696,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           | .unproved => (.open, some (.prove .unproved))
           | .skipped => (.open, none)
           | .undecided => (.open, firstUndecided (· == some t))
-      -- No commute target is settled: no theorem yet says two kinds no step has waiting together commute past the
-      -- slots, so explore looks past them for every target.
       | .commute .. =>
         if !sc.initHolds then (.open, none)
         else match commuteVerdict ((pairs.filter (·.1 == t)).map (·.2)) (pairs.map (·.2)) statuses with
@@ -859,7 +714,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
-    -- Kinds of one content share their names, so pairs of them can give one line more than once; it prints once.
     let mut printed : Std.HashSet String := {}
     for r in rs do
       if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
@@ -868,8 +722,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
           printed := printed.insert line
         printLine kind fields
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
-  -- A dead target is a fact, not a verdict: only where every kind's question is unsat (`unshown_sound` at any depth,
-  -- else `unshown_within`); a model or no answer says nothing, and stops its family's questions.
   let mut dead : List (String × BehaviorTarget × Leaves × Kind) := []
   for (s, g, r) in deads do
     if cut.contains s then continue
@@ -879,8 +731,6 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | none => return ← stop "a question's job never ran"
     let some (_, sc, _, reach, boundOpen) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
-    -- Unknown whether the steps stay within the bounds: the target is open, as where a question of its family has a
-    -- model or no answer.
     if isDead && !boundOpen then
       let fields := [(.service, Json.str s), targetField c.spec s (.behavior g),
         assumesField (Step.Assumption.ofRuns.map .run ++ sc.firing)]

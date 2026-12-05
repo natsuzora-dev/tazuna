@@ -2,16 +2,6 @@ import Tazuna.Semantics.PendingInv
 import Tazuna.Semantics.Rejects
 import Tazuna.Semantics.Start
 
-/-! What explore and search aim at. verify judges an implementation by its out lines, so a test input is worth writing when
-it makes the service show a class of out line: an answer's outcome to a command or query, an event by its variant, a
-request to an external's command or query (`BehaviorTarget`). Machine states show in no out line, so they are no targets.
-The targets are enumerated from the spec's declarations (`targets`), a command's rejections from what its `decide`'s
-source may return (`rejectionsOf`); `classes_covered` says the enumeration misses no class a step can show. A rule's
-name is the string literal its source writes (check refuses any other, `Illegal.computedRuleName`), so the names are
-read off the checked IR's `accepts` sources (`ruleNamesOf`) and every target exists whether or not a step's encoding is
-refused (`targets_cover`). An origin `callers` does not list is its own class (`invalidCaller`), no rule, so no rule
-name can be it. -/
-
 namespace Tazuna.Ir
 
 open Step
@@ -19,7 +9,6 @@ open Step
 section Variants
 variable (T : List TypeDecl)
 
-/-- Which constructor built a value of a custom type, counted from 0. -/
 def altIndex : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Nat
   | [], x => nomatch x
   | _ :: _, .inl _ => 0
@@ -30,7 +19,6 @@ theorem altIndex_lt : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs
   | _ :: _, .inl _ => by simp [altIndex]
   | _ :: vs, .inr y => by simpa [altIndex] using altIndex_lt vs y
 
-/-- The name of constructor `k` of the type the table declares at `i`; none where the table has none. -/
 def variantName (i k : Nat) : Option String := ((variantsAt T i)[k]?).map (·.name)
 
 /-- The constructor a value of a custom type is built with, by name; none for other types. -/
@@ -39,7 +27,6 @@ def variantOf : (t : Ty) → t.den0 → Option String
   | .bool, b => variantName T PreludeTy.bool.index (cond b 0 1)
   | _, _ => none
 
-/-- Every constructor name `variantOf` can give at the type. -/
 def variantsOf : Ty → List (Option String)
   | .adt i _ vs => (List.range vs.length).map (variantName T i)
   | .bool => (List.range 2).map (variantName T PreludeTy.bool.index)
@@ -51,7 +38,6 @@ theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf T t x ∈ varian
   | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn _ _, _ | .param _, _ | .bag _, _ | .table _ _, _
   | .point _, _ | .id, _ | .dsl _ _, _ | .span, _ => List.mem_singleton.2 rfl
 
-/-- A value's constructor is the same as data and as evaluation holds it. -/
 theorem view_up (i : Nat) (as : List Ty) : (vs : List (List Ty)) → (h : (Ty.adt i as vs).isData = true) →
     (j : (Ty.adt i as vs).den0) → (Alts.view (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
   | [], _, j => nomatch j
@@ -109,13 +95,11 @@ theorem coversOutside_sound : (c : Ty) → {callers : List (Ty.origin c).den0} �
   | .bag _, _, h, _ | .table _ _, _, h, _ | .point _, _, h, _ | .id, _, h, _ | .dsl _ _, _, h, _ => by
     simp [coversOutside] at h
 
-/-- Whether `callers` lists some outside caller. -/
 def hasOutside {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
   callers.any fun
     | .inl _ => true
     | .inr _ => false
 
-/-- An outside request a list admits lists some outside caller. -/
 theorem hasOutside_of_any {c : Ty} {callers : List (Ty.origin c).den0} {x : c.den0}
     (h : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true) : hasOutside callers = true := by
   obtain ⟨o, ho, he⟩ := List.any_eq_true.1 h
@@ -126,21 +110,13 @@ theorem hasOutside_of_any {c : Ty} {callers : List (Ty.origin c).den0} {x : c.de
 
 end Origins
 
-/-- One class of out line, as a log shows it: what explore and search aim at. -/
 inductive BehaviorTarget where
-  /-- The answer `accepted` to the command. -/
   | accepted (command : String)
-  /-- The answer `rejected` to the command, with the constructor of its rejection. -/
   | rejected (command : String) (variant : Option String)
-  /-- The answer `invalid` to the command or query whose `callers` does not list the origin. -/
   | invalidCaller (request : String)
-  /-- The answer `invalid` to the command or query, naming the broken rule. -/
   | invalid (request : String) (rule : String)
-  /-- The answer `answered` to the query. -/
   | answered (query : String)
-  /-- An event the service applied, by its constructor. -/
   | event (variant : Option String)
-  /-- A request the service sent to the external's command or query. -/
   | request (external name : String)
 deriving DecidableEq, Repr, Hashable
 
@@ -162,16 +138,13 @@ def answerClasses : Input v → Outcome → List BehaviorTarget
   | .query i .., .halted (.invalid (.rules rs)) => rs.map (.invalid (v.queries.get i).name)
   | _, _ => []
 
-/-- The classes of out line a step's result `r` on the input `x` shows: the answer, each event applied, each request
-sent. -/
 def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
   answerClasses T v x r.outcome ++ r.events.map (fun ev => .event (variantOf T v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
 outside caller is listed: an origin it does not list unless every outside caller is listed (`coversOutside`), then
-each rule name. A request no outside caller may send has none: no route reaches it from outside, so no outside
-request to it is an input of an implementation (`Input.Routed`). -/
+each rule name. -/
 def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : List (Ty.origin c).den0) :
     List BehaviorTarget :=
   if hasOutside callers then
@@ -201,7 +174,6 @@ def targets (rules : RuleNames) : List BehaviorTarget :=
 
 end
 
-/-- Every rule an admission can name is one of `rules`: what the reader of the literal names must give. -/
 def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
   (∀ i : Fin v.commands.length, ∀ input, ∀ n ∈ broken ((v.commands.get i).accepts.fn (input, ())),
     n ∈ rules (v.commands.get i).name) ∧
@@ -276,13 +248,10 @@ theorem ExprAt.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → 
     exact ItemsAt.ruleNames_mem D g ρ items _ ha
   | _ => exact Or.inr (by simp [ExprAt.ruleNames])
 
-/-- The table says what rules each global gives as a function, the globals' values being `g`: every rule a call of
-it breaks is named by its entry, or its entry holds a computed name. -/
 def RuleNamesOk (tbl : List (List (Option String))) : Prop :=
   ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, tbl[v.idx]? = some ns →
     ∀ ys, ∀ n ∈ broken ((ht ▸ v.get g : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den), some n ∈ ns ∨ none ∈ ns
 
-/-- Every rule a function breaks is named by what `ExprAt.lamRuleNames` reads off it, or that holds a computed name. -/
 theorem ExprAt.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
     {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
     (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
@@ -303,7 +272,6 @@ theorem ExprAt.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : 
 
 end
 
-/-- The table of the rules each global gives says it of the globals' values. -/
 theorem Defs.ruleTable_ok : {G : List Ty} → (D : Defs G) → RuleNamesOk D.eval D.ruleTable
   | [], .nil, _, _, v, _, _, _, _, _, _ => nomatch v
   | _ :: _, .snoc defs _ body, _, _, .here, ht, _, hns, ys, n, hn => by
@@ -318,7 +286,6 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
   rw [this, Ty.down_up]
   rfl
 
-/-- A kept `decide` that returns the rejection `j` returns a constructor its source names (`ExprAt.rejects_sound`). -/
 theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List Ty)}
     (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat}
     (hk : f.source.body.thenRejects f.source.defs.rejectTable = some ks)
@@ -349,7 +316,6 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
   rw [hy]
   rfl
 
-/-- A command's rejection is one of the constructors `rejectionsOf` lists. -/
 theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext r c x.input).den0)
     (j : x.rejection.den0) (hd : x.decide.fn (cx, ()) = .inr (.inl (j, ()))) :
     variantOf T x.rejection j ∈ rejectionsOf T x := by
@@ -363,14 +329,12 @@ theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx :
       exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
   all_goals exact variantOf_mem T _ j
 
-/-- A name a function's source writes is one of its literal names, where every name it writes is a literal. -/
 theorem Fun.mem_ruleNames {t : Ty} {f : Fun t} (hl : f.literal = true) {n : String}
     (h : some n ∈ f.written ∨ none ∈ f.written) : n ∈ f.ruleNames := by
   rcases h with h | h
   · exact List.mem_filterMap.2 ⟨_, h, rfl⟩
   · exact absurd (List.all_eq_true.1 hl none h) (by simp)
 
-/-- Every rule a function of any arity whose rules are named by literals breaks is named by one of them. -/
 theorem Fun.ruleNames_listed {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
     (xs : (Ty.tuple ps).den0) : ∀ n ∈ broken (f.fn xs), n ∈ f.ruleNames := by
   have hps : (Ty.tuple ps).isData = true := by
@@ -402,8 +366,6 @@ namespace Step
 
 variable {v : ServiceV} (T : List TypeDecl)
 
-/-- What a step in progress sent: the requests it added to the pending table after `base`, in order, are its out
-lines after `outs`. -/
 def Sent (base : List (Pending v.event)) (outs : List OutLine) (a : Acc v) : Prop :=
   ∃ ps, a.state.pending = base ++ ps ∧ a.out = outs ++ ps.map Pending.line
 
@@ -510,7 +472,6 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pend
 theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire s t = some (s', effs) →
     s'.pending = s.pending := fun _ _ h => by rw [fire_state h]
 
-/-- A step keeps some of the requests that waited, in order, and adds the ones it sends: its out lines. -/
 theorem step_sent (s : State v) (x : Input v) :
     ∃ base ps, base.Sublist s.pending ∧ (step T v s x).state.pending = base ++ ps ∧
       (step T v s x).out = ps.map Pending.line := by
@@ -537,7 +498,6 @@ theorem step_sent (s : State v) (x : Input v) :
     exact finish_sent T _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb =>
       start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
 
-/-- Every out line of a step is the line of a request that waits after it. -/
 theorem step_outsWait (s : State v) (x : Input v) :
     ∀ l ∈ (step T v s x).out, ∃ p ∈ (step T v s x).state.pending, l = p.line := by
   obtain ⟨_base, ps, _, hp, ho⟩ := step_sent T s x
@@ -559,8 +519,6 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-/-- A command's answer: Invalid with admission's rules, or rejected with a value of its rejection type, or accepted,
-or a fault. -/
 theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
     {i : x.input.den0} {w : Inadmissible} (h : execCommand T a x c i = .ok (.invalid w)) :
     admit x.callers x.accepts c i = some w := by
@@ -578,7 +536,6 @@ theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller
       | ok a3 => simp only [h3] at h; split at h <;> cases h
     | .inr (.inl (j, ())) => cases h
 
-/-- A command rejects with what its `decide` returned. -/
 theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
     {i : x.input.den0} {j : x.rejection.den0} (h : execCommand T a x c i = .ok (.rejected b j)) :
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
@@ -612,7 +569,6 @@ theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller :
     · exact ⟨nofun, nofun⟩
   · rcases finish_outcome T _ a with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
-/-- A query's answer: Invalid with admission's rules, or answered. -/
 theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) (w : Inadmissible)
     (h : (step T v s (.query i caller input)).outcome = .halted (.invalid w)) :
@@ -626,7 +582,6 @@ theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.
   · cases he
 
 
-/-- Admission refuses an origin only where `callers` does not list it. -/
 theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
     {caller : (Ty.origin v.caller).den0} {input : i.den0} (h : admit callers accepts caller input = some .callers) :
     callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false := by
@@ -635,8 +590,6 @@ theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accep
   · split at h <;> cases h
   · rename_i ha; simpa using ha
 
-/-- Admission names broken rules only where `callers` lists the origin, and only the input's broken `accepts`
-rules. -/
 theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
     {caller : (Ty.origin v.caller).den0} {input : i.den0} {rs : List String}
     (h : admit callers accepts caller input = some (.rules rs)) :
@@ -649,7 +602,6 @@ theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts
     · rename_i hb; cases h; exact ⟨ha, hb.symm⟩
   · cases h
 
-/-- A command step whose answer is not Invalid admitted its outside caller. -/
 theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0)
     (h : ∀ w, (step T v s (.command i caller input)).outcome ≠ .halted (.invalid w)) :
@@ -662,7 +614,6 @@ theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller 
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
-/-- A query step whose answer is not Invalid admitted its outside caller. -/
 theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0)
     (h : ∀ w, (step T v s (.query i caller input)).outcome ≠ .halted (.invalid w)) :
@@ -677,7 +628,6 @@ theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v
 
 end
 
-/-- An origin `callers` does not list is aimed at where some outside caller is listed: no `coversOutside` then. -/
 theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (ho : hasOutside callers = true)
     (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = false) :
@@ -688,7 +638,6 @@ theorem invalidCaller_covered {rules : RuleNames} {name : String} {c : Ty} {call
     · rw [coversOutside_sound c hcv x] at hany; cases hany
   simp [invalidTargets, hc, ho]
 
-/-- A broken rule of an admitted outside request is aimed at by its name's target. -/
 theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {callers : List (Ty.origin c).den0}
     {x : c.den0} (hany : callers.any ((Ty.semWith Dsl.base (Ty.origin c)).2 (Step.outside x)) = true)
     (hn : n ∈ rules name) :
@@ -698,15 +647,12 @@ theorem invalidRule_covered {rules : RuleNames} {name n : String} {c : Ty} {call
   exact List.mem_append_right _ (List.mem_map.2 ⟨n, hn, rfl⟩)
 
 /-- Whether an outside caller can send the input: a request to a command or query that lists some outside caller, or
-an input of another kind. No route reaches a command or query only the service runs, so a request line that names one
-from outside is no input of an implementation, and no target aims at its answer. -/
+an input of another kind. -/
 def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
   | .command i .. => hasOutside (v.commands.get i).callers
   | .query i .. => hasOutside (v.queries.get i).callers
   | .answer .. | .event .. | .clock .. => true
 
-/-- The targets miss no class: every class of out line a step on a routed input from a state the step invariant holds
-of shows is aimed at by some target, given rule names that list every rule an admission can name. -/
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
     (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by

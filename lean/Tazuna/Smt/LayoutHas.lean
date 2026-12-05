@@ -1,17 +1,12 @@
 import Tazuna.Smt.Encode
 import Tazuna.Smt.EncodeExact
 
-/-! What a layout holds for a type: `Layout.Has L t` says every datatype a value of `t` is coded with is in `L`, as
-`Layout.addTys` adds them. `addTys_has` proves the builder adds what it promises, and `Has.mono` that a datatype once
-found stays found as the layout grows (`Layout.Le`), so a layout built from a list of types holds each of them. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
 namespace Layout
 
-/-- `L'` grows `L`: the same kinds of effect, and `L`'s datatypes first, at the same indices. -/
 structure Le (L L' : Layout) : Prop where
   effects : L'.effects = L.effects
   owns : L'.owns = L.owns
@@ -54,7 +49,6 @@ section
 variable (L : Layout) (D : Dsl → List Ty → Prop)
 
 mutual
-/-- Every datatype a value of the type is coded with is in the layout; `D` says what a structure type needs. -/
 def HasWith : Ty → Prop
   | .tuple ts => HasWiths ts ∧ (L.find? (.tuple ts)).isSome
   | .adt i a vs => HasWithss vs ∧ (L.find? (.adt i a vs)).isSome
@@ -75,20 +69,16 @@ end
 
 end
 
-/-- What a structure type needs: the effect datatype of an event type, after its kinds' fields, which are data. -/
 def HasDsl (L : Layout) : Dsl → List Ty → Prop
   | .effect, [e] => HasWithss L (fun _ _ => True) (L.effectFields e) ∧ (L.find? (.dsl .effect [e])).isSome
   | _, _ => True
 
-/-- Every datatype a value of the type is coded with is in the layout, an effect type's included. -/
 abbrev Has (L : Layout) (t : Ty) : Prop := HasWith L (HasDsl L) t
 
 section
 variable {L : Layout} {D : Dsl → List Ty → Prop} [∀ k a, Decidable (D k a)]
 
 mutual
-/-- Whether the layout holds a type's datatypes is decided, so a layout built outside a checked service's own can be
-tested before its questions are built. -/
 instance decHasWith : (t : Ty) → Decidable (HasWith L D t)
   | .tuple ts => have := decHasWiths ts; by unfold HasWith; infer_instance
   | .adt i a vs => have := decHasWithss vs; by unfold HasWith; infer_instance
@@ -256,7 +246,6 @@ theorem addEffect_has (slots : Ty → Nat) (L : Layout) (e : Ty) : HasDsl (addEf
   exact hasWithss_of_mem _ fun fs h =>
     HasWiths.mono (push_le _ _ _) (fun _ _ _ => trivial) fs (fold_has slots _ L fs h)
 
-/-- The builder adds what it promises: every type in the list has its datatypes in the layout. -/
 theorem addTys_has (slots : Ty → Nat) (L : Layout) (ts : List Ty) : HasWiths (addTys slots L ts) (HasDsl (addTys slots L ts)) ts := by
   unfold addTys
   refine addTysWith_has (D := HasDsl) ?_ (fun _ _ h => HasDsl.mono h) ?_ L ts
@@ -276,8 +265,6 @@ section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {W : AtomCheck}
 
 mutual
-/-- What `W` asks of a value of a type with an SMT value is built wherever the layout holds the type's datatypes, and,
-where `W` is keyed, the type's table keys are plain. -/
 theorem atomsT_isSome : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (W.keyed = true → t.plainKeys = true) →
     (x : Term (L.sort t)) → (atomsT L W t x).isSome = true
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl

@@ -2,30 +2,20 @@ import Tazuna.Smt.State
 import Tazuna.Smt.CodeInjective
 import Tazuna.Semantics.Run
 
-/-! Which names a stored value holds, as a term: every fresh id it holds was made before the counter `n`, and so was
-every counter it holds (`atomsT` of `AtomCheck.names`). A state on valid inputs holds no other names (`Step.StateBelowCounter`), which the
-semantics says as "the value relates to itself under the renaming that keeps exactly the counters below `n`", so the
-term is exact against that relation (`names_iff`). The step and commute questions assume it of their symbolic state's
-records and instance tables (`namesStateT`), as the step questions assume the wire-id invariant. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The names a value holds, as `atomsT` asks them: every fresh id and counter below `n`. -/
 def AtomCheck.names (n : Term .int) : AtomCheck := ⟨(Term.lt · n), tt, false⟩
 
 section
 variable {M : Model} {L : Layout} {N : Nat}
 
-/-- A relation whose related values relate to themselves holds of a list against itself as a multiset exactly when it
-holds of each item against itself. -/
 theorem multi_self_iff {α : Type} {r : α → α → Prop} (hs : ∀ a b, r a b → r a a) {xs : List α} :
     Multi r xs xs ↔ ∀ y ∈ xs, r y y :=
   ⟨fun ⟨_, h, _⟩ y hy => let ⟨_, _, hz⟩ := forall2_mem_left h y hy; hs _ _ hz,
     fun h => Multi.of_forall2 (forall2_refl_of h)⟩
 
-/-- Values related under the renaming that keeps the counters below `N` each relate to themselves. -/
 theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : Ty.relV (PartialBijection.below N) t x y) :
     Ty.relV (PartialBijection.below N) t x x := by
   have hd := Ty.isData_of_comparable t hc
@@ -33,8 +23,6 @@ theorem relV_self_below {t : Ty} (hc : t.comparable = true) {x y : t.den} (h : T
   have h1 := Ty.relV_up_of hd h0
   rwa [Ty.up_down] at h1
 
-/-- The slot-wise part of the names: where the slots hold the items `ys`, a term per slot that holds when the slot is
-free or the item `R` holds of has its names below. -/
 theorem slots_names {α : Type} {ss : List SmtSort} {g : SlotItems ss → Option (Term .bool)} {E : α → List Val → Prop}
     {R : α → Prop}
     (hg : ∀ (xs : SlotItems ss) c y, g xs = some c → E y (SlotItems.denotes M xs) → (Holds M c ↔ R y)) :
@@ -71,8 +59,6 @@ theorem holds_lt (hn : n.denote M = .int (N : Int)) {x : Term .int} {a : Nat} (h
   simp [Holds, Term.denote, hx, hn, Val.toBool, Val.toInt]
 
 mutual
-/-- The names term holds exactly when the value relates to itself under the renaming that keeps exactly the counters
-below `N`, that is, when every fresh id and counter it holds is below `N`. -/
 theorem names_iff (hn : n.denote M = .int (N : Int)) : (t : Ty) → t.comparable = true → (x : Term (L.sort t)) →
     (c : Term .bool) → atomsT L (.names n) t x = some c → {v : t.den} → RelV L t v (x.denote M) → (Holds M c ↔ Ty.relV (PartialBijection.below N) t v v)
   | .int, _, _, c, h, _, _ | .str, _, _, c, h, _, _ | .span, _, _, c, h, _, _ | .bool, _, _, c, h, _, _ => by
@@ -207,7 +193,6 @@ theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) �
     exact namesAlts_iff hn d (k + 1) vs hc.2 x c2 h2 hv
 end
 
-/-- `names_iff` for stored data. -/
 theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x : Term (L.sort t)}
     {c : Term .bool} (h : atomsT L (.names n) t x = some c) {v : t.den0}
     (hv : RelV L t (Ty.up t (Ty.isData_of_comparable t hc) v) (x.denote M)) :
@@ -219,13 +204,9 @@ end
 section
 variable (L : Layout) (n : Term .int)
 
-/-- The symbolic state's records and instance tables hold only names below its counter. Pending requests are not
-read: their table's keys are wire ids. -/
 def namesStateT {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (Term .bool) :=
   (atomsT L (.names S.fresh) v.records S.records).bind fun c => (atomsMachinesT L (.names S.fresh) v.machines S.machines).map (.and c)
 
-/-- Every pending request's entry holds only names below `n`: its requester's key, its input and its kept functions'
-captured values. The table's keys are wire ids, which the counter does not bound. -/
 def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n : Term .int) (pending : Term (L.sort (pendingTable shs))) : Option (Term .bool) :=
   match L.coll? (pendingTable shs) [.dsl .fresh [], pendingEntry shs] with
   | some (_, m, dt) =>
@@ -235,8 +216,6 @@ def namesPendingT {e : Ty} (shs : List (PendingShape e)) (n : Term .int) (pendin
 
 end
 
-/-- The pending names term holds exactly when every entry relates to itself under the renaming that keeps exactly
-the counters below `N`. -/
 theorem namesPending_iff {M : Model} {L : Layout} {N : Nat} {n : Term .int} (hn : n.denote M = .int (N : Int)) {e : Ty}
     {shs : List (PendingShape e)} (hc : (pendingEntry shs).comparable = true) {pending : Term (L.sort (pendingTable shs))} {c : Term .bool}
     (h : namesPendingT L shs n pending = some c) {tbl : (pendingTable shs).den}
@@ -265,7 +244,6 @@ theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.
   obtain ⟨h1, h2⟩ := h
   exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
 
-/-- A table whose instances keep their names below `N` keeps them itself. -/
 theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
     (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn T m tbl) (instancesIn T m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
@@ -277,7 +255,6 @@ theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.sta
 variable {n : Term .int} {v : ServiceV} (hn : n.denote M = .int (N : Int))
 include hn
 
-/-- Instances whose names are below `N` make the tables' names term hold. -/
 theorem machines_names : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
@@ -300,8 +277,6 @@ theorem machines_names : (ms : List (MachineV v.records v.event)) →
 
 end
 
-/-- A state whose names are below its counter, as every state on valid inputs is, makes the symbolic state's names
-term hold. -/
 theorem stateBelowCounter_names {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)}
     {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateBelowCounter s)
     (hrc : v.records.comparable = true)

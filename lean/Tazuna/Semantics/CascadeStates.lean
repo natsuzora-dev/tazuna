@@ -1,11 +1,5 @@
 import Tazuna.Semantics.StepShift
 
-/-! The steps in progress a step's cascade can pass: from where the cascade starts (`begins`), every step in progress
-that some order of its internal steps reaches within the cascade's fuel (`Diamond.Within`). explore checks two waiting
-own effects of a commute target at each of them, reading them off the one run of the step (`stepStates`, which is
-`step` with them, `stepStates_eq`), which picks the semantics' order among them. Related states on related inputs pass
-related steps in progress (`begins_ren`, `cascadeStates_ren`). -/
-
 namespace Tazuna.Ir.Step
 
 variable (T : List TypeDecl) {v : ServiceV}
@@ -60,7 +54,6 @@ theorem toOption_ren {x x' : Except Fault (Acc v)} (h : ExRen R x x') : Option.R
 variable (ho : Ordered T v) (hmo : R.ctr.Mono)
 include ho hmo
 
-/-- Related states on related inputs start related cascades, or none on both sides (`step_ren`). -/
 theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
     Option.Rel (AccRen R) (begins T s x) (begins T s' x') := by
   have h := begin_ren ho hmo hs hx
@@ -73,8 +66,6 @@ theorem begins_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx 
   | .done _, .done _, _ => exact .none
   | .cascade _, .cascade _, ha => exact toOption_ren ha
 
-/-- Related steps in progress can pass related steps in progress, one for one: the same internal step of each ends in
-related steps in progress or faults on both sides (`runOwn_ren`). -/
 theorem cascadeStates_ren : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
     Forall2 (AccRen R) (cascadeStates T fuel a) (cascadeStates T fuel a')
   | fuel, a, a', ha => by

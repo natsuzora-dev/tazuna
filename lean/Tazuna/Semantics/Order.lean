@@ -4,14 +4,11 @@ import Tazuna.Semantics.Value
 is read as the Erlang term Gleam represents it by (`Ty.erl`), and terms compare as Erlang compares them: numbers before
 atoms before tuples before maps before lists before binaries; tuples by size, then item by item; maps by size, then
 keys in ascending order, then values in key order; lists item by item, a list before its extensions; atoms and
-binaries by code points. A bag has no Erlang form of its own, so it compares as the list of its items in ascending
-order. Wherever the semantics must put values in an order the spec does not write (instances that start in one step,
-items of a bag on the wire), it uses this one, so the order is a function of the values and never of how a bag or table
-happens to be stored. -/
+binaries by code points. -/
 
 namespace Tazuna.Ir
 
-/-- An Erlang term, as far as Gleam values need. A map holds its keys in ascending order and its values in key order. -/
+/-- A map holds its keys in ascending order and its values in key order. -/
 inductive ErlangTerm where
   | int (n : Int)
   | atom (name : String)
@@ -23,7 +20,6 @@ deriving Inhabited, Repr
 
 namespace ErlangTerm
 
-/-- One symbol of a term's serialization. -/
 inductive Tok where
   | num (n : Int)
   | text (s : String)
@@ -115,11 +111,7 @@ theorem serl_inj : (xs ys : List ErlangTerm) → (r r' : List Tok) → serl xs +
     exact ⟨rfl, rfl⟩
 end
 
-/-- Erlang term order. -/
 def cmp (a b : ErlangTerm) : Ordering := List.compareLex Tok.cmp (ser a) (ser b)
-
-/-! Erlang term order read off the terms: comparing two serializations with tails compares the terms first, since no
-term's serialization extends another's (`ser_inj`). The order encoding reads it this way. -/
 
 theorem lex_append : (u w r r' : List Tok) → (∀ t, u = w ++ t ∨ w = u ++ t → t = []) →
     List.compareLex Tok.cmp (u ++ r) (w ++ r') = (List.compareLex Tok.cmp u w).then (List.compareLex Tok.cmp r r')
@@ -158,7 +150,6 @@ theorem sers_then : (xs ys : List ErlangTerm) → xs.length = ys.length → (r r
     cases cmp x y <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => by simp at h
 
-/-- The kind tag a term's serialization starts with: its rank in Erlang term order. -/
 def rank : ErlangTerm → Nat
   | .int _ => 0
   | .atom _ => 1
@@ -168,7 +159,6 @@ def rank : ErlangTerm → Nat
   | .bin _ => 5
 
 mutual
-/-- `cmp` read off the terms, without building their serializations. -/
 def cmpFast : ErlangTerm → ErlangTerm → Ordering
   | .int a, .int b => compare a b
   | .atom a, .atom b => compare a b
@@ -314,7 +304,6 @@ theorem cmp_atom (a b : String) : cmp (.atom a) (.atom b) = compare a b := by
   simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp, List.compareLex_nil_nil]
   cases compare a b <;> rfl
 
-/-- Tuples compare by size, then item by item. -/
 theorem cmp_tuple (xs ys : List ErlangTerm) :
     cmp (.tuple xs) (.tuple ys) = if xs.length = ys.length then cmps xs ys else compare xs.length ys.length := by
   simp only [cmp, ser, List.compareLex_cons_cons, Tok.cmp]
@@ -334,7 +323,6 @@ theorem cmp_tuple (xs ys : List ErlangTerm) :
     rw [← hc]
     cases compare (xs.length : Int) ys.length <;> simp_all
 
-/-- Pairs compare by their first item, then their second. -/
 theorem cmp_pair (a b c d : ErlangTerm) : cmp (.tuple [a, b]) (.tuple [c, d]) = (cmp a c).then (cmp b d) := by
   rw [cmp_tuple]
   simp only [List.length_cons, List.length_nil, ite_true, cmps]
@@ -348,7 +336,6 @@ theorem cmp_bin_tuple (s : String) (xs : List ErlangTerm) : cmp (.bin s) (.tuple
 
 def sort {α : Type} [Ord α] (xs : List α) : List α := xs.mergeSort fun a b => (compare a b).isLE
 
-/-- Two lists sort to the same list exactly when they hold the same items as often. -/
 theorem sort_eq_iff {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α] (xs ys : List α) :
     sort xs = sort ys ↔ xs.Perm ys := by
   constructor
@@ -372,12 +359,10 @@ end ErlangTerm
 
 -- A display name: an index past the variants prints empty.
 set_option linter.tazuna.silentDefault false in
-/-- The atom of variant `k` of a declaration's variants. -/
 def atomAt (decl : List Variant) (k : Nat) : String := ((decl[k]?).map (atomName ·.name)).getD ""
 
 -- A display name: an index past the type table has no variants to print.
 set_option linter.tazuna.silentDefault false in
-/-- The variants of the declaration a `Ty.adt` names by its index. -/
 def variantsAt (T : List TypeDecl) (i : Nat) : List Variant := (T[i]?.map (·.variants)).getD []
 
 /-- The tag of a term Gleam makes for a variant: the atom, alone or at the head of a tuple. -/
@@ -407,11 +392,8 @@ def Ty.erl : (t : Ty) → t.den0 → ErlangTerm
     let ps := ErlangTerm.sort (x.1.map fun e => (Ty.erl k e.1, Ty.erl v e.2))
     .map (ps.map (·.1)) (ps.map (·.2))
   | .point _, d => .int d
-  -- An id made fresh compares by when it was made (its step, then its label), before every id from outside, which
-  -- compares by its name.
   | .id, .fresh s i => .tuple [.int s, .bin i.1]
   | .id, .named s => .bin s.1
-  -- A fresh-id source is a counter.
   | .dsl .fresh _, n => .int (show Nat from n)
   | .param _, _ | .fn .., _ | .dsl .., _ => .atom "nil"
 def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
@@ -445,7 +427,6 @@ def Ty.orderedss : List (List Ty) → Bool
   | ts :: vs => Ty.ordereds ts && Ty.orderedss vs
 end
 
-/-- The canonical order: values compare as their Erlang terms do. -/
 def Ty.cmp (t : Ty) (x y : t.den0) : Ordering := compare (Ty.erl T t x) (Ty.erl T t y)
 
 end
@@ -458,7 +439,6 @@ theorem listBeq_iff {α β : Type} {f : α → α → Bool} {g : α → β} (h :
   | [], _ :: _ | _ :: _, [] => by simp [listBeq]
   | x :: xs, y :: ys => by simp [listBeq, h, listBeq_iff h xs ys]
 
-/-- Two lists are permutations of each other when they are as long and each item of one occurs as often in both. -/
 theorem perm_iff_counts {α : Type} [DecidableEq α] :
     ∀ l₁ l₂ : List α, l₁.Perm l₂ ↔ l₁.length = l₂.length ∧ ∀ a ∈ l₁, l₁.count a = l₂.count a
   | l₁, l₂ => by
@@ -635,7 +615,6 @@ theorem atoms_head {decl : List Variant} {j n : Nat} (hd : ((List.range (n + 1))
   simp only [Nat.add_zero]; exact h.symm
 
 mutual
-/-- `==` is equality of Erlang terms on every ordered type. -/
 theorem Ty.erl_iff : (t : Ty) → t.ordered T = true → (x y : t.den0) →
     ((Ty.semWith Dsl.base t).2 x y = true ↔ t.erl T x = t.erl T y)
   | .int, _, x, y | .span, _, x, y => (beq_iff_eq (α := Int) (a := x) (b := y)).trans ⟨congrArg ErlangTerm.int, ErlangTerm.int.inj⟩
@@ -711,7 +690,6 @@ theorem Ty.erlAlts_iff (decl : List Variant) : (j : Nat) → (vs : List (List Ty
     exact (atoms_head hd).1 m hm this.symm
 end
 
-/-- The canonical order is a total order on the values of an ordered type, with `==` as its equality. -/
 instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp T t) where
   eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
   isLE_trans := Std.TransCmp.isLE_trans (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
@@ -726,10 +704,8 @@ end
 section
 variable (T : List TypeDecl)
 
-/-- The values in the canonical order. -/
 def Ty.sortBy (t : Ty) (xs : List t.den0) : List t.den0 := xs.mergeSort fun a b => (Ty.cmp T t a b).isLE
 
-/-- A table's entries in the canonical order of their keys. -/
 def Ty.sortKeys (k v : Ty) (xs : List (k.den0 × v.den0)) : List (k.den0 × v.den0) :=
   xs.mergeSort fun a b => (Ty.cmp T k a.1 b.1).isLE
 
@@ -752,7 +728,6 @@ end
 section
 variable {α : Type}
 
-/-- `ks` with `k` added at the end, unless `eq` finds `k` equal to one of them either way round. -/
 def dedupStep (eq : α → α → Bool) (ks : List α) (k : α) : List α :=
   if ks.any (fun k' => eq k k' || eq k' k) then ks else ks ++ [k]
 
@@ -760,7 +735,6 @@ def dedupStep (eq : α → α → Bool) (ks : List α) (k : α) : List α :=
 `eq` in either order, whether or not `eq` is symmetric. -/
 def dedupBy (eq : α → α → Bool) (xs : List α) : List α := xs.foldl (dedupStep eq) []
 
-/-- No two values deduplicating leaves are equal under `eq`, in either order. -/
 theorem dedupBy_unique (eq : α → α → Bool) (xs : List α) :
     (dedupBy eq xs).Pairwise fun a b => eq a b = false ∧ eq b a = false := by
   suffices ∀ acc : List α, acc.Pairwise (fun a b => eq a b = false ∧ eq b a = false) →
@@ -799,8 +773,6 @@ theorem mem_foldl_dedup {α : Type} (eq : α → α → Bool) (x : α) : (xs acc
 theorem mem_of_mem_dedupBy {α : Type} (eq : α → α → Bool) (xs : List α) {x : α} (h : x ∈ dedupBy eq xs) : x ∈ xs := by
   simpa using mem_foldl_dedup eq x xs [] h
 
-/-- Deduplicating keeps, for each value, one that `eq` finds equal to it, where `eq` finds each value equal to itself
-and is symmetric. -/
 theorem exists_mem_dedupBy {eq : α → α → Bool} (hrefl : ∀ a, eq a a = true) (hsymm : ∀ a b, eq a b = true → eq b a = true)
     {xs : List α} {x : α} (h : x ∈ xs) : ∃ y ∈ dedupBy eq xs, eq x y = true := by
   suffices ∀ acc : List α, (x ∈ xs ∨ ∃ y ∈ acc, eq x y = true) →
@@ -858,7 +830,6 @@ theorem mem_dedupBy (xs : List α) (x : α) : x ∈ dedupBy eq xs ↔ x ∈ xs :
           · exact .inr h
     · rw [ih]; simp [or_assoc]
 
-/-- Under an equality that is equality of values, deduplicating reordered lists gives reordered lists. -/
 theorem dedupBy_perm {xs ys : List α} (h : xs.Perm ys) : (dedupBy eq xs).Perm (dedupBy eq ys) := by
   have nd : ∀ zs : List α, (dedupBy eq zs).Nodup := fun zs =>
     (dedupBy_pairwise eq zs).imp fun {a _} hab e => by subst e; rw [(heq a a).2 rfl] at hab; cases hab
@@ -872,7 +843,6 @@ end
 section
 variable (T : List TypeDecl)
 
-/-- The keys of a bag of an ordered type, each once, in the canonical order, strictly increase. -/
 theorem sortBy_dedup_lt {t : Ty} (ht : t.ordered T = true) (xs : List t.den0) :
     (Ty.sortBy T t (dedupBy (Ty.semWith Dsl.base t).2 xs)).Pairwise fun a b => Ty.cmp T t a b = .lt := by
   have hnd : (dedupBy (Ty.semWith Dsl.base t).2 xs).Pairwise fun a b => Ty.cmp T t a b ≠ .eq :=
@@ -902,7 +872,6 @@ end
     .atom "none", .tuple [.atom "error", .int 2], .tuple [.atom "ok", .int 1], .tuple [.atom "some", .int 1],
     .tuple [.atom "a", .int 1, .int 2], .map [.int 1] [.int 2], .list [], .list [.int 1], .bin "a", .bin "z",
     .bin "\u00e9"]
--- None is an atom and Some(1) a tuple, so None comes first; reordering a bag leaves it equal.
 #guard Ty.cmp prelude (Ty.option .int) (.inr (.inl ())) (.inl ((1 : Int), ())) == .lt
 #guard Ty.cmp prelude (.bag .int) ([2, 1] : List Int) ([1, 2] : List Int) == .eq
 

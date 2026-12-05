@@ -1,10 +1,6 @@
 import Tazuna.Smt.Sorts
 import Tazuna.Smt.Unroll
 
-/-! An unrolled run's constants: each kind of a step takes as many constants as its types, all of data types, from the
-constant it is placed at. So every sort a search's unrolled run declares holds a value, and so does every sort of a
-cube's question over it (`cube_sorts`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -12,7 +8,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Each kind of an unrolled step takes as many constants as its types, its terms from the constant it is placed at. -/
 theorem unrollKinds_terms {ans : Bool} :
     ∀ p ∈ unrollKinds (L := L) v shs n ans, ∀ c, (p.2 c).tys.length = p.1 ∧
       (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i)) := by
@@ -29,7 +24,6 @@ theorem unrollKinds_terms {ans : Bool} :
   · exact ⟨rfl, rfl⟩
   · rcases hp with rfl | ⟨j, -, rfl⟩ <;> exact ⟨rfl, rfl⟩
 
-/-- Each kind of an unrolled step has data types. -/
 theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × (Nat → SymInput L v shs n)}
     (hp : p ∈ unrollKinds v shs n ans) (c : Nat) : ∀ t ∈ (p.2 c).tys, t.isData = true := by
   replace hp := mem_unrollKinds hp
@@ -60,8 +54,6 @@ theorem unrollKinds_data (hc : v.caller.isData = true) {ans : Bool} {p : Nat × 
       · rfl
       · exact MachineV.key_data _
 
-/-- Placing kinds takes the constants their types list, in order: each placed input's terms are the constants at its
-place in that list, and the constant after the last is past them all. -/
 theorem placeKinds_at : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
     (placeKinds ks b).2 = b + ((placeKinds ks b).1.flatMap SymInput.tys).length ∧
@@ -90,7 +82,6 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v))
 
 
-/-- An unrolled step's constants: its selector, then its kinds' terms, so the next step starts past them. -/
 theorem unrollOne_next (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (p : Option (PickKind v)) :
     (unrollOne L T P v senv .taken S shown i b p).next =
       b + (unrollOne L T P v senv .taken S shown i b p).tys.length := by
@@ -122,7 +113,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 
-/-- An unrolled run declares an Int per step's selector and its kinds' types, all data. -/
 theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true) :
     (fs : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     ∀ t ∈ (unrollSteps L T P v senv S shown i b fs).tys, t.isData = true
@@ -139,8 +129,6 @@ theorem unrollSteps_data {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isDat
       exact unrollKinds_data hc hpk c t ht
     · exact unrollSteps_data hc fs _ _ _ _ t ht
 
-/-- The sorts of a search's unrolled run hold values, and so do those of every cube's question over it, which
-declares the depth's run (`cubeAsk`). -/
 theorem cube_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} (hc : v.caller.isData = true)
     {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     SortsInhabited L B.tys := by

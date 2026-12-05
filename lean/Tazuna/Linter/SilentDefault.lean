@@ -14,7 +14,6 @@ register_option linter.tazuna.silentDefault : Bool := {
   descr := "flag getD and headD, whose fallback stands in for a missing value"
 }
 
-/-- Whether the constant is a `getD` or `headD` of any namespace, such as `List.getD` or `Option.getD`. -/
 def silentDefault? : Name → Bool
   | .str _ s => s == "getD" || s == "headD"
   | _ => false

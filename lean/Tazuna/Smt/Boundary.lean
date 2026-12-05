@@ -2,14 +2,6 @@ import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Unroll
 import Tazuna.Smt.Commute
 
-/-! The layout boundary: every script builder prove and search call, run in a checked service's layout, has a gap only
-for the spec's reasons, never a gap of the layout (`Sound`). One fact about the layout carries most of it: every
-datatype the layout holds has a sort for each field, so `datatypes?` is found (`datatypes_ofService`). Each lookup a
-builder makes at a type gives that type's own limit as its gap where it has no term (`lacks`, `lacksData`), so a gap is
-left only where the layout has the type, which `Avail` rules out. The commands read a builder's result only through
-`Sound.get`, which needs the builder's theorem, so a new builder cannot reach them without one; what is left of a
-gap is the spec's (an `Unencodable`, an Undecided line). -/
-
 namespace Tazuna.Smt
 open Tazuna.Ir
 namespace Layout
@@ -22,7 +14,6 @@ theorem sort?_isSome_le {L L' : Layout} (h : Le L L') : (t : Ty) → (L.sort? t)
   | .dsl k a, hs => by
     cases k <;> first | rfl | (simp only [sort?, Option.isSome_map] at hs ⊢; exact isSome_le h hs)
 
-/-- What a layout entry's datatype needs: a sort for each field of each constructor. -/
 def DatatypeCondition (L : Layout) : Ty → Prop
   | .tuple ts => ∀ u ∈ ts, (L.sort? u).isSome = true
   | .adt _ _ vs => ∀ fs ∈ vs, ∀ u ∈ fs, (L.sort? u).isSome = true
@@ -81,7 +72,6 @@ theorem sort?_of_find {L : Layout} : (t : Ty) → t.sorted = true → (L.find? t
 
 theorem sort?_bool (L : Layout) : (L.sort? Ty.bool).isSome = true := rfl
 
-/-- Every entry's datatype has a sort for each of its fields. -/
 def DatatypesOk (L : Layout) : Prop := ∀ p ∈ L.types, L.DatatypeCondition p.1
 
 theorem datatypesOk_push {L : Layout} (h : DatatypesOk L) (t : Ty) (n : Nat) (ht : (L.push t n).DatatypeCondition t) : DatatypesOk (L.push t n) := by
@@ -131,7 +121,6 @@ theorem addTyssWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
     · exact sort?_isSome_le (addTyssWith_le hd _ vs) _ (addTysWith_sort? ok hd hdsl L fs t ht hok hs)
     · exact addTyssWith_sort? hd hdsl _ vs fs hm t ht hok hs
 
-/-- `ok` holds of every part of a type it holds of. -/
 structure OkClosed : Prop where
   tuple : ∀ ts, ok (.tuple ts) → ∀ t ∈ ts, ok t
   adt : ∀ i a vs, ok (.adt i a vs) → ∀ fs ∈ vs, ∀ t ∈ fs, ok t
@@ -156,7 +145,6 @@ variable (hc : OkClosed ok) (hd : ∀ L k a, Le L (dsl L k a))
   (K : Layout) (hds : ∀ L k a, Le K L → DatatypesOk L → ok (.dsl k a) → (Ty.dsl k a).sortable = true → DatatypesOk (dsl L k a))
 include hc hd hdsl hds
 
--- The three theorems use the hypotheses through one another.
 set_option linter.unusedSectionVars false in
 mutual
 theorem addTyWith_dts : (L : Layout) → Le K L → DatatypesOk L → (t : Ty) → ok t → t.sortable = true →
@@ -272,8 +260,6 @@ theorem addEffect_dts (slots : Ty → Nat) (L : Layout) (e : Ty) (h : DatatypesO
   exact fun fs hfs u hu => sort?_isSome_le (push_le _ _ _) u
     (fold_sort? slots _ L fs hfs u hu (hk fs hfs u hu).1 (hk fs hfs u hu).2)
 
-/-- Every datatype `addTys` adds, from a layout without datatypes, has a sort for each field, given kinds whose fields
-are data with sorts. -/
 theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
     (hk : ∀ e, ∀ fs ∈ L.effectFields e, ∀ t ∈ fs, t.isData = true ∧ t.sorted = true) (ts : List Ty)
     (hts : ∀ t ∈ ts, t.sortable = true) : DatatypesOk (addTys slots L ts) := by
@@ -292,8 +278,6 @@ theorem addTys_dts (slots : Ty → Nat) (L : Layout) (hL : L.types = [])
 
 end Layout
 
-/-- The service's layout declares every datatype it holds: each has a sort for every field, so its `datatypes?` is
-found. -/
 theorem datatypes_ofService (v : ServiceV) {bnd : BoundsV v.records} : ∃ dts, (Layout.ofService v bnd).datatypes? = some dts := by
   obtain ⟨hK, hO⟩ := kindsOf_fields v
   have h := Layout.addTys_dts (stepSlots v bnd (reachLits v) (reachCaps v))
@@ -327,8 +311,6 @@ theorem sort?_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.sort? t).
       | [e], hh => exact Layout.sort?_of_find _ hs hh.2
       | [], _ | _ :: _ :: _, _ => simp [Ty.sorted] at hs
 
-/-- A lookup that fails with `lacks t` is no layout gap where the layout has `t`'s datatypes whenever it has a sort and the lookup
-finds them. -/
 theorem sound_lacks_sorted {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
     (hf : t.sorted = true → L.Has t → o.isSome = true) : Sound (fun a => o = some a) (need (lacks t) o) :=
   sound_need fun ho => by
@@ -339,8 +321,6 @@ theorem sound_lacks_sorted {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
 theorem sound_sort? {t : Ty} (ha : Avail L t) : Sound (fun a => L.sort? t = some a) (need (lacks t) (L.sort? t)) :=
   sound_lacks_sorted ha fun hs hh => sort?_of_has t hh hs
 
-/-- A lookup that fails with `lacksData t` is no layout gap where the layout has `t`'s datatypes whenever it has a sort and the
-lookup finds a term for every value with one. -/
 theorem sound_lacksData {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
     (hf : L.Has t → t.embeddable = true → t.plainKeys = true → o.isSome = true) :
     Sound (fun a => o = some a) (need (lacksData t) o) :=
@@ -355,7 +335,6 @@ theorem sound_lacksData {α : Type} {t : Ty} {o : Option α} (ha : Avail L t)
         have := hf (ha (sorted_of_embeddable t (by simpa using he))) (by simpa using he) (by simpa using hk)
         simp [ho] at this
 
-/-- A lookup that fails with `lacksDatas ts` is no layout gap where it finds a term for values of types that all have one. -/
 theorem sound_lacksDatas_of {α : Type} {ts : List Ty} {o : Option α}
     (hf : (∀ t ∈ ts, t.embeddable = true ∧ t.plainKeys = true) → o.isSome = true) :
     Sound (fun a => o = some a) (need (lacksDatas ts) o) :=
@@ -416,8 +395,6 @@ theorem tablesOf_isSome {v : ServiceV} : (ms : List (MachineV v.records v.event)
 
 end
 
-/-- A checked service's initial state has constant terms in its layout wherever its records have an SMT value: the
-pending table and the instance tables start empty. -/
 theorem initState_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     (he : (embedV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data v.initial)).isSome = true) :
     (initState (Layout.ofService v bnd) v).isSome = true := by
@@ -454,7 +431,6 @@ theorem mem_placeKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.e
 section
 variable (v : ServiceV) {bnd : BoundsV v.records}
 
-/-- The types of an input kind's terms have their datatypes in the service's layout wherever they have sorts. -/
 def KindAvail {n : Nat} (inp : SymInput (Layout.ofService v bnd) v (shapes v) n) : Prop :=
   ∀ t ∈ inp.tys, Avail (Layout.ofService v bnd) t
 
@@ -643,8 +619,6 @@ theorem unrollSteps_gap : (S : SymState (Layout.ofService v bnd) v (shapes v)) �
       · exact unrollOne_avail T senv S shown i b f t ht
       · exact ih.2 t ht
 
-/-- In each service's layout, the unrolled run never ends in a layout gap, nor does any input kind it leaves out:
-every gap is the spec's (initial records past the slots, an unencodable construct, a string outside SMT-LIB's). -/
 theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
     Sound (fun B => ∀ p ∈ B.gaps, p.2.isLayout = false)
       (unrollBase (Layout.ofService v bnd) T c.P v senv fs) := by
@@ -684,7 +658,6 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 
-/-- In each service's layout, the pending names term is always built. -/
 theorem namesPendingT_ofService (n : Term .int) (pending : Term ((Layout.ofService v bnd).sort (pendingTable (shapes v)))) :
     ∃ c, namesPendingT (Layout.ofService v bnd) (shapes v) n pending = some c := by
   have chk := c.checked v hv
@@ -699,7 +672,6 @@ theorem namesPendingT_ofService (n : Term .int) (pending : Term ((Layout.ofServi
   rw [hco, Option.isSome_map]
   exact (mapM_isSome_iff _ _).2 fun sl _ => by rw [Option.isSome_map]; exact atomsT_isSome (W := .names n) _ hw hep nofun _
 
-/-- In each service's layout, what prove's questions about an input kind share never ends in a layout gap. -/
 theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     Sound (fun _ => True) (stepAsk (Layout.ofService v bnd) T c.P v senv coded inp) := by
@@ -722,7 +694,6 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   obtain ⟨dts, hdts⟩ := datatypes_ofService v
   exact sound_bind_ok (need_ok.2 hdts) trivial
 
-/-- In each service's layout, prove's questions about an input kind never have a layout gap. -/
 theorem questions_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)
     (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     Sound (fun _ => True) (questions (Layout.ofService v bnd) T c.P v senv coded inp) :=
@@ -736,7 +707,6 @@ theorem hasWiths_of_mem {L : Layout} {D : Dsl → List Ty → Prop} : {vs : List
   | _ :: _, ⟨_, h⟩, fs, .tail _ hf => hasWiths_of_mem h fs hf
 
 mutual
-/-- Data needs no structure type's datatypes but a fresh-id source's, which needs none. -/
 theorem hasWith_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
     (t : Ty) → t.embeddable = true → Layout.HasWith L D t → Layout.HasWith L D' t
   | .int, _, h | .str, _, h | .point _, _, h | .id, _, h | .span, _, h | .bool, _, h => h
@@ -766,7 +736,6 @@ theorem hasWithss_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD 
     exact ⟨hasWiths_embeddable hD ts he.1 h1, hasWithss_embeddable hD vs he.2 h2⟩
 end
 
-/-- `==` on own effects has no layout gap where the layout has the effect datatype, its kinds' fields included. -/
 theorem ownEqT_sound {L : Layout} {e : Ty} (hL : SortedLayout L) (heff : L.Has (.dsl .effect [e])) :
     Sound (fun _ => True) (ownEqT L e) := by
   unfold ownEqT
@@ -808,7 +777,6 @@ variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ 
   (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
 include hv
 
-/-- In each service's layout, a commute target's two questions never have a layout gap. -/
 theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.event) :
     Sound (fun _ => True) (commuteQuestions (Layout.ofService v bnd) T c.P v senv coded k1 k2) := by
   have h := serviceGot_ofService (bnd := bnd) hv
@@ -870,13 +838,10 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
 
 end
 
-/-- An encoding gap that is no layout gap: the spec's. -/
 def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
   | .unencodable l, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
 
-/-- A builder's result with its no-gap theorem: the value with what the theorem says of it, or the gap, which is no
-gap. The commands read builders only through this, so each builder they call has its theorem. -/
 def Sound.get {α : Type} {p : α → Prop} : (x : Except EncodeGap α) → Sound p x → Except Unencodable {a // p a}
   | .ok a, h => .ok ⟨a, h⟩
   | .error r, h => .error (r.reported h)

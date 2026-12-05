@@ -1,12 +1,6 @@
 import Tazuna.Smt.PendingStarts
 import Tazuna.Smt.MachineReactExact
 
-/-! The effects an event's reactions start. A reaction returns a list of effects, coded as list slots in order. The
-step starts them after the machines' effects, reactions in order and each reaction's effects in list order: a request
-takes the next wire id, an own command or query the next place in the own queue. So a request slot's id is the id
-after the requests before it, and an own slot's place the place after the own effects before it: running counts over
-the slots gated by the variant test (`requestSlots`, `ownSlots`, `splitItems`), linear in the slots. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -14,19 +8,12 @@ open Tazuna.Ir
 section
 variable (L : Layout) {r e : Ty}
 
-/-- The context a reaction reads: the records and the time. -/
 def reactionContextT (records : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.reactionContext r))) :=
   ctorOf L (Ty.reactionContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
 
-/-- The context `apply` reads: the records and the time. -/
 def applyContextT (records : Term (L.sort r)) (now : Term .int) : Except EncodeGap (Term (L.sort (Ty.applyContext r))) :=
   ctorOf L (Ty.applyContext r) 0 [⟨_, records⟩, ⟨_, now⟩]
 
-/-- Every reaction's effects, reactions in order, applied to the codes `cx` of its context and `evc` of the event:
-the pending table slots of the requests from the wire id `n` and the id after them, the own slots of the own commands
-and queries from the queue place `q` and the place after them, and the condition. `(d, nl, dt)` is the effect list's
-datatype, slot count and slots' datatype, and `dU` the empty tuple's, a reaction's key. With no own kinds every effect is a request, and the list's slots are used
-as they are. -/
 def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (nl dt dU : Nat) (cx : Code L (Ty.reactionContext r)) (evc : Code L e) :
     List (ReactionV r e) → (n q : Term .int) →
@@ -43,8 +30,6 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv nl dt dU cx evc xs n' q'
     pure (S ++ rest, n'', O ++ orest, q'', andT c0 (andT c1 c2))
 
-/-- Every reaction's effects on the event `ev` from the records and the time (`reactionSlots`); the context, the
-event, the effect list and the empty tuple are looked up once, and only when some reaction reads them. -/
 def encodeReactions (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs)
     (he : e.termCoded = true) :
     List (ReactionV r e) → (records : Term (L.sort r)) → (now : Term .int) → (ev : Term (L.sort e)) → (n q : Term .int) →
@@ -62,7 +47,6 @@ end
 section
 variable {L : Layout} {M : Model} {r e : Ty}
 
-/-- A context of the records and the time (a reaction's, `apply`'s), read at the level codes relate to. -/
 theorem up_rctx {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (hrd : r.isData = true) (recs : r.den0)
     (now : Int) :
     Ty.up _ h (.inl (recs, now, ()) : (Ty.adt i [r] [[r, .point .ms]]).den0) =
@@ -73,7 +57,6 @@ theorem up_rctx {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (
   refine (Ty.up_tuple _ _ _ hrd (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-/-- The term of a context of the records and the time denotes it. -/
 theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) (hrd : r.isData = true) {recs : r.den0}
     {tnow : Int} {records : Term (L.sort r)} {now : Term .int} {ctxT : Term (L.sort (Ty.adt i [r] [[r, .point .ms]]))}
     (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
@@ -84,12 +67,10 @@ theorem rctx_rel {i : Nat} (h : (Ty.adt i [r] [[r, .point .ms]]).isData = true) 
   rw [← up_rctx h hrd recs tnow] at hctx
   exact hctx
 
-/-- The effects the reactions start on the event `ev`, reactions in order. -/
 abbrev reactionEffects (xs : List (ReactionV r e)) (ev : e.den0) (recs : r.den0) (tnow : Int) :
     List (Requester × EffectV e) :=
   xs.flatMap fun x => (x.effectsAt ev recs tnow).map (.reaction x.name, ·)
 
-/-- The arguments a reaction is applied to: its context and the event. -/
 theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true)
     (hed : e.isData = true) {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} {ctxT : Term (L.sort (Ty.reactionContext r))} (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
     (hnow : now.denote M = .int tnow) (hev : RelV L e (Ty.up _ hed ev) (evT.denote M))
@@ -103,10 +84,6 @@ theorem react_args (x : ReactionV r e) (recs : r.den0) (tnow : Int) (ev : e.den0
   erw [Ty.up_tuple _ _ _ hcd (by simp [Ty.isData, Ty.isDatas, hed]), Ty.up_tuple _ _ _ hed rfl]
   exact ⟨(rel_ofSorted? h3 _).2 hctx, (rel_ofSorted? h4 _).2 hev, trivial⟩
 
-/-- The reactions' effects from their codes' arguments: the condition holds exactly when every reaction's kept source
-fits and its application to the event fits, and wherever it holds the pending slots hold, where occupied, the requests
-among the reactions' effects in the step's order at the ids from `n0`, and the own slots the own commands and queries
-at the places from `q0`; each term after them denotes the id or place after them. -/
 theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)
@@ -178,10 +155,6 @@ theorem reactionSlots_encode {P : List AnySite} (hP : SitesUnique P) {shs : List
     · rw [hn2, List.length_append]; congr 2; omega
     · rw [hq2, List.length_append]; congr 2; omega
 
-/-- The reactions' effects: the condition holds exactly when every reaction's kept source fits and its application
-to the event fits, and wherever it holds the pending slots hold, where occupied, the requests among the reactions'
-effects in the step's order at the ids from `n0`, and the own slots the own commands and queries at the places from
-`q0`; each term after them denotes the id or place after them. -/
 theorem reactions_encode {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape e)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) (recs : r.den0) (tnow : Int) (ev : e.den0) (hrd : r.isData = true) (hed : e.isData = true)

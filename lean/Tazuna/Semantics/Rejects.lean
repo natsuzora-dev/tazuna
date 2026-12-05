@@ -1,24 +1,14 @@
 import Tazuna.Semantics.Eval
 
-/-! The rejections a command's `decide` may return, read off its source, as `Fun.ruleNames` reads rule names off
-`accepts`. A `decide` is written as a block of `use <- tazuna.require(holds, or: R)` and
-`use v <- table.lookup(table, key, or: R)` lines, `let`s and `case`s ending in `Ok(..)` or `Error(R)`, or calls of
-helper functions written the same way, so extracting part of a `decide` into a helper keeps what it may return. Where
-every rejection it can return is written in place as a constructor, the constructors it names are all it may return
-(`ExprAt.rejects_sound`); anywhere else (a rejection held in a variable or passed to a helper) the reading gives up, and
-every constructor of the rejection type stays possible. -/
-
 namespace Tazuna.Ir
 
 section
 variable {G : List Ty}
 
-/-- The constructor an expression is written as, counted from 0. -/
 def ExprAt.ctorIndex? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Nat
   | .ctor v _ => some v.val
   | _ => none
 
-/-- Whether the function is the built-in `p`. -/
 def ExprAt.isPrim {Γ : List Ty} {t : Ty} (p : Prim) : Expr G Γ t → Bool
   | .prim q _ _ => q == p
   | _ => false
@@ -43,7 +33,6 @@ def ExprAt.rejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
     else if f.isPrim .tableLookup then ExprsAt.thenRejects 2 args
     else f.callRejects tbl
   | _ => none
-/-- `Error(R)`'s field: `R`'s constructor. -/
 def ExprsAt.errorRejects {Γ ts : List Ty} : Exprs G Γ ts → Option (List Nat)
   | .cons e .nil => e.ctorIndex?.map ([·])
   | _ => none
@@ -53,7 +42,6 @@ def ExprsAt.thenRejects {Γ ts : List Ty} : Nat → Exprs G Γ ts → Option (Li
   | 0, .cons r rest => r.ctorIndex?.bind fun k => (ExprsAt.callbackRejects rest).map (k :: ·)
   | k + 1, .cons _ rest => ExprsAt.thenRejects k rest
   | _, .nil => none
-/-- The last argument, a callback. -/
 def ExprsAt.callbackRejects {Γ ts : List Ty} : Exprs G Γ ts → Option (List Nat)
   | .cons k .nil => ExprAt.thenRejects k
   | .nil | .cons _ (.cons _ _) => none
@@ -63,7 +51,6 @@ def ExprAt.thenRejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Na
   | .lam body => ExprAt.rejects body
   | .global v => (tbl[v.idx]?).join
   | _ => none
-/-- What the clauses' bodies may reject with. -/
 def ClausesAt.rejects {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Option (List Nat)
   | .nil => some []
   | .cons _ body rest | .guarded _ _ body rest => match ExprAt.rejects body, ClausesAt.rejects rest with
@@ -90,7 +77,6 @@ def errIndex : (t : Ty) → t.den → Option Nat
 section
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
 
-/-- The table says what calls of each global may return in `Error`, the globals' values being `g`. -/
 def RejectsOk (tbl : List (Option (List Nat))) : Prop :=
   ∀ {t : Ty} {ps : List Ty} {r : Ty} (v : Var G t) (ht : t = .fn ps r) {ks : List Nat}, (tbl[v.idx]?).join = some ks →
     ∀ xs n, errIndex r ((ht ▸ v.get g : (Ty.fn ps r).den) xs) = some n → n ∈ ks
@@ -293,7 +279,6 @@ end
 
 end
 
-/-- The table of what each global's calls may return says it of the globals' values. -/
 theorem Defs.rejectTable_ok : {G : List Ty} → (D : Defs G) → RejectsOk D.eval D.rejectTable
   | [], .nil, _, _, _, v, _, _, _, _, _, _ => nomatch v
   | _ :: _, .snoc defs _ body, _, _, _, .here, ht, _, h, xs, n, hn =>

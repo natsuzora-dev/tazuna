@@ -20,7 +20,6 @@ def Tazuna.Ir.DslModule.doc : DslModule → String
   | .instant => "Instants: points in time a spec cannot write, only move and compare."
   | .string => "Strings: what a spec reads of one beyond `==` and `<>`."
 
-/-- The lines before the module's declarations: imports and, for `tazuna`, the launcher's entry point. -/
 def Tazuna.Ir.DslModule.head : DslModule → String
   | .tazuna =>
       "import gleam/option.{type Option}\n" ++
@@ -48,7 +47,6 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
-/-- A type as Gleam writes it inside the `tazuna` module, with `tvars` naming the type variables. -/
 partial def gleamTy (tvars : List String) (t : Ty) : String :=
   if t = Ty.rules then "Rules" else match t with
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
@@ -59,7 +57,6 @@ partial def gleamTy (tvars : List String) (t : Ty) : String :=
     | some (n, args) => applied (shortName n) (args.map (gleamTy tvars))
     | none => reprStr t
 
-/-- A type as an alias's body writes it. -/
 partial def surfaceTy : Surface.SurfaceTy → String
   | .con n args => (n.splitOn ".").getLast! ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map surfaceTy) ++ ")"
@@ -94,7 +91,6 @@ def gleamFn (p : Prim) : String :=
       s!"pub fn {s.name}(\n" ++ String.join (s.params.map line) ++ s!") -> {ret} \{"
   docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
 
-/-- The declarations Lean owns in the module `m`, in the order the module lists them. -/
 def gleamSection (m : DslModule) : String :=
   let types := (opaqueTypes.filter (·.module == m)).map fun t =>
     docLines t.doc ++ s!"pub type {t.name}{typeParams t.params}\n"
@@ -117,12 +113,8 @@ def gleamSection (m : DslModule) : String :=
 
 def moduleText (m : DslModule) : String := moduleHead m ++ gleamSection m
 
-/-- The modules of the `tazuna` package written in the spec language: their names and paths under gleam/src. Their text
-is the source, so gen-dsl copies it and writes none. -/
 def libraryModules : List (String × String) := [("tazuna/calendar", "tazuna/calendar.gleam")]
 
-/-- The launcher converts with this copy of the DSL modules and the libraries (`texts`, one per `libraryModules`), so
-it needs no file from the user's build directory. -/
 def embedded (texts : List String) : String :=
   "//// The text of the tazuna modules in src/, which the converter reads as\n" ++
   "//// those modules. `lake exe gen-dsl --write ..` in lean/ writes this file.\n\n" ++
@@ -140,11 +132,8 @@ def embedded (texts : List String) : String :=
   "/// The functions of the modules that are built-ins; a spec calls no other.\n" ++
   "pub const builtins = [\n" ++ String.join (Prim.all.map fun p => s!"  {Tazuna.Ir.Literal.printStr p.global},\n") ++ "]\n"
 
-/-- The Restricted kinds the converter reports; elaboration reports the others. -/
 def converterRestricted : List Restricted := Restricted.all.filter (!·.byEngine)
 
-/-- The groups of kinds the launcher prints lines of, each with its kinds: the Gleam type of each group has a variant per
-kind. -/
 def launcherGroups : List (String × List Tazuna.Kind) :=
   [("Internal", InternalKind.all.map .internal), ("Usage", UsageKind.all.map .usage),
     ("Restricted", converterRestricted.map .restricted)]
@@ -154,7 +143,6 @@ def kindVariant (k : Tazuna.Kind) : String :=
   | [_, n] => n.capitalize
   | _ => k.name
 
-/-- The launcher's copy of the kinds it prints, so its lines are named as Lean names them. -/
 def kindModule : String :=
   let group (g : String × List Tazuna.Kind) : String :=
     s!"pub type {g.1} \{\n" ++ String.join (g.2.map (s!"  {kindVariant ·}\n")) ++ "}\n\n"
@@ -186,18 +174,14 @@ def kindModule : String :=
   "fn outcome(kind: Kind) -> #(Int, Int) {\n  case kind {\n" ++
   String.join (launcherGroups.flatMap fun (g, ks) => ks.map (outcome g)) ++ "  }\n}\n"
 
-/-- One line of each form `Line.toWire` writes. -/
 def lineSamples : List Trace.Line :=
   [.clock 0 none, .clock 0 (some ("m", .num 0)), .request 0 "r" "n" .null .null, .answer 0 "r" (.ok .null),
     .answer 0 "r" (.error .null), .event 0 "n" .null, .answered 0 "r" .accepted, .answered 0 "r" (.answered .null),
     .answered 0 "r" (.rejected .null), .answered 0 "r" .invalidCaller, .answered 0 "r" (.invalid []),
     .applied 0 .null, .sent 0 "r" "x" "n" .null]
 
-/-- The keys that tell a line's kind (`LineError.unknownTag`). -/
 def tagKeys : List String := ["in", "out", "outcome", "cause"]
 
-/-- A row of the trace line table: the keys that tell the line's kind with their values, then its other keys, as
-`Line.toWire` writes them. -/
 def lineRow (l : Trace.Line) : String :=
   match l.toWire with
   | .obj fs =>
@@ -208,7 +192,6 @@ def lineRow (l : Trace.Line) : String :=
     s!"| {", ".intercalate tags} | {", ".intercalate keys} |\n"
   | _ => ""
 
-/-- docs/traces.md with its table of line kinds, between its two markers, as `Line.toWire` writes them. -/
 def tracesDoc (doc : String) : String :=
   let start := "<!-- gen-dsl: line kinds -->\n"
   let stop := "<!-- gen-dsl: end -->\n"
@@ -219,8 +202,6 @@ def tracesDoc (doc : String) : String :=
     | _ => doc
   | _ => doc
 
-/-- Checks that the DSL modules match Lean's table and that the launcher's copy of them and the trace line table of
-docs/traces.md are current, or rewrites them with `--write`. -/
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)

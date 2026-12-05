@@ -1,13 +1,8 @@
 import Tazuna.Semantics.Order
 
-/-! The predicates on types that check's rules and the encoder read, and how they imply one another: `orderable` gives
-`plain` and `wire`, `plain` gives `comparable` and `plainKeys`, `embeddable` gives `comparable` and `isData`,
-`comparable` gives `isData`, data holding no function is `comparable`, and `wire` excludes functions (`isFn`). -/
-
 namespace Tazuna.Ir
 
 mutual
-/-- Whether values of a type can cross the wire: data without functions or fresh-id sources. -/
 def Ty.wire : Ty → Bool
   | .int | .str | .param _ | .point _ | .id | .span | .bool => true
   | .list t | .bag t => Ty.wire t
@@ -25,16 +20,12 @@ end
 
 -- A field without a label is keyed by its position, as Gleam writes it.
 set_option linter.tazuna.silentDefault false in
-/-- The keys a variant's fields sit under: their labels, or their positions. -/
 def fieldKeys (fs : List Field) : List String :=
   fs.zipIdx.map fun (f, k) => f.label.getD (toString k)
 
-/-- Whether a variant can be written: its name finds it first among the variants, and its keys are distinct and none
-is `tag`. -/
 def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
   decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
 
-/-- How every codec writes variant `k` of `decl`: its tag and its fields' keys, when it can be written (`writable`). -/
 def variantKeys? (decl : List Variant) (k : Nat) : Option (String × List String) :=
   decl[k]?.bind fun var => if writable decl k var then some (var.name, fieldKeys var.fields) else none
 
@@ -49,7 +40,6 @@ theorem variantKeys?_eq {decl : List Variant} {k : Nat} {tag : String} {keys : L
     · cases h
   · rintro ⟨var, hv, hw, rfl, rfl⟩; exact ⟨var, hv, by simp [hw]⟩
 
-/-- A variant's tag finds it first among the variants. -/
 theorem variantKeys?_idx {decl : List Variant} {k : Nat} {tag : String} {keys : List String}
     (h : variantKeys? decl k = some (tag, keys)) : decl.findIdx? (·.name == tag) = some k := by
   obtain ⟨var, -, hw, rfl, -⟩ := variantKeys?_eq.1 h
@@ -61,9 +51,6 @@ variable (T : List TypeDecl)
 -- A type index past the table has no variants, so no variant passes.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Whether every value of the type has a wire form once its ids have names: no function, type variable or fresh-id
-source, Nil as the prelude declares it, and every variant of a custom type `writable` with a key for each
-field. -/
 def Ty.encodes : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .list t | .bag t => Ty.encodes t
@@ -78,7 +65,6 @@ def Ty.encodes : Ty → Bool
 def Ty.encodess : List Ty → Bool
   | [] => true
   | t :: ts => Ty.encodes t && Ty.encodess ts
-/-- The variants `vs`, which are the declaration's variants from index `k` on. -/
 def Ty.encodesAlts (decl : List Variant) (k : Nat) : List (List Ty) → Bool
   | [] => true
   | fs :: vs => (match variantKeys? decl k with
@@ -89,8 +75,6 @@ end
 end
 
 mutual
-/-- Whether the solver compares values of a type by terms (`Tazuna.Smt.ordOf?`): Ints, dates, strings and ids, Bool and
-enumerations, and tuples and one-variant records of such types. -/
 def Ty.orderable : Ty → Bool
   | .int | .point _ | .str | .id | .span | .bool => true
   | .tuple ts => Ty.orderables ts
@@ -103,7 +87,6 @@ def Ty.orderables : List Ty → Bool
 end
 
 mutual
-/-- Whether `==` on the type is equality of values: no list, bag, table, function or type parameter inside. -/
 def Ty.plain : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .tuple ts => Ty.plains ts
@@ -118,7 +101,6 @@ def Ty.plainss : List (List Ty) → Bool
 end
 
 mutual
-/-- Whether every table inside a value of the type has a plain key (`Ty.plain`). -/
 def Ty.plainKeys : Ty → Bool
   | .list t | .bag t => Ty.plainKeys t
   | .tuple ts => Ty.plainKeyss ts
@@ -134,7 +116,6 @@ def Ty.plainKeysss : List (List Ty) → Bool
 end
 
 mutual
-/-- Whether a value of the type has an SMT value: data without functions or type variables. -/
 def Ty.embeddable : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .dsl k _ => k == .fresh
@@ -228,7 +209,6 @@ theorem wiress_of_empty : (vs : List (List Ty)) → vs.all (·.isEmpty) = true �
   | (_ :: _) :: _, h => by simp at h
 
 mutual
-/-- An instance key type crosses the wire: it holds no function. -/
 theorem wire_of_orderable : (t : Ty) → t.orderable = true → t.wire = true
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
   | .tuple ts, h => wires_of_orderables ts h

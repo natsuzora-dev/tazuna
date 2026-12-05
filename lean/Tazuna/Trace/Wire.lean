@@ -1,25 +1,5 @@
 import Tazuna.Semantics.Rules
 
-/-! How a data value crosses the wire, by its type. A trace holds JSON; `Wire` is that JSON with objects as lists of
-pairs, so that reading a value back is a theorem about lists (`dec_enc`). Turning text into `Wire` and back is Lean's
-JSON library.
-
-- An Int is a number and a String a string.
-- A List, a Bag and a tuple are arrays; a Bag's array is a multiset, written in the canonical order
-  (`Tazuna.Semantics.Order`).
-- A Table is an array of `[key, value]` pairs, written in the canonical order of the keys.
-- A Bool is `true` or `false`, and Nil is `null`: JSON's own literals.
-- A value of any other custom type, `Option` and `Result` included, is an object: `"tag"` names the variant, and each
-  field sits under its label, or under its position (`"0"`, `"1"`) when it has none, with no other key.
-- A Date is its day number, counted from 1970-01-01 as `from_epoch_day` counts it, and an Instant is a number of
-  milliseconds, as a line's `time` is.
-- An Id says where it comes from. An id from outside the service is its name, a string, compared as written. An id
-  the service made fresh is `{"fresh": name}`, its name chosen by whoever writes the trace: tazuna names fresh ids by
-  their first appearance, never by the engine's numbers, and verify compares fresh ids up to a one-to-one renaming.
-  The two never meet, so no fresh id reads as an outside one.
-
-Functions and fresh-id sources never cross the wire. -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir
@@ -71,7 +51,6 @@ end
 
 instance : DecidableEq Wire := Wire.decEq
 
-/-- Nil: the prelude's type 1, whose one variant has no fields. -/
 def encNil : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [] :: _, .inl _ => some .null
   | _, _ => none
@@ -82,7 +61,6 @@ def decNil : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base 
 
 def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
 
-/-- The name a fresh id's wire form carries, where the object is one. -/
 def freshName? : List (String × Wire) → Option String
   | [("fresh", .str s)] => some s
   | _ => none
@@ -96,7 +74,6 @@ theorem freshName?_eq {kvs : List (String × Wire)} {s : String} : freshName? kv
     · cases h
   · rintro rfl; rfl
 
-/-- The id where it is fresh: a name a fresh id's wire form carries reads only a fresh id. -/
 def freshOf : Option IdV → Option IdV
   | some (.fresh a b) => some (.fresh a b)
   | _ => none
@@ -108,7 +85,6 @@ variable (T : List TypeDecl) (name : IdV → Option String)
 -- `Ty.bool`'s: no `adt` names it.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The wire form of a value of type `t`, when it has one. `name` names fresh ids. -/
 def enc : (t : Ty) → t.den0 → Option Wire
   | .int, n | .span, n => some (.num n)
   | .bool, b => some (.bool b)
@@ -127,7 +103,6 @@ def enc : (t : Ty) → t.den0 → Option Wire
 def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
   | [], () => some []
   | t :: ts, (x, xs) => do pure ((← enc t x) :: (← encs ts xs))
-/-- A value of the variants `vs`, which are the declaration's variants from index `k` on. -/
 def encAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [], x => nomatch x
   | fs :: _, .inl x => do
@@ -151,7 +126,6 @@ variable (T : List TypeDecl) (lookup : String → Option IdV)
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The value of type `t` a wire form writes, when it writes one. `lookup` reads fresh ids' names. -/
 def dec : (t : Ty) → Wire → Option t.den0
   | .int, .num n | .span, .num n => some n
   | .str, .str s => Str.of? s
@@ -181,13 +155,10 @@ def decs : (ts : List Ty) → List Wire → Option (Ty.semsWith Dsl.base ts).1
   | [], [] => some ()
   | t :: ts, w :: ws => do pure (← dec t w, ← decs ts ws)
   | _, _ => none
-/-- The fields of `fs` under `keys` in `kvs`. -/
 def decFields (kvs : List (String × Wire)) : (fs : List Ty) → List String → Option (Ty.semsWith Dsl.base fs).1
   | [], [] => some ()
   | f :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
   | _, _ => none
-/-- Variant `k` of the variants `vs`, which are the declaration's variants from index `j` on, when `enc` can write it:
-its fields, with no key beside them and the tag. -/
 def decAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : Nat) :
     (vs : List (List Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => none
@@ -200,7 +171,6 @@ end
 
 end
 
--- Equal bags are written alike: the items go in the canonical order.
 #guard reprStr (enc prelude (fun _ => none) (.bag .int) ([2, 1, 2] : List Int)) ==
   reprStr (some (Wire.arr [.num 1, .num 2, .num 2]))
 

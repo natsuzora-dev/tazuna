@@ -1,17 +1,10 @@
 import Tazuna.Smt.Events
 import Tazuna.Smt.Command
 
-/-! What `decide` and the events it accepts with do, which the step's command and an own command's internal step share,
-as `Step.execCommand` says: `decide` accepts with events or rejects, the events run through the events loop from the
-running records, tables, next id and queue place (their slots count only on an acceptance), and `ensures` is checked
-on the records they leave. `AccRel` is what such a run leaves, in the form every later part of a step continues from. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of `decide` and what follows it: whether it accepted, its rejection, what the events loop leaves (nothing
-on a rejection), and the `ensures` rules on the records after. -/
 structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) where
   ok : Term .bool
   rejection : Term (L.sort rej)
@@ -21,9 +14,6 @@ structure DecideOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- `decide`'s terms, the events loop's from the running records, tables, next id and queue place, and `ensures`' on
-the records it leaves, at the context code `ctx`, with the condition: `decide`'s, the loop's, and `ensures`' where
-`decide` accepted. -/
 def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (cc : CommandCode L x)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (ctx : Code L (Ty.commandContext v.records v.caller x.input))
@@ -46,7 +36,6 @@ theorem toBool_bool (b : Bool) : (Val.bool b).toBool = b := rfl
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- Slots gated by a false flag hold no event. -/
 theorem gate_false_events {f : Term .bool} (hf : f.denote M = .bool false) :
     (S : List (Slot [L.sort v.event])) → ∃ sv, SlotsDen M (gateSlots f S) sv ∧ Holds2 (EBag L v.event) [] sv
   | [] => ⟨[], trivial, by simp [Holds2, occupied, Forall2]⟩
@@ -55,7 +44,6 @@ theorem gate_false_events {f : Term .bool} (hf : f.denote M = .bool false) :
     exact ⟨(false, SlotItems.denotes M xs) :: sv, ⟨by simp [Term.denote, hf, Val.toBool], rfl, hS⟩,
       by simpa [Holds2, occupied] using hh⟩
 
-/-- The slots hold, where occupied, the events `evs` in order. -/
 def EventsRel (M : Model) (L : Layout) (S : List (Slot [L.sort v.event])) (evs : List v.event.den0) : Prop :=
   ∃ sv, SlotsDen M S sv ∧ Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv
 
@@ -77,7 +65,6 @@ theorem eventsRel_gate_false {f : Term .bool} (hf : f.denote M = .bool false) (S
     EventsRel M L (gateSlots f S) ([] : List v.event.den0) :=
   gate_false_events hf S
 
-/-- The news slots name pending requests for the requests they hold: externals list each. -/
 theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String × ExternalDeclaredV)} {news : List (PendingSlot L shs)}
     {effs : List (Requester × EffectV v.event)} {n0 : Nat} (h : NewsRel M L shs ds news effs n0) :
     ∃ ps, Forall2 (Step.Writes ds) (effs.zipIdx n0) ps := by
@@ -87,8 +74,6 @@ theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String ×
   obtain ⟨ps, -, h2⟩ := forall2_perm hp (forall2_flip h1)
   exact ⟨ps, forall2_flip h2⟩
 
-/-- The events loop over a list's slots from a step in progress: what `events_encode` says of the terms, and, for
-whichever pending requests the step writes for the requests the events start, `applyEvents`' result. -/
 theorem loop_apply {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
@@ -117,10 +102,6 @@ theorem loop_apply {P : List AnySite} (chk : Checked P T v)
   exact ⟨r1, r2, r3, r4, r5, r6, fun ps hps => Step.applyEvents_requests T evs a ps hps⟩
 
 
-/-- What a run from `a` leaves when it ends without a fault, as the terms say: the records and machines `o` denotes,
-the fresh counter `fresh` denotes, the events `evs` applied, as the event slots hold, the requests `effs` started at
-wire ids from `a`'s next id (for whichever pending requests `ps` the step writes for them, as the news slots hold),
-and the own commands and queries `os` queued at places from `q0`, as the own slots hold. -/
 def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (a : Step.Acc v)
     (o : EventsOut L v shs) (fresh : Term .int) (q0 : Nat) (r : Except Fault (Step.Acc v)) : Prop :=
   ∃ (recs : v.records.den0) (ms : Step.Machines v.machines) (fr : Nat) (evs : List v.event.den0)
@@ -141,10 +122,8 @@ def AccRel (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShap
     NewsRel M L shs v.declared o.news effs a.state.nextId ∧
     o.queued.denote M = .int ((q0 + os.length : Nat) : Int) ∧ OwnRel M L o.owns os q0 ∧ EventsRel M L o.events evs
 
-/-- Every own effect waiting in `a` is coded by some value of the effect datatype. -/
 def QueueCoded (L : Layout) (a : Step.Acc v) : Prop := ∀ y ∈ a.own, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z
 
-/-- A run from a step in progress with no waiting effect leaves, where it ends, only own effects the own slots code. -/
 theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {fresh : Term .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o fresh q0 r) (hown : a.own = []) :
     ∀ a1, r = .ok a1 → QueueCoded L a1 := by
@@ -155,7 +134,6 @@ theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded e7
 
-/-- The events loop over a list's slots from a step in progress, as `AccRel` says of `applyEvents`' result. -/
 theorem loop_acc {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
@@ -189,13 +167,10 @@ theorem writes_unique {ds : List (String × ExternalDeclaredV)} {e : Ty} :
     rw [writes_unique h h']
   | [], [], _ :: _, _, h | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ | _ :: _, _ :: _, [], _, h => h.elim
 
-/-- A run that sets only the fresh counter of `a` leaves, as `AccRel` says, what it leaves from `a`: the relation sets
-the fresh counter itself. -/
 theorem AccRel.of_fresh {shs : List (PendingShape v.event)} {a : Step.Acc v} {k : Nat} {o : EventsOut L v shs} {f : Term .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)}
     (h : AccRel M L T shs { a with state := { a.state with fresh := k } } o f q0 r) : AccRel M L T shs a o f q0 r := h
 
-/-- What a run that ends at `a'` leaves, as the terms say: the facts the next part of a step continues from. -/
 theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o : EventsOut L v shs} {f : Term .int} {q0 : Nat}
     (h : AccRel M L T shs a o f q0 (.ok a')) :
     RelV L v.records (Ty.up _ v.records_data a'.state.records) (o.records.denote M) ∧
@@ -207,15 +182,12 @@ theorem AccRel.ends {shs : List (PendingShape v.event)} {a a' : Step.Acc v} {o :
   obtain rfl := Except.ok.inj (hr ps hps)
   exact ⟨r1, r2, r3, by rw [r4]; simp only [forall2_zipIdx_length _ _ hps]; rfl, rfl, os, rfl, r6, r7⟩
 
-/-- A run that `AccRel` describes ends without a fault. -/
 theorem AccRel.ok {shs : List (PendingShape v.event)} {a : Step.Acc v} {o : EventsOut L v shs} {f : Term .int} {q0 : Nat}
     {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs a o f q0 r) : ∃ a', r = .ok a' := by
   obtain ⟨_, _, _, _, _, _, hr, -, -, -, -, r5, -, -, -⟩ := h
   obtain ⟨ps, hps⟩ := newsRel_writes r5
   exact ⟨_, hr ps hps⟩
 
-/-- Two runs in turn: what the first leaves, then the second from the state the first's terms denote, is what the
-two leave together, the news, own and event slots of both. -/
 theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 : EventsOut L v shs} {f1 f2 : Term .int}
     {q0 : Nat} {r : Except Fault (Step.Acc v)} {g : Step.Acc v → Except Fault (Step.Acc v)}
     (h1 : AccRel M L T shs a o1 f1 q0 r)
@@ -245,17 +217,11 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
   · rw [s4]; simp [hl0, Nat.add_assoc]
   · rw [s6]; simp [Nat.add_assoc]
 
-/-- Whether what follows `decide` fits, for what it returned: on acceptance, the events' applications in turn from `s`
-and `ensures` at the records they leave. -/
 def decideFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
     (ctx : (Ty.commandContext v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) => eventsFit S T s events ∧ x.ensures.appFits S (ctx, (Step.reactAll T s events).1.records, ())
   | .inr _ => True
 
-/-- `decide` and what follows it, from the step in progress `a` and the context `cv`: the condition holds exactly
-when `decide` fits at the context and what follows fits (`decideFits`); wherever it holds, an acceptance runs the
-events from `a` as the loop's terms say (`AccRel`) with the `ensures` rules the records after it break, and a
-rejection is the one the terms denote and leaves `a` as it was. -/
 theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)

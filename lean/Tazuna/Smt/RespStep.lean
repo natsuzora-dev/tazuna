@@ -4,44 +4,19 @@ import Tazuna.Smt.Boundary
 import Tazuna.Semantics.Response
 
 
-/-! A response proved by induction over steps (Lamport, "Real Time is Really Simple", sec 3.3): the response names the
-deadline the records keep for each trigger (`deadline`), and prove asks of each input kind one question whether its
-step, from a state of the right shape whose invariants hold, does one of three things:
-
-* applies a trigger that no event of the same step answers and whose deadline, after the step, is missing or later
-  than the step's time plus `within` (the trigger opens an item in time);
-* closes the item of a trigger `tr`, whose deadline was `d` before the step, with no event of the step answering
-  `tr`, or leaves it open with a deadline later than `d` (an open item waits for its answer, and its deadline never
-  moves later);
-* is a timely clock line that moves the time past `d` while the item of `tr` is open with the deadline `d` (the
-  clock cannot pass a deadline that waits; `Step.Stays`, as the part `passes` of `ResponseV.broken` reads it). A timely clock line
-  keeps the time or comes to each waiting timer's deadline plus its machine's firing bound at the latest
-  (`Step.timely`); the step refuses any other, so it moves no time.
-
-`tr` is a free variable after the state's and the input's: a question speaks of every trigger value at once. The
-last two are asked only where every machine's `instances` fits at the records, so the instance shape holds in full; a
-step within the bounds leaves records where it does (`Ended.fits`), and they are needed only after the trigger's step.
-Where every kind's question has no model, no run on valid inputs violates the response, whatever its length
-(`response_scoped`, `response_holds`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
-
-/-! The terms a response question reads of a step: its events against a predicate, and the timely-clock term. -/
 
 section
 variable {v : ServiceV} {n : Nat}
 
 variable {L : Layout} in
-/-- A response function's code applied to the event term `ev`: whether it holds, and its condition. -/
 def predT {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e] Ty.bool)) (ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e ev he, ())
   pure (b, c)
 
-/-- Over event slots: whether some occupied slot's event satisfies `pred`, and the condition that `pred`'s terms are
-exact at every occupied slot. -/
 def slotHitsT {s : SmtSort} (pred : Term s → Except EncodeGap (Term .bool × Term .bool)) : List (Slot [s]) → Except EncodeGap (Term .bool × Term .bool)
   | [] => pure (ff, tt)
   | (f, x, ()) :: S => do
@@ -49,8 +24,6 @@ def slotHitsT {s : SmtSort} (pred : Term s → Except EncodeGap (Term .bool × T
     let (h, k) ← slotHitsT pred S
     pure (.or (andT f t) h, andT (.or (.not f) c) k)
 
-/-- Over the events a step of the kind applies, where it reaches its end: `slotHitsT` of its end's event slots. A kind
-with no end applies none. -/
 def kindHitsT {L : Layout} {shs : List (PendingShape v.event)} (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool)) {k : StepKind} (out : StepOut L v shs k) : Except EncodeGap (Term .bool × Term .bool) :=
   match out.finish? with
   | some fo => do
@@ -61,7 +34,6 @@ def kindHitsT {L : Layout} {shs : List (PendingShape v.event)} (pred : Term (L.s
 section
 variable (L : Layout)
 
-/-- A clock line at `time` from `S` is timely (`timelyT`), where every `due` fits. Other kinds ask nothing. -/
 def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (shapes v)) :
     SymInput L v (shapes v) n → Except EncodeGap (Term .bool)
   | .clock time _ => do
@@ -72,8 +44,6 @@ def kindTimelyT (mes : PerMachine (MachineEnv L) v.machines) (S : SymState L v (
 end
 
 variable {L : Layout} in
-/-- A response's `then` code applied to the trigger term `tr` and the event term `ev`: whether it holds, and its
-condition. -/
 def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)) (tr ev : Term (L.sort e)) :
     Except EncodeGap (Term .bool × Term .bool) := do
   let (b, c) ← f (Code.ofSorted e tr he, Code.ofSorted e ev he, ())
@@ -82,13 +52,9 @@ def pred2T {e : Ty} (he : e.termCoded = true) (f : Code L (Ty.fn [e, e] Ty.bool)
 end
 
 
-/-! The response question. -/
-
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- The response's `deadline` code applied to the records term `records` and the trigger term `tr`: whether it gives a
-deadline, the deadline, and its condition. -/
 def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
     (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (records : Term (L.sort v.records))
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .int × Term .bool) := do
@@ -97,15 +63,12 @@ def deadlineT (tys : TermTys v) (O : Found L (Ty.option (.point .ms)))
   pure (.is O.d 0 ot, .sel O.d 0 0 ot, c)
 
 variable {L} in
-/-- Where a step of the kind ends accepted: it reaches its end, its cascade does not fault, and the invariants hold
-after it. A kind with no end is never accepted with events. -/
 def acceptedT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L v shs k) : Term .bool :=
   match out.finish? with
   | some fo => andT out.reached (andT (.not fo.settle.faultT)
       (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT))))
   | none => ff
 
-/-- The time after an accepted step of the kind: a clock line's, else the state's. -/
 def SymInput.nowAfter {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (S : SymState L v (shapes v)) : SymInput L v shs n → Term .int
   | .clock time _ => time
   | _ => S.now
@@ -114,8 +77,6 @@ section
 variable (fa : Code L (Ty.fn [v.event] Ty.bool)) (fq : Code L (Ty.fn [v.event, v.event] Ty.bool))
   (fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))) (within : Int)
 
-/-- The event term `ev` of the step is a trigger that no event of the step answers and whose deadline after the step
-is missing or past `now + within`, with its condition. -/
 def lateOpenAt {shs : List (PendingShape v.event)} (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {k : StepKind} (out : StepOut L v shs k)
     (records : Term (L.sort v.records)) (now : Term .int) (ev : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool) := do
   let (o, co) ← predT tys.event fa ev
@@ -123,10 +84,6 @@ def lateOpenAt {shs : List (PendingShape v.event)} (tys : TermTys v) (O : Found 
   let (has, dl, cd) ← deadlineT L tys O fd records ev
   pure (andT o (andT (.not an) (.not (andT has (.le dl (.add now (.int within)))))), andT co (andT can cd))
 
-/-- The response's goal for one input kind's step from `S` on `inp`, with the trigger variable `tr`, in two parts:
-the step opens a trigger late; the step closes or delays the item of `tr`, or is a timely clock line that moves the
-time past its deadline (not `Step.Stays`), which the step takes. Both read only accepted steps. The last term is the condition that the
-response's functions are exact there. -/
 def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : List (PendingShape v.event)} {n : Nat}
     (S : SymState L v (shapes v)) (inp : SymInput L v shs n) (out : StepOut L v shs inp.stepKind)
     (tr : Term (L.sort v.event)) : Except EncodeGap (Term .bool × Term .bool × Term .bool) := do
@@ -148,22 +105,12 @@ def respGoalT (tys : TermTys v) (O : Found L (Ty.option (.point .ms))) {shs : Li
 
 end
 
-/-- The trigger variable of an input kind's response question: the first after the state's and the input's. -/
 def trigVar {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (inp : SymInput L v shs n) : Nat :=
   stateWidth v + inp.tys.length
 
-/-- The script with one more variable after `q`'s, of the type `ty` at the sort `srt`, whose well-formedness `wf` the
-context asserts. -/
 def TypedScript.addVar (q : TypedScript) (ty : Ty) (srt : SmtSort) (wf : Term .bool) : TypedScript :=
   { q with tys := q.tys ++ [ty], vars := q.vars ++ [srt], context := q.context ++ [wf] }
 
-/-- An input kind's two response questions, about a step from a state of the right shape whose invariants hold, within
-the side conditions and the step's condition, a clock line being timely, and a trigger `tr`. The bound question: the
-response's codes miss their slots, or an accepted step's events, the records around it or the trigger make one of
-its functions miss them. The target question: within them, the step breaks the response as `respGoalT` reads it. The
-second part of the goal is asked only where every machine's `instances` fits at the records, so the instance shape
-holds there in full: a state after a step within the bounds has it, and the part is needed only after the step that
-applies the trigger. -/
 def respQuestions {n : Nat} (senv : ServiceEnv L v (shapes v)) (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let (fa, ca) ← resp.after.code L

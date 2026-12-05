@@ -1,15 +1,8 @@
 import Tazuna.Semantics.TyPredicates
 
-/-! The predicates on types the encoder reads, and how they follow from check's (`Semantics/TyPredicates.lean`):
-`embeddable` gives `sorted`, `sorted` gives `sortable` and, for data, `comparable` and `embeddable`; `embeddable` and
-`plain` give `eqable`; data is `phFree`. -/
-
 namespace Tazuna.Ir
 
 mutual
-/-- Whether the type has an SMT sort: data with no function or type variable inside, an effect
-of such an event type, or a fresh-id source. The program's types include those of the spec's structure (lists of declarations, services);
-those values are never coded, so they get no datatype. -/
 def Ty.sorted : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .param _ | .fn .. => false
@@ -28,8 +21,6 @@ def Ty.sortedss : List (List Ty) → Bool
 end
 
 mutual
-/-- Whether every datatype of the type has an SMT sort: a function's parameters and result have theirs, any other
-type has a sort. A function is coded by a Lean function, so it needs no sort of its own. -/
 def Ty.sortable : Ty → Bool
   | .fn ps r => Ty.sortables ps && Ty.sortable r
   | t => t.sorted
@@ -57,7 +48,6 @@ def Ty.eqabless : List (List Ty) → Bool
 end
 
 mutual
-/-- Data with a sort is comparable: a sort rules out functions and type variables, data rules out structure values. -/
 theorem Ty.comparable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.comparable = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .fn .., h, _ => by simp [Ty.sorted] at h
@@ -107,7 +97,6 @@ theorem sortedss_of_embeddabless : (vs : List (List Ty)) → Ty.embeddabless vs 
 end
 
 mutual
-/-- Data with a sort holds no function, type variable or effect, so it embeds. -/
 theorem embeddable_of_sorted : (t : Ty) → t.sorted = true → t.isData = true → t.embeddable = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .dsl k _, _, h => by simpa [Ty.isData, Ty.embeddable] using h
@@ -140,7 +129,6 @@ theorem sortable_of_embeddable (t : Ty) (h : t.embeddable = true) : t.sortable =
   sortable_of_sorted t (sorted_of_embeddable t h)
 
 mutual
-/-- A plain type with an SMT value compares by SMT-LIB's `=`. -/
 theorem eqable_of_plain : (t : Ty) → t.embeddable = true → t.plain = true → t.eqable = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .tuple ts, he, hp => by
@@ -163,8 +151,6 @@ theorem eqabless_of_plainss : (vs : List (List Ty)) → Ty.embeddabless vs = tru
 end
 
 mutual
-/-- Whether a code's no-gap fact at the type reads no sites or handles: no kept function, handle of the program's or
-function over those inside. -/
 def Ty.phFree : Ty → Bool
   | .fn ps r => Ty.phFrees ps && Ty.phFree r
   | .dsl .closure _ | .dsl .externalQuery _ | .dsl .command _ | .dsl .query _ => false

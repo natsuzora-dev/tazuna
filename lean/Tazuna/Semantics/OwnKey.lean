@@ -1,10 +1,7 @@
 import Tazuna.Ir.Core
 
-/-! The kinds of own effect a program writes, which prove's commute targets and explore's commute check name. -/
-
 namespace Tazuna.Ir
 
-/-- What a kept function's code says of it: where it is written and the types of the values it captured. -/
 structure SiteKey where
   site : SiteId
   Γ : List Ty
@@ -28,16 +25,13 @@ def OwnKey.name : OwnKey → String
 def OwnKey.answer : OwnKey → SiteKey
   | .command _ _ _ _ _ a | .query _ _ _ _ _ a => a
 
-/-- The types of what varies among the effects of a kind. -/
 def OwnKey.fields : OwnKey → List Ty
   | .command _ _ _ i _ a | .query _ _ _ i _ a => [i, .tuple a.Γ]
 
-/-- The type of an own kind's `on_answer`: it takes the command's result or the query's output. -/
 def OwnKey.answerFn (e : Ty) : OwnKey → Ty
   | .command _ _ _ _ rj _ => Ty.fn [Ty.result Ty.nil rj] (.list e)
   | .query _ _ _ _ o _ => Ty.fn [o] (.list e)
 
-/-- The input type of an own kind. -/
 def OwnKey.input : OwnKey → Ty
   | .command _ _ _ i _ _ | .query _ _ _ i _ _ => i
 

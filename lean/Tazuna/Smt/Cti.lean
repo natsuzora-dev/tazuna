@@ -1,9 +1,5 @@
 import Tazuna.Smt.FaultSound
 
-/-! A counterexample line is honest: a model of a target question decodes to a state with what the question asserted
-of it, the step invariant (`Step.PendingInv`) and every invariant holding, and the step `prove` recomputes in Lean from that
-state and input is the one the question's terms say (`cti_sound`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -16,7 +12,6 @@ theorem ensuresFn_mem {i o : Ty} {j : Option Ty} : (k : Ensures (fun t => (Γ : 
   | .command, _, _, hf => by cases hf
   | .query ⟨_, _⟩, _, _, hf => by cases hf; exact ⟨_, rfl, rfl⟩
 
-/-- A request of a service's shape keeps its functions within the program's sites. -/
 theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ shapes v) (id : Nat)
     (fx : Ty.dens sh.fields) : (EffectV.request (sh.pending id fx).request).Reach P := by
@@ -35,8 +30,6 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
 
 variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
-/-- A decoded state keeps the step invariant: its pending requests come from the service's shapes, so they reach only
-the program's sites. -/
 theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) :
     Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
@@ -48,9 +41,6 @@ theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymS
     obtain ⟨⟨id, x⟩, -, rfl⟩ := List.mem_map.1 hp
     exact ⟨x, congrArg (fun n => pendingOf (shapes v) n x) (pendingOf_id (shapes v) id x)⟩
 
-/-- A model of a question `StepAsk.ask` builds, whose values decode to a state and an input, holds the question's goal,
-and the state keeps the step invariant, every invariant holds there, and the step from it is the one the question's
-terms say. -/
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
@@ -70,10 +60,6 @@ theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
   exact ⟨hinv, (ok.held_iff chk hS hside).1 (hA a.held (by simp)), hA goal (by simp),
     ((step_encode chk senv hR hinv hx ok.step).2 hcodes hsites hcaseH).2.1 hcond⟩
 
-/-- A counterexample is honest: wherever a model satisfies a target question of an input kind and its values decode
-to a state and an input, the state keeps the step invariant, every invariant holds there, and the step from it is the
-one the question's terms say. So the state, step, outcome and broken rules `prove` recomputes in Lean from the decoded
-values are the solver's counterexample. -/
 theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
     (hq : questions L T P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)

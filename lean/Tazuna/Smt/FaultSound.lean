@@ -1,10 +1,5 @@
 import Tazuna.Smt.Unsat
 
-/-! `faultVerdict_within` for a step: where the solver finds no model of an input kind's bound question and of its questions about the
-targets a fault `f` falls under (the invariant or `ensures` rules of its name, the cascade bound, the own command or
-query it names), no step of that kind from a state of the right shape whose invariants hold faults with `f`. Steps that fault leave the state they began with, and the others commit only states whose invariants hold, so
-every state a run reaches from an initial state whose invariants hold is such a state. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -20,7 +15,6 @@ theorem instBrokenT_mono {g : String} {cs cs' : List InstanceChecks} (hsub : ∀
   obtain ⟨c, hc, hx⟩ := List.mem_flatMap.1 hx
   exact ⟨_, List.mem_flatMap.2 ⟨c, hsub c hc, hx⟩, hh⟩
 
-/-- Every rule the fault `f` names is a target of `gs` that `br` holds of. -/
 def BreaksAll (f : Fault) (gs : List FaultTarget) (br : FaultTarget → Prop) : Prop :=
   ∀ a ∈ f.atoms, ∃ g ∈ gs, g = a ∧ br g
 
@@ -29,7 +23,6 @@ theorem BreaksAll.mono {f : Fault} {gs gs' : List FaultTarget} {br br' : FaultTa
   obtain ⟨g, hmem, hm, hb⟩ := h a ha
   exact ⟨g, (hg g hmem hb).1, hm, (hg g hmem hb).2⟩
 
-/-- A fault of one own effect is broken where that effect's target is. -/
 theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarget} {br : FaultTarget → Prop}
     (hmem : .effect name ∈ gs) (hb : br (.effect name)) : BreaksAll (.invalidEffect name why) gs br := by
   intro a ha
@@ -37,7 +30,6 @@ theorem breaksAll_effect {name : String} {why : Unaccepted} {gs : List FaultTarg
   subst ha
   exact ⟨_, hmem, rfl, hb⟩
 
-/-- An internal step's fault breaks its kind's targets, as the kind's terms say. -/
 theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKindOut L v shs) → k.fault? M = some f →
     BreaksAll f k.targets fun g => Holds M (k.breaks g)
   | .command name o, h => by
@@ -91,8 +83,6 @@ theorem kind_breaks {shs : List (PendingShape v.event)} {f : Fault} : (k : OwnKi
 theorem kind_breaks_ne {shs : List (PendingShape v.event)} {k : OwnKindOut L v shs} {g : FaultTarget} (h : Holds M (k.breaks g)) : g ≠ .cascade ∧ ∀ m r, g ≠ .invariant m r := by
   refine ⟨?_, fun m r => ?_⟩ <;> rintro rfl <;> cases k <;> simp [OwnKindOut.breaks, Holds, Term.denote, Val.toBool] at h
 
-/-- The cascade's fault breaks one of its targets, as its terms say: an internal step it runs breaks one of its
-kind's, or a place past the bound is occupied. -/
 theorem settle_breaks {shs : List (PendingShape v.event)} {f : Fault} (o : SettleOut L v shs) (h : o.fault? M = some f) :
     BreaksAll f o.targets fun g => Holds M (o.breaks g) := by
   unfold SettleOut.fault? at h
@@ -131,8 +121,6 @@ theorem settle_targets_ne {shs : List (PendingShape v.event)} {o : SettleOut L v
   · cases hk' : k.2 <;> simp [hk', OwnKindOut.targets] at hk
   · cases h
 
-/-- Where a step's end faults with `f`, the cascade breaks its targets, or the cascade
-does not fault and the end breaks invariant targets. -/
 theorem finished_faults {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
     {res : Result v} {f : Fault} (hf : Finished M L T shs fo s0 a res)
     (ho : res.outcome = .halted (.fault f)) :
@@ -194,8 +182,6 @@ theorem breaks_of_finished {shs : List (PendingShape v.event)} {k : StepKind} {o
     simp only [StepOut.breaks, hfo]
     exact (holds_andT _ _).2 ⟨hreach, (holds_andT _ _).2 ⟨(holds_not _).2 hF, hb⟩⟩
 
-/-- Where a step's terms say what its result is and the result faults with `f`, every rule `f` names is met by one of
-the step's targets that its terms break. `cmd` is the command the input names. -/
 theorem rel_faults {shs : List (PendingShape v.event)} {s : State v} {k : StepKind} {o : StepOut L v shs k} {x : Input v} {res : Result v}
     {f : Fault} {cmd : Option String} (hcmd : ∀ i c y, x = .command i c y → cmd = some (v.commands.get i).name)
     (hrel : o.Rel M L T shs s x res) (ho : res.outcome = .halted (.fault f)) :
@@ -288,7 +274,6 @@ theorem bound_holds {side held cond : Term .bool} (h : ¬ Holds M (.or (.not sid
   exact ⟨Classical.byContradiction fun h' => h (.inl h'),
     fun hh => Classical.byContradiction fun h' => h (.inr ⟨hh, h'⟩)⟩
 
-/-- A command input decodes from the symbolic input of its command. -/
 theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v shs n} {x : Input v} (hx : inp.decode M L hc = some x) :
     ∀ i c y, x = .command i c y → inp.command? = some (v.commands.get i).name := by
@@ -306,13 +291,10 @@ theorem command?_of_decode {shs : List (PendingShape v.event)} {n : Nat} {hc : v
 
 end
 
-/-- Whether the own kinds' codes fit where a step on the input runs a cascade: every kind's step but a query's. -/
 def inputSitesFit (L : Layout) (P : List AnySite) {v : ServiceV} : Input v → Prop
   | .query .. => True
   | _ => SitesFit L P v
 
-/-- Whether the step from `s` on `x` stays within the bounds: the codes of what it applies, the cascade's own kinds'
-codes (no query runs a cascade), the invariants at `s`, and what the step applies all fit. -/
 def StepFits (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (s : State v) (x : Input v) : Prop :=
   kindCodesFit L.count x.kind ∧ inputSitesFit L P x ∧
     (v.invariants.fits L.count).1 ∧ v.invariants.appFits L.count (s.records, ()) ∧
@@ -345,8 +327,6 @@ theorem sites_of_decode {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {S
   | event => obtain ⟨_, rfl, -⟩ := decode_event hx; exact hs.2 h
   | clock => obtain ⟨_, _, rfl, -, -⟩ := decode_clock hx; exact hs.2 h
 
-/-- The context of an input kind's questions holds wherever the symbolic state and input decode to a state of the
-right shape whose names are below its counter and to an input, in the case the questions ask about. -/
 theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
@@ -374,7 +354,6 @@ theorem stepAsk_context {P : List AnySite} (chk : Checked P T v)
   · exact shapes_holds s.records hR.records v.machines _ s.machines hR.machines chk.keys
       (fun sm h => (hkeys sm h).2.2) hshape
 
-/-- A model satisfying none of a script's assertions somewhere, where its context holds, fails one of its own. -/
 theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (Term .bool)}
     (hctx : ∀ c ∈ (a.script X).context, Holds M c) (h : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c) :
     ∃ c ∈ X, ¬ Holds M c := by
@@ -384,7 +363,6 @@ theorem stepAsk_own {k : StepKind} {a : StepAsk L v k} {X : List (Term .bool)}
   · exact (hna (hctx c hc')).elim
   · exact ⟨c, hc', hna⟩
 
-/-- The side conditions of an input kind's questions hold the step's codes and sites. -/
 theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) (h : Holds M a.side) :
     Holds M a.t.codes ∧ Holds M a.t.sites := by
@@ -393,8 +371,6 @@ theorem stepAsk_side {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp 
   simp only [holds_andT] at h
   exact ⟨h.1, h.2.1⟩
 
-/-- Where the side conditions hold at a decoded state, the invariants' terms hold exactly when every invariant holds
-there. -/
 theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : ServiceEnv L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ok : StepAskOk L T P v senv coded inp a)
     {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hside : Holds M a.side) :
@@ -419,10 +395,6 @@ theorem StepAskOk.held_iff {P : List AnySite} (chk : Checked P T v) {senv : Serv
   exact ⟨fun h => ⟨(holds_allT_rules _).1 h.1, nil_of_instHold _ _ h.2⟩,
     fun h => ⟨(holds_allT_rules _).2 h.1, instHold_of_nil _ _ h.2⟩⟩
 
-/-- Where the symbolic state and input decode to a state of the right shape whose names are below its counter and
-whose invariants hold and to an input, in the case the questions ask about, and the kind's bound question has no
-model there or the step fits the slots, the side conditions, the invariants' terms and the step's condition hold,
-and the step's terms say what the step from the state on the input does. -/
 theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
@@ -463,8 +435,6 @@ theorem stepAsk_step {P : List AnySite} (chk : Checked P T v)
   have hcond := hcondOf hheldH
   exact ⟨hside, hheldH, hcond, ((henc.2 hparts.1 hparts.2 hhit).2.1) hcond⟩
 
-/-- A question built by `StepAsk.ask` has no model where the step does what its goal says: the context, the side
-conditions, the invariants' terms and the step's condition hold, so the goal does not. -/
 theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
     (ha : stepAsk L T P v senv coded inp = .ok a)
@@ -484,13 +454,11 @@ theorem stepAsk_goal {P : List AnySite} (chk : Checked P T v)
   · exact hna hcond
   · exact hna hg
 
-/-- An input kind's bound question is built and has no model, or `F` holds: what every line rests the step's fit on. -/
 def BoundLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a, stepAsk L T P v senv coded inp = .ok a ∧ (Unsat L a.bound ∨ F)
 
-/-- The questions of an input kind open with its bound question. -/
 theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (shapes v) senv.nT}
     {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
     ∃ a, stepAsk L T P v senv coded inp = .ok a ∧ ∃ q ∈ qs, q.target = none ∧ q.ask = a.bound := by
@@ -499,10 +467,6 @@ theorem questions_bound {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {i
   cases pure_ok.1 hq
   exact ⟨a, ha, _, List.mem_cons_self .., rfl, rfl⟩
 
-/-- `faultVerdict_within` for one input kind, in one model: where the symbolic state and input decode to a state of the right shape
-whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies no
-question about a target that meets `g`, and it satisfies the kind's bound question nowhere or the step fits the slots, the step does not fault with a fault `g`
-covers. -/
 theorem question_fault {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT)
     {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok
@@ -525,10 +489,6 @@ theorem question_fault {P : List AnySite} (chk : Checked P T v)
   exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hun ⟨inp, some g, _, _⟩
     (List.mem_cons_of_mem _ (List.mem_map.2 ⟨g, (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg, rfl⟩)) ⟨g, rfl, hn⟩) hbr
 
-/-- What an input kind's bound question says where it has no model: wherever the symbolic state decodes to a state of
-the right shape whose names are below its counter and whose invariants hold and the symbolic input to an input, in
-the case the questions ask about, the step's codes, the cascade's codes and the step's condition hold, so the step
-stays within the bounds. -/
 theorem bound_cond {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT)
     {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)

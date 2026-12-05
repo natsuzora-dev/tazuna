@@ -3,13 +3,6 @@ import Tazuna.Trace.VerifyThm
 import Tazuna.Trace.Write
 import Tazuna.Semantics.StepSame
 
-/-! A trace the writer writes for a run reads as the spec (`traceOf_reads`), so verify replays it as passed unless it
-runs out of tries (`replayAt_iff`). Verify's states follow the writer's up to the order bags and tables are stored in
-(`StateSame`): an in line reads back as the writer's input up to that order (`dec_enc`), so its step is the writer's up
-to that order (`step_same`); the binding is the writer's names; and each out line, read as a tree, is the spec's value
-up to that order once the names name its ids (`enc_tree`, `valTree_same`), so it decodes to that value
-(`lineW_of_treeW`). -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -26,8 +19,6 @@ set_option linter.unusedSectionVars false
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- A written value read as a tree is the value's tree once `β` names its ids as the writer did, its bags and tables in
-any order. -/
 theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc T name t x = some w →
     ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map β) tl
   | .int, x, w, h | .span, x, w, h => by
@@ -215,7 +206,6 @@ theorem perm_flatMap_forall2 {α : Type} {f : α → List IdV} {r : α → Tree 
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- A value's tree holds its fresh ids at its leaves, as often as its wire form names them. -/
 theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTree T t x = some te →
     te.leaves.Perm (freshKeys (idsOf T t x))
   | .int, _, te, hx | .str, _, te, hx | .point _, _, te, hx | .span, _, te, hx => by
@@ -359,7 +349,6 @@ theorem Bind.bind_good : (xs : List IdV) → {ns : Bind} → ns.Good →
 theorem Bind.bind_append (ns : Bind) (xs ys : List IdV) : ns.bind (xs ++ ys) = (ns.bind xs).bind ys := by
   simp [Bind.bind, List.foldl_append]
 
-/-- What binding adds: fresh ids among `xs` that had no name. -/
 theorem Bind.bind_mem : (xs : List IdV) → (ns : Bind) → ∀ p ∈ (ns.bind xs).ids, p ∈ ns.ids ∨
     (p.1 ∈ xs ∧ ns.ids.any (·.1 == p.1) = false ∧ ∃ a b, p.1 = .fresh a b)
   | [], ns, p, hp => .inl hp
@@ -417,8 +406,6 @@ end Bind
 section Out
 variable {T : List TypeDecl} {v : ServiceV}
 
-/-- What writing out lines took the names from `ns` to `ns'`, where `K` are the keys the spec's expected lines show:
-`ns'` grows `ns` one to one by names for keys among `K`, and names every key of `K`. -/
 structure OutNames (ns ns' : Bind) (K : List Key) : Prop where
   sub : ns.Sub ns'
   good : ns'.Good
@@ -460,7 +447,6 @@ theorem OutNames.congr {a b : Bind} {K K' : List Key} (h : OutNames a b K) (hk :
   ⟨h.sub, h.good, fun p hp => (h.newIds p hp).imp_right (hk _).1, fun p hp => (h.newWires p hp).imp_right (hk _).1,
     fun k hm => h.covers k ((hk k).2 hm)⟩
 
-/-- `β` names every id and wire id as `ns` does. -/
 def Bind.Fits (ns : Bind) (β : Key → Name) : Prop :=
   (∀ p ∈ ns.ids, β (.id p.1) = .id p.2) ∧ ∀ p ∈ ns.wires, β (.wire p.1) = .wire p.2
 
@@ -470,7 +456,6 @@ theorem Bind.Fits.of_sub {a b : Bind} {β : Key → Name} (h : a.Sub b) (hb : b.
 theorem Bind.Good.fits {ns : Bind} (h : ns.Good) : ns.Fits ns.name :=
   ⟨fun _ hp => Bind.name_id h.one hp, fun _ hp => Bind.name_wire h.one hp⟩
 
-/-- A value written with names that grow `ns`, read back as the tree of a value the same up to order. -/
 theorem enc_value {ns : Bind} (hg : ns.Good) {t : Ty} (he : t.encodes T = true) {x x' : t.den0} (hs : Ty.Same t x x') :
     ∃ te' tl, valTree T t x' = some te' ∧ wireTree T t (ns.enc T he x).2 = some tl ∧
       (∀ β, (ns.enc T he x).1.Fits β → Tree.Same (te'.map β) tl) ∧ OutNames ns (ns.enc T he x).1 te'.leaves ∧
@@ -563,7 +548,6 @@ theorem sentLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {o o' : OutLine} (ho
   rw [hβ.2 (oid, wn) (h4.sub.wires _ hm1)]
   rfl
 
-/-- The ids an answer's outcome shows. -/
 def outcomeIds (T : List TypeDecl) : Outcome → List IdV
   | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => idsOf T t x
   | _ => []
@@ -632,8 +616,6 @@ theorem answerLine_reads {ns : Bind} (hg : ns.Good) {t : Int} {to : String} {o o
     simpa [keys_of hb, Tree.leavess] using h5 a b hi
   | .halted (.fault _), .halted (.fault _), _ => nomatch hwr.taken
 
-/-- Items written in order, each read as the spec's expected line it relates to, each item's keys `G` among the
-expected lines'. -/
 theorem writeAll_reads {α γ : Type} {p : α → Prop} {f : Bind → (a : α) → p a → Bind × Line} {E : γ → Expect v}
     {R : α → γ → Prop} {now : Int} {G : α → List Key}
     (hf : ∀ ns a c ns1 l (ha : p a), ns.Good → R a c → f ns a ha = (ns1, l) →
@@ -681,8 +663,6 @@ theorem _root_.Tazuna.Ir.Input.Renaming.wraps {v : ServiceV} {R : Renaming} {x x
     x.wraps = x'.wraps := by
   cases h <;> rfl
 
-/-- The out lines written for a step on `x` read as the spec's expected lines for a step on an input of `x`'s kind
-with a result the same up to order, and name every id and wire id they show. -/
 theorem outLines_reads {ns : Bind} (hg : ns.Good) {x x' : Input v} (hx : x.wraps = x'.wraps)
     {answerTo : Option String} {r r' : Result v} (hrs : ResultSame r r')
     (hans : answerTo = none → (∀ w, r.outcome ≠ .halted (.answered w)) ∧ ∀ w, r.outcome ≠ .halted (.rejected w))
@@ -823,7 +803,6 @@ theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable = true) {
 
 -- Any naming fits here: which ids a value holds does not depend on their names.
 set_option linter.tazuna.silentDefault false in
-/-- A value and one the same up to order hold the same fresh ids, where the value has a wire form. -/
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc T name t x = some w)
     (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf T t x ↔ IdV.fresh a b ∈ idsOf T t x' := by
   obtain ⟨te, -, h1, -, -⟩ := enc_tree T name (fun k => match k with
@@ -882,8 +861,6 @@ theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P T v) {t : Ty}
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
-/-- A step from a state of the invariant keeps it, and its out lines carry values of wire types, which are
-comparable, each request with the input type of the one declaration its external and name pick. -/
 theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step T v s x).state ∧ OutReadable v (step T v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
@@ -908,7 +885,6 @@ theorem answerWire_names (ns : Bind) (o : Ty) (he : o.encodes T = true) : (rj : 
   | some _, _, .inr (.inl (x, ())) => by simp [Bind.answerWire, Bind.enc, answerTy, Ty.result, idsOf, idsOfAlts, idsOfs]
   | none, _, x => by simp [Bind.answerWire, Bind.enc, answerTy]
 
-/-- An answer written reads back, with `decAnswer`, as an answer the same up to order. -/
 theorem answerWire_dec {ns : Bind} {lookup : String → Option IdV} {o : Ty} (ho : o.ordered T = true)
     (hoc : o.comparable = true) (he : o.encodes T = true) : (rj : Option Ty) →
     (∀ j, rj = some j → j.ordered T = true ∧ j.comparable = true) → (hj : ∀ j, rj = some j → j.encodes T = true) →
@@ -941,7 +917,6 @@ theorem request_types {R : ValRen} {e : Ty} {a b : RequestV e} (h : RequestV.Rel
     b.output = a.output ∧ b.rejection = a.rejection := by
   cases h; exact ⟨rfl, rfl⟩
 
-/-- A step on an input that is no request answers nothing. -/
 theorem noAnswer (s : State v) (x : Input v) (hc : ∀ i c y, x ≠ .command i c y) (hq : ∀ i c y, x ≠ .query i c y) :
     (∀ w, (step T v s x).outcome ≠ .halted (.answered w)) ∧ ∀ w, (step T v s x).outcome ≠ .halted (.rejected w) := by
   cases x with
@@ -969,8 +944,6 @@ theorem enc_eq {ns ns1 : Bind} {t : Ty} {he : t.encodes T = true} {x : t.den0} {
   rw [h] at this
   exact this
 
-/-- An in line the writer writes for an input reads back, under the writer's names before it, as an input the same up
-to order: verify's step on it is the writer's step up to order. -/
 theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
@@ -985,7 +958,6 @@ theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.
   have hnow : w.state.now = s.now := PartialBijection.point_eq hsame.2.2.2.1
   have hreq := chk.requests
   rw [List.nodup_append] at hreq
-  -- What the in line holds is written with names that grow to the names after it, which verify's binding reads.
   have named : ∀ {ns : Bind}, w.names.bind (x.ids T) = ns → ∀ {ns' : Bind}, ns'.Sub ns →
       ∀ a b s, ns'.idName (.fresh a b) = some s → w.names.ids.keyOf s = some (.fresh a b) := fun hn _ hs a b s h =>
     hid _ s (hn ▸ hs.ids _ (lookup_mem h))
@@ -1136,9 +1108,6 @@ end InLineReads
 section Sim
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
-/-- What the writer's run and verify's replay keep between inputs: verify's state is the writer's up to the order bags
-and tables are stored in, verify's binding is the writer's names, every request that waits has a wire name, and every
-fresh id an out line showed has a name. -/
 structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : Prop where
   good : w.names.Good
   same : StateSame w.state s
@@ -1147,8 +1116,6 @@ structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : P
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv P s
 
-/-- One input the writer writes reads as the spec under its names: its in line reads as the writer's input up to
-order, the binding grows to the writer's names after its out lines, which write the spec's expected lines. -/
 theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step T v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids T, i.Known seen) {w' : Run v} (hw : w.input chk hsim.inv x hnf = w') :
@@ -1240,7 +1207,6 @@ end Sim
 section Origin
 variable {T : List TypeDecl} {v : ServiceV}
 
-/-- The initial state holds no machine instance, so a clock line from it keeps every firing bound, at any time. -/
 theorem timely_init (now t : Int) : timely ({ State.init v with now := now } : State v) t = true := by
   simp only [timely, State.init]
   generalize v.machines = ms
@@ -1250,8 +1216,6 @@ theorem timely_init (now t : Int) : timely ({ State.init v with now := now } : S
     simp only [PerMachine.ofFn, PerMachine.toSigma_cons, List.all_cons, ih, Bool.and_true]
     split <;> rfl
 
-/-- A clock line the initial state takes steps alike from the initial state at the line's time: either way it moves
-time to the line's, and the initial state holds no instance whose firing bound the move could pass. -/
 theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
     (h : (step T v (State.init v) (.clock t k)).outcome.taken = true) :
     step T v { State.init v with now := t } (.clock t k) = step T v (State.init v) (.clock t k) := by
@@ -1276,7 +1240,6 @@ theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
       | nil => simp [hs, finish, ha, ended, hi]
       | cons b bs => simp [ended, hi, Outcome.taken] at h
 
-/-- A clock line reads as a clock line at its own time. -/
 theorem readIn_clock {s : State v} {b : Bind} {t : Int} {k : Option (String × Wire)} {x : Input v}
     {a : Option String} (h : readIn T v s b (.clock t k) = .ok (x, a)) : ∃ k', x = .clock t k' := by
   cases k with
@@ -1291,11 +1254,8 @@ theorem readIn_clock {s : State v} {b : Bind} {t : Int} {k : Option (String × W
       · cases h
     · cases h
 
-/-- The initial state is at time 0. -/
 theorem init_now_zero : ({ State.init v with now := 0 } : State v) = State.init v := rfl
 
-/-- Where verify reads an in line from the initial state, it reads it alike from the initial state at the line's time:
-a line other than a clock line is read only at the state's time, 0, and a clock line moves time to its own. -/
 theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expect v)}
     (h : stepIn T v (State.init v) b n l = .ok re) : stepIn T v { State.init v with now := l.time } b n l = .ok re := by
   by_cases h0 : l.time = 0
@@ -1319,8 +1279,6 @@ theorem stepIn_init {b : Bind} {n : Nat} {l : Line} {re : Result v × List (Expe
     simp only [Line.time] at h0
     simp [stepIn, readIn, State.init, h0, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
-/-- A trace that reads as the spec from the initial state reads so from the initial state at the trace's origin, where
-verify starts (`replayAt_iff`). -/
 theorem reads_origin {b : Bind} {lines : List (Nat × Line)} (h : Reads T v (State.init v) b lines) :
     Reads T v { State.init v with now := origin lines } b lines := by
   cases h with
@@ -1333,8 +1291,6 @@ section Run
 variable {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 variable (T) in
-/-- Whether each input carries only ids from outside and ids an earlier step's written out lines showed
-(`Result.writtenIds`), after `seen`: what `Step.ShownRun` says of a model's run, checked. -/
 def knownRun : List IdV → State v → List (Input v) → Bool
   | _, _, [] => true
   | seen, s, x :: xs => (x.ids T).all (fun
@@ -1382,8 +1338,6 @@ theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input
   | named _ => trivial
   | fresh a b => simpa [IdV.Known] using this
 
-/-- The lines the writer adds for the inputs from `w` read as the spec from verify's state `s` under the writer's
-names. -/
 theorem run_reads (chk : Ir.Checked P T v) (ho : Ordered T v) :
     (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun T seen w.state xs = true → (h : TakenRun T w.state xs) →
@@ -1426,10 +1380,6 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
   | nil => trivial
   | cons m ms ih => exact ⟨trivial, ih⟩
 
-/-- A trace explore or search writes for a run from the initial state reads as the spec from the initial state at its
-first line's time (`reads_origin`), where verify starts, so verify replays it as passed unless it runs out of tries
-(`replayAt_iff`): where no step of the run faults and each input carries only ids from outside and ids an earlier out
-line showed. -/
 theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (Input v)}
     (hnf : TakenRun T (State.init v) xs) (hkn : knownRun T [] (State.init v) xs = true) :
     Reads T v { State.init v with now := origin (traceOf chk xs hnf).numbered } {} (traceOf chk xs hnf).numbered := by
@@ -1443,8 +1393,6 @@ theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {xs : List (In
 
 end Run
 
-/-- `verify`'s replay of a trace that writes the implementation's own clock values: unless it runs out of tries, it
-passes exactly when some binding reads the trace from the initial state at the trace's first time. -/
 theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt T v lines ≠ .tryLimit k) :
     replayAt T v lines = .passed ↔ Reads T v { State.init v with now := origin lines } {} lines :=

@@ -1,19 +1,14 @@
 import Tazuna.Smt.EncodeExact
 
-/-! A command's codes and the facts its data types give, which the step's command and an own command's internal step
-share. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The codes of a command's functions. -/
 structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
   accepts : Code L (Ty.fn [x.input] Ty.rules)
   decide : Code L (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection))
   ensures : Code L (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules)
 
-/-- A command's types are data, as the `command` built-in demands of its type arguments. -/
 structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
   records : r.isData = true
   event : e.isData = true
@@ -21,7 +16,6 @@ structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
   input : x.input.isData = true
   rejection : x.rejection.isData = true
 
-/-- A command's types are data, since its `decide` is. -/
 theorem _root_.Tazuna.Ir.CommandV.data {r e c : Ty} (x : CommandV r e c) : CommandData x := by
   have h := x.decide.ht
   simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
@@ -51,14 +45,12 @@ theorem CommandData.ensArgs : (Ty.tuple [Ty.commandContext r c x.input, r]).isDa
 
 end
 
-/-- The codes relate to the command's functions in the model. -/
 structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r e c}
     (cc : CommandCode L x) : Prop where
   accepts : Smt.Rel M L _ (Ty.up _ x.data.accepts x.accepts.fn) cc.accepts
   decide : Smt.Rel M L _ (Ty.up _ x.data.decide x.decide.fn) cc.decide
   ensures : Smt.Rel M L _ (Ty.up _ x.data.ensures x.ensures.fn) cc.ensures
 
-/-- A command's codes, from the sources it keeps, with their condition. -/
 def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode L x × Term .bool) := do
   let (a, c1) ← x.accepts.code L
   let (d, c2) ← x.decide.code L
@@ -78,7 +70,6 @@ theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r
 section
 variable {M : Model} {L : Layout}
 
-/-- A command's codes' own condition is exact: it holds exactly when its three kept sources fit. -/
 theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {cx : Term .bool}
     (h : CommandCode.of L x = .ok (cc, cx)) :
     Holds M cx ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by

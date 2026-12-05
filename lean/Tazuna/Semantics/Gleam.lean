@@ -37,7 +37,6 @@ theorem mod_neg_right (a b : Int) : mod a (-b) = mod a b := by
 theorem div_neg_right (a b : Int) : div a (-b) = -div a b := by simp [div, Int.tdiv_neg]
 
 -- The Gleam tour (basics/ints): "When running on the Erlang virtual machine ints have no maximum and minimum size."
--- Int is Lean's unbounded Int, so no operation wraps:
 example : (2 : Int) ^ 64 + 1 > 2 ^ 64 := by decide
 
 example : div (-7) 2 = -3 := by decide

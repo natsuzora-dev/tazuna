@@ -1,16 +1,5 @@
 import Tazuna.Linter
 
-/-! One-step diamonds give every order of the steps one result. A system runs enabled steps one at a time, any enabled
-step next, until none is enabled, a step faults, or the fuel runs out. When every two distinct enabled steps close in
-one step each, up to an equivalence the steps respect, every run ends in equivalent results or every run faults
-(`runs_agree`). This is the diamond lemma of abstract rewriting in its strong, one-step form (Newman 1942, Huet 1980),
-which partial-order reduction rests on when it checks that two transitions are independent (both enabled, neither
-disables the other, both orders reach the same state).
-
-A fault ends a run where it happens, so which fault a faulting run reports can depend on the order: with one step of
-fuel left and two steps enabled, one of them faulting, one order reports that fault and the other runs out of fuel.
-The theorem therefore says "equivalent, or both fault", and says nothing about which fault. -/
-
 namespace Tazuna.Ir.Diamond
 
 /-- A system of steps: `len a` steps are enabled at `a`, `pick a i` runs the `i`-th of them, and `limit` is the fault of
@@ -22,14 +11,12 @@ structure StepSystem (α ε : Type) where
 
 variable {α ε : Type} (S : StepSystem α ε)
 
-/-- The results a run with `fuel` steps can end in, picking any enabled step each time. -/
 inductive Runs : Nat → α → Except ε α → Prop
   | done {n : Nat} {a : α} : S.len a = 0 → Runs n a (.ok a)
   | limit {a : α} : S.len a ≠ 0 → Runs 0 a (.error S.limit)
   | fault {n : Nat} {a : α} {e : ε} (i : Fin (S.len a)) : S.pick a i = .error e → Runs (n + 1) a (.error e)
   | next {n : Nat} {a b : α} {r : Except ε α} (i : Fin (S.len a)) : S.pick a i = .ok b → Runs n b r → Runs (n + 1) a r
 
-/-- Results that are equivalent states, or the same fault. -/
 def Lift (E : α → α → Prop) : Except ε α → Except ε α → Prop
   | .ok a, .ok b => E a b
   | .error e, .error e' => e = e'
@@ -39,27 +26,20 @@ def Faults : Except ε α → Prop
   | .error _ => True
   | .ok _ => False
 
-/-- What two runs of a system whose steps commute end in: equivalent results, or a fault each. -/
 def Agree (E : α → α → Prop) (x y : Except ε α) : Prop := Lift E x y ∨ (Faults x ∧ Faults y)
 
-/-- Steps respect `E`: equivalent states enable as many steps, and each step of one has a step of the other that ends
-in an equivalent state or also faults. Which fault may differ: a step that starts several effects reports the first
+/-- Which fault may differ: a step that starts several effects reports the first
 that fails, in an order a renaming of ids can change. -/
 def Simulates (E : α → α → Prop) : Prop :=
   ∀ a a', E a a' → S.len a = S.len a' ∧ ∀ i, ∃ j, Agree E (S.pick a i) (S.pick a' j)
 
-/-- At every state where `I` holds, two distinct enabled steps commute in one step each: when both succeed, each
-leaves the other enabled and running it gives equivalent results or a fault each; when the second faults, the first
-leaves it enabled and faulting. One order faulting and the other not is not commuting. -/
 def Commutes (I : α → Prop) (E : α → α → Prop) : Prop :=
   ∀ a, I a → ∀ i j : Fin (S.len a), i ≠ j → ∀ b, S.pick a i = .ok b →
     (∀ c, S.pick a j = .ok c → ∃ j' i', Agree E (S.pick b j') (S.pick c i')) ∧
     (∀ e, S.pick a j = .error e → ∃ j', Faults (S.pick b j'))
 
-/-- Steps that succeed keep `I`. -/
 def Preserved (I : α → Prop) : Prop := ∀ a i b, I a → S.pick a i = .ok b → I b
 
-/-- How the run that always picks the first enabled step ends. -/
 def first : Nat → α → Except ε α
   | n, a => if h : S.len a = 0 then .ok a else match n with
     | 0 => .error S.limit
@@ -80,7 +60,6 @@ def reachRun : Nat → α → List α × Except ε α × Nat
         | .error e => ([], .error e, 1)
       (a :: rs.flatMap (·.1), (rs[0]'(by simp only [rs, List.length_ofFn]; omega)).2.1, (rs.map (·.2.2)).sum)
 
-/-- `c` is a state a run from `a` with `n` steps of fuel passes, picking any enabled step each time. -/
 inductive Within : Nat → α → α → Prop
   | refl {n : Nat} {a : α} : Within n a a
   | step {n : Nat} {a b c : α} (i : Fin (S.len a)) : S.pick a i = .ok b → Within n b c → Within (n + 1) a c
@@ -217,8 +196,6 @@ theorem Agree.faults (hE : Equivalence E) {x y : Except ε α} (h : Agree E x y)
   · exact (h.symm hE).faults hy
   · exact hx
 
-/-- Every two runs of a system whose distinct enabled steps commute in one step agree. The steps need commute only
-where a run with fuel left can be: `I n` holds where `n` steps of fuel are left, and a step takes one. -/
 theorem runs_agree {I : Nat → α → Prop} (hE : Equivalence E) (hS : Simulates S E) (hD : ∀ n, Commutes S (I (n + 1)) E)
     (hI : ∀ n a i b, I (n + 1) a → S.pick a i = .ok b → I n b) :
     (n : Nat) → (a : α) → I n a → {r r' : Except ε α} → Runs S n a r → Runs S n a r' → Agree E r r' := by
@@ -303,7 +280,6 @@ theorem runs_agree {I : Nat → α → Prop} (hE : Equivalence E) (hS : Simulate
               have h2 := ih c hIc (.next i' hpc hx') hrc
               exact h1.trans hE ((Agree.trans hE hxx h2))
 
-/-- The equivalence `B` generates: what states are once every renaming and reordering `B` allows is chained. -/
 inductive EqvGen (B : α → α → Prop) : α → α → Prop
   | base {a b : α} : B a b → EqvGen B a b
   | refl (a : α) : EqvGen B a a
@@ -322,8 +298,6 @@ theorem Agree.refl (hE : Equivalence E) : (x : Except ε α) → Agree E x x
   | .ok a => .inl (hE.refl a)
   | .error _ => .inl rfl
 
-/-- Steps that respect a symmetric relation respect the equivalence it generates, so a simulation needs proving only
-for one renaming at a time. -/
 theorem Simulates.closure {B : α → α → Prop} (hB : ∀ {a b}, B a b → B b a) (hS : Simulates S B) :
     Simulates S (EqvGen B) := by
   have both : ∀ {a b}, EqvGen B a b →
@@ -350,7 +324,6 @@ theorem Simulates.closure {B : α → α → Prop} (hB : ∀ {a b}, B a b → B 
   exact fun a b h => (both h).1
 
 variable (S) in
-/-- The states runs from `a` pass through, picking any enabled step each time. -/
 inductive Reach (a : α) : α → Prop
   | refl : Reach a a
   | step {b c : α} (i : Fin (S.len b)) : Reach a b → S.pick b i = .ok c → Reach a c

@@ -1,17 +1,10 @@
 import Tazuna.Smt.InternalStep
 import Tazuna.Smt.Cone
 
-/-! The internal step for whichever own effect a queue place holds: `Step.runOwn` picks the service's command or query
-by the effect's name and types, and the encoder makes the same choice per own kind, statically (`ownShape`), with the
-program's site of the kind's `on_answer`. Each kind's internal step is encoded from the effect term's fields, and the
-kinds are merged by the variant test of the effect term: exactly one kind's test holds for an own effect, so the
-merged terms denote that kind's (precedent: the pending entry, whose shape the encoder fixes per kind). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The site of `P` of the type `t` that a kept function's code names. -/
 def siteFor (P : List AnySite) (t : Ty) (k : SiteKey) : Option ((Γ : List Ty) × DataSite Γ t) :=
   (sitesOf P t).find? fun s => siteMatch s.2 k
 
@@ -22,10 +15,6 @@ theorem siteFor_spec {P : List AnySite} {t : Ty} {k : SiteKey} {Γ : List Ty} {s
   simp only [siteMatch, Bool.and_eq_true, beq_iff_eq] at hs
   exact ⟨mem_sitesOf.1 hm, hs.1, eq_of_sames hs.2⟩
 
-/-- What the own kind `key` runs, fixed from its name and types: the service's command or query with the program's
-site of its `on_answer`, and the types the key's internal step builds values of (`OwnKey.stepTys`) as the command's
-and the site's, or nothing for a listed one whose `on_answer` site `P` lacks, which no effect that reaches `P` has
-(`siteFor_reach`). -/
 inductive OwnShape (v : ServiceV) (key : OwnKey) where
   | command (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (Γ : List Ty)
       (site : DataSite Γ (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event)))
@@ -34,10 +23,6 @@ inductive OwnShape (v : ServiceV) (key : OwnKey) where
       (site : DataSite Γ (Ty.fn [x.output] (.list v.event))) (htys : key.stepTys = [.tuple Γ])
   | unreached (name : String)
 
-/-- The shape of an own kind: the command or query `Step.runOwn` runs for its effects, and the site of `P` its
-`on_answer` is written at. None when the service lists no command or query by the kind's name and types: check
-rejects a send of one (`Checked.sends`), so the layout of a checked spec has no such kind and the encoder gives a gap for one.
-A layout may list kinds the program never builds. -/
 def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnShape v key)
   | .command _ name c i j a =>
     match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
@@ -54,27 +39,22 @@ def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnS
       | none => some (.unreached name)
     | _, _ => none
 
-/-- Whether the functions of the command or query an own kind runs fit their slots; a kind that runs none, or whose
-encoding has a gap, asks nothing. -/
 def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
   | some (.command x _ _ _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
   | some (.query x _ _ _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1
   | some (.unreached _) | none => True
 
-/-- The codes' condition of the command or query an own kind runs. -/
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap (Term .bool) := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
   | .unreached _ => pure tt
   | .command x _ _ _ _ => pure (← CommandCode.of L x).2
   | .query x _ _ _ _ => pure (← QueryCode.of L x).2
 
-/-- The outcome terms of one own kind's internal step. -/
 inductive OwnKindOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   | command (name : String) {rej : Ty} (o : OwnCommandOut L v shs rej)
   | query (name : String) (o : OwnQueryOut L v shs)
   | missing (name : String)
 
-/-- The fault the outcome terms name in the model, or none when the internal step runs to its end. -/
 def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) : OwnKindOut L v shs → Option Fault
   | .command name o =>
     if (o.callerOk.denote M).toBool then
@@ -93,19 +73,15 @@ def OwnKindOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.ev
     else some (.invalidEffect name (.inadmissible .callers))
   | .missing name => some (.invalidEffect name .unlisted)
 
-/-- What an internal step leaves: whether it faults, the events loop's terms after it (any terms on a fault), with
-the news, own and event slots of every loop it ran, and the fresh counter. -/
 structure StepTerms (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   fault : Term .bool
   done : EventsOut L v shs
   fresh : Term .int
 
-/-- One own kind's internal step: its outcome terms and what it leaves. -/
 structure OwnKindStep (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   kind : OwnKindOut L v shs
   terms : StepTerms L v shs
 
-/-- The terms of `a` where `c` holds and of `b` elsewhere; the slots of `a` count only where `c` holds. -/
 def pickTerms {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c : Term .bool) (a b : StepTerms L v shs) : StepTerms L v shs :=
   ⟨Term.share (.ite c a.fault b.fault),
     ⟨Term.share (.ite c a.done.records b.done.records), PerMachine.zipWith (fun x y => Term.share (.ite c x y)) a.done.tables b.done.tables,
@@ -113,26 +89,20 @@ def pickTerms {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c
       Term.share (.ite c a.done.queued b.done.queued), gateSlots c a.done.events ++ b.done.events⟩,
     Term.share (.ite c a.fresh b.fresh)⟩
 
-/-- The terms of an own effect's internal step: each own kind's variant test with its outcome terms, and the merged
-terms. -/
 structure OwnStepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   kinds : List (Term .bool × OwnKindOut L v shs)
   terms : StepTerms L v shs
 
-/-- The fault the model's kind names: the outcome terms of the kind whose test holds. -/
 def OwnStepOut.fault? {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (M : Model) (o : OwnStepOut L v shs) : Option Fault :=
   (o.kinds.find? fun k => (k.1.denote M).toBool).bind fun k => k.2.fault? M
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- One own kind's internal step for the effect term `eff`, read as the kind's variant `nR + j`: its outcome and step
-terms and its condition. The codes' condition of the command or query is `ownCodesT`'s. -/
 def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs) (nR : Nat)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (.dt senv.dE)) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines)
     (j : Nat) (key : OwnKey) (hk : key ∈ L.ownsOf v.event) : Except EncodeGap (Encoded (OwnKindStep L v shs)) := do
   match ← need (.layout (.effectKind key.name)) (ownShape v P key) with
-  -- An unreached kind's terms are never read, so it takes constant terms.
   | .unreached name => pure ⟨⟨.missing name, ⟨tt, ⟨records, xs, n, [], [], q, []⟩, fresh⟩⟩, tt⟩
   | .command x hx Γ site htys =>
     let (cc, _) ← CommandCode.of L x
@@ -156,13 +126,8 @@ def encodeOwnKind (P : List AnySite) (v : ServiceV) (shs : List (PendingShape v.
     pure ⟨⟨.query x.name o, ⟨o.refused, o.answered, .add fresh (.int 1)⟩⟩,
       c⟩
 
-/-- Whether the cascade asks for the own kind: the step can queue an effect with its answer site (`SymInput.live`), or
-the step bounds nothing. -/
 def ownLive (live : Option (List SiteId)) (key : OwnKey) : Bool := live.all fun l => l.contains key.answer.site
 
-/-- The internal step for the own effect term `eff`: each own kind the step can queue (`ownLive`), merged by the
-variant tests; its condition asks each kind's only where its test holds. Every own kind is encoded, so a gap is the
-same whatever the step can queue. -/
 def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (records : Term (L.sort v.records)) (now : Term .int) (fresh n q : Term .int) (eff : Term (L.sort (.dsl .effect [v.event]))) (xs : PerMachine (fun m => Term (L.sort m.table)) v.machines) :
@@ -179,12 +144,9 @@ def encodeOwnStep (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
 
 end
 
-/-! What fits for an own effect's internal step, in `Step.runOwn`'s terms. -/
-
 section
 variable {v : ServiceV}
 
-/-- Whether an own command's internal step fits from `s`: what `ownCommand_encode` says its condition holds for. -/
 def ownCommandFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : CommandV v.records v.event v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
@@ -194,7 +156,6 @@ def ownCommandFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : Comma
     (Step.broken (x.accepts.fn (input, ())) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S T { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
-/-- Whether an own query's internal step fits from `s`: what `ownQuery_encode` says its condition holds for. -/
 def ownQueryFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
   let ctx := Step.queryContext s s.records caller input
@@ -204,7 +165,6 @@ def ownQueryFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) (x : QueryV 
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S T s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 
-/-- Whether an own effect's internal step fits from `s`, for the command or query `Step.runOwn` runs. -/
 def ownFits (S : Ty → Nat) (T : List TypeDecl) (s : State v) : OwnEffectV v.event → Prop
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, Step.ownCommand (v := v) name i j with
@@ -220,8 +180,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- A function that reaches `P` is found at its own site and captures' types: a kind of an effect that reaches `P`
-always has its site. -/
 theorem siteFor_reach {P : List AnySite} {t : Ty} {k : SiteKey} {f : Fun t} (hP : f.asSite ∈ P)
     (hs : f.source.site = k.site) (hΓ : f.Γ = k.Γ) : siteFor P t k ≠ none := by
   intro h
@@ -272,10 +230,6 @@ theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : Own
 
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
-/-- One own kind's internal step, for an own effect of the kind: where its functions fit (`ownCodesFit`), the condition
-holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it holds, the fault term holds
-exactly when the outcome terms name a fault, which is `Step.runOwn`'s, and otherwise the internal step runs to its end
-with what the step terms denote (`AccRel`). -/
 theorem ownKind_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
@@ -464,8 +418,6 @@ theorem machinesRel_congr : (ms : List (MachineV v.records v.event)) → (xs ys 
     simp only [tableTerms, List.map_cons, List.cons.injEq] at he
     exact ⟨⟨tbl, he.1 ▸ ht, hs⟩, machinesRel_congr ms xs ys sms he.2 h⟩
 
-/-- Two step terms say the same in the model: the same values, and slots holding the same news, own effects and
-events. -/
 structure Agrees (M : Model) (L : Layout) (e : Ty) {shs : List (PendingShape v.event)} (a b : StepTerms L v shs) : Prop where
   fault : a.fault.denote M = b.fault.denote M
   fresh : a.fresh.denote M = b.fresh.denote M
@@ -500,7 +452,6 @@ theorem pick_tables_false {r e : Ty} {c : Term .bool} (hc : c.denote M = .bool f
     (tableTerms (PerMachine.zipWith (fun x y => Term.share (.ite c x y)) A B)).map (·.2.denote M) = (tableTerms B).map (·.2.denote M) := by
   simpa using pick_tables hc A B
 
-/-- The terms picked where the flag holds, over terms that write nothing, say of a run what the picked terms say. -/
 theorem AccRel.pick {shs : List (PendingShape v.event)} {c : Term .bool} (hc : c.denote M = .bool true) {o b : StepTerms L v shs}
     (hb : b.done.news = [] ∧ b.done.owns = [] ∧ b.done.events = []) 
     {acc : Step.Acc v} {q0 : Nat} {r : Except Fault (Step.Acc v)} (h : AccRel M L T shs acc o.done o.fresh q0 r) :
@@ -518,7 +469,6 @@ theorem AccRel.pick {shs : List (PendingShape v.event)} {c : Term .bool} (hc : c
   · simpa using ownRel_gate hc h7
   · simpa using eventsRel_gate hc h8
 
-/-- Step terms of kinds whose tests all fail write no news, no own effect and no event. -/
 theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms L v shs)
     (hb : base.done.news = [] ∧ base.done.owns = [] ∧ base.done.events = []) :
     (ks : List (Term .bool × StepTerms L v shs)) → (∀ k ∈ ks, k.1.denote M = .bool false) →
@@ -547,7 +497,6 @@ theorem fold_none {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms
     · exact ownRel_append (ownRel_gate_false (L := L) (e := v.event) hc q0) (i8 q0)
     · exact eventsRel_append (eventsRel_gate_false hc _) i9
 
-/-- Merged step terms agree with those of the one kind whose test holds. -/
 theorem fold_hit {shs : List (PendingShape v.event)} {e : Ty} (base : StepTerms L v shs)
     (hb : base.done.news = [] ∧ base.done.owns = [] ∧ base.done.events = []) :
     (ks : List (Term .bool × StepTerms L v shs)) → (k : Nat) → {c : Term .bool} → {st : StepTerms L v shs} → ks[k]? = some (c, st) →
@@ -615,8 +564,6 @@ theorem find_hit {α : Type} {k : Nat} : (l : List (Term .bool × α)) → {y : 
       rw [List.find?_cons, hz]
       exact find_hit (k := k) l (by simpa using hy) (fun i kk h => by simpa using ht (i + 1) kk (by simpa using h))
 
-/-- Keeping the flagged entries of a list whose tests hold exactly at one flagged index keeps a list whose tests hold
-exactly at one index, at that entry. -/
 theorem filter_tests {α : Type} {y : Term .bool × α} : (ks : List (Bool × Term .bool × α)) → (k : Nat) → ks[k]? = some (true, y) →
     (∀ (i : Nat) (z : Bool × Term .bool × α), ks[i]? = some z → z.2.1.denote M = .bool (decide (i = k))) →
     ∃ m, ((ks.filter (·.1)).map (·.2))[m]? = some y ∧
@@ -650,10 +597,6 @@ theorem filter_tests {α : Type} {y : Term .bool × α} : (ks : List (Bool × Te
         simp only [List.filter_cons, hb, ite_true, List.map_cons, List.getElem?_cons_succ] at hw
         simpa using hms i w hw
 
-/-- An own effect's internal step: where every own kind's functions fit and the step can queue the effect's kind
-(`ownLive`), the condition holds exactly when the internal step `Step.runOwn` runs fits (`ownFits`); wherever it
-holds, the fault term holds exactly when the model's kind names a fault, which is `Step.runOwn`'s, and otherwise the
-internal step runs to its end with what the merged terms denote. -/
 theorem ownStep_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)

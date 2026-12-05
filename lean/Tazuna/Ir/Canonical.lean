@@ -1,19 +1,5 @@
 import Tazuna.Ir.Core
 
-/-! A canonical text of an elaborated program, which the direct cache keys hash (`Smt.directKey`): two programs give
-the same text exactly where they are equal, proofs, the names of declared types' parameters and the names sites carry
-of the functions that write them aside, which no term reads (a field's type reads a parameter by its index; a site's
-owner tells sites apart and orders nothing a script holds). Elaboration has resolved names, labels, positions and the
-source's declaration order away, so an edit that changes no meaning keeps the text, and since the text is the program
-the engine runs, nothing the engine reads is left out of it, as Bazel keys an action by the digests of exactly its
-inputs.
-
-The text is a sequence of tokens, each followed by a space: a string is its length, a colon and its characters, so no
-string reads as a delimiter, and a list is each item after a `,`, then a `.`. A term's type is written only where its
-context does not give it (a scrutinee, a let's value, a call's parameters, a field's record, a tuple index's tuple, the
-operands of `==` and `!=`, a kept function's captures): reading the text from a definition's type down, every other
-term's type follows from its position, so the text determines the program. -/
-
 namespace Tazuna.Ir.Canonical
 
 def atom (s : String) (out : String) : String := out ++ s ++ " "
@@ -87,8 +73,6 @@ def pats {ts Δ : List Ty} : Pats ts Δ → String → String
   | .cons p ps, out => pats ps (pat p (atom "," out))
 end
 
-/-- A kept function's site by its ordinal alone: the site's owner is the definition whose body writes it, which the
-text's position already says, so renaming that function keeps the text. -/
 def siteId (s : SiteId) (out : String) : String := atom (toString s.ordinal) out
 
 section
@@ -146,7 +130,6 @@ end Tazuna.Ir.Canonical
 
 namespace Tazuna.Ir
 
-/-- The program's canonical text (`Canonical`): its type table, its definitions and its root. -/
 def Program.canonical {r : Ty} (p : Program r) : String :=
   Canonical.atom (toString p.root.idx) (Canonical.ty r
     (Canonical.atom "root" (Canonical.defs p.defs (Canonical.list Canonical.typeDecl p.types ""))))

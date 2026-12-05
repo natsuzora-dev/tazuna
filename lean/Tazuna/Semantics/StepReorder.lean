@@ -3,12 +3,6 @@ import Tazuna.Semantics.Checked
 import Tazuna.Semantics.Start
 import Tazuna.Semantics.Settle
 
-/-! The step respects renaming. A state relates to another under a renaming `R` when its records, instances, pending
-requests, applied events, out lines and waiting own effects relate under `R`, each collection as a multiset and wire
-ids through `R.wire`. Running related own effects from related states gives related states, under `R` with wire ids
-extended to the requests the effects send, or a fault on both sides (`runOwn_rel`), so the own cascade respects the
-equivalence the renamings generate (`ownSys_simulates`), which `Diamond.runs_agree` asks of it. -/
-
 namespace Tazuna.Ir
 
 variable {R : ValRen}
@@ -16,7 +10,6 @@ variable {R : ValRen}
 section Lists
 variable {α β γ δ : Type}
 
-/-- Lists whose images are a permutation of each other pair item for item with equal images. -/
 theorem perm_map_multi {f : α → γ} {g : β → γ} : {xs : List α} → {ys : List β} → (xs.map f).Perm (ys.map g) →
     Multi (fun a b => f a = g b) xs ys
   | [], ys, h => by
@@ -61,7 +54,6 @@ theorem dedupBy_map {f : α → α → Bool} {g : α → β} (hfg : ∀ a b, f a
     · rw [ih (acc ++ [x])]; simp
 
 open Classical in
-/-- Deduplicating reordered lists under an equivalence keeps one of each class on both sides. -/
 theorem dedupBy_perm_multi {f : α → α → Bool} {g : α → β} (hfg : ∀ a b, f a b = true ↔ g a = g b) {xs ys : List α}
     (h : xs.Perm ys) : Multi (fun a b => f a b = true) (dedupBy f xs) (dedupBy f ys) := by
   have hp : ((dedupBy f xs).map g).Perm ((dedupBy f ys).map g) := by
@@ -99,7 +91,6 @@ theorem listBeq_true {α : Type} {f : α → α → Bool} : {xs ys : List α} �
   | [], _ :: _, h | _ :: _, [], h => by simp [listBeq] at h
 
 mutual
-/-- On a comparable type, a value `==` to one related to `y` is itself related to `y`. -/
 theorem Ty.rel0_deq_left : (t : Ty) → t.comparable = true → {x x1 y : t.den0} → t.deq0 x x1 = true →
     Ty.rel0 R t x1 y → Ty.rel0 R t x y
   | .int, _, _, _, _, e, h | .str, _, _, _, _, e, h | .point _, _, _, _, _, e, h | .span, _, _, _, _, e, h | .bool, _, _, _, _, e, h => by
@@ -170,8 +161,6 @@ theorem zipIdx_shift (l : List α) (k : Nat) : (l.zipIdx k).map (fun q => (q.1, 
   | nil => rfl
   | cons x l ih => simp [List.zipIdx_cons, ih]
 
-/-- Numbering lists related as multisets from any two bases relates the numbers by a partial bijection: the
-renaming of wire ids that requests started in a different order need. -/
 theorem Multi.zipIdx {r : α → β → Prop} : {xs : List α} → {ys : List β} → Multi r xs ys → (N N' : Nat) →
     ∃ τ : PartialBijection, (∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) ∧
       Multi (fun p q => r p.1 q.1 ∧ τ.rel p.2 q.2) (xs.zipIdx N) (ys.zipIdx N')
@@ -236,8 +225,6 @@ theorem getElem_middle {α : Type} (y : α) (l2 : List α) : (l1 : List α) →
   | [] => rfl
   | x :: l1 => by simp
 
-/-- Taking an item out of one of two lists related as multisets, and its partner out of the other, leaves them
-related. -/
 theorem Multi.eraseIdx {α β : Type} {r : α → β → Prop} {xs : List α} {ys : List β} (h : Multi r xs ys) (i : Nat)
     (hi : i < xs.length) : ∃ j, ∃ hj : j < ys.length, r xs[i] ys[j] ∧ Multi r (xs.eraseIdx i) (ys.eraseIdx j) := by
   obtain ⟨l1, y, l2, rfl, hxy, hm⟩ := (h.perm_left (perm_eraseIdx xs i hi)).cons_inv
@@ -257,8 +244,6 @@ theorem Multi.transport {α β γ δ : Type} {r : α → β → Prop} {W : α �
   (((Multi.of_forall2 (forall2_flip hp)).comp h).comp (Multi.of_forall2 hq)).imp
     fun _ _ ⟨_, ⟨_, hp, hr⟩, hq⟩ => hs _ _ _ _ hr hp hq
 
-/-- `R` with the wire ids below `N` and `N'` renamed as `R` renames them, and the ones from `N` and `N'` on as `τ`
-does: the renaming after a step sends requests from the next ids `N` and `N'`. -/
 def Renaming.withWire (R : Renaming) (N N' : Nat) (τ : PartialBijection) (hτ : ∀ {i j}, τ.rel i j → N ≤ i ∧ N' ≤ j) : Renaming where
   ctr := R.ctr
   wire := {
@@ -281,11 +266,9 @@ namespace Step
 section Rel
 variable {r e : Ty}
 
-/-- Instances related by `R`: their keys and states. -/
 def Instance.Rel (R : ValRen) {m : MachineV r e} (i j : Instance m) : Prop :=
   Ty.rel0 R m.key i.key j.key ∧ Ty.rel0 R m.state i.state j.state
 
-/-- A machine's instances related by `R`, as multisets: the canonical key order changes when keys are renamed. -/
 def Instances.Rel (R : ValRen) {m : MachineV r e} (l l' : Instances m) : Prop :=
   Multi (Instance.Rel R) l.1 l'.1
 
@@ -293,7 +276,6 @@ def Machines.Rel (R : ValRen) : {ms : List (MachineV r e)} → Machines ms → M
   | _, .nil, .nil => True
   | _, .cons l rest, .cons l' rest' => Instances.Rel R l l' ∧ Machines.Rel R rest rest'
 
-/-- Started effects related by `R`, with their requesters. -/
 def Started.Rel (R : ValRen) (x y : Requester × EffectV e) : Prop := Requester.Rel R x.1 y.1 ∧ EffectV.Rel R x.2 y.2
 
 def Pending.Rel (R : Renaming) (p q : Pending e) : Prop :=
@@ -307,23 +289,16 @@ def OutLine.Rel (R : Renaming) (o o' : OutLine) : Prop :=
 
 variable {v : ServiceV}
 
-/-- States related by `R`. -/
 def StateRel (R : Renaming) (s s' : State v) : Prop :=
   Ty.rel0 R.ctr v.records s.records s'.records ∧ Machines.Rel R.ctr s.machines s'.machines ∧
     Multi (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now
 
-/-- Steps in progress related by `R`: their states, and the applied events, out lines and waiting own effects as
-multisets. -/
 def Acc.Rel (R : Renaming) (a a' : Acc v) : Prop :=
   StateRel R a.state a'.state ∧ Multi (Ty.rel0 R.ctr v.event) a.events a'.events ∧ Multi (OutLine.Rel R) a.out a'.out ∧
     Multi (OwnEffectV.Rel R.ctr) a.own a'.own
 
-/-- `W'` renames the wire ids below `N` and `N'` as `W` does. -/
 def _root_.Tazuna.Ir.PartialBijection.Extends (W W' : PartialBijection) (N N' : Nat) : Prop := ∀ {i j}, i < N → j < N' → W.rel i j → W'.rel i j
 
-/-- What related runs from `a` and `a'` end in: a fault on both sides, or states related under a renaming that renames
-counters as `R` does and the wire ids that were in use as `R` does, having used as many counters and as many wire ids
-on each side. -/
 def Lifted (R : Renaming) (a a' : Acc v) (x x' : Except Fault (Acc v)) : Prop :=
   (Diamond.Faults x ∧ Diamond.Faults x') ∨ ∃ b b' R', x = .ok b ∧ x' = .ok b' ∧ R'.ctr = R.ctr ∧ Acc.Rel R' b b' ∧
     a.state.fresh ≤ b.state.fresh ∧ b.state.fresh + a'.state.fresh = b'.state.fresh + a.state.fresh ∧
@@ -345,7 +320,6 @@ theorem Lifted.bind {R : Renaming} {a a' : Acc v} {x x' : Except Fault (Acc v)} 
 theorem Lifted.refl {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') : Lifted R a a' (.ok a) (.ok a') :=
   .inr ⟨a, a', R, rfl, rfl, rfl, h, Nat.le_refl _, by omega, by omega, Nat.le_refl _, fun _ _ h => h⟩
 
-/-- A run from steps that differ from `a` and `a'` by having used `k` more counters each. -/
 theorem Lifted.shift {R : Renaming} {a a' a1 a1' : Acc v} {x x' : Except Fault (Acc v)} (h : Lifted R a1 a1' x x') (k : Nat)
     (hf : a1.state.fresh = a.state.fresh + k) (hf' : a1'.state.fresh = a'.state.fresh + k)
     (hn : a1.state.nextId = a.state.nextId) (hn' : a1'.state.nextId = a'.state.nextId) : Lifted R a a' x x' := by
@@ -357,7 +331,6 @@ theorem RequestV.ownerIn_rel {R : ValRen} {e : Ty} {r r' : RequestV e} (h : Requ
     r.ownerIn ds = r'.ownerIn ds := by
   cases h; rfl
 
-/-- An effect that is a request no external lists. -/
 def Undeclared (ds : List (String × ExternalDeclaredV)) {e : Ty} (x : Requester × EffectV e) : Prop :=
   ∃ r, x.2 = .request r ∧ r.ownerIn ds = none
 
@@ -441,8 +414,6 @@ theorem Pending.rel_line {R : Renaming} {e : Ty} {p q : Pending e} (h : Pending.
   cases hr with
   | mk _ _ _ _ hv _ _ => exact ⟨hid, hx, rfl, .mk hv⟩
 
-/-- Starting related effects from related steps either faults on both sides or writes related requests, under the
-renaming extended to the wire ids each side sends. -/
 theorem start_rel {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a') {effs effs' : List (Requester × EffectV v.event)}
     (he : Multi (Started.Rel R.ctr) effs effs') : Lifted R a a' (start a effs) (start a' effs') := by
   have hr := he.filter (p := (·.2.isRequest)) (q := (·.2.isRequest)) fun _ _ h => Started.rel_isRequest h
@@ -509,7 +480,6 @@ theorem Ty.rel0_deq_right {t : Ty} (hc : t.comparable = true) {x y1 y : t.den0} 
   Ty.rel0_inv.2 (Ty.rel0_deq_left t hc (Ty.deq0_symm hc e) (Ty.rel0_inv.1 h))
 
 mutual
-/-- Every comparable value relates to itself with every name kept. -/
 theorem Ty.rel0_refl : (t : Ty) → t.comparable = true → (x : t.den0) → Ty.rel0 ValRen.refl t x x
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .point u, _, x => by cases u; rfl; exact (Int.add_zero x).symm
@@ -559,7 +529,6 @@ namespace Step
 section Machine
 variable {r e : Ty}
 
-/-- A machine whose functions respect every renaming of counters, with a comparable key type. -/
 structure _root_.Tazuna.Ir.MachineV.Equivariant (m : MachineV r e) : Prop where
   key : m.key.comparable = true
   self : ∀ R, m.Self R
@@ -591,7 +560,6 @@ theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
     exact .some ⟨hd, ht⟩
   | .inr _, .inr _, _ => exact .none
 
-/-- Related keys, states and records wait for timers with related deadlines and related states. -/
 theorem timerAt_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0} (hrec : Ty.rel0 R r records records')
     {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k') {st st' : m.state.den0} (hst : Ty.rel0 R m.state st st') :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R m.state a.2 b.2) (m.timerAt records k st)
@@ -630,11 +598,9 @@ theorem find_rel {m : MachineV r e} (hm : m.Equivariant) {l l' : Instances m} (h
     (fun h => by rw [Ty.deq0_symm hm.key hab] at h; cases h)
 
 
-/-- What an instance's reaction to an event gives: the instance, and the effects it starts, in order. -/
 def Reacted.Rel (R : ValRen) {m : MachineV r e} (p q : Instance m × List (Requester × EffectV e)) : Prop :=
   Instance.Rel R p.1 q.1 ∧ Forall2 (Started.Rel R) p.2 q.2
 
-/-- Related instances react to related events alike once the instances their keys find relate. -/
 theorem reactKey_of_find {m : MachineV r e} (hm : m.Equivariant) {insts insts' : List (Instance m)}
     {records records' : r.den0} (hrec : Ty.rel0 R r records records') {now now' : Int} (hnow : R.point .ms now now')
     {ev ev' : e.den0} (hev : Ty.rel0 R e ev ev') {k k' : m.key.den0} (hk : Ty.rel0 R m.key k k')
@@ -665,7 +631,6 @@ theorem reactKey_rel {m : MachineV r e} (hm : m.Equivariant) {insts insts' : Ins
     Reacted.Rel R (reactKey m insts.1 records now ev k) (reactKey m insts'.1 records' now' ev' k') :=
   reactKey_of_find hm hrec hnow hev hk (find_rel hm hl hk)
 
-/-- Related records give related keys of instances, as a multiset once duplicates go. -/
 theorem instanceKeys_rel {m : MachineV r e} (hm : m.Equivariant) {records records' : r.den0}
     (hrec : Ty.rel0 R r records records') :
     Multi (Ty.rel0 R m.key) (dedupBy m.key.deq0 (m.instances.fn (records, ())))
@@ -704,9 +669,6 @@ end Machine
 
 variable {v : ServiceV}
 
-/-- A service whose functions respect every renaming of counters: its kept functions, the values they captured, the
-callers it lists and its machines' initial states. Callers and machine keys and states are comparable, as check
-requires. -/
 structure _root_.Tazuna.Ir.ServiceV.Equivariant (v : ServiceV) : Prop where
   caller : v.caller.comparable = true
   keys : ∀ m ∈ v.machines, m.key.comparable = true
@@ -844,8 +806,6 @@ theorem runQuery_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a 
       (a' := { a' with state := { a'.state with fresh := a'.state.fresh + 1 } })
       ⟨hst, hevs0, hout, hown⟩).shift 1 rfl rfl rfl rfl
 
-/-- Running related own effects gives results that `Q` relates, where `Q` relates every fault to itself and the
-results of running related inputs and kept functions through each listed command and query. -/
 theorem runOwn_lift (T : List TypeDecl) {P : ValRen} {a a' : Acc v} {Q : Except Fault (Acc v) → Except Fault (Acc v) → Prop}
     (herr : ∀ f, Q (.error f) (.error f))
     (hcmd : ∀ x ∈ v.commands, ∀ i i' : x.input.den0, Ty.rel0 P x.input i i' →
@@ -887,7 +847,6 @@ theorem runOwn_lift (T : List TypeDecl) {P : ValRen} {a a' : Acc v} {Q : Except 
         subst hcp hi ho
         exact hqry x hmem _ _ hval _ _ hf
 
-/-- Running related own effects from related steps, with related counters, faults on both sides or ends related. -/
 theorem runOwn_rel (T : List TypeDecl) (hv : v.Equivariant) {R : Renaming} {a a' : Acc v} (ha : Acc.Rel R a a')
     (hctr : R.ctr.rel a.state.fresh a'.state.fresh) {eff eff' : OwnEffectV v.event} (he : OwnEffectV.Rel R.ctr eff eff') :
     Lifted R a a' (runOwn T a eff) (runOwn T a' eff') :=
@@ -966,9 +925,6 @@ namespace Step
 
 variable {v : ServiceV}
 
-/-- Steps in progress that are the same up to a renaming of the names made from the counter `f0` and the next wire id
-`n0` on, at the same counter and next wire id and at the same time: the base of the equivalence the own cascade is
-checked up to. Names made before stay as they are, as the oracle keeps the names earlier lines showed. -/
 def RenamedFrom (f0 n0 : Nat) (a a' : Acc v) : Prop :=
   ∃ P W : PartialBijection, Acc.Rel ⟨P, W⟩ a a' ∧ a.state.fresh = a'.state.fresh ∧ a.state.nextId = a'.state.nextId ∧
     n0 ≤ a.state.nextId ∧ (∀ n, (n < f0 ∨ a.state.fresh ≤ n) → P.rel n n) ∧ ∀ i < n0, W.rel i i
@@ -977,15 +933,12 @@ theorem RenamedFrom.symm {f0 n0 : Nat} {a a' : Acc v} : RenamedFrom f0 n0 a a' �
   | ⟨P, W, h, hf, hn, hn0, hfix, hw⟩ =>
     ⟨P.inv, W.inv, Acc.Rel.inv h, hf.symm, hn.symm, hn ▸ hn0, fun n hn' => hfix n (hf ▸ hn'), fun i hi => hw i hi⟩
 
-/-- Fixing more names is a finer equivalence. -/
 theorem RenamedFrom.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a a' : Acc v} :
     RenamedFrom f1 n1 a a' → RenamedFrom f0 n0 a a'
   | ⟨P, W, h, hfr, hni, hn1, hfix, hw⟩ =>
     ⟨P, W, h, hfr, hni, Nat.le_trans hn hn1, fun n hn' => hfix n (hn'.imp (fun h => by omega) id),
       fun i hi => hw i (by omega)⟩
 
-/-- The two orders' equivalence: the same up to renaming the wire ids and the ids made from the counter `f0` and the
-next wire id `n0` on, collections as multisets. -/
 abbrev Same (f0 n0 : Nat) : Acc v → Acc v → Prop := Diamond.EqvGen (RenamedFrom f0 n0)
 
 theorem Same.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a b : Acc v} (h : Same f1 n1 a b) :
@@ -996,8 +949,6 @@ theorem Same.mono {f0 n0 f1 n1 : Nat} (hf : f0 ≤ f1) (hn : n0 ≤ n1) {a b : A
   | symm _ ih => exact .symm ih
   | trans _ _ ih1 ih2 => exact .trans ih1 ih2
 
-/-- The own cascade respects renaming: equivalent steps in progress have as many own effects waiting, and running
-any one of them has a partner on the other side that ends equivalently or also faults. -/
 theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) :
     Diamond.Simulates (ownSys T v) (Same (v := v) f0 n0) := by
   refine Diamond.Simulates.closure RenamedFrom.symm ?_
@@ -1024,13 +975,10 @@ theorem ownSys_simulates (T : List TypeDecl) (hv : v.Equivariant) (f0 n0 : Nat) 
 
 end Step
 
-/-- A site's closure records with related captured values relate. -/
 theorem _root_.Tazuna.Ir.DataSite.fn_rel {R : ValRen} {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env env' : (Ty.tuple Γ).den0}
     (h : Ty.rel0 R (.tuple Γ) env env') : Fun.Rel R (s.fn env) (s.fn env') :=
   ⟨env', rfl, h⟩
 
-/-- Every service of a checked spec respects every renaming of the ids steps make: its functions and the values they
-captured relate to themselves under every renaming, and its caller, key and state types are comparable. -/
 theorem CheckedSpec.equivariant (c : CheckedSpec) : ∀ v ∈ c.spec.services, v.Equivariant := by
   intro v hv
   have hk := c.checked v hv

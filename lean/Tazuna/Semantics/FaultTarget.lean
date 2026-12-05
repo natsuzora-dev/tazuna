@@ -1,18 +1,11 @@
 import Tazuna.Semantics.BehaviorTarget
 
-/-! What a fault breaks. A target a fault breaks is one named rule with its owner (a service invariant, a machine's
-instance invariant, a command's `ensures`), an own effect's acceptance, or the cascade bound. A rule is named by the
-literal the spec gives it. -/
-
 namespace Tazuna.Ir
 
-/-- What `prove` shows a step never does, and what explore and search look for a run that breaks. -/
 inductive FaultTarget where
   /-- A service invariant (`machine` none) or an instance invariant of the machine `machine`. -/
   | invariant (machine : Option String) (rule : String)
-  /-- An `ensures` rule of the command, run as the input or as an internal step. -/
   | ensures (command : String) (rule : String)
-  /-- More internal steps than the cascade bound: `Fault.cascadeLimit`. -/
   | cascade
   /-- An own effect asking the service's command or query `name` for what it does not accept, or the service lacking
   it: `Fault.invalidEffect`. -/
@@ -27,7 +20,6 @@ def Fault.atoms : Fault → List FaultTarget
   | .cascadeLimit => [.cascade]
   | .invalidEffect c _ => [.effect c]
 
-/-- Whether a step that faults with `f` breaks the target: the fault names the target's rule of its owner. -/
 def FaultTarget.covers (g : FaultTarget) (f : Fault) : Bool := f.atoms.contains g
 
 end Tazuna.Ir

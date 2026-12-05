@@ -1,10 +1,5 @@
 import Tazuna.Smt.Text
 
-/-! Terms and values as S-expressions. Names are generated so that reading them back needs no table: variable `n` is
-`v<n>`, constructor `k` of datatype `d` is `D<d>_<k>`, its field `j` is `D<d>_<k>_<j>`, and a script's definition `i`
-is `s<i>`. `STerm.ofSExp_toSExp` and
-`STerm.parse_print` prove that reading a printed term gives it back. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir.Literal (decimalDigits digitChar)
@@ -15,7 +10,6 @@ def readDigits (acc : Nat) : List Char → Nat × List Char
   | c :: cs => if isDigit c then readDigits (acc * 10 + (c.toNat - 48)) cs else (acc, c :: cs)
   | [] => (acc, [])
 
-/-- The decimal numeral at the front, with what follows it. -/
 def readNat : List Char → Option (Nat × List Char)
   | c :: cs => if isDigit c then some (readDigits (c.toNat - 48) cs) else none
   | [] => none
@@ -65,7 +59,6 @@ inductive Op2 where
   | and | or | eq | lt | le | add | sub | mul | div | mod | cat | slt
 deriving DecidableEq, Repr
 
-/-- What a symbol stands for. -/
 inductive Sym where
   | op1 (o : Op1)
   | op2 (o : Op2)
@@ -77,17 +70,13 @@ inductive Sym where
   | unknown
 deriving DecidableEq, Repr
 
-/-- The operator's SMT-LIB symbol. -/
 def Op1.text : Op1 → String
   | .not => "not" | .len => "str.len"
 
-/-- The operator's SMT-LIB symbol. -/
 def Op2.text : Op2 → String
   | .and => "and" | .or => "or" | .eq => "=" | .lt => "<" | .le => "<=" | .add => "+" | .sub => "-" | .mul => "*"
   | .div => "div" | .mod => "mod" | .cat => "str.++" | .slt => "str.<"
 
-/-- Each symbol a term prints, with what it stands for; `classify_op1` and `classify_op2` fail to build where an operator
-is missing. -/
 def symbols : List (String × Sym) :=
   ([.not, .len] : List Op1).map (fun o => (o.text, .op1 o)) ++
     ([.and, .or, .eq, .lt, .le, .add, .sub, .mul, .div, .mod, .cat, .slt] : List Op2).map (fun o => (o.text, .op2 o)) ++
@@ -300,9 +289,6 @@ theorem STerm.ofSExps_toSExps : (ts : List STerm) → STerm.ofSExps (STerm.toSEx
     simp [STerm.toSExps, STerm.ofSExps, STerm.ofSExp_toSExp t, STerm.ofSExps_toSExps ts]
 end
 
-/-! Printing and reading whole terms and values. -/
-
-/-- Whether the printer writes the symbol as itself: simple, not starting with a digit. -/
 def simpleSym (s : String) : Bool :=
   match s.toList with
   | c :: cs => !isDigit c && isSymChar c && cs.all isSymChar
@@ -317,7 +303,6 @@ theorem simpleSym_wf (s : String) (h : simpleSym s = true) : (Token.sym s).wf :=
   · simp at h
 
 mutual
-/-- Whether every symbol is simple and every string in the SMT-LIB domain. -/
 def SExp.ok : SExp → Bool
   | .sym s => simpleSym s
   | .num _ => true
@@ -416,7 +401,6 @@ def STerm.print (t : STerm) : String := t.toSExp.print
 
 def STerm.parse (text : String) : Option STerm := (SExp.parse text).bind STerm.ofSExp
 
-/-- Reading back a printed term gives it. -/
 theorem STerm.parse_print (t : STerm) : STerm.parse t.print = some t := by
   simp [STerm.parse, STerm.print, SExp.parse_print _ (SExp.ok_wf _ (STerm.toSExp_ok t)), STerm.ofSExp_toSExp t]
 

@@ -1,25 +1,14 @@
 import Tazuna.Semantics.InputKind
 import Tazuna.Semantics.FaultTarget
 
-/-! The file explore and search write a target's trace to: `<service>/<target words>.jsonl`, where the words read as the target's
-text (`place accepted`, `event Created`, `request mail.send`, `open+tasks answered`) and each name in them is
-form-encoded as HTML forms encode a URL's query: a space is `+`, and every other byte but an ASCII letter, digit, `_` or
-`-` is percent-encoded, so a name holds no space, dot or slash. Distinct targets of distinct
-services get distinct files (`targetFile_inj`), so no target's trace overwrites or removes another's. -/
-
 namespace Tazuna.Cli
 open Tazuna.Ir
 
-/-- Whether an own effect asks for a command or a query. -/
 inductive RequestKind where
   | command
   | query
 deriving DecidableEq, Repr
 
-/-- An own kind as a commute target names it: a label read off what it is, its command or query by name and the
-literal parts of the payload its send writes (`Content.literals`), and where kinds of other content share the label, a
-short digest of its content (`Content.Info.digest`), as Unison and git abbreviate a hash only as far as it stays
-unique. Kinds of one content share their name, so they are one target. -/
 structure OwnName where
   kind : RequestKind
   name : String
@@ -27,22 +16,14 @@ structure OwnName where
   digest : Option String := none
 deriving DecidableEq, Repr
 
-/-- What a line is about. Every line of `prove`, `explore` and `search` about a target names one of these. -/
 inductive Target where
-  /-- A rule, an own effect's acceptance or the cascade bound, which a fault breaks. -/
   | fault (g : FaultTarget)
-  /-- A response, which a run breaks by answering late. -/
   | response (name : String)
-  /-- A class of out line, which a run reaches. -/
   | behavior (g : BehaviorTarget)
-  /-- Two waiting own effects of these kinds, `first` running first, ending otherwise than the other order (`run_lines`'s
-  `Step.Commutes`). -/
   | commute (first second : OwnName)
-  /-- An input of kind `second` right after one of kind `first`, which a run takes. -/
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
-/-- Whether a file name writes the byte as itself: an ASCII letter or digit, `_` or `-`. -/
 def plainByte (n : Nat) : Bool :=
   let c := Char.ofNat n
   n < 128 && (c.isAlphanum || c == '_' || c == '-')
@@ -51,14 +32,11 @@ def hexDigit (n : Nat) : Char := if n < 10 then Char.ofNat (48 + n) else Char.of
 
 def hexValue (c : Char) : Nat := if c.toNat < 58 then c.toNat - 48 else c.toNat - 55
 
-/-- A byte in a file name: itself where it is plain, `+` for a space, else `%` and its two upper-case hex digits. -/
 def escByte (n : Nat) : List Char :=
   if plainByte n then [Char.ofNat n] else if n = 32 then ['+'] else ['%', hexDigit (n / 16), hexDigit (n % 16)]
 
-/-- A name in a file name: each byte of its UTF-8 form escaped, so it holds no space, dot or slash. -/
 def escName (s : String) : List Char := s.toUTF8.data.toList.flatMap (escByte ·.toNat)
 
-/-- The byte a file name's text starts with, and the text after it. -/
 def unescOne : List Char → Option (Nat × List Char)
   | '%' :: h :: l :: rest => some (hexValue h * 16 + hexValue l, rest)
   | '+' :: rest => some (32, rest)
@@ -93,7 +71,6 @@ theorem unescOne_escByte {n : Nat} (hn : n < 256) (rest : List Char) :
 theorem escByte_ne_nil (n : Nat) : escByte n ≠ [] := by
   unfold escByte; split <;> (try split) <;> simp
 
-/-- An escaped byte holds no space, dot or slash, the characters that part a target's file name. -/
 theorem not_mem_escByte {n : Nat} (hn : n < 256) : ∀ c ∈ [' ', '.', '/'], c ∉ escByte n := by
   obtain ⟨hp, he⟩ := escByte_facts n hn
   intro c hc
@@ -142,8 +119,6 @@ theorem not_mem_escName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ escName 
   simp only [escName, List.mem_flatMap, not_exists, not_and]
   exact fun b _ => not_mem_escByte b.toNat_lt c hc
 
-/-- A command's or query's name as the first word of its target's file: its escaped name, with the `e` escaped where
-that spells `event`, so it never reads as an event target's first word. -/
 def leadName (s : String) : List Char := if escName s = "event".toList then "%65vent".toList else escName s
 
 theorem escName_ne_e65 (s : String) : escName s ≠ "%65vent".toList := by
@@ -180,7 +155,6 @@ theorem not_mem_leadName (s : String) : ' ' ∉ leadName s := by
   · decide
   · exact not_mem_escName s ' ' (by simp)
 
-/-- The words of a target's file name, joined by spaces: what its text reads, with each name escaped. -/
 def _root_.Tazuna.Ir.BehaviorTarget.words : BehaviorTarget → List (List Char)
   | .accepted c => [leadName c, "accepted".toList]
   | .rejected c (some k) => [leadName c, "rejected".toList, escName k]
@@ -262,8 +236,6 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_spaceless (g : BehaviorTarget) : �
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
-/-- A name as a word of a pair's file: its escaped name, with the `t` escaped where that spells `then`, so it never
-reads as the word that parts the two kinds. -/
 def pairName (s : String) : List Char := if escName s = "then".toList then "%74hen".toList else escName s
 
 theorem escName_ne_t74 (s : String) : escName s ≠ "%74hen".toList := by
@@ -300,8 +272,6 @@ theorem not_mem_pairName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ pairNam
   · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
   · exact not_mem_escName s
 
-/-- The words of an input kind in a pair's file: what its text reads, with each name escaped (`pairName`; a dotted
-word, an answer's request or an event's source, holds a `.` and so is never `then`). -/
 def _root_.Tazuna.Ir.InputKind.words : InputKind → List (List Char)
   | .command c k => ["command".toList, pairName c] ++ variantWords k
   | .query q k => ["query".toList, pairName q] ++ variantWords k
@@ -366,7 +336,6 @@ theorem _root_.Tazuna.Ir.InputKind.then_not_mem (a : InputKind) : "then".toList 
   rcases a with ⟨c, _ | k⟩ | ⟨c, _ | k⟩ | ⟨x, n, _ | k⟩ | ⟨_ | o, c, _ | k⟩ | (_ | m) <;>
   simp (config := {decide := true}) [InputKind.words, InputKind.words.variantWords, p, d]
 
-/-- The words of a pair's file: the first kind's words, `then`, and the second kind's. -/
 def pairWords (a b : InputKind) : List (List Char) := a.words ++ "then".toList :: b.words
 
 theorem pairWords_spaceless (a b : InputKind) : ∀ w ∈ pairWords a b, ' ' ∉ w := fun w hw => by
@@ -394,8 +363,6 @@ theorem _root_.Tazuna.Ir.BehaviorTarget.words_slashless (g : BehaviorTarget) : �
   | event k => cases k <;> simp (config := {decide := true}) [BehaviorTarget.words, e]
   | _ => simp (config := {decide := true}) [BehaviorTarget.words, e, l]
 
-/-- A name as a word of a commute target's file: its escaped name, with the `a` escaped where that spells `and`, so
-it never reads as the word that parts the two own kinds. -/
 def andName (s : String) : List Char := if escName s = "and".toList then "%61nd".toList else escName s
 
 theorem escName_ne_a61 (s : String) : escName s ≠ "%61nd".toList := by
@@ -432,10 +399,8 @@ theorem not_mem_andName (s : String) : ∀ c ∈ [' ', '.', '/'], c ∉ andName 
   · intro c hc; simp only [List.mem_cons, List.not_mem_nil, or_false] at hc; rcases hc with rfl | rfl | rfl <;> decide
   · exact not_mem_escName s
 
-/-- The digest that tells an own kind from the others of its label, as a word: `~` and the digest, escaped. -/
 def digestWord (d : String) : List Char := '~' :: escName d
 
-/-- The words of an own kind in a commute target's file: what its text reads, with each name escaped (`andName`). -/
 def OwnName.words (o : OwnName) : List (List Char) :=
   ["own".toList, (match o.kind with | .command => "command" | .query => "query").toList, andName o.name,
     andName o.label] ++ (o.digest.map digestWord).toList
@@ -467,7 +432,6 @@ theorem OwnName.words_clean (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/'
 theorem OwnName.words_sep (o : OwnName) : ∀ w ∈ o.words, ' ' ∉ w ∧ '/' ∉ w :=
   fun w hw => ⟨(o.words_clean w hw).1, (o.words_clean w hw).2.1⟩
 
-/-- The words of a target a run breaks: a word naming its kind first, then its names, each escaped. -/
 def breakWords : Target → List (List Char)
   | .fault (.invariant none r) => ["invariant".toList, escName r]
   | .fault (.invariant (some m) r) => ["machine".toList, escName m, "invariant".toList, escName r]
@@ -478,7 +442,6 @@ def breakWords : Target → List (List Char)
   | .commute a b => "commute".toList :: (a.words ++ "and".toList :: b.words)
   | _ => []
 
-/-- Whether a run breaks the target: a target a fault breaks, a response or a commute target. -/
 def Target.breakable : Target → Bool
   | .fault _ | .response _ | .commute .. => true
   | _ => false
@@ -509,7 +472,6 @@ theorem breakWords_inj {t t' : Target} (ht : t.breakable = true) (ht' : t'.break
     | exact own (by simpa using h)
     | simp_all
 
-/-- The directory under a service's a target's trace is written to, and the words of its file. -/
 def Target.traceWords : Target → List Char × List (List Char)
   | .behavior g => ([], g.words)
   | .fault g => ("violated/".toList, breakWords (.fault g))
@@ -517,11 +479,6 @@ def Target.traceWords : Target → List Char × List (List Char)
   | .pair a b => ("pairs/".toList, pairWords a b)
   | .commute a b => ("violated/".toList, breakWords (.commute a b))
 
-/-- Where explore and search write a target's trace, relative to their directory: the service's escaped name, a slash,
-the target's directory (none for a behavior target, `violated/` for a target a run breaks, `pairs/` for a pair of input
-kinds), its words joined by spaces, `.jsonl`. Each name is escaped as HTML forms encode a
-URL's query, and a word that a name could spell is kept apart (`leadName`, `pairName`, `andName`), so distinct targets
-of distinct services get distinct files (`traceFile_inj`) and no trace overwrites or removes another. -/
 def traceFile (service : String) (t : Target) : String :=
   String.ofList (escName service ++ '/' :: t.traceWords.1 ++ joinWords t.traceWords.2 ++ ".jsonl".toList)
 
@@ -543,7 +500,6 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
   refine ⟨(escName_inj h1).symm, ?_⟩
   have h2 : d' ++ joinWords ws' = d ++ joinWords ws := by
     simpa only [List.append_assoc] using List.append_cancel_right (by simpa only [List.append_assoc] using h2)
-  -- A file's words hold no slash, so its directory is the part before its last slash.
   have slashless : ∀ {u : Target} {d ws}, u.traceWords = (d, ws) → '/' ∉ joinWords ws := by
     intro u d ws hu
     refine not_mem_joinWords (by decide) ?_
@@ -575,7 +531,6 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
     · exact g.words_spaceless
     · exact fun w hw => (breakWords_spaceless _ w hw).1
     · exact pairWords_spaceless a b
-  -- The directories: none, `violated/` or `pairs/`; two files agree only with one directory.
   have dirs : d = d' ∧ ws = ws' := by
     have hs := slashless hw
     have hs' := slashless hw'
@@ -624,7 +579,6 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
 #guard traceFile "s" (.commute ⟨.command, "and", "(_)", none⟩ ⟨.command, "take", "(Due, 3)", some "3f9a"⟩) ==
   "s/violated/commute own command %61nd %28_%29 and own command take %28Due%2C+3%29 ~3f9a.jsonl"
 
--- Names that read like the words around them stay apart.
 #guard traceFile "counter" (.behavior (.accepted "add")) == "counter/add accepted.jsonl"
 #guard traceFile "s" (.behavior (.invalid "q" "(not in callers)")) == "s/q invalid %28not+in+callers%29.jsonl"
 #guard traceFile "s" (.behavior (.answered "open tasks")) == "s/open+tasks answered.jsonl"

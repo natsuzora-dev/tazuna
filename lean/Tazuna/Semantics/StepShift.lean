@@ -1,19 +1,6 @@
 import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.ShiftOrder
 
-/-! The step does not read the order a bag or table is stored in, the names its counters and wire ids happen to have,
-nor where time starts. Two states are related by a renaming `R` when their records relate under `R` (bags and tables
-as multisets, each fresh id's counter renamed, instants moved by `R`'s shift), the second's time is the first's moved,
-every counter from the first's `fresh` on and every wire id from its `nextId` on is renamed to the second's moved as
-far, and every other part relates item by item, in the same order: instances, pending requests, waiting own effects,
-events and out lines (`StateRen`). Where `R` keeps the order of the counters it relates (`PartialBijection.Mono`), as numbering
-them by rank does, stepping such states on such inputs gives such results (`step_ren`). No spec can write an instant
-or a counter, and the canonical order compares fresh ids only by their counters' order, so a step can only move,
-compare and copy what it is given (Lamport, "Real-Time Model Checking is Really Simple", 2005). `StepReorder` relates
-the collections only as multisets, since a renaming that reorders counters reorders keys; one that keeps their order
-keeps the canonical order of instance keys (`machineStep`, `Ty.cmp_shift`), so every effect starts, every own command
-runs and every wire id is given in the same order. -/
-
 namespace Tazuna.Ir
 
 theorem PartialBijection.rel_beq {W : PartialBijection} {a b c d : Nat} (h : W.rel a b) (h' : W.rel c d) : (a == c) = (b == d) := by
@@ -25,7 +12,6 @@ theorem from_succ {W : PartialBijection} {a b : Nat} (h : ∀ k, W.rel (a + k) (
 
 theorem from_zero {W : PartialBijection} {a b : Nat} (h : ∀ k, W.rel (a + k) (b + k)) : W.rel a b := h 0
 
-/-- Instants related by a shift compare alike. -/
 theorem ValRen.point_ms_iff {R : ValRen} {a a' b b' : Int} (ha : R.point .ms a a') (hb : R.point .ms b b') :
     (a = b ↔ a' = b') ∧ (a ≤ b ↔ a' ≤ b') ∧ (a < b ↔ a' < b') := by
   rw [ValRen.point_ms_eq ha, ValRen.point_ms_eq hb]; omega
@@ -45,8 +31,6 @@ theorem forall2_flatMap2 {α β γ δ : Type} {r : α → β → Prop} {r' : γ 
   | _ :: _, _ :: _, ⟨h, hs⟩ => by
     simp only [List.flatMap_cons]; exact forall2_append (hfg _ _ h) (forall2_flatMap2 hfg hs)
 
-/-- Values related by a renaming that keeps the counters' order, put in the canonical order, relate item by item:
-items of one Erlang term may change places, and such a renaming keeps the order (`Ty.cmp_shift`). -/
 theorem Ty.sortBy_ren (T : List TypeDecl) {R : ValRen} (hmo : R.Mono) {t : Ty} (hc : t.comparable = true)
     (ho : t.ordered T = true) {xs ys : List t.den0} (h : Multi (Ty.rel0 R t) xs ys) :
     Forall2 (Ty.rel0 R t) (Ty.sortBy T t xs) (Ty.sortBy T t ys) := by
@@ -68,7 +52,6 @@ namespace Step
 section Machine
 variable {r e : Ty} {R : ValRen}
 
-/-- Instances related by `R`, item by item. -/
 abbrev Instances.Renaming (R : ValRen) {m : MachineV r e} : List (Instance m) → List (Instance m) → Prop :=
   Forall2 (Instance.Rel R)
 
@@ -115,18 +98,15 @@ end Machine
 
 variable {v : ServiceV} {R : Renaming}
 
-/-- States related by `R`, item by item, with the counters and wire ids they give next renamed alike. -/
 def StateRen (R : Renaming) (s s' : State v) : Prop :=
   Ty.rel0 R.ctr v.records s.records s'.records ∧ Machines.Renaming R.ctr s.machines s'.machines ∧
     Forall2 (Pending.Rel R) s.pending s'.pending ∧ R.ctr.point .ms s.now s'.now ∧
     (∀ k, R.ctr.rel (s.fresh + k) (s'.fresh + k)) ∧ ∀ k, R.wire.rel (s.nextId + k) (s'.nextId + k)
 
-/-- Steps in progress related by `R`, item by item. -/
 def AccRen (R : Renaming) (a a' : Acc v) : Prop :=
   StateRen R a.state a'.state ∧ Forall2 (Ty.rel0 R.ctr v.event) a.events a'.events ∧
     Forall2 (OutLine.Rel R) a.out a'.out ∧ Forall2 (OwnEffectV.Rel R.ctr) a.own a'.own
 
-/-- What runs from such steps end in: the same fault on both sides, or such steps. -/
 def ExRen (R : Renaming) : Except Fault (Acc v) → Except Fault (Acc v) → Prop
   | .error f, .error f' => f = f'
   | .ok a, .ok a' => AccRen R a a'
@@ -142,7 +122,6 @@ theorem ExRen.bind {x x' : Except Fault (Acc v)} (h : ExRen R x x') {f g : Acc v
   | .error _, .error _, _ => trivial
   | .ok b, .ok b', h => exact hfg b b' h
 
-/-- The machines and reactions with their functions respecting every renaming, and keys in a canonical order. -/
 structure Ordered (T : List TypeDecl) (v : ServiceV) : Prop where
   equi : v.Equivariant
   keys : ∀ m ∈ v.machines, m.key.ordered T = true
@@ -216,7 +195,6 @@ theorem applyEvents_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : {evs evs' : List
     exact applyEvents_ren ho hmo h hb
   | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => h.elim
 
-/-- What a command's runs from such steps end in. -/
 def RanRen (R : Renaming) {j : Ty} : Except Fault (Ran v j) → Except Fault (Ran v j) → Prop
   | .error f, .error f' => f = f'
   | .ok (.invalid rs), .ok (.invalid rs') => rs = rs'
@@ -325,7 +303,6 @@ theorem runOwn_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha : Ac
   runOwn_lift T (Q := ExRen R) (fun _ => rfl) (fun _ hmem _ _ hval _ _ hf => runCommand_ren ho hmo ha hmem rel0_own hval hf)
     (fun _ hmem _ _ hval _ _ hf => runQuery_ren ho hmo ha hmem rel0_own hval hf) he
 
-/-- Related steps in progress settle alike. -/
 theorem settle_ren (ho : Ordered T v) (hmo : R.ctr.Mono) : (fuel : Nat) → {a a' : Acc v} → AccRen R a a' →
     ExRen R (settle T fuel a) (settle T fuel a')
   | fuel, a, a', ha => by
@@ -371,7 +348,6 @@ theorem invariants_ren (ho : Ordered T v) {s s' : State v} (hs : StateRen R s s'
   rw [machineInvariants_ren hrec hnow ho.equi.machines hmach]
   exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants.fn _ _ ⟨hrec, trivial⟩))
 
-/-- Halts related by `R`: the same fault on both sides, or the same halt with related values. -/
 def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
   | .answered w, .answered w' => WireVal.Rel R.ctr w w'
   | .rejected w, .rejected w' => WireVal.Rel R.ctr w w'
@@ -380,13 +356,11 @@ def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
   | .fault f, .fault f' => f = f'
   | _, _ => False
 
-/-- Outcomes related by `R`: both accepted, or related halts. -/
 def Outcome.Renaming (R : Renaming) : Outcome → Outcome → Prop
   | .accepted, .accepted => True
   | .halted h, .halted h' => Halt.Renaming R h h'
   | _, _ => False
 
-/-- Results related by `R`, item by item. -/
 def ResultRen (R : Renaming) (r r' : Result v) : Prop :=
   StateRen R r.state r'.state ∧ Outcome.Renaming R r.outcome r'.outcome ∧
     Forall2 (Ty.rel0 R.ctr v.event) r.events r'.events ∧ Forall2 (OutLine.Rel R) r.out r'.out
@@ -495,7 +469,6 @@ theorem fireAt_ren {records records' : r.den0} (hrec : Ty.rel0 R.ctr r records r
 
 end Fire
 
-/-- Timers related by `R`: the same machine and related keys, or none. -/
 inductive TimerRen (R : ValRen) : Option (TimerRef v) → Option (TimerRef v) → Prop
   | none : TimerRen R none none
   | some (j : Fin v.machines.length) {k k' : (v.machines.get j).key.den0} : Ty.rel0 R _ k k' →
@@ -572,7 +545,6 @@ theorem clockRefusal_rel (ho : Ordered T v) {s s' : State v} (hs : StateRen R s 
   · have hlt' : ¬ t' < s'.now := fun h' => hlt (h.2 h')
     simp [hlt, hlt']
 
-/-- Inputs related by `R`: an answer names the pending request `R` relates. -/
 inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
   | command (i : Fin v.commands.length) {c c' : v.caller.den0} {x x' : (v.commands.get i).input.den0} :
       Ty.rel0 R.ctr v.caller c c' → Ty.rel0 R.ctr _ x x' →
@@ -587,13 +559,11 @@ inductive Input.Renaming (R : Renaming) : Input v → Input v → Prop
   | clock {t t' : Int} {tm tm' : Option (TimerRef v)} : R.ctr.point .ms t t' → TimerRen R.ctr tm tm' →
       Input.Renaming R (.clock t tm) (.clock t' tm')
 
-/-- Related places where two steps stand once begun: related outcomes, or related steps in progress or faults. -/
 def BegunRen (R : Renaming) : Begun v → Begun v → Prop
   | .done h, .done h' => Halt.Renaming R h h'
   | .cascade a, .cascade a' => ExRen R a a'
   | _, _ => False
 
-/-- Related states on related inputs rest on related `base` states. -/
 theorem base_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
     StateRen R (base s x) (base s' x') := by
   cases hx with
@@ -644,7 +614,6 @@ theorem answer_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : 
                 (s' := s'.filterPending (·.id != to')) ⟨hrec, hmach, ?_, hnow, hfr, hn⟩)
           exact forall2_filter (fun _ _ h => by simp only [bne, PartialBijection.rel_beq h.1 hto]) hpend
 
-/-- Related states on related inputs begin at related places (`BegunRen`). -/
 theorem begin_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R x x') : BegunRen R (begin T s x) (begin T s' x') := by
   cases hx with
@@ -696,9 +665,6 @@ theorem begin_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : S
       | none => rfl
       | some h => exact start_ren h.2 (AccRen.ofState h.1)
 
-/-- The step reads no bag's or table's order, no name of its counters or wire ids beyond their order, and no origin of
-time: from states related by a renaming that keeps the counters' order, on related inputs, it steps to related
-results, item by item. -/
 theorem step_ren (ho : Ordered T v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R x x') : ResultRen R (step T v s x) (step T v s' x') := by
   have h := begin_ren ho hmo hs hx

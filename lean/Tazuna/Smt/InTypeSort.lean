@@ -1,22 +1,15 @@
 import Tazuna.Smt.Wf
 
-/-! The models the proofs build are SMT-LIB structures: each variable holds a value of the sort its type is declared
-at (`Val.InSort`), free slots' items included. `fixV` puts any value in a data type's sort (`fixV_inTypeSort`), and an
-embedded value's free slots hold `fixV`'s values, so an embedded value is in its sort too (`embedV_inTypeSort`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The value is one of the sort that codes the data type `t`, wherever the layout's datatypes and that sort are
-found. -/
 def InTypeSort (L : Layout) (t : Ty) (w : Val) : Prop :=
   t.isData = true → ∀ dts σ, L.datatypes? = some dts → L.sort? t = some σ → Val.InSort dts σ w
 
 section
 variable {L : Layout} {dts : List Datatype}
 
-/-- A type the layout has is declared as its entry's datatype. -/
 theorem find_datatype (hd : L.datatypes? = some dts) {t : Ty} {d n : Nat} (hf : L.find? t = some (d, n)) :
     ∃ D, L.datatype? (t, n) = some D ∧ dts[d]? = some D := by
   simp only [Layout.find?_eq, Option.map_eq_some_iff] at hf
@@ -53,8 +46,6 @@ where
       simp only [Val.InSorts, Val.InSort]
       exact ⟨trivial, h p (by simp)⟩
 
-/-- A collection type the layout has is declared as `n` slots of its slot tuple, whose items have the sorts of the
-item types. -/
 theorem coll_dts (hd : L.datatypes? = some dts) {c : Ty} {item : List Ty} {d n : Nat} (hc : L.find? c = some (d, n))
     (hD : ∀ D, L.datatype? (c, n) = some D →
       ∃ s, L.sort? (.tuple (Ty.bool :: item)) = some s ∧ D = ⟨[List.replicate n s]⟩) :
@@ -85,7 +76,6 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
     · split <;> exact ⟨_, rfl⟩
     · exact fixSlots_mem h
 
-/-- The sort of a found type: the datatype it is declared as. -/
 theorem sort?_dt {t : Ty} {σ : SmtSort} (hs : L.sort? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
     (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
   simp only [Layout.sort?, Ty.primSort?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
@@ -93,7 +83,6 @@ theorem sort?_dt {t : Ty} {σ : SmtSort} (hs : L.sort? t = some σ) (hi : t ≠ 
   exact ⟨d, n, hf, rfl⟩
 
 mutual
-/-- `fixV` puts any value in the sort of a data type the layout has. -/
 theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : SmtSort) →
     L.sort? t = some σ → Val.InSort dts σ (fixV L t w)
   | .int, _, w, σ, hs | .point _, _, w, σ, hs | .span, _, w, σ, hs => by
@@ -238,7 +227,6 @@ theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (
   · cases h
 
 mutual
-/-- An embedded value of a data type the layout has is in its sort: its free slots hold `fixV`'s items. -/
 theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (x : t.den) → (w : Val) →
     embedV L t x = some w → (σ : SmtSort) → L.sort? t = some σ → Val.InSort dts σ w
   | .int, _, x, w, h, σ, hs | .point _, _, x, w, h, σ, hs | .span, _, x, w, h, σ, hs => by
@@ -383,9 +371,6 @@ end
 theorem embedV_inTypeSort {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
   fun hx _ σ hd hs => embedV_inSort hd t hx x w h σ hs
 
-/-! `fixV` keeps what the encoding reads of a value: a related value stays related (`fixV_relData`) and a value of the
-type's shape keeps it (`fixV_sorted`); only free slots' items and parts outside the sort change. -/
-
 theorem fixSlots_map (fix : List Val → List Val) (dt : Nat) : (sv : List (Bool × List Val)) →
     fixSlots fix sv.length (sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs)) = sv.map fun p => (p.1, fix p.2)
   | [] => rfl
@@ -404,7 +389,6 @@ theorem holds2_fix {α : Type} {E E' : α → List Val → Prop} {f : List Val �
     {ys : List α} {sv : List (Bool × List Val)} (h2 : Holds2 E ys sv) : Holds2 E' ys (sv.map fun p => (p.1, f p.2)) := by
   unfold Holds2 at *; rw [occupied_fix]; exact forall2_map_right _ h h2
 
-/-- A collection value of slots `sv` fixed with the item fix `f`: the same slots with fixed items. -/
 theorem fixV_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool × List Val)} (hn : sv.length = n) :
     slotsVal d dt (fixSlots fix n (slotsVal d dt sv).args) = slotsVal d dt (sv.map fun p => (p.1, fix p.2)) := by
   subst hn; simp only [slotsVal, Val.args]; rw [fixSlots_map]

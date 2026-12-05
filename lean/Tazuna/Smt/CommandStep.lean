@@ -1,27 +1,17 @@
 import Tazuna.Smt.Finish
 
-/-! The command kind: the caller and the `accepts` rules admit the input, `decide` accepts with events or rejects,
-the events run through the events loop (each applied, every machine and reaction reacting), then the command's
-`ensures` is checked on the records they leave, and the step ends (`encodeFinish`). Every outcome advances the fresh
-counter. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of a command step's outcome: whether the origin is listed and the `accepts` rules, `decide` and what
-follows it, and the step's end. -/
 structure CommandOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) (rej : Ty) extends AdmitOut where
   decided : DecideOut L v shs rej
   finish : FinishOut L v shs
 
-/-- What a command step reads besides the state, the input and the service's codes: the command's codes and the
-constants of the origins the command lists. -/
 structure CommandEnv (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) where
   code : CommandCode L x
   callers : List (Term (L.sort (Ty.origin v.caller)))
 
-/-- A command step's environment, with the codes' condition. -/
 def CommandEnv.of (L : Layout) (v : ServiceV) (x : CommandV v.records v.event v.caller) :
     Except EncodeGap (CommandEnv L v x × Term .bool) := do
   let (cc, cx) ← CommandCode.of L x
@@ -39,7 +29,6 @@ theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : Command
   cases pure_ok.1 h
   exact ⟨h1, need_ok.1 h2⟩
 
-/-- A command step's codes' condition is exact: it holds exactly when the command's sources fit. -/
 theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (ce, c)) :
     Holds M c ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
@@ -51,9 +40,6 @@ end
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- A command step's outcome terms and its condition, from the command step's environment, the
-service's codes, the terms of the state, the outside caller and the input. The condition asks only for what the step computes: the step's
-end only where `decide` accepted and `ensures` held. -/
 def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (x : CommandV v.records v.event v.caller) (hx : x ∈ v.commands) (ce : CommandEnv L v x) (fin : ServiceCode L v)
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (input : Term (L.sort x.input)) :
@@ -72,8 +58,6 @@ end
 section
 variable {v : ServiceV}
 
-/-- Whether what a command step does after `decide` fits, for what `decide` returned: what follows it
-(`decideFits`) and, on acceptance where `ensures`' rules hold, the step's end (`finishFits`). -/
 def decidedFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
     (x : CommandV v.records v.event v.caller) (ctx : (Ty.commandContext v.records v.caller x.input).den0) :
     (Ty.result (.list v.event) x.rejection).den0 → Prop
@@ -85,7 +69,6 @@ def decidedFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (
 
 end
 
-/-- What a command step's terms say of its result `r` from the state `s`, for the command at `i`. -/
 def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (i : Fin v.commands.length) {rej : Ty} (o : CommandOut L v shs rej) (r : Result v) : Prop :=
   let s' := { s with fresh := s.fresh + 1 }
@@ -104,12 +87,6 @@ def CommandOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-/-- A command step: where the codes' conditions hold, the condition holds exactly when, for a listed origin, `accepts`
-fits at the input and, where its rules hold, `decide` fits at the context and what follows it fits (`decidedFits`).
-Wherever it holds, the outcome terms decide the step's outcome: an unlisted origin or a broken `accepts` rule is
-Invalid; a rejection is the rejection the terms denote; a broken `ensures` rule is the step's fault; otherwise the
-step ends as its end terms say (`Finished`), and the cascade an acceptance starts waits only on own effects the own
-slots code. The fresh counter advances in every case. -/
 theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)

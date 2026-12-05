@@ -1,13 +1,5 @@
 import Tazuna.Smt.UnrollDecode
 
-/-! Every run is a model of its unrolled script (`runs_covered`). A run whose inputs
-fit the slots, are valid, do not fault and whose steps stay within the bounds gives a model: each step's selector holds
-the input's kind (`Input.kind`), and each kind of the step holds the input's values where the kind is the input's
-(`kindVals`). An answer's kinds all hold the answer's wire id, so the one slot that holds the request is the only case
-that can hold, and the kinds whose shape answers with the answer's type all hold its value. The other constants hold
-any value of their sort. So "no model within `d` steps" means no such run of `d` inputs, and a step that fixes its
-kind leaves out only the runs whose input there is of another kind. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -26,7 +18,6 @@ def SymInput.isOf {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} (x 
   | .clock _ none => match x with | .clock _ none => true | _ => false
   | .clock _ (some ⟨j, _⟩) => match x with | .clock _ (some t) => j == t.machine | _ => false
 
-/-- A kind other than an answer is the input's where both have one pick kind. -/
 theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} {x : Input v} {inp : SymInput L v shs n}
     (h : x.kind = inp.kind) (ha : inp.kind ≠ .answer) : inp.isOf x = true := by
   cases inp with
@@ -42,14 +33,11 @@ theorem SymInput.isOf_of_kind {L : Layout} {shs : List (PendingShape v.event)} {
 
 variable (L : Layout)
 
-/-- The values of the input's terms, where they fit the slots: `inputVals`, and a query's caller and input too, since
-a query is a kind of an unrolled step. -/
 def unrollVals (hc : v.caller.isData = true) : Input v → Option (List Val)
   | .query i caller input => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
     (embedV L _ (Ty.up _ (v.queries.get i).input_data input)).map fun x => [c, x]
   | x => inputVals L hc x
 
-/-- Some value of the type's sort, where one exists, fixed into its SMT sort (`fixV`). -/
 noncomputable def someVal (t : Ty) : Val :=
   open Classical in if h : ∃ w, Sorted L t w then fixV L t h.choose else .bool false
 
@@ -69,7 +57,6 @@ end
 section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
-/-- Where an answer kind's case holds, the request its wire id names is pending, as a request of the kind's shape. -/
 theorem hit_find (s : State v) {shs : List (PendingShape v.event)} {to : Nat} {pending : Term (L.sort (pendingTable shs))}
     {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
     (senv : StepEnv L shs) (k : Fin shs.length) (j : Fin senv.nT)
@@ -120,7 +107,6 @@ end
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Each placed kind sits between the kinds placed before and after it, its terms the constants after theirs. -/
 theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     (∀ p ∈ ks, ∀ c, (p.2 c).tys.length = p.1 ∧ (p.2 c).terms.map (·.2.varNum?) = (List.range p.1).map (fun i => some (c + i))) →
     ∀ x ∈ (placeKinds ks b).1, ∃ pre post c, (placeKinds ks b).1 = pre ++ x :: post ∧
@@ -138,7 +124,6 @@ theorem placeKinds_split : (ks : List (Nat × (Nat → SymInput L v shs n))) →
       simp only [List.flatMap_cons, List.length_append, hf.1, hc]
       omega
 
-/-- Every kind is placed. -/
 theorem placeKinds_mem : (ks : List (Nat × (Nat → SymInput L v shs n))) → (b : Nat) →
     ∀ p ∈ ks, ∃ c, p.2 c ∈ (placeKinds ks b).1
   | [], _ => fun _ h => by cases h
@@ -155,7 +140,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- An answer that names a request names a pending request whose answers have its type. -/
 theorem answer_found {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (hno : (step T v s (.answer to ⟨t, value⟩)).outcome ≠ .halted (.refused .unmatched)) :
     ∃ p, s.pending.find? (·.id == to) = some p ∧ t = answerTy p.request.output p.request.rejection := by
@@ -177,7 +161,6 @@ theorem kindVals_of {n : Nat} {x : Input v} {inp : SymInput L v (shapes v) n} {v
     (hv : unrollVals L hc x = some vs) : kindVals L hc x inp = vs := by
   simp [kindVals, hi, hv]
 
-/-- An answer kind's first constant holds the answer's wire id. -/
 theorem kindVals_answer {n : Nat} {k : Fin (shapes v).length} {j : Fin n} {toT : Term .int} {valT : Term (L.sort _)} {to : Nat} {w : WireVal}
     (hv : (unrollVals L hc (.answer to w)).isSome = true) :
     (kindVals L hc (.answer to w) (.answer k j toT valT))[0]? = some (.int (Int.ofNat to)) := by
@@ -197,9 +180,6 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} (hc : v.caller.isData = true)
   (senv : ServiceEnv L v (shapes v))
 
-/-- A kind a model's step picks is the input's: the selector holds the input's kind, which only that command, query,
-subscription or clock line has, and an answer kind's case holds only at the slot that holds the request its wire id
-names, a request whose answers have the answer's type where the answer names a request. -/
 theorem isOf_of_picks {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) senv.nT)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) senv.nT ans) (c : Nat) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {x : Input v} (hno : (step T v s x).outcome ≠ .halted (.refused .unmatched))
@@ -243,7 +223,6 @@ end
 section
 variable {M : Model} {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 
-/-- A kind that is the input's, whose constants hold the input's values, decodes to the input. -/
 theorem decode_of_isOf {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
@@ -339,7 +318,6 @@ end
 section
 variable {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 
-/-- A value of the type's sort and of its SMT sort, wherever the type's sort holds one. -/
 def SortedIf (L : Layout) (t : Ty) (w : Val) : Prop := (∃ w', Sorted L t w') → Sorted L t w ∧ InTypeSort L t w
 
 theorem someVal_sorted (t : Ty) : SortedIf L t (someVal L t) := fun h => by
@@ -349,7 +327,6 @@ theorem someVals_sorted : (ts : List Ty) → Forall2 (SortedIf L) ts (ts.map (so
   | [] => trivial
   | t :: ts => ⟨someVal_sorted t, someVals_sorted ts⟩
 
-/-- A kind's values are one per constant, each of the constant's sort wherever the sort holds one. -/
 theorem kindVals_sorted {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) (x : Input v) :
     Forall2 (SortedIf L) (p.2 c).tys (kindVals L hc x (p.2 c)) := by
@@ -431,7 +408,6 @@ theorem names_holds (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fr
     (hy : ∀ P : PartialBijection, P.Fixes N → Ty.rel0 P t y y) : Holds M c :=
   (names_rel0 hn (comparable_of_sort? hL hs hd) h (hx ▸ embed_rel _ _ _ hw)).2 (hy _ (PartialBijection.below_fixes N))
 
-/-- A kind that is the input's, whose constants hold a valid input's values, holds its names term. -/
 theorem valid_of_isOf (hL : SortedLayout L) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
@@ -500,8 +476,6 @@ theorem known_holds {shown : List (Term .bool × Term (L.sort .id))} {seen : Lis
     (hx : x.denote M = w) (hy : ∀ i ∈ Ir.idsOf T t y, i.Known seen) : Holds M (knownT L shown t x) :=
   (knownT_iff hs (hx ▸ embed_rel _ _ _ hw)).2 fun i hi => hy i ((idsOf_up T t hd y i).2 hi)
 
-/-- A kind that is the input's, whose constants hold the input's values, holds its `knownT` term where every id the
-input carries is from outside or among `seen`. -/
 theorem known_of_isOf (T : List TypeDecl) {n : Nat} {ans : Bool} {p : Nat × (Nat → SymInput L v (shapes v) n)}
     (hp : p ∈ unrollKinds (L := L) v (shapes v) n ans) (c : Nat) {x : Input v} {vs : List Val}
     (hv : unrollVals L hc x = some vs)
@@ -587,14 +561,9 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isData = true)
 
-/-- The values of an unrolled step's constants in the model of a run whose step takes the input `x`: the selector holds
-the input's kind, then each kind's values. -/
 noncomputable def stepVals (n i b : Nat) (x : Input v) : List Val :=
   .int (x.kind.pick : Int) :: (placeKinds (unrollKinds (L := L) v (shapes v) n (i != 0)) (b + 1)).1.flatMap (kindVals L hc x)
 
-/-- The step from `s` on `x` after out lines that showed `seen` is one an unrolled step can take: the input's values
-fit the slots and the written bounds, the step stays within the bounds, the input is valid and carries only ids from
-outside or shown (`Input.Shown`), and the step takes place (neither faults nor is refused). -/
 def RunStep (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L T P v s x ∧ x.Shown T seen s ∧
     (step T v s x).outcome.taken = true
@@ -612,10 +581,6 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
-/-- One unrolled step from terms that denote the run's state `s`, whose constants hold the values of a step `x` with
-fitting values from a state within the bounds, on a valid input of shown ids, that is not refused, holds its
-assertions and decodes to `x`, where `x`'s step meets `goal` wherever a kind's terms say what it is. The state after it
-is `unrollOne_at`'s, for a step of a run. -/
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L T (shapes v) S s)
     (hinv : Step.PendingInv P s) (h0 : i = 0 → s.pending = []) (hs : IdsExact M L shown seen)
@@ -816,36 +781,27 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (hc : v.caller.isData = true)
 
-/-- Every step of the run is one an unrolled step can take (`RunStep`), each after the ids the steps before it showed. -/
 def RunFits : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
   | seen, s, x :: xs => RunStep L T P v hc seen s x ∧ RunFits (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
 
-/-- The ids the out lines of the run from `s` on the inputs showed, after `seen`. -/
 def runSeen : List IdV → State v → List (Input v) → List IdV
   | seen, _, [] => seen
   | seen, s, x :: xs => runSeen (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
 
-/-- Every step of the run is within the bounds: its input's values fit them and the written bounds, and the step stays
-within them. The part of `RunStep` that is the bounds; the rest is what `Step.Assumption.ofRuns` names. -/
 abbrev RunIn : State v → List (Input v) → Prop :=
   Step.EachStep T fun s x => (unrollVals L hc x).isSome ∧ L.written.input x = true ∧ StepFits L T P v s x
 
-/-- A run within the bounds whose inputs `Step.ShownRun` allows after `seen`, with no step faulting, is one an unrolled
-run can take. -/
 theorem runFits_shown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → RunIn L T P v hc s xs →
     Step.ShownRun T seen s xs → Step.TakenRun T s xs → RunFits L T P v hc seen s xs
   | _, _, [], _, _, _ => trivial
   | _, _, _ :: xs, ⟨hin, hins⟩, ⟨hx, hxs⟩, hn => ⟨⟨hin.1, hin.2.1, hin.2.2, hx, hn.1⟩, runFits_shown _ _ xs hins hxs hn.2⟩
 
-/-- A run within the bounds on which `Step.Assumption.ofRuns` holds is one an unrolled run can take. -/
 theorem runFits_of (s : State v) (xs : List (Input v)) (hin : RunIn L T P v hc s xs)
     (hA : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T s xs) : RunFits L T P v hc [] s xs :=
   runFits_shown L T P v hc [] s xs hin (hA .idsShownBeforeUse (by simp [Step.Assumption.ofRuns]))
     (hA .stepsTaken (by simp [Step.Assumption.ofRuns]))
 
-/-- The values of an unrolled run's constants, from step `i` with its selector at the constant `b`, in the model of the
-run on the inputs `xs`. -/
 noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Val
   | _, _, [] => []
   | i, b, x :: xs => stepVals L v hc n i b x ++
@@ -853,7 +809,6 @@ noncomputable def runVals (n : Nat) : Nat → Nat → List (Input v) → List Va
 
 end
 
-/-- Each input's kind is the pick its step fixes, where it fixes one (`unrollOne`). -/
 def PicksFit {v : ServiceV} (fs : List (Option (PickKind v))) (xs : List (Input v)) : Prop :=
   Forall2 (fun f x => f.all (· == x.kind) = true) fs xs
 
@@ -866,8 +821,6 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
-/-- An unrolled step's constants and their values in a run's model: one value per constant, of its sort wherever the
-sort holds one, all data. -/
 theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat)
     (f : Option (PickKind v)) (x : Input v) :
     Forall2 (SortedIf L) (unrollOne L T P v senv goal S shown i b f).tys (stepVals L v chk.callerData senv.nT i b x) ∧
@@ -886,7 +839,6 @@ theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v
     · obtain ⟨⟨p, hpk, c, rfl⟩, -⟩ := hat.2 y hy
       exact unrollKinds_data chk.callerData hpk c t ht
 
-/-- The constant after an unrolled step is past its values. -/
 theorem unrollOne_next_vals (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) (x : Input v) :
     (unrollOne L T P v senv .taken S shown i b f).next = b + (stepVals L v chk.callerData senv.nT i b x).length := by
   rw [unrollOne_next senv S shown i b f, forall2_length (unrollOne_vals chk senv .taken S shown i b f x).1]
@@ -908,9 +860,6 @@ theorem unrollSteps_vals : (xs : List (Input v)) → (fs : List (Option (PickKin
     simp only [unrollSteps, ho, runVals, ← hb'] at ih ⊢
     exact ⟨forall2_append h1.1 ih.1, fun t ht => (List.mem_append.1 ht).elim (h1.2 t) (ih.2 t)⟩
 
-/-- The steps of an unrolled run from terms that denote the run's state `s`, after steps whose shown positions are
-exactly `seen`, whose constants hold a fitting run's values, hold their assertions and are that run; the state their
-last step leaves denotes the run's last state, and their shown positions are exactly the ids its out lines showed. -/
 theorem unrollSteps_covers (hL : SortedLayout L) : (xs : List (Input v)) → (fs : List (Option (PickKind v))) →
     PicksFit fs xs → (S : SymState L v (shapes v)) →
     (shown : List (Term .bool × Term (L.sort .id))) → (i b : Nat) → {s : State v} → {seen : List IdV} → StateRel M L T (shapes v) S s →
@@ -972,11 +921,6 @@ section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
   (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
-/-- Every run is a model of its unrolled script: where no input kind's encoding has a gap, a run of one input per
-step from the initial state, each of the kind its step fixes (`PicksFit`), whose inputs fit the slots and are valid, whose steps stay within the bounds and do not fault, gives a
-model whose variables hold values of their sorts, whose steps are that run, and which satisfies every assertion of the
-run. So the run with a goal has no model exactly when no such run satisfies the goal (`UnrollBase.holds_withGoal`):
-search's "unreached within `d` steps" rests on this. -/
 theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
     {xs : List (Input v)} (hpk : PicksFit fs xs) (hfits : RunFits L T P v chk.callerData [] (Step.State.init v) xs) :

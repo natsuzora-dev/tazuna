@@ -1,10 +1,5 @@
 import Tazuna.Smt.Shown
 
-/-! The ids a step's out lines show, as positions of its terms (`StepOut.shownT`): its answer's output or rejection,
-its events, the inputs of the requests it sends. Each part is guarded by the condition under which the step reaches
-it, so where the terms say what the step's result is and the step does not fault, the positions whose conditions hold
-are exactly the ids the result shows (`shown_exact`, against `Result.shownIds`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -12,24 +7,18 @@ open Tazuna.Ir
 section
 variable (L : Layout) {e : Ty}
 
-/-- The id positions of the input of the request a pending entry holds, one per shape from `k`, each under the
-condition that the entry is of that shape. -/
 def entryIds (d : Nat) (entry : Term (.dt d)) : List (PendingShape e) → Nat → List (Term .bool × Term (L.sort .id))
   | [], _ => []
   | sh :: shs, k => guardIds (Term.is d k entry) (idsT L sh.input (.sel d k 1 entry)) ++ entryIds d entry shs (k + 1)
 
-/-- The id positions of the inputs of the requests the slots write. -/
 def newsIdsT (shs : List (PendingShape e)) (news : List (PendingSlot L shs)) : List (Term .bool × Term (L.sort .id)) :=
   match L.find? (pendingEntry shs) with
   | some _ => news.flatMap fun ps => guardIds ps.flag (entryIds L (L.dtOf (pendingEntry shs)) ps.entry shs 0)
   | none => []
 
-/-- The id positions a step's end shows: its events', then its requests' inputs'. -/
 def FinishOut.shownT {v : ServiceV} (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) : List (Term .bool × Term (L.sort .id)) :=
   fo.events.flatMap (fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) ++ newsIdsT L shs fo.news
 
-/-- The id positions a step's out lines show, each where the step reaches it: a command's rejection or end, a query's
-output, the end of an answer, an event or a clock line. -/
 def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → List (Term .bool × Term (L.sort .id))
   | .command i _ _, .command o =>
     let admitted := o.admitted
@@ -72,7 +61,6 @@ theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × 
   cases h2'
   rfl
 
-/-- The ids the requests' lines show. -/
 abbrev linesIds (T : List TypeDecl) (ps : List (Step.Pending e)) : List IdV :=
   ps.flatMap fun p => Ir.idsOf T p.request.input p.request.value
 
@@ -87,7 +75,6 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
   have h1 : x.2.1 = Ty.up b hb (Ty.down _ h x).2.1 := h0.symm.trans (e1.trans e2)
   exact (Ty.down_up b hb _).symm.trans (congrArg (Ty.down b hb) h1.symm)
 
-/-- The ids of a request's input are the structure-level ids of its fields' input. -/
 theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i : IdV) :
     i ∈ Ir.idsOf T (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
   have hr : (Ty.tuple sh.toRequestShape.fields).isData = true := sh.hfields
@@ -98,7 +85,6 @@ theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i
   rw [down_snd_fst sh.hdata hin fx]
   exact idsOf_down T hin _ i
 
-/-- A pending entry's positions are exactly the ids of the input of the request it codes. -/
 theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
     (shs : List (PendingShape e)) → (k0 : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) →
     RelAlts L d' k0 (shs.map PendingShape.fields) x (entry.denote M) →
@@ -129,7 +115,6 @@ where
         (idsT L sh.input (.sel d' k 1 entry))).append (entryIds_none hx (k + 1) (by omega) shs)
       simpa [entryIds] using h
 
-/-- The news slots' positions are exactly the ids of the inputs of the requests the step writes for them. -/
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
     {news : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
     (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
@@ -180,7 +165,6 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
     obtain ⟨z, -, hz⟩ := forall2_mem_left hq' x (hp.mem_iff.2 hx)
     exact ⟨x, hp.mem_iff.2 hx, z, hz, (hu x _ _ hpw hz).1 hi⟩
 
-/-- The event slots' positions are exactly the ids of the events applied. -/
 theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : List v.event.den0}
     (h : EventsRel M L S evs) :
     IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) (evs.flatMap (Ir.idsOf T v.event)) := by
@@ -192,8 +176,6 @@ theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : Li
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
   exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up T v.event v.event_data y i) evs).symm
 
-/-- A step's end that does not fault, from a step in progress that has applied and sent nothing yet: its positions are
-exactly the ids its result shows. -/
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
@@ -209,8 +191,6 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
       refine ((events_exact (T := T) hE.events).append (news_exact (T := T) hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
-/-- `step_encode`'s terms of a step say exactly which ids it shows: where they say what the step's result is and it does not
-fault, the positions of its out lines whose conditions hold are exactly the ids the result shows. -/
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
     (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))

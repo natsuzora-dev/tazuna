@@ -2,13 +2,6 @@ import Tazuna.Smt.Commute
 import Tazuna.Smt.Cover
 import Tazuna.Smt.LayoutCovers
 
-/-! What a commute line's answers say of a state: the two effects of its kinds commute from every step in progress whose
-state fits the slots and whose two effects some value codes (`commutes_at`). The state's values and the two effects'
-make a model of the question's variables (`coverModel`), as for the step questions, so the per-model theorem
-(`commute_sound`) applies. An unsat target question says so where the bound question is unsat too, or where the codes
-of the two kinds and of `apply` fit (`CommuteCodesFit`) and every internal step the two orders run fits
-(`CommuteFits`). Either way the line reads `Prove.withinBounds` (`CommuteVerdict`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -31,7 +24,6 @@ theorem occupied_mem {sv : List (Bool × List Val)} {p : Bool × List Val} (hp :
   exact ⟨p, hp, by simp [h]⟩
 
 mutual
-/-- A value that codes data has its type's sort. -/
 theorem sorted_of_relData : (t : Ty) → (x : t.den0) → (z : Val) → RelData L t x z → Sorted L t z
   | .int, x, _, h | .point _, x, _, h | .span, x, _, h | .bool, x, _, h => ⟨x, h⟩
   | .str, x, _, h => ⟨(x : Str), h⟩
@@ -83,7 +75,6 @@ theorem sorted_capRel {t : Ty} {f : Fun t} {z : Val} (h : CapRel L f z) : Sorted
   obtain ⟨d, n, vals, hf, hz, hr⟩ := h
   exact ⟨d, n, vals, hf, hz, sortedVs_of_relDatas f.Γ f.env vals hr⟩
 
-/-- A value that codes an own effect has the effect datatype's sort. -/
 theorem effectSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
     (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) : EffectSorted L e z := by
   obtain ⟨d, n, hf, hr⟩ := h
@@ -105,8 +96,6 @@ theorem effectSorted_of_rel {e : Ty} {x : OwnEffectV e} {z : Val}
         obtain ⟨-, rfl, rfl, -, -, hΓ, vi, va, rfl, hi, hcap⟩ := hh
         exact ⟨sorted_of_relData _ _ _ hi, hΓ ▸ sorted_capRel hcap, trivial⟩
 
-/-- An own effect some value codes is coded by one of its effect datatype's sort: its fields fixed (`fixV`), which
-keeps them related. -/
 theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : RelV L (.dsl .effect [e]) (EffectV.own x) z) :
     ∃ z', RelV L (.dsl .effect [e]) (EffectV.own x) z' ∧
       ∀ dts σ, L.datatypes? = some dts → L.sort? (.dsl .effect [e]) = some σ → Val.InSort dts σ z' := by
@@ -153,7 +142,6 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
       have hss' : fss[(L.effectsOf e).length + k]? = some ss := hss.trans hss''
       exact inSort_ctor hD2 hss' (fixVs_inSorts hd key.fields hdata vals ss hss'')
 
-/-- The values of a commute question's index variables. -/
 def witVals (ws : Nat → Nat) : List Val := (List.range 6).map fun i => .int (ws i)
 
 theorem coverModel_prefix {base : List Val} (rest : List Val) {n : Nat} (h : n < base.length) :
@@ -161,8 +149,6 @@ theorem coverModel_prefix {base : List Val} (rest : List Val) {n : Nat} (h : n <
   rw [coverModel_vars (L := L) (w := base[n]) (by rw [List.getElem?_append_left h, List.getElem?_eq_getElem h]),
     coverModel_vars (List.getElem?_eq_getElem h)]
 
-/-- Models of a commute question's variables whose index variables start at `w`: the state's values, then the two
-effects', then 0 up to `w`, then any index values; each agrees with `M0` on the state's and effects' variables. -/
 theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
     {x1 x2 : OwnEffectV v.event}
     (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z) :
@@ -294,11 +280,6 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
       subst hs
       trivial
 
-/-- What the commute lines say of a state, whichever verdict each reads: any two waiting own effects commute from every
-step in progress whose state fits the slots, whose names are below its counter, whose pending requests and waiting
-effects are the program's, and whose two effects some value codes, some input kind's step can have waiting together
-(`coQueued`) and have inputs their sites send (`sendPat`), where every line reading within the bounds has the two
-orders fit the slots. -/
 theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}

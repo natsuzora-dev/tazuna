@@ -1,19 +1,11 @@
 import Tazuna.Semantics.Valid
 
-/-! What a verdict assumes of a run. What a line's `assumes` states (`Assumption.idsShownBeforeUse`) is that ids the
-service made are used only after they appeared on an out line, and outside ids are unrestricted: guarding against guessed ids is the
-implementation's job. `ShownRun` is that sentence: it follows the ids each step's out lines show (`Result.shownIds`), and
-an input may carry an id the service made only once one of them showed it (`Input.Shown`). It implies `ValidRun` (an id
-counts once its counter is below the state's, shown or not), which the inductive proofs read, so every verdict over all
-runs on valid inputs holds of the runs the sentence allows. -/
-
 namespace Tazuna.Ir
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- `p` at every step of the run from `s`: at the state the run has reached when each input comes. -/
 def EachStep (p : State v → Input v → Prop) : State v → List (Input v) → Prop
   | _, [] => True
   | s, x :: xs => p s x ∧ EachStep p (step T v s x).state xs
@@ -23,10 +15,8 @@ instance EachStep.decidable {p : State v → Input v → Prop} [hp : ∀ s x, De
   | _, [] => .isTrue trivial
   | s, x :: xs => @instDecidableAnd _ _ (hp s x) (EachStep.decidable _ xs)
 
-/-- Inputs each valid at the state the run has reached when it comes. -/
 abbrev ValidRun : State v → List (Input v) → Prop := EachStep T fun s x => x.Valid s
 
-/-- The step took place: it neither faults nor is refused. -/
 def _root_.Tazuna.Ir.Outcome.taken : Outcome → Bool
   | .halted (.refused _) | .halted (.fault _) => false
   | _ => true
@@ -35,13 +25,8 @@ theorem _root_.Tazuna.Ir.Outcome.taken_fault {o : Outcome} (h : o.taken = true) 
     o ≠ .halted (.fault f) := by
   rintro rfl; cases h
 
-/-- Every step of the run takes place: none faults, none is refused. A fault is a spec bug that prove reports on its
-own, and a search over runs leaves runs through one out; a refused input leaves the state as it was and shows no out
-line (`step_refused`), so leaving it out loses no state and no line. -/
 abbrev TakenRun : State v → List (Input v) → Prop := EachStep T fun s x => (step T v s x).outcome.taken = true
 
-/-- The ids an input carries, in the order its in line writes them: a request's caller and input, an answer's value,
-an event's value, the key of the timer a clock line names. -/
 def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .command i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.commands.get i).input input
   | .query i caller input => Ir.idsOf T v.caller caller ++ Ir.idsOf T (v.queries.get i).input input
@@ -50,24 +35,18 @@ def _root_.Tazuna.Ir.Input.ids : Input v → List IdV
   | .clock _ none => []
   | .clock _ (some t) => Ir.idsOf T _ t.key
 
-/-- The ids a step's out lines show: its answer's output or rejection, its events, the inputs of the requests it
-sends. -/
 def _root_.Tazuna.Ir.Result.shownIds (r : Result v) : List IdV :=
   (match r.outcome with
     | .halted (.answered ⟨t, x⟩) | .halted (.rejected ⟨t, x⟩) => Ir.idsOf T t x
     | _ => []) ++ r.events.flatMap (Ir.idsOf T v.event) ++ r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
 
-/-- Whether an id is from outside the service, or one of `seen`. -/
 def _root_.Tazuna.Ir.IdV.Known (seen : List IdV) : IdV → Prop
   | .named _ => True
   | i => i ∈ seen
 
-/-- The input carries only ids from outside and ids among `seen`, and its names are below the counter (`Input.Valid`,
-which a wire value's ids already give when every id in `seen` is). -/
 def _root_.Tazuna.Ir.Input.Shown (seen : List IdV) (s : State v) (x : Input v) : Prop :=
   x.Valid s ∧ ∀ i ∈ x.ids T, i.Known seen
 
-/-- Inputs each carrying only ids from outside and ids an earlier step's out lines showed, after `seen`. -/
 def ShownRun : List IdV → State v → List (Input v) → Prop
   | _, _, [] => True
   | seen, s, x :: xs => x.Shown T seen s ∧ ShownRun (seen ++ (step T v s x).shownIds T) (step T v s x).state xs
@@ -77,36 +56,22 @@ theorem ShownRun.valid : {seen : List IdV} → {s : State v} → {xs : List (Inp
   | _, _, [], _ => trivial
   | _, _, _ :: _, ⟨hx, hxs⟩ => ⟨hx.1, ShownRun.valid hxs⟩
 
-/-- An assumption a proof rests on beyond the spec's invariants: what it says of a run. A line's `assumes` names it by
-its constructor's name. -/
 inductive Assumption where
-  /-- Ids the service made are used only after they appeared on an out line; outside ids are unrestricted
-  (`ShownRun` from the initial state, which implies `ValidRun`, the weaker condition the inductive proofs read). -/
   | idsShownBeforeUse
-  /-- Every step of a run takes place: none faults, none is refused (`TakenRun`). -/
   | stepsTaken
-  /-- Every step before the last takes place, so a run a fault target breaks ends in its fault (`TakenRun` of all but
-  the last input). -/
   | stepsBeforeLastTaken
 
-/-- What the assumption says of the run from `s` on `xs`. -/
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .idsShownBeforeUse => ShownRun T []
   | .stepsTaken => TakenRun T
   | .stepsBeforeLastTaken => fun s xs => TakenRun T s xs.dropLast
 
-/-- What a search over the runs from the initial state assumes of them: search's and explore's unreached targets rest on it. -/
 def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 
-/-- What prove's step, response and commute lines assume of the run that reached the step: `run_lines` takes it, and
-`fault_sound` and the response theorems take `ValidRun`, which it implies (`ShownRun.valid`). -/
 def Assumption.ofSteps : List Assumption := [.idsShownBeforeUse]
 
-/-- What a search for a run that ends in a fault assumes of it: search's unsettled and explore's not-violated fault
-targets rest on it. -/
 def Assumption.ofBreaks : List Assumption := [.idsShownBeforeUse, .stepsBeforeLastTaken]
 
-/-- Every state a run on valid inputs reaches from a state whose names are below its counter keeps them so. -/
 theorem run_supp (hv : v.Equivariant) {P : List AnySite}
     (hP : SitesUnique P) (hr : v.Reach P) : (s : State v) → PendingInv P s → StateBelowCounter s → (xs : List (Input v)) →
     ValidRun T s xs → StateBelowCounter (run T v s xs).1

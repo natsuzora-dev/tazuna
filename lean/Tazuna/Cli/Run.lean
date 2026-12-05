@@ -11,25 +11,17 @@ import Tazuna.Trace.ReplayOk
 import Tazuna.Smt.SearchGoal
 import Tazuna.Trace.Verify
 
-/-! What prove, explore and search share: their options, the solver pool, the lines of an encoding gap and of a
-service's scope, the targets' texts, and the traces explore and search write for a run they found. -/
-
 
 namespace Tazuna.Cli
 
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- Why a sat answer gives no line of its own (`Answer.satNoLeanValue`), after the words "a solver model". -/
 def noLeanValue : String := "holds a string with a surrogate code point, which no Lean string holds"
 
-/-- The engine bug's words for solver output that does not read as an answer (`Answer.failed`). -/
 def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
-/-- A service of a checked spec with what its checks give the commands: its membership, so `c.checked` applies, the
-bounds its model's scope gives it, and its layout's service environment, which `serviceEnv_ofService` proves is
-found. -/
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
@@ -42,7 +34,6 @@ def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, Se
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
 
-/-- Each service of the model's spec, in order, within the bounds the model gives it. -/
 def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
     ⟨v, hv, cm.bounds v hv, serviceEnvOf (serviceEnv_ofService (bnd := cm.bounds v hv) hv)⟩
@@ -62,8 +53,6 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-/-- The input kind as a line's step names it, with `an` naming each answer shape (`answerName`). An answer's slot is
-no part of it: no step reads where its request waits (`State.front`). -/
 def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → String) : SymInput L v shs n → String
   | .command i .. => "command " ++ (v.commands.get i).name
   | .query i .. => "query " ++ (v.queries.get i).name
@@ -73,9 +62,6 @@ def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → String
   | .clock _ none => "clock"
   | .clock _ (some ⟨j, _⟩) => "clock firing " ++ (v.machines.get j).name
 
-/-- The input kind as a question's name holds it: its text, which names it by what the spec calls it, so adding or
-removing another kind renames no question; an answer adds its shape's and slot's places, which tell apart answers
-of shapes of one content and search's answers at each slot. -/
 def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → String) (inp : SymInput L v shs n) : String :=
   match inp with
   | .answer k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
@@ -85,13 +71,11 @@ end
 
 -- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
 set_option linter.tazuna.silentDefault false in
-/-- The shortest prefix of `d`, of at least 4 characters, that starts none of `others`, as git abbreviates a hash. -/
 def abbrevDigest (d : String) (others : List String) : String :=
   let n := ((List.range (d.length + 1)).drop 4).find? (fun k => others.all fun o => o.toList.take k != d.toList.take k)
     |>.getD d.length
   String.ofList (d.toList.take n)
 
-/-- The declared types a layout holds, by their index: those a line about its service can name. -/
 def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
   L.types.filterMap fun (t, _) => match t with
     | .adt i .. => some i
@@ -99,10 +83,6 @@ def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
 
 -- A type the table does not declare shows by its index.
 set_option linter.tazuna.silentDefault false in
-/-- The name a line gives the declared type `i`: its name without its module, as code that imports it unqualified
-writes it, and where another type of `scope` of other content has that name too, `~` and the shortest prefix of its
-content digest that tells it from theirs (`Content.declText`; owner rule T10, as Unison's `foo#a1b2`). So the module
-that declares a type reaches no line, and a suffix depends only on the types of `scope`, a service's layout. -/
 def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : String :=
   let name (j : Nat) : String := shortName ((T[j]?.map (·.name)).getD s!"type{j}")
   let digest (j : Nat) : String := ((T[j]?.map fun d => Sha256.hex (Content.declText d).toUTF8)).getD ""
@@ -112,8 +92,6 @@ def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : String :=
 section
 private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", [], [⟨ctor, [⟨none, .int⟩]⟩]⟩
 
--- Alone, a type shows its name; beside another of that name and other content, each gets its own suffix; beside one of
--- the same content, the two show alike.
 #guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0] 0 == "Event"
 #guard (typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0).startsWith "Event~"
 #guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0 !=
@@ -123,13 +101,11 @@ end
 
 -- A type that is no tuple, function or parameter has a name.
 set_option linter.tazuna.silentDefault false in
-/-- A type as Gleam writes it, each declared type by `name` and every other by its name without its module. -/
 partial def tyText (name : Nat → String) : Ty → String
   | .tuple ts => s!"#({", ".intercalate (ts.map (tyText name))})"
   | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText name))}) -> {tyText name r}"
   | .param k => s!"t{k}"
   | .adt i args _ => applied (name i) (args.map (tyText name))
-  -- The type table names declared types alone, which the case above shows.
   | t => match t.head? [] with
     | some (n, args) => applied (shortName n) (args.map (tyText name))
     | none => reprStr t
@@ -144,28 +120,18 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable →
   | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
   | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
 
-/-- The written bounds of the service's scope as lines print them, in the shape `bounds` writes them: `atMost`, then
-under `except` each bound in the order the scope lists them, by the field (check rejects a field bound that reads none,
-`Illegal.bounds`) or the machine it names. The slots are no part of them: they are how a script holds values, not what
-a verdict speaks of. -/
 def writtenFields {r : Ty} (b : BoundsV r) : List (String × Json) :=
   [("bounds", Json.mkObj [("atMost", Lean.toJson b.atMostNat), ("except", Json.arr (b.except.map fun c =>
     Json.mkObj [(match c.of with
       | .instances m _ _ => ("machine", Json.str m)
       | col => ("field", Lean.toJson col.reads)), ("atMost", Lean.toJson c.atMostNat)]).toArray)])]
 
-/-- The bounds a line about runs is scoped to, from whether a step can go past the bounds (`left`: a bound question is
-not unsat) and whether every input within the written bounds and the initial state fit them: none where neither can
-leave them, as every state a run on such inputs reaches is then within them (`run_within`); else the written bounds. -/
 def runScope (left fits : Bool) (scope : List (String × Json)) : Option (List (String × Json)) :=
   if left || !fits then some scope else none
 
-/-- A builder's gap as a line. -/
 def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (LineField × Json) :=
   (.undecided .unencodable, [(.gap, Json.str (l.text (typeName T L.declared)))])
 
-/-- The options of `prove`, `explore` and `search`: the model `--model` names, if any, the prefix `--only` keeps lines
-by, how many solvers run at once, the cache directory, and the wall-clock limit of the run in seconds, if any. -/
 structure Options where
   model : Option String := none
   only : Option String := none
@@ -175,9 +141,6 @@ structure Options where
 
 -- An IR path without a directory part is in the working directory.
 set_option linter.tazuna.silentDefault false in
-/-- The arguments of `prove`, `explore` and `search` after their own: `--model <name>`, `--only <prefix>`, `--jobs <n>`
-and `--timeout <seconds>` in any order, then `--ir <path>`. The cache lives beside the IR, in the user's build
-directory. -/
 def optionsOf : List String → Option (Options × String) :=
   go {}
 where
@@ -189,22 +152,18 @@ where
     | "--timeout" :: n :: rest => n.toNat?.bind fun t => go { o with timeout := some t } rest
     | _ => none
 
-/-- The model a run checks in: its name and its values the lines name. -/
 structure RunModel where
   name : String
   model : ModelV
 
-/-- The `scope` field of a line whose verdict rests on the model: its name and the values of it the verdict reads. -/
 def RunModel.field (m : RunModel) (values : List (String × Json)) : LineField × Json :=
   (.scope, Json.mkObj (("model", Json.str m.name) :: values))
 
-/-- An undecided line with the resource limit it ran out of, where it is an unknown answer, which that limit decides. -/
 def RunModel.undecided (m : RunModel) (k : Kind) (fields : List (LineField × Json)) : List (LineField × Json) :=
   match k with
   | .undecided .unknown => fields ++ [m.field [("resourceLimit", Json.num m.model.resourceLimit)]]
   | _ => fields
 
-/-- Prints the engine's bug, as `internal` does, for a stage, which then gives nothing. -/
 def stop {α : Type} (message : String) : CliM (Option α) := do
   internal message
   pure none
@@ -214,15 +173,10 @@ what it builds from as its argument: a job closed over it would have that work f
 onto the thread that makes the jobs. -/
 abbrev Job := Nat × (Nat → IO Unit)
 
-/-- `f` as a job, and where its result lands; none once the pool has run means the job never ran, an engine bug. -/
 def Job.of {α : Type} (f : IO α) : IO (Job × IO.Ref (Option α)) := do
   let r ← IO.mkRef none
   pure ((0, fun _ => do r.set (some (← f))), r)
 
-/-- Every job, at most `jobs` at a time, each taken in order by the next free worker. Past the solver's deadline
-(`Solver.stopped`, which a solver past the safety net also sets) no worker takes another job, and the call returns at
-once without waiting for the jobs that run: their solvers stop themselves, and a job waiting on one that never ran
-would never end. A job cut off so never writes its result. -/
 def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
   let next ← IO.mkRef 0
   let worker : IO Unit := do
@@ -244,21 +198,14 @@ def runAll (solver : Solver) (jobs : Nat) (xs : Array Job) : IO Unit := do
     | .ok () => pure ()
     | .error e => throw e
 
-/-- Every task's result, in order, after all have ended: a batch is read only whole, so which results the reader
-sees, and where it stops at an error, does not depend on which task ended first. -/
 def waitAll {α : Type} (ts : List (Task (Except IO.Error α))) : IO (List α) := do
   let rs ← ts.mapM fun t => (IO.wait t : IO _)
   rs.mapM IO.ofExcept
 
-/-- `f` holding one of the pool's permits, which bound the jobs of a kind running at once. -/
 def withPermit {α : Type} (pool : Std.Semaphore) (f : IO α) : IO α := do
   IO.wait (← pool.acquire).result!
   try f finally pool.release
 
-/-- Whether every question of a dead-target family reads unsat, asked in order: the first answer that is not unsat
-settles that the target is not dead, so the rest are not asked. One job asks them all, so which run is a function of
-the spec and the solver, not of the schedule. A question's script is built only where its direct key has no answer:
-an entry is written only for a question asked from the same inputs, so the kind has that question. -/
 def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) :
     List (List String × Thunk (Option TypedScript)) → IO (Except String Bool)
   | [] => pure (.ok true)
@@ -276,9 +223,6 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     | some (.failed out) => pure (.error (solverFailed out))
     | some _ => pure (.ok false)
 
-/-- The trace of a run a search found, or why it has none. A run whose steps take place (`TakenRun`) and whose inputs
-carry only ids from outside or ones an earlier out line showed has a trace, which reads as the spec
-(`foundTrace_reads`). -/
 def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun T (State.init v) xs then
@@ -289,8 +233,6 @@ def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-/-- A found run's trace reads as the spec from the initial state at its first line's time, so verify replays it as
-passed unless it runs out of tries (`replayAt_iff`). -/
 theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     {chk : Ir.Checked P T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
@@ -322,7 +264,6 @@ def _root_.Tazuna.Ir.BehaviorTarget.text : BehaviorTarget → String
   | .event none => "event"
   | .request x n => "request " ++ x ++ "." ++ n
 
-/-- An own kind as a line's text reads it: `own command <name> <label>`, then ` ~<digest>` where needed. -/
 def OwnName.text (o : OwnName) : String :=
   let word := match o.kind with
     | .command => "command"
@@ -331,7 +272,6 @@ def OwnName.text (o : OwnName) : String :=
   | none => s!"own {word} {o.name} {o.label}"
   | some d => s!"own {word} {o.name} {o.label} ~{d}"
 
-/-- A variant as a field, where the kind or class names one. -/
 def variantField : Option String → List (String × Json)
   | some k => [("variant", .str k)]
   | none => []
@@ -366,8 +306,6 @@ def OwnName.json (o : OwnName) : Json :=
   .mkObj ([("request", .str kind), ("name", .str o.name), ("payload", .str o.label)] ++
     (o.digest.map (("digest", Json.str ·))).toList)
 
-/-- A target as a line's `target` field: a tag naming its kind, and each name as its own field, so names holding
-spaces or parentheses never make two targets read alike. -/
 def Target.json : Target → Json
   | .fault g => g.json
   | .response n => .mkObj [("tag", .str "response"), ("response", .str n)]
@@ -375,8 +313,6 @@ def Target.json : Target → Json
   | .commute a b => .mkObj [("tag", .str "commute"), ("first", a.json), ("second", b.json)]
   | .pair a b => .mkObj [("tag", .str "pair"), ("first", a.json), ("second", b.json)]
 
-/-- A line's `target` field, from the spec. A response's names its time limit as well (`within`, in milliseconds as
-the wire writes a duration), since its name says nothing of the time it was checked against. -/
 def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
   (.target, match t with
     | .response n =>
@@ -387,7 +323,6 @@ def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
       | none => t.json
     | _ => t.json)
 
-/-- A target as `--only` reads it. -/
 def Target.text : Target → String
   | .fault g => g.text
   | .response n => "response " ++ n
@@ -407,16 +342,11 @@ def lastHits (xs : List (Input v)) : Bool :=
   | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
-/-- The trace explore and search write for a run that reaches the target: the run's trace (`foundTrace`, which reads as
-the spec) where its last step shows the target. -/
 def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits T v g xs then .ok tr else .error "misses the target"
 
-/-- A written trace reaches its target. Its lines read as the spec from the initial state at its first line's time,
-so verify replays them as passed unless it runs out of tries (`replayAt_iff`), and the last step of its run from the initial state shows a
-class the target aims at. -/
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
@@ -444,10 +374,6 @@ end
 section
 variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P T v)
 
-/-- The trace explore and search write for a run that breaks the target, with the fault: the run on `xs` from the
-initial state, run in Lean, takes every step before its last (none faults or is refused) and faults there by a fault
-the target covers, and verify replays its trace (the run's lines up to the last step's in line) to a fault the target
-covers at its last line; else why not. -/
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
@@ -468,9 +394,6 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
       | _ => .error "does not fault at its last step"
     else .error "does not take a step before its last"
 
-/-- A run explore or search reports as breaking a target does: the run of its inputs from the initial state takes every
-step before its last and faults there by a fault the target covers, and verify replays the written trace to such a
-fault at its last line. -/
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧

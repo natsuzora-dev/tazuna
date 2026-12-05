@@ -1,11 +1,6 @@
 import Tazuna.Smt.EncodePrim
 import Tazuna.Semantics.Equivariance
 
-/-! Two data values with one code are the same value, reading bags and tables as multisets: the code of a bag or a
-table holds its items in some order, so it fixes the items but not the order the value keeps them in. This is what
-lets a solver compare two results by their codes alone (`relV_same`, `rel0_same`): equal codes give the relation the
-results are compared by with every id renamed to itself, so the solver never searches for a renaming. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -36,7 +31,6 @@ theorem IdV.rel_refl (x : IdV) : IdV.Rel ValRen.refl x x := by
   | named s => exact .inl ⟨s, rfl, rfl⟩
   | fresh c i => exact .inr ⟨c, c, i, rfl, rfl, rfl⟩
 
-/-- Items held by the same occupied slots relate pointwise. -/
 theorem holds2_same {α : Type} {E : α → List Val → Prop} {r : α → α → Prop}
     (h : ∀ x y vs, E x vs → E y vs → r x y) {xs ys : List α} {sv : List (Bool × List Val)}
     (hx : Holds2 E xs sv) (hy : Holds2 E ys sv) : Forall2 r xs ys :=
@@ -50,8 +44,6 @@ theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : 
     exact ⟨j, vals, e, by omega⟩
 
 mutual
-/-- Two values as a step holds them with one code relate with every id renamed to itself: they are the same value,
-bags and tables read as multisets. A type that is not data has no code, so no value of it relates to one. -/
 theorem relData_same : (t : Ty) → {x y : t.den0} → {z : Val} → RelData L t x z → RelData L t y z → Ty.rel0 ValRen.refl t x y
   | .int, _, _, _, hx, hy | .span, _, _, _, hx, hy | .bool, _, _, _, hx, hy => by
     simp only [RelData, RelWith] at hx hy
@@ -139,12 +131,10 @@ theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {x y :
     omega
 end
 
-/-- Two stored data values whose codes are one value are the same, bags and tables read as multisets. -/
 theorem rel0_same {t : Ty} (hd : t.isData = true) {x y : t.den0} {z : Val} (hx : RelV L t (Ty.up t hd x) z)
     (hy : RelV L t (Ty.up t hd y) z) : Ty.rel0 ValRen.refl t x y :=
   relData_same t (relV_up t hd _ _ hx) (relV_up t hd _ _ hy)
 
-/-- `relData_same` for data values as an expression holds them. -/
 theorem relV_same (t : Ty) (hd : t.isData = true) {x y : t.den} {z : Val} (hx : RelV L t x z) (hy : RelV L t y z) :
     Ty.relV ValRen.refl t x y := by
   rw [← Ty.up_down t hd x] at hx

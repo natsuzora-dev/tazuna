@@ -2,20 +2,6 @@ import Tazuna.Smt.SearchGoal
 import Tazuna.Smt.Reached
 import Tazuna.Smt.Cone
 
-/-! Dead targets: prove asks of each behavior target whether a step of each input kind, from a state of the right
-shape whose invariants hold, shows a class the target aims at (`showsAsk`), the `faultVerdict_within` step question with search's goal
-for one step (`kindHitT`) in place of a broken rule. Every state a run on valid inputs reaches is such a state
-(`run_invariants`, `Step.run_supp`), so where every kind's question has no model, no step of such a run that faults
-nowhere shows the class: within the bounds where some step can leave them (`unshown_within`), at any depth where none
-can and every input and the initial state fit them (`unshown_sound`). A model says nothing: its state may be one no run
-reaches. Only a query's answer shows an `answered` class or a query's `invalid` one, and a query changes nothing, so no
-step question is about it and such a target gets no question (`BehaviorTarget.byQuery`).
-
-Before any question, the code answers where it can (`mayShow`, the cone of influence of a step): a query and a command
-no outside caller may send apply no event and send nothing, a step whose functions build no constructor of the
-target's event applies no such event (`Step.step_events`), and a step that applies no event and is no clock line sends
-no request. Such a kind gets no question; where no kind may show the class, the target is dead without one. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -23,14 +9,11 @@ open Tazuna.Ir
 section
 variable {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
-/-- Whether a step of the kind applies no event and sends nothing: a query, or a command no outside caller may send. -/
 def SymInput.silent : SymInput L v shs n → Bool
   | .query .. => true
   | .command k _ _ => !hasOutside (v.commands.get k).callers
   | _ => false
 
-/-- Whether the code leaves it possible that a step of the kind shows a class of an event or request target: an event
-built with the target's constructor, a request at all. Other targets are left to the questions. -/
 def mayShow (P : List AnySite) (T : List TypeDecl) : BehaviorTarget → SymInput L v shs n → Bool
   | .event V, inp => !inp.silent && match eventDecl v with
     | some i => match inp.evs P i with
@@ -47,16 +30,12 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
 
-/-- The question whether a step of the input kind shows a class the target aims at; none where the code (`mayShow`) or
-the kind's terms say it never does. -/
 def showsAsk (P : List AnySite) {n : Nat} (inp : SymInput L v (shapes v) n) (a : StepAsk L v inp.stepKind) : Option TypedScript :=
   if mayShow P T g inp then
     let hit := kindHitT L T g inp a.t.out
     if hit.isFalse then none else some (a.ask hit)
   else none
 
-/-- What an input kind's dead-target answers say: its questions' context is built, its question about the target is
-unsat or not asked, and its bound question is unsat (any depth) or `F` holds, the fit of the step the scope names. -/
 def ShowsLine (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (F : Prop)
     (inp : SymInput L v (shapes v) senv.nT) :
     Prop :=
@@ -68,7 +47,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
-/-- A query's step shows only its own answer, so it shows no class of a target that not only a query shows. -/
 theorem query_unshown {g : BehaviorTarget} (hg : g.byQuery v = false) (s : State v)
     (i : Fin v.queries.length) (c : v.caller.den0) (y : (v.queries.get i).input.den0) :
     ¬ Hits T v g (.query i c y) (step T v s (.query i c y)) := by
@@ -112,8 +90,6 @@ theorem silent_step {inp : SymInput L v shs n} (h : inp.silent = true) {hc : v.c
     exact ⟨rfl, rfl⟩
   | _ => simp [SymInput.silent] at h
 
-/-- Where the code rules a kind out (`mayShow`), no step of the kind from a state whose pending requests hold the
-program's sites shows a class of the target: the cone of influence of the step's events. -/
 theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L v shs n}
     (h : mayShow P T g inp = false) {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x)
     {s : State v} (hs : Step.PendingInv P s) : ¬ Hits T v g x (step T v s x) := by
@@ -166,10 +142,6 @@ theorem mayShow_sound {P : List AnySite} {g : BehaviorTarget} {inp : SymInput L 
 
 end
 
-/-- The dead-target question in one model: where the symbolic state and input decode to a state of the right shape
-whose names are below its counter and whose invariants hold and to an input of the kind, the model satisfies the
-kind's question about the target nowhere, and its bound question nowhere or the step fits the slots, the step faults
-or shows no class the target aims at. -/
 theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {g : BehaviorTarget}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
@@ -192,14 +164,11 @@ theorem step_unshown (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {c
     exact Term.not_holds_of_isFalse M hk hh
   · exact stepAsk_goal chk senv ha hS hsupp hkeys hx hcase hsb hxb hside hheldH hcond (hshow _ rfl) hh
 
-/-- The classes a step shows read its outcome, events and out lines, which moving the answered request first keeps. -/
 theorem hits_front {g : BehaviorTarget} {s : State v} {x : Input v} :
     Hits T v g x (step T v (s.front x) x) ↔ Hits T v g x (step T v s x) := by
   obtain ⟨ho, hev, hout, -⟩ := Step.step_front (T := T) s x
   simp only [Hits, classes, ho, hev, hout]
 
-/-- The step of a run within the bounds, where every input kind's dead-target answers read unsat with each bound
-question unsat or `F`, which makes the step fit the slots. -/
 theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
@@ -238,10 +207,6 @@ theorem unshown_at (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
   · obtain ⟨w, hf⟩ := hf
     rw [hf]; rintro ⟨c, hc, -⟩; simp [classes, answerClasses] at hc
 
-/-- Dead targets within the bounds: where every input kind's dead-target answers about a target that not only a query
-shows read unsat, with each bound question unsat or the step fitting the slots, no step of a run on valid inputs from
-an initial state whose invariants hold that faults nowhere shows a class the target aims at, wherever the state the
-run reached and the input are within the bounds. -/
 theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])
@@ -254,10 +219,6 @@ theorem unshown_within (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
     ¬ Hits T v g x (step T v (run T v (Step.State.init v) is).1 x) :=
   unshown_at chk he senv hg hinit is hvalid x id hl hs hx hxb hno
 
-/-- Dead targets at any depth: where every input kind's dead-target answers about a target that not only a query
-shows read unsat, every bound question too, and the initial state and every value an input within the written bounds
-can carry fit the slots, no step of any run on valid inputs within the written bounds from an initial state whose
-invariants hold that faults nowhere shows a class the target aims at. -/
 theorem unshown_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v} 
     {g : BehaviorTarget} (hg : g.byQuery v = false) (hinit : Step.invariants (Step.State.init v) = [])

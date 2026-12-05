@@ -1,13 +1,6 @@
 import Tazuna.Semantics.Rename
 import Tazuna.Semantics.TyPredicates
 
-/-! Every built-in, and so every expression, preserves the renaming relation: given related arguments it gives related
-results. For the bag and table built-ins this is the claim `Tazuna.Semantics.Builtin` makes in prose, that no
-operation reveals the order a bag or table happens to be stored in, now a theorem (`Prim.den_rel`); for `fresh` it says
-a renamed counter makes the renamed id. `ExprAt.eval_rel` is the fundamental lemma of the logical relation: an
-expression evaluated in related environments gives related values, so every function a spec writes respects every
-renaming. -/
-
 namespace Tazuna.Ir
 
 variable {R : ValRen}
@@ -22,7 +15,6 @@ theorem Ty.relV_up_of {t : Ty} (h : t.isData = true) {x y : t.den0} (hxy : Ty.re
     Ty.relV R t (Ty.up t h x) (Ty.up t h y) :=
   (Ty.relV_up t h _ _).2 hxy
 
-/-- `==` on a data value is `==` on it as data. -/
 theorem Ty.deq_down {t : Ty} (h : t.isData = true) (x y : t.den) : Ty.deq t x y = Ty.deq0 t (Ty.down t h x) (Ty.down t h y) := by
   conv => lhs; rw [← Ty.up_down t h x, ← Ty.up_down t h y]
   exact Ty.deq_up t h _ _
@@ -85,7 +77,6 @@ end Lemmas
 
 section Pick
 
-/-- The fold `pick` takes its best key with: a minimum or a maximum. -/
 theorem foldl_best_perm {op : Int → Int → Int} (hc : ∀ a b, op a b = op b a) (ha : ∀ a b c, op (op a b) c = op a (op b c))
     {x y : Int} {l l' : List Int} (hp : (x :: l).Perm (y :: l')) :
     l.foldl (fun m k => op k m) x = l'.foldl (fun m k => op k m) y := by
@@ -480,9 +471,6 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
   | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided | bounds | bound | tableField | bagField | listField | machineInstances | scenario | stepCommand | stepQuery | stepWait | stepTimer
   | stepAnswerCommand | stepAnswerQuery | stepEvent | stepCommandThen => intro _ _ _; trivial
 
-/-! The fundamental lemma. -/
-
-/-- Environments related by `R`. -/
 abbrev Ty.relsV (R : ValRen) (ts : List Ty) : Ty.dens ts → Ty.dens ts → Prop := Ty.relsWith Dsl.val (Dsl.relV R) R ts
 
 section Access
@@ -618,7 +606,6 @@ section
 variable {G : List Ty} (D : Defs G)
 
 mutual
-/-- Expressions evaluated in related environments give related values. -/
 theorem ExprAt.eval_rel (hD : Ty.relsV R G D.eval D.eval) {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → {ρ ρ' : Ty.dens Γ} → Ty.relsV R Γ ρ ρ' →
     Ty.relV R t (e.eval D D.eval ρ) (e.eval D D.eval ρ')
   | .int _, _, _, _ => rfl
@@ -703,13 +690,10 @@ end
 
 end
 
-/-- Every global relates to itself: each is an expression over the ones before it. -/
 theorem Defs.eval_rel : {G : List Ty} → (D : Defs G) → Ty.relsV R G D.eval D.eval
   | [], .nil => trivial
   | _ :: _, .snoc defs _ body => ⟨ExprAt.eval_rel defs (Defs.eval_rel defs) body trivial, Defs.eval_rel defs⟩
 
-/-- A kept function that returns effects maps related arguments to related effects when the values it captured relate
-to themselves. -/
 theorem EffectFun.apply_rel {ps : List Ty} {r : Ty} (f : EffectFun ps r) (h : Ty.rel0 R (.tuple f.Γ) f.env f.env)
     {xs ys : (Ty.tuple ps).den0} (hxy : Ty.rel0 R (.tuple ps) xs ys) : Ty.relV R r (f.apply xs) (f.apply ys) :=
   ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env f.env).2 h) _ _
@@ -721,12 +705,10 @@ namespace Tazuna.Ir
 
 variable {R : ValRen}
 
-/-- Kept functions written at one site with related captured values have related meanings. -/
 theorem Fun.Rel.fn {t : Ty} {f g : Fun t} (h : Fun.Rel R f g) : Ty.rel0 R t f.fn g.fn := by
   obtain ⟨env', rfl, he⟩ := h
   exact Ty.rel0_down f.ht (ExprAt.eval_rel f.source.defs (Defs.eval_rel f.source.defs) f.source.body ((Ty.relsV_up f.Γ f.source.hΓ f.env env').2 he))
 
-/-- A kept function related to itself has its captured values related to themselves. -/
 theorem Fun.Rel.self_env {t : Ty} {f : Fun t} (h : Fun.Rel R f f) : Ty.rel0 R (.tuple f.Γ) f.env f.env := by
   obtain ⟨env', he, hr⟩ := h
   obtain ⟨⟨Γ, source, env⟩, ht⟩ := f

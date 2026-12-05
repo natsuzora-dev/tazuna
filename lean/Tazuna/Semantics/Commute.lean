@@ -1,19 +1,7 @@
 import Tazuna.Semantics.Support
 
-/-! The question `run_lines` asks of two waiting own effects, and why its answer covers every order of a cascade. Two own
-effects `e1` and `e2` commute from a step in progress `a0` (where neither waits any more) when running `e1` then `e2`
-ends as running them the other way round with the names swapped: `e2` takes the counter it gets after `e1`, and `e1`
-the one it gets first, and the wire ids `e1` sends come before `e2`'s (`canonOther`), so each effect makes the same
-names in both orders, and the results are compared up to renaming the names the two made, every name from before
-kept, and reading collections as multisets (`Commutes`). This is the solver's question: in the canonical order the names already agree, so it has no renaming
-to search for. Swapping the names back is a renaming the cascade respects, and the effects that
-still wait are a frame no internal step reads, so two effects that commute at the front of the queue make every two waiting
-effects commute wherever they wait (`cascade_commutes`), and every order of the cascade agrees with `settle` up to
-renaming the names the cascade made (`cascade_agrees`). -/
-
 namespace Tazuna.Ir
 
-/-- `f` and `f + 1` swapped. -/
 def swapFn (f a : Nat) : Nat := if a = f then f + 1 else if a = f + 1 then f else a
 
 theorem swapFn_swapFn (f a : Nat) : swapFn f (swapFn f a) = a := by
@@ -27,7 +15,6 @@ theorem swapFn_of_ge {f a : Nat} (h : f + 2 ≤ a) : swapFn f a = a := by
   unfold swapFn
   simp only [show a ≠ f by omega, show a ≠ f + 1 by omega, ite_false]
 
-/-- The counters `f` and `f + 1` swapped, every other counter kept. -/
 def PartialBijection.swap (f : Nat) : PartialBijection where
   rel a b := b = swapFn f a
   func := by rintro _ _ _ rfl rfl; rfl
@@ -54,7 +41,6 @@ theorem wireSwap_lt {n m k i : Nat} (h : i < k) : wireSwap n m k i < k := by
   repeat' split
   all_goals omega
 
-/-- `P` followed by the injective `σ`. -/
 def PartialBijection.post (P : PartialBijection) (σ : Nat → Nat) (hσ : ∀ {i j}, σ i = σ j → i = j) : PartialBijection where
   rel a b := ∃ c, P.rel a c ∧ b = σ c
   func := by rintro _ _ _ ⟨c, hc, rfl⟩ ⟨c', hc', rfl⟩; rw [P.func hc hc']
@@ -64,10 +50,8 @@ namespace Step
 
 variable {v : ServiceV} (T : List TypeDecl)
 
-/-- The step in progress with the counter `k`. -/
 def Acc.withFresh (a : Acc v) (k : Nat) : Acc v := { a with state := { a.state with fresh := k } }
 
-/-- The step in progress with its wire ids renamed by the injective `σ`. -/
 def Acc.mapWire (a : Acc v) (σ : Nat → Nat) (hinj : ∀ {i j}, σ i = σ j → i = j)
     (hσ : ∀ i < a.state.nextId, σ i < a.state.nextId) : Acc v :=
   { a with
@@ -87,7 +71,6 @@ def Acc.mapWire (a : Acc v) (σ : Nat → Nat) (hinj : ∀ {i j}, σ i = σ j �
       rintro _ ⟨o, ho, rfl⟩
       exact hσ _ (a.out_lt o ho) }
 
-/-- Renaming the wire ids of one side by an injective `σ` that keeps them below the next one keeps the two related. -/
 theorem Acc.Rel.mapWire {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') {σ : Nat → Nat}
     (hσ : ∀ {i j}, σ i = σ j → i = j) (hlt : ∀ i < a'.state.nextId, σ i < a'.state.nextId) :
     Acc.Rel ⟨R.ctr, R.wire.post σ hσ⟩ a (a'.mapWire σ hσ hlt) := by
@@ -107,8 +90,6 @@ def canonOther (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except Fault (Acc v) 
   pure ((d.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c.state.nextId d.state.nextId)
     wireSwap_inj fun _ => wireSwap_lt)
 
-/-- Two own effects commute from `a0`: where `e1` runs, `e2` after it ends as the canonical other order does, up to
-renaming the names the two made, or both fault; and if `e2` faults first, it still faults after `e1`. -/
 def Commutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
   ∀ b, runOwn T a0 e1 = .ok b →
     (∀ c, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
@@ -118,9 +99,6 @@ def Commutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
 theorem Acc.Rel.withFresh {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') (k k' : Nat) :
     Acc.Rel R (a.withFresh k) (a'.withFresh k') := h
 
-/-- Running `e2` first with its own counter or with the counter it has after `e1` differs by swapping the two
-counters, and the canonical order's wire ids differ from the actual other order's by swapping two blocks, so the two
-orders agree up to renaming the names the two made. -/
 theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) :
@@ -171,7 +149,6 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
 /-- Where the place `j` of a list is once the place `i` is taken out. -/
 def afterErase (i j : Nat) : Nat := if j < i then j else j - 1
 
-/-- `l` with the places `i` and `j` taken out. -/
 def dropTwo {α : Type} (l : List α) (i j : Nat) : List α := (l.eraseIdx i).eraseIdx (afterErase i j)
 
 theorem eraseIdx_eraseIdx_lt {α : Type} : (l : List α) → {i j : Nat} → i < j →
@@ -217,8 +194,6 @@ theorem runOwn_frame_error {a : Acc v} {xs ys : List (OwnEffectV v.event)} {e : 
   | error f' => rw [h0] at h; cases h; rfl
   | ok _ => rw [h0] at h; cases h
 
-/-- The `i`-th waiting own effect runs, and then the one that waited `j`-th: as running the two from the step with both
-taken out, the rest of the queue being a frame neither reads. -/
 theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) {b : Acc v}
     (hb : (ownSys T v).pick a ⟨i, hi⟩ = .ok b) : ∃ A1, ∃ hk : afterErase i j < (ownSys T v).len b,
       runOwn T { a with own := dropTwo a.own i j } a.own[i] = .ok A1 ∧
@@ -241,7 +216,6 @@ theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own
       simp only [ownSys, Acc.ownFront, Fin.getElem_fin, hget, List.eraseIdx_append_of_lt_length hlt]
       rfl
 
-/-- An own step from a step whose names are below its counter sends from the next wire id on. -/
 theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i : Nat}
     (hi : i < a.own.length) {b : Acc v} (hb : runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok b) :
     a.state.nextId ≤ b.state.nextId := by
@@ -253,8 +227,6 @@ theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i 
   · exact h.elim
   · cases h1; exact hl
 
-/-- The own cascade from a step with the counter `f0` and the next wire id `n0` keeps every name below the counter
-and the two numbers no lower. -/
 theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserved (ownSys T v)
     fun a => BelowCounter a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId := by
   intro a ⟨i, hi⟩ b ⟨ha, hf, hn⟩ hb
@@ -266,8 +238,6 @@ theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserve
     have := runOwn_nextId T hv ha hi hb
     omega
 
-/-- Effects that commute in twos at the front of the queue, in the canonical form, wherever `J` holds, make any two waiting own
-effects commute in the cascade there, wherever they wait, up to renaming the names made from the cascade's start on. -/
 theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
     (hP : ∀ a : Acc v, BelowCounter a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
       i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
@@ -300,10 +270,6 @@ theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
       | ok _ => intro h2; exact h2.elim
     · rw [h0] at h1; cases h1
 
-/-- Where every two waiting own effects of a step in progress whose names are below its counter commute in the
-canonical sense, at every step in progress where `J n` holds with `n + 1` steps of fuel left, which an internal step
-keeps as `J n`, every order of the own cascade from one where `J fuel` holds ends as `settle` does, up to renaming the
-names the cascade made and reading collections as multisets, or both fault. -/
 theorem cascade_agrees (hv : v.Equivariant) {J : Nat → Acc v → Prop}
     (hJ : ∀ n a i b, J (n + 1) a → (ownSys T v).pick a i = .ok b → J n b)
     (hP : ∀ n (a : Acc v), BelowCounter a → J (n + 1) a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),

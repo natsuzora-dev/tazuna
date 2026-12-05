@@ -13,25 +13,18 @@ import Tazuna.Ir.Surface
   node a pipe inserts into.
 - `let p = e` followed by the rest of the block matches `e` against `p`, which must match every value. A block that ends
   with `let p = e` has the value of `e`.
-- Type aliases are expanded when the IR is read (`Tazuna.Ir.Surface.readTy`), so elaboration never sees one.
 - `case a, b { p, q | r, s -> .. }` matches the tuple `#(a, b)`; each alternative is its own clause.
-- A labelled argument or pattern without a value is the variable named by the label.
-
-Every global is elaborated once for each instantiation it is used at (and once with its type variables kept rigid), in
-dependency order, so the program has no cycles by construction. -/
+- A labelled argument or pattern without a value is the variable named by the label. -/
 
 namespace Tazuna.Ir.Elab
 
 open Surface (SurfaceTy At)
 
-/-- Why loading stops: a rule of the spec subset the spec breaks, which the spec must change, or an IR no converter
-writes, which the engine reports as an internal error. -/
 inductive Cause where
   | restricted (k : Restricted)
   | converterBug
 deriving Inhabited
 
-/-- Why elaborating one global stops, at a position when one is known. -/
 structure Failure where
   pos : Option At
   message : String
@@ -40,10 +33,8 @@ deriving Inhabited
 
 abbrev E := Except Failure
 
-/-- An IR the converter should not have written. -/
 def fail {α} (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .converterBug⟩
 
-/-- A spec outside the subset Lean gives meaning to, which the spec must change. -/
 def refuse {α} (k : Restricted) (pos : At) (msg : String) : E α := throw ⟨some pos, msg, .restricted k⟩
 
 def strLit (pos : At) (text : String) : E Str := do
@@ -52,19 +43,15 @@ def strLit (pos : At) (text : String) : E Str := do
     | refuse .highCodePoint pos s!"the String literal {text} holds a code point above U+2FFFF, where SMT-LIB strings stop"
   pure s
 
-/-- A failure to load an IR, in a file when one is known. -/
 structure LoadError where
   file : Option String
   pos : Option At
   message : String
   cause : Cause
 
-/-- Whether two errors say the same thing at the same place: a global that uses a refused one meets its error again. -/
 def LoadError.same (a b : LoadError) : Bool :=
   a.file == b.file && a.pos == b.pos && a.message == b.message
 
-/-- Whether `a` prints before `b`: by file, line and column, as tsc and rustc order their errors, one without a file
-or a position after those with one. -/
 def LoadError.before (a b : LoadError) : Bool :=
   let noneLast {α : Type} [Ord α] : Option α → Option α → Ordering
     | some x, some y => compare x y
@@ -79,14 +66,11 @@ def nodup (xs : List String) : Option String :=
   | [] => none
   | x :: rest => if rest.contains x then some x else nodup rest
 
-/-- What the elaborator knows about a global before elaborating its body. -/
 structure Sig where
   tvars : List String
-  /-- The parameters' labels for a function called by name; `none` for a constant. -/
   labels : Option (List (Option String))
   ty : SurfaceTy
 
-/-- The type variables of a signature, in order of first appearance. -/
 partial def tvarsOf (acc : List String) : SurfaceTy → List String
   | .var n => if acc.contains n then acc else acc ++ [n]
   | .con _ args | .tuple args => args.foldl tvarsOf acc
@@ -95,9 +79,6 @@ partial def tvarsOf (acc : List String) : SurfaceTy → List String
 
 def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "List"
 
-/-- Whether a global name belongs to a module whose declarations Lean owns: a module Lean declares (`DslModule`). A
-library of the `tazuna` package, such as `tazuna/calendar`, is written in the spec language and loads as a
-spec's own code. -/
 def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => n.startsWith (m.name ++ ".")
 
 section
@@ -116,7 +97,6 @@ partial def showTy : Ty → String
     | some (n, args) => applied n (args.map showTy)
     | none => reprStr t
 
-/-- Converts a type written in the IR, with `σ` giving the type variables in scope. -/
 partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str
@@ -136,7 +116,6 @@ partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
     | none => throw s!"unbound type variable {n}"
   | .hole h => throw s!"a node's type has a hole {h}"
 
-/-- Whether a source annotation fits a type: holes and type variables the annotation introduces fit anything. -/
 partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Bool
   | .hole _, _ => true
   | a, .dsl .closure [t] | a, .dsl .effectClosure [t] => annotationFits σ a t
@@ -153,7 +132,6 @@ partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Boo
 
 end
 
-/-- Local variables, the innermost first; the empty name binds a value nothing can refer to. -/
 abbrev Scope := List (String × Ty)
 
 def ctx (sc : Scope) : List Ty := sc.map Prod.snd
@@ -171,14 +149,11 @@ def castList {F : List Ty → Type} {a b : List Ty} (pos : At) (x : F a) : E (F 
 section Patterns
 variable (T : List TypeDecl) (σ : List (String × Ty))
 
-/-- An argument of a call, constructor or constructor pattern, placed by label or by position. -/
 structure Placed (α : Type) where
   pos : At
   label : Option String
   value : α
 
-/-- Gleam's argument placement. `labels` are the parameters' labels; positional arguments come before labelled ones
-in the source, in source order, and fill the places no label took. `spread` fills the places left over with `none`. -/
 def place {α} (pos : At) (what : String) (labels : List (Option String)) (first : List α) (args : List (Placed α))
     (last : List α) (spread : Bool) : E (List (Option α)) := do
   let positional := args.filter (·.label.isNone)
@@ -218,7 +193,6 @@ def lookupDecl (pos : At) (name : String) : E ((i : Nat) × (d : TypeDecl) × PL
   | some d => pure ⟨i, d, ⟨h⟩⟩
   | none => fail pos s!"unknown type {name}"
 
-/-- The variant's index into a type's variants `vs`, and its fields' labels. -/
 def variantIndex (pos : At) (d : TypeDecl) (vs : List (List Ty)) (name : String) :
     E (Fin vs.length × List (Option String)) :=
   match d.variants.findIdx? (·.name == name) with
@@ -285,7 +259,6 @@ partial def elabPats : (ts : List Ty) → List Surface.Pat → E ((Δ : Scope) �
   | _, _ => throw ⟨none, "internal: pattern count", .converterBug⟩
 end
 
-/-- The pattern's variables, checked to be distinct. -/
 def elabPatTop (pos : At) (t : Ty) (p : Surface.Pat) : E ((Δ : Scope) × Pat t (ctx Δ)) := do
   let r ← elabPat T σ t p
   if let some n := nodup (r.1.map (·.1) |>.filter (· != "")) then fail pos s!"pattern binds {n} twice"
@@ -293,14 +266,12 @@ def elabPatTop (pos : At) (t : Ty) (p : Surface.Pat) : E ((Δ : Scope) × Pat t 
 
 end Patterns
 
-/-- A `let` pattern must match every value of its type. -/
 def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Exhaustive t [p.shape])) :=
   match exhaustive? t [p.shape] with
   | some h => pure h
   | none => fail pos "let pattern can fail to match"
 
 mutual
-/-- The positions in `Γ` of the variables an expression uses, under `d` binders of its own. -/
 partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
@@ -330,22 +301,17 @@ partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d :
   | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
 end
 
-/-- The variables at the positions `bs` gives, as expressions in `Γ`. -/
 def varsAt {G Γ : List Ty} (pos : At) : (bs : List ((String × Ty) × Nat)) → E (ExprsAt At G Γ (bs.map (·.1.2)))
   | [] => pure .nil
   | ((_, t), i) :: bs => do
     let some v := Var.at? Γ i t | fail pos "internal: a captured variable is not in scope"
     pure (.cons (.var v) (← varsAt pos bs))
 
-/-- What elaborating one body needs: the type table, the type variables in scope, every global's signature, and the
-instances already elaborated (all a body refers to). -/
 structure ElabContext (T : List TypeDecl) (G : List Ty) where
   σ : List (String × Ty)
   sigs : List (String × Sig)
   glob : String → List Ty → Option ((t : Ty) × Var G t)
 
-/-- What fills a parameter or field: an expression from the source, a piped value among them, or a `use` callback with
-its patterns and the rest of the block. Both come from source, so a kept parameter closes over either alike. -/
 inductive Slot where
   | expr (e : Surface.Expr)
   | callback (pos : At) (patterns : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
@@ -358,7 +324,6 @@ def toTyAt (pos : At) (t : SurfaceTy) : E Ty :=
   | .ok t => pure t
   | .error e => fail pos e
 
-/-- The type arguments of the global or primitive `n`, in the order of its type variables `tvars`: each named once. -/
 def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × SurfaceTy)) : E (List Ty) := do
   let keys := targs.map (·.1)
   unless keys.length == tvars.length && tvars.all keys.contains && (nodup keys).isNone do
@@ -373,7 +338,6 @@ def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : ExprAt At G Γ got) : 
   | some ⟨h⟩ => pure (h ▸ e)
   | none => fail pos s!"expected {showTy T want}, found {showTy T got}"
 
-/-- The type as Gleam writes it: a function a structure value keeps is the function. -/
 partial def gleamTy : Ty → Ty
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy t
   | .list t => .list (gleamTy t)
@@ -385,7 +349,6 @@ partial def gleamTy : Ty → Ty
   | .dsl k args => .dsl k (args.map gleamTy)
   | t => t
 
-/-- Checks a node's type annotation against the type computed from its children. -/
 def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × ExprAt At G Γ t) : E ((t : Ty) × ExprAt At G Γ t) := do
   if let .hole _ := ann then return r
   let want ← toTyAt cx pos ann
@@ -419,17 +382,13 @@ def shorthand (pos : At) (label : String) : Surface.Expr := .mk pos (.hole "_") 
 /-! Eta expansion: a constructor used as a value and a function capture mean the functions Lean writes here. Their
 parameters are named with `$`, which no Gleam name contains. -/
 
-/-- `Variant`, a constructor of fields `ps` used as a value: `fn($0, ..) { Variant($0, ..) }`. -/
 def etaCtor (pos : At) (ann : SurfaceTy) (type variant : String) (ps : List SurfaceTy) (r : SurfaceTy) : Surface.Expr :=
   let names := ps.mapIdx fun k _ => s!"${k}"
-  -- Placement wants positional arguments in source order, so each stands one column after the one before.
   let at_ (k : Nat) : At := ⟨pos.line, pos.col + k⟩
   .mk pos ann (.lam ((names.zip ps).map fun (n, p) => .mk n p none) none
     (.mk pos r (.ctor type variant ((names.zip ps).zipIdx.map fun ((n, p), k) =>
       .mk (at_ k) none (some (.mk (at_ k) p (.var n)))))))
 
-/-- `f(before.., label: _, after..)` with `_` of type `p`: `fn($) { f(before.., label: $, after..) }`. The argument
-`$` stands where `_` was written, after every argument before it. -/
 def etaCapture (pos : At) (ann p r : SurfaceTy) (label : Option String) (f : Surface.Expr)
     (before after : List Surface.Arg) : Surface.Expr :=
   let holePos := match before.getLast? with
@@ -588,7 +547,6 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
       | _ => fail pos s!"unknown operator {op}"
     annotated cx pos ann r
 
-/-- `Variant(args)`. -/
 partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : String) (args : List Surface.Arg) :
     E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨i, d, _⟩ ← lookupDecl T pos type
@@ -606,7 +564,6 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
   let es ← elabSlots sc pos (vs.get v) slots
   pure ⟨.adt i targs vs, .ctor v es⟩
 
-/-- `f(args)` with extra unlabelled arguments before (a pipe) or after (a `use` callback) the written ones. -/
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)
     (first last : List Slot) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
@@ -628,9 +585,6 @@ partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
   let fe ← coerce cx pos (.fn [p] r) ft fe
   pure ⟨r, .call fe (.cons (← elabSlot sc p arg) .nil)⟩
 
-/-- A function a structure built-in keeps, closed over the variables it uses: its source, which `source` elaborates in a
-scope, elaborated again in a scope of only those, so it needs no renaming. `close` builds the node from the site, the
-captured variables and the source. -/
 partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
     (close : {Γ' : List Ty} → At → ExprsAt At G (ctx sc) Γ' → (Ty.tuple Γ').isData = true →
       (Ty.tuple Γ').holdsFn = false → ExprAt At G Γ' u → E (ExprAt At G (ctx sc) r)) : E (ExprAt At G (ctx sc) r) := do
@@ -660,7 +614,6 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
       value Lean cannot keep as data: capture only the data the function reads"
 
-/-- `use pats <- f(..)` and the rest of the block, as the callback it passes: `fn(pats) { rest }`. -/
 partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
     (ps : List Ty) (r : Ty) : E (ExprAt At G (ctx sc) (.fn ps r)) := do
   unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
@@ -678,8 +631,6 @@ partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option 
   let be ← castList (F := fun Γ => ExprAt At G Γ r) pos be (b := ps ++ ctx sc)
   pure (.lam be)
 
-/-- What fills a parameter of type `t`: a kept parameter closes over its source, which a pipe or a `use` callback
-fills as an argument does. -/
 partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (ExprAt At G (ctx sc) t) := do
   let pos := match src with
     | .expr e => e.pos
@@ -736,7 +687,6 @@ partial def elabItems (sc : Scope) (t : Ty) : List Surface.Expr → E (ItemsAt A
     let ⟨u, x⟩ ← elabExpr sc e
     pure (.cons (← coerce cx e.pos t u x) (← elabItems sc t es))
 
-/-- A `let`'s value, refused where the `let` annotates it with another type. -/
 partial def elabLetValue (sc : Scope) (pos : At) (ann : Option SurfaceTy) (value : Surface.Expr) :
     E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨t, x⟩ ← elabExpr sc value

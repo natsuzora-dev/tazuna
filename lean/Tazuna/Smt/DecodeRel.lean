@@ -2,12 +2,6 @@ import Tazuna.Smt.Decode
 import Tazuna.Smt.CodeInjective
 import Tazuna.Smt.Wf
 
-/-! Decoding is total on codes: an SMT value that codes a value of a comparable type decodes, to a value the
-relation `relV_same` compares by equals to the coded one (`decode_of_relV`). A bag's or a table's code holds its items
-in some order, so the decoded collection is the coded one up to that order. A table's code holds each key once, since
-the coded table does, which is what makes its decoding succeed: so a model value related to a real value is never one
-`decodeV` refuses, and an assertion of well-formedness (`wfT`, `wf_iff`) holds of it. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -23,7 +17,6 @@ theorem relAlts_ge {d : Nat} : (k : Nat) → (vs : List (List Ty)) → {x : Ty.a
     obtain ⟨k', vals, hz, hle⟩ := relAlts_ge (k + 1) vs h
     exact ⟨k', vals, hz, by omega⟩
 
-/-- Pairwise distinct keys carry over along a relation that keeps key comparisons. -/
 theorem pairwise_keys_forall2 {α β : Type} {E : α → β → Prop} {f : α → α → Bool} {g : β → β → Bool}
     (hfg : ∀ a b a' b', E a b → E a' b' → f a a' = g b b') :
     {as : List α} → {bs : List β} → Forall2 E as bs →
@@ -38,7 +31,6 @@ theorem pairwise_keys_forall2 {α β : Type} {E : α → β → Prop} {f : α �
   | [], _ :: _, h, _ | _ :: _, [], h, _ => nomatch h
 
 mutual
-/-- A code of a value of a comparable type decodes. -/
 theorem decode_isSome_of_relV : (t : Ty) → t.comparable = true → (x : t.den) → (z : Val) → RelV L t x z →
     (decodeV L t z).isSome = true
   | .int, _, _, _, h | .point _, _, _, _, h | .span, _, _, _, h | .bool, _, _, _, h => by cases h; rfl
@@ -149,8 +141,6 @@ theorem decodeAlts_isSome_of_relV (d : Nat) : (k : Nat) → (vs : List (List Ty)
     simp only [hy]; rfl
 end
 
-/-- A code of a value of a comparable type decodes to a value equal to it as `relV_same` compares, collections up to
-order. -/
 theorem decode_of_relV {t : Ty} (hc : t.comparable = true) {x : t.den} {z : Val} (h : RelV L t x z) :
     ∃ y, decodeV L t z = some y ∧ Ty.relV ValRen.refl t y x := by
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV t hc x z h)

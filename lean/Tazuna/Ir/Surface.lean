@@ -1,29 +1,6 @@
 import Lean.Data.Json
 import Tazuna.Linter
 
-/-! The IR as the converter writes it: Gleam's syntax with names resolved and every node annotated with its type. It
-keeps the surface constructs (pipe, `use`, shorthand labels, let patterns, alternative patterns) and literals as
-source text; Lean gives them meaning in `Tazuna.Ir.Elab`.
-
-The JSON contract, version 2:
-
-- Program: `{"tazuna_ir": 2, "root", "sources": [{"module", "path"}], "types", "aliases", "functions", "constants"}`.
-  A global's name is `module.name`; its module's source path locates its errors.
-- Type: `{"con": name, "args": [..]}`, `{"fn": [..], "ret"}`, `{"tuple": [..]}`, `{"var": name}`, and in source
-  annotations only `{"hole": text}`.
-- Declarations: types `{"name", "params", "variants": [{"name", "fields": [{"label"?, "ty"}]}], "at"}`; type aliases
-  `{"name", "params", "ty", "at"}`, which any type in the IR may name; functions
-  `{"name", "params": [{"label"?, "name", "ty"}], "ret", "body", "at"}`; constants `{"name", "ty", "value", "at"}`.
-- A `use` statement's patterns are `{"pattern", "annotation"?}`.
-- Every expression and pattern carries `"ty"` and `"at": [line, column]`. Operators (`"bin"`, `"un"`) name Gleam's symbol
-  in `"operator"`.
-- A function capture `f(a, label: _, b)` is `{"op": "capture", "fn", "label"?, "before": [..], "after": [..]}`, and a
-  constructor with fields written without arguments is a constructor used as a function; Lean expands both into
-  functions.
-- Arguments of calls, constructors, record updates and constructor patterns are `{"label"?, "value"?}` (patterns:
-  `"pattern"?`) in source order. A labelled argument without a value is shorthand for the variable named by the label;
-  it carries its own `"at"`. A positional argument's place is its value's `"at"`. -/
-
 namespace Tazuna.Ir.Surface
 
 open Lean (Json)
@@ -73,7 +50,6 @@ inductive Node where
   | index (tuple : Expr) (k : Nat)
   | update (type variant : String) (record : Expr) (fields : List Arg)
   | call (fn : Expr) (args : List Arg)
-  /-- `fn(before.., label: _, after..)`: a function of the one argument `_`. -/
   | capture (label : Option String) (fn : Expr) (before after : List Arg)
   | pipe (left right : Expr)
   | lam (params : List Param) (ret : Option SurfaceTy) (body : Expr)
@@ -132,8 +108,6 @@ structure Program where
   functions : List FunDef
   constants : List ConstDef
 
-/-- A JSON reading error, with the position of the innermost node read so far. Types are read with the program's
-aliases in hand. -/
 abbrev ReadM := ReaderT (List AliasDef) (ExceptT String (StateM (Option At)))
 
 def get (j : Json) (k : String) : ReadM Json :=
@@ -194,8 +168,6 @@ partial def substVars (by_ : List (String × SurfaceTy)) : SurfaceTy → Surface
   | .tuple ts => .tuple (ts.map (substVars by_))
   | .hole h => .hole h
 
-/-- Replaces every alias by the type it stands for. `visiting` holds the aliases being expanded, so an alias that
-refers to itself is an error instead of a loop. -/
 partial def expandAliases (aliases : List AliasDef) (visiting : List String) : SurfaceTy → Except String SurfaceTy
   | .con n args => do
     let args ← args.mapM (expandAliases aliases visiting)
@@ -210,7 +182,6 @@ partial def expandAliases (aliases : List AliasDef) (visiting : List String) : S
   | .tuple ts => return .tuple (← ts.mapM (expandAliases aliases visiting))
   | t => pure t
 
-/-- A type with its aliases expanded: elaboration never sees an alias. -/
 def readTy (j : Json) : ReadM SurfaceTy := do
   match expandAliases (← read) [] (← readTyAsWritten j) with
   | .ok t => pure t
@@ -303,7 +274,6 @@ partial def readExpr (j : Json) : ReadM Expr := do
   return .mk pos ty node
 end
 
-/-- A failure to read a declaration names it, so its module's source locates the error. -/
 structure ReadError where
   global : Option String
   pos : Option At
@@ -319,11 +289,8 @@ def topLevel {α} (r : ReadM α) : ExceptT ReadError Id α :=
   | (.ok a, _) => pure a
   | (.error e, pos) => throw ⟨none, pos, e⟩
 
-/-- The version of the IR's JSON contract this engine reads. -/
 def irVersion : Nat := 2
 
-/-- Reads an IR whose types may also name the aliases in `owned`, which the `tazuna` module declares. The version
-comes first: an IR of another version is refused before its declarations are read. -/
 def readProgram (owned : List AliasDef) (j : Json) : Except ReadError Program := do
   let version ← topLevel (nat j "tazuna_ir")
   unless version == irVersion do

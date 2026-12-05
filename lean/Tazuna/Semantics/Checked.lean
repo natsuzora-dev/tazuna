@@ -2,14 +2,8 @@ import Tazuna.Semantics.Reach
 import Tazuna.Semantics.Rules
 import Tazuna.Semantics.Rename
 
-/-! What `check` establishes about a service and the sites `P` of its program, which every step theorem rests on
-(`Checked`; each field says which rule or loader fact gives it). `check_ok` derives it from a check with no finding,
-so `prove` starts from these facts rather than assuming them (parse, don't validate). -/
-
 namespace Tazuna.Ir
 
-/-- The types of the values a step starts from and stores: the records, each machine's instance table, the pending
-table, the event and the caller. -/
 def _root_.Tazuna.Ir.ServiceV.stateTys (v : ServiceV) : List Ty :=
   v.records :: v.machines.map (·.table) ++ [pendingEntry (shapes v), v.event, v.caller]
 
@@ -18,8 +12,6 @@ for every table but the pending table, whose keys are wire ids. -/
 def _root_.Tazuna.Ir.ServiceV.stateTysOk (v : ServiceV) : Bool :=
   v.stateTys.all fun t => t.embeddable && t.plainKeys
 
-/-- What the loader gives the types of a program's values, which no rule of check's decides: the state's types have
-SMT values (no function, no type variable). -/
 def _root_.Tazuna.Ir.ServiceV.loadedTys (v : ServiceV) : Bool :=
   v.stateTys.all (·.embeddable)
 
@@ -52,30 +44,18 @@ structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop w
   /-- Not a rule of check's: the loader builds every type of a program's values from the type table, and the program
   from ground instances. Check validates these, so a loader bug is reported, not assumed. -/
   loaded : v.loadedTys = true
-  /-- Check's tableKey rule: the records', machine states', events', callers' and pending entries' tables have plain
-  keys (`pendingEntry_plainKeys`). -/
   plainKeys : v.records.plainKeys = true ∧ (∀ m ∈ v.machines, m.state.plainKeys = true) ∧ v.event.plainKeys = true ∧
     v.caller.plainKeys = true ∧ (pendingEntry (shapes v)).plainKeys = true
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
   (`wireTys_wire`) and its tagLabel rule no field keyed `tag`, so only a loader bug breaks it. -/
   wire : v.wireOk T = true
-  /-- No two commands or queries share a name, so an in line's name picks one. -/
   requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
-  /-- Check's wireName rules: no two externals share a name and no external declares a name twice, so a request line's
-  external and name pick one declaration. -/
   declaredOnce : (v.declared.map fun xd => (xd.1, xd.2.name)).Nodup
-  /-- No two subscriptions have one event line name (`ServiceV.eventName`), so an event line picks one. -/
   subscriptions : v.eventNames.Nodup
-  /-- No two machines share a name, so a clock line's machine picks one. -/
   machineNames : (v.machines.map (·.name)).Nodup
-  /-- No machine's `instances` gives a key at the initial records, which hold no instance. -/
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
-  /-- Check's computedRuleName rule: every rule is named by a string literal, so the targets read every name a step
-  can break off the source. -/
   literalRules : v.literalRules = true
 
-/-- The state's, events' and callers' types have SMT values whose tables have plain keys: the loader's facts and
-check's tableKey and machineKey rules. -/
 theorem Checked.stateTysOk {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : v.stateTysOk = true := by
   have hl := hk.loaded
@@ -106,13 +86,10 @@ theorem Checked.machines {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 theorem Checked.reactions {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : ∀ x ∈ v.reactions, x.Reach P := hk.reach.reactions
 
-/-- A checked service's records are comparable: its records type is embeddable. -/
 theorem Checked.recordsComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : v.records.comparable = true := by
   exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).1.1
 
-/-- A checked service's machine keys and states are comparable: keys have the canonical order, and instance tables are
-embeddable. -/
 theorem Checked.machinesComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (hk : Checked P T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
@@ -120,8 +97,6 @@ theorem Checked.machinesComparable {P : List AnySite} {T : List TypeDecl} {v : S
   simp only [MachineV.table, Ty.embeddable, Bool.and_eq_true] at hm'
   exact comparable_of_embeddable _ hm'.2
 
-/-- The handle has a literal name, and an external one is declared in each service's `declared`, as check's
-unknownHandle rule compares them. -/
 def _root_.Tazuna.Ir.HandleSite.Named (s : SpecV) (h : HandleSite) : Prop :=
   ∃ n, h.name = some n ∧ (!h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d) = true
 
@@ -168,26 +143,20 @@ section
 variable {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
   {sent : ServiceV → List HandleSite}
 
-/-- A check with no finding breaks no rule of the spec's. -/
 theorem spec_nil (h : SpecV.illegal T s handles P sent = []) {r : SpecFindings → List Finding}
     (hr : r ∈ SpecFindings.rules) : r (s.findings T handles P sent) = [] :=
   nil_of_rules (nil_of_eraseDups h) hr
 
-/-- A check with no finding breaks no rule of a service's. -/
 theorem service_nil (h : SpecV.illegal T s handles P sent = []) {v : ServiceV} (hv : v ∈ s.services)
     {r : ServiceFindings → List Finding} (hr : r ∈ ServiceFindings.rules) : r (v.findings T) = [] :=
   nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perService) (by simp [SpecFindings.rules])) v hv) hr
 
-/-- A check with no finding breaks no rule of an external's. -/
 theorem external_nil (h : SpecV.illegal T s handles P sent = []) {x : ExternalV} (hx : x ∈ s.externals)
     {r : ExternalFindings → List Finding} (hr : r ∈ ExternalFindings.rules) : r x.findings = [] :=
   nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perExternal) (by simp [SpecFindings.rules])) x hx) hr
 
 end
 
-/-- Check's wireType rule reads every type `ServiceV.wireTys` lists: a check with no finding leaves no function or
-fresh-id source on the wire, so `Checked.wire` fails only for what the loader builds (type variables, the prelude's
-Bool and Nil, a variant's keys and atoms), never for a user's spec. -/
 theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) :
     ∀ v ∈ s.services, ∀ t ∈ v.wireTys, t.wire = true := by
@@ -199,7 +168,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
   simp only [ServiceV.wireTys, List.mem_append, List.mem_flatMap, List.mem_map] at ht
   rcases ht with (((⟨⟨what, _⟩, hl, rfl⟩ | ⟨sub, hsub, rfl⟩) | ⟨⟨x, d⟩, hd, ht⟩) | ⟨m, hm, rfl⟩)
   · exact own v hv what _ (List.mem_append_left _ hl)
-  · -- A subscription's event is its owner's source's, which the owner's own checks make wire.
+  ·
     have hunk := List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.unknown) (by simp [ServiceFindings.rules])) sub hsub
     obtain ⟨o, ho⟩ := Option.isSome_iff_exists.1 (none_of_ite hunk)
@@ -220,7 +189,7 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
           (external_nil h hx (r := ExternalFindings.wireTypes) (by simp [ExternalFindings.rules]))) _ hd
         simpa [DeclaredV.wireTypes, DeclaredV.types] using hext
       | _ => simp [DeclaredV.source?] at hdu
-  · -- Each service's `declared` lists the externals' declarations, whose own wireType rule reads them.
+  ·
     obtain ⟨y, hy, hm⟩ := List.mem_flatMap.1 ((s.declared v hv).mem_iff.1 hd)
     obtain ⟨d', hd', hdd⟩ := List.mem_map.1 hm
     cases hdd
@@ -235,12 +204,11 @@ theorem wireTys_wire {T : List TypeDecl} {s : SpecV} {handles : List HandleSite}
       simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
       exact hdecl t (by simp [DeclaredV.wireTypes, DeclaredV.types, ht])
     | _ => simp at ht
-  · -- An instance key, which a clock line names, has a canonical order, so it holds no function.
+  ·
     have hk := none_of_ite (List.filterMap_eq_nil_iff.1
       (service_nil h hv (r := ServiceFindings.keys) (by simp [ServiceFindings.rules])) m hm)
     exact wire_of_orderable _ (by simp only [Bool.and_eq_true] at hk; exact hk.1)
 
-/-- Every shape a service's states can hold names sites of the program. -/
 theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh.InSites P :=
   allShapes_inSites hv (allShapes_of_mem h)
@@ -252,10 +220,6 @@ theorem plainKeysss_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh ∈
     simp only [List.map_cons, Ty.plainKeysss, Bool.and_eq_true]
     exact ⟨h sh List.mem_cons_self, plainKeysss_map shs fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
 
-/-- A check with no tableKey finding leaves plain keys in a service's pending entries. An entry holds its requester's
-key, which the machineKey rule orders; its request's input, a wire type of an external, which that external's
-tableKey rule reads (`SpecV.declared`); and the values its `on_answer` and `ensures` captured, at data sites of the
-program, which the spec's tableKey rule reads. -/
 theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) {v : ServiceV}
     (hv : v ∈ s.services) (hreach : v.Reach P) : (pendingEntry (shapes v)).plainKeys = true := by
@@ -291,8 +255,6 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
   simp only [PendingShape.fields, RequestShape.fields, Ty.plainKeyss, Bool.and_eq_true]
   exact ⟨hk, hdecl xd hxd _ hi, hens, hans, trivial⟩
 
-/-- A check with no finding establishes `Checked` of every service, at the sites of the program the spec came from:
-each fact's failure would be a finding. -/
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List HandleSite}
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
@@ -347,7 +309,6 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
     · simp [he] at h
     · exact List.isEmpty_iff.1 he
 
-/-- A check with no finding names every handle by a literal and finds every external one declared. -/
 theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {P : List AnySite}
     {sent : ServiceV → List HandleSite} (h : SpecV.illegal T s handles P sent = []) :
     ∀ x ∈ handles, x.Named s := by

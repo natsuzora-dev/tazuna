@@ -2,16 +2,7 @@ import Tazuna.Smt.StrCode
 import Tazuna.Smt.EncodePrim
 import Tazuna.Smt.Order
 
-/-! Strings as codes keep a script's models (`abs_model`): a model of the script gives one of its abstract variant.
-The strings the model compares with `str.<`, with the literals and `""`, are finitely many, so ranking them keeps the
-order (`rank`); every other string gets an Int below 0 that no other string has, so `=` stays exact.
-`str.++` and `str.len` read their arguments back through the inverse of the codes. A value where a string belongs that
-is not one, which a Lean model may hold in a free slot, is kept apart from every code and reads as `""`, as it reads
-in the script. -/
-
 namespace Tazuna.Smt
-
-/-! Ranks keep the order of the strings ranked. -/
 
 theorem not_lt_empty (s : String) : ¬ s < "" := by
   rw [String.lt_iff]; simp
@@ -19,8 +10,6 @@ theorem not_lt_empty (s : String) : ¬ s < "" := by
 theorem rank_empty (S : List String) : rank S "" = 0 := by
   simp [rank, not_lt_empty]
 
-/-- A number for each string, no two alike: its characters as digits in base `0x110001`, each one more than its code
-point. -/
 def strNum : List Char → Nat
   | [] => 0
   | c :: cs => c.toNat + 1 + 0x110001 * strNum cs
@@ -42,7 +31,6 @@ theorem strNum_inj : (a b : List Char) → strNum a = strNum b → a = b
 
 theorem rank_nonneg (S : List String) (s : String) : 0 ≤ rank S s := Int.natCast_nonneg _
 
-/-- A string's code: its rank among `S`, else an Int below 0 that no other string has. -/
 def codeOf (S : List String) (s : String) : Int := if s ∈ S then rank S s else -1 - strNum s.toList
 
 theorem codeOf_inj {S : List String} {s t : String} (h : codeOf S s = codeOf S t) : s = t := by
@@ -58,7 +46,6 @@ theorem val_beq_iff {a b : Val} : Val.beq a b = true ↔ a = b :=
 
 -- `Term.denote`'s default for a missing field.
 set_option linter.tazuna.silentDefault false in
-/-- What a selector reads from a value in the model, as `Term.denote` says. -/
 def selOf (M : Model) (e k j : Nat) : Val → Val
   | .ctor e' k' vs => if e' = e ∧ k' = k then vs[j]?.getD default else M.selOther e k j (.ctor e' k' vs)
   | v => M.selOther e k j v
@@ -67,9 +54,6 @@ theorem denote_sel (M : Model) {s : SmtSort} (e k j : Nat) (a : Term (.dt e)) :
     (Term.sel (s := s) e k j a).denote M = selOf M e k j (a.denote M) := by
   simp only [Term.denote]; cases a.denote M <;> rfl
 
-/-! Coding with sharing is coding. -/
-
-/-- Every entry of the cache is a shared term with its code. -/
 abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
   SharedMap.Ok (fun t r => ∀ x, r = some x → (t.2.scode dts vars lit).map (⟨t.1, ·⟩) = some x) c
 
@@ -187,12 +171,9 @@ theorem Term.scodeAsserts_ok : (ts : List (Term .bool)) → (c : SCodeCache) →
 
 end
 
-/-! Codes of strings. -/
-
 theorem codeOf_empty {S : List String} (h : "" ∈ S) : codeOf S "" = 0 := by
   simp [codeOf, h, rank_empty]
 
-/-- The string of a code, where one has it. -/
 noncomputable def decOf (S : List String) (n : Int) : String := by
   classical exact if h : ∃ s, codeOf S s = n then Classical.choose h else ""
 
@@ -202,23 +183,16 @@ theorem decOf_codeOf (S : List String) (s : String) : decOf S (codeOf S s) = s :
   rw [dite_eq_left_of_eq_true (eq_true h)]
   exact codeOf_inj (Classical.choose_spec h)
 
-/-! Values with strings as codes, by the sorts the script declares. -/
-
 section
 variable (dts : List Datatype) (c : String → Int)
 
-/-- A value that is not a string where a string belongs: under a constructor, so it is no code. -/
 def wrapS (v : Val) : Val := .ctor 0 0 [v]
 
-/-- What a missing field reads as with strings as codes: `default` as `scodeV` codes it. -/
 def padOf : SmtSort → Val
   | .str => wrapS default
   | _ => default
 
 mutual
-/-- The value of sort `s` with each string as its code. A constructor whose fields fall short of or exceed its
-datatype's keeps the fields the datatype has as they read (missing ones as `default` reads), then its own length, so
-it stays apart from every other value and reads as before. -/
 def scodeV : SmtSort → Val → Val
   | .str, .str s => .int (c s.1)
   | .str, .int n => wrapS (.int n)
@@ -318,10 +292,7 @@ theorem beq_scodeV (hc : ∀ s t, c s = c t → s = t) (s : SmtSort) (a b : Val)
 
 end
 
-/-! The model with strings as codes. -/
-
 mutual
-/-- The strings the term's `str.<` compares in the model: what the order on codes must keep. -/
 def Term.sltStrs (M : Model) {s : SmtSort} : Term s → List String
   | .slt a b => [(a.denote M).toStr.1, (b.denote M).toStr.1] ++ a.sltStrs M ++ b.sltStrs M
   | .shared _ a => a.sltStrs M
@@ -348,15 +319,11 @@ end
 section
 variable (dts : List Datatype) (vars : List SmtSort) (litAt : Nat → Option String) (S : List String)
 
-/-- The value `scodeV` codes as `w` at a datatype's sort, where there is one. -/
 noncomputable def uncodeD (w : Val) : Val := by
   classical exact if h : ∃ v, scodeV dts (codeOf S) (.dt 0) v = w then Classical.choose h else w
 
 -- A selector of a field no datatype has is never read: the variant selects only fields of its sorts.
 set_option linter.tazuna.silentDefault false in
-/-- The model's values with strings as codes: each declared variable by its sort, each literal's variable the
-literal's code; `str.++` and `str.len` read their arguments back as strings; what SMT-LIB leaves to the model is the
-model's, read through the codes. -/
 noncomputable def scodedModel (M : Model) : Model where
   vars n := match vars[n]? with
     | some s => scodeV dts (codeOf S) s (M.vars n)
@@ -403,7 +370,6 @@ theorem scodeVs_getD : (fs : List SmtSort) → (vs : List Val) → (j : Nat) →
 
 -- `Term.denote`'s default for a missing field.
 set_option linter.tazuna.silentDefault false in
-/-- A selector reads from a value with strings as codes the coded value it reads. -/
 theorem selOf_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
     selOf (scodedModel dts vars litAt S M) e k j (scodeV dts (codeOf S) (.dt e) v) =
       scodeV dts (codeOf S) f (selOf M e k j v) := by
@@ -458,7 +424,6 @@ theorem sub_r {xs ys : List String} (h : ∀ s ∈ xs ++ ys, s ∈ S) : ∀ s �
 variable {lit : String → Option Nat}
 
 mutual
-/-- A term's variant denotes, in the model with strings as codes, the term's value coded by its sort. -/
 theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]? = none ∧ litAt i = some x) {s : SmtSort} :
     (t : Term s) → (x : Term s.code) → t.scode dts vars lit = some x → (∀ w ∈ t.sltStrs M, w ∈ S) →
     x.denote (scodedModel dts vars litAt S M) = scodeV dts (codeOf S) s (t.denote M)
@@ -572,8 +537,6 @@ end
 
 end
 
-/-! Strings as codes keep values in their sorts, strings being Ints where the solver reads codes. -/
-
 section
 variable {dts : List Datatype} {c : String → Int}
 
@@ -648,7 +611,6 @@ end
 section
 variable {dts : List Datatype} {vars : List SmtSort} {litAt : Nat → Option String} {S : List String}
 
-/-- The model with strings as codes gives values of their fields' sorts on other constructors where the model does. -/
 theorem selectorSorted_scoded {M : Model} (hM : SelectorSorted dts M) :
     SelectorSorted (dts.map Datatype.code) (scodedModel dts vars litAt S M) := by
   intro e k j s v hf hinh
@@ -660,8 +622,6 @@ theorem selectorSorted_scoded {M : Model} (hM : SelectorSorted dts M) :
   exact scodeV_inSort f _ (hM e k j f _ hf' ⟨w', hw'⟩)
 
 end
-
-/-! The variant has a model wherever the script has one. -/
 
 theorem litVar_some {lits : List String} {base : Nat} {x : String} {i : Nat} (h : litVar lits base x = some i) :
     base ≤ i ∧ lits[i - base]? = some x := by
@@ -682,13 +642,8 @@ theorem Script.absWith_some {lits : List String} {s s' : Script} (h : s.absWith 
   obtain ⟨-, -, he⟩ := Script.absParts_some hp
   exact ⟨ps, by rw [he], h.symm⟩
 
-/-- The variable of literal `n - base` among `lits`, where `n` is one. -/
 def litAtOf (lits : List String) (base n : Nat) : Option String := if base ≤ n then lits[n - base]? else none
 
-/-- Strings as codes keep models: where every assertion of a script holds in an SMT-LIB structure for its
-declarations (`WellSorted`), every assertion of its abstract variant holds in one for the variant's, whose declared
-variables hold the model's values with strings as codes, by one coding `c` and the script's sorts, and whose literals'
-variables hold Ints. -/
 theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = some s') (M : Model) (hM : ∀ a ∈ s.asserts, (a.denote M).toBool = true)
     (hS : WellSorted s.datatypes s.vars M) :
     ∃ (M' : Model) (c : String → Int),
@@ -724,11 +679,11 @@ theorem abs_model {lits : List String} {s s' : Script} (h : s.absWith lits = som
       rw [e]; trivial
   intro a ha
   rcases List.mem_append.1 ha with ha | ha
-  · -- an assertion's variant
+  ·
     obtain ⟨t, ht, e⟩ := hps a ha
     rw [scode_denote h0 hlit t a e (hslt t ht), scodeV_bool]
     exact hM t ht
-  · -- the literals' order
+  ·
     obtain ⟨⟨x, y⟩, _, hxy⟩ := List.mem_filterMap.1 ha
     by_cases hlt : x < y
     case neg => simp [hlt] at hxy

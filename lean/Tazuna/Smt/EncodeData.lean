@@ -1,10 +1,6 @@
 import Tazuna.Smt.EncodeRel
 import Tazuna.Semantics.Equivariance
 
-/-! The data cases `encode_exact` reads: constructors and patterns (`encodePat_agrees`), `==` (`relV_beq`, `eqFn_ok`), Gleam's
-division (`tdivT_agrees`), bags, tables and lists as slots (`bag_view`, `putFrom_rel`, `listOf_rel`, `lookup_rel`),
-and the binary operators (`encodeBin_agrees`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -90,7 +86,6 @@ theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : Term (.dt d)) (i : Nat) (va
       simp only [BEq.rfl, Bool.true_and, this, Bool.false_eq_true, ite_false]
       exact fieldT_denote d j x i vals hx (k + 1) n (by omega) (by omega)
 
-/-- A constructor's code denotes the value it builds. -/
 theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (fs : List (Σ s, Term s))
     (t : Code L (.adt i args vs)) (h : adtCtor L i args vs v.val fs = .ok t) (y : Ty.dens (vs.get v))
     (hy : RelVs L (vs.get v) y (fs.map (·.2.denote M))) : RelV L (.adt i args vs) (Alts.inj v y) (t.denote M) := by
@@ -108,7 +103,6 @@ theorem ctorOf_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.
     (hy : RelVs L (vs.get v) y (fs.map (·.2.denote M))) : RelV L (.adt i args vs) (Alts.inj v y) (t.denote M) :=
   adtCtor_rel v fs t h y hy
 
-/-- A constructor test and its fields' terms denote whether the value is that variant, and its fields. -/
 theorem adtView_rel {i : Nat} {args : List Ty} {vs : List (List Ty)} (v : Fin vs.length) (F : Found L (.adt i args vs))
     (s : Term (L.sort (.adt i args vs))) (x : Ty.alts vs) (hx : RelV L (.adt i args vs) x (s.denote M)) :
     (Term.is F.d v (F.view s)).denote M = .bool (Alts.proj x v).isSome ∧
@@ -140,7 +134,6 @@ theorem denote_andT_false (a b : Term .bool) (ha : a.denote M = .bool false) : (
   split <;> simp_all [Term.denote, Val.toBool]
 
 mutual
-/-- A pattern's condition denotes whether it matches, and its bindings' codes the values it binds. -/
 theorem encodePat_agrees {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (s : Code L t) → Rel M L t x s →
     (m : Term .bool) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) →
     m.denote M = .bool (p.match x).isSome ∧ ∀ δ, p.match x = some δ → Rels M L Δ δ δs
@@ -268,7 +261,6 @@ theorem ofNat_beq (x y : Nat) : (Int.ofNat x == Int.ofNat y) = (x == y) := by
   exact ⟨Int.ofNat.inj, congrArg _⟩
 
 mutual
-/-- SMT-LIB's `=` on the codes of values of an `eqable` type is Gleam's `==`. -/
 theorem relV_beq : (t : Ty) → t.eqable = true → (x y : t.den) → (vx vy : Val) → RelV L t x vx → RelV L t y vy →
     Val.beq vx vy = t.deq x y
   | .int, _, x, y, _, _, hx, hy | .span, _, x, y, _, _, hx, hy | .bool, _, x, y, _, _, hx, hy => by
@@ -384,9 +376,7 @@ end
 section
 variable {M : Model} {L : Layout}
 
-/-- A bag's item and its slot's item values. -/
 def EBag (L : Layout) (t : Ty) : t.den → List Val → Prop := fun y vs => ∃ z, vs = [z] ∧ RelV L t y z
-/-- A table's entry and its slot's key and value. -/
 def ETab (L : Layout) (k w : Ty) : k.den × w.den → List Val → Prop :=
   fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelV L k e.1 zk ∧ RelV L w e.2 zv
 
@@ -442,7 +432,6 @@ theorem sum_perm {l l' : List Int} (h : l.Perm l') : l.sum = l'.sum := by
   | swap a b l => simp only [List.sum_cons]; omega
   | trans _ _ ih1 ih2 => exact ih1.trans ih2
 
-/-- A function's code applied slot by slot denotes the function at each occupied slot's item. -/
 theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
     (hf : Rel M L (.fn ps r) f sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {ss : List SmtSort} {S : List (Slot ss)} {hss : ps.map L.sort = ss} {sv : List (Bool × List Val)} {ys : List α}
@@ -461,7 +450,6 @@ theorem slotTerms_aligned {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {sf : C
 
 theorem relV_bool (x : Ty.bool.den) (v : Val) : RelV L Ty.bool x v ↔ v = .bool (Ty.toBool x) := Iff.rfl
 
-/-- A predicate's code applied slot by slot denotes the predicate on each occupied slot's item. -/
 theorem slotPreds_aligned {ps : List Ty} {f : (Ty.fn ps Ty.bool).den} {sf : Code L (.fn ps Ty.bool)}
     (hf : Rel M L (.fn ps Ty.bool) f sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {ss : List SmtSort} {S : List (Slot ss)} {hss : ps.map L.sort = ss} {sv : List (Bool × List Val)} {ys : List α}
@@ -470,7 +458,6 @@ theorem slotPreds_aligned {ps : List Ty} {f : (Ty.fn ps Ty.bool).den} {sf : Code
     Aligned M E (fun y => Ty.toBool (f (toD y))) S (R.map (·.1)) sv ys :=
   alignedV_mono (fun _ v h => (relV_bool _ v).1 h) (slotTerms_aligned hf toD hE hS hy hR hg)
 
-/-- Inserting an item related by `E` into the first free slot, pending by `p`, which holds, when one was free. -/
 theorem insert_rel {α : Type} {E : α → List Val → Prop} {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool × List Val)}
     {ys : List α} (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) (hy : Holds2 E ys sv) (x : SlotItems ss)
     (y : α) (hey : E y (SlotItems.denotes M x)) {p : Term .bool} (hp : p.denote M = .bool true)
@@ -488,7 +475,6 @@ theorem insert_rel {α : Type} {E : α → List Val → Prop} {ss : List SmtSort
   obtain ⟨ys', hperm, hh⟩ := forall2_perm hocc.symm (as := y :: ys) ⟨hey, hy⟩
   exact ⟨_, ys', h1, hl, hw', hperm, hh⟩
 
-/-- Moving the occupied slots of `S` into the slots `T` one by one, when each found a free slot. -/
 theorem moveAll_rel {α : Type} {E : α → List Val → Prop} (d dt : Nat) {ss : List SmtSort} :
     {S : List (Slot ss)} → {sv : List (Bool × List Val)} → {ys : List α} → SlotsDen M S sv →
     (∀ p ∈ sv, p.2.length = ss.length) → Holds2 E ys sv → {T : List (Slot ss)} → {tv : List (Bool × List Val)} →
@@ -530,7 +516,6 @@ theorem moveAll_rel {α : Type} {E : α → List Val → Prop} (d dt : Nat) {ss 
       refine ⟨tv2, zs2, h3, h4.trans hl1, h5, h6.trans ?_, h7⟩
       exact (List.Perm.append_left ys' hp1).trans List.perm_middle
 
-/-- Carrying slots into a collection of another slot count, when they fit. -/
 theorem resize_rel {α : Type} {E : α → List Val → Prop} (d dt n : Nat) {ss : List SmtSort} (dflt : SlotItems ss)
     {S : List (Slot ss)} {sv : List (Bool × List Val)} {ys : List α} (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = ss.length) (hy : Holds2 E ys sv) (hc : Holds M (resizeSlots d dt dflt n S).2) :
@@ -555,7 +540,6 @@ theorem resize_rel {α : Type} {E : α → List Val → Prop} (d dt n : Nat) {ss
       (zs := []) (by simp [Holds2, occupied_empty, Forall2]) hc
     exact ⟨tv, zs, h1, by simpa using h2, h3, by simpa using h4, h5⟩
 
-/-- A collection built from slots holding its items. -/
 theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort))}
     {sv : List (Bool × List Val)} {ys : List α} {r : Term (L.sort c)} {cond : Term .bool} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L c item S hs = .ok (r, cond))
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = item.length) (hy : Holds2 E ys sv) (hc : Holds M cond) :
@@ -568,7 +552,6 @@ theorem collOf_rel {α : Type} {E : α → List Val → Prop} {c : Ty} {item : L
   obtain ⟨sv', ys', h3, h4, h5, h6, h7⟩ := resize_rel d dt n dflt hS (by simpa using hw) hy hc
   exact ⟨d, n, dt, _, sv', ys', h1, rfl, h3, h4, by simpa using h5, h6, h7⟩
 
-/-- A builder of `==` terms that is Gleam's `==` on any two terms denoting values of `t`. -/
 def EqOk (M : Model) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
   ∀ (x y : t.den) (a b : Term (L.sort t)), RelV L t x (a.denote M) → RelV L t y (b.denote M) →
     (eq a b).denote M = .bool (Ty.deq t x y)
@@ -576,7 +559,6 @@ def EqOk (M : Model) (L : Layout) (t : Ty) (eq : EqT (L.sort t)) : Prop :=
 theorem eqOk_eq {t : Ty} (he : t.eqable = true) : EqOk M L t .eq := fun x y _ _ hx hy => by
   simp only [Term.denote]; exact congrArg Val.bool (relV_beq t he x y _ _ hx hy)
 
-/-- The keys that `table.delete` keeps: the slot terms denote `!sameKey`. -/
 theorem keep_aligned {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk M L k eq) (key : k.den) (kt : Term (L.sort k))
     (hkt : RelV L k key (kt.denote M))
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
@@ -591,7 +573,6 @@ theorem keep_aligned {k w : Ty} {eq : EqT (L.sort k)} (heq : EqOk M L k eq) (key
   have hzk' : RelV L k e.1 (tk.denote M) := hxs.1 ▸ hzk
   simp only [Term.denote, heq key e.1 kt tk hkt hzk', heq e.1 key tk kt hzk' hkt, Val.toBool]
 
-/-- `table.insert` on slots: the key's slot freed, then the entry in the first free slot. -/
 theorem put_den {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = 2) (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den)
@@ -642,7 +623,6 @@ theorem filterSlots_any {ss : List SmtSort} : {S : List (Slot ss)} → {sv : Lis
   | [], [], _ :: _, _, hl | _ :: _, _ :: _, [], _, hl => by simp at hl
   | [], _ :: _, _, h, _ | _ :: _, [], _, h, _ => h.elim
 
-/-- The slots after `table.insert` denote some slots of the same shape, whatever the key and value. -/
 theorem putSlots_any {s1 s2 : SmtSort} (eq : EqT s1) {S : List (Slot [s1, s2])} {sv : List (Bool × List Val)}
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = 2) (k : Term s1) (v : Term s2) :
     ∃ sv', SlotsDen M (putSlots eq S k v).1 sv' ∧ sv'.length = sv.length ∧ ∀ p ∈ sv', p.2.length = 2 := by
@@ -656,7 +636,6 @@ theorem putSlots_any {s1 s2 : SmtSort} (eq : EqT s1) {S : List (Slot [s1, s2])} 
   obtain ⟨hl', hw'⟩ := insertVals_length ([k.denote M, v.denote M]) 2 rfl true sv1 hw1
   exact ⟨_, hS', hl'.trans hl1, hw'⟩
 
-/-- `table.from_list` on a list's slots: each occupied slot's pair inserted in turn. -/
 theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt dp : Nat) (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot [.dt dp])} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
     {pairs : List (Ty.tuple [k, w]).den} → Holds2 (EBag L (.tuple [k, w])) pairs lv →
@@ -744,7 +723,6 @@ theorem items_ebag {t : Ty} : {xs : List t.den} → {ts : List (Term (L.sort t))
   | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨⟨_, rfl, h⟩, items_ebag hs⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- A list literal's slots hold its items in order. -/
 theorem listOf_rel {t : Ty} : {xs : List t.den} → {ts : List (Term (L.sort t))} →
     Forall2 (fun x tm => RelV L t x (tm.denote M)) xs ts → {r : Term (L.sort (.list t))} → {c : Term .bool} → listOf L t ts = .ok (r, c) →
     Holds M c → RelV L (.list t) xs (r.denote M) := by
@@ -812,7 +790,6 @@ theorem lookupBy_find {κ ν : Type} (f : κ → κ → Bool) (k : κ) : (xs : L
   | (k', v) :: rest => by
     cases h : f k k' <;> simp [lookupBy, h, lookupBy_find f k rest]
 
-/-- When no two items both satisfy `P`, an item that does is the one `find?` returns. -/
 theorem find_unique {α : Type} {P : α → Bool} : {xs : List α} → xs.Pairwise (fun a b => ¬(P a = true ∧ P b = true)) →
     {a : α} → a ∈ xs → P a = true → xs.find? P = some a
   | b :: rest, hu, a, ha, hp => by
@@ -834,7 +811,6 @@ theorem find_perm {α : Type} {P : α → Bool} {xs ys : List α} (hp : xs.Perm 
     have h2 : ys.find? P = none := List.find?_eq_none.2 fun a ha hpa => h ⟨a, hp.mem_iff.2 ha, hpa⟩
     rw [h1, h2]
 
-/-- The value term of the first occupied slot whose hit holds relates to the first item satisfying `P`. -/
 theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool} {ss : List SmtSort} {s : SmtSort}
     (R : SlotItems ss → Term s) (V : α → Val → Prop)
     (hR : ∀ y (xs : SlotItems ss), E y (SlotItems.denotes M xs) → V y ((R xs).denote M))
@@ -852,7 +828,6 @@ theorem pick_aligned {α : Type} {E : α → List Val → Prop} {P : α → Bool
     | true => simp only [hp] at hy ⊢; cases hy; exact hR y' xs (hx ▸ he)
     | false => simp only [hp] at hy ⊢; exact pick_aligned R V hR dflt h y hy
 
-/-- A lookup in a table's slots: whether the key is there, and its value when it is. -/
 theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term (L.sort (.table k w))} (hb : Rel M L (.table k w) x t)
     {eq : EqT (L.sort k)} (heq : EqOk M L k eq) (hc : k.comparable = true) {d n dt : Nat}
     (h1 : collD L (.table k w) [k, w] = .ok (d, n, dt)) (key : k.den)
@@ -903,17 +878,14 @@ theorem lookupT_rel {k w : Ty} {x : (Ty.table k w).den} {t : Term (L.sort (.tabl
 theorem natCast_beq (m n : Nat) : ((m : Int) == (n : Int)) = (m == n) := by
   rw [Bool.eq_iff_iff]; simp only [beq_iff_eq]; omega
 
-/-- One `EqOk` builder per type, in order. -/
 def EqsOk (M : Model) (L : Layout) : (ts : List Ty) → EqFns L ts → Prop
   | [], _ => True
   | t :: ts, (f, fs) => EqOk M L t f ∧ EqsOk M L ts fs
 
-/-- One `EqsOk` list per variant, in order. -/
 def EqssOk (M : Model) (L : Layout) : (vs : List (List Ty)) → EqFnss L vs → Prop
   | [], _ => True
   | ts :: vs, (fs, fss) => EqsOk M L ts fs ∧ EqssOk M L vs fss
 
-/-- How often an item occurs among a bag's slots. -/
 theorem countEqT_den {a : Ty} {eq : EqT (L.sort a)} (heq : EqOk M L a eq) {z : a.den} {x : Term (L.sort a)}
     (hz : RelV L a z (x.denote M)) {S : List (Slot [L.sort a])} {sv : List (Bool × List Val)} {ys : List a.den}
     (hS : SlotsDen M S sv) (hh : Holds2 (EBag L a) ys sv) :
@@ -942,7 +914,6 @@ theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : EqFns L ts} → Eqs
     have hfe := hf x y _ _ (sa ▸ hx) (sb ▸ hy)
     simp only [fieldsEqT, Term.denote, e, hfe, Val.toBool, Ty.semsWith, Carrier.pair]
 
-/-- No variant from `k` on matches a value built by an earlier constructor. -/
 theorem altsEqT_early (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (fss : EqFnss L vs) → (a b : Term (.dt d)) →
     ((∃ j vs, a.denote M = .ctor d j vs ∧ j < k) ∨ (∃ j vs, b.denote M = .ctor d j vs ∧ j < k)) →
     (altsEqT L d k vs fss a b).denote M = .bool false
@@ -1034,7 +1005,6 @@ theorem tableEqT_den {k v : Ty} {keq : EqT (L.sort k)} {eq : EqT (L.sort v)} (hk
   refine congrArg _ (funext fun e => ?_)
   split <;> split <;> simp_all
 
-/-- The item of the `k`-th occupied slot, where `r` counts `c` occupied slots before them, is the list's item `k`. -/
 theorem nthT_den {a : Ty} {s : SmtSort} (dv : Term s) (k : Nat) : {S : List (Slot [s])} → {sv : List (Bool × List Val)} →
     {ys : List a.den} → (r : Term .int) → (c : Nat) → SlotsDen M S sv → Holds2 (EBag L a) ys sv →
     r.denote M = .int c → (hc : c ≤ k) → (hk : k < c + ys.length) →
@@ -1151,7 +1121,6 @@ theorem eqabless_comparabless : (vs : List (List Ty)) → Ty.eqabless vs = true 
 end
 
 mutual
-/-- A type with an `==` term is comparable. -/
 theorem eqFn_comparable : (t : Ty) → {f : EqT (L.sort t)} → eqFn L t = .ok f → t.comparable = true
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
   | .dsl k a, _, h => by
@@ -1282,7 +1251,6 @@ theorem eqFnss_ok : (vs : List (List Ty)) → {fss : EqFnss L vs} → eqFnss L v
     exact ⟨eqFns_ok ts h1, eqFnss_ok vs h2⟩
 end
 
-/-- `==` on codes is Gleam's `==`. -/
 theorem eqCode_rel {t : Ty} {x y : t.den} {sx sy : Code L t} (hx : Rel M L t x sx) (hy : Rel M L t y sy) {r : Term .bool}
     (h : eqCode L t sx sy = .ok r) : r.denote M = .bool (Ty.deq t x y) := by
   simp only [eqCode] at h

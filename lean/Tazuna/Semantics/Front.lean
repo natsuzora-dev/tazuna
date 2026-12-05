@@ -1,11 +1,5 @@
 import Tazuna.Semantics.Run
 
-/-! The pending requests are a multiset, so an answer's step does not depend on where the request it answers waits:
-the step reads the pending list only through the request with the answer's wire id and the list without it. Moving
-that request to the front (`State.front`) gives the same outcome, events, out lines and accepted state; a step that
-ends otherwise leaves the moved state where it left the original. This is what lets one question per pending shape,
-about its first slot, speak for an answer to a request at any slot. -/
-
 namespace Tazuna.Ir
 
 namespace Step
@@ -20,7 +14,6 @@ def _root_.Tazuna.Ir.State.frontPending (s : State v) : Input v → List (Pendin
     | none => s.pending
   | _ => s.pending
 
-/-- The moved requests are the original's. -/
 theorem frontPending_mem {s : State v} {x : Input v} {q : Pending v.event} (h : q ∈ s.frontPending x) :
     q ∈ s.pending := by
   unfold State.frontPending at h
@@ -45,7 +38,6 @@ theorem frontPending_nodup (s : State v) (x : Input v) : ((s.frontPending x).map
     · exact s.pending_nodup
   · exact s.pending_nodup
 
-/-- The state with the request an answer names first among the pending requests (`State.frontPending`). -/
 def _root_.Tazuna.Ir.State.front (s : State v) (x : Input v) : State v :=
   { s with pending := s.frontPending x, pending_lt := fun q hq => s.pending_lt q (frontPending_mem hq),
            pending_nodup := frontPending_nodup s x }
@@ -80,7 +72,6 @@ theorem front_front (s : State v) (x : Input v) : (s.front x).front x = s.front 
       simp [State.front, State.frontPending, hf, hpid, List.filter_filter]
   | _ => rfl
 
-/-- A refused step leaves the state as it was and says nothing. -/
 theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v s x).outcome = .halted (.refused w)) :
     step T v s x = ⟨s, .halted (.refused w), [], []⟩ := by
   revert h
@@ -92,8 +83,6 @@ theorem step_refused {s : State v} {x : Input v} {w : NotEnabled} (h : (step T v
     | _ => rw [h]; rfl
   · rcases finish_outcome T _ a with h' | ⟨f, h'⟩ <;> rw [h'] at h <;> cases h
 
-/-- An answer's step from the moved state: the same outcome, events and out lines, and the same state where the
-step leaves another state than the one it began with; else each leaves its own. -/
 theorem step_front (s : State v) (x : Input v) :
     (step T v (s.front x) x).outcome = (step T v s x).outcome ∧ (step T v (s.front x) x).events = (step T v s x).events ∧
       (step T v (s.front x) x).out = (step T v s x).out ∧
@@ -120,7 +109,6 @@ theorem step_front (s : State v) (x : Input v) :
           · split <;> simp [base, *]
   | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 
-/-- The step from the moved state ends with the records and the time of the step from the state. -/
 theorem step_front_state (s : State v) (x : Input v) :
     (step T v (s.front x) x).state.records = (step T v s x).state.records ∧
       (step T v (s.front x) x).state.now = (step T v s x).state.now := by

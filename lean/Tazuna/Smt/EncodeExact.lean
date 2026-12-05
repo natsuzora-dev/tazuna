@@ -1,21 +1,10 @@
 import Tazuna.Smt.Kept
 import Tazuna.Smt.Fits
 
-/-! `encode_exact`, one induction for two facts. Where a code's condition holds, the code denotes what `eval` computes,
-in every model, so no answer of the solver can rest on a value SMT-LIB leaves open, such as dividing by zero or a
-selector on another constructor. And the condition is exact: it is false only where the evaluation really outgrows a
-slot count (`ExprAt.fits` with the layout's counts). A condition stronger than that would make the first fact hold
-vacuously for evaluations within the bounds and a script unsat for a real step.
-
-The first fact needs only that the variables' codes relate to their values (`Rels`); the second also needs that they
-agree with what the values carry (`FRels`). A lambda's code is related at any related arguments, which may be functions
-that carry nothing known, so the first fact cannot assume `FRels`. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The slot count the layout gives a type. -/
 def Layout.count (L : Layout) (t : Ty) : Nat :=
   match L.find? t with
   | some (_, n) => n
@@ -31,7 +20,6 @@ theorem occupied_lt_iff : (sv : List (Bool × List Val)) → ((occupied sv).leng
     have := occupied_length_le sv
     cases b <;> (simp [occupied] at ih this ⊢; try omega)
 
-/-- Inserting into slots finds a free one exactly when fewer slots are occupied than there are. -/
 theorem insert_exact {ss : List SmtSort} {x : SlotItems ss} {S : List (Slot ss)} {sv : List (Bool × List Val)}
     (hS : SlotsDen M S sv) {p : Term .bool} (hp : p.denote M = .bool true) :
     Holds M (.not (insertSlots x p S).2) ↔ (occupied sv).length < sv.length := by
@@ -40,7 +28,6 @@ theorem insert_exact {ss : List SmtSort} {x : SlotItems ss} {S : List (Slot ss)}
   rw [occupied_lt_iff]
   simp [Holds, Term.denote, h2, h3, Val.toBool]
 
-/-- Moving the occupied slots of `S` into `T` finds a slot for each exactly when all of them fit. -/
 theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool × List Val)} →
     SlotsDen M S sv → (∀ p ∈ sv, p.2.length = ss.length) → {T : List (Slot ss)} → {tv : List (Bool × List Val)} →
     SlotsDen M T tv → (∀ p ∈ tv, p.2.length = ss.length) →
@@ -87,7 +74,6 @@ theorem moveAll_exact (d dt : Nat) {ss : List SmtSort} : {S : List (Slot ss)} �
         exact ⟨hlt, by rw [hfit hlt]; omega⟩
   | [], _ :: _, h, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _ => h.elim
 
-/-- Carrying slots into `n` slots succeeds exactly when the occupied ones fit. -/
 theorem resize_exact (d dt n : Nat) {ss : List SmtSort} (dflt : SlotItems ss) {S : List (Slot ss)} {sv : List (Bool × List Val)}
     (hS : SlotsDen M S sv) (hw : ∀ p ∈ sv, p.2.length = ss.length) :
     Holds M (resizeSlots d dt dflt n S).2 ↔ (occupied sv).length ≤ n := by
@@ -108,7 +94,6 @@ theorem collD_count {c : Ty} {item : List Ty} {d n dt : Nat} (h : collD L c item
   obtain ⟨hf, -⟩ := collD_ok h
   simp [Layout.count, hf]
 
-/-- A collection built from slots: its condition holds exactly when the occupied ones fit its type's count. -/
 theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort))} {sv : List (Bool × List Val)} {r : Term (L.sort c)}
     {cond : Term .bool} {hs : L.sort c = .dt (L.dtOf c)} (h : collOf L c item S hs = .ok (r, cond)) (hS : SlotsDen M S sv)
     (hw : ∀ p ∈ sv, p.2.length = item.length) : Holds M cond ↔ (occupied sv).length ≤ L.count c := by
@@ -119,8 +104,6 @@ theorem collOf_exact {c : Ty} {item : List Ty} {S : List (Slot (item.map L.sort)
   rw [collD_count h1]
   exact resize_exact d dt n dflt hS (by simpa using hw)
 
-/-- The guards of per-slot conditions hold exactly when the property each slot's condition decides holds of every
-item. -/
 theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {ss : List SmtSort} {s : SmtSort}
     (G : Slot ss → Term s × Term .bool → Prop)
     (hG : ∀ sl r y, G sl r → E y (SlotItems.denotes M sl.2) → (Holds M r.2 ↔ P y)) :
@@ -142,7 +125,6 @@ theorem guards_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop
     simp [guardsT, allT, Holds, Term.denote, hf, Val.toBool]
   | (_, _) :: _, (true, _) :: _, [], _, _, he, _ => by simp [Holds2, occupied, Forall2] at he
 
-/-- `table.insert` on slots finds a slot exactly when the table it gives fits them. -/
 theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (Ty.table k w).den}
     {S : List (Slot [L.sort k, L.sort w])} {sv : List (Bool × List Val)} {ys : List (k.den × w.den)} (hS : SlotsDen M S sv)
     (hperm : ys.Perm t0.1) (hh : Holds2 (ETab L k w) ys sv) (key : k.den) (val : w.den) (kt : Term (L.sort k))
@@ -160,8 +142,6 @@ theorem put_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) {t0 : (T
   rw [← hlen]
   omega
 
-/-- `table.from_list` on a list's slots finds a slot for each insertion exactly when every table it builds on its
-way fits. -/
 theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt dp : Nat)
     (hdp : ∃ m, L.find? (.tuple [k, w]) = some (dp, m)) :
     {P : List (Slot [.dt dp])} → {lv : List (Bool × List Val)} → SlotsDen M P lv →
@@ -240,8 +220,6 @@ section
 variable (M : Model) (L : Layout)
 
 mutual
-/-- A value's code agrees with what the value carries: for a function, at related arguments, the code's condition
-holds exactly when the application fits, and where it holds the results agree too. Data carries nothing. -/
 def FRel : (t : Ty) → t.den → Fitting t → Code L t → Prop
   | .fn ps r, f, φ, sf => ∀ xs φs ss, Rels M L ps xs ss → FRels ps xs φs ss → ∀ s c, sf ss = .ok (s, c) →
       (Holds M c ↔ (φ xs φs).1) ∧ (Holds M c → FRel r (f xs) (φ xs φs).2 s)
@@ -354,8 +332,6 @@ theorem encodePats_notFn {ts : List Ty} {Δ : List Ty} : (ps : Pats ts Δ) → (
     · exact encodePats_notFn ps (fun t ht => hts t (by simp [ht])) ss m2 δ2 h2 u hu
 end
 
-/-- A pattern's bindings agree with what they carry: a variable bound to the whole value carries what it does, and
-every other binding is data. -/
 theorem encodePat_frel {t : Ty} {Δ : List Ty} : (p : Pat t Δ) → (x : t.den) → (φ : Fitting t) → (s : Code L t) →
     FRel M L t x φ s → (m : Term .bool) → (δs : Codes L Δ) → encodePat L p s = .ok (m, δs) → ∀ δ, p.match x = some δ →
     FRels M L Δ δ (p.fts φ) δs
@@ -384,7 +360,6 @@ end
 section
 variable {M : Model} {L : Layout}
 
-/-- A function whose code's condition is always true and whose result is data agrees with fitting everywhere. -/
 theorem frel_tt {ps : List Ty} {r : Ty} (hr : r.isFn = false) {f : (Ty.fn ps r).den} {sf : Code L (.fn ps r)}
     (htt : ∀ ss s c, sf ss = .ok (s, c) → c = tt) : FRel M L (.fn ps r) f (Fitting.dflt _) sf := by
   intro xs φs ss _ _ s c h
@@ -395,8 +370,6 @@ theorem allFit_perm {α : Type} {P : α → Prop} {ys xs : List α} (hp : ys.Per
     (∀ y ∈ ys, P y) ↔ allFit xs P :=
   ⟨fun h x hx => h x (hp.mem_iff.2 hx), fun h y hy => h y (hp.mem_iff.1 hy)⟩
 
-/-- A function's code applied slot by slot: the guards of its conditions hold exactly when its application to each
-occupied slot's item fits. -/
 theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fitting (.fn ps r)} {sf : Code L (.fn ps r)}
     (hf : FRel M L (.fn ps r) f φ sf) {α : Type} {E : α → List Val → Prop} (toD : α → Ty.dens ps) (toF : Fittings ps)
     (hE : ∀ y vs, E y vs → RelVs L ps (toD y) vs) {ss : List SmtSort} {S : List (Slot ss)} {hss : ps.map L.sort = ss}
@@ -413,7 +386,6 @@ theorem slotGuards_exact {ps : List Ty} {r : Ty} {f : (Ty.fn ps r).den} {φ : Fi
   have hcs := rels_ofItems (need_ok.1 h3) (toD y) (by rw [SlotItems.denotes_cast]; exact hE y _ he)
   exact (hf (toD y) toF cs hcs (frels_of_notFn (ofItems_notFn (need_ok.1 h3)) _ _ _) v c h1).1
 
-/-- Every built-in's code agrees with what it carries: its condition holds exactly when its application fits. -/
 theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : Code L (p.ty.inst args))
     (h : primCode L p args hp = .ok s) : FRel M L (p.ty.inst args) (p.den args hp) (p.fits L.count args hp) s := by
   cases p
@@ -797,8 +769,6 @@ theorem clauses_fits_none {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
 
 end
 
-/-- The globals' codes relate to their values, their conditions agree with their evaluations' fit, and their codes
-with what their values carry. -/
 def GlobalFitsRel (M : Model) (L : Layout) {G : List Ty} (g : Ty.dens G) (gf : GlobalFits G) (gs : GlobalEncodings L G) : Prop :=
   ∀ (t : Ty) (v : Var G t) s c, v.enc gs = .ok (s, c) → (Holds M c → Rel M L t (v.get g) s) ∧
     (Holds M c ↔ (v.gfit gf).1) ∧ (Holds M c → FRel M L t (v.get g) (v.gfit gf).2 s)
@@ -832,10 +802,6 @@ include hgf
 set_option linter.unusedSectionVars false
 
 mutual
-/-- In every model whose variables' codes relate to the values of the expression's variables, a code denotes what
-`eval` computes wherever its condition holds. Where the variables' codes also agree with what the values carry, the
-condition holds exactly when the evaluation fits the layout's slot counts, and where it holds the code agrees with
-what the value carries. -/
 theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes L Γ) → (ρ : Ty.dens Γ) →
     Rels M L Γ ρ σ → (s : Code L t) → (c : Term .bool) → encode L gs e σ = .ok (s, c) →
     (Holds M c → Rel M L t (e.eval D g ρ) s) ∧ ∀ φ : Fittings Γ, FRels M L Γ ρ φ σ →
@@ -1273,8 +1239,6 @@ end
 
 end
 
-/-- Every global's code relates to its value, its condition is exact, and its code agrees with what its value
-carries. -/
 theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : Defs G) →
     GlobalFitsRel M L defs.eval (defs.fits L.count) (defs.encode L)
   | [], .nil => fun _ v => nomatch v
@@ -1290,16 +1254,12 @@ theorem Defs.encode_exact (M : Model) (L : Layout) : {G : List Ty} → (defs : D
         exact ⟨he.1, he.2 () trivial⟩
     | there v => exact Defs.encode_exact M L defs t v s c h
 
-/-- A source's code over codes `σ` of the values it captured relates to the closure record of the source with those
-values, wherever its condition holds. -/
 theorem _root_.Tazuna.Ir.Source.code_rel {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
     {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) {o : Code L t} {c : Term .bool}
     (h : st.code L σ = .ok (o, c)) (hc : Holds M c) : Rel M L t (Closure.eval ⟨Γ, st, env⟩) o :=
   (encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ o c h).1 hc
 
-/-- A source's condition over codes `σ` of the values it captured is exact: it holds exactly when the closure
-record's evaluation fits, and where it holds its code agrees with what the record carries. -/
 theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List Ty} {t : Ty} (st : Source Γ t)
     {env : (Ty.tuple Γ).den0} {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hnf : ∀ u ∈ Γ, u.isFn = false)
     {s : Code L t} {c : Term .bool} (h : st.code L σ = .ok (s, c)) :
@@ -1308,19 +1268,15 @@ theorem _root_.Tazuna.Ir.Source.code_exact {M : Model} {L : Layout} {Γ : List T
   (encode_exact st.defs st.defs.eval (st.defs.encode L) (st.defs.fits L.count) (Defs.encode_exact M L st.defs)
     st.body σ _ hσ s c h).2 _ (frels_of_notFn hnf _ _ _)
 
-/-- A closure record's condition is exact: it holds exactly when its source's evaluation fits, and where it holds
-its code agrees with what the record carries. -/
 theorem _root_.Tazuna.Ir.Closure.code_exact {M : Model} {L : Layout} {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) : (Holds M c ↔ (f.fits L.count).1) ∧ (Holds M c → FRel M L t f.eval (f.fits L.count).2 s) := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_exact (env := f.env) (envCodes_rels (M := M) _ _ _ _ σ hσ) (notFn_of_holdsFns f.source.hF) h
 
-/-- Whether a kept function's application to data fits. -/
 def _root_.Tazuna.Ir.Fun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : Fun (.fn ps r))
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.args_data xs) (Fittings.dflt ps)).1
 
-/-- The same for a kept function that returns effects. -/
 def _root_.Tazuna.Ir.EffectFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} (f : EffectFun ps r)
     (xs : (Ty.tuple ps).den0) : Prop :=
   ((f.fits S).2 (Ty.up _ f.hps xs) (Fittings.dflt ps)).1
@@ -1328,25 +1284,20 @@ def _root_.Tazuna.Ir.EffectFun.appFits (S : Ty → Nat) {ps : List Ty} {r : Ty} 
 section
 variable {M : Model} {L : Layout}
 
-/-- The same for a site, as the step applies the kept function written there to data. -/
 theorem _root_.Tazuna.Ir.DataSite.code_rel {Γ : List Ty} {t : Ty} (s : DataSite Γ t) {env : (Ty.tuple Γ).den0} {σ : Codes L Γ}
     (hσ : Rels M L Γ (Ty.up _ s.hΓ env) σ) {o : Code L t} {c : Term .bool} (h : s.code L σ = .ok (o, c)) (hc : Holds M c) :
     Rel M L t (Ty.up _ s.ht (s.fn env).fn) o := by
   rw [Fun.fn, Ty.up_down]; exact s.toSource.code_rel hσ h hc
 
-/-- A closure record's code denotes its meaning, wherever its condition holds. -/
 theorem _root_.Tazuna.Ir.Closure.code_rel {t : Ty} (f : Closure t) {s : Code L t} {c : Term .bool} (h : f.code L = .ok (s, c))
     (hc : Holds M c) : Smt.Rel M L t f.eval s := by
   obtain ⟨σ, hσ, h⟩ := bind_ok.1 h
   exact f.source.code_rel (envCodes_rels _ _ _ _ σ hσ) h hc
 
-/-- The same, for a kept function as the step applies it to data. -/
 theorem _root_.Tazuna.Ir.Fun.code_fn {t : Ty} (f : Fun t) {s : Code L t} {c : Term .bool}
     (h : f.code L = .ok (s, c)) (hc : Holds M c) : Smt.Rel M L t (Ty.up t f.ht f.fn) s := by
   rw [Fun.fn, Ty.up_down]; exact f.code_rel h hc
 
-/-- A kept function that returns effects, applied to codes of its arguments, yields the code of what it returns:
-its effects as their variants of the effect datatype (`encode_exact` at the kept source). -/
 theorem _root_.Tazuna.Ir.EffectFun.code_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : f.code L = .ok (s, c)) (hc : Holds M c) (xs : (Ty.tuple ps).den0) (cs : Codes L ps)
     (hxs : Rels M L ps (Ty.up _ f.hps xs) cs) {o : Code L r} {c' : Term .bool} (ho : s cs = .ok (o, c')) (hc' : Holds M c') :
@@ -1360,7 +1311,6 @@ theorem _root_.Tazuna.Ir.Fun.app_exact {ps : List Ty} {r : Ty} (f : Fun (.fn ps 
   have hf := (f.code_exact (M := M) h).2 hc
   exact (hf _ _ cs hxs (frels_of_notFn hnf _ _ _) o c' ho).1
 
-/-- The same for a site's code over codes of the values it captured. -/
 theorem _root_.Tazuna.Ir.DataSite.app_exact {Γ ps : List Ty} {r : Ty} (st : DataSite Γ (.fn ps r)) {env : (Ty.tuple Γ).den0}
     {σ : Codes L Γ} (hσ : Rels M L Γ (Ty.up _ st.hΓ env) σ) (hΓf : ∀ u ∈ Γ, u.isFn = false) {s : Code L (.fn ps r)}
     {c : Term .bool} (h : st.code L σ = .ok (s, c)) (hc : Holds M c) (hnf : ∀ t ∈ ps, t.isFn = false)

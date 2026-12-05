@@ -1,12 +1,5 @@
 import Tazuna.Smt.Finish
 
-/-! `step_encode` for an answer. The answer names the pending request by its wire id `to`; the pending table's slot that holds
-`to` holds the request as an entry of one shape, so the step runs that shape's sites at the captured values the entry
-holds: its query's `ensures` on the input and the answer, then its `on_answer`, whose events run through the events
-loop (machines and reactions react) before the step ends (`encodeFinish`). The request leaves the table. An answer
-that names no request of a shape with its type is refused (`answer_unmatched`), so the two cases
-cover every answer of a given type. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -37,7 +30,6 @@ theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShap
     obtain ⟨j, sh, fx, vals, hj, e, h, hp⟩ := relAlts_pending id shs (k0 + 1) y w h
     exact ⟨j + 1, sh, fx, vals, by simpa using hj, by rw [e]; congr 1; omega, h, hp⟩
 
-/-- Finding a request by its wire id does not read the order of requests whose wire ids are distinct. -/
 theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (hnd : (l.map (·.id)).Nodup)
     (to : Nat) : l'.find? (·.id == to) = l.find? (·.id == to) := by
   cases hf : l.find? (·.id == to) with
@@ -80,8 +72,6 @@ end
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- The rules a query's `ensures` keeps for an answer, from the entry's input and captured values, with their
-condition; a command's answers keep none. -/
 def ensuresTerms {e : Ty} (R : RulesLayout L) (sh : PendingShape e) (hi : sh.input.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
     (vc : Code L (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
@@ -94,7 +84,6 @@ def ensuresTerms {e : Ty} (R : RulesLayout L) (sh : PendingShape e) (hi : sh.inp
     let (rs, c') ← oe (ic, vc, ())
     pure (← ruleTerms L R rs, andT c c')
 
-/-- Whether no slot holds the request `to` names as an entry of a shape whose answers have the type `t`. -/
 def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term (L.sort (pendingTable shs))) (to : Term .int) : Term .bool :=
   let typed := (List.range shs.length).filter fun k => match shs[k]? with
     | some sh => (Ty.same (answerTy sh.output sh.rejection) t).isSome
@@ -129,7 +118,6 @@ theorem slot_mem {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool
     · obtain ⟨q, hq, h⟩ := slot_mem hS p hp; exact ⟨q, by simp [hq], h⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-/-- Where the term holds, the request the wire id names, if any, has answers of another type than `t`. -/
 theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) (p : Step.Pending v.event) (hf : s.pending.find? (·.id == to) = some p) :
@@ -196,8 +184,6 @@ theorem unmatched_types (s : State v) {shs : List (PendingShape v.event)} (to : 
     rw [hX'] at hs'
     simp [Val.toBool] at hs'
 
-/-- `step_encode` for an answer that names no request of a shape whose answers have its type: wherever the term holds, the step
-is refused as unmatched, whatever the records. -/
 theorem answer_unmatched (s : State v) {shs : List (PendingShape v.event)} (to : Nat) (t : Ty) (value : t.den0)
     {pending : Term (L.sort (pendingTable shs))} {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending)
     (hto : toT.denote M = .int (Int.ofNat to)) (senv : StepEnv L shs) (hu : Holds M (answerUnmatchedT L senv t pending toT)) :
@@ -209,15 +195,12 @@ end
 section
 variable {v : ServiceV}
 
-/-- Whether a query's `ensures`, if any, fits as a source and at the input and the answer. -/
 def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) → i.den0 → a.den0 → Prop
   | none, _, _ => True
   | some f, x, y => (f.fits S).1 ∧ f.appFits S (x, y, ())
 
 end
 
-/-- The terms of an answer step at one slot: whether the slot holds the request `to` names as an entry of the shape,
-the `ensures` rules, and the step's end from the pending table without the request. -/
 structure AnswerOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   hit : Term .bool
   rules : List (String × Term .bool)
@@ -226,8 +209,6 @@ structure AnswerOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
 section
 variable (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
-/-- An answer step's terms at slot `j` for requests of the shape `sh`, the `k`-th of `shs` and its condition, from the service's end codes and the terms of the state, the wire id the answer names and the
-answer. -/
 theorem answerTy_termCoded {o : Ty} (h : o.termCoded = true) : (j : Option Ty) → (answerTy o j).termCoded = true
   | some _ => rfl
   | none => h
@@ -257,11 +238,6 @@ end
 section
 variable {v : ServiceV}
 
-/-- Whether what an answer step applies fits, for the pending request `p` the answer names by `to` and the answer `a`
-of `p`'s type: the request's `on_answer` source and its application to the answer, a query's `ensures` source and
-its application to the input and the answer, and, where those rules hold, the events' applications in turn on the
-state without the request (`eventsFit`) and the step's end (`finishFits`). An answer of another type applies
-nothing. -/
 def answerFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (s : State v)
     (p : Step.Pending v.event) (to : Nat) (a : (t : Ty) × t.den0) : Prop :=
   match Ty.same a.1 (answerTy p.request.output p.request.rejection) with
@@ -279,18 +255,12 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- What an answer's terms say of its result `r` from the state `s`, for the answer to the wire id `to`. -/
 def AnswerOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut L v shs) (r : Result v) : Prop :=
   match brokenIn M o.rules with
   | n :: ns => r = ⟨s, .halted (.refused (.answerBreaks (n :: ns))), [], []⟩
   | [] => Finished M L T shs o.finish s { state := s.filterPending (·.id != to) } r
 
-/-- An answer at the slot `j` and the shape `sh`: where the codes' conditions hold and the slot holds the request the
-answer names, the condition holds exactly when what the step applies for that request fits (`answerFits`); wherever
-it holds, a broken `ensures` rule makes the answer Invalid, and otherwise the request leaves the pending table, the
-events of `on_answer` run through the events loop and the step ends as its end terms say (`Finished`), the cascade
-it starts waiting only on own effects the own slots code. -/
 theorem answer_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)

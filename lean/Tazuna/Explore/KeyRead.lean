@@ -3,10 +3,6 @@ import Tazuna.Semantics.Reach
 import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.ShiftOrder
 
-/-! Reading a key back: data values whose keys are equal relate by any renaming that relates the counters the keys
-rename alike and moves instants by the difference of the two time origins (`keyBy_read`), and a pending request's key
-gives back its request up to such a renaming. -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -32,8 +28,6 @@ variable {A B : Nat → Prop} {R : ValRen}
 
 attribute [local instance] lexOrd in
 mutual
-/-- Values whose keys are equal relate by `R`, where `R` relates the counters `σ` and `σ'` rename alike and moves
-instants from the origin `-δ` to `-δ'`: a key reads every part `Ty.rel0` compares, on a comparable type. -/
 theorem keyBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
     (t : Ty) → t.comparable = true → (x y : t.den0) → (∀ c ∈ leavesIn ctrLeaf t x, A c) → (∀ c ∈ leavesIn ctrLeaf t y, B c) →
     Ty.canonBy σ δ t x = Ty.canonBy σ' δ' t y → Ty.rel0 R t x y
@@ -124,11 +118,9 @@ end Read
 theorem Dsl.ctorIdx_inj {a b : Dsl} (h : a.ctorIdx = b.ctorIdx) : a = b := by
   cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
-/-- Closes a goal whose hypothesis `h` equates the keys of types of different shapes. -/
 local macro "mismatch" : tactic => `(tactic| first | (simp [tyKey] at *; done) | skip)
 
 mutual
-/-- Types with one key are one type. -/
 theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
   | .int, b, h | .str, b, h | .id, b, h | .span, b, h | .bool, b, h => by cases b <;> mismatch
   | .point u, b, h => by
@@ -185,13 +177,9 @@ theorem tyssKey_inj : (a b : List (List Ty)) → tyssKey a = tyssKey b → a = b
   | [], _ :: _, h | _ :: _, [], h => by simp [tyssKey] at h
 end
 
-/-! The renaming a key reads: a binary search finds a number's rank among sorted numbers, so a renaming by rank keeps
-the order of the numbers it is taken over. -/
-
 section Rank
 variable {xs : Array Nat} {x : Nat}
 
-/-- Every index below the result holds a number below `x` and every index from it on one at least `x`. -/
 theorem rankGo_spec (hs : ∀ i j (hi : i < xs.size) (hj : j < xs.size), i ≤ j → xs[i] ≤ xs[j]) :
     (lo hi : Nat) → (h : hi ≤ xs.size) → lo ≤ hi → (∀ i (hk : i < xs.size), i < lo → xs[i] < x) →
     (∀ i (hk : i < xs.size), hi ≤ i → x ≤ xs[i]) →
@@ -220,7 +208,6 @@ theorem rankIn_spec (hs : ∀ i j (hi : i < xs.size) (hj : j < xs.size), i ≤ j
   rankGo_spec hs 0 xs.size _ (Nat.zero_le _) (fun _ _ h => absurd h (Nat.not_lt_zero _))
     (fun _ h h' => absurd h (by omega))
 
-/-- Ranks keep the order of the numbers the array holds. -/
 theorem rankIn_lt (hs : ∀ i j (hi : i < xs.size) (hj : j < xs.size), i ≤ j → xs[i] ≤ xs[j]) {a b : Nat}
     (ha : a ∈ xs) (hab : a < b) : rankIn xs a < rankIn xs b ∧ rankIn xs a < xs.size := by
   obtain ⟨j, hj, rfl⟩ := Array.getElem_of_mem ha
@@ -251,7 +238,6 @@ theorem mem_belowOf {xs : List Nat} {base c : Nat} (h : c ∈ xs) (hc : c < base
   simp only [belowOf, List.mem_toArray]
   exact (List.mergeSort_perm _ _).symm.subset (List.mem_filter.2 ⟨h, by simpa using hc⟩)
 
-/-- What `renameBelow cs base` renames in order: every number from `base` on, and those of `cs` below it. -/
 def InRename (cs : Array Nat) (base c : Nat) : Prop := c < base → c ∈ cs
 
 theorem renameBelow_lt {cs : Array Nat} {base : Nat}
@@ -269,7 +255,6 @@ theorem renameBelow_lt {cs : Array Nat} {base : Nat}
       omega
     · omega
 
-/-- The renaming keeps the order of what it renames in order. -/
 theorem renameBelow_compare {cs : Array Nat} {base : Nat}
     (hs : ∀ i j (hi : i < cs.size) (hj : j < cs.size), i ≤ j → cs[i] ≤ cs[j]) {a b : Nat} (ha : InRename cs base a)
     (hb : InRename cs base b) : compare (renameBelow cs base a) (renameBelow cs base b) = compare a b := by
@@ -278,7 +263,6 @@ theorem renameBelow_compare {cs : Array Nat} {base : Nat}
   · simp
   · rw [Nat.compare_eq_gt.2 h, Nat.compare_eq_gt.2 (renameBelow_lt hs hb h)]
 
-/-- The renaming two keys read, relating what each renames in order to what the other renames alike. -/
 def keyRen (σ σ' : Nat → Nat) (D D' : Nat → Prop) (hσ : ∀ a b, D a → D b → compare (σ a) (σ b) = compare a b)
     (hσ' : ∀ a b, D' a → D' b → compare (σ' a) (σ' b) = compare a b) : PartialBijection where
   rel c c' := D c ∧ D' c' ∧ σ c = σ' c'
@@ -300,8 +284,6 @@ theorem keyRen_mono {σ σ' : Nat → Nat} {D D' : Nat → Prop} (hσ : ∀ a b,
 section Funs
 variable {σ σ' : Nat → Nat} {δ δ' : Int} {A B : Nat → Prop} {R : ValRen}
 
-/-- Kept functions of the unique sites `P` whose keys are equal relate: the site gives the source, and the captured
-values read back. -/
 theorem funKey_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c')
     (hsh : R.shift = (δ - δ')) {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (hc : (Ty.tuple f.Γ).comparable = true) (hx : ∀ c ∈ funLeaves ctrLeaf f, A c) (hy : ∀ c ∈ funLeaves ctrLeaf g, B c)

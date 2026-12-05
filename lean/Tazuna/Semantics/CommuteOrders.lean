@@ -1,15 +1,5 @@
 import Tazuna.Semantics.Commute
 
-/-! Whether the two orders of two own effects end the same once the names the two effects made are renamed, run in
-Lean on a counterexample of a commute question. `Same` allows few renamings from the two effects' start: the two counters the
-two effects used kept or swapped, and the wire ids they sent mapped one to one onto the other order's. So Lean reads each step
-in progress as one term (`orderTerm`) with collections as sorted lists, as `Ty.canon` reads bags and tables, kept
-functions by their site and captured values, and every wire id the two effects sent as one same number, and compares `A` with
-the other order under each of the two counter renamings (`sameUpToSwap`). Steps in progress that `Same` relates meet
-under one of them (`same_meets`), so two effects whose orders meet under neither does not commute (`commute_violates`).
-`commuteOrders` is the one reading of two effects' orders that prove's commute lines, explore's commute check and
-smt-check use. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -19,7 +9,6 @@ attribute [local instance] lexOrd
 variable {v : ServiceV}
 
 mutual
-/-- A type as a term, which two types share exactly when they are equal (`Ty.term_inj`). -/
 def Ty.term : Ty → ErlangTerm
   | .int => .atom "int"
   | .span => .atom "span"
@@ -94,8 +83,6 @@ end Terms
 request's out line is its pending entry's line, so the sorted pending entries and out lines still pair them. -/
 def eraseNew (n0 i : Nat) : Nat := if i < n0 then i else n0
 
-/-- A step in progress as two effects' orders are compared: counters renamed by `σ`, the wire ids from `n0` on erased,
-kept functions by their site and captured values. -/
 abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : ErlangTerm := accTerm σ (eraseNew n0) (funTerm σ) a
 
 theorem siteTerm_inj {s s' : SiteId} (h : siteTerm s = siteTerm s') : s = s' := by
@@ -111,7 +98,6 @@ theorem eraseNew_wireSwap (n m k i : Nat) : eraseNew n (wireSwap n m k i) = eras
   repeat' split
   all_goals omega
 
-/-- Renaming wire ids so that the ids below `n0` stay and the others stay at or past it changes no order term. -/
 theorem orderTerm_mapWire {n0 : Nat} {σ : Nat → Nat} (hσ : ∀ i, eraseNew n0 (σ i) = eraseNew n0 i)
     {ρ : Nat → Nat} (a : Step.Acc v) (hinj : ∀ {i j}, σ i = σ j → i = j) (hlt : ∀ i < a.state.nextId, σ i < a.state.nextId) :
     orderTerm ρ n0 (a.mapWire σ hinj hlt) = orderTerm ρ n0 a := by
@@ -134,7 +120,6 @@ The first three are what a counterexample of a commute target's target question 
 inductive CommuteOrders where
   /-- The second faults alone but not after the first. -/
   | disabled
-  /-- One order faults and the other does not. -/
   | faultsInOneOrder
   /-- Both end, and differ under both counter renamings. -/
   | differ
@@ -146,7 +131,6 @@ inductive CommuteOrders where
   | secondFaultsInBoth
   | bothFault
 
-/-- The two orders of two own effects. -/
 def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : CommuteOrders :=
   match Step.runOwn T a0 e1 with
   | .error _ => .firstFaults
@@ -164,23 +148,16 @@ def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.ev
         | .error _ => false
       if sameUpToSwap a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
 
-/-- Whether the orders show that the two effects do not commute (`commute_violates`). -/
 def CommuteOrders.violated : CommuteOrders → Bool
   | .disabled | .faultsInOneOrder | .differ => true
   | .sameAsAsked | .firstFaults | .secondFaultsInBoth | .bothFault => false
 
 section Complete
 
-/-! The comparison is complete for `Same`: steps in progress that `Same` relates meet in `orderTerm` under one of the
-two counter renamings. `Same` is the closure of `RenamedFrom`, so the proof carries what every step of the closure
-keeps: each counter renaming of one side gives a term some counter renaming of the other side gives (`SwapCovered`). -/
-
 variable {f n0 : Nat}
 
-/-- A counter renaming the comparison tries: the two counters two effects use kept or swapped. -/
 def CounterRen (f : Nat) (σ : Nat → Nat) : Prop := σ = id ∨ σ = swapFn f
 
-/-- Each counter renaming of `b` gives a term that one of `a` gives. -/
 def SwapCovered (f n0 : Nat) (a b : Acc v) : Prop :=
   ∀ σ, CounterRen f σ → ∃ σ', CounterRen f σ' ∧ orderTerm σ n0 b = orderTerm σ' n0 a
 
@@ -208,8 +185,6 @@ theorem funTerm_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c 
   obtain ⟨env', rfl, he⟩ := h
   simp only [funTerm, Ty.canonBy_rel hσ _ _ _ he]
 
-/-- Steps in progress related by `R` with the same counter and next wire id are one term once each side's names are
-renamed so that the names `R` relates meet. -/
 theorem accTerm_rel {P W : PartialBijection} {σ σ' τ τ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c')
     (hτ : ∀ {i j}, W.rel i j → τ' i = τ j) {a b : Acc v} (h : Acc.Rel ⟨P, W⟩ a b)
     (hf : a.state.fresh = b.state.fresh) (hn : a.state.nextId = b.state.nextId) :
@@ -245,7 +220,6 @@ theorem accTerm_rel {P W : PartialBijection} {σ σ' τ τ' : Nat → Nat} (hσ 
   simp only [accTerm, Ty.canonBy_rel hσ _ _ _ hrec, machinesTerm_rel hσ _ _ hmach, hp,
     PartialBijection.point_eq hnow, hf, hn, Multi.sort_map (fun x y => Ty.canonBy_rel hσ v.event x y) hev, ho, hq]
 
-/-- A counter renaming that fixes every counter but `f` and `f + 1` agrees with keeping or swapping the two. -/
 theorem ctr_choice {R : PartialBijection} (hfix : ∀ n, (n < f ∨ f + 2 ≤ n) → R.rel n n) :
     ∃ ρ, CounterRen f ρ ∧ ∀ {c c'}, R.rel c c' → ρ c = c' := by
   have out : ∀ {c c'}, R.rel c c' → (c < f ∨ f + 2 ≤ c ∨ c' < f ∨ f + 2 ≤ c') → c = c' := by
@@ -283,7 +257,6 @@ theorem CounterRen.comp {σ ρ : Nat → Nat} (hσ : CounterRen f σ) (hρ : Cou
   · exact .inr rfl
   · exact .inl (funext fun a => swapFn_swapFn f a)
 
-/-- A wire renaming that keeps every id below `n0` maps the ids from `n0` on to ids from `n0` on. -/
 theorem eraseNew_rel {W : PartialBijection} (hw : ∀ i < n0, W.rel i i) {i j : Nat} (h : W.rel i j) :
     eraseNew n0 i = eraseNew n0 j := by
   unfold eraseNew
@@ -303,7 +276,6 @@ theorem covered_of_renamed {a b : Acc v} (h : RenamedFrom f n0 a b) (hf : a.stat
   exact ⟨σ ∘ ρ, hσ.comp hρ, (accTerm_rel (fun {c c'} h => by simp only [Function.comp, hρR h])
     (fun h => eraseNew_rel hw h) hr hfr hn).symm⟩
 
-/-- `Same` keeps the counter, and from the counter two effects end at, each side covers the other. -/
 theorem covered_of_same {a b : Acc v} (h : Same f n0 a b) :
     a.state.fresh = b.state.fresh ∧ (a.state.fresh = f + 2 → SwapCovered f n0 a b ∧ SwapCovered f n0 b a) := by
   induction h with
@@ -324,8 +296,6 @@ theorem covered_of_same {a b : Acc v} (h : Same f n0 a b) :
       obtain ⟨σ2, hσ2, e2⟩ := h2.2 σ1 hσ1
       exact ⟨σ2, hσ2, e1.trans e2⟩
 
-/-- Steps in progress that `Same` relates, from the counter two effects end at, meet under one of the two counter
-renamings. -/
 theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2) : sameUpToSwap f n0 A C = true := by
   obtain ⟨σ, hσ, e⟩ := ((covered_of_same h).2 hf).2 id (.inl rfl)
   simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, Bool.or_eq_true, beq_iff_eq]
@@ -335,9 +305,6 @@ theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2
 
 end Complete
 
-/-- Where two effects hold only names made before their step, as the step in progress does, the actual other order
-ends as the canonical one with the two effects' counters swapped: the comparison a commute question makes of `A` with
-the actual other order stands for the one `sameUpToSwap` makes with the counters swapped. -/
 theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) {c1 D C : Acc v}
@@ -378,8 +345,6 @@ theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : B
   rfl
 
 
-/-- Two effects whose orders show a disabling, a fault in one order only, or different ends under both counter renamings
-does not commute. -/
 theorem commute_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffectV v.event}
     (hr : (commuteOrders T a0 e1 e2).violated = true) : ¬ Step.Commutes T a0 e1 e2 := by
   intro hc

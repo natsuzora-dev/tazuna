@@ -4,13 +4,6 @@ import Tazuna.Smt.InTypeSort
 import Tazuna.Semantics.Front
 import Tazuna.Semantics.CommuteOrdersRen
 
-/-! The questions cover every step within the bounds: a state a run reaches whose values fit its slots and an input
-whose values fit theirs are some well-sorted model's, in the case one of the input kind's questions asks about. For
-an answer that case is the shape and the slot that hold the request it names; an answer that names no request of its
-type is refused, and a query never faults. So `faultVerdict_within` needs no hypothesis about models: where the solver
-answers unsat, no step within the bounds of a run from an initial state whose invariants hold faults naming the rule
-(`fault_sound`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -18,14 +11,9 @@ open Tazuna.Ir
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- The state is within the bounds: its values fit the slots (some coding of its pending requests at the shapes embeds
-with it), and it is within the written bounds. -/
 def Within (shs : List (PendingShape v.event)) (s : State v) : Prop :=
   (∃ pv : PendingVal shs, pv.list = s.pending ∧ (embedState L s pv).isSome) ∧ L.written.state s = true
 
-/-- The values of an input's terms in a step question, in the order of `SymInput.tys`, where they fit the slots. A
-query gets no step question, so none of its terms here; an unrolled step, of which a query is a kind, reads its values
-from `unrollVals`. An answer of a type with no SMT value is none: it has no wire form. -/
 def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
   | .command i caller input => (embedV L v.caller (Ty.up _ hc caller)).bind fun c =>
     (embedV L _ (Ty.up _ (v.commands.get i).input_data input)).map fun x => [c, x]
@@ -41,7 +29,6 @@ end
 
 -- A field whose sort holds no value, and a layout without datatypes, have no script a solver answers.
 set_option linter.tazuna.silentDefault false in
-/-- A value of field `j` of constructor `k` of datatype `d` of the layout, where the field's sort holds one. -/
 noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
   classical exact match L.datatypes? with
   | some dts => if h : ∃ s w, fieldSort? dts d k j = some s ∧ Val.InSort dts s w then h.choose_spec.choose else .bool false
@@ -49,8 +36,6 @@ noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
 
 -- The model reads only the variables a script declares; the others' value is never asked.
 set_option linter.tazuna.silentDefault false in
-/-- A model whose variables hold the values `ws` in order, and whose selectors on other constructors give values of
-their fields' sorts (`selectorSorted_coverModel`). -/
 noncomputable def coverModel (L : Layout) (ws : List Val) : Model :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
     selOther := fun d k j _ => layoutField L d k j, defs := fun _ => .bool false, funs := fun _ _ => 0 }
@@ -89,8 +74,6 @@ theorem embedState_sorted {shs : List (PendingShape v.event)} {s : State v} {pv 
 theorem coverModel_vars {ws : List Val} {j : Nat} {w : Val} (h : ws[j]? = some w) : (coverModel L ws).vars j = w := by
   simp [coverModel, h]
 
-/-- A model is an SMT-LIB structure for the layout's questions over `tys` where its selectors on other constructors
-are and each variable holds a value of its type's sort. -/
 theorem layoutSorted_of {tys : List Ty} (hS : ∀ dts, L.datatypes? = some dts → SelectorSorted dts M)
     (hv : ∀ n t, tys[n]? = some t → ∀ dts σ, L.datatypes? = some dts → L.sort? t = some σ → Val.InSort dts σ (M.vars n)) :
     LayoutSorted L tys M := by
@@ -125,7 +108,6 @@ theorem embedState_inTypeSort {shs : List (PendingShape v.event)} {s : State v} 
   exact ⟨embedV_inTypeSort hrec, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩, inTypeSort_int ⟨_, rfl⟩,
     embedV_inTypeSort hp, embedMachines_inTypeSort _ ws hws⟩
 
-/-- Whether a table embeds reads its entries as a multiset. -/
 theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den} (hp : x.1.Perm y.1)
     (h : (embedV L (.table k w) x).isSome) : (embedV L (.table k w) y).isSome := by
   revert h
@@ -135,8 +117,6 @@ theorem embed_table_perm {k w : Ty} {x y : (Ty.table k w).den} (hp : x.1.Perm y.
     exact fun ⟨a, b⟩ => ⟨fun e he => a e (hp.mem_iff.2 he), hp.length_eq ▸ b⟩
   · simp
 
-/-- The item `find?` gives moved first of a list whose items `P` holds of are pairwise apart by `R`, which `R` never
-relates two of: the same items, and the images moved alike. -/
 theorem find_front {α γ : Type} (l : List α) (g : α → γ) (P : γ → Bool) {R : α → α → Prop} (hu : l.Pairwise R)
     (hR : ∀ a b, P (g a) = true → P (g b) = true → ¬ R a b) {c : γ} (hf : (l.map g).find? P = some c) :
     ∃ e, (e :: l.filter fun a => !P (g a)).Perm l ∧
@@ -162,8 +142,6 @@ theorem find_front {α γ : Type} (l : List α) (g : α → γ) (P : γ → Bool
   · rw [List.map_cons, List.filter_map]
     rfl
 
-/-- A pending table with the request of wire id `to` moved first: wire ids are the table's keys, so exactly one entry
-has `to`, and the moved table holds the same entries. -/
 theorem pendingFront {shs : List (PendingShape v.event)} (pv : PendingVal shs) {to : Nat} {p : Step.Pending v.event}
     (hf : pv.list.find? (·.id == to) = some p) (hemb : (embedPending L shs pv).isSome) :
     ∃ pv' : PendingVal shs, pv'.list = p :: pv.list.filter (·.id != to) ∧ (embedPending L shs pv').isSome := by
@@ -177,7 +155,6 @@ theorem pendingFront {shs : List (PendingShape v.event)} (pv : PendingVal shs) {
       simp at h1) hf
   exact ⟨⟨_, keysUnique_perm hperm.symm hu⟩, hmap, embed_table_perm (x := ⟨l, hu⟩) hperm.symm hemb⟩
 
-/-- Moving the request an answer names first keeps the state within the bounds. -/
 theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : Within L shs s) (x : Input v) :
     Within L shs (s.front x) := by
   obtain ⟨h, hb⟩ := h
@@ -201,7 +178,6 @@ theorem within_front {shs : List (PendingShape v.event)} {s : State v} (h : With
     · exact ⟨pv, hpv, hsome⟩
   · exact ⟨pv, hpv, hsome⟩
 
-/-- The state's types are data. -/
 theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData = true := by
   intro t ht
   simp only [stateTys, List.mem_append, List.mem_map] at ht
@@ -214,7 +190,6 @@ theorem stateTys_data (v : ServiceV) : ∀ t ∈ stateTys v (shapes v), t.isData
     · simp [StateField.ty, pendingTable, Ty.isData, pendingEntry_data]
   · exact m.table_data
 
-/-- The types of the inputs a step question asks about are data: the answer shapes are those whose answers are. -/
 theorem stepInputs_data {v : ServiceV} {shs : List (PendingShape v.event)} {n b : Nat} (hc : v.caller.isData = true)
     {inp : SymInput L v shs n} (h : inp ∈ stepInputs (L := L) v shs n b) :
     ∀ t ∈ inp.tys, t.isData = true := by
@@ -239,8 +214,6 @@ theorem forall2_sorted_vars {tys : List Ty} {ws : List Val} (h : Forall2 (Sorted
   obtain ⟨w, hw, hs⟩ := forall2_getElem? h (List.getElem?_eq_getElem hj)
   rw [coverModel_vars hw]; exact hs
 
-/-- Where a request with the wire id `to` is pending, some shape and slot hold it: the slot is occupied, holds that
-wire id, and its entry is the shape's variant, whose answers have the request's types. -/
 theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) {pending : Term (L.sort (pendingTable shs))}
     {toT : Term .int} (hpend : PendingRel L shs (pending.denote M) s.pending) (hto : toT.denote M = .int (Int.ofNat to))
     (senv : StepEnv L shs) {p : Step.Pending v.event} (hf : s.pending.find? (·.id == to) = some p) :
@@ -288,9 +261,6 @@ theorem answer_hit (s : State v) {shs : List (PendingShape v.event)} (to : Nat) 
     · rw [Nat.zero_add] at hzv'
       simp [Holds, Found.view, Term.denote, hte, hzv', Val.toBool]
 
-/-- Where the embedded pending table's first entry is `e`, the first slot holds it: occupied, with its wire id, and
-an entry of its shape's variant. `answer_hit` cannot say which slot, as the table relation reads its entries as a
-multiset. -/
 theorem answer_hit_front {shs : List (PendingShape v.event)} (senv : StepEnv L shs) {pv : PendingVal shs} {e rest}
     (hl : pv.1 = e :: rest) {w : Val} (hw : embedPending L shs pv = some w) {pending : Term (L.sort (pendingTable shs))}
     {toT : Term .int} (hden : pending.denote M = w) (hto : toT.denote M = .int (Int.ofNat e.1)) :
@@ -353,7 +323,6 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {sen
   {coded : StateCoded L v}
   {S : SymState L v (shapes v)}
 
-/-- An answer's script asks about the case that its slot holds the request as an entry of its shape. -/
 theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {toT : Term .int} {valT : Term (L.sort _)}
     {t : EncodedStep L v (SymInput.answer (v := v) (shs := shapes v) (slots := senv.nT) k j toT valT).stepKind}
     (h : encodeStep L T P v senv S (.answer k j toT valT) = .ok t) :
@@ -369,7 +338,6 @@ theorem encodeStep_answer_case {k : Fin (shapes v).length} {j : Fin senv.nT} {to
   cases pure_ok.1 hans
   rfl
 
-/-- A command's, query's, event's or clock line's script has one case. -/
 theorem encodeStep_case_tt {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind}
     (h : encodeStep L T P v senv S inp = .ok t) (ha : ∀ k j to w, inp ≠ .answer k j to w)
     (hu : ∀ ty to w, inp ≠ .unmatched ty to w) : t.out.case = tt := by
@@ -388,8 +356,6 @@ theorem query_no_fault (T : List TypeDecl) (s : State v) (i : Fin v.queries.leng
   rw [hs]
   obtain ⟨w, rfl, -⟩ | ⟨o, rfl, -⟩ := Step.done_inv T hb <;> nofun
 
-/-- The step from `s` on `x` is of the input kind `inp`: it names the command, query, subscription or machine's timer
-the kind names, or it answers a request of the kind's pending shape (an unmatched answer, one of the kind's type). -/
 def SymInput.OfKind {shs : List (PendingShape v.event)} {n : Nat} (s : State v) (x : Input v) :
     SymInput L v shs n → Prop
   | .command i .. => ∃ c y, x = .command i c y
@@ -425,8 +391,6 @@ theorem mem_proveInputs {shs : List (PendingShape v.event)} {n b : Nat} {inp : S
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr ⟨j, rfl⟩)))
 
-/-- One input `prove` asks about is the kind of a step: a step names one command, subscription or clock line, and the
-request an answer names is of one pending shape, as the shapes are listed once by key. -/
 theorem ofKind_unique {shs : List (PendingShape v.event)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     {n b : Nat} {s : State v} {x : Input v} {inp inp' : SymInput L v shs n} (hm : inp ∈ proveInputs v shs n b)
     (hm' : inp' ∈ proveInputs v shs n b) (h : inp.OfKind s x) (h' : inp'.OfKind s x) : inp = inp' := by
@@ -444,11 +408,6 @@ theorem ofKind_unique {shs : List (PendingShape v.event)} (hnd : shs.Pairwise fu
   obtain rfl : j = j' := Fin.ext (hj.trans hj'.symm)
   rfl
 
-/-- The questions about the input kind `inp` cover the step from `s` on `x`, with the variables after the input's holding `ws`, values of
-the types `etys`: some model whose variables hold values of
-their types, and which is an SMT-LIB structure for the questions' declarations, holds the state and the input, in the
-case the questions ask about. A state and an input within the bounds are some model's (`decode_reachable`,
-`decode_run`). -/
 def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (etys : List Ty) (ws : List Val) (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   ∃ (hc : v.caller.isData = true) (M : Model),
@@ -459,15 +418,10 @@ def CoveredWith (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Service
     (∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → Holds M t.out.case) ∧
     ∀ j (h : j < ws.length), M.vars (stateWidth v + inp.tys.length + j) = ws[j]
 
-/-- `CoveredWith` with no variables after the input's. -/
 abbrev Covered (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) (s : State v) (x : Input v) : Prop :=
   CoveredWith L T P v senv [] [] inp s x
 
-/-- The questions cover every step within the bounds from a state whose instances are in the step's form: either some
-input kind's questions cover the state and the input, an answer's at the first slot where its request waits first, or
-the step does not fault, starts no cascade and leaves the state as it was: its input is a query, or it is refused (an
-answer naming no request of its type, or a clock line naming an instance of a machine without a timer). -/
 theorem covered_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
@@ -660,7 +614,6 @@ theorem covered (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : St
   · exact .inl ⟨inp, hmem, hcov⟩
   · exact .inr h
 
-/-- The step from the moved state fits the slots exactly where the step from the state does. -/
 theorem stepFits_front {s : State v} {x : Input v} : StepFits L T P v (s.front x) x ↔ StepFits L T P v s x := by
   obtain ⟨hr, hm, hn, -, -⟩ := Step.front_fields s x
   unfold StepFits
@@ -679,7 +632,6 @@ theorem stepFits_front {s : State v} {x : Input v} : StepFits L T P v (s.front x
       simp only [stepFits, hf, hf', Option.some.injEq, forall_eq', answerFits, hs]
   | _ => rfl
 
-/-- A step that leaves the moved state as it was, faults never and starts no cascade does so from the state. -/
 theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
     (h : (∀ f, (step T v (s.front x) x).outcome ≠ .halted (.fault f)) ∧ Step.begins T (s.front x) x = none ∧
       (step T v (s.front x) x).state = s.front x ∧
@@ -693,8 +645,6 @@ theorem alt_front {s : State v} {x : Input v} (hfr : s.front x ≠ s)
   · have hr := Step.step_refused (T := T) (ho.symm.trans (congrArg Result.outcome hw))
     exact ⟨fun f => ho ▸ h1 f, Step.begins_front.symm.trans h2, by rw [hr], .inr ⟨w, hr⟩⟩
 
-/-- `covered_with` at the inputs `prove` asks about: the questions about an answer at the first slot cover the step
-from the state with the request it names moved first (`State.front`), whose step is the state's (`step_front`). -/
 theorem covered_front_with (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     {s : State v} (hkeys : Step.KeysOk T s) (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val}
     (hx : inputVals L chk.callerData x = some ivs) (etys : List Ty) (ws : List Val) (hws : Forall2 (Sorted L) etys ws)
@@ -724,9 +674,6 @@ theorem covered_front (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {
         ((∃ i c y, x = .query i c y) ∨ ∃ w, step T v s x = ⟨s, .halted (.refused w), [], []⟩) := by
   exact covered_front_with chk senv hkeys hs x hx [] [] trivial trivial (by simp)
 
-/-- What a step a kind's questions cover gives at the state `s` it is from: a model whose values decode to `s` and the
-input in the case the questions ask about, the facts about `s` every step question rests on, and that every unsat
-question with the kind's variables has an assertion the model fails. -/
 structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) (M : Model) (s : State v) (x : Input v) : Prop where
   caller : v.caller.isData = true
@@ -742,16 +689,11 @@ structure ReachedAt (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   unsat : ∀ q : TypedScript, q.tys = stateTys v (shapes v) ++ inp.tys → L.datatypes? = some q.datatypes →
     q.tys.mapM L.sort? = some q.vars → Unsat L q → ∃ c ∈ q.script.asserts, ¬ Holds M c
 
-/-- An unsat question of the kind built by `stepAsk` has an assertion the model fails. -/
 theorem ReachedAt.ask {inp : SymInput L v (shapes v) senv.nT} {M : Model} {s : State v} {x : Input v}
     (r : ReachedAt L T P v senv inp M s x) {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a)
     {X : List (Term .bool)} (hu : Unsat L (a.script X)) : ∃ c ∈ (a.script X).script.asserts, ¬ Holds M c :=
   r.unsat _ (stepAsk_ok ha).tys (stepAsk_ok ha).dts (stepAsk_ok ha).vars hu
 
-/-- A step from a state within the bounds, whose names are below its counter, whose instances are at the keys
-`instances` gives and whose invariants hold, on an input with values: a kind `prove` asks about covers it at the state
-with the request it names moved first (`covered_front`), which keeps those facts (`ReachedAt`); or it leaves the state
-as it is and faults nowhere. -/
 theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s : State v}
     (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
     (hs : Within L (shapes v) s) (x : Input v) {ivs : List Val} (hx : inputVals L chk.callerData x = some ivs)
@@ -767,18 +709,12 @@ theorem reached_kind (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {s
     by rw [Step.front_invariants]; exact hheld, by simpa [Written.state, hr, hm] using hs.2, hxb,
     fun q ht hd hv hu => hu.noModel_at ht hd hv M (fun n h => varSorted_of_sorted (hM n h)) hsel⟩
 
-/-- What an input kind's lines about the target `g` say, whichever verdict they read: its questions are built, each
-question about `g` is unsat or needs no solver (`Question.decided`), and its bound question is unsat (`Prove.proved`) or `F` holds, the fit of the step the line's scope names
-(`Prove.withinBounds`). -/
 def FaultLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   (∃ gs qs, questions L T P v senv coded inp = .ok (gs, qs) ∧
     ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
     BoundLine L T P v senv coded F inp
 
-/-- `faultVerdict_within` for one input kind's step: where the kind's lines about the target `g` read proved, or within the bounds where
-the step fits the slots, a step its questions cover, from a state whose names are below its counter, whose instances
-are at the keys `instances` gives and whose invariants hold, does not fault with a fault `g` covers. -/
 theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
     (hf : g.covers f = true) {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hkeys : Step.KeysOk T s)
     (hheld : Step.invariants s = []) (hsb : L.written.state s = true) (x : Input v) (hxb : L.written.input x = true)
@@ -803,8 +739,6 @@ theorem kind_fault (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (g :
       ((stepAsk_ok ha).vars) M (fun n h => varSorted_of_sorted (hM n h)) hsel)
   · exact .inr (stepFits_front.2 hfit)
 
-/-- What a state a run on valid inputs reaches from an initial state whose invariants hold gives a step question: its
-names are below its counter, its instances are at their keys and its invariants hold. -/
 theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) :
     Step.PendingInv P (run T v (Step.State.init v) is).1 ∧ Step.StateBelowCounter (run T v (Step.State.init v) is).1 ∧
@@ -814,10 +748,6 @@ theorem run_state (chk : Checked P T v) (he : v.Equivariant) (hinit : Step.invar
     Step.run_supp T he chk.sites chk.reach _ Step.init_inv (Step.init_supp he) is hvalid,
     run_keys T _ (Step.init_keys T hord chk.idle) is, Tazuna.Ir.run_invariants T _ is hinit⟩
 
-/-- Behind one input kind's within-the-bounds line about the target `g`: where the kind's lines read proved, or
-within the bounds where the step fits the slots, no step its questions cover, from a state a run on valid inputs
-reaches from an initial state whose invariants hold, faults with a fault `g` covers. The initial state's line is the
-`hinit` it rests on. -/
 theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is)
@@ -829,10 +759,6 @@ theorem line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
   let ⟨hinv, hsupp, hkeys, hheld⟩ := run_state chk he hinit is hvalid
   kind_fault chk senv g f hf hinv hsupp hkeys hheld hsb x hxb inp hq hcov
 
-/-- For `faultVerdict_within`: where every input kind's lines about the target `g` read proved, or within the bounds where the step fits the
-slots, no step of a run on valid inputs from an initial state whose invariants hold faults with a fault `g` covers,
-wherever the state the run reached and the input fit the slots. A fault names every rule the step breaks, so this
-holds of `g` whatever other rules the same step breaks and whatever their lines read. -/
 theorem fault_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (is : List (Input v)) (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)

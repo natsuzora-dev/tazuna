@@ -1,13 +1,6 @@
 import Tazuna.Semantics.CommuteOrders
 import Tazuna.Semantics.StepShift
 
-/-! `commuteOrders` reads steps in progress that a renaming `step_ren` takes relates alike (`commuteOrders_ren`): the
-runs it compares relate under the same renaming (`runOwn_ren`, `canonOther_ren`), and two terms it compares stay
-equal or unequal once both sides' names are renamed (`accTerm_transport`). A term reads a value only through its
-type, so the terms carry the types of the values whose types differ between items (`Ty.term`): equal terms then read
-values of one type, and a renaming acts on both alike. explore checks a commute target at the states it keeps, so
-this carries its check to every state a run reaches. -/
-
 namespace Tazuna.Ir
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -17,8 +10,6 @@ attribute [local instance] lexOrd
 section Lists
 variable {α γ : Type} {r : α → α → Prop} {f g f' g' : α → γ}
 
-/-- Lists whose images are equal have related lists' images equal, where related items with equal images have
-equal images. -/
 theorem map_transport (ht : ∀ a a' b b', r a a' → r b b' → f a = g b → f' a' = g' b') :
     {xs xs' ys ys' : List α} → Forall2 r xs xs' → Forall2 r ys ys' → xs.map f = ys.map g → xs'.map f' = ys'.map g'
   | [], [], [], [], _, _, _ => rfl
@@ -31,7 +22,6 @@ theorem map_transport (ht : ∀ a a' b b', r a a' → r b b' → f a = g b → f
 
 variable [Ord γ] [Std.TransOrd γ] [Std.LawfulEqOrd γ]
 
-/-- The multiset version of `map_transport`. -/
 theorem sort_transport (ht : ∀ a a' b b', r a a' → r b b' → f a = g b → f' a' = g' b') {xs xs' ys ys' : List α}
     (hx : Multi r xs xs') (hy : Multi r ys ys') (h : ErlangTerm.sort (xs.map f) = ErlangTerm.sort (ys.map g)) :
     ErlangTerm.sort (xs'.map f') = ErlangTerm.sort (ys'.map g') := by
@@ -104,9 +94,6 @@ theorem ValRen.point_det {u : TimeUnit} {a b b' : Int} (h : R.point u a b) (h' :
     omega
 
 mutual
-/-- Two values whose terms are equal have related values' terms equal, where the counters' renamings meet as the
-renaming `R` relates them (`hσ`): `Ty.canonBy` reads a counter only through `σ`, an instant as moved by `R` on both
-sides, and a bag or table as a multiset. -/
 theorem Ty.canonBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') : (t : Ty) → {x x' y y' : t.den0} → Ty.rel0 R t x x' → Ty.rel0 R t y y' →
     Ty.canonBy σ1 0 t x = Ty.canonBy σ2 0 t y → Ty.canonBy σ1' 0 t x' = Ty.canonBy σ2' 0 t y'
   | .int, _, _, _, _, hx, hy, h | .str, _, _, _, _, hx, hy, h | .span, _, _, _, _, hx, hy, h => by
@@ -252,8 +239,6 @@ theorem machinesTerm_transport {r e : Ty} : {ms : List (MachineV r e)} → {x x'
     simp only [instTerm, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at e ⊢
     exact ⟨Ty.canonBy_transport hσ _ ha.1 hb.1 e.1, Ty.canonBy_transport hσ _ ha.2 hb.2 e.2⟩
 
-/-- Two steps in progress whose terms are equal have related steps' terms equal, where each side's renamings of
-counters and of wire ids meet as `R` relates them. -/
 theorem accTerm_transport (hτ : ∀ {i i' j j'}, R.wire.rel i i' → R.wire.rel j j' → τ1 i = τ2 j → τ1' i' = τ2' j')
     {a a' b b' : Acc v} (ha : AccRen R a a') (hb : AccRen R b b')
     (h : accTerm σ1 τ1 (funTerm σ1) a = accTerm σ2 τ2 (funTerm σ2) b) :
@@ -287,7 +272,6 @@ end Terms
 section Anchors
 variable {W : PartialBijection}
 
-/-- Ids related to ids from an anchor on are the anchor's other side moved as far. -/
 theorem anchor_from {n n' i i' : Nat} (hn : ∀ j, W.rel (n + j) (n' + j)) (h : W.rel i i') (hi : n ≤ i) :
     i' = n' + (i - n) := W.func h (by have := hn (i - n); rwa [Nat.add_sub_cancel' hi] at this)
 
@@ -296,7 +280,6 @@ theorem anchor_below {n n' i i' : Nat} (hn : ∀ j, W.rel (n + j) (n' + j)) (h :
   have := W.inj h (by have := hn (i' - n'); rwa [Nat.add_sub_cancel' hi'] at this)
   omega
 
-/-- Two anchors a renaming relates are moved as far. -/
 theorem anchor_offset {n n' m m' : Nat} (hn : ∀ j, W.rel (n + j) (n' + j)) (hm : ∀ j, W.rel (m + j) (m' + j)) :
     m + n' = n + m' := by
   by_cases h : n ≤ m
@@ -386,7 +369,6 @@ theorem mapWire_ren {a a' : Acc v} (ha : AccRen R a a') {ω ω' : Nat → Nat}
   · exact forall2_map2 (fun _ _ h => ⟨hω h.1, h.2⟩) hpend
   · exact forall2_map2 (fun _ _ h => ⟨hω h.1, h.2⟩) hout
 
-/-- Related runs' ends read alike under the counter renamings the comparison tries. -/
 theorem orderTerm_iff {a0 a0' A A' C C' : Acc v} (ha : AccRen R a0 a0') (hA : AccRen R A A') (hC : AccRen R C C')
     {σ σ' : Nat → Nat} (hσ : (σ = id ∧ σ' = id) ∨ (σ = swapFn a0.state.fresh ∧ σ' = swapFn a0'.state.fresh)) :
     orderTerm σ a0.state.nextId C = orderTerm id a0.state.nextId A ↔
@@ -428,8 +410,6 @@ theorem canonOther_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : 
     (wireSwap_rel ha.1.2.2.2.2.2 hc.1.2.2.2.2.2 hd.1.2.2.2.2.2) wireSwap_inj wireSwap_inj (fun _ => wireSwap_lt)
     (fun _ => wireSwap_lt)
 
-/-- `commuteOrders` reads steps in progress and own effects that a renaming keeping the counters' order relates
-alike. -/
 theorem commuteOrders_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : OwnEffectV v.event}
     (h1 : OwnEffectV.Rel R.ctr e1 e1') (h2 : OwnEffectV.Rel R.ctr e2 e2') :
     commuteOrders T a0 e1 e2 = commuteOrders T a0' e1' e2' := by
@@ -482,7 +462,6 @@ section Shapes
 variable {e : Ty}
 
 
-/-- A pending request's term with its wire id left out. -/
 def restTerm (p : Step.Pending e) : ErlangTerm :=
   .tuple [requesterTerm _root_.id p.requester, .bin p.external, requestTerm _root_.id (funTerm _root_.id) p.request]
 theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map Ty.term) = .list (j'.toList.map Ty.term)) :
@@ -490,7 +469,6 @@ theorem rejection_term_inj {j j' : Option Ty} (h : ErlangTerm.list (j.toList.map
   cases j <;> cases j' <;> simp only [Option.toList, List.map, ErlangTerm.list.injEq, List.cons.injEq, and_true, List.nil_eq, List.cons_ne_nil] at h ⊢
   exact congrArg some (Ty.term_inj _ h)
 
-/-- Requesters of one term are of one requester shape, with keys of one canonical term. -/
 theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) → (rq' : RequesterShape ks') →
     {yk : (Ty.tuple ks).den0} → {yk' : (Ty.tuple ks').den0} →
     requesterTerm _root_.id (rq.requester yk) = requesterTerm _root_.id (rq'.requester yk') →
@@ -509,7 +487,6 @@ theorem requester_of_terms : {ks ks' : List Ty} → (rq : RequesterShape ks) →
   | _, _, .reaction .., .machine .., (), (_, ()), h => by
     simp [RequesterShape.requester, requesterTerm] at h
 
-/-- Requests whose terms with their wire ids left out are one are of shapes with one key. -/
 theorem key_of_restTerm {sh sh' : PendingShape e} {n n' : Nat} {fx : Ty.dens sh.fields} {fx' : Ty.dens sh'.fields}
     (h : restTerm (sh.pending n fx) = restTerm (sh'.pending n' fx')) : sh.key = sh'.key := by
   simp only [restTerm, PendingShape.pending, ErlangTerm.tuple.injEq, List.cons.injEq, and_true] at h
@@ -550,7 +527,6 @@ theorem key_of_restTerm {sh sh' : PendingShape e} {n n' : Nat} {fx : Ty.dens sh.
   simp only [PendingShape.key, hek, ShapeKey.mk.injEq, Prod.mk.injEq, true_and]
   exact ⟨siteTerm_inj hsite, rfl⟩
 
-/-- Shapes listed once by key at two places with one key are at one place. -/
 theorem index_of_key {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     {j j' : Nat} {sh sh' : PendingShape e} (h : shs[j]? = some sh) (h' : shs[j']? = some sh') (hk : sh.key = sh'.key) :
     j = j' := by

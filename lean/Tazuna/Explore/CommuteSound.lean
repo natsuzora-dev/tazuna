@@ -1,20 +1,11 @@
 import Tazuna.Explore.Link
 import Tazuna.Semantics.CommuteOrders
 
-/-! Reading two effects' orders back from the terms `commuteOrders` compares them by: parts of steps in progress whose
-order terms are equal relate under the renaming that relates the counters each side's term renames alike
-(`keyBy_read`), kept functions of unique sites through their site (`funTerm_read`), pending requests up to their wire
-ids (`pendingTerm_read`) and own effects (`ownTerm_read`). Two steps in progress two own effects' orders end in,
-whose order terms with no counter renamed are equal, are then the same up to renaming the wire ids the effects sent
-(`orderTerm_read`), the pending requests paired by their terms and the out lines following their requests. So two
-effects whose orders `commuteOrders` reads as not violated commute (`commuteOrders_sound`). -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
 
 
-/-- A kept function's captured values are comparable: they are data and hold no function. -/
 theorem Fun.comparable {t : Ty} (f : Fun t) : (Ty.tuple f.Γ).comparable = true :=
   comparable_of_data _ f.source.hΓ f.source.hF
 
@@ -22,7 +13,6 @@ section Lists
 variable {α β γ : Type}
 
 attribute [local instance] lexOrd in
-/-- Lists whose images sort alike are related as multisets by any relation equal images of their items imply. -/
 theorem sort_read {r : α → β → Prop} {f : α → ErlangTerm} {g : β → ErlangTerm} {xs : List α} {ys : List β}
     (hr : ∀ a ∈ xs, ∀ b ∈ ys, f a = g b → r a b) (h : ErlangTerm.sort (xs.map f) = ErlangTerm.sort (ys.map g)) :
     Multi r xs ys :=
@@ -33,15 +23,11 @@ end Lists
 section Read
 variable {σ σ' : Nat → Nat} {R : PartialBijection}
 
-/-- Values of a comparable type whose terms are equal relate by `R`, where `R` relates the counters `σ` and `σ'`
-rename alike. -/
 theorem canonBy_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') {t : Ty} (hc : t.comparable = true)
     {x y : t.den0} (h : Ty.canonBy σ 0 t x = Ty.canonBy σ' 0 t y) : Ty.rel0 R t x y :=
   keyBy_read (A := fun _ => True) (B := fun _ => True) (fun c c' _ _ => hR c c') rfl t hc x y
     (fun _ _ => trivial) (fun _ _ => trivial) h
 
-/-- Kept functions of the unique sites `P` whose terms are equal relate: the site gives the source, and the captured
-values read back. -/
 theorem funTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
     {t : Ty} {f g : Fun t} (hf : f.asSite ∈ P) (hg : g.asSite ∈ P)
     (h : funTerm σ f = funTerm σ' g) : Fun.Rel R f g := by
@@ -80,11 +66,9 @@ theorem requesterTerm_read (hR : ∀ c c', σ c = σ' c' → R.rel c c') {a b : 
     exact .reaction n
   | .machine .., .reaction _, h | .reaction _, .machine .., h => simp [requesterTerm] at h
 
-/-- The term of a pending request with its wire id renamed by `τ`, as `accTerm` lists it. -/
 abbrev pendTerm (σ τ : Nat → Nat) {e : Ty} (p : Pending e) : ErlangTerm :=
   .tuple [.int (τ p.id), requesterTerm σ p.requester, .bin p.external, requestTerm σ (funTerm σ) p.request]
 
-/-- Pending requests whose terms are equal relate, but for their wire ids, which the terms rename. -/
 theorem pendingTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
     {τ τ' : Nat → Nat} {e : Ty} {p q : Pending e} (hp : PendingKeyable P p)
     (hq : PendingKeyable P q) (h : pendTerm σ τ p = pendTerm σ' τ' q) :
@@ -113,7 +97,6 @@ theorem pendingTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c',
       simp only [Ensures.get?, Option.toList, List.map_cons, List.map_nil, List.cons.injEq, and_true] at hens
       exact .query (funTerm_read hP hR (hp.ensures f rfl).1 (hq.ensures g rfl).1 hens)
 
-/-- Own effects of the unique sites `P` whose terms are equal relate: their inputs are comparable. -/
 theorem ownTerm_read {P : List AnySite} (hP : SitesUnique P) (hR : ∀ c c', σ c = σ' c' → R.rel c c')
     {e : Ty} {x y : OwnEffectV e} (hx : x.Reach P) (hy : y.Reach P)
     (h : ownTerm σ (funTerm σ) x = ownTerm σ' (funTerm σ') y) :
@@ -140,7 +123,6 @@ end Read
 section Pairing
 variable {α β : Type}
 
-/-- Items that two lists pair place by place, the first list's keys all distinct, pair one key with one key. -/
 theorem zip_func {f : α → Nat} {g : β → Nat} : {xs : List α} → {ys : List β} → (xs.map f).Nodup →
     ∀ {x x' : α × β}, x ∈ xs.zip ys → x' ∈ xs.zip ys → f x.1 = f x'.1 → g x.2 = g x'.2
   | [], _, _, _, _, hx, _, _ => by simp at hx
@@ -175,8 +157,6 @@ end Pairing
 section Core
 variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-/-- The wire ids that two lists of pending requests hold place by place from `n0` on paired, every id below `n0`
-kept. -/
 def pairWire {e : Ty} (n0 : Nat) (ps qs : List (Pending e)) (hp : (ps.map (·.id)).Nodup)
     (hq : (qs.map (·.id)).Nodup) : PartialBijection where
   rel i j := (i < n0 ∧ i = j) ∨ (n0 ≤ i ∧ n0 ≤ j ∧ ∃ x ∈ ps.zip qs, x.1.id = i ∧ x.2.id = j)
@@ -225,10 +205,6 @@ theorem machinesTerm_read {r e : Ty} : {ms : List (MachineV r e)} →
     exact ⟨sort_read (fun a _ b _ => instTerm_read hm.1 hm.2) h.1,
       machinesTerm_read (fun m' h' => hc m' (List.mem_cons_of_mem _ h')) rest rest' hx.2 hy.2 h.2⟩
 
-/-- What reading a step in progress back from its order term needs of it, run from a step in progress whose pending
-requests and out lines are `base` and `outs` and whose next wire id is `n0`: it relates to itself with every counter
-and every wire id below `n0` kept, its pending requests keep their invariant, its queue is of the sites `P`, and it
-sent after `base` and `outs`. -/
 structure ReadOk (P : List AnySite) (base : List (Pending v.event)) (outs : List OutLine) (n0 : Nat) (a : Acc v) :
     Prop where
   self : ∃ W : PartialBijection, (∀ i < n0, W.rel i i) ∧ Acc.Rel ⟨ValRen.refl, W⟩ a a
@@ -241,7 +217,6 @@ theorem ReadOk.withFresh {base : List (Pending v.event)} {outs : List OutLine} {
     (h : ReadOk P base outs n0 a) (k : Nat) : ReadOk P base outs n0 (a.withFresh k) :=
   ⟨h.self, h.inv.congr rfl, h.queue, h.sent, h.next⟩
 
-/-- An own step keeps what reading needs. -/
 theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
     {n0 : Nat} {a b : Acc v} (h : ReadOk P base outs n0 a) {e : OwnEffectV v.event}
     (he : OwnEffectV.Rel ValRen.refl e e) (hb : runOwn T a e = .ok b) : ReadOk P base outs n0 b := by
@@ -255,8 +230,6 @@ theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pend
       runOwn_inv T chk.sites chk.reach a h.inv e hb, runOwn_queue T chk.sites chk.reach a h.inv h.queue e hb,
       runOwn_sent T a e h.sent b hb, by have := h.next; omega⟩
 
-/-- Two steps in progress, sent from one step's pending requests `base` (ids below `n0`) and out lines `outs`, whose
-order terms with no counter renamed are equal, are the same up to renaming the wire ids they sent from `n0` on. -/
 theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending v.event)} {outs : List OutLine}
     (hb : ∀ p ∈ base, p.id < n0) (houts : Multi (OutLine.Rel ⟨ValRen.refl, PartialBijection.refl⟩) outs outs)
     (hob : ∀ o ∈ outs, o.id < n0) {A X : Acc v} (hA : ReadOk P base outs n0 A) (hX : ReadOk P base outs n0 X)
@@ -266,7 +239,6 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
   simp only [orderTerm, accTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.list.injEq,
     ErlangTerm.int.injEq, Int.natCast_inj, and_true] at h
   obtain ⟨hrec, hmach, hpend, hnow, hfr, hnx, hev, -, hown⟩ := h
-  -- Pending requests pair by their terms; the pairing names the wire renaming.
   obtain ⟨zs, hF, hperm⟩ := perm_map_multi ((ErlangTerm.sort_eq_iff _ _).1 hpend)
   have hzn : (zs.map (·.id)).Nodup := (hperm.map _).nodup_iff.2 X.state.pending_nodup
   let W := pairWire n0 A.state.pending zs A.state.pending_nodup hzn
@@ -283,7 +255,6 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
       · exact .inl ⟨h1, (e1 h1).symm⟩
       · exact .inr ⟨by omega, e3 (by omega), x, hx, rfl, rfl⟩
     exact ⟨⟨hw, hrq, hext, hreq⟩, e1, e2⟩
-  -- New requests are those whose ids `base` does not hold; their out lines follow them.
   obtain ⟨psA, hpA, hoA⟩ := hA.sent
   obtain ⟨psX, hpX, hoX⟩ := hX.sent
   let φ : Pending v.event → Bool := fun p => decide (p.id ∉ base.map (·.id))
@@ -322,10 +293,6 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
     sort_read (fun a ha b hb => ownTerm_read hP hR (hA.queue a ha) (hX.queue b hb)) hown⟩,
     hfr, hnx, hA.next, fun _ _ => rfl, hW⟩
 
-/-- Two own effects whose orders `commuteOrders` reads as not violated commute, from a step in progress whose names are
-below its counter and whose pending requests and queue keep their invariants: a fault case gives `Commutes` outright,
-and in the case `sameAsAsked` the order term `A` shares with the canonical order, or with the actual other order
-(which the canonical one is with the two counters swapped, `swap_meets`), reads back as `Same` (`orderTerm_read`). -/
 theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc v} (ha : BelowCounter a0)
     (hi : PendingInv P a0.state) (hq : QueueOk P a0) {e1 e2 : OwnEffectV v.event}
     (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
@@ -387,7 +354,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
             Same a0.state.fresh a0.state.nextId A C := fun e =>
           .trans (.base (orderTerm_read chk a0.state.pending_lt hS0.2.2.1 a0.out_lt hA hDok e.symm)) hDC
         rcases hcond with (e | e) | e
-        · -- `C` is the canonical run's end with its wire ids renamed, which no order term sees.
+        ·
           simp only [canonOther, h2, bind, Except.bind] at h4
           cases hd : runOwn T (c.withFresh a0.state.fresh) e1 with
           | error => rw [hd] at h4; cases h4

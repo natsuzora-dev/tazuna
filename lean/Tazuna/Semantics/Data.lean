@@ -1,22 +1,15 @@
 import Tazuna.Ir.Core
 
-/-! What a type means, given what each structure type means. Data types mean the same at every level; structure
-types hold values of data types, so their meaning (`Tazuna.Semantics.Value`) is built on the meaning of data types
-here, which gives every structure type a placeholder. -/
-
 namespace Tazuna.Ir
 
-/-- A key-value list whose keys differ pairwise by `f`, checked in both directions. -/
 def KeysUnique {κ ν : Type} (f : κ → κ → Bool) (xs : List (κ × ν)) : Prop :=
   xs.Pairwise fun a b => f a.1 b.1 = false ∧ f b.1 a.1 = false
 
 instance {κ ν : Type} (f : κ → κ → Bool) (xs : List (κ × ν)) : Decidable (KeysUnique f xs) := by
   unfold KeysUnique; infer_instance
 
-/-- How often a value occurs, by the equality `f`. -/
 def countBy {α : Type} (f : α → α → Bool) (x : α) (xs : List α) : Nat := (xs.filter (f x)).length
 
-/-- Multiset equality by `f`: as many items, each occurring as often in both. -/
 def bagBeq {α : Type} (f : α → α → Bool) (xs ys : List α) : Bool :=
   xs.length == ys.length && xs.all fun x => countBy f x xs == countBy f x ys
 
@@ -24,7 +17,6 @@ def lookupBy {κ ν : Type} (f : κ → κ → Bool) (k : κ) : List (κ × ν) 
   | [] => none
   | (k', v) :: rest => if f k k' then some v else lookupBy f k rest
 
-/-- Map equality: the same number of keys, and each key of one has an equal value in the other. -/
 def tableBeq {κ ν : Type} (fk : κ → κ → Bool) (fv : ν → ν → Bool) (xs ys : List (κ × ν)) : Bool :=
   xs.length == ys.length && xs.all fun (k, v) => match lookupBy fk k ys with
     | some w => fv v w
@@ -64,21 +56,15 @@ def Ty.semWith (D : Dsl → List Ty → Carrier) : Ty → Carrier
   | .bool => ⟨Bool, fun x y => x == y⟩
   | .list t => ⟨List (Ty.semWith D t).1, listBeq (Ty.semWith D t).2⟩
   | .tuple ts => Ty.semsWith D ts
-  -- Functions never meet `==`, since `==` needs a comparable type.
   | .fn ps r => ⟨(Ty.semsWith D ps).1 → (Ty.semWith D r).1, fun _ _ => false⟩
   | .adt _ _ vs => Ty.semAltsWith D vs
   | .param _ => ⟨Unit, fun _ _ => true⟩
-  -- Order carries no meaning: every operation on bags gives equal results for reordered lists.
   | .bag t => ⟨List (Ty.semWith D t).1, bagBeq (Ty.semWith D t).2⟩
-  -- Each key at most once by construction, so equality of tables is equality of finite maps.
   | .table k v => Carrier.table (Ty.semWith D k) (Ty.semWith D v)
-  -- Days from an arbitrary origin.
   | .point _ => ⟨Int, fun x y => @BEq.beq Int _ x y⟩
-  -- Milliseconds.
   | .span => ⟨Int, fun x y => @BEq.beq Int _ x y⟩
   | .id => ⟨IdV, fun x y => decide (x = y)⟩
   | .dsl k args => D k args
-/-- Values of the types `ts`, in order. -/
 def Ty.semsWith (D : Dsl → List Ty → Carrier) : List Ty → Carrier
   | [] => ⟨Unit, fun _ _ => true⟩
   | t :: ts => Carrier.pair (Ty.semWith D t) (Ty.semsWith D ts)
@@ -94,7 +80,6 @@ def Dsl.base : Dsl → List Ty → Carrier
   | .fresh, _ => ⟨Nat, fun x y => @BEq.beq Nat _ x y⟩
   | _, _ => ⟨Unit, fun _ _ => false⟩
 
-/-- The meaning of a data type, where structure types hold their data. -/
 abbrev Ty.den0 (t : Ty) : Type := (Ty.semWith Dsl.base t).1
 
 section

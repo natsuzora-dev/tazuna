@@ -1,26 +1,16 @@
 import Tazuna.Smt.Wf
 import Tazuna.Semantics.Order
 
-/-! The canonical order as terms: for two terms of a type, whether the first comes before the second and whether no
-later, in Erlang term order (`Tazuna.Semantics.Order`). Ints and dates compare as numbers, strings by code points
-(`str.<`), ids fresh before named, tuples and records of one variant field by field, and an enumeration by its
-variants' atoms, an order fixed before any solver runs. Other types (bags, tables, lists, variants with fields among
-others) have no order term. `ordOf_rel` proves the terms denote the order on the values the terms denote, so a step
-encoding that orders instances by these terms orders them as the step does. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The condition that never holds. -/
 def ff : Term .bool := .bool false
 
-/-- Two orders combined lexicographically: before when the first is, or when it ties and the second is. -/
 def lexT (a b : Term .bool × Term .bool) : Term .bool × Term .bool :=
   let eq := Term.and a.2 (.not a.1)
   (.or a.1 (.and eq b.1), .or a.1 (.and eq b.2))
 
-/-- The rank of `s` among the strings `S`: how many of them come before it. -/
 def rank (S : List String) (s : String) : Int := ((S.filter (· < s)).length : Int)
 
 theorem rank_lt {S : List String} {s t : String} (hs : s ∈ S) (h : s < t) : rank S s < rank S t := by
@@ -53,20 +43,16 @@ theorem rank_inj {S : List String} {s t : String} (hs : s ∈ S) (ht : t ∈ S) 
     · exact absurd (rank_lt ht hts) (by omega)
     · exact String.le_antisymm hts hst
 
-/-- The term of `rs` at the index of the variant `z` is, counting from `k`: `isK k z` says `z` is variant `k`. -/
 def byVariantT {s : SmtSort} (isK : Nat → Term s → Term .bool) (z : Term s) : List (Term .int) → Nat → Term .int
   | [], _ => .int 0
   | [r], _ => r
   | r :: r' :: rs, k => .ite (isK k z) r (byVariantT isK z (r' :: rs) (k + 1))
 
-/-- An enumeration's order: `isK k x` says `x` is variant `k`, and variants compare by their atoms `ats`, as the
-atoms' ranks among them. -/
 def enumOrd {s : SmtSort} (isK : Nat → Term s → Term .bool) (ats : List String) (x y : Term s) :
     Term .bool × Term .bool :=
   let r z := byVariantT isK z (ats.map fun a => .int (rank ats a)) 0
   (.lt (r x) (r y), .le (r x) (r y))
 
-/-- An id's order: fresh ids by their step's counter, then their label, before named ones, which compare by name. -/
 def idOrd (d : Nat) (x y : Term (.dt d)) : Term .bool × Term .bool :=
   let fx := Term.is d 0 x
   let fy := Term.is d 0 y
@@ -80,15 +66,12 @@ def idOrd (d : Nat) (x y : Term (.dt d)) : Term .bool × Term .bool :=
   (.ite fx (.ite fy fr.1 tt) (.ite fy ff (.slt nx ny)),
    .ite fx (.ite fy fr.2 tt) (.ite fy ff (.or (.slt nx ny) (.eq nx ny))))
 
-/-- Whether Bool's value `x` is variant `k`: True is variant 0. -/
 def boolIs (k : Nat) (x : Term .bool) : Term .bool := if k = 0 then x else .not x
 
 section
 variable (L : Layout) (T : List TypeDecl)
 
 mutual
-/-- The canonical order of `t` as terms: for `x` and `y`, whether `x` comes before `y`, and whether no later; none when
-`t` has no order term, a fact of the type alone. -/
 def ordOf? : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool)
   | .int | .point _ | .span => some fun x y => (.lt x y, .le x y)
   | .str => some fun x y => (.slt x y, .or (.slt x y) (.eq x y))
@@ -101,7 +84,6 @@ def ordOf? : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .
       enumOrd (Term.is (L.dtOf (.adt i a vs))) ((List.range vs.length).map (atomAt (variantsAt T i)))
     else none
   | _ => none
-/-- The fields of constructor 0 of datatype `d` from field `j` on, compared in order. -/
 def ordFields? (d : Nat) : List Ty → Nat → Option (Term (.dt d) → Term (.dt d) → Term .bool × Term .bool)
   | [], _ => some fun _ _ => (ff, tt)
   | t :: ts, j => do
@@ -112,12 +94,9 @@ end
 
 end
 
-/-! The terms denote the order. -/
-
 section
 variable {M : Model}
 
-/-- What the pair of terms says of an order `o`: before, and no later. -/
 def OrdDen (M : Model) (p : Term .bool × Term .bool) (o : Ordering) : Prop :=
   p.1.denote M = .bool (o == .lt) ∧ p.2.denote M = .bool o.isLE
 
@@ -176,7 +155,6 @@ theorem enumOrd_den {s : SmtSort} {isK : Nat → Term s → Term .bool} {x y : T
     refine ⟨trivial, ?_⟩
     exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
-/-- An enumeration's value is its variant's constructor without fields, and its term the variant's atom. -/
 theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (List Ty)) →
     vs.all (·.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isData = true) →
     (v : Val) → RelAlts L d k0 vs (Ty.up (.adt i a vs) h x) v →
@@ -243,7 +221,6 @@ theorem id_ord (T : List TypeDecl) {d : Nat} {x y : Term (.dt d)} (a b : IdV) (h
       simp [Val.toBool, Val.toStr, Term.denote, ff, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple, (string_cmp _ _).1, (string_cmp _ _).2]
 
 mutual
-/-- The order terms denote the canonical order of the values the compared terms denote. -/
 theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L.sort t)) →
     (f : Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool) →
     ordOf? L T t = some f → (ht : t.isData = true) → (a b : t.den0) →

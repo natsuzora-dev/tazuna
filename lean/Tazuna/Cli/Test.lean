@@ -1,15 +1,10 @@
 import Tazuna.Cli.Run
 
-/-! The `test` and `verify` commands. `test` runs each scenario and compares its trace with the snapshot
-`snapshots/<service>/<scenario>.jsonl`, or writes the snapshot with `--update`. `verify` replays each trace in a
-directory against the spec. -/
-
 namespace Tazuna.Cli
 
 open Lean (Json)
 open Tazuna.Ir Tazuna.Trace
 
-/-- Why an in line does not read, as fields: `cause` and what it names. -/
 def _root_.Tazuna.Trace.Unread.fields : Unread → List (LineField × Json)
   | .unlisted what name => [(.cause, Json.str "unlisted"), (.what, Json.str what), (.handle, Json.str name)]
   | .notType what name => [(.cause, Json.str "notType"), (.what, Json.str what), (.handle, Json.str name)]
@@ -18,18 +13,12 @@ def _root_.Tazuna.Trace.Unread.fields : Unread → List (LineField × Json)
   | .time t now => [(.cause, Json.str "time"), (.time, Json.num t), (.now, Json.num now)]
   | .outLine => [(.cause, Json.str "outLine")]
 
-/-- Why a trace file is no trace of the spec before any of its in lines is read. -/
 inductive TraceFileError where
   | empty
-  /-- The header is the trace's only line: there is no line to compare. -/
   | headerOnly
-  /-- The first line is no header `{"trace":1,"service":...}`. -/
   | noHeader
-  /-- The header names a service the spec does not list. -/
   | unknownService (name : String)
-  /-- A line is JSON but no trace line. -/
   | notTraceLine (why : LineError)
-  /-- A line is not JSON: the parser's message. -/
   | notJson (message : String)
 
 def TraceFileError.fields : TraceFileError → List (LineField × Json)
@@ -44,7 +33,6 @@ def TraceFileError.fields : TraceFileError → List (LineField × Json)
   | .notTraceLine (.extraKey k) => [(.cause, Json.str "extraKey"), (.lineKey, Json.str k)]
   | .notJson m => [(.cause, Json.str "notJson"), (.message, Json.str m)]
 
-/-- Why a scenario step cannot run, as fields: `cause` and what it names. -/
 def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (LineField × Json)
   | .unlisted what name => [(.cause, Json.str "unlisted"), (.what, Json.str what), (.handle, Json.str name)]
   | .otherType what name => [(.cause, Json.str "otherType"), (.what, Json.str what), (.handle, Json.str name)]
@@ -60,8 +48,6 @@ open Tazuna.Ir.Step
 variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 variable (T) in
-/-- The number of the first input, from `k`, that carries an id the service made that no out line before it showed:
-where `knownRun` fails. -/
 def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Nat
   | _, _, [], _ => none
   | seen, s, x :: xs, k =>
@@ -85,8 +71,6 @@ theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs :
       cases i <;> first | rfl | exact hx _ hi
     · cases h
 
-/-- The trace of a scenario, written by the writer of every trace tazuna writes (`traceOf`), or why there is none:
-a step that faults or names no input the state takes, or an input that carries an id no out line showed yet. -/
 def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
   let ⟨xs, hnf⟩ ← scenarioInputs T v steps
@@ -94,8 +78,6 @@ def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.even
   | some k => throw (.badStep k .unshownId)
   | none => pure (traceOf chk xs hnf)
 
-/-- A scenario's trace reads as the spec from the initial state at its first line's time, so verify replays it as
-passed unless it runs out of tries (`replayAt_iff`). -/
 theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
@@ -120,8 +102,6 @@ def linePath (p : System.FilePath) : String :=
 
 -- Report text: an absent line shows as empty or null.
 set_option linter.tazuna.silentDefault false in
-/-- Runs one scenario and compares or writes its snapshot. Its trace is written by `traceOf`, so verify reads a
-snapshot test writes or passes as the spec (`scenarioTrace_reads`). -/
 def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   let at_ := [(.service, Json.str v.name), (.scenario, Json.str sc.name)]
@@ -160,7 +140,6 @@ def test (root path : String) (update : Bool) : CliM Unit := do
     for sc in v.scenarios do
       testScenario c v hv sc update
 
-/-- Reads the lines of a trace after its header, each with its line number, and the service it names. -/
 def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((_ : ServiceV) × List (Nat × Line)) := do
   let raw := (text.splitOn "\n").zipIdx.filterMap fun (l, k) => if l.isEmpty then none else some (k + 1, l)
   let (n, first) :: rest := raw | throw (1, .empty)

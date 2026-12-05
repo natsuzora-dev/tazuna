@@ -1,26 +1,13 @@
 import Lean.Data.Json
 import Tazuna.Trace.Wire
 
-/-! The lines of a trace. Snapshots, the traces explore and search write, and verify's input share one format: a header line
-`{"trace":1,"service":...}`, then one line per input (`"in"`) or output (`"out"`) of the service, each with the
-service's time in ms. Inputs: a clock line, which moves time and fires the one timer it names, if any, by its
-machine's name and its instance's key; a request to a command or query, with an `id`
-the trace chooses; an answer to a request the service sent, naming it in `to`; an event the service subscribes to,
-naming its source as the service's event lines do (`ServiceV.eventName`). Outputs: the answer to a request, naming it
-in `to`; each event the service applied but a subscription's wrap of an event line's value, which follows from the spec;
-each request the service sends, with its wire `id`. Payloads are values on the wire (`Tazuna.Trace.Wire`); `Line.ofWire_toWire` reads back every line
-written. -/
-
 namespace Tazuna.Trace
 
-/-- How the service answered a request. -/
 inductive Answer where
   | accepted
   | answered (output : Wire)
   | rejected (rejection : Wire)
-  /-- Invalid: `callers` does not list the origin. -/
   | invalidCaller
-  /-- Invalid: the input breaks these `accepts` rules. -/
   | invalid (rules : List String)
 deriving Inhabited, DecidableEq
 
@@ -39,7 +26,6 @@ inductive Line where
   | sent (time : Int) (id external name : String) (input : Wire)
 deriving Inhabited, DecidableEq
 
-/-- Whether the line is an input, which opens the window of outputs that follow it. -/
 def Line.isIn : Line → Bool
   | .clock .. | .request .. | .answer .. | .event .. => true
   | .answered .. | .applied .. | .sent .. => false
@@ -77,17 +63,11 @@ def Wire.strs? : Wire → Option (List String)
   | .arr ws => ws.mapM Wire.str?
   | _ => none
 
-/-- Why a JSON value is no trace line. Each kind of line has exactly the keys `Line.toWire` writes for it, so a key
-of another kind or none is refused, as a value of a wrong JSON type is, not read as absent. -/
 inductive LineError where
   | notObject
-  /-- The line lacks a key its kind has; a line with neither `in` nor `out` lacks `in`. -/
   | missingKey (key : String)
-  /-- A key holds another JSON type than its kind gives it (`type`: string, integer or list of strings). -/
   | keyType (key type : String)
-  /-- A key that tells the line's kind (`in`, `out`, `outcome`, `cause`) holds no kind's name. -/
   | unknownTag (key value : String)
-  /-- The line has a key its kind does not have. -/
   | extraKey (key : String)
 deriving DecidableEq
 
@@ -95,7 +75,6 @@ def Wire.keys : Wire → List String
   | .obj kvs => kvs.map (·.1)
   | _ => []
 
-/-- Reads the line the keys write, by the keys that tell its kind and then that kind's own keys. -/
 def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
   let field (k : String) : Option Wire := kvs.lookup k
   let need (k : String) : Except LineError Wire := match field k with
@@ -140,7 +119,6 @@ def Line.read (kvs : List (String × Wire)) : Except LineError Line := do
     | t => throw (.unknownTag "out" t)
   | none, none => throw (.missingKey "in")
 
-/-- The line a JSON value writes: an object with exactly the keys of one kind of line. -/
 def Line.ofWire : Wire → Except LineError Line
   | .obj kvs => do
     let l ← Line.read kvs
@@ -154,18 +132,12 @@ theorem strs?_map (rs : List String) : Wire.strs? (.arr (rs.map .str)) = some rs
   | nil => rfl
   | cons r rs ih => simp_all [Wire.strs?, Wire.str?, List.mapM_cons]
 
-/-- Every line written reads back as itself. -/
 theorem Line.ofWire_toWire (l : Line) : Line.ofWire l.toWire = .ok l := by
   cases l with
   | answer t to r => cases r <;> simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
   | answered t to a => cases a <;> simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, strs?_map, bind, Except.bind, pure, Except.pure]
   | clock t tm => rcases tm with _ | ⟨m, k⟩ <;> simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
   | _ => simp [Line.toWire, Line.ofWire, Line.read, Wire.keys, List.lookup, bind, Except.bind, pure, Except.pure]
-
-/-! Text. A line of text is JSON, which `Wire.parse` reads with the primitives of Lean's JSON parser (strings,
-numbers, white space) and Lean's JSON library prints. A number is integer digits, at most `maxDigits` of them, and an
-object holds each key once: Lean's own parser keeps the last of a repeated key, so a line could carry a value no
-reader of it sees. -/
 
 open Lean (Json JsonNumber)
 
@@ -182,13 +154,8 @@ def Wire.text (w : Wire) : String := w.toJson.compress
 section
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
-/-- The most digits a number may have. Building a number costs time quadratic in its digits (100,000 digits took 2 s,
-a million 4 minutes), so Python reads at most 4300 digits of an int from text by default (CVE-2020-10735); the
-bound is Python's. -/
 def maxDigits : Nat := 4300
 
-/-- A number's digits as `Json.Parser.nat` reads them, a leading zero being the whole number, but at most
-`maxDigits` of them. -/
 partial def wireNat : Parser Nat := do
   if (← peek!) == '0' then skip; return 0
   Json.Parser.lookahead (fun c => '1' <= c && c <= '9') "1-9"
@@ -263,7 +230,7 @@ end
 #guard Wire.parse ("-" ++ "".pushn '9' maxDigits) == .ok (.num (1 - 10 ^ maxDigits))
 #guard (Wire.parse ("".pushn '9' (maxDigits + 1))).toOption.isNone
 
--- Every kind of line, printed as text and parsed, reads back as itself. Lean's printer orders an object's keys, so the
+-- Lean's printer orders an object's keys, so the
 -- payload's keys are in that order here.
 #guard
   let v : Wire := .obj [("0", .arr [.num (-3), .null, .bool true, .obj [("fresh", .str "a\"\n✓")]]), ("tag", .str "Some")]

@@ -2,11 +2,6 @@ import Tazuna.Trace.LineTree
 import Tazuna.Trace.WireThm
 import Tazuna.Semantics.StepSame
 
-/-! What a trace line's value means: the value `dec` reads from it. Verify compares out lines as trees (`valTree`,
-`wireTree`), so that it can name ids lazily; a wire form's tree is a value's tree once a binding names the value's ids
-exactly when decoding the wire form with the binding's names gives the value, up to the order of bags and tables
-(`tree_dec`, `dec_tree`). -/
-
 namespace Tazuna.Ir
 
 theorem ValRen.refl_inv : ValRen.refl.inv = ValRen.refl := by
@@ -74,7 +69,6 @@ theorem wireFields_length (kvs : List (String × Wire)) : (fs : List Ty) → (ke
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Values the same up to the order of their bags and tables have the same trees up to that order. -/
 theorem valTree_same : (t : Ty) → (x y : t.den0) → Ty.Same t x y → (te : Tree Key) → valTree T t x = some te →
     ∃ te', valTree T t y = some te' ∧ Tree.Same te te'
   | .int, x, y, h, te, hx | .str, x, y, h, te, hx | .span, x, y, h, te, hx | .bool, x, y, h, te, hx => by
@@ -166,7 +160,6 @@ theorem encNil_decNil (vs : List (List Ty)) (w : Wire) (y : (Ty.semAltsWith Dsl.
   | [], _ | (_ :: _) :: _, _ | [] :: _, .bool _ | [] :: _, .num _ | [] :: _, .str _ | [] :: _, .arr _
   | [] :: _, .obj _ => simp [decNil] at h
 
-/-- Atoms written for Bool and Nil read the same only when they are one wire form. -/
 theorem litTree_same {α γ : Type} [Leaf γ] {f : α → γ} {w w' : Wire} {t : Tree α} {t' : Tree γ}
     (h : litTree w = some t) (h' : litTree w' = some t') (hs : Tree.Same (t.map f) t') : w = w' := by
   cases w <;> simp only [litTree, reduceCtorEq] at h <;> cases w' <;> simp only [litTree, reduceCtorEq] at h' <;>
@@ -180,7 +173,6 @@ theorem head_name {α γ : Type} [Leaf γ] {f : α → γ} {a b : String} {ts : 
   simp only [Tree.map, Tree.maps, Tree.same_seq] at h
   simpa [Tree.map, Tree.same_atom] using h.1
 
-/-- A value of a custom type has the tree of the variant it is, from index `j` on, with its name first. -/
 theorem valAlts_head (decl : List Variant) : (j : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (te : Tree Key) → valAlts T decl j vs x = some te →
     ∃ m tag keys ts, j ≤ m ∧ variantKeys? decl m = some (tag, keys) ∧ te = .seq (.atom (.bin tag) :: ts)
@@ -232,7 +224,6 @@ theorem freshOf_eq {i y : IdV} (h : freshOf (some i) = some y) : y = i ∧ ∃ a
   · cases h; exact ⟨rfl, a, b, rfl⟩
   · cases h
 
-/-- `lookup` reads back each id among `ks` by the name `β` gives it. -/
 def Undoes (lookup : String → Option IdV) (β : Key → Name) (ks : List Key) : Prop :=
   ∀ i s, Key.id i ∈ ks → β (.id i) = .id s → lookup s = some i
 
@@ -248,8 +239,6 @@ set_option linter.unusedSectionVars false
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- A wire form whose tree is a value's once `β` names the value's ids decodes, where `lookup` reads each id back by
-its name, to that value up to the order of its bags and tables. -/
 theorem tree_dec : (t : Ty) → t.comparable = true → (x : t.den0) → (w : Wire) → (te : Tree Key) → (tl : Tree Name) →
     valTree T t x = some te → wireTree T t w = some tl → Tree.Same (te.map β) tl → Undoes lookup β te.leaves →
     ∃ y, dec T lookup t w = some y ∧ Ty.Same t x y
@@ -515,8 +504,6 @@ set_option linter.unusedSectionVars false
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- A wire form that decodes to a value, where `β` names each id by the name `lookup` read it from, has the value's
-tree once `β` names its ids. -/
 theorem dec_tree : (t : Ty) → (w : Wire) → (y : t.den0) → dec T lookup t w = some y →
     ∃ te tl, valTree T t y = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map β) tl
   | .int, .num n, y, h | .span, .num n, y, h => by

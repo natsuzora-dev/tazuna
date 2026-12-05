@@ -1,23 +1,12 @@
 import Tazuna.Smt.Term
 import Std.Data.HashMap
 
-/-! Sharing in scripts. The encoding marks with `Term.share` each value it may use more than once; as a tree such a
-term repeats wherever it is used, so chained operations on one collection would grow the tree exponentially. A
-script instead defines each distinct shared term once, `(define-fun s<i> () S body)`, and refers to it as `s<i>`
-(hash-consing, as solvers keep terms internally). `Term.extract` finds repeats by the stored hash and confirms each
-by equality, so a hash collision costs time, never meaning, and gives the script's terms (`STerm`), which hold
-references and no shared terms. `shared_agrees` proves that in every model of the
-definitions the shared terms denote the tree's, and `shared_conservative` that every model of the tree's variables
-extends to one of the definitions, so the shared script and the tree script are satisfiable together. -/
-
 namespace Tazuna.Smt
 
 /-- The definitions of a script's shared terms: entry `i` is `s<i>`, with the shared term and its body, the term
 with each shared term inside it replaced by its reference. A body refers only to earlier definitions. -/
 structure Defs where
-  /-- Each shared term, at the sort it was built at, with its body. -/
   entries : Array ((Σ s, Term s) × STerm) := #[]
-  /-- Candidate entries by the shared term's hash. -/
   index : Std.HashMap UInt64 (List Nat) := {}
 
 -- A hash with no bucket has no entries.
@@ -42,7 +31,6 @@ def Defs.addFast {s : SmtSort} : Defs → UInt64 → Term s → STerm → Defs
     let index := index.insert h (n :: index.getD h [])
     ⟨entries.push (⟨s, t⟩, b), index⟩
 
-/-- Compiled code adds with `addFast` (`csimp`, as the printer's `print_eq_printFast`). -/
 @[csimp] theorem Defs.add_eq_addFast : @Defs.add = @Defs.addFast := by
   funext s D h t b; cases D; rfl
 
@@ -89,16 +77,13 @@ end
 
 end Term
 
-/-- `D'` keeps every entry of `D`. -/
 def Defs.Le (D D' : Defs) : Prop := ∀ (i : Nat) (e : (Σ s, Term s) × STerm), D.entries[i]? = some e → D'.entries[i]? = some e
 
-/-- The model gives each definition its shared term's value. -/
 def Defs.Agree (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = o.2.denote M
 
 /-- The model gives each definition its body's value: what `define-fun` means. -/
 def Defs.Sat (M : Model) (D : Defs) : Prop := ∀ i o b, D.entries[i]? = some (o, b) → M.defs i = b.denote M
 
-/-- Each body denotes its shared term wherever the earlier definitions have their shared terms' values. -/
 def Defs.Wf (D : Defs) : Prop :=
   ∀ i o b, D.entries[i]? = some (o, b) → ∀ M : Model,
     (∀ j o' b', j < i → D.entries[j]? = some (o', b') → M.defs j = o'.2.denote M) → b.denote M = o.2.denote M
@@ -139,8 +124,6 @@ theorem Defs.wf_add {D : Defs} (hw : D.Wf) {s : SmtSort} (h : UInt64) (t : Term 
     have hlt : j < D.entries.size := (Array.getElem?_eq_some_iff.1 hj').1
     simp [Defs.add, Array.getElem?_push, Nat.ne_of_lt hlt, hj']
 
-/-- What extraction keeps: well-formed definitions, the old entries, and the meaning `v` wherever the definitions
-agree with their shared terms. -/
 def ExtractOk (v : Model → Val) (D : Defs) (r : STerm × Defs) : Prop :=
   r.2.Wf ∧ D.Le r.2 ∧ ∀ M, r.2.Agree M → r.1.denote M = v M
 
@@ -222,7 +205,6 @@ end Term
 
 theorem Defs.wf_empty : ({} : Defs).Wf := by intro i o b h; simp at h
 
-/-- In a model of well-formed definitions, each definition has its shared term's value. -/
 theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : Model} (hs : D.Sat M) : D.Agree M := by
   intro i
   induction i using Nat.strongRecOn with
@@ -231,16 +213,12 @@ theorem Defs.agree_of_sat {D : Defs} (hw : D.Wf) {M : Model} (hs : D.Sat M) : D.
     rw [hs i o b he]
     exact hw i o b he M fun j o' b' hj he' => ih j hj o' b' he'
 
-/-- Sharing is sound: in every model of the definitions, the shared terms denote what the trees denote. -/
 theorem shared_agrees (ts : List (Σ s, Term s)) (M : Model) (hs : (Term.extracts ts {}).2.Sat M) :
     STerm.denotes M (Term.extracts ts {}).1 = Term.denotes M ts := by
   have h := Term.extracts_ok ts {} Defs.wf_empty
   exact h.2.2 M (Defs.agree_of_sat h.1 hs)
 
-/-! Conservativity: the definitions constrain nothing else. -/
-
 mutual
-/-- A term the encoding builds reads no definition: it holds no reference. -/
 @[simp] theorem Term.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} :
     (t : Term s) → t.denote { M with defs := f } = t.denote M
   | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
@@ -260,8 +238,6 @@ theorem _root_.Tazuna.Smt.IntArgs.denotes_defs (M : Model) (f : Nat → Val) {n 
   | .cons t ts => by simp only [IntArgs.denotes, Term.denote_defs M f t, IntArgs.denotes_defs M f ts]
 end
 
-/-- Sharing is conservative: every model, whatever it gives the definitions, has a variant that differs only in
-the definitions and satisfies them. So a shared script is unsat exactly when the tree script is. -/
 theorem shared_conservative (ts : List (Σ s, Term s)) (M : Model) :
     ∃ f, (Term.extracts ts {}).2.Sat { M with defs := f } := by
   let D := (Term.extracts ts {}).2

@@ -1,12 +1,5 @@
 import Tazuna.Smt.StrCode
 
-/-! Confirming a model of the abstract variant (`Script.absWith`). The variant's model may be one no strings realize, so
-the engine never reads it as the script's: it asks the exact script again with that model's values fixed, and reads
-that answer, a model of the exact script, as it reads any. Two fixings, tried in order: every value fixed with each
-code read as a string in the codes' order (strict; ground, so cheap), then only the values that are not strings
-(loose; the solver chooses the strings, which a length rule needs). Nothing here is trusted: a fixing that the exact
-script refutes only costs the question its abstraction. -/
-
 namespace Tazuna.Smt
 
 /-- `k` strings in increasing order strictly between `lo` and `hi` (none: no bound); none where fewer exist. Between
@@ -58,8 +51,6 @@ section
 variable (dts : List Datatype)
 
 mutual
-/-- The exact script's term of sort `s` for the variant's value `w`, each string position's code by `str`; none where
-`w` does not fit `s`. -/
 def fixTerm (str : Int → Option (Term .str)) : (s : SmtSort) → Val → Option (Term s)
   | .str, .int n => str n
   | .int, .int n => some (.int n)
@@ -75,7 +66,6 @@ def fixTerms (str : Int → Option (Term .str)) : List SmtSort → List Val → 
 end
 
 mutual
-/-- What fixes the parts of `t` that are not strings to the variant's value `w` at sort `s`. -/
 def looseFix : (s : SmtSort) → Term s → Val → List (Term .bool)
   | .int, t, .int n => [.eq t (.int n)]
   | .bool, t, .bool b => [.eq t (.bool b)]
@@ -88,7 +78,6 @@ def looseFixes (d k : Nat) (t : Term (.dt d)) : Nat → List SmtSort → List Va
   | _, _, _ => []
 end
 
-/-- The codes at the string positions of the variant's value `w` at sort `s`. -/
 def strCodes : SmtSort → Val → List Int
   | .str, .int n => [n]
   | .dt _, .ctor e k ws => match fieldsOf dts e k with

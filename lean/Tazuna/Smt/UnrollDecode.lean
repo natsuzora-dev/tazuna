@@ -2,13 +2,6 @@ import Tazuna.Smt.DecodeTotal
 import Tazuna.Smt.UnrollSorts
 import Tazuna.Smt.Cover
 
-/-! What an unrolled run means. Where a step's terms say what its result is (`StepOut.Rel`, `step_encode`), the state its
-`StepOut.after` reads off the terms holds its condition exactly when the step takes place, and then denotes the result's
-state (`after_rel`). The
-denotation is `StateRel`, with the pending requests as a multiset, so the next step's theorems start from the run's own
-state: no decoding between steps and no step congruence is needed. The initial state's constants denote the initial
-state (`init_rel`). search does not rest on decoding a model: it replays the decoded run in Lean (`reach_trace`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -27,7 +20,6 @@ theorem sorted_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome 
   · obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 (by simpa using hs)
     exact sorted_of_find hL hx
 
-/-- A data type that has a sort is comparable. -/
 theorem comparable_of_sort? (hL : SortedLayout L) {t : Ty} (hs : (L.sort? t).isSome = true) (hd : t.isData = true) :
     t.comparable = true :=
   Ty.comparable_of_sorted t (sorted_of_sort? hL hs) hd
@@ -37,7 +29,6 @@ theorem relV_up_down {t : Ty} (h h' : t.isData = true) {x : t.den} {w : Val} (hx
   have e : Ty.up t h' (Ty.down t h x) = x := Ty.up_down t h x
   rw [e]; exact hx
 
-/-- A decoded value whose names term holds has its names below the counter, under every renaming that keeps them. -/
 theorem names_valid (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fresh.denote M = .int (Int.ofNat N)) {t : Ty}
     (hs : (L.sort? t).isSome = true) (hd : t.isData = true) {x : Term (L.sort t)} {c : Term .bool} (h : atomsT L (.names fresh) t x = some c)
     (hc : Holds M c) {y : t.den} (hy : decodeV L t (x.denote M) = some y) :
@@ -45,14 +36,11 @@ theorem names_valid (hL : SortedLayout L) {fresh : Term .int} {N : Nat} (hn : fr
   have hcomp := comparable_of_sort? hL hs hd
   Ty.self_of_below hP t hcomp ((names_rel0 hn hcomp h (relV_up_down hd _ (decode_rel t _ y hy))).1 hc)
 
-/-- A decoded value whose `knownT` holds carries only ids from outside or among `seen`. -/
 theorem known_ids {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV} (hs : IdsExact M L shown seen) (T : List TypeDecl)
     {t : Ty} (hd : t.isData = true) {x : Term (L.sort t)} (hk : Holds M (knownT L shown t x)) {y : t.den}
     (hy : decodeV L t (x.denote M) = some y) : ∀ i ∈ Ir.idsOf T t (Ty.down t hd y), i.Known seen := fun i hi =>
   (knownT_iff hs (decode_rel t _ y hy)).1 hk i ((idsOf_down T hd y i).1 hi)
 
-/-- A decoded input whose names and `knownT` terms hold is one `Input.Shown` allows: valid, carrying only ids from
-outside or shown. An answer to no request is no such input, since it is refused. -/
 theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isData = true} {n : Nat}
     {inp : SymInput L v (shapes v) n} {fresh : Term .int} {valid : Term .bool} {s : State v} {shown : List (Term .bool × Term (L.sort .id))} {seen : List IdV}
     (hn : fresh.denote M = .int (Int.ofNat s.fresh)) (hvt : inp.validT L fresh = .ok valid) (hH : Holds M valid)
@@ -116,7 +104,6 @@ theorem input_shown (hL : SortedLayout L) (T : List TypeDecl) {hc : v.caller.isD
 
 theorem holds_share {t : Term .bool} : Holds M t.share ↔ Holds M t := by simp [Holds]
 
-/-- Where `before` fails, no kind's out-line positions hold. -/
 theorem shows_none {α : Type} (pick : α → Term .bool) (sh : α → List (Term .bool × Term (L.sort .id))) :
     (xs : List α) → (before : Term .bool) → ¬ Holds M before →
     IdsExact M L ((xs.zip (firstPicks (xs.map pick) before)).flatMap fun p => guardIds p.2 (sh p.1)) []
@@ -126,7 +113,6 @@ theorem shows_none {α : Type} (pick : α → Term .bool) (sh : α → List (Ter
     exact (IdsExact.guard_neg (fun h => hb ((holds_andT _ _).1 h).1) _).append
       (shows_none pick sh xs _ fun h => hb ((holds_andT _ _).1 (holds_share.1 h)).1)
 
-/-- The positions an unrolled step shows are the ones of the first kind it picks. -/
 theorem shows_exact {α : Type} (pick : α → Term .bool) (sh : α → List (Term .bool × Term (L.sort .id))) {l : List IdV} :
     (xs : List α) → (before : Term .bool) → Holds M before → {y : α} →
     xs.find? (fun a => ((pick a).denote M).toBool) = some y → IdsExact M L (sh y) l →
@@ -178,7 +164,6 @@ theorem machinesRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) : (ms : List (Ma
 
 variable {shs : List (PendingShape v.event)}
 
-/-- Where `c` holds, the state whose components are `a`'s where `c` holds denotes what `a` denotes. -/
 theorem stateRel_ite_pos {c : Term .bool} (h : Holds M c) {a : SymState L v shs} (b : SymState L v shs) {s : State v}
     (hR : StateRel M L T shs a s) : StateRel M L T shs (SymState.ite c a b) s where
   records := by simpa only [SymState.ite, denote_ite_pos h] using hR.records
@@ -197,7 +182,6 @@ theorem stateRel_ite_neg {c : Term .bool} (h : ¬ Holds M c) (a : SymState L v s
   pending := by simpa only [SymState.ite, denote_ite_neg h] using hR.pending
   machines := machinesRel_ite_neg h _ _ _ _ hR.machines
 
-/-- A step that takes a counter and leaves the rest. -/
 theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L T shs S s) :
     StateRel M L T shs { S with fresh := .add S.fresh (.int 1) } { s with fresh := s.fresh + 1 } where
   records := hR.records
@@ -207,8 +191,6 @@ theorem stateRel_bump {S : SymState L v shs} {s : State v} (hR : StateRel M L T 
   pending := hR.pending
   machines := hR.machines
 
-/-- A step's end: its `ok` term holds exactly when the result takes place (an end never refuses, so exactly when it does
-not fault), and then the state its terms end with denotes the result's state. -/
 theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v}
     (hf : Finished M L T shs fo s0 a r) {now : Term .int}
     (hnow : now.denote M = .int a.state.now) :
@@ -242,7 +224,6 @@ theorem finished_after {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} 
       refine ⟨⟨fun _ => by simp [EndVals.result, Outcome.taken], fun _ => hok'⟩, fun _ => ⟨hrec, hnow, ?_, hni, hpend, hms⟩⟩
       simpa [FinishOut.state, EndVals.result] using hfr
 
-/-- `after_rel` for every kind of step's terms but an answer that names no request. -/
 theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
@@ -369,11 +350,6 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
         exact refused _ (fun h => hfw h.1) hrel
 
 
-/-- What an unrolled step's terms leave: where a step's terms say what its result from `s` is, the step's `ok` term
-holds exactly where the step takes place (neither faults nor is refused, `Outcome.taken`), and then the state
-`StepOut.after` reads off the terms denotes the result's state. So a model of an unrolled run takes only steps that
-take place, and every run whose steps take place is one. An answer that names no request is refused and its `ok` term
-is false. -/
 theorem after_rel {n : Nat} {hc : v.caller.isData = true} {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L T (shapes v) S s) {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x)) :
@@ -395,7 +371,6 @@ end
 section
 variable {M : Model} {L : Layout}
 
-/-- A collection's constant: the slots hold the items in order, then the default items in free slots. -/
 theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.sort))}
     {hs : L.sort c = .dt (L.dtOf c)} {a : Term (L.sort c)} (h : collT L c item xs hs = some a) :
     ∃ d n dt sv, L.coll? c item = some (d, n, dt) ∧ sv.length = n ∧
@@ -426,7 +401,6 @@ theorem collT_some {c : Ty} {item : List Ty} {xs : List (SlotItems (item.map L.s
         · simp [occupied, List.filterMap_append, List.filterMap_map, Function.comp_def]
       · cases h
 
-/-- An empty collection's constant denotes the empty collection. -/
 theorem collT_nil_rel {k w : Ty} {x : (Ty.table k w).den} (hx : x.1 = []) {hs : L.sort (.table k w) = _}
     {a : Term (L.sort (.table k w))} (h : collT L (.table k w) [k, w] [] hs = some a) :
     RelV L (.table k w) x (a.denote M) := by
@@ -458,7 +432,6 @@ theorem stateRel_share {shs : List (PendingShape v.event)} {S : SymState L v shs
   pending := by simpa only [SymState.share, Term.denote_share] using hR.pending
   machines := machinesRel_share _ _ _ hR.machines
 
-/-- A chain of states chosen by conditions denotes the state of the first condition that holds. -/
 theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α → Term .bool) (a : α → SymState L v shs)
     (S : SymState L v shs) {s : State v} : (l : List α) → {y : α} →
     l.find? (fun x => ((g x).denote M).toBool) = some y → StateRel M L T shs (a y) s →
@@ -475,9 +448,6 @@ theorem foldr_ite_rel {α : Type} {shs : List (PendingShape v.event)} (g : α �
       exact stateRel_ite_neg (by simpa [Holds] using hx) _ (foldr_ite_rel g a S l h hR)
 
 variable (L T) in
-/-- What a model says of an unrolled step from `s` on `x`: it takes a kind whose input decodes to `x` and whose terms
-say what the step's result is, the step takes place (neither faults nor is refused), the state after the step denotes
-the result's state, and the state before it denotes `s`. -/
 def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep L v n) (s : State v) (x : Input v) :
     Prop :=
   (∃ k, st.taken M = some k ∧ k.1.decode M L hc = some x ∧
@@ -486,7 +456,6 @@ def StepAt (M : Model) (hc : v.caller.isData = true) {n : Nat} (st : UnrollStep 
   StateRel M L T (shapes v) st.before s
 
 variable (L T) in
-/-- A model's unrolled steps from `s` are a run on the inputs `xs`: each step decodes to its input and is that step. -/
 def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → List (UnrollStep L v n) → List (Input v) →
     Prop
   | _, [], [] => True
@@ -496,9 +465,6 @@ def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → 
 
 variable {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
 
-/-- One unrolled step in a model of its assertions, from terms that denote the run's state `s`, after steps whose
-shown positions are exactly the ids `seen`, is the step from `s` on the input it decodes to; that input is one
-`Input.Shown` allows after `seen`, and the step's own shown positions are exactly the ids its result shows. -/
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)
     (hsrt : ∀ t ∈ (unrollOne L T P v senv .taken S shown i b f).tys, (L.sort? t).isSome = true)
@@ -571,7 +537,6 @@ theorem cast_table_length (K K' V V' : Carrier) (hk : K = K') (hv : V = V') (e :
     (x : (Carrier.table K V).1) : (cast e x).1.length = x.1.length := by
   subst hk; subst hv; rfl
 
-/-- Reading a table at the structure level keeps its records. -/
 theorem Ty.up_table_length (k w : Ty) (h : (Ty.table k w).isData = true) (x : (Ty.table k w).den0) :
     (Ty.up (.table k w) h x).1.length = x.1.length := by
   simp only [Ty.isData, Bool.and_eq_true] at h
@@ -594,7 +559,6 @@ theorem initTables_rel : (ms : List (MachineV v.records v.event)) → {xs : PerM
       exact List.eq_nil_of_length_eq_zero this
     exact collT_nil_rel hnil ht
 
-/-- The initial state's constants denote the initial state. -/
 theorem init_rel {S0 : SymState L v (shapes v)} (h : initState L v = some S0) : StateRel M L T (shapes v) S0 (Step.State.init v) := by
   simp only [initState] at h
   obtain ⟨r, hr, h⟩ := bind_some.1 h

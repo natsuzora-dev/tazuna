@@ -1,10 +1,6 @@
 import Tazuna.Cli.Kind
 import Tazuna.Semantics.Rules
 
-/-! What each kind of line means: the table `explain` prints and every printed line is held to. A kind's meaning is
-the doc comment of its constructor, read when this module is built, so the text `explain` prints and the text a reader
-of the source sees are one. -/
-
 namespace Tazuna
 
 open Lean (Json Name)
@@ -16,21 +12,15 @@ elab "docOf% " n:ident : term => do
   let some doc ← findDocString? (← getEnv) name | throwError "{name} has no doc comment for explain to print"
   return mkStrLit (" ".intercalate ((doc.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)))
 
-/-- What backs a kind of line: the theorems it rests on, or why it rests on none. Every kind says which, so a new
-kind cannot ship without one (lean/Tazuna/Axioms.lean also rejects an empty list of theorems). -/
 inductive Backing where
-  /-- The roots of lean/Tazuna/Axioms.lean the line rests on. -/
   | theorems (names : List Name)
-  /-- The line states what a Lean definition computes, so the definition is its meaning. -/
   | definitional (why : String)
-  /-- The line judges nothing: it describes the run, the command or the engine. -/
   | notAVerdict
 
 def Backing.names : Backing → List Name
   | .theorems ns => ns
   | _ => []
 
-/-- What `explain` says of a kind besides its exit code. -/
 structure Explanation where
   means : String
   backedBy : Backing
@@ -38,7 +28,6 @@ structure Explanation where
 
 open LineField
 
-/-- The fields of a prove line or a search line before its own. -/
 def questionFields : List LineField := [service, target, step]
 
 def InternalKind.explanation : InternalKind → Explanation
@@ -106,7 +95,6 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .outsideIdName => docOf% Ir.Illegal.outsideIdName
   | .model => docOf% Ir.Illegal.model
 
-/-- A fault's line comes from test (at a scenario step) or verify (at a trace line). -/
 def FaultKind.explanation : FaultKind → Explanation
   | .invariant => ⟨docOf% Ir.Fault.invariant, ran, at_ ++ [rules]⟩
   | .ensures => ⟨docOf% Ir.Fault.ensures, ran, at_ ++ [command, rules]⟩
@@ -222,11 +210,8 @@ def explanation : Kind → Explanation
       `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
       [LineField.service, LineField.target, LineField.verdict]⟩
 
-/-- Every theorem `explain` names: lean/Tazuna/Axioms.lean fails the build unless each is one of its roots. -/
 def backing : List Name := all.flatMap (·.explanation.backedBy.names)
 
-/-- The kinds with nothing behind them: an empty list of theorems or reason, or a violation that claims to judge
-nothing. lean/Tazuna/Axioms.lean fails the build unless there is none. -/
 def bare : List String := all.filterMap fun k =>
   match k.explanation.backedBy, k.exit with
   | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => some k.name

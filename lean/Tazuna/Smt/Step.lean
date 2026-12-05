@@ -4,21 +4,10 @@ import Tazuna.Smt.Answer
 import Tazuna.Smt.Event
 import Tazuna.Smt.Clock
 
-/-! The step encoding over every input kind. `encodeStep` hands a symbolic input to its kind's encoder, and
-`step_encode` states for every kind at once, from each kind's theorem, what the terms mean: the codes' condition holds
-exactly when the codes fit (`codesFit`); where it holds, the step's condition holds exactly when what the step applies
-fits (`stepFits`), and then the step from the state and input a model's values decode to is the one the terms say
-(`StepOut.Rel`). The internal steps of the cascade are inside each kind's end (`encodeFinish`).
-
-The transition is a function of the state and input, so one statement gives both directions: a model's decoded state
-and input step as its terms say (a decoded counterexample is a real step), and every reachable state is some model's
-(`decode_run`), so a script with no model has no step that breaks it. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The terms of a step of an input of the kind. -/
 inductive StepOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) : StepKind → Type where
   | command {rej : Ty} (o : CommandOut L v shs rej) : StepOut L v shs (.command rej)
   | query {out : Ty} (o : QueryOut L out) : StepOut L v shs (.query out)
@@ -34,9 +23,6 @@ def StepOut.case {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
   | .unmatched u => u
   | _ => tt
 
-/-- A step's terms and conditions: the step's own (exact, `stepFits`), the codes of the functions it applies (exact,
-`codesFit`), the codes the cascade's internal steps build at captured values, and the service's codes the step built
-(`ServiceCode.of`), which a question reads again for the invariants at the state before. -/
 structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
   out : StepOut L v (shapes v) k
   cond : Term .bool
@@ -47,7 +33,6 @@ structure EncodedStep (L : Layout) (v : ServiceV) (k : StepKind) where
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- A step's terms from the symbolic state and input, by the input's kind. -/
 def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap (EncodedStep L v inp.stepKind) :=
   let live := inp.live P
@@ -82,7 +67,6 @@ end
 section
 variable (S : Ty → Nat) (w : Written) (T : List TypeDecl) {v : ServiceV}
 
-/-- Whether the codes of the functions a step of the kind applies fit their slots. -/
 def kindCodesFit : PickKind v → Prop
   | .command i =>
     let x := v.commands.get i
@@ -91,15 +75,10 @@ def kindCodesFit : PickKind v → Prop
   | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
   | .answer | .clock | .timer _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
 
-/-- Whether the codes of the functions a step of the symbolic input's kind applies fit their slots: an answer that
-matches no pending request applies none. -/
 def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Prop
   | .unmatched .. => True
   | inp => kindCodesFit S inp.kind
 
-/-- Whether what the step applies fits the slots, clause by clause as `step` runs: a command's admission, `decide`
-and what follows it; a query's admission and `resolve`; an answer's request functions and what follows; an event's
-wrap, its applications and the step's end; a clock line's timers and firing and the step's end. -/
 def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Prop
   | .command i caller input =>
     let x := v.commands.get i
@@ -125,7 +104,6 @@ end
 section
 variable (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV}
 
-/-- What a step's terms say of its result `r` from the state `s` and the input. -/
 def StepOut.Rel (shs : List (PendingShape v.event)) (s : State v) {k : StepKind} :
     StepOut L v shs k → Input v → Result v → Prop
   | .command o, .command i _ _, r => o.Rel M L T shs s i r
@@ -141,15 +119,12 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-/-- The service's codes a step's terms carry are the ones `ServiceCode.of` builds. -/
 theorem encodeStep_service {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)}
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (h : encodeStep L T P v senv S inp = .ok t) :
     ServiceCode.of L v = .ok t.service := by
   obtain ⟨fin, hfin, h⟩ := bind_ok.1 h
   cases inp <;> (repeat (obtain ⟨_, -, h⟩ := bind_ok.1 h)) <;> cases pure_ok.1 h <;> exact hfin
 
-/-- Exactness of the sites condition for every step kind: a step whose kind ends with a cascade has it exactly when
-every own kind's functions fit wherever the cascade may run; a query and an unmatched answer ask nothing. -/
 theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (shapes v)) (S : SymState L v (shapes v))
     {inp : SymInput L v (shapes v) senv.nT} {t : EncodedStep L v inp.stepKind} (henc : encodeStep L T P v senv S inp = .ok t) :
     Holds M t.sites ↔ match inp with
@@ -173,12 +148,6 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     cases pure_ok.1 henc
     exact sitesT_exact hsit
 
-/-- `step_encode` and exactness for every step kind. Wherever a model's values of the symbolic state denote a state `s` that
-keeps the step invariant (a decoded state, or the state a step's end terms denote, `StateRel`) and the input's decode
-to an input: the codes' condition holds exactly when the codes fit; where it,
-the cascade's codes' condition and the case the script asks about hold, the step's condition holds exactly when what
-the step applies fits, and wherever it holds the step from `s` is the one the terms say and the cascade it starts
-waits only on own effects a value codes (`QueueCoded`). -/
 theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState L v (shapes v)} {s : State v} (hR : StateRel M L T (shapes v) S s) (hinv : Step.PendingInv P s)
@@ -266,8 +235,6 @@ theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
     exact ex.2.2 hcond (Step.clockRefusal_none.1 hcr).1 s' effs hf a h
 
 
-/-- The cascade a step of a kind starts keeps what the kind's encoding reads of it (`SymInput.LiveJ`): its own effects
-are among those the kind can queue. -/
 theorem begins_liveJ {P : List AnySite} {v : ServiceV} (hv : v.Reach P)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} (hinv : Step.PendingInv P s) {inp : SymInput L v shs n} {hc}
     {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.LiveJ P a := by

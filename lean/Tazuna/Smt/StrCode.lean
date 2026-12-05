@@ -1,38 +1,18 @@
 import Tazuna.Smt.Script
 
-/-! Strings as codes. z3's string theory is slow on most scripts of a realistic spec, though most strings there are
-only compared, or put together for an output nobody constrains. So the solver first reads an abstract variant of each
-script (`Script.absWith`): every string is an Int, each literal a variable, the order `str.<` is `<`, and `str.++` and
-`str.len` are uninterpreted functions (`u0`, `u1`). Literal variables keep the literals' order, so a script that only
-compares strings loses nothing.
-
-The variant over-approximates: `abs_model` proves it has a model wherever the script has one, coding the finitely many
-strings a model compares by their rank, so an unsat answer to it says the script is unsat (`Unsat`). A sat answer may
-come from a model no strings realize, so it is never read as the script's: the engine first asks the exact script
-again with the variant's model fixed (over-approximate, confirm, fall back; no refinement loop, so not CEGAR).
-
-The coding of values follows the sorts the script declares (`scodeV`), so it is injective at each sort for every
-value, a string and an Int alike: the variant reads as the script does in any model (`scode_denote`), with no proof
-that each subterm's value has its sort. -/
+/-! z3's string theory is slow on most scripts of a realistic spec, though most strings there are only compared, or
+put together for an output nobody constrains. -/
 
 namespace Tazuna.Smt
 
-/-- A sort with strings as codes. -/
 @[reducible] def SmtSort.code : SmtSort → SmtSort
   | .str => .int
   | s => s
 
-/-- A datatype with strings as codes. -/
 def Datatype.code (d : Datatype) : Datatype := ⟨d.ctors.map (·.map SmtSort.code)⟩
 
-/-- The field sorts of constructor `k` of datatype `d`. -/
 def fieldsOf (dts : List Datatype) (d k : Nat) : Option (List SmtSort) := dts[d]?.bind (·.ctors[k]?)
 
-/-! Coding with sharing: each shared term once, so equal shared terms come out as one object. The coding runs on
-typed terms and gives typed terms, a term of sort `s` one of `s.code`; `Term.scode` is its meaning
-(`Term.scodeC_ok`). -/
-
-/-- Shared terms already coded, each code with the sort before coding. -/
 abbrev SCodeCache := SharedMap (Option (Σ s : SmtSort, Term s.code))
 
 namespace Term
@@ -70,14 +50,12 @@ def scode {s : SmtSort} : Term s → Option (Term s.code)
     if fieldsOf dts e k = some (ys.map (·.1)) then some (.ctor e k (ys.map fun y => ⟨y.1.code, y.2⟩)) else none
   | .is e k a => a.scode.map (.is e k)
   | @Term.sel s e k j a => a.scode.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none
-/-- The terms with strings as codes, each code with the sort before coding. -/
 def scodes : List (Σ s, Term s) → Option (List (Σ s : SmtSort, Term s.code))
   | [] => some []
   | ⟨s, t⟩ :: ts => do pure (⟨s, ← t.scode⟩ :: (← scodes ts))
 end
 
 mutual
-/-- The term with strings as codes, each shared term coded once (`Term.scode`). -/
 def scodeC {s : SmtSort} : Term s → SCodeCache → Option (Term s.code) × SCodeCache
   | @Term.shared s h t, c => match c.find? h (Term.shared h t) with
     | some r => (r.bind fun x => if e : x.1 = s then some (e ▸ x.2) else none, c)
@@ -116,7 +94,6 @@ def scodeC {s : SmtSort} : Term s → SCodeCache → Option (Term s.code) × SCo
   | .is e k a, c => let r := a.scodeC c; (r.1.map (.is e k), r.2)
   | @Term.sel s e k j a, c => let r := a.scodeC c
     (r.1.bind fun x => if fieldSort? dts e k j = some s then some (.sel e k j x) else none, r.2)
-/-- The terms with strings as codes, each code with the sort before coding. -/
 def scodesC : List (Σ s, Term s) → SCodeCache → Option (List (Σ s : SmtSort, Term s.code)) × SCodeCache
   | [], c => (some [], c)
   | ⟨s, t⟩ :: ts, c =>
@@ -125,7 +102,6 @@ def scodesC : List (Σ s, Term s) → SCodeCache → Option (List (Σ s : SmtSor
     (do pure (⟨s, ← r.1⟩ :: (← q.1)), q.2)
 end
 
-/-- The assertions with strings as codes, each shared term coded once over all of them. -/
 def scodeAsserts : List (Term .bool) → SCodeCache → Option (List (Term .bool)) × SCodeCache
   | [], c => (some [], c)
   | t :: ts, c =>
@@ -134,9 +110,6 @@ def scodeAsserts : List (Term .bool) → SCodeCache → Option (List (Term .bool
     (do pure ((← r.1) :: (← q.1)), q.2)
 
 end
-
-/-! The string literals of a script, found once per shared term. A literal missing here has no variable, so the
-script then has no abstract variant; nothing else rests on the search. -/
 
 mutual
 def litsInto {s : SmtSort} : Term s → Std.HashSet UInt64 × Std.HashSet String → Std.HashSet UInt64 × Std.HashSet String
@@ -160,24 +133,18 @@ end
 
 end Term
 
-/-- The script's string literals in their order, each once. -/
 def Script.lits (s : Script) : List String :=
   ((s.asserts.foldl (fun st (t : Term .bool) => t.litsInto st) ({}, {})).2.toArray.qsort (· < ·)).toList
 
-/-- Whether the script holds strings: a string sort, or a literal. -/
 def Script.hasStrings (s : Script) (lits : List String) : Bool :=
   !lits.isEmpty || s.vars.contains .str || s.datatypes.any (·.ctors.any (·.contains .str))
 
-/-- The variable of literal `x` among `lits`, the variables after the script's own `base` of them. -/
 def litVar (lits : List String) (base : Nat) (x : String) : Option Nat := (lits.idxOf? x).map (base + ·)
 
-/-- Each literal's variable below the next literal's, so the codes keep the literals' order. -/
 def litOrder (lits : List String) (base : Nat) : List (Term .bool) :=
   (lits.zip (lits.drop 1)).filterMap fun (a, b) =>
     if a < b then do pure (.lt (.var (← litVar lits base a)) (.var (← litVar lits base b))) else none
 
-/-- The declarations of the abstract variant of `s` with the literals `lits`: the script's own, with strings as
-codes, then a variable for each literal. -/
 def Script.absBase (s : Script) (lits : List String) : Script :=
   ⟨s.datatypes.map Datatype.code, s.vars.map SmtSort.code ++ lits.map (fun _ => SmtSort.int), true, [],
     List.range (s.vars.length + lits.length)⟩

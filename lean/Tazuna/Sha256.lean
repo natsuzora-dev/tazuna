@@ -1,7 +1,6 @@
 import Tazuna.Linter
 
-/-! SHA-256 (FIPS 180-4), for keys that name a whole text: the answer cache's keys and the IR's content digests. Two
-texts share a key only if they hash alike, which for SHA-256 no one has ever found. -/
+/-! SHA-256 (FIPS 180-4), for keys that name a whole text: the answer cache's keys and the IR's content digests. -/
 
 namespace Tazuna.Sha256
 
@@ -20,7 +19,7 @@ def init : Array UInt32 :=
 
 @[inline] def rotr (x n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 
-/-- The 64 rounds from round `i` on, over the schedule `w`. The working variables are arguments rather than mutable
+/-- The working variables are arguments rather than mutable
 locals, so the compiled loop keeps them unboxed instead of allocating a tuple of them per round. -/
 def rounds (w : Array UInt32) (i : Nat) (a b c d e f g h : UInt32) : Array UInt32 :=
   if i < 64 then
@@ -30,7 +29,6 @@ def rounds (w : Array UInt32) (i : Nat) (a b c d e f g h : UInt32) : Array UInt3
   else #[a, b, c, d, e, f, g, h]
 termination_by 64 - i
 
-/-- The state after the 64-byte block of `b` at `off`. -/
 def compress (h : Array UInt32) (b : ByteArray) (off : Nat) : Array UInt32 := Id.run do
   let mut w : Array UInt32 := Array.mkEmpty 64
   for i in [0:16] do
@@ -47,7 +45,6 @@ def compress (h : Array UInt32) (b : ByteArray) (off : Nat) : Array UInt32 := Id
   return #[h[0]! + r[0]!, h[1]! + r[1]!, h[2]! + r[2]!, h[3]! + r[3]!, h[4]! + r[4]!, h[5]! + r[5]!, h[6]! + r[6]!,
     h[7]! + r[7]!]
 
-/-- The message's last bytes from `off` on, then the padding: a one bit, zeros, and the length in bits. -/
 def tail (b : ByteArray) (off : Nat) : ByteArray := Id.run do
   let mut t := b.extract off b.size
   t := t.push 0x80
@@ -60,7 +57,6 @@ def tail (b : ByteArray) (off : Nat) : ByteArray := Id.run do
 
 def hexDigit (n : UInt32) : Char := Char.ofNat (if n < 10 then 48 + n.toNat else 87 + n.toNat)
 
-/-- The digest of the bytes, as 64 lowercase hex digits. -/
 def hex (b : ByteArray) : String := Id.run do
   let full := b.size / 64
   let mut h := init

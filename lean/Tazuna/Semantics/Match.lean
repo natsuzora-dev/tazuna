@@ -1,8 +1,5 @@
 import Tazuna.Semantics.Value
 
-/-! Pattern matching, and the proof that the exhaustiveness check is sound: when a case passes it, some unguarded
-clause matches every value, so evaluation needs no failure. -/
-
 namespace Tazuna.Ir
 
 mutual
@@ -67,7 +64,6 @@ theorem proj_of_matchesAlt : {vs : List (List Ty)} → (v : Fin vs.length) → (
 end Shape
 
 mutual
-/-- A pattern matches every value its shape stands for. -/
 theorem Pat.match_of_matches {t : Ty} {Δ : List Ty} :
     (p : Pat t Δ) → (x : t.den) → Shape.Matches t p.shape x → (p.match x).isSome
   | .wild, _, _ => rfl
@@ -119,8 +115,6 @@ theorem matchesAll_append : {fs ts : List Ty} → (A B : List Shape) → (y : Ty
   | [], _, _ :: _, _, _, _, hl, _ => nomatch hl
   | _ :: _, _, [], _, _, _, hl, _ => nomatch hl
 
-/-- A row of the matrix specialized by variant `k` comes from a row of the original matrix, which matches the whole
-value when the specialized row matches its fields. -/
 theorem specialize_sound {t : Ty} {fs ts : List Ty} (k : Nat) (x : t.den) (y : Ty.dens fs) (xs : Ty.dens ts)
     (hx : ∀ args, args.length = fs.length → MatchesAll fs args y → Matches t (.ctor k args) x) :
     (rows : List (List Shape)) → (row' : List Shape) → row' ∈ specialize k fs.length rows →
@@ -181,7 +175,6 @@ theorem eachVariant_get (c : List (List Shape) → List Ty → Bool) (rows : Lis
     rw [show k + (j + 1) = k + 1 + j by omega]
     exact this
 
-/-- What `covers` decides: every list of values matches some row. -/
 theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : List Ty) → covers fuel rows ts = true →
     (xs : Ty.dens ts) → ∃ row ∈ rows, MatchesAll ts row xs
   | _, rows, [], h, () => by
@@ -229,7 +222,6 @@ theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : Lis
 
 end Shape
 
-/-- An exhaustive case has an unguarded clause for every value. -/
 theorem Exhaustive.sound {t : Ty} {sh : List Shape} (h : Exhaustive t sh) (x : t.den) :
     ∃ s ∈ sh, Shape.Matches t s x := by
   obtain ⟨fuel, hc⟩ := h

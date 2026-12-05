@@ -1,11 +1,5 @@
 import Tazuna.Smt.CommuteLine
 
-/-! Every own effect waiting in a cascade is coded by a value of the effect datatype (`QueueCoded`), wherever the
-cascade starts with such effects and every step it takes fits the slots: an own step's encoding relates each own
-effect it queues to a value of the effect datatype (`AccRel`'s own slots). Where the commute lines read `Prove.proved`, every step from a state that fits the
-slots fits too (the bound question of the effect's kind with itself is unsat), so the lines need no more than the
-states to fit; where they read `Prove.withinBounds`, the steps' fit is the scope they state. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -13,8 +7,6 @@ open Tazuna.Ir
 section
 variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 
-/-- A commute question's encoding of its first step: where the codes hold and the effect's own step fits the slots, each
-own effect the step queues is coded. -/
 theorem commute_queued {P : List AnySite} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
     {t1 t2 : Term (.dt senv.dE)} {x1 : OwnEffectV v.event}
@@ -55,8 +47,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- What the commute lines say of a waiting own effect's step from a state that fits the slots: where each line reads
-proved, or within the bounds and the step fits, each own effect the step queues is coded. -/
 theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
@@ -96,7 +86,6 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     fun ⟨hpc, hof⟩ => ⟨(commute_codes ho).2 hpc, hof⟩
   exact commute_queued chk senv hR (t1 := .var (commuteVar v)) hx1 hreach ht1 ho hfit.1 hfit.2
 
-/-- A cascade's step keeps every waiting own effect coded where the commute lines speak for it (`queued_at`). -/
 theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)

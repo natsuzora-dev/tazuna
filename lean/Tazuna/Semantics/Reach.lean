@@ -2,12 +2,6 @@ import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Rename
 
-/-! Every kept function a program builds is one of the program's sites: a closure record whose site, definitions and
-source are the site's, with the values it captured (the label invariant of defunctionalization). `Reach P t x`
-says that every kept function the value `x` holds, or a function value returns, is such a record of the sites `P`;
-data holds none. `ExprAt.reach` proves evaluation keeps it, so with unique site ids a closure's id fixes its source, and
-a record's source is covered wherever its site is. -/
-
 namespace Tazuna.Ir
 
 /-- No two sites share a global instance and an ordinal there, the id's parts that name it (its digest is its
@@ -17,12 +11,10 @@ def SitesUnique (P : List AnySite) : Prop := (P.map fun a => (a.source.site.glob
 
 instance (P : List AnySite) : Decidable (SitesUnique P) := inferInstanceAs (Decidable (List.Nodup _))
 
-/-- Among unique sites, the global instance and the ordinal fix the site. -/
 theorem site_eq_named {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
     (hg : a.source.site.global = b.source.site.global) (ho : a.source.site.ordinal = b.source.site.ordinal) : a = b :=
   nodup_map_inj hP ha hb (by rw [hg, ho])
 
-/-- Among unique sites, the id fixes the site. -/
 theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a ∈ P) (hb : b ∈ P)
     (h : a.source.site = b.source.site) : a = b :=
   site_eq_named hP ha hb (by rw [h]) (by rw [h])
@@ -30,11 +22,8 @@ theorem site_eq {P : List AnySite} (hP : SitesUnique P) {a b : AnySite} (ha : a 
 section
 variable (P : List AnySite)
 
-/-- A kept function that returns effects is a record of `P`, and its source and the globals it reads write only sites
-of `P`. -/
 structure EffectFun.Reach {ps : List Ty} {r : Ty} (f : EffectFun ps r) : Prop where
   site : f.asSite ∈ P
-  /-- The kept functions its source writes and those of every global it reads, transitively. -/
   used : ∀ s ∈ f.uses sitesC, s ∈ P
 
 /-- An own effect's `on_answer` is a record of `P`, and its input is comparable, so the order terms that tell two
@@ -42,7 +31,6 @@ queues apart read it whole. -/
 def OwnEffectV.Reach {e : Ty} : OwnEffectV e → Prop
   | .command _ _ input _ _ onAnswer | .query _ _ input _ _ onAnswer => onAnswer.asSite ∈ P ∧ input.comparable = true
 
-/-- An effect's kept functions are records of `P`. -/
 def EffectV.Reach {e : Ty} : EffectV e → Prop
   | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
   | .own o => o.Reach P
@@ -61,7 +49,6 @@ def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
   | .query x => x.Reach P
   | _ => True
 
-/-- A machine's timers, if it has them, keep a `due` that is a record of `P`. -/
 def TimersV.Reach {k s r : Ty} (x : Option (TimersV k s r)) : Prop := ∀ t ∈ x, t.due.asSite ∈ P
 
 structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
@@ -78,7 +65,6 @@ structure ResponseV.Reach {r e : Ty} (x : ResponseV r e) : Prop where
   then_ : x.then_.asSite ∈ P
   deadline : x.deadline.asSite ∈ P
 
-/-- Every function the service keeps is a record of `P`; `sub` reads its subscriptions as written. -/
 structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) :
     Prop where
   machines : ∀ m ∈ v.machines, m.Reach P
@@ -94,7 +80,6 @@ abbrev ServiceDecl.Reach (v : ServiceDecl) : Prop := ServiceOf.Reach P (fun s =>
 
 abbrev ServiceV.Reach (v : ServiceV) : Prop := ServiceOf.Reach P (·.toSubscriptionDecl) v.toServiceOf
 
-/-- The function a bound's collection reads it with is a record of `P`. -/
 def CollectionV.Reach {r : Ty} : CollectionV r → Prop
   | .table _ _ f | .bag _ f | .list _ f => f.asSite ∈ P
   | .instances .. => True
@@ -153,7 +138,6 @@ end
 
 
 mutual
-/-- Data holds no kept function. -/
 theorem reach_data : (t : Ty) → t.isData = true → (x : t.den) → Reach P t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, xs => fun x _ => reach_data t (by simpa [Ty.isData] using h) x
@@ -291,7 +275,6 @@ theorem foldl_inv {α β : Type} (Q : β → Prop) (R : α → Prop) (f : β →
   | a :: xs, b, hx, hb => foldl_inv Q R f hf xs (f b a) (fun a' h => hx a' (List.mem_cons_of_mem _ h))
       (hf b a hb (hx a List.mem_cons_self))
 
-/-- Every built-in reaches only `P`: it builds no kept function, so what it returns holds only what its arguments do. -/
 theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P (p.ty.inst args) (p.den args h) := by
   cases p
   all_goals simp only [Prim.ty, Prim.sig, List.map, Ty.inst, Ty.insts]
@@ -468,11 +451,9 @@ include hg
 
 set_option linter.unusedSectionVars false
 
-/-- The kept functions every global of `gs` holds are sites of `P`. -/
 abbrev GlobalsIn (gs : List Nat) : Prop := ∀ i ∈ gs, ∀ s ∈ D.usesAt sitesC i, s ∈ P
 
 mutual
-/-- Evaluation reaches only `P` when the expression's sites, the globals it reads and the variables do. -/
 theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
     (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (e.eval D g ρ)
   | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
@@ -558,7 +539,6 @@ end
 
 end
 
-/-- Every global reaches only `P` when the kept functions it and the globals it reads write are sites of `P`. -/
 theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) →
     (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P t (v.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, hu => by
@@ -569,12 +549,9 @@ theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G 
     simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at hu
     exact Defs.reach defs v hu
 
-/-- The structure a program evaluates to reaches only the program's sites. -/
 theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=
   Defs.reach _ p.defs p.root fun s h => Defs.uses_sub sitesC p.defs _ s h
 
-/-- What a kept function that returns effects returns reaches only `P` when the kept functions its source and the
-globals it reads write are sites of `P`. -/
 theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hu : ∀ s ∈ f.uses sitesC, s ∈ P)
     (xs : (Ty.tuple ps).den0) : Tazuna.Ir.Reach P r (f.apply xs) := by
   simp only [Closure.uses, ExprAt.uses, ExprAt.usesWith, sitesC] at hu
@@ -582,20 +559,16 @@ theorem EffectFun.reach_apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (hu :
     f.source.body (sub_l hu) (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) _
     (reach_data P (.tuple f.Γ) f.source.hΓ _) _ (reach_data P (.tuple ps) f.hps _)
 
-/-- The effects a machine's instance starts name only records of `P`. -/
 theorem MachineV.reach_effectAt {r e : Ty} (m : MachineV r e) (hm : ∀ s ∈ m.effect.uses sitesC, s ∈ P) (key : m.key.den0)
     (st : m.state.den0) (records : r.den0) (now : Int) : ∀ eff ∈ m.effectAt key st records now, eff.Reach P :=
   EffectFun.reach_apply P m.effect hm (.inl (records, key, st, now, ()), ())
 
-/-- So do the effects a reaction starts. -/
 theorem ReactionV.reach_effectsAt {r e : Ty} (x : ReactionV r e) (hx : ∀ s ∈ x.react.uses sitesC, s ∈ P) (ev : e.den0) (records : r.den0)
     (now : Int) : ∀ eff ∈ x.effectsAt ev records now, eff.Reach P :=
   EffectFun.reach_apply P x.react hx ((.inl (records, now, ()), ev, ()))
 
 end
 
-/-- A closure's id fixes its source: a kept function that is a record of the unique sites `P` is the closure record
-of `P`'s site with its id, at its captured values. -/
 theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t : Ty} (f : Fun t) (s : DataSite Γ t)
     (hf : f.asSite ∈ P) (hs : s.any ∈ P) (h : f.source.site = s.site) : ∃ e : f.Γ = Γ, f = s.fn (e ▸ f.env) := by
   have he := site_eq hP hf hs h
@@ -606,7 +579,6 @@ theorem Fun.eq_siteFn {P : List AnySite} (hP : SitesUnique P) {Γ : List Ty} {t 
   subst he
   exact ⟨rfl, rfl⟩
 
-/-- Every shape names sites of the program. -/
 theorem allShapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     {sh : PendingShape v.event} (h : sh ∈ allShapes v) : sh.InSites P := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from h
@@ -617,7 +589,6 @@ theorem allShapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
     · exact (hv.reactions x hx).used
   exact ⟨hSP _ hin.1, fun s hs => hSP _ (hin.2 s hs)⟩
 
-/-- Among unique sites, shapes of one key are one shape. -/
 theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : PendingShape e} (ha : a.InSites P)
     (hb : b.InSites P) (h : a.key = b.key) : a = b := by
   obtain ⟨⟨x, n, i, o, j, ens, aΓ, ans, hf⟩, ks, rq, hks⟩ := a
@@ -647,7 +618,6 @@ theorem shape_eq {P : List AnySite} (hP : SitesUnique P) {e : Ty} {a b : Pending
       cases hsite (s := s) (s' := s') (ha.2 ⟨Γ, s⟩ rfl) (hb.2 ⟨Γ, s'⟩ rfl) hs
       rfl
 
-/-- Among unique sites, every shape is one of the shapes once by key. -/
 theorem mem_shapes {v : ServiceV} {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) {sh : PendingShape v.event}
     (h : sh ∈ allShapes v) : sh ∈ shapes v := by
   obtain ⟨y, hy, hk⟩ := exists_mem_dedupBy (eq := fun a b : PendingShape v.event => decide (a.key = b.key))

@@ -2,11 +2,6 @@ import Tazuna.Smt.State
 import Tazuna.Smt.LayoutHas
 import Tazuna.Semantics.Checked
 
-/-! Embedding is exact: a value embeds exactly when every bag, list and table inside it has at most the slots its type
-gets (`FitsV`), wherever the layout holds the type's datatypes (`Layout.HasWith`). With `decode_embed`, every value
-within the bounds is some model's, so a script with no model has no value within the bounds that breaks it: "no
-model" means a bound is exceeded, never a gap in the encoding (Alloy's scope completeness). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -15,7 +10,6 @@ section
 variable (L : Layout)
 
 mutual
-/-- Every bag, list and table inside the value has at most the slots the layout gives its type. -/
 def FitsV : (t : Ty) → t.den → Prop
   | .list t, xs => (show List t.den from xs).length ≤ L.count (.list t) ∧ ∀ x ∈ (show List t.den from xs), FitsV t x
   | .bag t, xs => (show List t.den from xs).length ≤ L.count (.bag t) ∧ ∀ x ∈ (show List t.den from xs), FitsV t x
@@ -57,8 +51,6 @@ section
 variable {L : Layout} {D : Dsl → List Ty → Prop} {caps : List (Ty × Nat)}
 
 mutual
-/-- A value fits wherever each data collection type of the layout has at least the slots of the longest among `caps`
-and `caps` lists every collection inside the value. -/
 theorem fitsV_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
     (t : Ty) → Layout.HasWith L D t → t.isData = true → (x : t.den) → (∀ p ∈ Ty.sizes t x, p ∈ caps) → FitsV L t x
   | .list t, ⟨ht, _, hl⟩, hd, xs, hs => by
@@ -102,7 +94,6 @@ section
 variable {L : Layout} {D : Dsl → List Ty → Prop}
 
 mutual
-/-- A value embeds exactly when its collections fit their slots, wherever the layout holds its type. -/
 theorem embed_iff : (t : Ty) → Layout.HasWith L D t → t.embeddable = true → (x : t.den) →
     ((embedV L t x).isSome ↔ FitsV L t x)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => by simp [embedV, FitsV]
@@ -175,7 +166,6 @@ end
 section
 variable {L : Layout} {v : ServiceV}
 
-/-- Each machine's instance table fits its slots. -/
 def MachinesFit (L : Layout) : {ms : List (MachineV v.records v.event)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts sms => FitsV L m.table (Ty.up _ m.table_data (m.tableOf insts)) ∧ MachinesFit L sms
@@ -190,8 +180,6 @@ theorem embedMachines_iff : {ms : List (MachineV v.records v.event)} → (sms : 
     rw [← e, ← ih]
     cases embedV L m.table (Ty.up _ m.table_data (m.tableOf insts)) <;> cases embedMachines L sms <;> simp
 
-/-- A state embeds exactly when its records, pending table and instance tables fit their slots, wherever the layout
-holds their types: a state within the bounds always has an SMT value, so "no model" means a bound is exceeded. -/
 theorem embedState_iff {shs : List (PendingShape v.event)} (s : State v) (pv : PendingVal shs)
     (hr : L.Has v.records) (her : v.records.embeddable = true) (hp : L.Has (pendingTable shs))
     (hep : (pendingTable shs).embeddable = true) (hm : ∀ m ∈ v.machines, L.Has m.table ∧ m.table.embeddable = true) :

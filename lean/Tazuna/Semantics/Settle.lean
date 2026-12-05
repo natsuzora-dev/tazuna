@@ -1,11 +1,5 @@
 import Tazuna.Semantics.PendingInv
 
-/-! The own queue read as an append-only list. `settle` pops the queue's head before each internal step, and an
-internal step only appends to the queue (`runOwn_own`), so the internal step `k` runs the `k`-th own effect queued in
-all, counting from the queue the step began with, and `settle` is `settleFrom` over places in a list that is never
-popped (`settle_eq_from`). This is the form the encoding unrolls: it numbers own effects by place, as it numbers
-requests by wire id. -/
-
 namespace Tazuna.Ir
 
 variable {v : ServiceV}
@@ -25,13 +19,11 @@ theorem map_bind_comm {ε α β : Type} (x : Except ε α) (f : α → α) (g g'
     (hg : ∀ a, g (f a) = (g' a).map h) : (x.map f >>= g) = (x >>= g').map h := by
   cases x <;> simp [Except.map, bind, Except.bind, hg]
 
-/-- A command's run with `f` applied to the step in progress it leaves. -/
 def Ran.map {j : Ty} (f : Acc v → Acc v) : Ran v j → Ran v j
   | .invalid rs => .invalid rs
   | .rejected a k => .rejected (f a) k
   | .accepted a => .accepted (f a)
 
-/-- The accumulator with `xs` in front of its own queue. -/
 def Acc.ownFront (xs : List (OwnEffectV v.event)) (a : Acc v) : Acc v := { a with own := xs ++ a.own }
 
 theorem start_own (xs : List (OwnEffectV v.event)) (effs : List (Requester × EffectV v.event)) (a : Acc v) :
@@ -126,8 +118,6 @@ theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc
 
 variable (T : List TypeDecl)
 
-/-- Runs the own effects of `a.own` from the place `k` on, one internal step each, keeping every effect in the queue;
-an effect at a place past `fuel` internal steps is a fault. -/
 def settleFrom : Nat → Nat → Acc v → Except Fault (Acc v)
   | fuel, k, a => match a.own[k]?, fuel with
     | none, _ => .ok a
@@ -166,7 +156,6 @@ theorem settle_from : (fuel k : Nat) → (a : Acc v) →
             simp [Acc.ownFront, List.drop_append_of_le_length (Nat.succ_le_of_lt hlt)]] at ih
           exact ih
 
-/-- `settle` is `settleFrom` from the queue's first place. -/
 theorem settle_eq_from (fuel : Nat) (a : Acc v) :
     settle T fuel a = (settleFrom T fuel 0 a).map fun a => { a with own := [] } := by
   simpa using settle_from T fuel 0 a

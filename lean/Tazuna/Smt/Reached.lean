@@ -1,13 +1,6 @@
 import Tazuna.Smt.Cover
 import Tazuna.Semantics.Rename
 
-/-! Every state a run reaches is within the bounds, where the bound questions have no model, the initial state fits,
-and every value an input can carry fits. A step from a state within the bounds on an input within them satisfies the
-step's condition where its bound question has no model (`bound_cond`), and there its end terms denote the state it
-leaves (`step_encode`), which therefore fits too. An answer whose value fits no slot names no pending request of its
-type, so it leaves the state as it was. So a step line that reads proved speaks of every run, not only of the runs
-within the bounds (`proved_sound`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -16,7 +9,6 @@ section
 variable {L : Layout}
 
 mutual
-/-- A value related to an SMT value embeds: the relation holds each collection's items in its slots. -/
 theorem embed_of_relV : (t : Ty) → t.embeddable = true → (x : t.den) → (z : Val) → RelV L t x z →
     (embedV L t x).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by simp [embedV]
@@ -118,7 +110,6 @@ theorem within_congr {shs : List (PendingShape v.event)} {s s' : State v} (h : W
   cases embedV L v.records (Ty.up _ v.records_data s.records) <;> cases embedPending L shs pv <;>
     cases embedMachines L s.machines <;> simp
 
-/-- The types of a state have SMT values: what the step's relations need to embed the states they denote. -/
 structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop where
   records : v.records.embeddable = true
   pending : (pendingTable shs).embeddable = true
@@ -129,7 +120,6 @@ theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P 
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩
 
-/-- A state whose records, pending requests and instances are related to SMT values is within the bounds. -/
 theorem within_of_rel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {s : State v} {wr wp : Val}
     {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data s.records) wr) (hp : PendingRel L shs wp s.pending)
@@ -158,7 +148,6 @@ theorem within_finished {shs : List (PendingShape v.event)} (he : Embeddable v s
       rw [he'.result]
       exact within_of_rel he he'.records he'.pending he'.machines (by simpa [Written.state, EndVals.result] using he'.bounded)
 
-/-- The state a step's terms say it leaves is within the bounds, where the state it starts from is. -/
 theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v shs) {k : StepKind} {out : StepOut L v shs k} {s : State v}
     {x : Input v} {r : Result v} (h : out.Rel M L T shs s x r) (hs : Within L shs s) : Within L shs r.state := by
   have hf : ∀ k, Within L shs ({ s with fresh := k } : State v) := fun _ => within_congr hs rfl rfl rfl
@@ -194,7 +183,6 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
     let ⟨sh, h, ho, hr⟩ := pendingOf_shape shs id y
     ⟨sh, List.mem_cons_of_mem _ h, ho, hr⟩
 
-/-- A pending request of a state within the bounds is of one of the shapes, so an answer to it has a shape's type. -/
 theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Within L shs s) {p : Step.Pending v.event}
     (hp : p ∈ s.pending) : ∃ sh ∈ shs, p.request.output = sh.output ∧ p.request.rejection = sh.rejection := by
   obtain ⟨⟨pv, hpv, -⟩, -⟩ := hW
@@ -204,14 +192,10 @@ theorem pending_shape {shs : List (PendingShape v.event)} {s : State v} (hW : Wi
 
 end
 
-/-- The types of what the service's inputs carry into a step's slots, as `inputVals` embeds them: the caller, each
-command's input, each answer's value and each event. -/
 def inputTys (v : ServiceV) : List Ty :=
   v.caller :: v.commands.map (·.input) ++ (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++
     v.subscriptions.map (·.event) ++ v.machines.map (·.key)
 
-/-- Whether a collection type has its datatype with at least `n` slots: none bounds nothing, so no number of slots
-holds every collection. -/
 def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
   | some n => match L.coll? u items with
     | some (_, k, _) => decide (n ≤ k)
@@ -219,8 +203,6 @@ def collAtLeast (L : Layout) (u : Ty) (items : List Ty) : Option Nat → Bool
   | none => false
 
 mutual
-/-- Whether every value of the type whose collections are within `n` embeds: the layout holds its datatypes, and each
-collection type inside it has at least `n` slots. -/
 def fitsAll (L : Layout) (n : Option Nat) : Ty → Bool
   | .int | .str | .point _ | .span | .bool => true
   | .id => (L.find? .id).isSome
@@ -258,7 +240,6 @@ theorem fill_of_items {α : Type} {g : α → Option (List Val)} {xs : List α} 
   exact (bind_fill_isSome g xs k item f).2 ⟨hg, by omega⟩
 
 mutual
-/-- A value whose collections are within `n` embeds, where every value of its type within `n` does (`fitsAll`). -/
 theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true → (h : t.isData = true) → (y : t.den0) →
     Ty.atMost n t y = true → (embedV L t (Ty.up t h y)).isSome
   | .int, _, _, _, _ | .str, _, _, _, _ | .point _, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => by
@@ -345,14 +326,10 @@ end
 
 end
 
-/-- Whether every value each input carries within the written bounds embeds, so every input within them fits the
-slots. -/
 def inputsFit (L : Layout) (v : ServiceV) : Bool := (inputTys v).all fun t => t.isData && fitsAll L L.written.atMost t
 
-/-- The empty table of pending requests. -/
 def noPending {e : Ty} (shs : List (PendingShape e)) : PendingVal shs := ⟨[], List.Pairwise.nil⟩
 
-/-- Whether the initial state is within the bounds: it fits the slots and the written bounds. -/
 def initFits (L : Layout) (v : ServiceV) : Bool :=
   (embedState L (Step.State.init v) (noPending (shapes v))).isSome && L.written.state (Step.State.init v)
 
@@ -363,8 +340,6 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
   simp only [initFits, Bool.and_eq_true] at h
   exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-/-- Every input within the written bounds fits the slots, or it is an answer that names no pending request of its
-type and leaves the state as it was. -/
 theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerData x).isSome ∨ step T v s x = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
@@ -416,8 +391,6 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
         (v.machines.get t.machine).key_data t.key hxb)
       simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-/-- Where every input kind's bound question has no model and every input fits the slots, a step from a state within
-the bounds, on any input, leaves a state within them. -/
 theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
@@ -438,9 +411,6 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-/-- Every state a run on valid inputs within the written bounds reaches from the initial state is within the bounds,
-where the initial state is, every input within the written bounds fits, and every input kind's bound question has no
-model. -/
 theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L T P v senv coded False inp)
@@ -461,10 +431,6 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
       (step_keys T s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-/-- Behind one input kind's proved line about the target `g`: where every input kind's bound question has no model
-and every input and the initial state fit the slots, every state a run on valid inputs reaches from an initial state
-whose invariants hold is within the bounds (`run_within`); where the kind's lines about `g` read proved too, no step its
-questions cover from such a state faults with a fault `g` covers. -/
 theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
@@ -480,10 +446,6 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     kind_fault chk senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
       (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
 
-/-- `faultVerdict_proved` for every run: where every input kind's lines about the target `g` read proved, the initial state fits the
-slots and every value an input can carry fits them, no step of any run on valid inputs from an initial state whose
-invariants hold faults with a fault `g` covers. The bound questions keep every state a run reaches within the bounds (`run_within`), where the lines'
-questions cover every step. -/
 theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)

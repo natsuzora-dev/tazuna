@@ -1,8 +1,5 @@
 import Tazuna.Ir.Str
 
-/-! Gleam's literal tokens. The IR carries an Int or String literal as the exact source text, and Lean reads it here by
-Gleam's lexical rules, so the converter never decides what a literal means. -/
-
 namespace Tazuna.Ir.Literal
 
 def hexValue (c : Char) : Option Nat :=
@@ -45,7 +42,6 @@ def unsigned (cs : List Char) : Option Nat :=
     | none => digits 10 cs
   | _ => digits 10 cs
 
-/-- Reads an Int token such as `1_000`, `0xFF` or `-12`. Gleam's Ints are unbounded (the Erlang target). -/
 def parseInt (text : String) : Option Int :=
   match text.toList with
   | '-' :: cs => (unsigned cs).map fun n => -Int.ofNat n
@@ -58,7 +54,6 @@ decreasing_by omega
 
 def digitChar (d : Nat) : Char := Char.ofNat ('0'.toNat + d)
 
-/-- Where the lexer is inside a String token's body. -/
 inductive StrState where
   | body
   | escape
@@ -99,7 +94,6 @@ def strFrom : StrState → List Char → Option (List Char)
     | some (s', out) => (strFrom s' cs).map (out.toList ++ ·)
     | none => none
 
-/-- Reads a String token, quotes included. -/
 def parseStr (text : String) : Option String :=
   match text.toList with
   | '"' :: cs => (strFrom .body cs).map String.ofList
@@ -151,7 +145,6 @@ theorem strFrom_escaped (cs : List Char) : strFrom .body (cs.flatMap escapeChar 
         show strFrom .body (c :: (cs.flatMap escapeChar ++ ['"'])) = some (c :: cs)
         simp [strFrom, strStep, h₁, h₂, ih]
 
-/-- Reading back a printed String gives the same String. -/
 theorem parseStr_printStr (s : String) : parseStr (printStr s) = some s := by
   unfold parseStr printStr
   simp only [String.toList_ofList, List.cons_append]
@@ -180,8 +173,6 @@ end Tazuna.Ir.Literal
 
 namespace Tazuna.Ir
 
-/-- The name of the `n`-th anonymous outside id: its decimal digits after one `~` per digit past the first (`7`, `~42`,
-`~~100`), so a later id's name sorts later. -/
 def nameOf (n : Nat) : String :=
   let ds := Ir.Literal.decimalDigits n
   String.ofList (List.replicate (ds.length - 1) '~' ++ ds.map Ir.Literal.digitChar)
@@ -193,7 +184,6 @@ theorem inDomain_nameOf (n : Nat) : inDomain (nameOf n) = true := by
   match d, Ir.Literal.decimalDigits_lt n d h with
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => decide
 
-/-- `nameOf n` as a string of tazuna's domain. -/
 def nameStr (n : Nat) : Str := ⟨nameOf n, inDomain_nameOf n⟩
 
 end Tazuna.Ir

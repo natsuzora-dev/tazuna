@@ -1,9 +1,5 @@
 import Tazuna.Smt.Machines
 
-/-! A machine's instance invariants as the step checks them: each occupied slot's check denotes the invariant at its
-instance (`inst_check`), and the rules read off a model as broken, in the canonical order of the keys, are the step's
-(`instBroken_eq`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -11,7 +7,6 @@ open Tazuna.Ir
 section
 variable {α β γ : Type}
 
-/-- In a list with no key twice, two items whose keys are equal are the same item. -/
 theorem eq_of_keysUnique {κ ν : Type} (f : κ → κ → Bool) (g : κ × ν → β) (key : β → κ) (hkey : ∀ p, key (g p) = p.1) :
     (l : List (κ × ν)) → KeysUnique f l → {a b : β} → a ∈ l.map g → b ∈ l.map g → f (key a) (key b) = true → a = b
   | [], _, _, _, ha, _, _ => by simp at ha
@@ -34,7 +29,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesLayout L}
 
-/-- The context of an instance, read at the level codes relate to. -/
 theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isData = true) (k : m.key.den0)
     (st : m.state.den0) (recs : r.den0) (now : Int) :
     Ty.up _ h (.inl (recs, k, st, now, ()) : (Ty.machineContext r m.key m.state).den0) =
@@ -50,8 +44,6 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isDa
   refine (Ty.up_tuple _ _ _ m.state_data (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-/-- One occupied slot's check: its key term denotes the slot's key, and its rules' names and holds terms the
-instance's invariants. -/
 theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -97,7 +89,6 @@ theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machine
   cases pure_ok.1 hg
   rfl
 
-/-- The occupied slots' checks, in slot order, relate to the table's entries in that order. -/
 theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
@@ -131,8 +122,6 @@ theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-/-- `step_encode` for machine invariants: wherever the condition holds, the names `instBroken` reads from the model are the
-broken invariants of the table's instances, in the order the step checks them. -/
 theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
@@ -163,7 +152,6 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
   unfold instBroken
   rw [forall2_flatMap (fun c i h => h.2) hsort]
   congr 1
-  -- The table's instances sort to the same list from either order, since no key occurs twice.
   have hperm : (ys.map inst).Perm (tbl.1.map fun (k, x) => instOf m k x) := by
     have := hp.map inst
     erw [Ty.up_table m.key m.state m.table_data m.key_data m.state_data tbl, List.map_map] at this

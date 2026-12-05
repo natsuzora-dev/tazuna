@@ -1,24 +1,16 @@
 import Tazuna.Semantics.Commute
 import Tazuna.Semantics.PendingInv
 
-/-! Valid inputs keep every name of a state below its counter, so every cascade a run starts is one `run_lines` speaks about
-(`BelowCounter`). An input is valid when every id it carries is a counter below the state's or a name from outside
-(`Input.Valid`). A state keeps its names below its counter (`StateBelowCounter`): its records and instances relate to themselves
-under each renaming that keeps those counters, and so does each pending request on its own, as `BelowCounter` reads a step in
-progress (`Acc.Self`). -/
-
 namespace Tazuna.Ir
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- The state's records and instances related to themselves by `P`, and each pending request on its own. -/
 def State.Self (P : ValRen) (s : State v) : Prop :=
   Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines ∧
     ∀ p ∈ s.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
 
-/-- A state whose names are below its counter. -/
 abbrev StateBelowCounter (s : State v) : Prop := Below State.Self s.fresh s
 
 theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s) : Acc.Self P ({ state := s } : Acc v) :=
@@ -28,15 +20,12 @@ theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s)
 theorem Acc.Self.state {P : ValRen} {a : Acc v} (h : Acc.Self P a) : State.Self P a.state :=
   ⟨h.1.1.1, h.1.1.2.1, h.2.1⟩
 
-/-- The same records and instances, a subset of the pending requests, and a counter no lower. -/
 theorem StateBelowCounter.sub {s s' : State v} (h : StateBelowCounter s) (hr : s'.records = s.records)
     (hm : s'.machines = s.machines) (hp : ∀ p ∈ s'.pending, p ∈ s.pending) (hf : s.fresh ≤ s'.fresh) :
     StateBelowCounter s' := fun P hP => by
   obtain ⟨h1, h2, h3⟩ := h P (hP.mono hf)
   exact ⟨hr ▸ h1, hm ▸ h2, fun p hp' => h3 p (hp p hp')⟩
 
-/-- Every id an input carries is one the service made before (a counter below its own), shown on an out line or not, or
-a name from outside. A query writes nothing, so it asks nothing. -/
 def _root_.Tazuna.Ir.Input.Valid (s : State v) : Input v → Prop
   | .command i caller input => ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.caller caller caller ∧ Ty.rel0 P (v.commands.get i).input input input
@@ -50,7 +39,6 @@ theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : R
   obtain ⟨name, input, output, rejection, value, holds, onAnswer⟩ := x
   cases h; assumption
 
-/-- An accepted command's step in progress, before its cascade, has its names below its counter. -/
 theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.input.den0}
     (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.input i i)
@@ -90,7 +78,6 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter
           rw [BelowCounter, hfr]; exact applyEvents_self T hv _ evs _ ha1 hevs a h3
     | .inr (.inl (j, ())), _ => cases h
 
-/-- An answer's step in progress, before its cascade, has its names below its counter. -/
 theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
@@ -109,7 +96,6 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter 
   have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
   rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
 
-/-- An event's step in progress, before its cascade, has its names below its counter. -/
 theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     (i : Fin v.subscriptions.length) {value : (v.subscriptions.get i).event.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value) {a : Acc v}
@@ -126,9 +112,6 @@ theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s
 section Fire
 variable {r e : Ty} {n : Nat}
 
-/-- Instances that relate to themselves one by one, from a multiset relation under every renaming keeping the
-counters below `n`: under the renaming that keeps exactly those counters each instance's data relates to something,
-so its names are below `n`. -/
 theorem insts_self {m : MachineV r e} (hk : m.key.comparable = true) (hst : m.state.comparable = true)
     {l : Instances m} (hl : ∀ P : PartialBijection, P.Fixes n → Instances.Rel P l l) :
     ∀ i ∈ l.1, ∀ P : PartialBijection, P.Fixes n → Instance.Rel P i i := by
@@ -230,7 +213,6 @@ theorem fire_self {v : ServiceV} (hms : ∀ m ∈ v.machines, m.Equivariant ∧ 
 
 end Fire
 
-/-- A clock line's step in progress, before its cascade, has its names below its counter. -/
 theorem clock_begin (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) (time : Int) {t : Option (TimerRef v)} {s' : State v}
     {effs : List (Requester × EffectV v.event)} (hf : fire { s with now := time } t = some (s', effs)) {a : Acc v}
@@ -260,7 +242,6 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateBelowCounter
           (by simp only [ownSys, hown, Fin.getElem_fin, List.getElem_cons_zero, List.eraseIdx_cons_zero]; exact h1))
           _ a (hx a rfl) b hb P hP).state
 
-/-- A clock line that is not timely is refused, and leaves the state as it was. -/
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
     ∃ why, step T v s x = ⟨s, .halted (.refused why), [], []⟩ := by
   cases x with
@@ -284,8 +265,6 @@ theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) �
 theorem init_supp (hv : v.Equivariant) : StateBelowCounter (State.init v) :=
   fun P _ => ⟨(hv.self P).initial, machines_empty P v.machines, fun _ h => nomatch h⟩
 
-/-- Every cascade a step on a valid input starts, from a state whose names are below its counter, is one `run_lines` speaks
-about. -/
 theorem begins_supp (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) {x : Input v} (hx : x.Valid s) {a : Acc v}
     (h : begins T s x = some a) : BelowCounter a := by
@@ -305,7 +284,6 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
     exact clock_begin hv hs time hf h
 
 
-/-- A step on a valid input keeps the state's names below its counter. -/
 theorem step_supp (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) (x : Input v) (hx : x.Valid s) :
     StateBelowCounter (step T v s x).state :=

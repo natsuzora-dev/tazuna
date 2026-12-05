@@ -1,29 +1,13 @@
 import Tazuna.Smt.Fire
 import Tazuna.Smt.Finish
 
-/-! A clock line's step. Time moves to the line's time, then the one timer the line names fires: every slot's timer is
-read off its state and the records (`timersAll`), and each machine's part (`encodeFire`) fires the slot whose key the
-line names where the line names that machine and the timer is due. Keys are distinct, so at most one slot fires, and
-its effects take the step's next ids in list order (`roundStarts`). A line that moves time past a waiting
-timer's deadline plus its machine's firing bound is refused (`timelyT`, from the slots `lateAll` finds past their
-bound), and so is a line that names a timer no slot holds due (`foundT`).
-
-The condition fails only where a function the step would apply outgrows a slot count. It asks for each machine's
-`due` and `effect` sources, for `due` at every instance, for `effect` where an instance fires, and the step's end
-asks what `finishFits` says. It asks the firing's parts of a line that is not timely too, which the step refuses: a
-slot count that only such a line outgrows makes a line within the bounds where it could be proved, never wrong. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-! Due timers. -/
-
-/-- The deadline of an instance's timer at the records where it is due at `now`. -/
 def dueOf {r e : Ty} {m : MachineV r e} (recs : r.den0) (now : Int) (i : Step.Instance m) : Option Int :=
   (Step.timerOf recs i).bind fun (d, _) => if d ≤ now then some d else none
 
-/-- Per slot of a table with its timer term, whether it holds a timer due at `now`. -/
 def dueSlots {L : Layout} {r e : Ty} {m : MachineV r e} (O : Found L (Ty.option (Ty.timer m.state))) (dtm : Nat)
     (St : List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) (now : Term .int) : List (Term .bool) :=
   St.map fun (⟨f, _, _⟩, tm) => .and f (dueT O.d dtm (O.view tm) now)
@@ -31,7 +15,6 @@ def dueSlots {L : Layout} {r e : Ty} {m : MachineV r e} (O : Found L (Ty.option 
 section
 variable {M : Model}
 
-/-- A slot's due term denotes whether the option `o` holds a deadline. -/
 def DueRel (M : Model) (t : Term .bool) (o : Option Int) : Prop := t.denote M = .bool o.isSome
 
 theorem anyDue_den : {ts : List (Term .bool)} → {os : List (Option Int)} → Forall2 (DueRel M) ts os →
@@ -48,7 +31,6 @@ end
 section
 variable {L : Layout} {M : Model} {r e : Ty}
 
-/-- The due terms of a table's slots denote, slot by slot, the due deadlines of the instances they hold. -/
 theorem dueSlots_rel (m : MachineV r e) (O : Found L (Ty.option (Ty.timer m.state))) {dtm n2 : Nat}
     (h2 : L.find? (Ty.timer m.state) = some (dtm, n2))
     (recs : r.den0) {now : Term .int} {tnow : Int} (hnow : now.denote M = .int tnow) :
@@ -97,8 +79,6 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-/-- Every machine's slots with their timers at the records, machines in order, and the condition that each machine's
-`due` fits (its source, and at every instance). -/
 def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms →
     (records : Term (L.sort r)) → Except EncodeGap (PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms × Term .bool)
   | [], .nil, .nil, _ => pure (.nil, tt)
@@ -108,8 +88,6 @@ def timersAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → 
     let (rest, cs) ← timersAll ms mes xs records
     pure (.cons tms rest, andT c0 (andT c cs))
 
-/-- The slots a clock line to `time` would pass the firing bound of, machines in order (`Step.lates`): of each
-machine that fires at most `b` late, the slots due at `time - (b + 1)`; a machine with no bound has none. -/
 def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Term .int → List (Term .bool)
   | [], .nil, .nil, _ => []
@@ -117,8 +95,6 @@ def lateAll : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
     | none => lateAll ms mes tmss time
     | some b => dueSlots me.timerOption me.timer.d St (.sub time (.int (b + 1))) ++ lateAll ms mes tmss time
 
-/-- Whether a clock line from `now` to `time` is timely (`Step.timely`), from the slots it would pass the firing bound
-of (`lateAll`): it keeps the time, or passes none. -/
 def timelyT (now time : Term .int) (lates : List (Term .bool)) : Term .bool := .or (.eq time now) (.not (anyT lates))
 
 end
@@ -126,8 +102,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- Every machine's timed slots are its table's slots, each with a timer term that denotes the timer its instance, if
-any, waits for. -/
 def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (MachineV r e)) →
     PerMachine (MachineEnv L) ms → PerMachine (fun m => Term (L.sort m.table)) ms → PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms →
       Prop
@@ -136,14 +110,11 @@ def TimersRel (M : Model) (L : Layout) {r e : Ty} (recs : r.den0) : (ms : List (
     (St.map (·.1) = instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n x ∧ ∀ p ∈ St, TimerOk M L m recs p.1 p.2) ∧
       TimersRel M L recs ms mes xs tmss
 
-/-- Whether every machine's `due` fits: its source, and at every instance at the records. -/
 def timersFit (S : Ty → Nat) {r e : Ty} (recs : r.den0) : {ms : List (MachineV r e)} → Step.Machines ms → Prop
   | _, .nil => True
   | m :: _, .cons insts rest => m.timerFits S ∧
       (∀ i ∈ insts.1, m.timerAppFits S (.inl (recs, i.key, i.state, ()))) ∧ timersFit S recs rest
 
-/-- Every machine's timers: the condition holds exactly when every `due` fits (`timersFit`), and wherever it holds
-the timer terms denote the instances' timers. -/
 theorem timersAll_encode (recs : v.records.den0) {records : Term (L.sort v.records)}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -176,8 +147,6 @@ theorem timersAll_encode (recs : v.records.den0) {records : Term (L.sort v.recor
         rw [holds_andT, holds_andT] at hc; exact hc
       exact ⟨(timers_encode (T := T) m h1 hc0 recs hrec' tbl htbl h2).2 hc1, ih.2 hc2⟩
 
-/-- The late terms of every machine's table denote the deadlines a clock line to `time` would pass the firing bound
-of, in some order (`Step.lates`). -/
 theorem lateAll_rel (recs : v.records.den0) {time : Term .int} {t : Int} (htime : time.denote M = .int t) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
@@ -240,7 +209,6 @@ theorem holds_eq_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
   show (Val.beq _ _ : Bool) = true ↔ _
   simp [ha, hb, Val.beq]
 
-/-- The timely term holds exactly when the clock line is timely, where every `due` fits. -/
 theorem timelyT_holds {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
     (hR : StateRel M L T shs S s) {st : Term .int} {time : Int} (hst : st.denote M = .int time)
     {mes : PerMachine (MachineEnv L) v.machines} {tmss : PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) v.machines} {ct : Term .bool}
@@ -263,17 +231,12 @@ end
 section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
-/-- What a round's start slots start: the pending slots of the requests, machine by machine, with how many, and the
-own slots of the own commands and queries they queue, with how many. -/
 structure RoundStarts (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   news : List (PendingSlot L shs)
   newsCount : Term .int
   owns : List (OwnSlot L e)
   ownsCount : Term .int
 
-/-- A round's start slots' requests and own commands and queries (`RoundStarts`), each machine's from the id `nid` and
-the queue place `q` after the machines before it. A round fires at most one instance of a machine, so each of its
-start slots' lists starts at the machine's first id and place. -/
 def roundStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDeclaredV)) (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms → PerMachine (fun m => List (StartSlot L m)) ms → (nid q : Term .int) →
     Except EncodeGap (RoundStarts L shs)
@@ -291,9 +254,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- `step_encode` for a round's start slots: where each machine fires at most one instance, the pending slots hold, where
-flagged, the requests they start at the ids from `n0`, the own slots the own commands and queries at the places from
-`q0`, and the count terms denote how many of each there are. -/
 theorem roundStarts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)} (senv : StepEnv L shs) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -371,8 +331,6 @@ section
 variable (L : Layout) (T : List TypeDecl) {r e : Ty}
 
 variable {L} in
-/-- The key term a clock line's timer term names of the first machine, if it names one there, and the timer term
-among the rest otherwise (`Step.TimerAt.split`). -/
 def splitTerm {m : MachineV r e} {ms : List (MachineV r e)} :
     Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key)) →
       Option (Term (L.sort m.key)) × Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key))
@@ -380,7 +338,6 @@ def splitTerm {m : MachineV r e} {ms : List (MachineV r e)} :
   | some ⟨⟨0, _⟩, k⟩ => (some k, none)
   | some ⟨⟨j + 1, h⟩, k⟩ => (none, some ⟨⟨j, Nat.lt_of_succ_lt_succ h⟩, k⟩)
 
-/-- Every machine's part of a clock line's firing, machines in order, with the key term the line names of it. -/
 def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms →
     PerMachine (fun m => List (InstanceSlot L m × Term (L.sort (Ty.option (Ty.timer m.state))))) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → (records : Term (L.sort r)) →
     (now : Term .int) → Except EncodeGap (PerMachine (FireOut L) ms × Term .bool)
@@ -392,27 +349,20 @@ def encodeFires : (ms : List (MachineV r e)) → PerMachine (MachineEnv L) ms �
     pure (.cons o os, andT c1 (andT c cs))
 
 variable {L} in
-/-- Whether the timer a clock line names is found: the machine it names fires an instance. -/
 def foundT : (ms : List (MachineV r e)) → PerMachine (FireOut L) ms → Option ((j : Fin ms.length) × Term (L.sort (ms.get j).key)) → Term .bool
   | [], .nil, _ => tt
   | _ :: ms, .cons o os, tm => match (splitTerm tm).1 with
     | none => foundT ms os (splitTerm tm).2
     | some _ => .and o.hit (foundT ms os (splitTerm tm).2)
 
-/-- What a clock line's step encodes: whether time moves forward, whether the line is timely, whether the timer it
-names is found, and the step's end. -/
 structure ClockOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   forward : Term .bool
   timely : Term .bool
   found : Term .bool
   finish : FinishOut L v shs
 
-/-- Whether the clock line takes place: time moves forward, the line is timely and its timer is found. -/
 def ClockOut.taken {v : ServiceV} {shs : List (PendingShape v.event)} (o : ClockOut L v shs) : Term .bool := andT o.forward (andT o.timely o.found)
 
-/-- A clock line's step from the state terms: the timer `tm` names, if any, fires at the line's time `time`, then the
-step's end from the requests and own effects it starts. Each part's condition is asked only where the step reaches
-it. -/
 def encodeClock (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event))
     (senv : ServiceEnv L v shs) (fin : ServiceCode L v) (S : SymState L v shs) (time : Term .int)
     (tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))) : Except EncodeGap (Encoded (ClockOut L v shs)) := do
@@ -432,8 +382,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- What a clock line's firing leaves, in the form the step's end continues: the requests among the effects written
-at the next ids and the own commands and queries queued, from the state at the line's time. -/
 theorem fired_done {shs : List (PendingShape v.event)} (s : State v) (time : Int)
     {s' : State v} {effs : List (Requester × EffectV v.event)} (hs' : s' = { s with now := time, machines := s'.machines })
     {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {nextId queued : Term .int} {news : List (PendingSlot L shs)}
@@ -462,8 +410,6 @@ end
 section
 variable (S : Ty → Nat) {r e : Ty}
 
-/-- Whether a clock line's `effect`s fit, machines in order: each machine's source, and applied at the state the
-firing instance enters. -/
 def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option (TimerAt ms) → Step.Machines ms → Prop
   | _, _, .nil => True
   | m :: _, t, .cons insts rest => (m.effect.fits S).1 ∧
@@ -471,8 +417,6 @@ def firesFit (recs : r.den0) (now : Int) : {ms : List (MachineV r e)} → Option
         Step.timerOf recs i = some (dl, tg) → m.effect.appFits S (.inl (recs, i.key, tg, now, ()), ())) ∧
       firesFit recs now (Step.TimerAt.split t).2 rest
 
-/-- Whether a clock line's functions fit: every `due` at every instance, and the `effect` where the line's timer
-fires. -/
 def clockFit {v : ServiceV} (s : State v) (t : Option (TimerRef v)) : Prop :=
   timersFit S s.records s.machines ∧ firesFit S s.records s.now t s.machines
 
@@ -481,8 +425,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- A clock line's timer term, machine by machine: the first machine's key term denotes the key the line names of
-it, and the rest's timer term the timer among the rest. -/
 theorem timerDen_cons {r e : Ty} {m : MachineV r e} {ms : List (MachineV r e)} :
     {tm : Option ((j : Fin (m :: ms).length) × Term (L.sort ((m :: ms).get j).key))} → {t : Option (TimerAt (m :: ms))} → TimerDen M L (m :: ms) tm t →
     Option.Rel (fun kt k => RelV L m.key (Ty.up _ m.key_data k) (kt.denote M)) (splitTerm tm).1
@@ -491,9 +433,6 @@ theorem timerDen_cons {r e : Ty} {m : MachineV r e} {ms : List (MachineV r e)} :
   | some ⟨_, _⟩, some ⟨⟨0, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.some hr, trivial⟩
   | some ⟨_, _⟩, some ⟨⟨_ + 1, _⟩, _⟩, ⟨rfl, hr⟩ => ⟨.none, rfl, hr⟩
 
-/-- Every machine's part of a clock line's firing: the condition holds exactly when its functions fit (`firesFit`), and
-wherever it holds the found term says whether `Step.fireOpt` finds the timer, and where it does the new tables
-denote the machines after it and the start slots hold its effects, machine by machine. -/
 theorem fires_encode (recs : v.records.den0) (tnow : Int) {records : Term (L.sort v.records)} {now : Term .int}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
@@ -580,8 +519,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- What a clock line's firing terms say, where the timers' and the firing's conditions hold: whether the line finds
-its timer, and where it does, the step's end continues from what the firing leaves. -/
 theorem clock_parts {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
@@ -632,7 +569,6 @@ theorem clock_parts {P : List AnySite} (chk : Checked P T v)
       simp only [Term.denote_share, hcntO]; simp
     exact ⟨rfl, fired_done (shs := shs) s time rfl hR.records hR.fresh hrel hnid hnews hq hown, hinv', hreach, hfrom⟩
 
-/-- What a clock line's terms say of its result `r` from the state `s`, for the line to `time`. -/
 def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (time : Int) (o : ClockOut L v shs) (r : Result v) : Prop :=
   if (o.forward.denote M).toBool then
@@ -642,11 +578,6 @@ def ClockOut.Rel (M : Model) (L : Layout) (T : List TypeDecl) {v : ServiceV} (sh
     else r = ⟨s, .halted (.refused .timerLate), [], []⟩
   else r = ⟨s, .halted (.refused .clockBackwards), [], []⟩
 
-/-- A clock line: where the codes' conditions hold, the condition holds exactly when, for a time not before the
-state's, the timers' and the firing's functions fit and, where the line's timer fires, the step's end fits; wherever
-it holds, the line is refused for a time before the state's (`clockBackwards`), for a time past a waiting timer's
-firing bound (`timerLate`) and for a timer it names that no instance holds due (`timerNotDue`), and otherwise time moves to the line's, the timer fires and the step ends as its end terms say (`Finished`), the cascade
-it starts waiting only on own effects the own slots code. -/
 theorem clock_encode {P : List AnySite} (chk : Checked P T v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))

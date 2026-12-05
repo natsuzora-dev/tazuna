@@ -1,26 +1,13 @@
 import Tazuna.Cli.Explore
 import Tazuna.Smt.CoverCert
 
-/-! The search stage, which runs after the prove and explore stages: for each
-target explore left to it, the shortest run from the initial state that reaches or breaks it, found by deepening an
-unrolled run one step at a time up to the scope's `steps`, each depth split into cubes (`CubesCover`), with each
-depth's run built once for every search over it. -/
-
 namespace Tazuna.Cli
 
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace
 
-/-- How many cubes a search asks at once, in their order, taking the first with a model: fixed, so the questions asked
-and the trace found are the same whatever the number of solvers. -/
 def cubeChunk : Nat := 4
 
-/-- One depth's unrolled run as every goal at that depth shares it: its base with its equation, merged into one object
-per equal subterm (`shareCommon`, the identity on values) so a goal built from its steps finds its shared terms among
-the assertions' at once, with the merging's state, which merges a cube's goal into the same objects, the input kinds whose
-encoding has a gap, with their gaps (none, by `unrollBase_ofService`), and for each smaller number `j` of steps the prefix
-its cubes with `j` unfixed steps are asked with (`cubePrefix`: the run of `j` steps and this depth's declarations, with
-this depth's literals for the abstract variant), written once when a cube first needs it. -/
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   depth : Nat
   base : UnrollBase s.L s.v s.senv.nT
@@ -34,7 +21,6 @@ abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except Unencodable (Dep
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
-/-- The run at depth `d`, each goal aside, with its cubes' prefixes over the runs `ds` of fewer steps. -/
 def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
   match hB : unrollBase s.L c.T c.P s.v s.senv (List.replicate d none) with
   | .error r => .error (r.reported (sound_error (unrollBase_ofService s.mem c.T s.senv _) hB))
@@ -52,16 +38,12 @@ def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
       | _ => none
     .ok ⟨d, shared.1, hB, shared.2, gaps, prefixes⟩
 
-/-- Each depth from 0 to `k`, built by its own job holding a permit of `pool`, once for every search over it: the
-jobs, and each depth as a task a search awaits when it reaches that depth; none if its job never ran, an engine bug. -/
 def depthJobs (pool : Std.Semaphore) (k : Nat) : IO (Array Job × Array (Task (Option (Depth s)))) := do
   let ps ← (List.range (k + 1)).toArray.mapM fun _ => IO.Promise.new
   let ds := ps.map (·.resultD none)
   let jobs := ps.zipIdx.map fun (p, d) => ((d, fun d => withPermit pool (p.resolve (some (depthAt solver s ds d)))) : Job)
   return (jobs, ds)
 
-/-- The depths' runs with their equations, as the certificate's checker takes them (`certOk`): none where a depth has
-no run, as where its job never ran. -/
 def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.T c.P s.v s.senv := fun j =>
   match (ds[j]?).bind (·.get) with
   | some (.ok r) => if h : r.depth = j then some ⟨r.base, h ▸ r.eq⟩ else none
@@ -69,26 +51,17 @@ def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.T c.P s
 
 end
 
-/-- What a search over depths found. -/
 inductive SearchResult (α : Type) where
-  /-- A model at depth `steps`, played back. -/
   | found (steps : Nat) (a : α)
-  /-- No model at any depth up to `steps`, as a certificate the checker read says (`certOk`). -/
   | noModel (steps : Nat)
   | undecided (kind : Kind) (fields : List (LineField × Json))
 
-/-- What a cube's question gave. -/
 inductive CubeAnswer (α : Type) where
-  /-- A model, played back. -/
   | found (a : α)
   | unsat
-  /-- No answer: the kind and fields of its undecided line. -/
   | open (kind : Kind) (fields : List (LineField × Json))
-  /-- Not asked: its abstract variant decided nothing, and a cube with a step left to fix splits instead. -/
   | split
 
-/-- A depth's certificate (`CoverCert`) from what the driver recorded of its cubes: an unsat answer (true) or a split
-(false); a cube with no record needed no question, which the checker recomputes. The tree is at most `fuel` deep. -/
 def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Nat → List (PickKind v) → CoverCert
   | 0, _ => .settled
   | fuel + 1, ps => match outcomes[ps]? with
@@ -99,18 +72,6 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
 section
 variable (solver : Solver) (cache : System.FilePath) {c : CheckedSpec} (s : CheckedService c)
 
-/-- The search over the depths 1, 2, ... of the service's unrolled run (`ds`, each awaited when the search reaches it)
-for a model of a cube's question, stopping at the first, whose decoded run `play` reads. A depth is asked as cubes
-(`Cover`): one per pick of its last step, and a cube with no answer splits on the step before its fixed ones, in pick
-order. Each cube is what `cube` builds on the run of its unfixed steps; one whose last pick is `dead`, or that asks no
-goal, needs no question. The cubes are asked `cubeChunk` at a time, and the first of a batch with a model is the one
-taken, even over an earlier cube of the batch that would split, and every cube of a batch is waited for, so the
-questions, their count and the run found do not depend on timing but do on `cubeChunk`. A cube with every step fixed
-and no answer leaves the depth undecided. An encoding gap of a depth's run ends the search undecided; an input kind
-whose encoding has a gap (which the script then lacks) leaves it undecided unless a model is found. Where every depth's cubes have
-no model, the driver writes a certificate of each depth's tree (`certOf`), and the search reads unreached only where
-the checker accepts it (`certOk`); else the driver is wrong, an engine bug, as is a cube its depth's run rules out.
-`what` names the search in an engine bug's message. -/
 def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
@@ -124,7 +85,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     | none => return .error (fail s!"depth {j} was never built")
     | some (.error r) => return .error (undecided none r)
     | some (.ok r) => return .ok r
-  -- The layout once: `CheckedService.L` derives it from the program at each use.
   let L := s.L
   let mut gap : Option (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable) := none
   let mut certs : Array CoverCert := #[]
@@ -133,8 +93,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       | .error e => return e
       | .ok r => pure r
     if gap.isNone then gap := rd.gaps.head?
-    -- A cube's question: the steps a model of it decodes from and its goal after the run of its unfixed steps; none
-    -- where it needs no question.
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
         (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
       if ps.getLast?.any dead then return .ok none
@@ -149,8 +107,6 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         if !C.gaps.isEmpty && rd.gaps.isEmpty then
           return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has a gap its depth's run does not")
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
-    -- A cube asked with the prefix of its unfixed steps at this depth (`TypedScript.exact_text`: what is sent is
-    -- `cubeAsk`'s text); the exact script only once every step is fixed.
     let ask (cube : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
         IO (Except (Except String (SearchResult α)) (CubeAnswer α)) := do
       let (ps, steps, q) := cube
@@ -169,22 +125,15 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
-        -- The model's steps decoded, a break step's as the kind it takes, and the run replayed in Lean (`play`): a
-        -- written trace rests on that replay (`reach_trace`, `break_trace`), as CBMC and Kani re-run a solver's
-        -- counterexample, not on the model. A model the replay rejects read z3's own values where `modelOf` reads
-        -- defaults (division by zero, a declared function, a selector on another constructor), so the cube stays
-        -- open.
         let some xs := steps.mapM (·.decode (modelOf vs) L s.callerData) | return .ok (rejected "does not decode")
         match play xs with
         | .ok a => return .ok (.found a)
         | .error why => return .ok (rejected why)
     let splits (ps : List (PickKind s.v)) : List (List (PickKind s.v)) := (PickKind.all s.v).map (· :: ps)
     let mut todo := splits []
-    -- What the certificate records of each cube: an unsat answer (true) or a split (false).
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
     let mut open? : Option (Kind × List (LineField × Json)) := none
     while !todo.isEmpty do
-      -- The next `cubeChunk` cubes in order that need the solver.
       let mut chunk := []
       while chunk.length < cubeChunk && !todo.isEmpty do
         let ps := todo.head!
@@ -216,14 +165,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
   match gap with
   | some (inp, r) => return undecided (some (inp.text (answerName (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
-    -- `reachCert_sound`, `breakCert_sound`: the verdict rests on the checker, not on this driver.
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
 
 end
 
-/-- Whether each input kind's step breaks no target a fault breaks (its question with `breakAnyT` is unsat), in kind
-order, all asked at once; every kind is asked, so which are asked does not depend on the schedule. -/
 def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
@@ -234,13 +180,10 @@ def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : Servic
       [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
-/-- What one target's job found: a behavior target's search, or a break target's. -/
 inductive Searched where
   | reach (r : SearchResult TraceFile)
   | brk (r : SearchResult (TraceFile × Fault))
 
-/-- A target's job: its service, the target's text and file, the service's scope and firing bounds
-(`ServiceV.timerAssumptions`), and where its result lands. -/
 structure TargetJob where
   service : String
   target : Target
@@ -249,21 +192,15 @@ structure TargetJob where
   firing : List Assumed
   result : IO.Ref (Option (Except String Searched))
 
-/-- The search stage: for each target explore left to it (`Explored.left`), the search for the shortest run that
-reaches or breaks it, and one line per target; the targets the deadline left. -/
 def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Option StageOut) := do
   let { cm, opts, .. } := r
   let c := cm.checked
   let rm := r.rm
-  -- At most `jobs` solvers run at once, and at most `jobs` depth builds; a search builds its cubes' scripts while
-  -- others' solvers run.
   let gate ← Std.Semaphore.new opts.jobs
   let solver := { r.solver with gate := some gate }
   let pool ← Std.Semaphore.new opts.jobs
   let cache := p.cache
   let inputs := p.inputs
-  -- Each target's search is one job; a service's depths are built once for all its targets (`depthJobs`). Lines and
-  -- files are written in target order once all are done.
   let mut builds : Array Job := #[]
   let mut searches : Array Job := #[]
   let mut jobs : Array TargetJob := #[]
@@ -278,8 +215,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
     builds := builds ++ bjs
     let scope := writtenFields sv.b
-    -- Whether each kind's step breaks no target a fault breaks (`breakAnyT` unsat), asked once for all of the
-    -- service's break targets by its own job; none where `BreakDead` does not apply (`kindAsks`).
     let anyDead : IO.Promise (Except String (Option
     ({xs // kindAsks L c.T c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
@@ -297,8 +232,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       let file := traceFile v.name (.behavior g)
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
     for g in bs do
-      -- Each kind's answers: with `breakAnyT`, and with `breakT` where neither that answer nor `breakT`'s terms rule
-      -- the kind out; every such kind's question is asked, so which are asked does not depend on the schedule.
       let asks : IO (Except String (KindAnswers L c.T c.P v sv.senv sv.coded)) := do
         match ← IO.wait anyDead.result? with
         | none => return .error s!"service {v.name}: its break questions never ran"
@@ -319,7 +252,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
               | .error m => return .error m
               | .ok u => brk := brk.push u
           pure (.ok (some (xs, any, brk.toList)))
-      -- Where every kind's question is unsat, every pick is dead, and the search finds no model at any depth.
       let (j, r) ← Job.of do
         match ← asks with
         | .error m => pure (.error m)
@@ -328,8 +260,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨v.name, .fault g, file, scope, v.timerAssumptions, r⟩
-  -- One pool: the builds first, so a search waits only on a build some worker runs. Its workers mostly wait on
-  -- their cubes, so there are enough of them to keep every solver busy.
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
@@ -338,8 +268,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     let common := [(.service, Json.str job.service), targetField c.spec job.service job.target]
     let res ← match ← job.result.get with
       | none =>
-        -- A target the run's deadline cut off has no file in a full run, and keeps whatever file it had with
-        -- `--only`: no line speaks for it.
         if cut then
           unfinished := unfinished.push (job.service, job.target)
           continue
@@ -351,7 +279,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d)])
-    -- `reachCert_sound`: no run of at most `k` inputs, within the bounds, shows the target at any step.
     | .reach (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
@@ -362,8 +289,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [(.written, Json.str job.file), (.steps, Lean.toJson d),
         (.outcome, (Halt.fault f).json)])
-    -- `breakCert_sound`: no run of at most `k` inputs, within the bounds, whose steps before
-    -- the last take place, breaks the target at its last step.
     | .brk (.noModel k) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, .search .unsettled)

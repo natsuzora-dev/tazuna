@@ -2,19 +2,8 @@ import Tazuna.Semantics.Eval
 import Tazuna.Semantics.Order
 import Tazuna.Semantics.Lists
 
-/-! Values up to renaming. Ids a step makes and wire ids are names: spec code only compares them, so a run that numbers
-them differently is the same run. Two orders of a cascade's steps number them differently, and so do two orders of a
-machine's instances when their keys are fresh ids, since the canonical order compares fresh ids by number. `Ty.relWith`
-relates two values of a type that are the same once a renaming `R` is applied to the fresh ids in them and bags and
-tables are read as multisets, by recursion on the type: functions relate when related arguments give related results,
-the logical-relations reading (Plotkin 1973, Reynolds 1983), which is what lets `eval` be proved to preserve the
-relation (`Tazuna.Semantics.Equivariance`). The renaming is a partial bijection on the step counters fresh ids are
-made from, with a time shift (`ValRen`), and one on wire ids, so it relates only the names in use, as CompCert's memory injections relate only
-allocated blocks; renaming every name uniformly is nominal techniques' equivariance (Pitts 2013). -/
-
 namespace Tazuna.Ir
 
-/-- A partial bijection on numbers: each number relates to at most one, and at most one relates to each. -/
 structure PartialBijection where
   rel : Nat → Nat → Prop
   func : ∀ {a b b'}, rel a b → rel a b' → b = b'
@@ -23,7 +12,6 @@ structure PartialBijection where
 def PartialBijection.inv (p : PartialBijection) : PartialBijection :=
   ⟨fun a b => p.rel b a, fun h h' => p.inj h h', fun h h' => p.func h h'⟩
 
-/-- Each number to itself. -/
 def PartialBijection.refl : PartialBijection where
   rel a b := a = b
   func := by rintro _ _ _ rfl rfl; rfl
@@ -37,7 +25,6 @@ structure ValRen extends PartialBijection where
 
 def ValRen.inv (p : ValRen) : ValRen := { p.toPartialBijection.inv with shift := -p.shift }
 
-/-- Points in time related by `R`: a day to itself, an instant to itself moved by `R.shift`. -/
 def ValRen.point (R : ValRen) : TimeUnit → Int → Int → Prop
   | .ms, a, b => b = a + R.shift
   | .day, a, b => a = b
@@ -49,13 +36,10 @@ theorem ValRen.point_inv {R : ValRen} {u : TimeUnit} {a b : Int} : R.point u a b
     simp only [ValRen.point, ValRen.inv]
     omega
 
-/-- An instant related by `R` is moved by `R.shift`. -/
 theorem ValRen.point_ms_eq {R : ValRen} {a b : Int} (h : R.point .ms a b) : b = a + R.shift := h
 
 theorem ValRen.point_ms_of {R : ValRen} {a b : Int} (h : b = a + R.shift) : R.point .ms a b := h
 
-/-- `P` read on values: its counters, and every instant kept. A caller that must not move instants takes a
-`PartialBijection` and reads values under it through this coercion. -/
 @[coe] def PartialBijection.toValRen (P : PartialBijection) : ValRen := { P with shift := 0 }
 
 instance : Coe PartialBijection ValRen := ⟨PartialBijection.toValRen⟩
@@ -81,7 +65,6 @@ theorem ValRen.point_beq {R : ValRen} {u : TimeUnit} {a b a' b' : Int} (h : R.po
     rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
     omega
 
-/-- Each number to itself, and every instant kept. -/
 abbrev ValRen.refl : ValRen := PartialBijection.refl.toValRen
 
 /-- A renaming of the names steps make: `ctr` renames the step counters fresh ids are made from, `wire` the wire ids of
@@ -92,8 +75,6 @@ structure Renaming where
 
 def Renaming.inv (R : Renaming) : Renaming := ⟨R.ctr.inv, R.wire.inv⟩
 
-/-- Ids related by `R`: an id from outside to itself, and the id a step made from counter `c` and index `i` to the id
-made from the counter `R` gives `c` and the same index. -/
 def IdV.Rel (R : ValRen) (a b : IdV) : Prop :=
   (∃ s, a = .named s ∧ b = .named s) ∨ ∃ c c' i, R.rel c c' ∧ a = .fresh c i ∧ b = .fresh c' i
 
@@ -104,7 +85,6 @@ theorem IdV.rel_inv {R : ValRen} {a b : IdV} : IdV.Rel R a b ↔ IdV.Rel R.inv b
   · exact .inl ⟨s, rfl, rfl⟩
   · exact .inr ⟨c', c, i, h, rfl, rfl⟩
 
-/-- Related ids are equal exactly when the ids they relate to are. -/
 theorem IdV.rel_eq {R : ValRen} {a b a' b' : IdV} (h : IdV.Rel R a b) (h' : IdV.Rel R a' b') : a = a' ↔ b = b' := by
   rcases h with ⟨s, rfl, rfl⟩ | ⟨c, c', i, hc, rfl, rfl⟩ <;>
     rcases h' with ⟨s', rfl, rfl⟩ | ⟨d, d', j, hd, rfl, rfl⟩
@@ -147,12 +127,10 @@ end
 
 end Relation
 
-/-- What structure types relate by among data: a fresh-id source is a counter, which `R` renames. -/
 def Dsl.rel0 (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop
   | .fresh, _, x, y => R.rel x y
   | _, _, _, _ => True
 
-/-- Data values related by `R`. -/
 abbrev Ty.rel0 (R : ValRen) (t : Ty) : t.den0 → t.den0 → Prop := Ty.relWith Dsl.base (Dsl.rel0 R) R t
 
 section Inverse
@@ -169,7 +147,6 @@ theorem Multi.swap_iff {α β : Type} {r : α → β → Prop} {r' : β → α �
   ⟨fun m => m.flip.imp fun b a h' => (h a b).1 h', fun m => m.flip.imp fun a b h' => (h a b).2 h'⟩
 
 mutual
-/-- The inverse renaming relates the other way round. -/
 theorem Ty.relWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (t : Ty) → (x y : (Ty.semWith D t).1) →
     (Ty.relWith D RD R t x y ↔ Ty.relWith D RD' R.inv t y x)
   | .int, _, _ | .str, _, _ | .span, _, _ | .bool, _, _ => eq_comm
@@ -206,9 +183,6 @@ theorem Dsl.rel0_inv {R : ValRen} : ∀ k a x y, Dsl.rel0 R k a x y ↔ Dsl.rel0
 
 theorem Ty.rel0_inv {R : ValRen} {t : Ty} {x y : t.den0} : Ty.rel0 R t x y ↔ Ty.rel0 R.inv t y x :=
   Ty.relWith_inv Dsl.rel0_inv t x y
-
-/-! `==` on a comparable type is an equivalence: it is equality of a canonical term, which reads bags and tables in
-sorted order and variants by their index. -/
 
 section Canon
 attribute [local instance] lexOrd
@@ -337,8 +311,6 @@ theorem Multi.sort_map {α β γ : Type} [Ord γ] [Std.TransOrd γ] [Std.LawfulE
   | ⟨_, hz, hp⟩ => by rw [forall2_map_eq f g h hz]; exact (ErlangTerm.sort_eq_iff _ _).2 (hp.map g)
 
 mutual
-/-- Related data values are one term once each side's counters are renamed so that related counters meet:
-`Ty.canonBy` reads exactly what `Ty.rel0` compares by equality, and reads functions as nothing. -/
 theorem Ty.canonBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c') :
     (t : Ty) → (x y : t.den0) → Ty.rel0 P.toValRen t x y → Ty.canonBy σ' 0 t x = Ty.canonBy σ 0 t y
   | .int, _, _, h | .str, _, _, h | .span, _, _, h => by
@@ -382,7 +354,6 @@ end
 
 end Canon
 
-/-- Gleam's `==` on data, as data values carry it. -/
 abbrev Ty.deq0 (t : Ty) : t.den0 → t.den0 → Bool := (Ty.semWith Dsl.base t).2
 
 theorem Ty.deq0_symm {t : Ty} (h : t.comparable = true) {x y : t.den0} (e : t.deq0 x y = true) : t.deq0 y x = true :=
@@ -391,8 +362,6 @@ theorem Ty.deq0_symm {t : Ty} (h : t.comparable = true) {x y : t.den0} (e : t.de
 theorem Ty.deq0_trans {t : Ty} (h : t.comparable = true) {x y z : t.den0} (e : t.deq0 x y = true)
     (e' : t.deq0 y z = true) : t.deq0 x z = true :=
   (Ty.canon_iff t h x z).2 (((Ty.canon_iff t h x y).1 e).trans ((Ty.canon_iff t h y z).1 e'))
-
-/-! Related values compare alike: `==` reads neither the names a renaming changes nor the order of a bag or table. -/
 
 section Deq
 variable {α β κ κ' ν ν' : Type}
@@ -455,7 +424,6 @@ theorem pairwise_eq_of {α : Type} {P : α → α → Prop} :
     · subst eb; exact absurd (h.1 _ ta) hba
     · exact pairwise_eq_of h.2 ta tb hab hba
 
-/-- Under an equivalence on keys, a lookup in a table with unique keys reads no order. -/
 theorem lookupBy_perm {fk : κ → κ → Bool} (hsym : ∀ a b, fk a b = true → fk b a = true)
     (htr : ∀ a b c, fk a b = true → fk b c = true → fk a c = true) {l l' : List (κ × ν)} (hu : KeysUnique fk l)
     (hp : l.Perm l') (k : κ) : lookupBy fk k l = lookupBy fk k l' := by
@@ -491,7 +459,6 @@ theorem tableBeq_perm {fk : κ → κ → Bool} (fv : ν → ν → Bool) (hsym 
 end Deq
 
 mutual
-/-- `==` on related values of a comparable type gives the same answer. -/
 theorem Ty.rel0_deq {R : ValRen} : (t : Ty) → t.comparable = true → {x y x' y' : t.den0} → Ty.rel0 R t x y →
     Ty.rel0 R t x' y' → t.deq0 x x' = t.deq0 y y'
   | .int, _, _, _, _, _, h, h' | .str, _, _, _, _, _, h, h' | .span, _, _, _, _, _, h, h' => by
@@ -548,10 +515,6 @@ theorem Ty.relAlts0_deq {R : ValRen} : (vs : List (List Ty)) → Ty.comparabless
   | _ :: _, _, _, _, .inl _, .inr _, _, h | _ :: _, _, _, _, .inr _, .inl _, _, h => h.elim
 end
 
-/-! Structure values. A kept function relates by where it is written and the values it captured; an effect, a request
-and a requester relate when they name the same thing with the same types and their values and kept functions relate.
-These are the values a step keeps between internal steps. -/
-
 /-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
 their environment. -/
 def Fun.Rel (R : ValRen) {t : Ty} (f g : Fun t) : Prop :=
@@ -564,7 +527,6 @@ inductive Requester.Rel (R : ValRen) : Requester → Requester → Prop
   | machine (name : String) {k k' : WireVal} : WireVal.Rel R k k' → Requester.Rel R (.machine name k) (.machine name k')
   | reaction (name : String) : Requester.Rel R (.reaction name) (.reaction name)
 
-/-- Related `ensures`: both a command's, or two queries' related functions. -/
 inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
   | query {f g : Fun (Ty.fn [i, o] Ty.rules)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
@@ -596,9 +558,6 @@ theorem OwnEffectV.rel_iff {R : ValRen} {e : Ty} {x y : OwnEffectV e} :
     OwnEffectV.Rel R x y ↔ EffectV.Rel R (.own x) (.own y) :=
   ⟨.own, fun h => by cases h; assumption⟩
 
-/-! What a spec's structure values keep, each related to itself by `R`: the functions a step runs and the values a step
-reads. A service whose parts are so for every `R` respects every renaming (`Step.ServiceV.Equivariant`). -/
-
 section Self
 variable (R : ValRen) {r e c : Ty}
 
@@ -613,7 +572,6 @@ structure QueryV.Self (x : QueryV r c) : Prop where
   accepts : Fun.Rel R x.accepts x.accepts
   resolve : Fun.Rel R x.resolve x.resolve
 
-/-- A machine's functions, its initial state, and the values its effect function captured. -/
 structure MachineV.Self (m : MachineV r e) : Prop where
   instances : Fun.Rel R m.instances m.instances
   on : Fun.Rel R m.on m.on
@@ -622,10 +580,8 @@ structure MachineV.Self (m : MachineV r e) : Prop where
   effect : Ty.rel0 R (.tuple m.effect.Γ) m.effect.env m.effect.env
   invariants : Fun.Rel R m.invariants m.invariants
 
-/-- The values a reaction's function captured. -/
 def ReactionV.Self (x : ReactionV r e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
-/-- A response's functions. -/
 structure ResponseV.Self (x : ResponseV r e) : Prop where
   after : Fun.Rel R x.after x.after
   then_ : Fun.Rel R x.then_ x.then_
@@ -636,7 +592,6 @@ def DeclaredV.Self {r e c : Ty} : DeclaredV r e c → Prop
   | .query x => x.Self R
   | _ => True
 
-/-- A service's parts, whose subscriptions `sub` reads as written. -/
 structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → SubscriptionDecl e) (v : ServiceOf Sub) : Prop where
   initial : Ty.rel0 R v.records v.initial v.initial
   apply : Fun.Rel R v.apply v.apply
@@ -654,7 +609,6 @@ abbrev ServiceV.Self (v : ServiceV) : Prop := ServiceOf.Self R (·.toSubscriptio
 
 end Self
 
-/-- A machine's timers, the same on both sides, keep their `due` related to itself. -/
 def TimersV.Rel (R : ValRen) {k s r : Ty} (x y : Option (TimersV k s r)) : Prop := x = y → ∀ t ∈ x, Fun.Rel R t.due t.due
 
 /-- What structure values relate by. A command, query, machine or reaction is read by a step through its name, so
@@ -684,7 +638,6 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .source, [_], x, y => x = y
   | _, _, _, _ => True
 
-/-- Values related by `R`, at the level expressions evaluate at. -/
 abbrev Ty.relV (R : ValRen) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t
 
 section Up
@@ -720,7 +673,6 @@ theorem Multi.congr {α β : Type} {r r' : α → β → Prop} (h : ∀ a b, r a
   ⟨Multi.imp fun a b => (h a b).1, Multi.imp fun a b => (h a b).2⟩
 
 mutual
-/-- Data relates alike at both levels. -/
 theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isData = true) → (x y : t.den0) →
     (Ty.relV R t (Ty.up t h x) (Ty.up t h y) ↔ Ty.rel0 R t x y)
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl

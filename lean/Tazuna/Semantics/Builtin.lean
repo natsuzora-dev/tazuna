@@ -2,15 +2,10 @@ import Tazuna.Ir.Builtin
 import Tazuna.Semantics.Gleam
 import Tazuna.Semantics.Value
 
-/-! The meaning of each built-in. Bags are lists whose order no operation reveals (`Prim.den_rel` proves it, with
-renamed fresh ids); tables are lists of pairs whose keys differ, which the type of a table demands. Every function here is generic over the values it holds, so the meaning of a built-in is the same at
-every instance. -/
-
 namespace Tazuna.Ir
 
 namespace Builtin
 
-/-- Why `pick` found no item, as the DSL's `PickError` says it. -/
 inductive PickFailure where
   | empty
   | tie
@@ -103,7 +98,6 @@ theorem Prim.dataOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.s
   simp only [Prim.ok, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
   exact h.2
 
-/-- The type argument a built-in compares by `==` first. -/
 theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Nat} {ks : List Nat}
     (hp : p.sig.needsEq = k :: ks) : ((Ty.param k).inst args).comparable = true := by
   simp only [Prim.ok, hp, List.all_cons, Bool.and_eq_true] at h
@@ -113,12 +107,10 @@ theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k 
   | none => rw [e] at this; cases this
   | some t => rw [e] at this; simpa using this
 
-/-- A data argument of a structure built-in, as the structure value holds it. -/
 abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (t : Ty) (ht : t.isData = true := by rfl)
     (x : (t.inst args).den) : (t.inst args).den0 :=
   Ty.down _ (Ty.isData_inst h t ht) x
 
-/-- A data value handed to a function of the spec. -/
 abbrev Prim.up {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (k : Nat) (x : ((Ty.param k).inst args).den0) :
     ((Ty.param k).inst args).den :=
   Ty.up _ (Ty.isData_inst h (.param k) rfl) x
@@ -127,7 +119,6 @@ def Ty.toOption {t : Ty} : (Ty.option t).den → Option t.den
   | .inl (x, ()) => Option.some x
   | .inr _ => Option.none
 
-/-- The owner of the first of `sources` (owner, name, event type) with the name and event type. -/
 def sourceOwner (sources : List (String × String × Ty)) (name : String) (t : Ty) : Option String :=
   (sources.find? fun (_, n, u) => n == name && (Ty.same t u).isSome).map (·.1)
 
@@ -141,7 +132,6 @@ theorem sourceOwner_mem {sources : List (String × String × Ty)} {name : String
   obtain ⟨⟨rfl⟩, -⟩ := Option.isSome_iff_exists.1 hs
   exact List.mem_of_find?_eq_some hf
 
-/-- `spec` resolves each subscription to the owner of a source the spec lists with its name and event type. -/
 theorem resolve_sourced (services : List ServiceDecl) (externals : List ExternalV)
     (declared : List (String × ExternalDeclaredV)) :
     let sources := services.flatMap (·.sourceEntries) ++ externals.flatMap (·.sourceEntries)
@@ -158,7 +148,6 @@ theorem resolve_sourced (services : List ServiceDecl) (externals : List External
 
 -- The built-in's arity (`Prim.ok`) guarantees the type argument, so that default is never read.
 set_option linter.tazuna.silentDefault false in
-/-- The value of a built-in at the type arguments `args`, which meet its demands. -/
 def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.inst args).den
   | .length, _, _ => fun (s, ()) => Gleam.length s.1
   | .bagFromList, _, _ => fun (xs, ()) => xs
@@ -360,8 +349,6 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     | .some v => next (v, ())
     | .none => Ty.error rejection
 
-/-! Examples, one or more per built-in: what each means at a concrete instance. -/
-
 section Examples
 open Ty (ofBool toBool)
 
@@ -387,13 +374,11 @@ example : Prim.bagSum.den [.int] rfl (([1, 2, 3] : List Int), fun (x, ()) => I x
 example : toBool (Prim.bagAny.den [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = true := rfl
 example : toBool (Prim.bagAll.den [.int] rfl (([-1, 2] : List Int), fun (x, ()) => pos x, ())) = false := rfl
 example : toBool (Prim.bagContains.den [.int] rfl (([1, 2] : List Int), (2 : Int), ())) = true := rfl
--- One least key picks its item; an empty bag is Empty and a shared least key is Tie, whatever the order.
 example : isOk (Prim.bagMinBy.den [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "a") := rfl
 example : pickFailure (Prim.bagMinBy.den [.str] rfl (([] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some false := rfl
 example : pickFailure (Prim.bagMinBy.den [.str] rfl (([(str! "a"), (str! "b")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some true := rfl
 example : isOk (Prim.bagMaxBy.den [.str] rfl (([(str! "bb"), (str! "a")] : List Str), fun (s, ()) => (s.1.length : Int), ())) = .some (str! "bb") := rfl
 example : (Prim.tableNew.den [.int, .str] rfl ()).1 = ([] : List (Int × Str)) := rfl
--- A later pair replaces an earlier one's value.
 example : (Prim.tableFromList.den [.int, .str] rfl (([((1 : Int), (str! "a"), ()), ((1 : Int), (str! "b"), ())] : List (Int × Str × Unit)), ())).1 = ([(1, (str! "b"))] : List (Int × Str)) := rfl
 example : (Prim.tableInsert.den [.int, .str] rfl (table, (1 : Int), (str! "c"), ())).1 = ([(2, (str! "bb")), (1, (str! "c"))] : List (Int × Str)) := rfl
 example : (Prim.tableInsert.den [.int, .str] rfl (table, (3 : Int), (str! "c"), ())).1 = ([(1, (str! "a")), (2, (str! "bb")), (3, (str! "c"))] : List (Int × Str)) := rfl
@@ -412,12 +397,10 @@ example : toBool (Prim.tableAll.den [.int, .str] rfl (table, fun (k, _, ()) => p
 example : Prim.dateFromEpochDay.den [] rfl ((-1 : Int), ()) = (-1 : Int) := rfl
 example : Prim.dateAddDays.den [] rfl ((100 : Int), (-3 : Int), ()) = (97 : Int) := rfl
 example : Prim.dateDaysBetween.den [] rfl ((100 : Int), (97 : Int), ()) = (-3 : Int) := rfl
--- `use <- require(holds, r)` continues when it holds and rejects with r otherwise.
 example : isOk (Prim.require.den [.int, .str] rfl (ofBool true, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()))
   = .some (1 : Int) := rfl
 example : Prim.require.den [.int, .str] rfl (ofBool false, (str! "r"), fun () => Ty.ok (e := .str) (1 : Int), ()) =
   Ty.error (a := .int) (e := .str) (str! "r") := rfl
--- `use v <- ref(table, key, r)` continues with the key's value and rejects with r when the key is absent.
 example : isOk (Prim.tableLookup.den [.int, .str, .str, .str] rfl (table, (2 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()))
   = .some (str! "bb") := rfl
 example : Prim.tableLookup.den [.int, .str, .str, .str] rfl (table, (3 : Int), (str! "r"), fun (v, ()) => Ty.ok (e := .str) v, ()) =

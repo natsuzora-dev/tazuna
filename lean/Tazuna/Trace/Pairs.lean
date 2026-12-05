@@ -1,15 +1,5 @@
 import Tazuna.Trace.Tree
 
-/-! What a window's out lines tell of the binding, without choosing among bindings that read alike. The keys and names
-not yet bound one to one lie in blocks: a block's keys are its names in some one-to-one way not yet known. A tree reads
-through its blocks as its skeleton (`skK`, `skN`); two trees can be the same under a binding only if their skeletons
-are. Where a bag holds several items of one skeleton, each with one key of an undecided block, any pairing of them reads
-alike, so the window says only that those keys are those names in some order (`classPairs`); where it holds one, its
-item pairs with the trace's one item of that skeleton. `pairs` collects these facts, and `pairs_iff` says they are
-exactly what a binding that respects the blocks must meet for the trees to be the same. Items of one skeleton with two
-or more undecided keys each tie their keys together, which blocks do not express: `pairs` gives up there (none), and
-verify decides a key by trying each of its block's names. -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir
@@ -59,21 +49,16 @@ theorem multi_map_left_iff {α β γ : Type} {r : γ → β → Prop} {f : α �
 section
 variable {σ : Type} [Leaf σ] (bk : Key → σ) (bn : Name → σ) (und : σ → Bool)
 
-/-- A spec tree's skeleton: its keys read as their blocks. -/
 def skK (x : Tree Key) : ErlangTerm := (x.map bk).erl Leaf.toErl
 
 def skN (y : Tree Name) : ErlangTerm := (y.map bn).erl Leaf.toErl
 
-/-- The keys of undecided blocks a tree holds. -/
 def undK (x : Tree Key) : List Key := x.leaves.filter (und ∘ bk)
 
 def undN (y : Tree Name) : List Name := y.leaves.filter (und ∘ bn)
 
-/-- What a window says of the blocks: each pair's keys are its names in some order. -/
 abbrev Cons := List (List Key × List Name)
 
-/-- The items of one skeleton in a bag, two or more on each side: nothing, if they hold no undecided key, or that
-their undecided keys are their names, if each holds one; none where they tie two or more. -/
 def classPairs (xin : List (Tree Key)) (yin : List (Tree Name)) : Option Cons :=
   let ks := xin.flatMap (undK bk und)
   let ns := yin.flatMap (undN bn und)
@@ -83,7 +68,6 @@ def classPairs (xin : List (Tree Key)) (yin : List (Tree Name)) : Option Cons :=
   else none
 
 mutual
-/-- What two trees with the same skeleton say of the blocks, or none where items tie undecided keys together. -/
 def pairs : Tree Key → Tree Name → Option Cons
   | .leaf k, .leaf s => some (if und (bk k) then [([k], [s])] else [])
   | .atom _, .atom _ => some []
@@ -96,7 +80,6 @@ def pairsSeq : List (Tree Key) → List (Tree Name) → Option Cons
   | x :: xs, y :: ys => do pure ((← pairs x y) ++ (← pairsSeq xs ys))
   | _, _ => none
 termination_by xs => sizeOf xs
-/-- A bag's items class by class: the class of the first item's skeleton, then the rest. -/
 def pairsBag : List (Tree Key) → List (Tree Name) → Option Cons
   | [], _ => some []
   | x :: xs, ys => do
@@ -109,8 +92,6 @@ decreasing_by
   · have := sizeOf_filter_le (skK bk · != skK bk x) xs; simp; omega
   · simp; have : 1 ≤ sizeOf xs := by cases xs with | nil => simp | cons => simp; omega
     omega
-/-- The class of `x` in a bag, with the other items of its skeleton `xin` and the trace's items `yin`: a lone item
-pairs with the trace's lone item. -/
 def pairsClass (x : Tree Key) : List (Tree Key) → List (Tree Name) → Option Cons
   | [], [y] => pairs x y
   | xin, yin => classPairs bk bn und (x :: xin) yin
@@ -119,7 +100,6 @@ end
 
 variable (β : Key → Name) (okK : Key → Prop) (okN : Name → Prop)
 
-/-- A binding that respects the blocks: it keeps each key in its block, and binds a decided block's key to its name. -/
 structure Resp : Prop where
   blk : ∀ k, okK k → bn (β k) = bk k
   dec : ∀ k s, okK k → okN s → bk k = bn s → und (bk k) = false → β k = s
@@ -204,8 +184,6 @@ theorem classPairs_iff (hR : Resp bk bn und β okK okN) {xin : List (Tree Key)} 
 
 
 mutual
-/-- `pairs` says exactly what a binding that respects the blocks must meet for two trees of one skeleton to be the same
-under it. -/
 theorem pairs_iff (hR : Resp bk bn und β okK okN) : (x : Tree Key) → (y : Tree Name) → (cs : Cons) →
     (∀ k ∈ x.leaves, okK k) → (∀ s ∈ y.leaves, okN s) → Tree.Same (x.map bk) (y.map bn) →
     pairs bk bn und x y = some cs → (Tree.Same (x.map β) y ↔ ∀ c ∈ cs, (c.1.map β).Perm c.2)
@@ -333,7 +311,6 @@ end
 
 
 mutual
-/-- Each fact `pairs` gives pairs keys of the first tree with as many names of the second, none twice. -/
 theorem pairs_ok : (x : Tree Key) → (y : Tree Name) → (cs : Cons) → pairs bk bn und x y = some cs →
     ∀ c ∈ cs, c.1 ⊆ x.leaves ∧ c.2 ⊆ y.leaves ∧ c.1.Nodup ∧ c.2.Nodup ∧ c.1.length = c.2.length
   | .leaf k, .leaf s, cs, h => by
@@ -433,8 +410,6 @@ end
 
 
 mutual
-/-- Trees of one skeleton whose keys are all decided give their facts: `pairs` gives up only where undecided keys
-tie. -/
 theorem pairs_some : (x : Tree Key) → (y : Tree Name) → Tree.Same (x.map bk) (y.map bn) →
     (∀ k ∈ x.leaves, und (bk k) = false) → ∃ cs, pairs bk bn und x y = some cs
   | .leaf k, .leaf s, _, _ => ⟨_, by simp [pairs]; rfl⟩

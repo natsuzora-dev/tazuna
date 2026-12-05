@@ -2,17 +2,6 @@ import Tazuna.Semantics.PendingInv
 import Tazuna.Semantics.StepReorder
 import Tazuna.Semantics.BehaviorTarget
 
-/-! Which constructors of the event type a step can apply, read off the code it runs (the cone of influence of the
-step's events). A value of the event type is built only by a constructor written in the code (`ExprAt.ctor`, or a record
-update) or comes from a value the code is given; so where no value a step starts from can hold an event (no type of the
-state or of an input names the event type), every event the step applies is built by a constructor written in a
-function it runs (`step_emits`). The functions are the input's own (a command's `decide`, a subscription's `wrap`, the
-`on_answer` of a pending request) and the cascade's: every machine's `effect`, every reaction, and every command the
-service may run as `Own`. A request's `on_answer` written inside them runs only when its answer comes, so its
-constructors are not the cascade's. `Ok` is the logical relation behind it: every event a value holds, or a function
-returns at arguments that hold only allowed events, is built with an allowed constructor; evaluation keeps it
-(`ExprAt.ok`) as it keeps `Reach`. -/
-
 namespace Tazuna.Ir
 
 mutual
@@ -33,7 +22,6 @@ def Ty.mentionsLL (i : Nat) : List (List Ty) → Bool
   | ts :: vs => Ty.mentionsL i ts || Ty.mentionsLL i vs
 end
 
-/-- The variant a value of a custom type is, counted from 0. -/
 def Alts.index {vs : List (List Ty)} (x : Ty.alts vs) : Nat := (Alts.view x).1.val
 
 section
@@ -73,7 +61,6 @@ end
 variable {i okV}
 
 mutual
-/-- A type that cannot hold a value of the declaration: every value of it is `Ok`. -/
 theorem ok_free : (t : Ty) → t.mentions i = false → (x : t.den) → Ok i okV t x
   | .int, _, _ | .str, _, _ | .param _, _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => trivial
   | .list t, h, _ => fun x _ => ok_free t (by simpa [Ty.mentions] using h) x
@@ -252,10 +239,8 @@ def Defs.evs (i : Nat) : {G : List Ty} → Defs G → List (List Nat)
 
 -- A global's position is below the table's length, so the empty list is never read.
 set_option linter.tazuna.silentDefault false in
-/-- The constructors of the declaration `i` the global at position `k` can build when it runs. -/
 def Defs.evsAt (i : Nat) {G : List Ty} (D : Defs G) (k : Nat) : List Nat := (D.evs i).getD k []
 
-/-- The constructors of the declaration `i` a kept function can build when it runs. -/
 def Closure.evs {t : Ty} (i : Nat) (f : Closure t) : List Nat := f.source.body.evs i (f.source.defs.evs i)
 
 section
@@ -271,8 +256,6 @@ theorem ok_insert {k v : Ty} (key : k.den) (val : v.den) (t : (Ty.table k v).den
   · exact ht e he
   · exact ⟨hk, hv⟩
 
-/-- Every built-in keeps `Ok`: it builds only the prelude's types and requests, and what else it returns its arguments
-hold. -/
 theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ok i okV (p.ty.inst args) (p.den args h) := by
   have hi := hi.ge
@@ -399,8 +382,6 @@ include hi hg
 set_option linter.unusedSectionVars false
 
 mutual
-/-- Evaluation keeps `Ok` when every constructor of the declaration the expression can build is allowed and the
-variables are `Ok`. -/
 theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.evs i (D.evs i), okV k) → (ρ : Ty.dens Γ) →
     Oks i okV Γ ρ → Ok i okV t (e.eval D D.eval ρ)
   | .int _, _, _, _ | .str _, _, _, _ | .bool _, _, _, _ => trivial
@@ -487,14 +468,11 @@ end
 
 end
 
-/-- Every global is `Ok` when every constructor of the declaration its body can build is allowed. -/
 theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
     (v : Var G t) → (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
 
-/-- A kept function is `Ok` when every constructor of the declaration it can build is allowed and the values it
-captured are `Ok`. -/
 theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty} (f : Closure t)
     (hf : ∀ k ∈ f.evs i, okV k) (henv : Oks i okV f.Γ (Ty.up _ f.source.hΓ f.env)) : Ok i okV t f.eval :=
   ExprAt.ok hi f.source.defs (Defs.ok hi f.source.defs) f.source.body hf _ henv
@@ -502,13 +480,9 @@ theorem Closure.ok_eval {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {t : Ty
 namespace ServiceV
 variable (v : ServiceV)
 
-/-- Whether the command runs when the service sends it itself: `Own` is among its callers. -/
 def ownRuns (x : CommandV v.records v.event v.caller) : Bool :=
   x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 Step.own)
 
-/-- Whether no value a step starts from can hold a value of the declaration `i`: not the records, a caller, a machine's
-key or state, a command's input or rejection, a query's output, a subscription's event, nor a value the kept
-functions of the step captured. -/
 def quiet (i : Nat) : Bool :=
   !v.records.mentions i && !v.caller.mentions i &&
   v.machines.all (fun m => !m.key.mentions i && !m.state.mentions i && !(Ty.tuple m.effect.Γ).mentions i) &&
@@ -517,15 +491,12 @@ def quiet (i : Nat) : Bool :=
   v.reactions.all (fun x => !(Ty.tuple x.react.Γ).mentions i) &&
   v.subscriptions.all (fun sub => !sub.event.mentions i && !(Ty.tuple sub.wrap.Γ).mentions i)
 
-/-- The constructors of the declaration `i` the cascade can build: each machine's `effect`, each reaction, and each
-command the service runs as `Own`. -/
 def cascadeEvs (i : Nat) : List Nat :=
   v.machines.flatMap (·.effect.evs i) ++ v.reactions.flatMap (·.react.evs i) ++
     (v.commands.filter v.ownRuns).flatMap (·.decide.evs i)
 
 end ServiceV
 
-/-- `ServiceV.quiet` as facts. -/
 structure Quiet (i : Nat) (v : ServiceV) : Prop where
   records : v.records.mentions i = false
   caller : v.caller.mentions i = false
@@ -551,7 +522,6 @@ theorem altIndex_up {k : Nat} {a : List Ty} (vs : List (List Ty)) (h : (Ty.adt k
     (x : (Ty.adt k a vs).den0) : Alts.index (Ty.up _ h x) = altIndex vs x :=
   view_up k a vs h x
 
-/-- An allowed value of a custom type of the declaration `i` is built with an allowed constructor. -/
 theorem ok_variant (T : List TypeDecl) {V : Option String} {ns : List Nat} : (t : Ty) → (h : t.isData = true) →
     (x : t.den0) → (∃ a vs, t = .adt i a vs) → Ok i (· ∈ ns) t (Ty.up t h x) →
     (ns.any fun n => variantName T i n == V) = false → variantOf T t x ≠ V
@@ -572,12 +542,10 @@ theorem oks_up_cons {t : Ty} {ts : List Ty} (h : (Ty.tuple (t :: ts)).isData = t
   erw [Ty.up_tuple t ts h ht hts]
   exact ⟨hx ht, hxs hts⟩
 
-/-- The list a data function returns is the list of its items, each brought down. -/
 theorem down_list {t : Ty} (h : (Ty.list t).isData = true) (ht : t.isData = true) (xs : List t.den) :
     Ty.down (.list t) h xs = xs.map (Ty.down t ht) := by
   unfold Ty.down; exact cast_list _ _ xs
 
-/-- The events a kept function returns, where what it means returns allowed ones at the arguments. -/
 theorem fn_events {ps : List Ty} {e : Ty} (f : Fun (.fn ps (.list e))) (hps : (Ty.tuple ps).isData = true)
     (xs : (Ty.tuple ps).den0) (hf : ∀ z ∈ Ty.listItems (f.eval (Ty.up _ hps xs)), Ok i okV e z) :
     ∀ ev ∈ @id (List e.den0) (f.fn xs), ∀ h : e.isData = true, Ok i okV e (Ty.up e h ev) := by
@@ -597,11 +565,8 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV} {i : Nat} {okV : Nat → Prop}
 
-/-- An effect whose `on_answer` returns only allowed events. -/
 abbrev EffectOk (i : Nat) (okV : Nat → Prop) (eff : EffectV v.event) : Prop := Ok i okV (.dsl .effect [v.event]) eff
 
-/-- What a step in progress keeps: every event it applied is allowed, every own effect waiting returns only allowed
-events, and (where `b`) no out line goes out before an event. -/
 structure AccOk (i : Nat) (okV : Nat → Prop) (b : Bool) (a : Acc v) : Prop where
   events : ∀ ev ∈ a.events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)
   own : ∀ o ∈ a.own, EffectOk i okV (EffectV.own o)
@@ -736,7 +701,6 @@ theorem applyEvents_ok {b : Bool} (evs : List v.event.den0)
       · simp only [List.mem_singleton] at he; subst he; exact hevs _ (by simp)
 
 omit hi hq hc in
-/-- The events a command's `decide` returns are allowed. -/
 theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list e) j)))
     (hps : (Ty.tuple ps).isData = true) (xs : (Ty.tuple ps).den0)
     (hf : Ok i okV (.result (.list e) j) (f.eval (Ty.up _ hps xs))) {evs : List e.den0}
@@ -813,7 +777,6 @@ theorem runQuery_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : QueryV v.
 
 end
 
-/-- A command the service does not run as `Own` is refused when an effect sends it. -/
 theorem runCommand_notOwn (a : Acc v) (x : CommandV v.records v.event v.caller) (hx : v.ownRuns x = false)
     (input : x.input.den0) (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) {a' : Acc v}
     (h : runCommand T a x own input onAnswer = .ok a') : False := by
@@ -863,8 +826,6 @@ theorem fire_ok (s : State v) (t : Option (TimerRef v)) {r : State v × List (Re
 
 end
 
-/-- What the input's own functions build is allowed: a command's `decide` (unless no outside caller may send it), a
-pending request's `on_answer`, which is a site of its answer's type, or a subscription's `wrap`. -/
 def EntryOk (P : List AnySite) (i : Nat) (okV : Nat → Prop) : Input v → Prop
   | .command k _ _ =>
     hasOutside (v.commands.get k).callers = false ∨ ∀ n ∈ (v.commands.get k).decide.evs i, okV n
@@ -878,9 +839,6 @@ def _root_.Tazuna.Ir.Input.isClock : Input v → Bool
   | .clock _ _ => true
   | _ => false
 
-/-- The cone of influence of a step's events: where no value it starts from can hold an event and the functions it
-runs build only allowed constructors, every event it applies is allowed, and an out line goes out only after an
-event unless the input is a clock line. -/
 theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascadeEvs i, okV k) {P : List AnySite}
     (s : State v) (hs : PendingInv P s) (x : Input v) (hx : EntryOk P i okV x) :
     (∀ ev ∈ (step T v s x).events, ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev)) ∧
@@ -937,15 +895,6 @@ theorem step_events (hi : UserDecl i) (hq : Quiet i v) (hc : ∀ k ∈ v.cascade
 
 end Step
 
-/-! The own effects a step queues. An own effect names the kept function it runs at its answer, written at a site;
-the cascade's encoding asks only for the own kinds whose answer site some function the step runs can write. One
-reading serves reactions and machines: where every variable of a function holds only values of the declaration `i`
-built with constructors `ok` allows, a `let` or `case` whose subject builds only allowed ones keeps that, and such a
-`case` takes only the clauses an allowed value can match (`ExprAt.reach_live`). A reaction is read for the event's
-declaration and the constructors the kind can apply; a machine's `effect` for its state's declaration and the states a
-step without a clock line can enter: its `initial`, or one its `on` builds, whatever the instance's state was
-(`ExprAt.pure`). -/
-
 section
 variable (i : Nat) (ok : Nat → Bool)
 
@@ -963,7 +912,6 @@ end
 
 variable {G : List Ty} (D : Defs G)
 
-/-- Whether every constructor of the declaration `i` the expression can build is allowed. -/
 def ExprAt.okIn {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Bool := (e.evs i (D.evs i)).all ok
 
 mutual
@@ -981,7 +929,6 @@ def ClausesAt.liveSites {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} 
     ClausesAt.liveSites rest
 end
 
-/-- The kept functions a function's value writes when its arguments hold only allowed values. -/
 def ExprAt.liveUses {Γ : List Ty} {t : Ty} : Expr G Γ t → List AnySite
   | .lam body => ExprAt.liveSites i ok D body
   | e => e.uses sitesC D
@@ -1011,15 +958,12 @@ def ClausesAt.pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Cla
   | .guarded _ _ body rest => ExprAt.pure body && ClausesAt.pure rest
 end
 
-/-- Whether a function's results hold only allowed values of the declaration `i`, whatever its arguments
-(`ExprAt.pure` of a function written in place). -/
 def ExprAt.pureFn {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
   | .lam body => ExprAt.pure i ok D body
   | _ => false
 
 end
 
-/-- The kept functions a function that returns effects writes for allowed arguments (`ExprAt.liveUses`). -/
 def EffectFun.liveUses (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : List AnySite :=
   f.source.body.liveUses i ok f.source.defs
 
@@ -1039,7 +983,6 @@ section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
 
 mutual
-/-- A pattern that matches an allowed value is live. -/
 theorem Pat.live_of_match (hok : ∀ k, okV k → ok k = true) {t : Ty} {Δ : List Ty} :
     (p : Pat t Δ) → (x : t.den) → {δ : Ty.dens Δ} → p.match x = some δ → Ok i okV t x → p.live i ok = true
   | @Pat.ctor j _ _ _ v ps, x, _, hm, hx => by
@@ -1078,7 +1021,6 @@ include hi hok
 set_option linter.unusedSectionVars false
 
 mutual
-/-- What an expression that `ExprAt.pure` accepts returns is allowed, whatever its variables hold. -/
 theorem ExprAt.ok_pure {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → ExprAt.pure i ok D e = true → (ρ : Ty.dens Γ) →
     Ok i okV t (e.eval D D.eval ρ)
   | @ExprAt.ctor _ _ _ j _ _ v es, h, ρ => by
@@ -1134,7 +1076,6 @@ theorem ClausesAt.ok_pure {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool
     · exact ClausesAt.ok_pure rest hp.2 ρ x h
 end
 
-/-- What a function `ExprAt.pureFn` accepts returns is allowed, whatever its arguments. -/
 theorem ExprAt.ok_pureFn {Γ ps : List Ty} {r : Ty} (e : Expr G Γ (.fn ps r)) (h : ExprAt.pureFn i ok D e = true)
     (ρ : Ty.dens Γ) (xs : Ty.dens ps) : Ok i okV r (e.eval D D.eval ρ xs) := by
   revert h
@@ -1163,15 +1104,12 @@ theorem ExprAt.okIn_ok {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (h : e.okIn i o
     (hρ : Oks i okV Γ ρ) : Ok i okV t (e.eval D D.eval ρ) :=
   ExprAt.ok hi D (Defs.ok hi D) e (fun k hk => (hok k).2 (List.all_eq_true.1 h k hk)) ρ hρ
 
-/-- An expression reaches only the kept functions it writes and those of the globals it reads. -/
 theorem ExprAt.reach_uses {Γ : List Ty} {t : Ty} (e : Expr G Γ t) (hs : ∀ s ∈ e.uses sitesC D, s ∈ P)
     (ρ : Ty.dens Γ) (hρ : Reaches P Γ ρ) : Reach P t (e.eval D D.eval ρ) := by
   simp only [ExprAt.uses, ExprAt.usesWith, sitesC] at hs
   exact ExprAt.reach P D D.eval hg e (sub_l hs) (fun j hj s h => sub_r hs s (List.mem_flatMap.2 ⟨j, hj, h⟩)) ρ hρ
 
 mutual
-/-- Where its variables hold only allowed values, an expression reaches only the sites it writes for them
-(`ExprAt.liveSites`). -/
 theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ ExprAt.liveSites i ok D e, s ∈ P) →
     (ρ : Ty.dens Γ) → Reaches P Γ ρ → Oks i okV Γ ρ →
     Reach P t (e.eval D D.eval ρ)
@@ -1200,7 +1138,6 @@ theorem ExprAt.reach_live {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s
   | .bin .., hs, ρ, hρ, _ | .not _, hs, ρ, hρ, _ | .neg _, hs, ρ, hρ, _
   | .prim .., hs, ρ, hρ, _ | .close .., hs, ρ, hρ, _ | .closeEffect .., hs, ρ, hρ, _ | .bool _, hs, ρ, hρ, _ =>
     ExprAt.reach_uses hg hi hok _ hs ρ hρ
-/-- The clause an allowed value takes reaches only the sites the live clauses write. -/
 theorem ClausesAt.reach_live {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     (cs : Clauses G Γ t r sh ne) → (∀ s ∈ ClausesAt.liveSites i ok D cs, s ∈ P) →
     (ρ : Ty.dens Γ) →
@@ -1235,8 +1172,6 @@ end
 
 end
 
-/-- What a function that returns effects returns for allowed arguments reaches only the sites it writes for them
-(`EffectFun.liveUses`), where the values it captured cannot hold a value of the declaration `i`. -/
 theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} (hi : UserDecl i)
     (hok : ∀ k, okV k ↔ ok k = true) {P' : List AnySite} {ps : List Ty} {r : Ty}
     (f : EffectFun ps r) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
@@ -1325,7 +1260,6 @@ theorem MachineV.enters_some {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List 
     exact ⟨hUser, hok _ (List.mem_cons_self ..), hk, hr, hΓ, hp⟩
   · cases h
 
-/-- A state `on` enters is one `MachineV.enters` lists. -/
 theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Nat} (hm : m.enters = some (j, ns))
     (xs : (Ty.tuple [Ty.machineContext r m.key m.state, e]).den0) {s : m.state.den0}
     (h : m.on.fn xs = .inr (.inl (s, ()))) (hs : m.state.isData = true) : Ok j (· ∈ ns) m.state (Ty.up _ hs s) := by
@@ -1346,8 +1280,6 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     Ty.up_tuple m.state [] hfs hs rfl] at hok
   exact hok.2.1
 
-/-- The effects a machine starts on entering a state `MachineV.enters` lists reach only the sites its `effect` writes
-for those states. -/
 theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List AnySite} {j : Nat} {ns : List Nat}
     (he : m.enters = some (j, ns))
     (hP' : ∀ s ∈ m.effect.liveUses j (fun n => ns.contains n), s ∈ P') (key : m.key.den0) (st : m.state.den0)
@@ -1365,8 +1297,6 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List An
         oks_up_cons _ _ _ hst (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
   exact hx
 
-/-- The kept functions the cascade's own effects can name: what each machine's `effect` writes in the step
-(`MachineV.liveSites`), and what each reaction writes for an event built with a constructor `ok` allows. -/
 def ServiceV.liveSites (v : ServiceV) (i : Nat) (ok : Nat → Bool) (clock : Bool) : List AnySite :=
   v.machines.flatMap (·.liveSites clock) ++ v.reactions.flatMap (·.react.liveUses i ok)
 
@@ -1469,7 +1399,6 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
             hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h2
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 
-/-- An internal step keeps the waiting own effects' sites in `P'`. -/
 theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     (he : EffectOk i okV (EffectV.own eff)) {a' : Acc v} (h : runOwn T a eff = .ok a') : QueueOk P' a' := by
   replace h := runOwn_cases T h
@@ -1501,8 +1430,6 @@ theorem runOwn_live (a : Acc v) (hqa : QueueOk P' a) (eff : OwnEffectV v.event)
     · exact applyEvents_live T hi hq hc hv hok hP' _ (fn_events _ hps _ (he (hq.queries x hmem) _))
         { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h
 
-/-- What the cascade keeps of a step in progress: the events and own effects allowed, the own effects' sites in
-`P'`. -/
 def LiveOk (i : Nat) (okV : Nat → Prop) (P' : List AnySite) (a : Acc v) : Prop := AccOk i okV false a ∧ QueueOk P' a
 
 theorem liveOk_runOwn (a : Acc v) (ha : LiveOk i okV P' a) (eff : OwnEffectV v.event)
@@ -1517,7 +1444,6 @@ theorem fire_live (hcl : clock = true) (s : State v) (t : Option (TimerRef v))
 
 end
 
-/-- A step in progress with some of its waiting effects keeps what the cascade keeps. -/
 theorem LiveOk.sub {P' : List AnySite} {a : Acc v} (ha : LiveOk i okV P' a) {own : List (OwnEffectV v.event)}
     (hs : ∀ o ∈ own, o ∈ a.own) : LiveOk i okV P' { a with own } :=
   ⟨⟨ha.1.events, fun o ho => ha.1.own o (hs o ho), fun h => by cases h⟩, fun o ho => ha.2 o (hs o ho)⟩

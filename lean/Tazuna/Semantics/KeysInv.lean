@@ -1,20 +1,11 @@
 import Tazuna.Semantics.Instances
 import Tazuna.Semantics.PendingInv
 
-/-! Every step keeps each machine's instances in the step's form (`InstancesOk`: in the canonical order of their keys,
-no key twice) when the keys' type is ordered, which check requires (`Illegal.machineKey`). So the symbolic state's
-completeness (`decode_run`) needs no assumption about instances for any state a run reaches. Every step also keeps the
-instances' keys the keys `instances` gives at the records (`MachineV.keysAt`): only `react` writes the records, and it
-rebuilds every machine's instances from them; a timer keeps its instance's key. The initial state holds no instance,
-and check requires that `instances` gives no key at the initial records (`Illegal.initialInstances`). So a step
-question may assume an instance for exactly those keys. -/
-
 namespace Tazuna.Ir
 
 section
 variable (T : List TypeDecl) {r e : Ty}
 
-/-- The step's order says only something about the keys. -/
 theorem instancesOk_iff_keys (m : MachineV r e) (insts : List (Step.Instance m)) :
     InstancesOk T m insts ↔ (insts.map (·.key)).Pairwise (fun a b => (Ty.cmp T m.key a b).isLE = true) := by
   unfold InstancesOk keyLE
@@ -29,8 +20,6 @@ theorem instancesOk_of_lt (m : MachineV r e) {insts : List (Step.Instance m)}
   rw [instancesOk_iff_keys]
   exact h.imp fun h => by simp [h]
 
-/-- The keys `instances` gives at `records`, each once, in the canonical order: the keys of the machine's instances
-after an event (`Step.machineStep`). -/
 def MachineV.keysAt (m : MachineV r e) (records : r.den0) : List m.key.den0 :=
   Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
 
@@ -60,8 +49,6 @@ namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
-/-- Every machine's key type is ordered, its instances are in the step's form, and their keys are the keys
-`instances` gives at the records, compared as Erlang terms, which are equal exactly where `==` holds (`Ty.erl_iff`). -/
 def KeysOk (s : State v) : Prop := ∀ sm ∈ s.machines.toSigma, sm.1.key.ordered T = true ∧ InstancesOk T sm.1 sm.2.1 ∧
   sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T s.records).map (Ty.erl T sm.1.key)
 
@@ -77,7 +64,6 @@ theorem init_keys (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
   refine ⟨hord m hm, .nil, ?_⟩
   simp [State.init, MachineV.keysAt, hidle m hm, dedupBy, Ty.sortBy]
 
-/-- Starting effects changes neither the records nor the instances. -/
 theorem start_keeps (a : Acc v) (effs : List (Requester × EffectV v.event)) {a' : Acc v} (h : start a effs = .ok a') :
     a'.state.records = a.state.records ∧ a'.state.machines = a.state.machines := by
   induction effs generalizing a with
@@ -187,7 +173,6 @@ end Step
 
 open Step
 
-/-- A cascade starts from a step in progress whose instances are in the step's form. -/
 theorem Step.begins_keys (T : List TypeDecl) {v : ServiceV} {s : State v} (hs : KeysOk T s) {x : Input v} {a : Acc v}
     (h : begins T s x = some a) : KeysOk T a.state := by
   have hi := begins_inv T h
@@ -204,13 +189,11 @@ theorem Step.begins_keys (T : List TypeDecl) {v : ServiceV} {s : State v} (hs : 
     exact (fire_keys T { s with now := time } hs t hf).congr T (start_machines { state := s' } effs h)
       (start_records { state := s' } effs h)
 
-/-- Every step keeps each machine's instances in the step's form. -/
 theorem step_keys (T : List TypeDecl) {v : ServiceV} (s : State v) (hs : KeysOk T s) (i : Input v) :
     KeysOk T (step T v s i).state :=
   step_keeps T (KeysOk T) hs hs fun s0 e h0 hb =>
     finish_keys T s0 h0 e (fun _ ha => Step.begins_keys T hs (begins_of_cascade T (ha ▸ hb)))
 
-/-- Every state a run reaches from a state whose instances are in the step's form keeps them so. -/
 theorem run_keys (T : List TypeDecl) {v : ServiceV} :
     (s : State v) → KeysOk T s → (is : List (Input v)) → KeysOk T (run T v s is).1
   | _, hs, [] => hs

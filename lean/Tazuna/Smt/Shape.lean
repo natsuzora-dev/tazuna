@@ -1,10 +1,5 @@
 import Tazuna.Smt.StepNoGap
 
-/-! The shape of each machine's instances that a step question assumes: an instance for exactly the keys `instances`
-gives at the records. Every state a run reaches has it (`Step.KeysOk`), so assuming it rules out no step of a run,
-and without it a question could start from a state whose records name a key with no instance. The term compares the
-instance table's slots with the bag's slots in both directions, as `encodeReact` looks a key up. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -12,27 +7,21 @@ open Tazuna.Ir
 section
 variable (L : Layout) {r e : Ty}
 
-/-- Whether some occupied slot of the bag slots `SB` holds an item equal to `kc`: none of the comparisons fails to
-hold, as `prev_eqs` reads them. -/
 def bagHasT (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (kc : Code L m.key) :
     Except EncodeGap (Term .bool) := do
   let eqs ← SB.mapM fun (f', x', ()) => do
     pure (Term.and f' (← eqCode L m.key (Code.ofSorted m.key x' hk) kc))
   pure (.not (allT (eqs.map .not)))
 
-/-- An instance table slot is empty or its key is in the bag. -/
 def inBagAt (m : MachineV r e) (hk : m.key.termCoded = true) (SB : List (Slot [L.sort m.key])) (sl : InstanceSlot L m) :
     Except EncodeGap (Term .bool) := do
   pure (.or (.not sl.flag) (← bagHasT L m hk SB (Code.ofSorted m.key sl.key hk)))
 
-/-- A bag slot is empty or its item is the key of an occupied instance table slot. -/
 def inTableAt (m : MachineV r e) (hk : m.key.termCoded = true) (So : List (InstanceSlot L m)) (sl : Slot [L.sort m.key]) :
     Except EncodeGap (Term .bool) := do
   let hits ← So.mapM (hitAt L m hk (Code.ofSorted m.key sl.2.1 hk))
   pure (.or (.not sl.1) (anyT (hits.map fun (f, h, _) => .and f h)))
 
-/-- Whether the instance table `tbl` holds an instance for exactly the keys `instances` gives at `records`. Where the
-`instances` code's condition fails the term is true: it claims nothing there. -/
 def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = true) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) :
     Except EncodeGap (Term .bool) := do
   let (ic, c1) ← m.instances.code L
@@ -45,7 +34,6 @@ def shapeT (hr : r.termCoded = true) (m : MachineV r e) (hk : m.key.termCoded = 
   let inTable ← SB.mapM (inTableAt L m hk So)
   pure (.ite (andT c1 c0) (allT (inBag ++ inTable)) tt)
 
-/-- The shape term of every machine's instance table. -/
 def shapesT (hr : r.termCoded = true) :
     (ms : List (MachineV r e)) → (∀ m ∈ ms, m.key.termCoded = true) → PerMachine (fun m => Term (L.sort m.table)) ms → Term (L.sort r) →
       Except EncodeGap (Term .bool)
@@ -64,7 +52,6 @@ theorem deq_iff (m : MachineV r e) (hpl : m.key.plain = true) (a b : m.key.den) 
   rw [deq_down m, Ty.beq_plain _ hpl]
   exact ⟨fun h => by rw [← Ty.up_down _ m.key_data a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
-/-- On a key type with the canonical order and `==` as equality, keys equal as Erlang terms are equal. -/
 theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.key.ordered T = true)
     {l : List (Step.Instance m)} {ks : List m.key.den0}
     (h : l.map (fun i => Ty.erl T m.key i.key) = ks.map (Ty.erl T m.key)) : l.map (·.key) = ks := by
@@ -86,7 +73,6 @@ theorem holds_or_of {a b : Term .bool} (h : (b.denote M).toBool = true) : Holds 
   show ((a.denote M).toBool || (b.denote M).toBool) = true
   rw [h, Bool.or_true]
 
-/-- Every table slot's term holds where every entry's key is in the bag. -/
 theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List (Slot [L.sort m.key])}
     {svB : List (Bool × List Val)} {ysB : List m.key.den}
     (hSB : SlotsDen M SB svB) (hyB : Holds2 (EBag L m.key) ysB svB) :
@@ -130,7 +116,6 @@ theorem inBag_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {SB : List
         · exact inBag_holds m hSB hyB So sv ys hS hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-/-- Every bag slot's term holds where every item is a key of the table. -/
 theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : List (InstanceSlot L m)}
     {sv : List (Bool × List Val)}
     {ys : List (m.key.den × m.state.den)} (hS : SlotsDen M (So.map InstanceSlot.slot) sv)
@@ -169,7 +154,6 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
         · exact inTable_holds m hS hh SB svB ysB hSB hys (fun y' hy' => hall y' (List.mem_cons_of_mem _ hy')) h2 t' ht'
   | [], _ :: _, _, h, _, _, _, _ | _ :: _, [], _, h, _, _, _, _ => h.elim
 
-/-- A machine's shape term holds where the instances the table holds have the keys `instances` gives at the records. -/
 theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
@@ -231,8 +215,6 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
     rw [← Ty.up_down _ hkd y.1, ← Ty.up_down _ hkd b]
     exact congrArg _ hik
 
-/-- The shape term holds at a state whose instances have the keys `instances` gives at its records, as every state a
-run reaches (`Step.KeysOk`). -/
 theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term (L.sort v.records)}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →

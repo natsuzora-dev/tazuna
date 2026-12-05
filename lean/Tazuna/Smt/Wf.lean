@@ -1,17 +1,10 @@
 import Tazuna.Smt.Decode
 
-/-! Well-formedness: the Bool term that holds exactly when a model's value of a first-order type decodes. A script
-asserts it of its symbolic state, so every model it returns is a real state, and it loses no state, since every
-embedded value satisfies it. What the term asks is what decoding asks beyond the sort: the occupied slots of a table
-hold distinct keys, and fresh-id counters and fresh ids are not negative. `wf_iff` proves it for every value of the
-type's sort (`Sorted`), which every model of a well-sorted script gives. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
 mutual
-/-- The term that writes a value as a constant, at the value's sort. -/
 def Val.term : (w : Val) → Term w.sort
   | .int n => .int n
   | .bool b => .bool b
@@ -31,7 +24,6 @@ theorem Val.denotes_terms (M : Model) : (ws : List Val) → ((Val.terms ws)).map
   | w :: ws => by simp only [Val.terms, List.map_cons, Val.denote_term M w, Val.denotes_terms M ws]
 end
 
-/-- An embedded value has its type's sort: `embedV` builds each constructor at the datatype the layout found. -/
 theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
   have alts : ∀ {d k : Nat} {vs : List (List Ty)} {y : Ty.alts vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
     intro d k vs y hy
@@ -72,7 +64,6 @@ theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t 
     · cases h
   | _ => simp [embedV] at h
 
-/-- The constant that codes a value at its type's sort: its embedding's term. -/
 def embedT (L : Layout) (t : Ty) (x : t.den) : Option (Term (L.sort t)) :=
   match h : embedV L t x with
   | some w => some (w.term.cast (embedV_sort h))
@@ -94,7 +85,6 @@ theorem embedT_denote {L : Layout} {t : Ty} {x : t.den} {y : Term (L.sort t)} (h
 section
 variable (L : Layout)
 
-/-- Whether no two occupied slots hold the same key (the first item), by SMT-LIB's `=` in either direction. -/
 def distinctT {s1 s2 : SmtSort} : List (Slot [s1, s2]) → Term .bool
   | [] => tt
   | (f, xs) :: S => .and (allT (S.map fun sl : Slot [s1, s2] =>
@@ -109,8 +99,6 @@ structure AtomCheck where
   empty : Term .bool
   keyed : Bool
 
-/-- Well-formedness asks what decoding asks beyond the sort: counters and fresh ids not negative, a table's keys
-distinct, and no value of a datatype without constructors. -/
 def AtomCheck.wf : AtomCheck := ⟨Term.le (.int 0), .bool false, true⟩
 
 variable (W : AtomCheck)
@@ -143,20 +131,15 @@ def atomsT : (t : Ty) → Term (L.sort t) → Option (Term .bool)
       else none
     | none => none
   | _, _ => none
-/-- What `W` asks of the fields, from field `j` of constructor `k` of datatype `d`. -/
 def atomsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → Option (Term .bool)
   | [], _, _ => some tt
   | t :: ts, x, j => (atomsT t (.sel d k j x)).bind fun c => (atomsFields d k ts x (j + 1)).map (.and c)
-/-- What `W` asks of whichever constructor, from `k`, built `x`. -/
 def atomsAlts (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Option (Term .bool)
   | _, [], _ => some W.empty
   | k, fs :: vs, x => (atomsFields d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
 end
 
 mutual
-/-- The value has the shape of the type's sort, as every value of a well-sorted model does: slots for a bag or
-table or list, a declared constructor for an ADT. The items of free slots are
-left open: no value reads them. -/
 def Sorted : Ty → Val → Prop
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => ∃ n, w = .int n
   | .str, w => ∃ s, w = .str s
@@ -191,7 +174,6 @@ theorem holds_or_not (f c : Term .bool) (b : Bool) (hf : f.denote M = .bool b) :
 theorem holds_allT (cs : List (Term .bool)) : Holds M (allT cs) ↔ ∀ c ∈ cs, Holds M c := by
   simp [Holds, allT_denote, Val.toBool]
 
-/-- The slot-wise part of well-formedness: a term per slot that holds when the slot is free or its items `P`. -/
 theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (Term .bool)} {P : List Val → Bool} {Q : List Val → Prop}
     (hg : ∀ (xs : SlotItems ss) c, g xs = some c → Q (SlotItems.denotes M xs) →
       (Holds M c ↔ P (SlotItems.denotes M xs) = true)) :
@@ -214,7 +196,6 @@ theorem slots_all {ss : List SmtSort} {g : SlotItems ss → Option (Term .bool)}
       rw [hxs] at hgc
       rw [hgc]; simp [occupied]
 
-/-- `distinctT` holds when the occupied slots' keys differ pairwise. -/
 theorem distinctT_den {s1 s2 : SmtSort} : (S : List (Slot [s1, s2])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
     (Holds M (distinctT S) ↔ (occupied sv).Pairwise fun a b =>
       ∀ ka ∈ a.head?, ∀ kb ∈ b.head?, (ka == kb) = false ∧ (kb == ka) = false)
@@ -260,8 +241,6 @@ theorem pair_terms {s1 s2 : SmtSort} {xs : SlotItems [s1, s2]} {a b : Val} (h : 
   simp only [SlotItems.denotes, List.cons.injEq, and_true] at h; exact ⟨x, y, rfl, h.1, h.2⟩
 
 mutual
-/-- Well-formedness characterizes decoding: for a value of the type's sort, the term holds exactly when the value
-decodes. -/
 theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → atomsT L .wf t x = some c → Sorted L t (x.denote M) →
     (Holds M c ↔ (decodeV L t (x.denote M)).isSome = true)
   | .int, x, c, h, ⟨n, hn⟩ | .point _, x, c, h, ⟨n, hn⟩ | .span, x, c, h, ⟨n, hn⟩ => by
@@ -470,7 +449,6 @@ theorem mapM_mem {α β : Type} {f : α → Option β} {xs : List α} {ys : List
   exact Option.isSome_iff_exists.1 hx'
 
 mutual
-/-- A value that decodes has the shape of its type's sort. -/
 theorem decode_sorted : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → Sorted L t v
   | .int, .int n, _, _ | .point _, .int n, _, _ | .dsl .fresh _, .int n, _, _ | .span, .int n, _, _ => ⟨n, rfl⟩
   | .str, .str s, _, _ => ⟨s, rfl⟩

@@ -2,9 +2,6 @@ import Tazuna.Smt.CommuteLine
 import Tazuna.Smt.DecodeTotal
 import Tazuna.Semantics.CommuteOrdersRen
 
-/-! The converse of `commute_sound`: a model of a commute target question is two own effects whose orders Lean finds
-not commuting (`commute_cti`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -14,7 +11,6 @@ attribute [local instance] lexOrd
 section
 variable {M : Model}
 
-/-- Where `indexHit` holds, the index names an occupied slot. -/
 theorem indexHit_inv {j : Term .int} {s : SmtSort} : (i : Nat) → (S : List (Slot [s])) → Holds M (indexHit j i S) →
     ∃ (n : Nat) (sl : Slot [s]), i ≤ n ∧ S[n - i]? = some sl ∧ Holds M sl.1 ∧ j.denote M = .int n
   | _, [], h => by simp [indexHit, Holds, Term.denote, Val.toBool] at h
@@ -28,7 +24,6 @@ theorem indexHit_inv {j : Term .int} {s : SmtSort} : (i : Nat) → (S : List (Sl
     · obtain ⟨n, sl', hn, hs, hf, hj⟩ := indexHit_inv (i + 1) S h
       exact ⟨n, sl', by omega, by rw [show n - i = (n - (i + 1)) + 1 by omega]; simpa using hs, hf, hj⟩
 
-/-- A multiset comparison whose items occur as often in one run as in the other, by `same`, holds at every index. -/
 theorem witT_of_counts (j : Term .int) {b : ComparedBag} (hI : ItemsEq M b.eq b.same (codesOf M (b.left ++ b.right)))
     (hc : ∀ y ∈ codesOf M b.left ++ codesOf M b.right,
       countBy b.same y (codesOf M b.left) = countBy b.same y (codesOf M b.right)) :
@@ -53,8 +48,6 @@ theorem witT_of_counts (j : Term .int) {b : ComparedBag} (hI : ItemsEq M b.eq b.
       exact Val.beq_refl _
     · exact (holds_or _ _).2 (.inl ((holds_not _).2 hh))
 
-/-- How often a code occurs among codes, by a key on codes, is how often its item's key occurs among the items'
-keys, where the two keys tell the same items apart. -/
 theorem countBy_items {α β γ : Type} [DecidableEq β] [DecidableEq γ] {R : α → Val → Prop} (g : Val → β) (h : α → γ)
     {x0 : α} {y : Val} : {xs : List α} → {zs : List Val} → Forall2 R xs zs →
       (∀ x ∈ xs, ∀ z, R x z → (g y = g z ↔ h x0 = h x)) →
@@ -70,8 +63,6 @@ theorem countBy_items {α β γ : Type} [DecidableEq β] [DecidableEq γ] {R : �
       simp [e', Ne.symm e]
   | [], _ :: _, hf, _ | _ :: _, [], hf, _ => hf.elim
 
-/-- Codes of items whose keys are the same multiset occur alike, by a key on codes that tells the items apart as the
-items' key does. -/
 theorem counts_of_perm {α β γ : Type} [DecidableEq β] {R : α → Val → Prop} (g : Val → β) (h : α → γ)
     {xs xs' : List α} {zs zs' : List Val} (hx : Forall2 R xs zs) (hx' : Forall2 R xs' zs')
     (hiff : ∀ x ∈ xs ++ xs', ∀ z, ∀ x' ∈ xs ++ xs', ∀ z', R x z → R x' z' → (g z = g z' ↔ h x = h x'))
@@ -91,7 +82,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- Gleam's `==` holds between codes of values of one canonical term. -/
 theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x y : t.den0} {a b : Term (L.sort t)}
     (hx : RelV L t (Ty.up t hd x) (a.denote M)) (hy : RelV L t (Ty.up t hd y) (b.denote M))
     {f : EqT (L.sort t)} (hf : eqFn L t = .ok f) (h : Ty.canon t x = Ty.canon t y) : Holds M (f a b) := by
@@ -100,12 +90,10 @@ theorem eqFn_holds {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) {x
   rw [show Ty.deq t (Ty.up t hd x) (Ty.up t hd y) = Ty.deq0 t x y from Ty.deq_up t hd x y]
   exact (Ty.canon_iff t hc x y).2 h
 
-/-- The pair a two-item tuple holds. -/
 def unpair : ErlangTerm → ErlangTerm × ErlangTerm
   | .tuple [a, b] => (a, b)
   | _ => (.atom "", .atom "")
 
-/-- Instance tables whose instances read as one sorted list of terms have one canonical term. -/
 theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
     (h : ErlangTerm.sort ((instancesOf T m t).map (instTerm _root_.id)) =
       ErlangTerm.sort ((instancesOf T m t').map (instTerm _root_.id))) : Ty.canon m.table t = Ty.canon m.table t' := by
@@ -120,7 +108,6 @@ theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
   show ErlangTerm.map _ _ = ErlangTerm.map _ _
   rw [(ErlangTerm.sort_eq_iff _ _).2 hq]
 
-/-- Instance tables whose instances read alike are equal by `==`. -/
 theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
@@ -146,7 +133,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- Event slots of two runs whose events read as one multiset of canonical terms hold each code as often, by `==`. -/
 theorem events_counts (hc : v.event.comparable = true) {S S' : List (Slot [L.sort v.event])} {evs evs' : List v.event.den0}
     (h : EventsRel M L S evs) (h' : EventsRel M L S' evs')
     (hp : (evs.map (Ty.canon v.event)).Perm (evs'.map (Ty.canon v.event))) :
@@ -181,13 +167,11 @@ theorem siteKey_eq {a a' : SiteKey} {s s' : SiteId} {Γ Γ' : List Ty} (hs : s =
   simp only at hs hs' hΓ hΓ'
   rw [← hs, ← hs', siteTerm_inj h1, ← hΓ, ← hΓ', h2]
 
-/-- The canonical term of captured values a code holds is the code's key. -/
 theorem dataKey_cap {t : Ty} {f : Fun t} {z : Val} (hc : (Ty.tuple f.Γ).comparable = true) (h : CapRel L f z) :
     dataKey L (.tuple f.Γ) z = some (Ty.canon (.tuple f.Γ) f.env) := by
   have hd := Ty.isData_of_comparable _ hc
   rw [dataKey_of hc (relData_up _ hd _ _ h), Ty.down_up]
 
-/-- Codes of captured values of one canonical term read alike. -/
 theorem capKey_eq {t t' : Ty} {f : Fun t} {f' : Fun t'} {Γ : List Ty} {z z' : Val} (hc : (Ty.tuple Γ).comparable = true)
     (hΓ : f.Γ = Γ) (hΓ' : f'.Γ = Γ) (ha : CapRel L f z) (ha' : CapRel L f' z')
     (h : Ty.canonBy _root_.id 0 (.tuple f.Γ) f.env = Ty.canonBy _root_.id 0 (.tuple f'.Γ) f'.env) :
@@ -203,7 +187,6 @@ theorem dataKey_relData {t : Ty} {x : t.den0} {z : Val} (hc : t.comparable = tru
   have hd := Ty.isData_of_comparable _ hc
   rw [dataKey_of hc (relData_up _ hd _ _ h), Ty.down_up]
 
-/-- Codes of own effects of one term read alike, where no own kind is listed twice. -/
 theorem ownKey_of_terms {e : Ty} (hnd : (L.ownsOf e).Nodup)
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {x y : OwnEffectV e} {zx zy : Val}
     (hx : RelV L (.dsl .effect [e]) (EffectV.own x) zx) (hy : RelV L (.dsl .effect [e]) (EffectV.own y) zy)
@@ -257,13 +240,10 @@ theorem ownTerm_of_rel {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel ValRen.
   | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
   | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
 
-/-- The term of an own effect; none for a request. -/
 def effTerm {e : Ty} : EffectV e → ErlangTerm
   | .own x => ownTerm _root_.id (funTerm _root_.id) x
   | .request _ => .atom ""
 
-/-- Own slots of two runs whose own effects of the unique sites `P` read as one multiset of terms hold each code as
-often, by `==`, where no own kind is listed twice. -/
 theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.ownsOf e).Nodup)
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)}
     {osA osC : List (OwnEffectV e)} {qA qC : Nat} (hA : OwnRel M L A osA qA) (hC : OwnRel M L C osC qC)
@@ -329,7 +309,6 @@ theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q)
   dsimp only at hx
   simp only [restTerm, hs', hx, hr']
 
-/-- Every entry is a shape's variant with its fields. -/
 theorem pendingInj_of : (shs : List (PendingShape e)) → (y : Ty.alts (shs.map PendingShape.fields)) →
     ∃ (j : Nat) (sh : PendingShape e) (h : shs[j]? = some sh) (fx : Ty.dens sh.fields), y = pendingInj shs j h fx
   | sh :: _, .inl fx => ⟨0, sh, rfl, fx, rfl⟩
@@ -360,7 +339,6 @@ theorem rel0_of_canon {t : Ty} (hc : t.comparable = true) {a b : t.den0} (h : Ty
     Ty.rel0 ValRen.refl t a b :=
   Ty.rel0_deq_right hc (Ty.rel0_refl t hc a) ((Ty.canon_iff t hc a b).2 h)
 
-/-- Requests of shapes listed once by key whose terms are one are of one shape, with fields alike. -/
 theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     (hc : (pendingEntry shs).comparable = true) {y y' : Ty.alts (shs.map PendingShape.fields)} {n n' : Nat}
     (h : restTerm (pendingOf shs n y) = restTerm (pendingOf shs n' y')) :
@@ -407,14 +385,11 @@ end
 section
 variable {M : Model} {L : Layout} {e : Ty}
 
-/-- Values that relate with every name kept have codes of one key. -/
 theorem key_of_relV {t : Ty} (hc : t.comparable = true) {X Y : t.den} {za zb : Val} (hX : RelV L t X za)
     (hY : RelV L t Y zb) (h : Ty.relV ValRen.refl t X Y) : dataKey L t za = dataKey L t zb := by
   rw [dataKey_of hc hX, dataKey_of hc hY]
   exact congrArg some (Ty.canonBy_rel (fun h => h) t _ _ (Ty.rel0_down _ h))
 
-/-- News slots of two runs whose requests, read without their wire ids, are one multiset of terms hold each code as
-often, by `==`, where each shape is listed once by its key. -/
 theorem news_counts {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
     (hc : (pendingEntry shs).comparable = true) {ds : List (String × ExternalDeclaredV)} {A C : List (PendingSlot L shs)}
     {effsA effsC : List (Requester × EffectV e)} {nA nC : Nat} (hA : NewsRel M L shs ds A effsA nA)
@@ -444,7 +419,6 @@ theorem news_counts {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b =>
 
 end
 
-/-- A service's layout lists each own kind once. -/
 theorem ownsOf_nodup (v : ServiceV) (bnd : BoundsV v.records) (e : Ty) : ((Layout.ofService v bnd).ownsOf e).Nodup := by
   have hW : (Layout.ofService v bnd).owns = (Layout.kindsOf v).owns := (allSorted_ofService (bnd := bnd) v).2.2
   unfold Layout.ownsOf
@@ -457,8 +431,6 @@ theorem ownsOf_nodup (v : ServiceV) (bnd : BoundsV v.records) (e : Ty) : ((Layou
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- Two runs from `a0` that end as one term once the wire ids they sent are erased, whatever their counters, are found
-the same by `sameT` at every index, where no own kind is listed twice. -/
 theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
     (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
@@ -529,7 +501,6 @@ end
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-/-- The data a model's value reads as is the data it codes. -/
 theorem readData_rel {t : Ty} {z : Val} {x : t.den0} (h : readData L t z = some x) : RelData L t x z := by
   unfold readData at h
   split at h
@@ -538,8 +509,6 @@ theorem readData_rel {t : Ty} {z : Val} {x : t.den0} (h : readData L t z = some 
     exact relV_up t hd _ z (by rw [Ty.up_down]; exact decode_rel t z y hy)
   · cases h
 
-/-- The own effect a model's value of an own kind's variant decodes to is the effect it codes, with its `on_answer`
-written at a site of `P` and its input comparable, as every own kind's of a sorted layout is. -/
 theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {vals : List Val} {x : OwnEffectV v.event}
     (h : decodeOwn L P v k (.ctor d (L.ownCtor v.event k) vals) = some x) :
@@ -569,8 +538,6 @@ theorem decodeOwn_rel {P : List AnySite} (hL : SortedLayout L) {d n : Nat} (hE :
       exact ⟨⟨d, n, hE, k.val, _, [vi, va], hk0, rfl, rfl, rfl, rfl, rfl, hsite, rfl, vi, va, rfl, readData_rel hxi,
         readData_rel hxa⟩, hP, hcmp _ List.mem_cons_self⟩
 
-/-- A model's value of an own kind's variant whose names term (`ownAtoms` of `AtomCheck.names`) holds codes an effect whose names are
-below `N`: the converse of `ownNames_holds`. -/
 theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .effect [v.event]) = some (d, n))
     {k : OwnPlace L v.event} {x : OwnEffectV v.event} {i : Nat} (hx : RelV L (.dsl .effect [v.event]) (EffectV.own x) (M.vars i))
     (ht : Holds M (.is d (L.ownCtor v.event k) (.var i))) {N : Nat} {nt : Term .int} (hN : nt.denote M = .int (N : Int))
@@ -631,8 +598,6 @@ theorem ownNames_below (hL : SortedLayout L) {d n : Nat} (hd : L.find? (.dsl .ef
 variable {n : Term .int} {N : Nat} (hn : n.denote M = .int (N : Int))
 include hn
 
-/-- Instance tables whose names term holds hold instances related to themselves under every renaming that keeps the
-counters below `N`: the converse of `machines_names`. -/
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
@@ -662,12 +627,6 @@ theorem ctor_of_is {M : Model} {d k : Nat} {t : Term (.dt d)} (h : Holds M (.is 
     exact ⟨vs, he⟩
   · simp [Val.toBool] at h
 
-/-- A commute line's counterexample is honest: wherever a model satisfies a commute target's target question and its
-values decode to a state and two own effects, the two effects' orders, as Lean runs them, show a disabling, a fault in
-one order only, or different ends under both renamings of the two effects' counters (`commuteOrders`), so prove's
-engine-bug branch is unreachable. The question asserts the state's names, its pending requests' included, and the
-effects' below the counter, so the actual other order it compares stands for the canonical one with the two counters
-swapped (`swap_meets`), and its comparisons find two runs the same wherever Lean does (`sameT_holds`). -/
 theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services) {bnd : BoundsV v.records}
     (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
     {k1 k2 : OwnPlace (Layout.ofService v bnd) v.event}
@@ -702,7 +661,6 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hinv := decode_inv chk.reach hS
   let a0 : Step.Acc v := { state := s }
   have hqk : Step.QueueOk c.P a0 := nofun
-  -- The two effects, and the names the question asserts below the counter.
   have ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))) := hH _ (by simp)
   have ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))) := hH _ (by simp)
   obtain ⟨vs1, hz1⟩ := ctor_of_is ht1
@@ -724,7 +682,6 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       ((names_rel0 hR.fresh chk.recordsComparable hcr hR.records).1 hn.1),
       machines_below hR.fresh v.machines chk.machinesComparable _ _ hR.machines hcm hn.2 hQ,
       (namesPending_supp chk hR (need_ok.1 hnp)).1 (hH np (by simp)) Q hQ⟩
-  -- The six internal steps, exact where their conditions hold.
   obtain ⟨r, hr, henc⟩ := bind_ok.1 ho
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
@@ -782,7 +739,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   rw [hb]
   dsimp only
   rcases hrest with ⟨hfb1, hna2⟩ | ⟨hnb1, hnagree⟩
-  · -- The second faults alone but not after the first: a disabling.
+  ·
     obtain ⟨g, hg⟩ := (fault_iff_of_encode eC1.2 hc3).1 hfb1
     obtain ⟨A, hA⟩ := (acc_of_encode eA2.2 hc2' hna2).ok
     rw [hg, hA]
@@ -825,7 +782,6 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       rfl
   by_cases ha2 : Holds M a2.fault
   · have hb2 : ¬ Holds M b2.fault := hnboth ha2
-    -- The first order faults at its second step and the canonical other order does not.
     obtain ⟨g2, hg2⟩ := (fault_iff_of_encode eA2.2 hc2').1 ha2
     obtain ⟨Cr, hCr, -⟩ := hcanon hb2
     rw [hc', hg2, hCan Cr hCr]
@@ -833,7 +789,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   have hA2 := acc_of_encode eA2.2 hc2' ha2
   obtain ⟨A, hA⟩ := hA2.ok
   by_cases hb2 : Holds M b2.fault
-  · -- The canonical other order faults at its second step and the first order does not.
+  ·
     obtain ⟨g4, hg4⟩ := (fault_iff_of_encode eC2.2 hc4').1 hb2
     have hCe : Step.canonOther c.T a0 x1 x2 = .error g4 := by
       unfold Step.canonOther
@@ -842,7 +798,6 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       rw [hg4]
     rw [hc', hA, hCe]
     rfl
-  -- Both orders end: they differ under both counter renamings, and A differs from the actual other order.
   obtain ⟨Cr, hCr, hCacc⟩ := hcanon hb2
   obtain ⟨hsC, hsD⟩ := hnrest ha2
   have hAacc : AccRel M L c.T (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) := by

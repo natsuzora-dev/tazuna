@@ -1,9 +1,5 @@
 import Tazuna.Cli.Search
 
-/-! A run's lifecycle and the `prove`, `explore` and `search` commands: each starts a run, runs its stages in order,
-each later one on what the earlier left, and ends it with the budget lines, one final line per target and the line
-naming what the deadline left. -/
-
 namespace Tazuna.Cli
 
 open Lean (Json)
@@ -30,22 +26,17 @@ where judges : Kind → Bool
   | .explore .inconclusive => false
   | _ => true
 
-/-- A target a later stage printed a line about ends with a final line. -/
 theorem finalKind_isSome {later : List Kind} (proved : Option Kind) (h : later ≠ []) :
     (finalKind later proved).isSome := by
   unfold finalKind
   cases (later.filter finalKind.judges).getLast? <;> cases proved <;> simp [h]
 
-/-- `Explore.inconclusive` leaves prove's verdict the final one. -/
 theorem finalKind_inconclusive {later : List Kind} {k : Kind} (h : ∀ k' ∈ later, k' = .explore .inconclusive) :
     finalKind later (some k) = some k := by
   have : later.filter finalKind.judges = [] :=
     List.filter_eq_nil_iff.mpr fun a ha => by simp [h a ha, finalKind.judges]
   simp [finalKind, this]
 
-/-- Prints a `Target.final` line for each target a stage of the run judged or explore took (`finalKind`), `later`
-holding the explore and search stages' lines in the order they printed them. A target `--only` kept only some lines
-of has no prove verdict, and an unfinished one gets none. -/
 def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (String × Target × Kind))
     (unfinished : List (String × Target)) : CliM Unit := do
   for (s, proveds) in p.services do
@@ -74,7 +65,6 @@ def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored :
       [(.model, Json.str name), (.measure, Json.str measure.name), (.spent, Lean.toJson v),
         (.atMost, Lean.toJson b.atMost)]
 
-/-- Starts a run: loads the model and finds the solver, which the run's `--timeout` deadline stops. -/
 def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let start ← IO.monoMsNow
   let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
@@ -83,20 +73,17 @@ def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let solver ← Solver.find runStop tally
   return some { cm, name, opts, solver := { solver with resourceLimit := cm.model.resourceLimitNat } }
 
-/-- Ends a run after its stages: the budget lines, a final line per target, and the line naming what was left. -/
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let unfinished := p.unfinished ++ later.flatMap (·.unfinished)
   printBudgets r.name r.cm.model r.solver.tally spent unfinished
   printFinals r.cm.checked.spec r.opts p (later.flatMap (·.verdicts)) unfinished
   finish r.cm.checked.spec r.solver.stop unfinished
 
-/-- The `prove` command: the prove stage alone. -/
 def prove (root path : String) (opts : Options) : CliM Unit := do
   let some r ← startRun root path opts | return
   let some p ← proveStage r false | return
   endRun r p none []
 
-/-- The `explore` command: the prove stage, then the explore stage for the targets prove left. -/
 def explore (root dir path : String) (opts : Options) : CliM Unit := do
   let some r ← startRun root path opts | return
   let some p ← proveStage r true | return
@@ -104,8 +91,6 @@ def explore (root dir path : String) (opts : Options) : CliM Unit := do
   let some e ← exploreStage r dir p false | return
   endRun r p (some e.spent) [e.out]
 
-/-- The `search` command: the prove stage, the explore stage for the targets prove left, then the search stage for the
-targets explore left. -/
 def search (root dir path : String) (opts : Options) : CliM Unit := do
   let some r ← startRun root path opts | return
   let some p ← proveStage r true | return

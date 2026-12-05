@@ -2,12 +2,6 @@ import Tazuna.Smt.Cascade
 import Tazuna.Smt.Written
 import Tazuna.Smt.ServiceCode
 
-/-! How a step that applies events ends, as `Step.finish` says: the cascade runs the own commands and queries the
-events queued (`encodeSettle`), every request the events and the internal steps start is written into the pending table
-in one pass, and the service's and every machine's invariants are checked on the state the cascade leaves, where every
-machine's `instances` must fit the slots too. The step kinds differ only in what comes before (`loop_acc` for a list of
-events). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -15,14 +9,12 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-/-- The service's invariants on the records term: each rule's name and whether it holds, with the condition. -/
 def encodeInvariants {r : Ty} (R : RulesLayout L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
     (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) := do
   let (invs, c) ← inv (Code.ofSorted r records hr, ())
   let rules ← ruleTerms L R invs
   pure (rules, c)
 
-/-- Whether every machine's `instances` fits at the records term: its code's condition and its application's. -/
 def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : Term (L.sort r)) →
     Except EncodeGap (Term .bool)
   | [], _ => pure tt
@@ -33,14 +25,12 @@ def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) 
 
 end
 
-/-- Every machine's `instances` fits at the records: its source and its application. -/
 def instFitsAt (S : Ty → Nat) {r e : Ty} (ms : List (MachineV r e)) (recs : r.den0) : Prop :=
   ∀ m ∈ ms, (m.instances.fits S).1 ∧ m.instances.appFits S (recs, ())
 
 section
 variable {L : Layout} {M : Model}
 
-/-- The invariant terms name the rules the records break. -/
 theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
@@ -55,7 +45,6 @@ theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = 
   erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hiv
   exact rules_broken h3 _ hiv
 
-/-- The instances' condition is exact: it holds exactly when every machine's `instances` fits at the records. -/
 theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {hrT : r.termCoded = true} :
     (ms : List (MachineV r e)) → {c : Term .bool} → instFitsT L hrT ms records = .ok c →
@@ -78,7 +67,6 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofSorted_notFn h2) _ _
         (rels1 hr hargs hrc) h3).2 hf0
 
-/-- The invariants' condition is exact: it holds exactly when they fit at the records. -/
 theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
     {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
     {records : Term (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
@@ -93,9 +81,6 @@ theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData 
 
 end
 
-/-- The terms of a step's end: the cascade, the new pending table, the invariants and instance checks on the state
-the cascade leaves, and the slots of every event the step applies and of every request it writes, each in order (the
-events loop's, then the cascade's). -/
 structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   settle : SettleOut L v shs
   pending : Term (L.sort (pendingTable shs))
@@ -107,9 +92,6 @@ structure FinishOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.even
 section
 variable (L : Layout) (T : List TypeDecl)
 
-/-- A step's end after the events loop `o`, from the pending table term the step began with: its terms and its
-condition. The pending write and the invariants are asked only where the cascade does not fault, since
-the step then leaves the state it began with. -/
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
@@ -128,8 +110,6 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-/-- The values a step's end that does not fault leaves: the records, machines and fresh counter, the events applied
-and the requests written. -/
 structure EndVals (v : ServiceV) where
   records : v.records.den0
   machines : Step.Machines v.machines
@@ -137,8 +117,6 @@ structure EndVals (v : ServiceV) where
   events : List v.event.den0
   written : List (Step.Pending v.event)
 
-/-- The result of a step in progress `a` whose end leaves `e`, accepted, where the requests are written for effects at
-wire ids from the next one. -/
 def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
     (hw : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written) :
     Result v :=
@@ -150,10 +128,6 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
                     Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
-/-- What a step's end terms say of its result `r` where the step does not fault, from the step in progress `a` before
-its events: accepted, with the records, machines and fresh counter the terms denote, the events applied as the event
-slots hold, the requests written for the requests `effs` the step starts, at wire ids from the next id in order, and
-sent, as the news slots hold, and the pending table and next id terms denoting what follows (pending as a multiset). -/
 structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
@@ -166,14 +140,9 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
   events : EventsRel M L fo.events e.events
   news : ∃ effs, NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
     Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
-  /-- Every machine's `instances` fits at the records the end leaves, as the end's condition asks. -/
   fits : instFitsAt L.count v.machines e.records
-  /-- The records and instances the end leaves are within the written bounds, as the end's condition asks. -/
   bounded : (L.written.records v.records e.records && L.written.instances v.machines e.machines) = true
 
-/-- What a step's end terms say of its result `r`: whether the cascade faults, as its term says; the cascade's fault,
-else every broken invariant (the service's, then each machine's instances in key order), else what the step's end
-leaves (`Ended`). A fault leaves `s0`. -/
 def Finished (M : Model) (L : Layout) (T : List TypeDecl)
     (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
@@ -184,10 +153,6 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
     | b :: bs => r = ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ∃ e, Ended M L T shs fo a r e
 
-/-- Whether a step's end fits, for the result `r` of its events: the internal steps the cascade runs
-(`settleFits`) and, where it does not fault, every pending request in the pending table, the service's and every
-machine's invariants on the state it leaves, every machine's `instances` at the records it leaves, which the next
-step's questions read the instance shape by, and the state it leaves within the written bounds `w`. -/
 def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
     Prop :=
   ∀ a1, r = .ok a1 → settleFits S T v.cascadeNat 0 a1 ∧
@@ -196,8 +161,6 @@ def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (P
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
 
-/-- A step's end: its condition holds exactly when the step's end fits (`finishFits`), and wherever it holds the result
-`Step.finish` gives for the result `r` of the step's events is what the terms say (`Finished`). -/
 theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
@@ -381,8 +344,6 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         · simp [EndVals.result, hl1, hl2]
         · rw [f4]; simp [hl1, hl2, Nat.add_assoc]
 
-/-- What `finish_encode` asks of a list of events' result besides the terms: the step invariant and a queue of own
-effects that reach the program, which `applyEvents` keeps. -/
 theorem applyEvents_ok {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
     (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
     ∀ a1, Step.applyEvents T a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>

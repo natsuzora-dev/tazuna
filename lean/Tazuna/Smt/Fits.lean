@@ -1,20 +1,10 @@
 import Tazuna.Semantics.Eval
 
-/-! Whether an evaluation stays within slot counts: the semantic side of a code's condition. `S` gives each collection
-type its slot count. Evaluating an expression fits when every list literal and every bag or table a built-in builds
-has at most its type's slot count of items, counted only where `eval` evaluates: the clause a case takes, the guard
-of a clause whose pattern matches, `use`'s continuation only past a holding `require` or a found `ref`, a function's
-body at each argument it is applied to. A value of a function type carries, for each argument, whether its
-application fits and what its result carries (`Fitting`); data carries nothing. `encode_exact` proves a code's condition
-holds exactly when its evaluation fits. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
 mutual
-/-- What a value of a type carries about fitting: for a function, at each argument and what the arguments carry,
-whether its application fits and what its result carries; nothing for data. -/
 def Fitting : Ty → Type
   | .fn ps r => Ty.dens ps → Fittings ps → Prop × Fitting r
   | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => Unit
@@ -24,7 +14,6 @@ def Fittings : List Ty → Type
 end
 
 mutual
-/-- What a function that always fits carries. -/
 def Fitting.dflt : (t : Ty) → Fitting t
   | .fn _ r => fun _ _ => (True, Fitting.dflt r)
   | .dsl _ _ | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => ()
@@ -41,7 +30,6 @@ def _root_.Tazuna.Ir.Var.ft : {Γ : List Ty} → {t : Ty} → Var Γ t → Fitti
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.ft xs
 
-/-- Whether each global's evaluation fits, and what its value carries. -/
 def GlobalFits : List Ty → Type
   | [] => Unit
   | t :: ts => (Prop × Fitting t) × GlobalFits ts
@@ -50,8 +38,6 @@ def _root_.Tazuna.Ir.Var.gfit : {G : List Ty} → {t : Ty} → Var G t → Globa
   | _ :: _, _, .here, (x, _) => x
   | _ :: _, _, .there v, (_, xs) => v.gfit xs
 
-/-- What a pattern's variables carry: a variable bound to the whole value carries what the value does. The fields of
-tuples and constructors are data (a code with a function field has no term). -/
 def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → Fitting t → Fittings Δ
   | _, .bind, x => (x, ())
   | _, .as p, x => Fittings.append (p.fts x) (x, ())
@@ -59,7 +45,6 @@ def _root_.Tazuna.Ir.Pat.fts {t : Ty} : {Δ : List Ty} → Pat t Δ → Fitting 
 
 def allFit {α : Type} (xs : List α) (P : α → Prop) : Prop := ∀ x ∈ xs, P x
 
-/-- Each table `table.from_list` builds on its way, inserting the pairs in turn into `t`, has at most `n` entries. -/
 def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrier.table k v).1 → Prop
   | [], _ => True
   | (key, val, ()) :: ps, t => (Builtin.tableInsert key val t).1.length ≤ n ∧ insertsFit n ps (Builtin.tableInsert key val t)
@@ -69,9 +54,6 @@ variable (S : Ty → Nat)
 
 -- The built-in's arity (`Prim.ok`) guarantees the type argument, so the default is never read.
 set_option linter.tazuna.silentDefault false in
-/-- What each built-in carries: a built-in that builds a bag or table fits when the result has at most its type's
-slot count of items, one that applies a function fits when each application does, and `require` and `ref` fit when
-the continuation they take does. -/
 def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args = true → Fitting (p.ty.inst args)
   | .bagFromList, args, _ => fun (xs, ()) _ => (xs.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagInsert, args, _ => fun (xs, _, ()) _ => (xs.length + 1 ≤ S (.bag ((Ty.param 0).inst args)), ())
@@ -100,7 +82,6 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G) (gf : GlobalFits G)
 
 mutual
-/-- Whether evaluating an expression fits, and what its value carries, where its variables carry `φ`. -/
 def ExprAt.fits {Γ : List Ty} {t : Ty} : Expr G Γ t → Ty.dens Γ → Fittings Γ → Prop × Fitting t
   | .int _, _, _ | .str _, _, _ | .bool _, _, _ => (True, Fitting.dflt _)
   | .var v, _, φ => (True, v.ft φ)
@@ -133,7 +114,6 @@ def PatchAt.fits {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Ty.dens Γ �
   | .nil, _, _ => True
   | .keep rest, ρ, φ => PatchAt.fits rest ρ φ
   | .set e rest, ρ, φ => (ExprAt.fits e ρ φ).1 ∧ PatchAt.fits rest ρ φ
-/-- The clause `eval` takes: its guard's fit where its pattern matches, then its body's, or the rest's. -/
 def ClausesAt.fits {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Ty.dens Γ → Fittings Γ → (x : t.den) →
     Fitting t → (∃ s ∈ sh, Shape.Matches t s x) → Prop × Fitting r
   | .nil, _, _, _, _, h => False.elim (by simp at h)
@@ -156,12 +136,10 @@ end
 
 end
 
-/-- Whether each global's evaluation fits, each from the ones before it. -/
 def _root_.Tazuna.Ir.Defs.fits (S : Ty → Nat) : {G : List Ty} → Defs G → GlobalFits G
   | [], .nil => ()
   | _ :: _, .snoc defs _ body => let gf := defs.fits S; (ExprAt.fits S defs defs.eval gf body () (), gf)
 
-/-- Whether a closure record's source evaluation fits, and what its value carries; it captured data. -/
 def _root_.Tazuna.Ir.Closure.fits (S : Ty → Nat) {t : Ty} (f : Closure t) : Prop × Fitting t :=
   ExprAt.fits S f.source.defs f.source.defs.eval (f.source.defs.fits S) f.source.body (Ty.up _ f.source.hΓ f.env)
     (Fittings.dflt _)

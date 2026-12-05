@@ -1,16 +1,11 @@
 import Tazuna.Smt.EncodeData
 
-/-! Each built-in's code denotes what the built-in computes (`primCode_agrees`): `encode_exact`'s case of a built-in. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
 section
 variable {M : Model} {L : Layout}
-
-/-! `bag.min_by` and `bag.max_by`. `pick` finds the winning key by a fold in list order; the encoding asks each slot
-whether it beats all others. `pick_eq` shows the two agree, and that no order is involved. -/
 
 theorem two_le_length {β : Type} {l : List β} {a b : β} (ha : a ∈ l) (hb : b ∈ l) (hab : a ≠ b) : 2 ≤ l.length := by
   match l with
@@ -21,7 +16,6 @@ theorem two_le_length {β : Type} {l : List β} {a b : β} (ha : a ∈ l) (hb : 
 section Pick
 variable {α : Type} (wins : Int → Int → Bool) (key : α → Int)
 
-/-- Whether `y` beats every other item of `l`: it is the only item that does not lose to it. -/
 def winsAll (l : List α) (y : α) : Bool := (l.filter fun z => !wins (key y) (key z)).length == 1
 
 variable (hirr : ∀ a, wins a a = false) (htrans : ∀ a b c, wins a b = true → wins b c = true → wins a c = true)
@@ -29,7 +23,6 @@ include hirr htrans
 
 omit htrans in
 include htrans in
-/-- The fold's key is one of the keys, and no key beats it. -/
 theorem pick_best (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true) : (rest : List α) → (m : Int) →
     let r := rest.foldl (fun m y => if wins (key y) m then key y else m) m
     (r = m ∨ ∃ z ∈ rest, key z = r) ∧ wins m r = false ∧ ∀ z ∈ rest, wins (key z) r = false
@@ -65,7 +58,6 @@ theorem pick_best (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = tr
               · rw [h2] at h; cases h
       · exact h3 z hz
 
-/-- `pick` is the first item that beats all others, an error saying whether the bag had items when none does. -/
 theorem pick_eq (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true) (l : List α) :
     Builtin.pick wins key l = match l.find? (winsAll wins key l) with
       | some w => .ok w
@@ -136,7 +128,6 @@ theorem pick_eq (htot : ∀ a b, a ≠ b → wins a b = true ∨ wins b a = true
         List.find?_eq_none.2 fun y hy hw => hl ((hW y hy).1 hw).2
       rw [hf]; rfl
 
-/-- No two items of a list both beat all others. -/
 theorem winners_unique (l : List α) : l.Pairwise fun a b => ¬(winsAll wins key l a = true ∧ winsAll wins key l b = true) := by
   refine List.pairwise_iff_forall_sublist.2 fun {a b} hs ⟨ha, hb⟩ => ?_
   have beat : ∀ u v, [u, v].Sublist l → winsAll wins key l u = true → wins (key u) (key v) = true := by
@@ -158,7 +149,6 @@ theorem winners_unique (l : List α) : l.Pairwise fun a b => ¬(winsAll wins key
 
 end Pick
 
-/-- `bag.min_by` and `bag.max_by` on slots: the winning slot's item, or `Tie` or `Empty`, as `pick` gives. -/
 theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int → Int → Bool)
     (hlt : ∀ (ta tb : Term .int) (a b : Int), ta.denote M = .int a → tb.denote M = .int b →
       (lt ta tb).denote M = .bool (wins a b))
@@ -244,14 +234,12 @@ theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int �
       exact ctorOf_rel (vs := [[a], [Ty.pickError]]) ⟨1, by simp⟩ _ tieT h6 (Alts.inj ⟨1, by simp⟩ (), ())
         ⟨_, _, rfl, ctorOf_rel (vs := [[], []]) ⟨1, by simp⟩ [] tieI h5 () rfl, rfl⟩
 
-/-- Each built-in's code relates to its meaning. -/
 theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
 theorem Ty.eq_of_sames {a b : List Ty} (h : (Ty.sames a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
 
-/-- An effect's code is its kind's variant, with the input and the captured values' tuples as its fields. -/
 theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
     (h : effectT L key it ens ans = .ok t) :
     ∃ d n k de da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.effectsOf key.event)[k]? = some key ∧
@@ -268,8 +256,6 @@ theorem effectT_ok {key : EffectKey} {it : Term (L.sort key.input)} {ens ans : L
   refine ⟨d, n, k, de, da, h1, ?_, tupleD_ok h3, tupleD_ok h4, h1, rfl⟩
   rw [List.getElem?_eq_getElem hk, eq_of_beq hsame]
 
-/-- An own effect's code is its kind's variant after the request kinds', with the input and the captured values'
-tuple as its fields. -/
 theorem ownT_ok {key : OwnKey} {it : Term (L.sort key.input)} {ans : List (Σ s, Term s)} {t : Term (L.sort (.dsl .effect [key.event]))}
     (h : ownT L key it ans = .ok t) :
     ∃ d n k da, L.find? (.dsl .effect [key.event]) = some (d, n) ∧ (L.ownsOf key.event)[k]? = some key ∧

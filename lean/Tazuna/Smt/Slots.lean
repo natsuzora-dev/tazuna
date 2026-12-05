@@ -1,23 +1,14 @@
 import Tazuna.Smt.Term
 import Tazuna.Semantics.Lists
 
-/-! Bags and tables as slots. A collection of type `c` is a value of datatype `d` with one constructor holding `n`
-slots, the slot count its layout gives `c`; each slot is a tuple `(occupied, item...)` of datatype `dt`, with one item
-term for a bag and a key and a value for a table. The collection is the items of the occupied slots, in any order:
-bags and tables have no order a spec can observe. Operations work slot by slot, so their terms stay quantifier-free;
-an insertion takes the first free slot, and its condition says one was free. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir (Forall2)
 
-/-- A slot's item terms, one of each sort in `ss` (as `Codes` holds one code per type), so reading an item needs no
-fallback and each item is a term of its sort. -/
 @[reducible] def SlotItems : List SmtSort → Type
   | [] => Unit
   | s :: ss => Term s × SlotItems ss
 
-/-- The items' values in the model. -/
 @[simp] def SlotItems.denotes (M : Model) : {ss : List SmtSort} → SlotItems ss → List Val
   | [], _ => []
   | _ :: _, (a, xs) => a.denote M :: SlotItems.denotes M xs
@@ -27,7 +18,6 @@ theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : Slo
   | [], _ => rfl
   | _ :: _, (_, xs) => by simp [SlotItems.length_denotes M xs]
 
-/-- The items with their sorts, as a constructor takes its arguments. -/
 @[simp] def SlotItems.sigmas : {ss : List SmtSort} → SlotItems ss → List (Σ s, Term s)
   | [], _ => []
   | s :: _, (a, xs) => ⟨s, a⟩ :: xs.sigmas
@@ -37,40 +27,31 @@ theorem SlotItems.length_denotes (M : Model) : {ss : List SmtSort} → (xs : Slo
   | [], _ => rfl
   | _ :: _, (_, xs) => by simp [SlotItems.map_sigmas xs]
 
-/-- `if c then a else b`, item by item. -/
 @[simp] def SlotItems.ite (c : Term .bool) : {ss : List SmtSort} → SlotItems ss → SlotItems ss → SlotItems ss
   | [], _, _ => ()
   | _ :: _, (a, xs), (b, ys) => (Term.ite c a b, SlotItems.ite c xs ys)
 
-/-- Fields `j`, `j + 1`, ... of constructor `k` of the datatype `dt` of `x`, field `j + i` read at sort `ss[i]`. -/
 @[simp] def SlotItems.sels (dt k : Nat) (x : Term (.dt dt)) : (ss : List SmtSort) → Nat → SlotItems ss
   | [], _ => ()
   | s :: ss, j => (Term.sel (s := s) dt k j x, SlotItems.sels dt k x ss (j + 1))
 
-/-- The items at an equal sort list. -/
 def SlotItems.cast {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) : SlotItems ss' := h ▸ xs
 
 @[simp] theorem SlotItems.denotes_cast (M : Model) {ss ss' : List SmtSort} (h : ss = ss') (xs : SlotItems ss) :
     SlotItems.denotes M (xs.cast h) = SlotItems.denotes M xs := by
   subst h; rfl
 
-/-- A slot's occupied flag and its item terms. -/
 abbrev Slot (ss : List SmtSort) := Term .bool × SlotItems ss
 
-/-- The condition that always holds. -/
 def tt : Term .bool := .bool true
 
-/-- The `n` slots of the collection `s`, each with items of sorts `ss`. They select from `s` `n * (ss.length + 1)`
-times, so `s` is shared. -/
 def slotsOf (d dt n : Nat) (ss : List SmtSort) (s : Term (.dt d)) : List (Slot ss) :=
   (List.range n).map fun i =>
     let x : Term (.dt dt) := .sel d 0 i s.share
     (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
 
-/-- A slot as a value of the slot datatype `dt`: its flag, then its items. -/
 def slotTerm {ss : List SmtSort} (dt : Nat) (sl : Slot ss) : Σ s, Term s := ⟨.dt dt, .ctor dt 0 (⟨.bool, sl.1⟩ :: sl.2.sigmas)⟩
 
-/-- The collection holding these slots, shared: the next operation on it selects each slot. -/
 def slotsTerm {ss : List SmtSort} (d dt : Nat) (S : List (Slot ss)) : Term (.dt d) :=
   Term.share (.ctor d 0 (S.map (slotTerm dt)))
 
@@ -112,20 +93,14 @@ def resizeSlots {ss : List SmtSort} (d dt : Nat) (dflt : SlotItems ss) (n : Nat)
   if S.length ≤ n then (S ++ List.replicate (n - S.length) (.bool false, dflt), .bool true)
   else moveAll d dt (List.replicate n (.bool false, dflt)) S
 
-/-! What slots denote: each slot's flag a Bool and its items values; the collection is the items of the occupied
-ones. -/
-
-/-- The item values of the occupied slots. -/
 def occupied (sv : List (Bool × List Val)) : List (List Val) :=
   sv.filterMap fun (b, vs) => if b then some vs else none
 
-/-- The slot terms denote these flags and items. -/
 def SlotsDen {ss : List SmtSort} (M : Model) : List (Slot ss) → List (Bool × List Val) → Prop
   | [], [] => True
   | (f, xs) :: S, (b, vs) :: sv => f.denote M = .bool b ∧ SlotItems.denotes M xs = vs ∧ SlotsDen M S sv
   | _, _ => False
 
-/-- A collection value with these slots. -/
 def slotsVal (d dt : Nat) (sv : List (Bool × List Val)) : Val := .ctor d 0 (sv.map fun (b, vs) => .ctor dt 0 (.bool b :: vs))
 
 section
@@ -156,7 +131,6 @@ theorem slotsDen_length : {S : List (Slot ss)} → {sv : List (Bool × List Val)
   | [], [], _ => rfl
   | _ :: _, _ :: _, ⟨_, _, h⟩ => by simp [slotsDen_length h]
 
-/-- The slot term at index `m` of the collection `s`. -/
 def slotAt (d dt : Nat) (ss : List SmtSort) (s : Term (.dt d)) (m : Nat) : Slot ss :=
   let x : Term (.dt dt) := .sel d 0 m s
   (.sel dt 0 0 x, SlotItems.sels dt 0 x ss 1)
@@ -202,7 +176,6 @@ theorem slotsTerm_den (d dt : Nat) {S : List (Slot ss)} {sv : List (Bool × List
     (slotsTerm d dt S).denote M = slotsVal d dt sv := by
   simp only [slotsTerm, Term.denote_share, slotsVal, Term.denote, denotes_slots dt h, Term.denotes_eq_map]
 
-/-- The number of occupied slots. -/
 def sizeT (S : List (Slot ss)) : Term .int := sumT (S.map fun (f, _) => .ite f (.int 1) (.int 0))
 def countT (S : List (Slot ss)) (qs : List (Term .bool)) : Term .int :=
   sumT (List.zipWith (fun (f, _) q => .ite (.and f q) (.int 1) (.int 0)) S qs)
@@ -223,9 +196,6 @@ theorem sizeT_den : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → 
     · simp [occupied]
     · simp [occupied]; omega
 
-/-- The slots denote `sv`; the occupied ones hold the items `ys` in order, related by `E`, and there each `q`, the
-term of a function at the slot's item, denotes a value that `V` relates to the item. Every operation that applies a
-function slot by slot rests on this relation. -/
 def AlignedV {α : Type} {s : SmtSort} (M : Model) (E : α → List Val → Prop) (V : α → Val → Prop) :
     List (Slot ss) → List (Term s) → List (Bool × List Val) → List α → Prop
   | [], [], [], [] => True
@@ -235,11 +205,9 @@ def AlignedV {α : Type} {s : SmtSort} (M : Model) (E : α → List Val → Prop
     f.denote M = .bool true ∧ SlotItems.denotes M xs = vs ∧ E y vs ∧ V y (q.denote M) ∧ AlignedV M E V S qs sv ys
   | _, _, _, _ => False
 
-/-- `AlignedV` for a predicate: each `q` denotes `P` of its item. -/
 abbrev Aligned {α : Type} (M : Model) (E : α → List Val → Prop) (P : α → Bool) :=
   AlignedV (ss := ss) (s := .bool) M E (fun y v => v = .bool (P y))
 
-/-- Occupied slots hold the items `ys` in order, related by `E`. -/
 def Holds2 {α : Type} (E : α → List Val → Prop) (ys : List α) (sv : List (Bool × List Val)) : Prop :=
   Forall2 E ys (occupied sv)
 
@@ -301,7 +269,6 @@ theorem filterSlots_den : {S : List (Slot ss)} → {qs : List (Term .bool)} → 
 
 end
 
-/-- The guards of per-slot conditions: each must hold where its slot is occupied. -/
 def guardsT (S : List (Slot ss)) (cs : List (Term .bool)) : Term .bool := allT (List.zipWith (fun (f, _) c => .or (.not f) c) S cs)
 
 /-- What inserting `xv` into the slots `sv` gives, with whether it still waits for a slot. -/
@@ -367,7 +334,6 @@ theorem insertVals_length (xv : List Val) (w : Nat) (hx : xv.length = w) : (pb :
     · exact hx
     · exact hl (b, vs) (by simp)
 
-/-- The result of the first occupied slot whose hit holds, or `dflt`: of the sort of the default and of every candidate. -/
 @[simp] def Term.pickT {s : SmtSort} (dflt : Term s) : List (Term .bool × Term .bool × Term s) → Term s
   | [] => dflt
   | (f, h, r) :: rest => .ite (.and f h) r (Term.pickT dflt rest)
@@ -447,7 +413,6 @@ theorem alignedV_mapq {α : Type} {s s' : SmtSort} {E : α → List Val → Prop
   | (_, _) :: _, _ :: _, (false, _) :: _, _, ⟨hf, hx, ha⟩ => ⟨hf, hx, alignedV_mapq Q hQ ha⟩
   | (_, _) :: _, _ :: _, (true, _) :: _, _ :: _, ⟨hf, hx, he, hq, ha⟩ => ⟨hf, hx, he, hQ _ _ hq, alignedV_mapq Q hQ ha⟩
 
-/-- The sum of the Int terms of the occupied slots. -/
 def sumSlotT (S : List (Slot ss)) (qs : List (Term .int)) : Term .int :=
   sumT (List.zipWith (fun (f, _) q => .ite f q (.int 0)) S qs)
 
@@ -464,7 +429,6 @@ theorem sumSlotT_den {α : Type} {E : α → List Val → Prop} {g : α → Int}
     simp only [sumSlotT, sumT, List.zipWith_cons_cons, Term.denote, hf, hq, Val.toBool, Val.toInt] at this ⊢
     rw [this]; simp
 
-/-- The slots with each one's items replaced by `N` of its items and its term in `qs`; flags stay. -/
 def mapSlots {s : SmtSort} {ss' : List SmtSort} (N : SlotItems ss → Term s → SlotItems ss') (S : List (Slot ss))
     (qs : List (Term s)) : List (Slot ss') :=
   List.zipWith (fun (f, xs) q => (f, N xs q)) S qs
@@ -489,8 +453,6 @@ theorem mapSlots_den {α β : Type} {s : SmtSort} {E : α → List Val → Prop}
     · simp only [Holds2, occupied, ite_true, List.filterMap_cons, List.map_cons, Forall2] at h4 ⊢
       exact ⟨hN y xs q (hx ▸ he) hq, h4⟩
 
-/-- `mapSlots_den` for records seen as slots: `N` makes from each record and its term a record of another kind with the
-same flag. -/
 theorem zipView_den {α β γ δ : Type} {s : SmtSort} {ss' : List SmtSort} {E : α → List Val → Prop} {V : α → Val → Prop}
     {E' : β → List Val → Prop} (g : α → β) (view : γ → Slot ss) (view' : δ → Slot ss') (N : γ → Term s → δ)
     (hf : ∀ c q, (view' (N c q)).1 = (view c).1)
@@ -542,7 +504,6 @@ theorem slotsDen_append : {S : List (Slot ss)} → {sv : List (Bool × List Val)
 theorem occupied_append (sv tv : List (Bool × List Val)) : occupied (sv ++ tv) = occupied sv ++ occupied tv := by
   simp [occupied, List.filterMap_append]
 
-/-- With nothing pending, inserting changes no slot. -/
 theorem insertVals_false (xv : List Val) : (sv : List (Bool × List Val)) → insertVals xv false sv = (sv, false)
   | [] => rfl
   | (b, vs) :: sv => by simp [insertVals, insertVals_false xv sv]

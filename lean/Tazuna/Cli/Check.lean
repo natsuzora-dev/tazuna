@@ -5,9 +5,6 @@ import Tazuna.Semantics.Equivariance
 import Tazuna.Semantics.BehaviorTarget
 import Tazuna.Trace.Line
 
-/-! The `check` command: it loads the IR, evaluates the spec and reports each broken structure rule. Every other
-command runs it first. -/
-
 namespace Tazuna.Cli
 
 open Lean (Json)
@@ -18,8 +15,6 @@ structure Printed where
 
 abbrev CliM := ReaderT (IO.Ref Printed) IO
 
-/-- A line's text: its kind, then its fields; or why it is no line of its kind: a field its kind does not explain
-(`Kind.explanation`), or two fields with one key. -/
 def _root_.Tazuna.Kind.line (kind : Kind) (fields : List (LineField × Json)) : Except String String :=
   let explained := kind.explanation.fields
   let keys := LineField.keys fields
@@ -29,7 +24,6 @@ def _root_.Tazuna.Kind.line (kind : Kind) (fields : List (LineField × Json)) : 
     .error s!"a {kind.name} line has two fields with one key"
   else .ok (Json.mkObj (("kind", Json.str kind.name) :: keys)).compress
 
-/-- Prints a line built by `Kind.line`, or, where it is no line of its kind, the engine's bug. -/
 def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := do
   let (kind, text) : Kind × String := match kind.line fields with
     | .ok text => (kind, text)
@@ -42,20 +36,16 @@ def printLine (kind : Kind) (fields : List (LineField × Json)) : CliM Unit := d
     | _ => 0
   (← read).modify fun p => { worst := p.worst.max kind.exit, undecided := p.undecided + undecided }
 
-/-- Runs a command; its exit code. An error the system raises (a file that does not read, a program that does not
-start) is a Usage.system line: none of the engine's own checks throws. -/
 def CliM.exitCode (c : CliM Unit) : IO UInt32 := do
   let printed ← IO.mkRef ({} : Printed)
   try c.run printed
   catch e => (printLine (.usage .system) [(.message, Json.str (toString e))]).run printed
   return (← printed.get).worst.code
 
-/-- Prints the engine's bug: a state its proofs rule out. The command stops after it. -/
 def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.message, Json.str message)]
 
 -- An error without a position has no line or column fields.
 set_option linter.tazuna.silentDefault false in
-/-- Prints why the IR did not load: the spec-subset rule the spec breaks, else the converter's bug. -/
 def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
   printLine (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr)
     ((e.file.map fun f => (.file, Json.str f)).toList ++
@@ -98,10 +88,6 @@ theorem self_canon {s : Ir.SpecV} (h : ∀ R, ∀ v ∈ s.services, v.Self R) : 
     fun x hx => h.queries x (Ir.ServiceOf.mem_queries_canon.1 hx), fun m hm => h.machines m (Ir.mem_byName.1 hm),
     fun x hx => h.reactions x (Ir.mem_byName.1 hx), fun x hx => h.responses x (Ir.mem_byName.1 hx), h.invariants⟩
 
-/-- The checked spec `s` of the program `p`, when `s` breaks no structure rule and its model has no finding of its
-own (`modelFindings`, none for `spec()`); otherwise none, and one line per finding is printed, each naming the model
-function `model` when there is one. Its services must reach only the program's sites and relate to themselves, as
-`p`'s root gives them. -/
 def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
@@ -120,8 +106,6 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             (.least, Json.num r.least)]
       printLine (.illegal f.kind) ((.message, Json.str (context ++ f.message)) :: row)
   if hP : Ir.SitesUnique p.defs.sites then
-    -- No proof reads the callers rule, a send it misses still being a fault (`Fault.invalidEffect`), nor the ruleName,
-    -- caseName and outsideIdName rules. The computedRuleName rule gives `Checked.literalRules`.
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
       p.defs.outsideNameRules
     match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles with
@@ -156,8 +140,6 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
     internal "loading named two kept functions by one site"
     return none
 
-/-- The spec `spec()` gives, with what check established of it, when the IR `j` loads and the structure breaks no
-rule; otherwise none, and the lines are printed. -/
 def loadSpecOf (j : Json) : CliM (Option Ir.CheckedSpec) := do
   match Ir.Load.load j with
   | .error es =>
@@ -168,25 +150,19 @@ def loadSpecOf (j : Json) : CliM (Option Ir.CheckedSpec) := do
     return (← checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
-/-- `loadSpecOf` the IR at `path`, when it reads and `root` is its root module. -/
 def loadSpec (root path : String) : CliM (Option Ir.CheckedSpec) := do
   let some j ← readIr root path | return none
   loadSpecOf j
 
-/-- A model that passed check: the checked spec it wraps, the model, and the scope it gives each service of the
-spec, which check finds for every service (`ModelV.scopeOf_isSome`). -/
 structure CheckedModel where
   checked : Ir.CheckedSpec
   model : Ir.ModelV
   scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
 
-/-- The slots and run length the scope gives a service, beside the service's meaning. -/
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.records :=
   (cm.scope v hv).boundsOf v
 
-/-- `spec()` as `loadSpec` checks it, paired with the model function `name` (`Load.loadModel`), with the model and
-its bounds; none where it does not load or breaks a rule, and the lines are printed, each naming the model. -/
 def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
   | .error es =>
@@ -202,8 +178,6 @@ def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
     have hscope := Ir.ModelV.scopeOf_isSome hm
     return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))⟩
 
-/-- The checked model `--model` names, or of the root module's one model function where it names none;
-none where there is no such model or it does not check, and the lines are printed. -/
 def loadModel (root path : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let some j ← readIr root path | return none
   let some _ ← loadSpecOf j | return none
@@ -224,9 +198,6 @@ def loadModel (root path : String) (name? : Option String) : CliM (Option (Check
     | none, ms => return ← usage s!"{root} defines the models {", ".intercalate ms}: name one with --model <name>"
   return (← loadNamedModel j name).map (·, name)
 
-/-- Loads the IR at `path`, which the launcher converted from the root module `root`, printing one line per
-finding, or one line per service when there is none. Every model function of the root module is checked too, so a
-model that prove, explore or search would refuse shows here. -/
 def check (root path : String) : CliM Unit := do
   let some j ← readIr root path | return
   if let some c ← loadSpecOf j then

@@ -1,10 +1,6 @@
 import Tazuna.Trace.Wire
 import Tazuna.Semantics.Lists
 
-/-! Reading back what was written gives the value written, up to `==` (`dec_enc`): for every ordered type, every value
-with a wire form, and every binding of ids whose reading undoes its writing. A bag or table reads back in the canonical
-order it was written in, so the value read is the one written as Gleam's `==` sees it: the same Erlang term. -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir
@@ -38,7 +34,6 @@ theorem lookup_zip : (keys : List String) → (ws : List Wire) → keys.Nodup �
       have hk : (k == key) = false := by simp [hk']
       simp only [hk]; exact lookup_zip keys ws hnd.2 k w h
 
-/-- A written variant's object: its tag first, then each field under its key, none of which is `tag`. -/
 theorem variantKeys?_lookup {decl : List Variant} {j : Nat} {tag : String} {keys : List String}
     (h : variantKeys? decl j = some (tag, keys)) (ws : List Wire) :
     ∀ k w, (k, w) ∈ keys.zip ws → List.lookup k (("tag", Wire.str tag) :: keys.zip ws) = some w := by
@@ -233,7 +228,6 @@ theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
     simp only [List.length_cons, encs_length ts ys ws' hws']
 
 mutual
-/-- A value of a type that encodes has a wire form once every fresh id it holds has a name. -/
 theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
     (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl

@@ -1,9 +1,5 @@
 import Tazuna.Smt.Encode
 
-/-! The relations `encode_exact` is stated with: a Lean value and an SMT value (`RelV`, and `RelData` for stored
-data), and a value and its code (`Rel`). The lemmas here are the ones every case of the proof reads: moving data up
-and down, terms and shared terms, and `Holds`. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -11,17 +7,13 @@ open Tazuna.Ir
 section
 variable (M : Model) (L : Layout)
 
-/-- A condition holds in the model. -/
 def Holds (c : Term .bool) : Prop := (c.denote M).toBool = true
 
-/-- An id as a value of its datatype `d`: a fresh one by its step's counter and label, an outside one by its name. -/
 def idVal (d : Nat) : IdV → Val
   | .fresh s i => .ctor d 0 [.int s, .str i]
   | .named s => .ctor d 1 [.str s]
 
 mutual
-/-- A value of a type whose structure types mean `D`, and the SMT value that codes it; `dsl` relates the structure
-types' values. -/
 def RelWith (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) :
     (t : Ty) → (Ty.semWith D t).1 → Val → Prop
   | .int, x, v | .span, x, v => v = .int x
@@ -31,13 +23,11 @@ def RelWith (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty)
   | .bool, x, v => v = .bool x
   | .adt i a vs, x, v => ∃ d n, L.find? (.adt i a vs) = some (d, n) ∧ RelWithAlts D dsl d 0 vs x v
   | .tuple ts, x, v => ∃ d n vals, L.find? (.tuple ts) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelWiths D dsl ts x vals
-  /- The slots hold the bag's items in some order. -/
   | .bag t, xs, v => ∃ d n dt sv, L.coll? (.bag t) [t] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
       ∃ ys : List (Ty.semWith D t).1, ys.Perm xs ∧ Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) ys sv
   | .table k w, x, v => ∃ d n dt sv, L.coll? (.table k w) [k, w] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧
       (∀ p ∈ sv, p.2.length = 2) ∧ ∃ ys : List ((Ty.semWith D k).1 × (Ty.semWith D w).1), ys.Perm x.1 ∧
         Holds2 (fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelWith D dsl k e.1 zk ∧ RelWith D dsl w e.2 zv) ys sv
-  /- The occupied slots hold the list's items in order. -/
   | .list t, xs, v => ∃ d n dt sv, L.coll? (.list t) [t] = some (d, n, dt) ∧ sv.length = n ∧ v = slotsVal d dt sv ∧ (∀ p ∈ sv, p.2.length = 1) ∧
       Holds2 (fun y vs => ∃ z, vs = [z] ∧ RelWith D dsl t y z) xs sv
   | .dsl k a, x, v => dsl k a x v
@@ -46,31 +36,24 @@ def RelWiths (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty
     (ts : List Ty) → (Ty.semsWith D ts).1 → List Val → Prop
   | [], _, vals => vals = []
   | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelWith D dsl t x v ∧ RelWiths D dsl ts xs vs
-/-- The value is constructor `k + j` of datatype `d` when it is the `j`-th variant of `vs`. -/
 def RelWithAlts (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) (d : Nat) :
     (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith D vs).1 → Val → Prop
   | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelWiths D dsl fs x vals
   | k, _ :: vs, .inr y, v => RelWithAlts D dsl d (k + 1) vs y v
 end
 
-/-- Among stored data the one structure type with a value is a fresh-id source: the step's counter. -/
 def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
   | _, _, _, _ => False
 
-/-- A data value as the step holds it (`Ty.den0`) and the SMT value that codes it: `RelV` for the data a structure
-value holds, such as an effect's input and the values its kept functions captured. -/
 abbrev RelData : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
 abbrev RelDatas : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
 abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
-/-- The captured values of a kept function: a tuple of their codes. -/
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
   ∃ d n vals, L.find? (.tuple f.Γ) = some (d, n) ∧ v = .ctor d 0 vals ∧ RelDatas L f.Γ f.env vals
 
-/-- A request of the kind `key` and its variant's fields: the same request, with its input and each kept function's
-captured values coded by the fields, and its kept functions written at the kind's sites. -/
 def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val) : Prop :=
   r.name = key.name ∧ r.input = key.input ∧ r.output = key.output ∧
     r.rejection = key.rejection ∧ r.onAnswer.source.site = key.answer.site ∧ r.onAnswer.Γ = key.answer.Γ ∧
@@ -80,8 +63,6 @@ def EffectKey.Holds {e : Ty} (key : EffectKey) (r : RequestV e) (vals : List Val
     | some f, some sk => f.source.site = sk.site ∧ f.Γ = sk.Γ ∧ CapRel L f ve
     | _, _ => False
 
-/-- An own effect of the own kind `key` and its variant's fields: the same command or query, with its input and its
-`on_answer`'s captured values coded by the fields, and its `on_answer` written at the kind's site. -/
 def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Val → Prop
   | .command _ name c i j a, .command name' c' i' j' value onAnswer, vals =>
       name' = name ∧ c' = c ∧ i' = i ∧ j' = j ∧ onAnswer.source.site = a.site ∧ onAnswer.Γ = a.Γ ∧
@@ -91,8 +72,6 @@ def _root_.Tazuna.Ir.OwnKey.Holds {e : Ty} : OwnKey → OwnEffectV e → List Va
       ∃ vi va, vals = [vi, va] ∧ RelData L i' value vi ∧ CapRel L onAnswer va
   | _, _, _ => False
 
-/-- An effect and the SMT value that codes it: in the effect datatype of its event type, a request is the variant of
-its request kind and an own effect the variant of its own kind, after the request kinds. -/
 def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
   ∃ d n, L.find? (.dsl .effect [e]) = some (d, n) ∧
     match eff with
@@ -100,25 +79,19 @@ def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
     | .own o => ∃ k key vals, (L.ownsOf e)[k]? = some key ∧ v = .ctor d ((L.effectsOf e).length + k) vals ∧
         key.Holds L o vals
 
-/-- Among values a fresh-id source is the step's counter and an effect is its kind's variant. -/
 def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
   | .effect, [_], x, v => EffectRel L x v
   | _, _, _, _ => False
 
-/-- A value of a first-order type and the SMT value that codes it. -/
 abbrev RelV : (t : Ty) → t.den → Val → Prop := RelWith L Dsl.val (RelDsl.val L)
 abbrev RelVs : (ts : List Ty) → Ty.dens ts → List Val → Prop := RelWiths L Dsl.val (RelDsl.val L)
 abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Val → Prop :=
   RelWithAlts L Dsl.val (RelDsl.val L) d
 
-/-- A kept function and its closure code: written at the code's site, with the captured values the code's terms
-denote. -/
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
   f.source.site = c.key.site ∧ f.Γ = c.key.Γ ∧ RelDatas L f.Γ f.env ((c.env).map (·.2.denote M))
 
-/-- A structure value and its code: a kept function by its closure code, a handle by its name (and a query's
-`ensures`), anything else by the term that denotes it. -/
 def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a → Prop
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
@@ -152,8 +125,6 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | _, _, _, _ => False
 
 mutual
-/-- A value and its code: a term denoting the value, or a function that maps related arguments to a related result
-wherever its condition holds. -/
 def Rel : (t : Ty) → t.den → Code L t → Prop
   | .fn ps r, f, sf => ∀ xs ss, Rels ps xs ss → ∀ s c, sf ss = .ok (s, c) → Holds M c → Rel r (f xs) s
   | .list t, x, s => RelV L (.list t) x (Term.denote M s)
@@ -183,7 +154,6 @@ theorem map_down_up (t : Ty) (ht : t.isData = true) (xs : List t.den0) :
   simp [List.map_map, Function.comp_def, Ty.down_up]
 
 mutual
-/-- On data, `RelV` at a value read at the structure level is `RelData` at the value. -/
 theorem relV_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v : Val) → RelV L t (Ty.up t h y) v →
     RelData L t y v
   | .int, _, _, _, hv | .str, _, _, _, hv | .point _, _, _, _, hv | .id, _, _, _, hv | .dsl .fresh _, _, _, _, hv | .span, _, _, _, hv
@@ -389,8 +359,6 @@ theorem holds_ite_tt {c a : Term .bool} {b : Bool} (h : (c.denote M).toBool = b)
 theorem holds_ite_hit {c a : Term .bool} : Holds M (.ite c a tt) ↔ (Holds M c → Holds M a) := by
   rw [holds_ite]; unfold Holds; cases (c.denote M).toBool <;> simp; rfl
 
-/-- A guarded condition `ite c a tt` that both bounds a fact `Q` and implies `R` wherever `c` holds, from one proof
-under `c`. -/
 theorem holds_ite_split {c a : Term .bool} {Q R : Prop} (h : Holds M c → (Holds M a ↔ Q) ∧ (Holds M a → R)) :
     (Holds M (.ite c a tt) ↔ (Holds M c → Q)) ∧ (Holds M (.ite c a tt) → Holds M c → R) := by
   rw [holds_ite_hit]

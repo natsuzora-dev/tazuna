@@ -1,12 +1,6 @@
 import Tazuna.Ir.Str
 import Std.Data.HashMap
 
-/-! The SMT-LIB terms tazuna sends to a solver, and what each means in a model (`Term.denote`). The solver is any that
-reads standard SMT-LIB 2.6 with the theories of Ints and Strings and declared datatypes; `denote` states the
-meaning those standards give each operation, so the theorems about the encoding hold for every model a solver may
-return. Where the standard leaves a value open (dividing by zero, a selector applied to another constructor), the
-model chooses it. -/
-
 namespace Tazuna.Smt
 
 /-- A sort (`Sort` is a Lean keyword): Int, Bool, String, or the `i`-th datatype a script declares. -/
@@ -17,14 +11,11 @@ inductive SmtSort where
   | dt (i : Nat)
 deriving DecidableEq, Repr, Inhabited
 
-/-- A datatype: its constructors, each with the sorts of its fields. A datatype refers only to datatypes declared
-before it, so none is recursive. Names are generated: a datatype is `D<l>` by its number `l` in the script
-(`DatatypeNames`), its constructor `k` is `D<l>_<k>`, and that constructor's field `j` is selected by `D<l>_<k>_<j>`. -/
+/-- A datatype refers only to datatypes declared before it, so none is recursive. -/
 structure Datatype where
   ctors : List (List SmtSort)
 deriving DecidableEq, Repr, Inhabited
 
-/-- A value in a model. -/
 inductive Val where
   | int (n : Int)
   | bool (b : Bool)
@@ -32,7 +23,6 @@ inductive Val where
   | ctor (d k : Nat) (args : List Val)
 deriving Repr, Inhabited
 
-/-- The sort of a value: a constructor's is its datatype. -/
 def Val.sort : Val → SmtSort
   | .int _ => .int
   | .bool _ => .bool
@@ -66,22 +56,15 @@ def Val.toStr : Val → Str
   | .str s => s
   | _ => default
 
-/-- A model: the value of each variable, and the values the standard leaves open. -/
 structure Model where
   vars : Nat → Val
-  /-- `(div a 0)` and `(mod a 0)`, which SMT-LIB leaves to the model. -/
   divZero : Int → Int
   modZero : Int → Int
-  /-- A selector applied to a value of another constructor, which SMT-LIB leaves to the model. -/
   selOther : Nat → Nat → Nat → Val → Val
-  /-- The value of each definition `s<i>`; a model of a script gives each the value of its body. -/
   defs : Nat → Val
-  /-- Each function `u<f>` the script declares, from Ints to an Int. -/
   funs : Nat → List Int → Int
 
 mutual
-/-- The value is one of the sort `s` in a script declaring the datatypes `dts`: an Int, a Bool, a string of SMT-LIB's
-domain, or a constructor of the datatype with fields of their sorts. -/
 def Val.InSort (dts : List Datatype) : SmtSort → Val → Prop
   | .int, .int _ | .bool, .bool _ => True
   | .str, .str _ => True
@@ -93,7 +76,6 @@ def Val.InSorts (dts : List Datatype) : List SmtSort → List Val → Prop
   | _, _ => False
 end
 
-/-- The sort of field `j` of constructor `k` of datatype `d`. -/
 def fieldSort? (dts : List Datatype) (d k j : Nat) : Option SmtSort := (dts[d]?.bind (·.ctors[k]?)).bind (·[j]?)
 
 /-- A selector applied to a value of another constructor gives a value of its field's sort, wherever that sort holds
@@ -102,14 +84,9 @@ datatypes whose sorts hold values (Section 4.2.3), so every field sort of a scri
 def SelectorSorted (dts : List Datatype) (M : Model) : Prop :=
   ∀ d k j s v, fieldSort? dts d k j = some s → (∃ w, Val.InSort dts s w) → Val.InSort dts s (M.selOther d k j v)
 
-/-- The model's values are those of an SMT-LIB structure for the datatypes `dts` and the variables' sorts `vars`: each
-variable holds a value of its sort, the items of a collection's free slots included, and each selector on another
-constructor gives one of its field's sort (`SelectorSorted`). `Unsat` lists the model's other values. -/
 def WellSorted (dts : List Datatype) (vars : List SmtSort) (M : Model) : Prop :=
   (∀ n σ, vars[n]? = some σ → Val.InSort dts σ (M.vars n)) ∧ SelectorSorted dts M
 
-/-- A term as a script writes it: a term the encoding built (`Term`) with each shared term replaced by a reference to
-its definition (`Term.extract`), or a value a solver's model reads back. -/
 inductive STerm where
   | var (n : Nat)
   | int (n : Int)
@@ -133,7 +110,6 @@ inductive STerm where
   | ctor (d k : Nat) (args : List STerm)
   | is (d k : Nat) (a : STerm)
   | sel (d k j : Nat) (a : STerm)
-  /-- The definition `s<i>` a script makes of a shared term. -/
   | ref (i : Nat)
   | app (f : Nat) (args : List STerm)
 deriving Repr, Inhabited
@@ -141,7 +117,6 @@ deriving Repr, Inhabited
 -- As `Term.denote`.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- What a script term means in a model: as `Term.denote`, with a reference denoting its definition's value. -/
 def STerm.denote (M : Model) : STerm → Val
   | .var n => M.vars n
   | .int n => .int n
@@ -182,25 +157,17 @@ def STerm.denotes (M : Model) : List STerm → List Val
   | t :: ts => t.denote M :: STerm.denotes M ts
 end
 
-/-- A function from Ints to an Int that a script declares and leaves to the model, with its number of arguments in
-its type: the abstract variant's `str.++` and `str.len` (`Script.absWith`). -/
 inductive UFn : Nat → Type
   | cat : UFn 2
   | len : UFn 1
 
-/-- The function's number `f` in a script, which names it `u<f>`. -/
 def UFn.num {n : Nat} : UFn n → Nat
   | .cat => 0
   | .len => 1
 
-/-- Every function, in the order of its number. -/
 def UFn.all : List (Σ n, UFn n) := [⟨2, .cat⟩, ⟨1, .len⟩]
 
 mutual
-/-- A term the encoding builds, with the sort it has in its type, so no term of the wrong sort can be built where an
-operation takes one. Variable `n` is the constant `v<n>` a script declares. An Int literal below zero is written
-`(- n)`; negation is `(- 0 a)`. A script holds these terms only through `Term.extract`, which turns each shared term
-into a reference to its definition (`STerm`). -/
 inductive Term : SmtSort → Type where
   | var {s : SmtSort} (n : Nat) : Term s
   | int (n : Int) : Term .int
@@ -219,25 +186,17 @@ inductive Term : SmtSort → Type where
   /-- SMT-LIB's `div` and `mod`: Euclidean, so the remainder is never negative. -/
   | div (a b : Term .int) : Term .int
   | mod (a b : Term .int) : Term .int
-  /-- `str.len`: the number of characters, which are code points up to U+2FFFF. -/
   | len (a : Term .str) : Term .int
-  /-- `str.++`. -/
   | cat (a b : Term .str) : Term .str
   /-- `str.<`: lexicographic order on code points. -/
   | slt (a b : Term .str) : Term .bool
-  /-- Constructor `k` of datatype `d`. -/
   | ctor (d k : Nat) (args : List (Σ s, Term s)) : Term (.dt d)
-  /-- `(_ is D<d>_<k>)`: whether the value is built by constructor `k`. -/
   | is (d k : Nat) (a : Term (.dt d)) : Term .bool
-  /-- Field `j` of constructor `k` of datatype `d`. -/
   | sel {s : SmtSort} (d k j : Nat) (a : Term (.dt d)) : Term s
-  /-- `(u<f> args)`: a function from Ints to an Int that the script declares and leaves to the model, an
-  uninterpreted function. -/
   | app {n : Nat} (f : UFn n) (args : IntArgs n) : Term .int
   /-- `t`, which a script defines once however often it occurs (`Term.share` builds it), at its sort. `h` is a hash
   of `t` that finds repeats quickly; it never decides one. -/
   | shared {s : SmtSort} (h : UInt64) (t : Term s) : Term s
-/-- The `n` Int arguments of an uninterpreted function. -/
 inductive IntArgs : Nat → Type where
   | nil : IntArgs 0
   | cons {n : Nat} (a : Term .int) (as : IntArgs n) : IntArgs (n + 1)
@@ -249,7 +208,6 @@ namespace Term
 -- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The term's value in the model. -/
 def denote (M : Model) {s : SmtSort} : Term s → Val
   | .var n => M.vars n
   | .int n => .int n
@@ -297,7 +255,6 @@ end
   | [] => rfl
   | ⟨_, t⟩ :: ts => by simp only [Term.denotes, denotes_eq_map M ts, List.map_cons]
 
-/-- The variable's number, when the term is a variable. -/
 def varNum? {s : SmtSort} : Term s → Option Nat
   | .var n => some n
   | _ => none
@@ -306,10 +263,8 @@ theorem varNum?_denote (M : Model) {s : SmtSort} {t : Term s} {n : Nat} (h : t.v
     t.denote M = M.vars n := by
   cases t <;> simp_all [varNum?, Term.denote]
 
-/-- The term at a sort equal to its own. -/
 def cast {s s' : SmtSort} (h : s = s') (t : Term s) : Term s' := h ▸ t
 
-/-- `t` times `k`, as one literal when `t` is one. -/
 def scale (t : Term .int) (k : Int) : Term .int := match t with
   | .int n => .int (n * k)
   | t => .mul t (.int k)
@@ -323,8 +278,6 @@ def scale (t : Term .int) (k : Int) : Term .int := match t with
 
 
 mutual
-/-- A hash of the term that reads a shared term's stored hash instead of its body, so it costs the term's size up to
-the shared terms in it. -/
 def hash0 {s : SmtSort} : Term s → UInt64
   | .var n => mixHash 1 (hash n)
   | .int n => mixHash 2 (hash n)
@@ -358,8 +311,6 @@ def _root_.Tazuna.Smt.IntArgs.hash0s {n : Nat} : IntArgs n → UInt64
   | .cons a as => mixHash a.hash0 as.hash0s
 end
 
-/-- `t`, marked so that a script defines it once and refers to it wherever it recurs. The encoding marks each value
-it may use more than once, so a script grows with the operations, not with the tree of their terms. -/
 def share {s : SmtSort} : Term s → Term s
   | .var n => .var n
   | .int n => .int n
@@ -373,7 +324,7 @@ def share {s : SmtSort} : Term s → Term s
 
 
 mutual
-/-- Equality of terms with their sorts (`eq_of_beq`). Deriving `DecidableEq` fails for a nested inductive, so it is
+/-- Deriving `DecidableEq` fails for a nested inductive, so it is
 written out; sorts are compared where the constructor leaves them free and the arguments do not fix them. -/
 def beq {s s' : SmtSort} : Term s → Term s' → Bool
   | @Term.var s a, @Term.var s' b => s == s' && a == b
@@ -496,9 +447,6 @@ theorem _root_.Tazuna.Smt.IntArgs.eq_of_beqs {n m : Nat} : (as : IntArgs n) → 
 end
 
 mutual
-/-- `Term.beq` that answers at once wherever two shared terms below are the same object in memory, with its
-equality to `Term.beq` carried along. Encodings build equal shared terms as separate objects, and comparing them as
-trees costs time exponential in how deeply shared terms nest. -/
 def beqS {s s' : SmtSort} : (a : Term s) → (b : Term s') → {r : Bool // r = a.beq b}
   | @Term.shared s h a, @Term.shared s' h' b => ⟨s == s' && h == h' &&
       (if e : s = s' then withPtrEq (e ▸ a) b (fun _ => (beqS a b).1)
@@ -536,12 +484,9 @@ end
 
 def beqFast {s s' : SmtSort} (a : Term s) (b : Term s') : Bool := (beqS a b).1
 
-/-- Compiled code compares terms with `beqFast` (`csimp`, as the printer's `print_eq_printFast`). -/
 @[csimp] theorem beq_eq_beqFast : @Term.beq = @Term.beqFast := by
   funext s s' a b; exact (beqS a b).2.symm
 
-/-- Equality of terms (`Term.beq`) that answers at once when both are the same object in memory, as a repeated shared
-term is. -/
 def same {s s' : SmtSort} (a : Term s) (b : Term s') : Bool :=
   if e : s = s' then withPtrEq (e ▸ a) b (fun _ => a.beq b) (fun p => by subst e; subst p; exact beq_refl a)
   else a.beq b
@@ -553,17 +498,8 @@ theorem eq_of_same {s s' : SmtSort} {a : Term s} {b : Term s'} (h : a.same b = t
 
 end Term
 
-/-! Reading terms with sharing. `Term.denote` follows the tree, so a term whose shared parts nest (an unrolled run's
-states, each read by the next step) costs time exponential in the nesting. `Term.evalC` gives each shared term its
-value once, kept by the stored hash and confirmed by `Term.same`, as extraction does; `evalC_ok` proves it is
-`Term.denote`, and `denote_eq_denoteFast` makes compiled code use it (`csimp`, as the printer's
-`print_eq_printFast`). -/
-
-/-- What is kept of shared terms, by the shared term's hash, each entry confirmed by `Term.same`: the caches of
-evaluating, coding and abstracting terms with sharing. -/
 abbrev SharedMap (α : Type) := Std.HashMap UInt64 (List ((Σ s, Term s) × α))
 
-/-- Every entry of the map is a shared term with what `P` says it keeps of it. -/
 def SharedMap.Ok {α : Type} (P : (Σ s, Term s) → α → Prop) (c : SharedMap α) : Prop :=
   ∀ (h : UInt64) (l : List ((Σ s, Term s) × α)), c[h]? = some l → ∀ p ∈ l, P p.1 p.2
 
@@ -616,10 +552,8 @@ theorem SharedMap.ok_empty : ({} : SharedMap α).Ok P := by
 
 end
 
-/-- Values of shared terms already evaluated. -/
 abbrev EvalCache := SharedMap Val
 
-/-- Every value in the cache is its term's in the model. -/
 abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w => w = t.2.denote M) c
 
 namespace Term
@@ -628,7 +562,6 @@ namespace Term
 -- in `Term.denote`.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The term's value (`Term.denote`), with each shared term evaluated once. -/
 def evalC (M : Model) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
   | .shared h t, c => match c.find? h t with
     | some w => (w, c)
@@ -726,11 +659,8 @@ theorem _root_.Tazuna.Smt.IntArgs.evalsC_ok (M : Model) {n : Nat} : (ts : IntArg
     exact ⟨by first | rfl | trivial, hs.2⟩
 end
 
-/-- The term's value, each shared term in it evaluated once. -/
 def denoteFast (M : Model) {s : SmtSort} (t : Term s) : Val := (t.evalC M {}).1
 
-/-- Compiled code evaluates terms with sharing: a model read off an unrolled run's states costs their size as
-definitions, not as trees. The theorems are about `Term.denote`, which this makes the code compute. -/
 @[csimp] theorem denote_eq_denoteFast : @Term.denote = @Term.denoteFast := by
   funext M s t
   exact (evalC_ok M t {} SharedMap.ok_empty).1.symm

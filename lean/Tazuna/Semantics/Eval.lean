@@ -1,10 +1,6 @@
 import Tazuna.Semantics.Builtin
 import Tazuna.Semantics.Match
 
-/-! Evaluation of the typed IR. It is total by construction: types are finite trees, globals see only earlier
-globals, a function value is a Lean function, and every case carries the proof that some unguarded clause matches
-each value. So `eval` needs neither fuel nor a failure value. -/
-
 namespace Tazuna.Ir
 
 def intLt (a b : Int) : Bool := decide (a < b)
@@ -93,28 +89,22 @@ end
 
 end
 
-/-- Every global's value, each computed from the ones before it. -/
 def Defs.eval : {G : List Ty} → Defs G → Ty.dens G
   | [], .nil => ()
   | _ :: _, .snoc defs _ body => let g := defs.eval; (body.eval defs g (), g)
 
-/-- What a closure record means: its source's value over its definitions, at the values it captured. -/
 def Closure.eval {t : Ty} (f : Closure t) : t.den :=
   f.source.body.eval f.source.defs f.source.defs.eval (Ty.up _ f.source.hΓ f.env)
 
-/-- A kept function as the step applies it. -/
 def Fun.fn {t : Ty} (f : Fun t) : t.den0 := Ty.down t f.ht f.eval
 
-/-- What a kept function that returns effects means at the arguments `xs`: its source's value. -/
 def EffectFun.apply {ps : List Ty} {r : Ty} (f : EffectFun ps r) (xs : (Ty.tuple ps).den0) : r.den :=
   f.eval (Ty.up _ f.hps xs)
 
-/-- The effects an instance of the machine starts on entering `st`. -/
 def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.state.den0) (records : r.den0)
     (now : Int) : List (EffectV e) :=
   m.effect.apply (.inl (records, key, st, now, ()), ())
 
-/-- The effects the reaction starts for the event `ev`. -/
 def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=
   x.react.apply (.inl (records, now, ()), ev, ())
 
@@ -123,13 +113,11 @@ def ensuresRules {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) → i.den0 �
   | some f, x, y => f.fn (x, y, ())
   | none, _, _ => []
 
-/-- The rules an answer to the request keeps: its query's `ensures` at the request's input. -/
 def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.rejection).den0) : Ty.rules.den0 :=
   ensuresRules r.ensures.get? r.value answer
 
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
 
-/-- Definitions that extend `d0` give each of its globals the value `d0` gives it. -/
 theorem Var.get_liftPre {G0 G : List Ty} {t : Ty} {d0 : Defs G0} {d : Defs G} (p : Defs.Prefix d0 d)
     (x : Var G0 t) : (x.liftPre p).get d.eval = x.get d0.eval := by
   induction p with

@@ -1,15 +1,5 @@
 import Tazuna.Semantics.BehaviorTarget
 
-/-! Input kinds and the pairs of them explore writes a run for. A kind is what the spec's code tells inputs apart by:
-which function takes the input (a command's `decide`, a query's `resolve`, the `on_answer` of a request, a
-subscription's `wrap`, a machine's timer) and, where the input's value is of a custom type with more than one
-constructor, the constructor, since the code goes on by a `case` on it. A pair `a then b` asks for a run that takes an
-input of kind `b` right after one of kind `a`, the transition-pair (1-switch) criterion of model-based testing (Chow
-1978, switch cover; Offutt et al. 2003, transition-pair coverage): every two transitions in a row, so a test sees both
-orders of two kinds. The first input must change the state: one that leaves it as it was is no transition, as TLA+
-reads a stuttering step, so `b` after it is `b` alone. The second may leave the state as it was, since a refusal or a
-query's answer after `a` is what the pair checks. -/
-
 namespace Tazuna.Ir
 
 open Step
@@ -17,17 +7,13 @@ open Step
 inductive InputKind where
   | command (name : String) (variant : Option String)
   | query (name : String) (variant : Option String)
-  /-- An answer to a request to the external's command or query. -/
   | answer (external name : String) (variant : Option String)
   /-- An event of the source `name` that `owner` lists, as a trace's event line names it: two owners may list sources
   of one name. The owner is none only for a subscription check refuses (`Illegal.unknownSource`). -/
   | event (owner : Option String) (name : String) (variant : Option String)
-  /-- A clock line, naming one of the machine's timers or none. -/
   | clock (machine : Option String)
 deriving DecidableEq, Repr, Hashable
 
-/-- The kind as a target's text reads it, such as `event orders.order OrderCancelled` or `clock firing payment
-deadline`. -/
 def InputKind.text : InputKind → String
   | .command c k => "command " ++ c ++ variantText k
   | .query q k => "query " ++ q ++ variantText k
@@ -46,12 +32,9 @@ where
 section
 variable (T : List TypeDecl)
 
-/-- The constructor a kind names for a value of the type: its own where the type is a custom type with more than one
-constructor, else none. -/
 def kindVariant (t : Ty) (x : t.den0) : Option String :=
   if (variantsOf T t).length ≥ 2 then variantOf T t x else none
 
-/-- Every constructor `kindVariant` can give at the type. -/
 def kindVariants (t : Ty) : List (Option String) :=
   if (variantsOf T t).length ≥ 2 then variantsOf T t else [none]
 

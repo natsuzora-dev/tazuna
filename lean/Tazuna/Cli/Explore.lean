@@ -2,15 +2,6 @@ import Tazuna.Cli.Prove
 import Tazuna.Cli.TargetFile
 import Tazuna.Explore.Bfs
 
-/-! The explore stage, which runs after the prove stage: for each service with
-a target prove left, breadth-first search over the states its model's scope reaches (`Tazuna.Explore.bfs`), then
-one line per such target. A behavior target is reached where some transition showed its class of out line, a target a
-fault breaks is violated where some transition faulted by a fault it covers, and a response is violated where some run
-broke it. The run of the first such transition is played back with the writers search uses, so the traces read as the
-spec and verify replays them (`reach_trace`, `break_trace`, `response_trace`); every other target's line names what
-the search covered, or, on a service whose times the tries are not shown to cover (`judgesUnmet`), that it judges
-nothing. -/
-
 namespace Tazuna.Cli
 
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
@@ -18,15 +9,11 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 section
 variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-/-- The trace explore writes for a run that breaks the response: the run's trace (`foundTrace`) where, run in Lean
-from the initial state, its steps violate the response. -/
 def responseTrace (chk : Ir.Checked P T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
     Except String TraceFile :=
   if ResponseV.violatedBy T resp (State.init v) xs then foundTrace chk xs
   else .error "does not violate the response"
 
-/-- A trace explore writes for a response reads as the spec, so verify replays it as passed unless it runs out of
-tries, and its run from the initial state violates the response as the semantics defines it (`ResponseV.Violated`). -/
 theorem response_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
@@ -40,9 +27,6 @@ def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
   | .accepted => true
   | _ => false
 
-/-- The trace explore writes for the pair `a then b`: the trace of the run on `ys`, `x` and `y` (`foundTrace`) where,
-run in Lean from the initial state, every step takes place (none faults or is refused), `x` is of kind `a` and
-accepted, and `y` is of kind `b`. -/
 def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x, y])
@@ -52,9 +36,6 @@ def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (
       inputKind T v r.state y = some b then .ok tr
   else .error "does not take the pair's kinds in a row"
 
-/-- A trace explore writes for a pair reads as the spec, so verify replays it as passed unless it runs out of tries,
-and every step of its run from the initial state takes place, ending with an accepted input of the pair's first kind
-and then an input of its second. -/
 theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
@@ -71,20 +52,12 @@ theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKin
       exact ⟨foundTrace_reads hv htr, hp⟩
     · cases h
 
-/-- The trace explore writes for a commute target: the trace of the run on `ys` and `x` (`foundTrace`) where, run in
-Lean from the initial state, every step takes place and the cascade of the step on `x` breaks the target
-(`commuteBreak`). -/
 def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
   if TakenRun T (State.init v) (ys ++ [x]) ∧ (commuteBreak T (run T v (State.init v) ys).1 x k1 k2).isSome then .ok tr
   else .error "breaks no commute target of these kinds"
 
-/-- A trace explore writes for a commute target reads as the spec, so verify replays it as passed unless it runs out
-of tries, every step of its run from the initial state takes place, and some order of the cascade its last step
-starts reaches, within its fuel, a step in progress with two waiting own effects of the target's kinds whose orders
-show that they do not commute from it (`commute_violates`): a run reaches the state, so the order of own steps changes
-an outcome of the spec. -/
 theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
@@ -114,7 +87,6 @@ namespace Tazuna.Cli
 open Lean (Json)
 open Tazuna.Ir Tazuna.Ir.Step Tazuna.Smt Tazuna.Trace Tazuna.Explore
 
-/-- A field's values by source in an explore scope. -/
 def sourcesJson {α : Type} (toJson : α → Json) (path ty : String) (s : Sources α) : Json :=
   Json.mkObj [("field", Json.str path), ("type", Json.str ty),
     ("boundaries", Json.arr (s.boundaries.map toJson).toArray),
@@ -125,9 +97,6 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .strs path s => sourcesJson (fun x => Json.str x.1) path "String" s
   | .dates path s => sourcesJson Lean.toJson path "Date" s
 
-/-- An explore line's scope: the written bounds as prove's lines print them (`writtenFields`), which bound the states
-explore keeps, and `itemsAtMost`, which bounds the collections its inputs hold. The waits print ascending and the
-input kinds by their text, not in the order the model writes them. -/
 def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV v.records) (tries : Tries)
     (c : Coverage) (uses : List TimeUse) : List (String × Json) :=
   let sc := tries.scope
@@ -146,13 +115,10 @@ def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV
       Json.mkObj [("input", Json.str k), ("fields", Json.arr (fs.map fun (path, l) =>
         Json.mkObj [("field", Json.str path), ("type", Json.str l.name)]).toArray)]).toArray)]
 
-/-- What explore's searches spent, which the states and transitions budgets measure. -/
 structure ExploreSpent where
   states : Nat
   transitions : Nat
 
-/-- What the explore stage gives the search stage and the run's end: the targets it leaves to search, its lines and
-what the deadline left, and what its searches spent. -/
 structure Explored where
   left : List (String × Target)
   out : StageOut
@@ -163,49 +129,35 @@ def writeTrace (dir file : String) (tr : TraceFile) : IO Unit := do
   if let some d := path.parent then IO.FS.createDirAll d
   Smt.writeWhole path (String.join (tr.wires.map (·.text ++ "\n")))
 
-/-- Removes the trace at `file` under `dir`, where there is one: no line of the run reached or broke its target. -/
 def unwriteTrace (dir file : String) : IO Unit := do
   let path := System.FilePath.mk dir / file
   if ← path.pathExists then IO.FS.removeFile path
 
-/-- Removes every trace under `dir`, and each directory under it that is left empty. A run with no `--only` owns its
-directory, as a build tool owns its output tree: it writes every trace its lines name, so the directory then holds
-exactly those, and no trace of a target the spec renamed or removed stays for verify to replay. -/
 def clearTraces (dir : String) : IO Unit := do
   let root := System.FilePath.mk dir
   unless ← root.isDir do return
   let paths ← root.walkDir
   for p in paths do
     if p.extension == some "jsonl" && !(← p.isDir) then IO.FS.removeFile p
-  -- Deepest first, so a directory whose subdirectories go is empty when its turn comes.
   for d in (← paths.filterM (·.isDir)).qsort (·.components.length > ·.components.length) do
     if (← d.readDir).isEmpty then IO.FS.removeDir d
 
 def unwriteTarget (dir service : String) (t : Target) : IO Unit := do
   unwriteTrace dir (traceFile service t)
 
-/-- What explore's lines say of one target: the run it found, as its trace, its number of inputs and the met line's
-further fields, and the kinds of the met and unmet lines, with the assumptions the unmet line names. -/
 structure Row where
   met : Option (TraceFile × Nat × List (LineField × Json))
   metKind : ExploreKind
   unmetKind : ExploreKind
   assumes : List Assumed
 
-/-- A trace error of the run explore found, as the stop message for the target `pre` names. -/
 def foundRun {α : Type} (pre : String) (r : Except String α) : Except String α :=
   r.mapError (s!"{pre}the run explore found {·}")
 
-/-- How a service's search ended: with what it found, or at the run's deadline first, which halts the run as timed out. -/
 inductive BfsEnd (v : ServiceV) where
   | found (f : Found v)
   | deadline
 
-/-- The explore stage: for each service, the search over its states where prove left a target to it, and one line
-per such target. A target whose route ends at prove (`Target.route`) gets no line, and its trace goes. A target explore
-reaches or breaks ends here; one it does not gets `Explore.inconclusive` where an unmet line would not judge it
-(`judgesUnmet`), and ends here unless its route goes on to search and `searches` says search runs next, which then owns
-its trace. -/
 def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM (Option Explored) := do
   let { cm, name, opts, .. } := r
   let runStop := r.solver.stop
@@ -215,7 +167,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
   let mut verdicts : Array (String × Target × Kind) := #[]
   let mut states := 0
   let mut transitions := 0
-  -- A service prove did not finish keeps every pair of input kinds unfinished too: prove lists the rest.
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
       (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
     if opts.keeps s t none then unfinished := unfinished.push (s, t)
@@ -230,13 +181,10 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let sc := cm.scope v sv.mem
     let tries : Tries :=
       { scope := sc, named := c.program.defs.namedIds, spans := c.program.defs.spans, limits := kindLimits v }
-    -- The search is pure; past the deadline its service's lines are not printed, nor any later service's.
     let cutOff := unfinished ++ (taken.map (v.name, ·.target)).toArray
     if ← runStop.deadlinePassed then
       unfinished := cutOff
       continue
-    -- Each pair of own kinds of each commute target explore takes, checked on the cascades the search runs. Kinds of
-    -- one content share a name, so a target may stand for several pairs: each is checked.
     let placesOf (pr : Proved) : List (Ir.OwnKey × Ir.OwnKey) :=
       let ⟨⟨t, objects⟩, _, _⟩ := pr
       match t, objects with
@@ -258,8 +206,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
         runStop.halt .timeout
         unfinished := cutOff
         continue
-    -- `faultTargets_cover` leaves an own effect's acceptance to check's reading of the sends, so a fault no target of
-    -- the service meets would print no line: it is reported as a bug instead.
     let faultTargets := proveds.filterMap fun pr => match pr.target with
       | .fault g => some g
       | _ => none
@@ -274,7 +220,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
     printLine (.explore .covered) [(.service, Json.str v.name), (.scope, Json.mkObj scope),
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)]
-    -- Where the target's pairs start among `checks`.
     let mut firstCheck := 0
     for pr in taken do
       let ⟨⟨t, objects⟩, _, _⟩ := pr
@@ -284,7 +229,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       let pre := s!"service {v.name}, {t.text}: "
       let row? : Except String Row := match t, objects with
         | .behavior g, _ => do
-          -- The first met has the fewest inputs (`Hits`).
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
             pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
           pure ⟨met, .reached, .unreached, Assumption.ofRuns.map .run⟩
@@ -319,8 +263,6 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       match row.met with
       | some (tr, _) => writeTrace dir file tr
       | none =>
-        -- A target explore did not reach or break goes on to search where its route does and search runs next; search
-        -- then owns its trace.
         if searches && t.route pr.leaves == .search then left := left.push (v.name, t)
         else unwriteTrace dir file
       verdicts := verdicts.push (v.name, t, .explore kind)

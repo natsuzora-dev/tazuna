@@ -1,7 +1,5 @@
 import Tazuna.Cli.Check
 
-/-! The `explain` command: what each kind of line means (`Kind.explanation`). -/
-
 namespace Tazuna
 
 open Lean (Json)

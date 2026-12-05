@@ -1,44 +1,30 @@
 import Tazuna.Smt.State
 
-/-! The written bounds as terms: the Bool term that holds exactly when the value a model gives a state's records and
-instance tables, or an input's values, is within the scope's written bounds (`Written.state`, `Written.input`). A
-collection's slots are as many as the largest bound of its type, or more where a literal or a captured value is longer
-(`stepSlots`), so the term asks `size ≤ n` only where a collection's bound `n` is below its slots, as `atomsT` asks only
-what decoding asks beyond the sort; where every bound is its slots the term is `tt` and the scripts do not change. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The conjunction, without the `tt`s. -/
 def andAll : List (Term .bool) → Term .bool
   | [] => tt
   | c :: cs => andT c (andAll cs)
 
-/-- `c` where the slot whose flag is `f` is occupied: `tt` where `c` is. -/
 def guardT (f c : Term .bool) : Term .bool :=
   match c with
   | .bool true => tt
   | _ => .or (.not f) c
 
-/-- `a` where `c` holds, else `b`: `tt` where both are. -/
 def iteT (c a b : Term .bool) : Term .bool :=
   match a, b with
   | .bool true, .bool true => tt
   | _, _ => .ite c a b
 
-/-- Whether the occupied ones of the slots `S` of a collection of `k` slots are within `n`: `tt` where `n` bounds
-nothing or is at least `k`, as no value of the slots holds more. -/
 def sizeLeT {ss : List SmtSort} (n : Option Nat) (k : Nat) (S : List (Slot ss)) : Term .bool :=
   match n with
   | some n => if n < k then .le (sizeT S) (.int n) else tt
   | none => tt
 
-/-- The terms that ask something: a context leaves out each `tt`, so a script whose bounds are its slots is as it
-was. -/
 def asking (cs : List (Term .bool)) : List (Term .bool) := cs.filter fun c => match c with | .bool true => false | _ => true
 
-/-- A collection of `k` slots `S` within `top`, and `item` of each occupied slot's items. -/
 def slotsCapT {ss : List SmtSort} (top : Option Nat) (k : Nat) (S : List (Slot ss)) (item : SlotItems ss → Term .bool) :
     Term .bool :=
   andT (sizeLeT top k S) (andAll (S.map fun sl => guardT sl.1 (item sl.2)))
@@ -47,7 +33,6 @@ section
 variable (L : Layout)
 
 mutual
-/-- Every list, bag and table inside the value `x` of type `t`, `x` included, within `n` (`Ty.atMost`). -/
 def capT (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
     | some (_, k, dt) => slotsCapT n k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT n t xs.1
@@ -65,17 +50,14 @@ def capT (n : Option Nat) : (t : Ty) → Term (L.sort t) → Term .bool
     | some _ => capAlts n (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
   | _, _ => tt
-/-- The fields from field `j` of constructor `k` of datatype `d` within `n`. -/
 def capFields (n : Option Nat) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
   | [], _, _ => tt
   | t :: ts, x, j => andT (capT n t (.sel d k j x)) (capFields n d k ts x (j + 1))
-/-- Whichever constructor, from `k`, built `x` within `n`. -/
 def capAlts (n : Option Nat) (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
   | k, fs :: vs, x => iteT (Term.is d k x) (capFields n d k fs x 0) (capAlts n d (k + 1) vs x)
 end
 
-/-- A named collection within `m`, and the collections inside its items within `n` (`Ty.named`). -/
 def namedT (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
   | .list t, x => match L.coll? (.list t) [t] with
     | some (_, k, dt) => slotsCapT (some m) k (slotsOf (L.dtOf (.list t)) dt k [L.sort t] x) fun xs => capT L n t xs.1
@@ -88,30 +70,25 @@ def namedT (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .b
     | none => tt
   | t, x => capT L n t x
 
-/-- Field `j` of the records within the written bounds (`Written.field`). -/
 def fieldBoundT (w : Written) (j : Nat) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
   match w.fields.lookup j with
   | some m => namedT L w.atMost m t x
   | none => capT L w.atMost t x
 
-/-- The fields from field `j` of constructor `k` of datatype `d` within the written bounds. -/
 def fieldsRT (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Term .bool
   | [], _, _ => tt
   | t :: ts, x, j => andT (fieldBoundT L w j t (.sel d k j x)) (fieldsRT w d k ts x (j + 1))
 
-/-- Whichever constructor of the records, from `k`, built `x` within the written bounds. -/
 def altsRT (w : Written) (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
   | k, fs :: vs, x => iteT (Term.is d k x) (fieldsRT L w d k fs x 0) (altsRT w d (k + 1) vs x)
 
-/-- The records `x` of type `t` within the written bounds (`Written.records`). -/
 def recordsT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
   | .adt i a vs, x => match L.find? (.adt i a vs) with
     | some _ => altsRT L w (L.dtOf (.adt i a vs)) 0 vs x
     | none => tt
   | t, x => capT L w.atMost t x
 
-/-- Each machine's table of instances within the written bounds (`Written.instances`). -/
 def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms → Term .bool
   | [], .nil => tt
   | m :: ms, .cons x xs => andT (match L.coll? m.table [m.key, m.state] with
@@ -119,11 +96,9 @@ def instancesT (w : Written) {r e : Ty} : (ms : List (MachineV r e)) → PerMach
           andT (capT L w.atMost m.key ys.1) (capT L w.atMost m.state ys.2.1)
       | none => tt) (instancesT w ms xs)
 
-/-- A state's records and instance tables within the written bounds (`Written.state`). -/
 def boundsT {v : ServiceV} (records : Term (L.sort v.records)) (tables : PerMachine (fun m => Term (L.sort m.table)) v.machines) : Term .bool :=
   andT (recordsT L L.written v.records records) (instancesT L L.written v.machines tables)
 
-/-- An input's values within the written bounds (`Written.input`). -/
 def inputT {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Term .bool
   | .command i caller input => andT (capT L L.written.atMost v.caller caller)
       (capT L L.written.atMost (v.commands.get i).input input)
@@ -166,9 +141,6 @@ theorem holds_sizeLeT {ss : List SmtSort} {S : List (Slot ss)} {sv : List (Bool 
       omega
     · simp only [holds_tt, true_iff]; omega
 
-/-- The items' part of `slotsCapT`: where the occupied slots hold the items `ys` (`Holds2`) and `item` holds of a slot's
-items exactly when `P` does of the item they code, every occupied slot's term holds exactly when `P` holds of every
-item. -/
 theorem holds_guards {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {item : SlotItems ss → Term .bool}
     {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → (Holds M (item xs) ↔ P y)) :
     (S : List (Slot ss)) → (sv : List (Bool × List Val)) → SlotsDen M S sv → (ys : List α) → Holds2 E ys sv →
@@ -192,7 +164,6 @@ theorem holds_guards {α : Type} {ss : List SmtSort} {E : α → List Val → Pr
         rw [holds_guards hitem S sv hS ys hh0.2, hitem xs y (hxs ▸ hh0.1)]
         simp
 
-/-- `slotsCapT` holds exactly when the collection's items `ys` are within `top` and `P` holds of every item. -/
 theorem holds_slotsCapT {α : Type} {ss : List SmtSort} {E : α → List Val → Prop} {item : SlotItems ss → Term .bool}
     {P : α → Prop} (hitem : ∀ (xs : SlotItems ss) y, E y (SlotItems.denotes M xs) → (Holds M (item xs) ↔ P y))
     {S : List (Slot ss)} {sv : List (Bool × List Val)} (hS : SlotsDen M S sv) {ys : List α} (hh : Holds2 E ys sv)
@@ -223,7 +194,6 @@ theorem all_perm {α : Type} {P : α → Bool} {ys xs : List α} (h : ys.Perm xs
   exact ⟨fun hy x hx => hy x (h.mem_iff.2 hx), fun hx y hy => hx y (h.mem_iff.1 hy)⟩
 
 mutual
-/-- `capT` holds exactly when the value its term codes is within the bound (`Ty.atMost`). -/
 theorem capT_iff (n : Option Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
     (Holds M (capT L n t x) ↔ Ty.atMost n t y = true)
   | .list t, x, xs, ⟨d, k, dt, sv, hc, hl, hv, hw, hh⟩ => by
@@ -410,19 +380,16 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
-/-- `boundsT` holds exactly when the records and instances its terms code are within the written bounds. -/
 theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term (L.sort v.records)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
     (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
     Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_data r _ hr),
     instancesT_iff _ _ _ _ hm]
 
-/-- `boundsT` of a state's terms holds exactly when the state they code is within the written bounds. -/
 theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) :
     Holds M (boundsT L S.records S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.records hS.machines
 
-/-- `inputT` holds exactly when the input a model's values decode to is within the written bounds. -/
 theorem inputT_iff {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v shs n} {x : Input v} (h : inp.decode M L hc = some x) :
     Holds M (inputT L inp) ↔ L.written.input x = true := by

@@ -1,14 +1,12 @@
 import Tazuna.Linter
 
-/-! The generic list lemmas: `Forall2`, `Multi` (related as multisets) and their lemmas, and the lemmas on maps,
-permutations and `Nodup` the proofs share. Core Lean has no `List.Forall₂`. -/
+/-! Core Lean has no `List.Forall₂`. -/
 
 namespace Tazuna.Ir
 
 section
 variable {α α' β β' γ δ ε : Type}
 
-/-- `R` relates the lists item by item. -/
 def Forall2 (R : α → β → Prop) : List α → List β → Prop
   | [], [] => True
   | a :: as, b :: bs => R a b ∧ Forall2 R as bs
@@ -35,7 +33,6 @@ theorem forall2_flip {R : α → β → Prop} : {as : List α} → {bs : List β
   | [], [], _ => trivial
   | _ :: _, _ :: _, ⟨h, hs⟩ => ⟨h, forall2_flip hs⟩
 
-/-- Related lists read the other way round relate under a relation that reads each pair the other way round. -/
 theorem Forall2.inv {r : α → β → Prop} {r' : β → α → Prop} (h : ∀ a b, r a b → r' b a) :
     {xs : List α} → {ys : List β} → Forall2 r xs ys → Forall2 r' ys xs
   | [], [], _ => trivial
@@ -94,7 +91,6 @@ theorem forall2_zipIdx_length {R : α × Nat → β → Prop} (xs : List α) (n0
     (h : Forall2 R (xs.zipIdx n0) ps) : ps.length = xs.length := by
   rw [← forall2_length h, List.length_zipIdx]
 
-/-- Sorting two related lists by orders that agree on related items keeps them related. -/
 theorem forall2_mergeSort {R : α → β → Prop} {le : α → α → Bool} {le' : β → β → Bool} {as : List α} {bs : List β}
     (h : Forall2 R as bs) (hle : ∀ a b a' b', R a a' → R b b' → le a b = le' a' b') :
     Forall2 R (as.mergeSort le) (bs.mergeSort le') := by
@@ -178,7 +174,6 @@ theorem forall2_mem_right {R : α → β → Prop} : {as : List α} → {bs : Li
     · obtain ⟨a', ha', h'⟩ := forall2_mem_right hs b' hb; exact ⟨a', by simp [ha'], h'⟩
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
-/-- Forall2 survives reordering the right list, with the left list reordered alike. -/
 theorem forall2_perm {R : α → β → Prop} {bs bs' : List β} (hp : bs.Perm bs') :
     ∀ {as : List α}, Forall2 R as bs → ∃ as', as'.Perm as ∧ Forall2 R as' bs' := by
   induction hp with
@@ -262,7 +257,6 @@ theorem mapM_forall2 {f : α → Option β} : {as : List α} → {bs : List β} 
 
 end
 
-/-- Lists related as multisets: item by item once the second is reordered. -/
 def Multi {α β : Type} (r : α → β → Prop) (xs : List α) (ys : List β) : Prop := ∃ zs, Forall2 r xs zs ∧ zs.Perm ys
 
 section Multi
@@ -377,7 +371,6 @@ theorem forall2_of_map {r' : γ → δ → Prop} {f : α → γ} {g : β → δ}
   | _ :: _, _ :: _, ⟨hab, h⟩ => ⟨hfg _ _ hab, forall2_of_map hfg h⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- Multisets related through maps relate where the relation of the images gives the relation. -/
 theorem Multi.of_map {r' : γ → δ → Prop} {f : α → γ} {g : β → δ} (hfg : ∀ a b, r' (f a) (g b) → r a b)
     {xs : List α} {ys : List β} : Multi r' (xs.map f) (ys.map g) → Multi r xs ys
   | ⟨zs, h, hz⟩ => by
@@ -414,7 +407,6 @@ where
     | _ :: _, _ :: _, ⟨hab, h⟩ => by simp only [List.flatMap_cons]; exact (hfg _ _ hab).append (go h)
     | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- Where the images have no repeats, the map is one to one on the list. -/
 theorem nodup_map_inj {f : α → β} {a b : α} : {l : List α} → (l.map f).Nodup → a ∈ l → b ∈ l → f a = f b →
     a = b
   | x :: l, hnd, ha, hb, he => by
@@ -427,7 +419,6 @@ theorem nodup_map_inj {f : α → β} {a b : α} : {l : List α} → (l.map f).N
 
 end Multi
 
-/-- Lists whose images under `f` and `g` are the same multiset relate item by item once the second is reordered. -/
 theorem multi_of_perm_map {α β γ : Type} {f : α → γ} {g : β → γ} :
     (xs : List α) → (ys : List β) → (xs.map f).Perm (ys.map g) → Multi (fun a b => f a = g b) xs ys
   | [], ys, h => by
@@ -449,7 +440,6 @@ theorem map_eq_of_forall2 {α β γ : Type} {f : α → γ} {g : β → γ} :
   | _ :: _, _ :: _, ⟨h, hs⟩ => by rw [List.map_cons, List.map_cons, h, map_eq_of_forall2 hs]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- Lists related item by item once the second is reordered have images that are the same multiset. -/
 theorem perm_map_of_multi {α β γ : Type} {f : α → γ} {g : β → γ} {xs : List α} {ys : List β}
     (h : Multi (fun a b => f a = g b) xs ys) : (xs.map f).Perm (ys.map g) := by
   obtain ⟨zs, h, hz⟩ := h
@@ -517,7 +507,6 @@ theorem forall2_flatMap_mem {α β γ δ : Type} {r : α → β → Prop} {r' : 
 
 end
 
-/-- `mapM` succeeds exactly when `f` succeeds on every item. -/
 theorem mapM_isSome {α β : Type} (f : α → Option β) : (xs : List α) → (xs.mapM f).isSome = xs.all fun x => (f x).isSome
   | [] => rfl
   | x :: xs => by
@@ -588,7 +577,6 @@ theorem mapM_multi {r : α → γ → Prop} {S : β → δ → Prop} {f : α →
   obtain ⟨es, hes, hp'⟩ := mapM_perm hp hds
   exact ⟨es, hes, ds, hs, hp'⟩
 
-/-- Items each written by `f` and read back two ways, by `g` from the item and by `k` from what `f` wrote. -/
 theorem mapM_two {f : α → Option β} {g : α → Option γ} {k : β → Option δ} {S : γ → δ → Prop}
     (h : ∀ a b, f a = some b → ∃ c d, g a = some c ∧ k b = some d ∧ S c d) :
     (xs : List α) → (bs : List β) → xs.mapM f = some bs →
@@ -609,8 +597,6 @@ theorem mapM_of_forall2 {α γ : Type} {f : α → Option γ} : {xs : List α} �
   | _ :: _, _ :: _, ⟨h, hs⟩ => by simp [List.mapM_cons, h, mapM_of_forall2 hs]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
-/-- Items read two ways, `f` from one list and `g` from another, whose readings relate item by item, read a third way
-`d` from the second list. -/
 theorem mapM_back {f : α → Option γ} {g : β → Option δ} {ε : Type} {d : β → Option ε} {R : γ → δ → Prop}
     {S : α → ε → Prop} (h : ∀ x w a c, f x = some a → g w = some c → R a c → ∃ y, d w = some y ∧ S x y) :
     {xs : List α} → {ws : List β} → {as : List γ} → {cs : List δ} → xs.mapM f = some as → ws.mapM g = some cs →

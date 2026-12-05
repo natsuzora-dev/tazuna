@@ -3,9 +3,6 @@ import Tazuna.Semantics.Order
 import Tazuna.Semantics.TyPredicates
 import Tazuna.Enum
 
-/-! The structure rules: what a spec's structure must satisfy before any step runs. Each broken rule is one finding,
-named after the definition that breaks it. -/
-
 namespace Tazuna.Ir
 
 inductive Illegal where
@@ -98,9 +95,6 @@ enum_table Illegal
 
 end Illegal
 
-/-- A number the spec or a model writes, with where (`place`, empty for the model's own) and the name the DSL gives
-it, and its least legal value: every such number is one row of one table, checked by one rule (`Illegal.minimum`), as
-JSON Schema gives every number one `minimum` keyword. A duration (`ms`) is in milliseconds. -/
 structure Least where
   place : String
   name : String
@@ -109,8 +103,6 @@ structure Least where
   ms : Bool
 deriving BEq
 
-/-- A broken structure rule as check prints it: its kind and message, and for `Illegal.minimum` the row below its
-least value, whose parts the line also carries as fields, as ajv's error carries its keyword's params. -/
 structure Finding where
   kind : Illegal
   message : String
@@ -171,12 +163,10 @@ def duplicates (names : List String) : List String :=
 section
 variable {r e c : Ty}
 
-/-- What a declaration entry or a handle is. -/
 inductive DeclKind where
   | command | query | externalCommand | externalQuery | source
 deriving DecidableEq, Repr
 
-/-- The kind as messages and lines name it. -/
 def DeclKind.text : DeclKind → String
   | .command => "command"
   | .query => "query"
@@ -184,7 +174,6 @@ def DeclKind.text : DeclKind → String
   | .externalQuery => "external query"
   | .source => "source"
 
-/-- Whether an external owns entries of the kind. -/
 def DeclKind.isExternal : DeclKind → Bool
   | .externalCommand | .externalQuery => true
   | .command | .query | .source => false
@@ -196,7 +185,6 @@ def DeclaredV.kind : DeclaredV r e c → DeclKind
   | .externalQuery .. => .externalQuery
   | .source .. => .source
 
-/-- The types that, with the kind and name, make an entry the handle it is. -/
 def DeclaredV.types : DeclaredV r e c → List Ty
   | .command x => [r, e, c, x.input, x.rejection]
   | .query x => [r, c, x.input, x.output]
@@ -204,19 +192,16 @@ def DeclaredV.types : DeclaredV r e c → List Ty
   | .externalQuery _ i o _ => [i, o]
   | .source _ t => [t]
 
-/-- The types that cross the wire when the handle is used. -/
 def DeclaredV.wireTypes : DeclaredV r e c → List Ty
   | .command x => [x.input, x.rejection]
   | .query x => [x.input, x.output]
   | d => d.types
 
-/-- What names a handle: its kind, its name, and the types that make it that handle. -/
 structure HandleKey where
   kind : DeclKind
   name : String
   types : List Ty
 
-/-- Whether two keys name one handle. -/
 def HandleKey.same (a b : HandleKey) : Bool :=
   a.kind == b.kind && a.name == b.name && (Ty.sames a.types b.types).isSome
 
@@ -230,22 +215,17 @@ theorem HandleKey.same_iff {a b : HandleKey} :
   · rintro ⟨hk, hn, ht⟩
     exact ⟨⟨hk, hn⟩, ht ▸ Ty_sames_self _⟩
 
-/-- The entry's key among the entries of owners of any types. -/
 def DeclaredV.key (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.types⟩
 
-/-- The entry's key as an own effect or a scenario step names it within its service: by the types that cross the
-wire. -/
 def DeclaredV.wireKey (d : DeclaredV r e c) : HandleKey := ⟨d.kind, d.name, d.wireTypes⟩
 
 end
 
-/-- What a rejection may be: a custom type of the spec's own, Nil, or Never for a command that never rejects. -/
 def Ty.rejectable : Ty → Bool
   | .adt i _ _ => i == PreludeTy.nil.index || i == PreludeTy.never.index || decide (UserDecl i)
   | _ => false
 
 mutual
-/-- Some value of a data type, when the type has one. -/
 def Ty.default? : (t : Ty) → Option t.den0
   | .int | .span => Option.some (0 : Int)
   | .bool => Option.some true
@@ -271,7 +251,6 @@ end
 
 -- Table labels for messages: a field without a label is named by its position.
 set_option linter.tazuna.silentDefault false in
-/-- The labels of a records type's table, bag and list fields, per variant in order. -/
 def collectionFields (T : List TypeDecl) : Ty → List String
   | .adt i _ vs =>
     let decl := variantsAt T i
@@ -287,14 +266,10 @@ def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
 section
 variable {G : List Ty}
 
-/-- The label and index of the field the expression reads off the innermost variable, where it is written
-`x.label`. -/
 def ExprAt.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
   | .field label k _ (.var x) => if x.isHere then some (label, k) else none
   | _ => none
 
-/-- The label and index of the field a function returns of its argument, where it is written `fn(r) { r.label }`, or
-names a global so written, by the table `tbl` of each global's field (innermost first). -/
 def ExprAt.projection? (tbl : List (Option (String × Nat))) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
   | .lam body => body.fieldOfHere?
   | .global v => (tbl[v.idx]?).join
@@ -302,29 +277,20 @@ def ExprAt.projection? (tbl : List (Option (String × Nat))) {Γ : List Ty} {t :
 
 end
 
-/-- The field each global returns of its argument, innermost first (`ExprAt.projection?`). -/
 def Defs.projections {G : List Ty} (defs : Defs G) : List (Option (String × Nat)) := defs.table (·.projection? ·)
 
-/-- The field of the records a bound's collection is, by label and index: its function's source, which must be a
-field projection, as a handle's name must be a literal (`Illegal.handleName`), so the field is known without running
-the function. -/
 def CollectionV.projects {r : Ty} : CollectionV r → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
   | .instances .. => none
 
-/-- The label of the field of the records a bound's collection is (`CollectionV.projects`). -/
 def CollectionV.reads {r : Ty} (c : CollectionV r) : Option String := c.projects.map (·.1)
 
-/-- The index of the field of the records a bound's collection is, in every variant (`CollectionV.projects`). -/
 def CollectionV.field? {r : Ty} (c : CollectionV r) : Option Nat := c.projects.map (·.2)
 
-/-- The collection as messages name it: its field, where its function reads one, or its machine. -/
 def CollectionV.text {r : Ty} : CollectionV r → Option String
   | .instances m _ _ => some s!"the instances of {m}"
   | c => c.reads.map (s!"the field {·}")
 
-/-- A command, query, external command or external query handle the program makes: its name when the program writes it
-as a string literal, and its types. -/
 inductive HandleSite where
   | command (name : Option String) (records event caller input rejection : Ty)
   | query (name : Option String) (records caller input output : Ty)
@@ -342,24 +308,20 @@ def kind : HandleSite → DeclKind
 def name : HandleSite → Option String
   | .command n .. | .query n .. | .externalCommand n .. | .externalQuery n .. => n
 
-/-- The types that, with the kind and name, make it the handle it is, as `DeclaredV.types` lists them. -/
 def types : HandleSite → List Ty
   | .command _ r e c i j => [r, e, c, i, j]
   | .query _ r c i o => [r, c, i, o]
   | .externalCommand _ i o j => [i, o, j]
   | .externalQuery _ i o => [i, o]
 
-/-- The types that cross the wire when the handle is used, as `DeclaredV.wireTypes` lists them. -/
 def wireTypes : HandleSite → List Ty
   | .command _ _ _ _ i j => [i, j]
   | .query _ _ _ i o => [i, o]
   | h => h.types
 
-/-- Whether the entry declares the handle named `n`: the same kind, name and types. -/
 def declaredBy {r e c : Ty} (h : HandleSite) (n : String) (d : DeclaredV r e c) : Bool :=
   d.key.same ⟨h.kind, n, h.types⟩
 
-/-- Whether the handle names the entry, by the name and the types an own effect of it carries. -/
 def names {r e c : Ty} (h : HandleSite) (d : DeclaredV r e c) : Bool :=
   match h.name with
   | some n => d.wireKey.same ⟨h.kind, n, h.wireTypes⟩
@@ -382,7 +344,6 @@ def _root_.Tazuna.Ir.ExprAt.lit? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Opt
   | .str s => some s
   | _ => none
 
-/-- The handle `command`, `query`, `external_command` or `external_query` makes with the name `name`. -/
 def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSite :=
   match p, ts with
   | .externalCommand, [i, o, j] => some (.externalCommand name i o j)
@@ -391,7 +352,6 @@ def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSit
   | .query, [r, c, i, o] => some (.query name r c i o)
   | _, _ => none
 
-/-- The handle a call makes, when it calls `command`, `query`, `external_command` or `external_query`. -/
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option HandleSite :=
   let name : Option String := match args with
     | .cons e _ => e.lit?
@@ -411,23 +371,16 @@ def Prim.spanUnit : Prim → Option Int
   | .durationHours => some 3600000
   | _ => none
 
-/-- A literal a built-in call takes as its first argument. -/
 inductive Lit where
   | int (n : Int)
   | str (s : Str)
 
-/-- How a reading sees an argument: a literal, a context's `now`, a duration of a literal amount with its length in
-milliseconds, or something else. -/
 inductive Arg where
   | lit (l : Lit)
   | now
   | span (ms : Int)
   | other
 
-/-! Each reading below takes the table `tbl` of what each global gives (`Defs.consts`), innermost first, so a constant
-named by a `const` or by a function of no arguments reads as the constant written in place. -/
-
-/-- The position of the global a call of no arguments calls. -/
 def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Nat :=
   match f with
   | .global v => match args with
@@ -435,18 +388,14 @@ def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exp
     | .cons .. => none
   | _ => none
 
-/-- What the table gives for a call of no arguments of a global. -/
 def constOf (tbl : List Arg) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
   (constCall? f args).bind (tbl[·]?)
 
-/-- What the table gives for a global named as a value: a `const`'s value. A function named as a value is no constant,
-though the table holds what a call of it gives. -/
 def globalConst? (tbl : List Arg) {t : Ty} (v : Var G t) : Option Arg :=
   match t with
   | .fn _ _ => none
   | _ => tbl[v.idx]?
 
-/-- The Int an expression of literals, negation, addition, subtraction and multiplication gives. -/
 def ExprAt.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .int n => some n
   | .neg e => (e.intConst tbl).map (- ·)
@@ -472,8 +421,6 @@ def ExprAt.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Op
   | e => (e.intConst tbl).map .int
 
 mutual
-/-- The length in milliseconds of a duration of a literal amount: a duration built-in of a literal Int, a
-`duration.add` of two such, or a call of a function of no arguments that returns one. An amount may be a `const`. -/
 def ExprAt.spanConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .call f args => match constOf tbl f args with
     | some (.span ms) => some ms
@@ -499,15 +446,12 @@ def ExprsAt.args (tbl : List Arg) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg tbl :: es.args tbl
   | .nil => []
 
-/-- What a global defined as `body` gives: a function's, what a call of it with no arguments returns, and a `const`'s,
-its value; each a literal or a literal duration. A function's own `now` is no constant. -/
 def ExprAt.constArg (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
   | .lam body => match body.arg tbl with
     | .now => .other
     | a => a
   | e => e.arg tbl
 
-/-- What each global gives (`ExprAt.constArg`), innermost first. -/
 def Defs.consts {G : List Ty} (defs : Defs G) : List Arg := defs.table (·.constArg ·)
 
 inductive PrimUse where
@@ -556,19 +500,15 @@ end
 
 end
 
-/-- The uses of the built-ins `want` picks in the spec, outside its model's and scenarios' definitions, which only
-`test` runs (`Ty.outsideSteps`). -/
 def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
   | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses defs.consts want
 
-/-- The outside ids the spec names with `outside_id`: each call's literal name, none where it computes the name. -/
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
   (defs.primUses (· == .outsideId)).map fun
     | .call _ (.lit (.str s) :: _) => some s
     | _ => none
 
-/-- An `outside_id` call of the spec whose name is no string literal (`Illegal.outsideIdName`). -/
 def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
   if defs.outsideNames.any (·.isNone) then
     [(Finding.of .outsideIdName "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
@@ -577,19 +517,14 @@ def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
 def tableKeyAdvice : String :=
   "the solver finds an entry by comparing keys, so make the key Int, String, Date, Id, or a custom type or tuple of these"
 
-/-- The name a trace's event line gives the subscription: its source's name, or `owner.name` where the service
-subscribes to another source of that name, as two owners may list sources of one name with other event types. -/
 def ServiceV.eventName (v : ServiceV) (sub : SubscriptionV v.event) : String :=
   if (v.subscriptions.filter (·.name == sub.name)).length ≤ 1 then sub.name
   else match sub.source with
     | some o => o ++ "." ++ sub.name
     | none => sub.name
 
-/-- The names the service's event lines give its subscriptions, in their order. -/
 def ServiceV.eventNames (v : ServiceV) : List String := v.subscriptions.map v.eventName
 
-/-- Whether a service lists the command or query an own handle names, by the name and the types an own effect of it
-carries, as `Step.runOwn` looks it up. Other handles name nothing of the service. -/
 def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   match h with
   | .command (some _) _ _ c _ _ => (Ty.same c v.caller).isSome && v.commands.any fun x => h.names (.command x)
@@ -604,7 +539,6 @@ def ServiceV.leasts (v : ServiceV) : List Least :=
     (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0, true⟩)) ++
     v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, 0, true⟩
 
-/-- The structure rules a service breaks, each rule's findings under its name. -/
 structure ServiceFindings where
   inits : List Finding
   wireNames : List Finding
@@ -623,21 +557,17 @@ structure ServiceFindings where
   tableKeys : List Finding
   responses : List Finding
 
-/-- The rules in the order check reports their findings. -/
 def ServiceFindings.rules : List (ServiceFindings → List Finding) :=
   [inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections,
     keys, minimums, scenarioNames, perScenario, tableKeys, responses]
 
 def ServiceFindings.all (f : ServiceFindings) : List Finding := ServiceFindings.rules.flatMap (· f)
 
-/-- The types the service's own lines carry, each with the words check's findings name it by: its caller, its event,
-its commands' inputs and rejections and its queries' inputs and outputs. -/
 def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
   [("caller", v.caller), ("event", v.event)] ++
     v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
 
-/-- The structure rules the service `v` breaks, whose user types are `T`. -/
 def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
@@ -696,7 +626,6 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
   { inits, wireNames, subscriptionNames, machineNames, reactionNames, owners, wireTypes, stateTypes, unknown, rejections, keys, minimums, scenarioNames, perScenario,
     tableKeys, responses }
 
-/-- The structure rules an external breaks, each rule's findings under its name. -/
 structure ExternalFindings where
   wireNames : List Finding
   owners : List Finding
@@ -704,13 +633,11 @@ structure ExternalFindings where
   rejections : List Finding
   tableKeys : List Finding
 
-/-- The rules in the order check reports their findings. -/
 def ExternalFindings.rules : List (ExternalFindings → List Finding) :=
   [wireNames, owners, wireTypes, rejections, tableKeys]
 
 def ExternalFindings.all (f : ExternalFindings) : List Finding := ExternalFindings.rules.flatMap (· f)
 
-/-- The structure rules the external `x` breaks. -/
 def ExternalV.findings (x : ExternalV) : ExternalFindings :=
   let all := x.declarations
   let wireNames := (duplicates (all.map (·.name))).map fun n =>
@@ -729,7 +656,6 @@ def ExternalV.findings (x : ExternalV) : ExternalFindings :=
     (Finding.of .tableKey s!"{x.name}.{d.name}: its types hold a table whose key is no plain value; {tableKeyAdvice}")
   { wireNames, owners, wireTypes, rejections, tableKeys }
 
-/-- The structure rules a spec breaks, each rule's findings under its name. -/
 structure SpecFindings where
   tagLabels : List Finding
   topNames : List Finding
@@ -740,15 +666,11 @@ structure SpecFindings where
   unlistedSends : List Finding
   capturedKeys : List Finding
 
-/-- The rules in the order check reports their findings. -/
 def SpecFindings.rules : List (SpecFindings → List Finding) :=
   [tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys]
 
 def SpecFindings.all (f : SpecFindings) : List Finding := SpecFindings.rules.flatMap (· f)
 
-/-- The structure rules `s` breaks, by rule, whose user types are `T` and whose program makes `handles` and keeps
-functions at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming
-the definition. -/
 def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : SpecFindings :=
   let tagLabels := T.flatMap fun d => d.variants.filterMap fun var =>
@@ -757,7 +679,6 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     else none
   let names := s.services.map (·.name) ++ s.externals.map (·.name)
   let topNames := (duplicates names).map fun n => (Finding.of .wireName s!"{n} names more than one service or external")
-  -- Each entry as its owner, kind, name and types: the entries of services and externals are typed apart.
   let entries : List (String × HandleKey) :=
     s.services.flatMap (fun v => v.declarations.map fun d => (v.name, d.key)) ++
       s.externals.flatMap fun x => x.declarations.map fun d => (x.name, d.key)
@@ -767,15 +688,11 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     | none => none)
   let perService := s.services.flatMap fun v => (v.findings T).all
   let perExternal := s.externals.flatMap (·.findings.all)
-  -- Each service's `declared` lists every external's declarations; reading it, not `s.externals`, checks the list the
-  -- step encodes requests from.
   let unknownHandles := handles.filterMap fun h => match h.name with
     | none => some (Finding.of .handleName s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")
     | some n =>
       if !h.kind.isExternal || s.services.all fun v => v.declared.any fun (_, d) => h.declaredBy n d then none
       else some (Finding.of .unknownHandle s!"no external declares the {h.kind.text} {n} with these types; add it to an external's declares")
-  -- An own effect runs the command or query its service lists by the effect's name and types, so a service sends only
-  -- what it lists; another service's command would run on records it does not own.
   let unlistedSends := s.services.flatMap fun v => (sent v).filterMap fun h => match h.name with
     | some n => if v.lists h then none else
       some (Finding.of .unknownHandle s!"{v.name} sends the {h.kind.text} {n}, which it does not declare with these types; add it to {v.name}'s declares")
@@ -784,42 +701,28 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     some (Finding.of .tableKey s!"{site.site.global}: a function a structure value keeps captures a table whose key is no plain value; {tableKeyAdvice}")
   { tagLabels, topNames, sharedOwners, perService, perExternal, unknownHandles, unlistedSends, capturedKeys }
 
-/-- Every broken structure rule of `s`, whose user types are `T` and whose program makes `handles` and keeps functions
-at the sites `P`, and whose service `v`'s own sends can name the handles `sent v`, with a message naming the
-definition. -/
 def SpecV.illegal (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (P : List AnySite)
     (sent : ServiceV → List HandleSite) : List Finding :=
   (s.findings T handles P sent).all.eraseDups
 
-/-- Findings of no rule leave none of each rule. -/
 theorem nil_of_rules {F β : Type} {rules : List (F → List β)} {f : F} (h : rules.flatMap (· f) = []) {r : F → List β}
     (hr : r ∈ rules) : r f = [] :=
   List.flatMap_eq_nil_iff.1 h r hr
 
-/-- Whether the entry is an input kind of the service: a command or query it declares, a source it subscribes to, or an
-external command or query whose answers it may receive. A command or query compares by its key, types included, so
-another service's command or query of the same name is none of the service's. -/
 def ServiceV.inputKind {r e c : Ty} (v : ServiceV) : DeclaredV r e c → Bool
   | .source n t => v.subscriptions.any fun sub => sub.name == n && (Ty.same sub.event t).isSome
   | d@(.command _) | d@(.query _) => v.declarations.any (·.key.same d.key)
   | d => v.declared.any fun (_, d') => d'.key.same d.key
 
-/-- A declaration an input kind comes from as lines and messages name it: its kind, and its name after its owner's
-where a service or external other than the one checked declares it, as `event orders.Placed` names a source. -/
 def DeclKind.named (k : DeclKind) : Option String → String → String
   | some o, n => s!"{k.text} {o}.{n}"
   | none, n => s!"{k.text} {n}"
 
-/-- The owner of what the value set is of, for the service `v`: a source's owner as `v`'s subscription to it names it,
-by the source's name and event type as `spec` resolves it, or the external that declares the command or query with its
-types; none for `v`'s own command or query. Two owners may declare entries of one kind and name with other types, so
-the types tell the owner. -/
 def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
   match vs.input with
   | .source n t => (v.subscriptions.find? fun sub => sub.name == n && (Ty.same sub.event t).isSome).bind (·.source)
   | d => (v.declared.find? fun (_, d') => d'.key.same d.key).map (·.1)
 
-/-- The input kind the value set is of, as lines and messages name it (`DeclKind.named`). -/
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
@@ -839,8 +742,6 @@ def ModelV.leasts (m : ModelV) : List Least :=
         | _ => none) ++
       [⟨s!"{sc.service}, search", "steps", sc.steps, 1, false⟩]
 
-/-- Every broken rule of the model's own, whose user types are `T`: its scopes against the services of `spec`, each bound
-of a collection field or machine of the service and at most one per collection, and no number below its least value. -/
 def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
   let limit := Least.findings m.leasts ++ (duplicates (m.budgets.map (·.measure.dslName))).map fun n =>
@@ -873,7 +774,6 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 
-/-- A model with no finding gives every service of its spec a scope. -/
 theorem ModelV.scopeOf_isSome {T : List TypeDecl} {spec : SpecV} {m : ModelV} (h : m.illegal T spec = []) :
     ∀ v ∈ spec.services, (m.scopeOf v).isSome := by
   intro v hv
@@ -894,30 +794,23 @@ def ExprAt.strLit? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .str s => some s.1
   | _ => none
 
-/-- The first expression's text where it is a string literal. -/
 def ExprsAt.headStr? {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Option String
   | .cons e _ => e.strLit?
   | .nil => none
 
-/-- A rule's name as written: the literal of a rule written as the tuple `#("name", cond)`. -/
 def ExprAt.ruleName? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
   | .tuple es => es.headStr?
   | _ => none
 
-/-- The names of a list literal's rules: each one's literal, or none. -/
 def ItemsAt.ruleNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option String)
   | .nil => []
   | .cons e es => e.ruleName? :: es.ruleNames
 
-/-- The names of the rules a list expression gives: its items' where it is a list literal, after any `let`s, else one
-computed name. -/
 def ExprAt.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
   | .list items => items.ruleNames
   | .let_ _ body => body.ruleNames
   | _ => [none]
 
-/-- The names of the rules a function gives, read off its body where it is a lambda, and by the table `tbl` of what
-each global gives (innermost first) where it names a module function; else one computed name. -/
 def ExprAt.lamRuleNames (tbl : List (List (Option String))) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
   | .lam body => body.ruleNames
   | .global v => match tbl[v.idx]? with
@@ -927,30 +820,18 @@ def ExprAt.lamRuleNames (tbl : List (List (Option String))) {Γ : List Ty} {t : 
 
 end
 
-/-- The names of the rules each global gives as a function, innermost first, each read off its body by the entries
-before it (`ExprAt.lamRuleNames`): so `invariants: invariants`, naming a module function, gives the rules that
-function's body names. -/
 def Defs.ruleTable {G : List Ty} (defs : Defs G) : List (List (Option String)) := defs.table (·.lamRuleNames ·)
 
-/-- The names of the rules a kept function gives, read off its source as `Step.broken` reads them: each rule's
-literal, none for a rule whose name is no literal. -/
 def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames f.source.defs.ruleTable
 
-/-- Whether every rule the kept function gives is named by a string literal (`Illegal.computedRuleName`). -/
 def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome
 
-/-- The literal names of the rules a kept function gives. -/
 def Fun.ruleNames {t : Ty} (f : Fun t) : List String := f.written.filterMap id
 
-/-- Whether every rule of the service, its machines, commands and queries is named by a string literal: check's
-computedRuleName rule. -/
 def ServiceV.literalRules (v : ServiceV) : Bool :=
   v.invariants.literal && v.machines.all (·.invariants.literal) &&
     v.commands.all (fun c => c.accepts.literal && c.ensures.literal) && v.queries.all (·.accepts.literal)
 
-/-- The service's rules whose name is no string literal (`Illegal.computedRuleName`), and the rules that share a
-name with another rule of their owner (`Illegal.ruleName`): two such rules are one name that two conditions break, so
-a line naming it cannot tell which. -/
 def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
   let check {t : Ty} (owner what : String) (f : Fun t) : List Finding :=
     (if f.literal then [] else
@@ -962,22 +843,14 @@ def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
       check s!"{v.name}.{c.name}" "ensures rule" c.ensures) ++
     v.queries.flatMap fun q => check s!"{v.name}.{q.name}" "accepts rule" q.accepts
 
-/-- Pairs of distinct names that are one name once ASCII letters are lowered, each pair once. -/
 def caseTwins (names : List String) : List (String × String) :=
   let ns := names.eraseDups
   ns.zipIdx.filterMap fun (n, k) => ((ns.take k).find? (·.toLower == n.toLower)).map (·, n)
 
-/-- The names that differ only by ASCII case where a file path holds them (`Illegal.caseName`): services and externals,
-each service's requests, machines, responses, scenarios and each owner's rules, each external's entries, and the
-variants of each custom type; and a name that folds to `event`, `then` or `and` without being it. No proof reads the
-rule: it keeps two trace or snapshot files apart on a file system that folds case, which `traceFile_inj`, proved for
-exact strings, does not cover. -/
 def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
   let twins (owner what : String) (names : List String) : List Finding :=
     (caseTwins names).map fun (a, b) => (Finding.of .caseName
       s!"{owner}: the {what} names {a} and {b} differ only by case, so a file system that folds case holds their files as one")
-  -- A name spelled exactly as a word a file path parts its names by is escaped (`leadName`, `pairName`, `andName`);
-  -- one that is that word only once case is folded is not, so it is refused.
   let names := s.services.map (·.name) ++ s.externals.map (·.name) ++
     s.externals.flatMap (fun x => x.declarations.map (·.name)) ++ T.flatMap (fun d => d.variants.map (·.name)) ++
     s.services.flatMap fun v => v.commands.map (·.name) ++ v.queries.map (·.name) ++ v.machines.map (·.name)
@@ -998,7 +871,6 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
         twins s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
       v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
 
-/-- A service with no ruleName or computedRuleName finding names every rule by a literal. -/
 theorem ServiceV.literalRules_of_ruleNameRules (v : ServiceV) (h : v.ruleNameRules = []) : v.literalRules = true := by
   simp only [ServiceV.ruleNameRules, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
   simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true]

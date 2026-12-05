@@ -2,10 +2,6 @@ import Tazuna.Explore.Link
 import Tazuna.Trace.ReplayOk
 import Tazuna.Trace.Write
 
-/-! Related nodes move alike: from nodes `Link` relates, each input explore tries from the first has a related one it
-tries from the second, and the two transitions show the same classes, fault and broken responses and reach related
-nodes (`link_move`). -/
-
 namespace Tazuna.Explore
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -23,7 +19,6 @@ variable {R : ValRen}
 variable {α : Type} {leaf : (t : Ty) → t.den0 → List α} {Q : α → α → Prop}
 
 mutual
-/-- Related values hold related leaves, for a leaf that reads related scalars alike. -/
 theorem leavesIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
     (t : Ty) → (x y : t.den0) → Ty.rel0 R t x y → Multi Q (leavesIn leaf t x) (leavesIn leaf t y)
   | .list t, _, _, h => Multi.flatMap (fun a b hab => leavesIn_rel hleaf t a b hab) (Multi.of_forall2 h)
@@ -221,7 +216,6 @@ theorem IdV.le_rel (hmo : R.Mono) {a b a' b' : IdV} (ha : IdV.Rel R a a') (hb : 
       have h' := Nat.compare_eq_gt.1 this.symm
       simp [Nat.not_lt.2 (Nat.le_of_lt h), Nat.not_lt.2 (Nat.le_of_lt h'), Nat.ne_of_gt h, Nat.ne_of_gt h']
 
-/-- Related ids, sorted and deduplicated, relate item by item. -/
 theorem sortIds_rel (hmo : R.Mono) {l l' : List IdV} (h : Multi (IdV.Rel R) l l') :
     Forall2 (IdV.Rel R) (sortIds l) (sortIds l') := by
   obtain ⟨zs, hz, hp⟩ := h
@@ -267,7 +261,6 @@ end Lists
 section Domain
 variable {v : ServiceV} {R : ValRen} {d d' : Domain}
 
-/-- Domains whose leaves relate by `R`. -/
 structure DomRel (R : ValRen) (d d' : Domain) : Prop where
   ints : d.ints = d'.ints
   strs : d.strs = d'.strs
@@ -335,7 +328,6 @@ end Domain
 section Nodes
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
 
-/-- Related nodes offer related ids, in the same order. -/
 theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (count : Nat) :
     Forall2 (IdV.Rel R.ctr) (a.ids sc count) (b.ids sc count) := by
   have hc : ∀ x ∈ (sc.named ++ anonNames sc.named count).map IdV.named, IdV.Rel R.ctr x x := fun x hx => by
@@ -418,14 +410,12 @@ theorem int_sort_perm_eq {l l' : List Int} (h : l.Perm l') : l.mergeSort (· ≤
       simp only [Bool.or_eq_true, decide_eq_true_eq]; omega) l')
     (((List.mergeSort_perm _ _).trans h).trans (List.mergeSort_perm _ _).symm)
 
-/-- Instants that relate up to order, sorted and deduplicated, relate item by item. -/
 theorem sortInts_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l') :
     Forall2 (P.point .ms) ((l.mergeSort (· ≤ ·)).eraseDups) ((l'.mergeSort (· ≤ ·)).eraseDups) := by
   obtain ⟨zs, hz, hp⟩ := h
   have h1 := eraseDups_sort_rel hz
   rwa [int_sort_perm_eq hp] at h1
 
-/-- Related nodes hold related instants, up to order. -/
 theorem held_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) :
     Multi (R.ctr.point .ms) a.held b.held := by
   unfold Node.held
@@ -451,12 +441,10 @@ theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l')
     (fun x y hxy => Multi.of_forall2
       ⟨by simpa [Int.sub_eq_add_neg] using point_add hxy (-1), hxy, point_add hxy 1, trivial⟩) h)
 
-/-- Related nodes give related times to instant fields, in the same order. -/
 theorem times_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
   around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
 
-/-- Related nodes move the clock to related times. -/
 theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
   have hnow := h.state.2.2.2.1
@@ -500,14 +488,12 @@ theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
-/-- Related nodes offer related clock lines to related times. -/
 theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
     Forall2 (Input.Renaming R) (clockLines a t) (clockLines b t') := by
   refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
     (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
       (machinesGet_ren h.state.2.1 j))⟩
 
-/-- Related nodes offer related inputs, in the same order. -/
 theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R) (inputsOf sc a) (inputsOf sc b) := by
@@ -548,7 +534,6 @@ variable {P : ValRen} (n : Option Nat)
 theorem and_eq_and {a b c d : Bool} (h1 : a = b) (h2 : c = d) : (a && c) = (b && d) := by rw [h1, h2]
 
 mutual
-/-- A renaming keeps every collection's number of items, so values it relates are within the same bounds. -/
 theorem Ty.atMost_rel : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.atMost n t x = Ty.atMost n t y
   | .list t, xs, ys, h => by
     have h' : Forall2 (Ty.rel0 P t) (xs : List t.den0) (ys : List t.den0) := h
@@ -628,7 +613,6 @@ theorem Written.instances_rel (w : Written) {r e : Ty} : (ms : List (MachineV r 
       forall2_all_eq (fun _ _ hi => by rw [Ty.atMost_rel w.atMost m.key hi.1, Ty.atMost_rel w.atMost m.state hi.2]) h.1
     simp only [Written.instances, forall2_length h.1, Written.instances_rel w ms h.2, ha]
 
-/-- A renaming keeps a state within the written bounds or past them: explore keeps related states alike. -/
 theorem Written.state_ren (w : Written) {v : ServiceV} {R : Renaming} {s s' : State v} (h : Step.StateRen R s s') :
     w.state s = w.state s' := by
   simp only [Written.state, Written.records_rel w _ h.1, Written.instances_rel w _ h.2.1]
@@ -654,8 +638,6 @@ theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t
 theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : RequestV e} (h : RequestV.Rel P r r') : r.name = r'.name := by
   cases h; rfl
 
-/-- Related inputs from related states are of one kind: the kind reads names, constructors and the pending request an
-answer names, which a renaming keeps. -/
 theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
     inputKind T v s x = inputKind T v s' x' := by
   cases hx with
@@ -691,7 +673,6 @@ theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result
     | (cases ‹Inadmissible› <;> rfl)
     | (rename_i h _ _ _ _ _ _ _; simp only [answerClasses, variantOf_rel h])
 
-/-- Waiting triggers related by `R`. -/
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
 theorem watchStep_rel (ho : Ordered T v) {resp : ResponseV v.records v.event} (hresp : resp ∈ v.responses)
@@ -766,8 +747,6 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
 
-/-- Related nodes on related inputs show the same classes, the same fault and the same broken responses, reach
-related nodes, break the same commute targets in their cascades, and take place alike. -/
 theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
     classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
@@ -817,9 +796,6 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-/-- From linked nodes, each input explore tries from the first has one it tries from the second whose transition shows
-the same classes, fault and broken responses, reaches a linked node, is accepted where the first is, is of the
-first's kind, breaks the same commute targets, and takes place where the first does. -/
 theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧

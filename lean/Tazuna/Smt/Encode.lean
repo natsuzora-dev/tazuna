@@ -5,66 +5,36 @@ import Tazuna.Semantics.Sites
 import Tazuna.Semantics.Bounded
 import Tazuna.Smt.TyPredicates
 
-/-! The encoding of typed IR expressions as SMT terms. It follows `eval` clause by clause: a value of a first-order
-type is coded as a term, a list too (slots in order, sized by its type's longest literal), and a function as a Lean
-function on codes, so lambdas, calls, globals and built-ins encode the way they evaluate. Each code comes with a
-condition, a Bool term that holds when no collection outgrew the slots its layout gives it; a caller states it as
-the bound it checks within. Whatever has no exact encoding is a gap with its reason (`EncodeGap`), never approximated.
-
-Types become sorts by a `Layout`: Int, String and Date are SMT Ints and Strings, Bool is SMT Bool, and every other
-first-order type is a datatype the layout lists. `encode_exact` proves that in every model where the condition
-holds, the code denotes what `eval` computes. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- A construct a spec can write that the fragment leaves out. -/
 inductive Unencodable where
-  /-- A value of the type is a function or a handle where the encoding needs a term. -/
   | function (t : Ty)
-  /-- The type has no `==` term: a function, a type variable or a structure value other than a fresh-id source. -/
   | equality (t : Ty)
-  /-- A handle, command or query named by an expression that is no literal. -/
   | dynamicName
   | builtin (name : String)
-  /-- A kept function whose result is effects. -/
   | effectClosure
-  /-- A value of the type holds a type variable or a structure value (a service, a machine), which have no sort. -/
   | unsortable (t : Ty)
-  /-- A value the spec writes of the type (a listed caller, a machine's initial state) holds a collection with more
-  items than the type's slots: a bound is below it. -/
   | slots (t : Ty)
-  /-- A value of the type, written or decoded as a whole, holds a table whose key is no plain value, so its
-  well-formedness (distinct keys) has no term. -/
   | tableKey (t : Ty)
 deriving Repr
 
-/-- What a layout lacks that an encoding needs. A layout built for the program has none of these. -/
 inductive LayoutGap where
-  /-- The datatype of the type, a datatype a default or a constant of it needs, or slots for a constant of it. -/
   | type (t : Ty)
-  /-- A variant of the effect datatype for the kind of effect, or a pending shape or external for it. -/
   | effectKind (name : String)
-  /-- An instance table with fewer slots than its machine's instance bag. -/
   | instanceSlots (t : Ty)
 deriving Repr
 
-/-- Why an expression has no encoding: a construct of the spec the fragment leaves out, or a gap in the layout. -/
 inductive EncodeGap where
   | unencodable (l : Unencodable)
   | layout (g : LayoutGap)
 deriving Repr
 
-/-- An encoder's terms with their condition: what the terms ask of the values (exact against the step's `Fits`). -/
 structure Encoded (α : Type) where
   out : α
   cond : Term .bool
 
-/-- One kind of effect a program writes: a request to the external command (with a rejection type) or query `name`
-of these types, from the event type `event`, whose `on_answer` and (for a query) `ensures` are written at these
-sites. An effect of the kind is coded by its variant of the effect datatype, whose fields are what varies: the input
-and the values each site captured. -/
 instance {i o : Ty} {j : Option Ty} : DecidableEq (Ensures (fun _ => SiteKey) i o j)
   | .command, .command => isTrue rfl
   | .query a, .query b => if h : a = b then isTrue (h ▸ rfl) else isFalse fun e => by cases e; exact h rfl
@@ -79,54 +49,36 @@ structure EffectKey where
   answer : SiteKey
 deriving DecidableEq
 
-/-- The types of the values a query's `ensures` site captured; none for a command, which has no `ensures`. -/
 def _root_.Tazuna.Ir.Ensures.keyΓ {i o : Ty} : {j : Option Ty} → Ensures (fun _ => SiteKey) i o j → List Ty
   | _, .command => []
   | _, .query s => s.Γ
 
-/-- The types of what varies among the effects of a kind. -/
 def EffectKey.fields (k : EffectKey) : List Ty :=
   [k.input, .tuple k.ensures.keyΓ, .tuple k.answer.Γ]
 
-/-- The types an own kind's internal step builds values of beyond its command's or query's: the captured values'
-tuple, and for a command the `Ok(Nil)` or `Error` its `on_answer` takes. -/
 def _root_.Tazuna.Ir.OwnKey.stepTys : OwnKey → List Ty
   | .command _ _ _ _ j a => [Ty.nil, Ty.result Ty.nil j, .tuple a.Γ]
   | .query _ _ _ _ _ a => [.tuple a.Γ]
 
-/-- The datatypes a script declares: each type in the list is datatype `D<i>` by its position, with the number of
-slots it holds when it is a bag, a table or a list. `effects` and `owns` list the kinds of effect values the script
-codes: the type `Effect(event)` is a datatype with one variant per kind of that event type, requests first.
-`written` is the scope's bounds by position, which a script asks of its states and inputs where they are below the
-slots. -/
 structure Layout where
   types : List (Ty × Nat) := []
   effects : List EffectKey := []
   owns : List OwnKey := []
   written : Written := {}
 
-/-- The request kinds of effect of the event type `e`, in the order of their variants. -/
 def Layout.effectsOf (L : Layout) (e : Ty) : List EffectKey := L.effects.filter fun k => (Ty.same k.event e).isSome
 
-/-- The own kinds of effect of the event type `e`, in the order of their variants, after the request kinds'. -/
 def Layout.ownsOf (L : Layout) (e : Ty) : List OwnKey := L.owns.filter fun k => (Ty.same k.event e).isSome
 
-/-- The fields of every variant of the effect datatype of the event type `e`. -/
 def Layout.effectFields (L : Layout) (e : Ty) : List (List Ty) :=
   (L.effectsOf e).map (·.fields) ++ (L.ownsOf e).map (·.fields)
 
-/-- The datatype index and slot count of the first type of `ts` the same as `t`, counting indices from `d`. -/
 def Layout.findFrom (t : Ty) : List (Ty × Nat) → Nat → Option (Nat × Nat)
   | [], _ => none
   | (u, n) :: ts, d => if (Ty.same u t).isSome then some (d, n) else findFrom t ts (d + 1)
 
-/-- The datatype index and slot count of a type. It walks the table counting indices instead of pairing them first
-with `zipIdx`, whose list was rebuilt on every call and took most of the engine's time on a large spec;
-`Layout.find?_eq` states it as that pairing. -/
 def Layout.find? (L : Layout) (t : Ty) : Option (Nat × Nat) := Layout.findFrom t L.types 0
 
-/-- The datatype of the bag, list or table type `c`, its slot count, and the datatype of its slots, each a flag and
-the items `item`. -/
 def Layout.coll? (L : Layout) (c : Ty) (item : List Ty) : Option (Nat × Nat × Nat) :=
   match L.find? c, L.find? (.tuple (Ty.bool :: item)) with
   | some (d, n), some (dt, _) => some (d, n, dt)
@@ -176,14 +128,11 @@ theorem Layout.find?_eq (L : Layout) (t : Ty) :
     L.find? t = (L.types.zipIdx.find? fun ((u, _), _) => (Ty.same u t).isSome).map fun ((_, n), d) => (d, n) :=
   Layout.findFrom_eq t L.types 0
 
-/-- The datatype a type's values are coded with: the layout's index for it, or one past the layout's datatypes for a
-type the layout lacks, which no script declares, so no term of it is built from a found datatype. -/
 def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
   match L.find? t with
   | some (d, _) => d
   | none => L.types.length
 
-/-- The built-in sort that codes values of a type, for a type that needs no datatype. -/
 @[reducible] def _root_.Tazuna.Ir.Ty.primSort? : Ty → Option SmtSort
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str
@@ -201,7 +150,6 @@ theorem _root_.Tazuna.Ir.Ty.primSort?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀
   | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id => rfl
   | .dsl k a => cases k <;> first | rfl | exact absurd rfl (hp a)
 
-/-- The sort that codes values of a type: its built-in sort, or else its datatype (`Layout.dtOf`). -/
 @[reducible] def Layout.sort (L : Layout) (t : Ty) : SmtSort :=
   match t.primSort? with
   | some s => s
@@ -210,33 +158,23 @@ theorem _root_.Tazuna.Ir.Ty.primSort?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀
 theorem Layout.dtOf_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) : L.dtOf t = d := by
   simp [Layout.dtOf, h]
 
-/-- A term of the datatype the layout found for `t`, as a term of `t`'s sort; `rfl` shows `hs` for a type whose
-constructor is no Int, String or Bool one. -/
 @[simp] def Term.ofFound {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, n)) (x : Term (.dt d))
     (hs : L.sort t = .dt (L.dtOf t) := by rfl) : Term (L.sort t) :=
   x.cast (by rw [hs, Layout.dtOf_eq h])
 
-/-- A kept function's code: where it is written, the types of the values it captured, and their terms. It is static,
-so an effect that holds it names the site in its variant (defunctionalization in the encoder). -/
 structure ClosureCode where
   key : SiteKey
   env : List (Σ s, Term s)
 
-/-- How a value of a structure type is coded: a kept function by its closure code; a handle to an external's command
-or to an own command or query by its name; a handle to an external's query by its name and its `ensures`; anything
-else by a term. Static codes (all but a term) let an effect that holds one name it in its variant
-(defunctionalization in the encoder). -/
 inductive DslCoding where
   | closure | name | nameEnsures | term
 
-/-- The code of each coding, a term of the sort `s` for terms. -/
 @[reducible] def DslCoding.Code (s : SmtSort) : DslCoding → Type
   | .closure => ClosureCode
   | .name => String
   | .nameEnsures => String × ClosureCode
   | .term => Term s
 
-/-- How the structure type's values are coded. -/
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .closure => .closure
   | .externalCommand | .command | .query => .name
@@ -248,8 +186,6 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
 mutual
-/-- How a value of a type is coded: a term for first-order types, a Lean function on codes for a function. A list
-is a term too: slots, like a bag's, whose occupied ones hold the items in order. -/
 @[reducible] def Code (L : Layout) : Ty → Type
   | .fn ps r => Codes L ps → Except EncodeGap (Code L r × Term .bool)
   | .dsl k a => DslCode L k a
@@ -265,28 +201,22 @@ end
 section
 variable {L : Layout}
 
-/-- The code shared (`Term.share`) when it is a term. -/
 def DslCoding.share {s : SmtSort} : (c : DslCoding) → c.Code s → c.Code s
   | .term, x => Term.share x
   | .closure, s | .name, s | .nameEnsures, s => s
 
-/-- A code with its condition, or why there is none. -/
 scoped notation:max "Enc " α:max => Except EncodeGap (α × Term SmtSort.bool)
 
-/-- Each global's code. -/
 def GlobalEncodings (L : Layout) : List Ty → Type
   | [] => Unit
   | t :: ts => Enc (Code L t) × GlobalEncodings L ts
 
-/-- Conjunction, leaving out a `true`. -/
 def andT (a b : Term .bool) : Term .bool :=
   match a, b with
   | .bool true, _ => b
   | _, .bool true => a
   | _, _ => .and a b
 
-/-- Whether a value of the type is coded by a term: the type is no function, and a structure type's values are coded by
-terms (`Dsl.coding`). Only the type's top constructor decides it, as `Code` does. -/
 def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
   | .fn .. => false
   | .dsl k _ => match k.coding with
@@ -294,21 +224,18 @@ def _root_.Tazuna.Ir.Ty.termCoded : Ty → Bool
     | .closure | .name | .nameEnsures => false
   | .list _ | .int | .str | .tuple _ | .adt .. | .param _ | .bag _ | .table .. | .point _ | .id | .span | .bool => true
 
-/-- Data that holds no function, as a captured value's type, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_data : {t : Ty} → t.isData = true → t.holdsFn = false → t.termCoded = true
   | .fn .., _, h => by simp [Ty.holdsFn] at h
   | .dsl k _, hd, _ => by simp only [Ty.isData, beq_iff_eq] at hd; subst hd; rfl
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
-/-- A type `==` may compare, as every wire type is, is coded by terms. -/
 theorem _root_.Tazuna.Ir.Ty.termCoded_of_comparable : {t : Ty} → t.comparable = true → t.termCoded = true
   | .fn .., h => by simp [Ty.comparable] at h
   | .dsl k _, h => by simp only [Ty.comparable, beq_iff_eq] at h; subst h; rfl
   | .list _, _ | .int, _ | .str, _ | .tuple _, _ | .adt .., _ | .param _, _
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
 
-/-- The code shared (`Term.share`) when it is a term: a bound variable may be used any number of times. -/
 def Code.share : (t : Ty) → Code L t → Code L t
   | .fn .., s => s
   | .dsl k _, s => k.coding.share s
@@ -322,13 +249,10 @@ def Codes.share : (ts : List Ty) → Codes L ts → Codes L ts
   | [], () => ()
   | t :: ts, (s, ss) => (Code.share t s, Codes.share ts ss)
 
-/-- The code of a structure value from a term of its type's sort, where terms code the type's values. -/
 def DslCoding.ofSorted? {s : SmtSort} : (c : DslCoding) → Term s → Option (c.Code s)
   | .term, x => some x
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
-/-- The code of a term of the type's sort: the term itself where terms code the type's values, none for a function or
-a handle. -/
 def Code.ofSorted? : (t : Ty) → Term (L.sort t) → Option (Code L t)
   | .fn .., _ => none
   | .dsl k _, x => k.coding.ofSorted? x
@@ -343,8 +267,6 @@ theorem Code.ofSorted?_isSome : (t : Ty) → t.termCoded = true → (x : Term (L
   | .list _, _, _ | .int, _, _ | .str, _, _ | .tuple _, _, _ | .adt .., _, _ | .param _, _, _
   | .bag _, _, _ | .table .., _, _ | .point _, _, _ | .id, _, _ | .span, _, _ | .bool, _, _ => rfl
 
-/-- The code of a term of the type's sort at a type whose values terms code; `rfl` shows it for a type its
-constructor shows it of. -/
 def Code.ofSorted (t : Ty) (x : Term (L.sort t)) (h : t.termCoded = true := by rfl) : Code L t :=
   (Code.ofSorted? t x).get (Code.ofSorted?_isSome t h x)
 
@@ -352,13 +274,10 @@ theorem Code.ofSorted?_some {t : Ty} {x : Term (L.sort t)} {h : t.termCoded = tr
     Code.ofSorted? (L := L) t x = some (Code.ofSorted t x h) := by
   simp [Code.ofSorted]
 
-/-- The codes of items of the types `ts`. -/
 def Codes.ofItems? : (ts : List Ty) → SlotItems (ts.map L.sort) → Option (Codes L ts)
   | [], () => some ()
   | t :: ts, (x, xs) => do pure ((← Code.ofSorted? t x), (← Codes.ofItems? ts xs))
 
-/-- The selections of fields `j`, `j + 1`, ... of constructor `k` of the datatype `d` of `x`, at the sorts of the
-types `ts`. -/
 def selItems (d k : Nat) (x : Term (.dt d)) : (ts : List Ty) → Nat → SlotItems (ts.map L.sort)
   | [], _ => ()
   | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
@@ -388,12 +307,10 @@ theorem selItems_denotes_all (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : 
   intro i h1 h2
   simp [h2]
 
-/-- The term of a structure value's code, of the type's sort, where terms code the type's values. -/
 def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (Term s)
   | .term, x => some x
   | .closure, _ | .name, _ | .nameEnsures, _ => none
 
-/-- The term of a code, of the type's sort; none for a function or a handle (the inverse of `Code.ofSorted?`). -/
 def Code.sorted? : (t : Ty) → Code L t → Option (Term (L.sort t))
   | .fn .., _ => none
   | .dsl k _, x => k.coding.sorted? x
@@ -402,13 +319,10 @@ def Code.sorted? : (t : Ty) → Code L t → Option (Term (L.sort t))
   | .int, x | .point _, x | .span, x => some x
   | .str, x => some x
 
-/-- The codes' terms with their sorts, as a constructor takes its arguments; none where a value is a function or a
-handle. -/
 def Codes.sorted? : (ts : List Ty) → Codes L ts → Option (List (Σ s, Term s))
   | [], () => some []
   | t :: ts, (s, ss) => do pure (⟨L.sort t, ← Code.sorted? t s⟩ :: (← Codes.sorted? ts ss))
 
-/-- `if c then a else b` on codes of first-order types. -/
 def Code.ite? (t : Ty) (c : Term .bool) (a b : Code L t) : Option (Code L t) := do
   Code.ofSorted? t (.ite c (← Code.sorted? t a) (← Code.sorted? t b))
 
@@ -445,10 +359,8 @@ namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- The layout lacks the datatype of `t`: a gap when `t` has a sort, else the limit that it has none. -/
 def lacks (t : Ty) : EncodeGap := if t.sorted then .layout (.type t) else .unencodable (.unsortable t)
 
-/-- The layout lacks the kind of effect with these fields: a gap when they are data with sorts, else the limit. -/
 def lacksKind (name : String) (fields : List Ty) : EncodeGap :=
   if !(Ty.tuple fields).isData then .unencodable (.function (.tuple fields))
   else if Ty.sorteds fields then .layout (.effectKind name) else .unencodable (.unsortable (.tuple fields))
@@ -456,8 +368,6 @@ def lacksKind (name : String) (fields : List Ty) : EncodeGap :=
 section
 variable (L : Layout)
 
-/-- Every datatype of the layout has a sort, so a type it finds has one, and every kind of effect's fields are data
-with sorts. -/
 structure SortedLayout : Prop where
   types : ∀ p ∈ L.types, p.1.sorted = true
   effects : ∀ k ∈ L.effects, Ty.sorteds k.fields = true ∧ (Ty.tuple k.fields).isData = true
@@ -465,8 +375,6 @@ structure SortedLayout : Prop where
 
 end
 
-/-- An own kind's fields in a sorted layout are comparable, so a model's value of them decodes wherever it codes
-data (`decode_of_relV`). -/
 theorem SortedLayout.ownsComparable {L : Layout} (hL : SortedLayout L) {e : Ty} {k : OwnKey} (hk : k ∈ L.ownsOf e) :
     ∀ t ∈ k.fields, t.comparable = true := by
   have h := hL.owns k (List.mem_filter.1 hk).1
@@ -480,8 +388,6 @@ where
       · exact hc.1
       · exact comparables_mem hc.2 _ ht
 
-/-- Selects field `j` of whichever of the constructors `k`, `k + 1`, ..., `k + n` built `x`; every one of them has
-the field. -/
 def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
   | k, 0 => .sel d k j x
   | k, n + 1 => .ite (.is d k x) (.sel d k j x) (fieldT d j x (k + 1) n)
@@ -489,14 +395,12 @@ def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
 section
 variable (L : Layout)
 
-/-- Constructor `k` of ADT `i` with the fields' terms. -/
 def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.adt i args vs))) :=
   match h : L.find? (.adt i args vs) with
   | some (d, _) => .ok (Term.ofFound h (.ctor d k fs))
   | none => .error (lacks (.adt i args vs))
 
-/-- Constructor `k` of the custom type `t` at the fields `fs`, with its index and variants read off `t`. -/
 def ctorOf : (t : Ty) → Nat → List (Σ s, Term s) → Except EncodeGap (Term (L.sort t))
   | .adt i args vs, k, fs => adtCtor L i args vs k fs
   | t, _, _ => .error (lacks t)
@@ -510,22 +414,18 @@ def need {α : Type} (r : EncodeGap) : Option α → Except EncodeGap α
   | some a => .ok a
   | none => .error r
 
-/-- The datatype index and slot count of a type, a gap when the layout lacks it. -/
 abbrev Layout.findE (L : Layout) (t : Ty) : Except EncodeGap (Nat × Nat) := need (lacks t) (L.find? t)
 
-/-- A type the layout lists: its datatype index and slot count, with the lookup that found them. -/
 structure Found (L : Layout) (t : Ty) where
   d : Nat
   n : Nat
   h : L.find? t = some (d, n)
 
-/-- The type's lookup in the layout, a gap when the layout lacks it. -/
 def Found.of (L : Layout) (t : Ty) : Except EncodeGap (Found L t) :=
   match h : L.find? t with
   | some (d, n) => .ok ⟨d, n, h⟩
   | none => .error (lacks t)
 
-/-- A term of the found datatype as a term of the type's sort (`Term.ofFound`). -/
 abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
     Term (L.sort t) :=
   Term.ofFound F.h x hs
@@ -534,7 +434,6 @@ abbrev Found.term {L : Layout} {t : Ty} (F : Found L t) (x : Term (.dt F.d)) (hs
     (F.term x hs).denote M = x.denote M :=
   Term.denote_cast M _ _
 
-/-- A term of the type's sort as a term of the datatype the layout found for it. -/
 abbrev Found.view {L : Layout} {t : Ty} (F : Found L t) (x : Term (L.sort t)) (hs : L.sort t = .dt (L.dtOf t) := by rfl) :
     Term (.dt F.d) :=
   x.cast (by rw [hs, Layout.dtOf_eq F.h])
@@ -552,7 +451,6 @@ theorem Found.of_eq {L : Layout} {t : Ty} {d n : Nat} (h : L.find? t = some (d, 
   · simp_all
 
 variable {L} in
-/-- The term of a code, of the type's sort, a gap at a type whose values are functions or handles. -/
 abbrev Code.sortedE (t : Ty) (c : Code L t) : Except EncodeGap (Term (L.sort t)) :=
   need (.unencodable (.function t)) (Code.sorted? t c)
 
@@ -564,7 +462,6 @@ theorem Code.sorted?_isSome : (t : Ty) → t.termCoded = true → (c : Code L t)
   | .bag _, _, _ | .table .., _, _ | .id, _, _ | .bool, _, _ | .point _, _, _ | .span, _, _ => rfl
 
 variable {L} in
-/-- The term of a code, of the type's sort, at a type whose values terms code. -/
 def Code.sorted (t : Ty) (c : Code L t) (h : t.termCoded = true := by rfl) : Term (L.sort t) :=
   (Code.sorted? t c).get (Code.sorted?_isSome t h c)
 
@@ -574,7 +471,6 @@ theorem Code.sorted?_eq {t : Ty} {c : Code L t} {h : t.termCoded = true} :
   (Option.some_get _).symm
 
 mutual
-/-- Whether the value coded by `s` matches the pattern, as a Bool term, and the codes of the variables it binds. -/
 def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeGap (Term .bool × Codes L Δ)
   | .wild, _ => .ok (.bool true, ())
   | .bind, s => .ok (.bool true, (s, ()))
@@ -605,7 +501,6 @@ section
 variable (dsl : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a))))
 
 mutual
-/-- A term of the type's sort, with `dsl` giving one for a structure type. -/
 def defaultWith : (t : Ty) → Option (Term (L.sort t))
   | .int | .point _ | .span => some (.int 0)
   | .bool => some (.bool false)
@@ -641,46 +536,35 @@ end
 
 end
 
-/-- A fresh-id source's term of its counter's sort; no other structure type has one. -/
 def freshDefault : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a)))
   | .fresh, _ => some (.int 0)
   | _, _ => none
 
-/-- A value of the effect datatype of the event type `e`: its first kind with a term of each field's sort, or the
-datatype's one constructor when no kind exists. -/
 def effectDefault (e : Ty) : Option (Term (L.sort (.dsl .effect [e]))) := do
   let _ ← L.find? (.dsl .effect [e])
   match (L.effectFields e).head? with
   | none => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 [])
   | some fs => pure (.ctor (L.dtOf (.dsl .effect [e])) 0 (← defaultsWith L (freshDefault L) fs))
 
-/-- A term of the type's sort, for the items of free slots, which no value reads. An effect has one too, any value
-of its datatype, so a list of effects has free slots; a fresh-id source has its counter's, an Int. -/
 def defaultT : (t : Ty) → Option (Term (L.sort t)) :=
   defaultWith L fun
     | .effect, [e] => effectDefault L e
     | .fresh, _ => some (.int 0)
     | _, _ => none
 
-/-- The datatype of a bag or table type, its slot count, and the datatype of its slots. -/
 def collD (c : Ty) (item : List Ty) : Except EncodeGap (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
 
-/-- A term of the type's sort, for the items of free slots. -/
 def defaultS (t : Ty) : Option (Term (L.sort t)) := defaultT L t
 
 def defaultsS : (item : List Ty) → Option (SlotItems (item.map L.sort))
   | [] => some ()
   | t :: ts => do pure ((← defaultS L t), (← defaultsS ts))
 
-/-- A term of each item type, for the items of free slots. -/
 def defaultItems (item : List Ty) : Except EncodeGap (SlotItems (item.map L.sort)) := need (lacks (.tuple item)) (defaultsS L item)
 
-/-- `n` free slots. -/
 def emptySlots (item : List Ty) (n : Nat) : Except EncodeGap (List (Slot (item.map L.sort))) := do
   pure (List.replicate n (.bool false, ← defaultItems L item))
 
-/-- The collection of type `c` with items `item` holding the slots `S`, carried into its own slot count, with the
-condition that they fit. -/
 def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
     (hs : L.sort c = .dt (L.dtOf c) := by rfl) :
     Except EncodeGap (Term (L.sort c) × Term .bool) := do
@@ -691,38 +575,30 @@ def collOf (c : Ty) (item : List Ty) (S : List (Slot (item.map L.sort)))
 
 
 variable {L} in
-/-- A function's code applied to a slot's items. -/
 def slotApply {ps : List Ty} {r : Ty} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool)) (xs : SlotItems (ps.map L.sort)) :
     Except EncodeGap (Code L r × Term .bool) := do
   f (← need (.unencodable (.function (.tuple ps))) (Codes.ofItems? ps xs))
 
 variable {L} in
-/-- A function's code applied to each slot's items: the term of its result and its condition. -/
 def slotTerms {ps : List Ty} {r : Ty} {ss : List SmtSort} (f : Codes L ps → Except EncodeGap (Code L r × Term .bool))
     (S : List (Slot ss)) (hss : ps.map L.sort = ss := by rfl) : Except EncodeGap (List (Term (L.sort r) × Term .bool)) :=
   S.mapM fun sl => do
     let (v, c) ← slotApply f (sl.2.cast hss.symm)
     pure (← Code.sortedE r v, c)
 
-/-- A builder of `==` terms on two terms of the sort `s`. -/
 abbrev EqT (s : SmtSort) := Term s → Term s → Term .bool
 
-/-- A builder of `==` terms for each type of a list, at its sort. -/
 def EqFns (L : Layout) : List Ty → Type
   | [] => Unit
   | t :: ts => EqT (L.sort t) × EqFns L ts
 
-/-- The `==` builders of each list of types (`EqFns`). -/
 def EqFnss (L : Layout) : List (List Ty) → Type
   | [] => Unit
   | ts :: vs => EqFns L ts × EqFnss L vs
 
-/-- Whether a slot's key differs from `key` by the key equality `eq`, as `table.delete` compares: in either
-direction. -/
 def keepQs {sk sv : SmtSort} (eq : EqT sk) (key : Term sk) (S : List (Slot [sk, sv])) : List (Term .bool) :=
   S.map fun (_, xs) => .not (.or (eq key xs.1) (eq xs.1 key))
 
-/-- The table's slots after `table.insert`: the key's slot freed, then the entry in the first free slot. -/
 def putSlots {sk sv : SmtSort} (eq : EqT sk) (S : List (Slot [sk, sv])) (k : Term sk) (v : Term sv) :
     List (Slot [sk, sv]) × Term .bool :=
   let (S', p) := insertSlots (k, v, ()) (.bool true) (filterSlots S (keepQs eq k S))
@@ -742,12 +618,9 @@ theorem pure_ok {ε α : Type} {a b : α} : (pure a : Except ε α) = .ok b ↔ 
 theorem need_ok {α : Type} {w : EncodeGap} {o : Option α} {a : α} : need w o = .ok a ↔ o = some a := by
   cases o <;> simp [need]
 
-/-- The slots `T` where `f` holds and `S` where it does not, slot by slot. -/
 def iteSlots {ss : List SmtSort} (f : Term .bool) (T S : List (Slot ss)) : List (Slot ss) :=
   List.zipWith (fun a b => (.ite f a.1 b.1, SlotItems.ite f a.2 b.2)) T S
 
-/-- The table's slots after `table.insert` of each pair a list's slots hold, occupied ones in order, shared after each
-insertion, with the condition that each found a slot. `dp` is the pairs' datatype, `eq` the key equality. -/
 def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
     List (Slot [sk, sv]) → List (Slot [.dt dp]) → List (Slot [sk, sv]) × Term .bool
   | S, [] => (S, tt)
@@ -757,8 +630,6 @@ def putFrom {sk sv : SmtSort} (eq : EqT sk) (d dt dp : Nat) :
     let (S'', c') := putFrom eq d dt dp (slotsOf d dt T.length [sk, sv] (slotsTerm d dt T)) P
     (S'', andT (.ite f c tt) c')
 
-/-- A list literal: its items in the first slots of the list's datatype, the others free, with the condition that
-they fit. -/
 def listOf (t : Ty) (items : List (Term (L.sort t))) : Except EncodeGap (Term (L.sort (.list t)) × Term .bool) := do
   let (_, n, dt) ← collD L (.list t) [t]
   let dflt ← need (lacks t) (defaultS L t)
@@ -767,64 +638,44 @@ def listOf (t : Ty) (items : List (Term (L.sort t))) : Except EncodeGap (Term (L
       List.replicate (n - items.length) (Term.bool false, dflt, ())), tt)
   else pure (slotsTerm (ss := [L.sort t]) (L.dtOf (.list t)) dt [], .bool false)
 
-/-- Whether each slot's key is `key` by the key equality `eq`. -/
 def hitQs {s : SmtSort} {ss : List SmtSort} (eq : EqT s) (key : Term s) (S : List (Slot (s :: ss))) :
     List (Term .bool) :=
   S.map fun sl => eq key sl.2.1
 
-/-- A lookup of `key` in a table's slots by the key equality `eq`: whether an occupied slot has the key, and the value
-of the first that has it (`dv` when none has). A table's keys are unique, so the first is the only one, whatever the
-slots' order. -/
 def lookupT {sk sv : SmtSort} (eq : EqT sk) (key : Term sk) (dv : Term sv) (S : List (Slot [sk, sv])) :
     Term .bool × Term sv :=
   (anySlotT S (hitQs eq key S), Term.pickT dv (List.zipWith (fun sl q => (sl.1, q, sl.2.2.1)) S (hitQs eq key S)))
 
-/-- How often `x` occurs among the occupied slots' items, by the item equality `eq`. -/
 def countEqT {s : SmtSort} (eq : EqT s) (x : Term s) (S : List (Slot [s])) : Term .int := countT S (hitQs eq x S)
 
-/-- `==` on bags: as many items, and each item of the first occurs as often in the second. -/
 def bagEqT {s : SmtSort} (eq : EqT s) (A B : List (Slot [s])) : Term .bool :=
   .and (.eq (sizeT A) (sizeT B)) (allSlotT A (A.map fun sl => .eq (countEqT eq sl.2.1 A) (countEqT eq sl.2.1 B)))
 
-/-- `==` on tables: as many entries, and each key of the first has a value in the second that `eq` finds equal, keys
-compared by `keq`. -/
 def tableEqT {sk sv : SmtSort} (keq : EqT sk) (eq : EqT sv) (dv : Term sv) (A B : List (Slot [sk, sv])) : Term .bool :=
   .and (.eq (sizeT A) (sizeT B))
     (allSlotT A (A.map fun sl => .and (lookupT keq sl.2.1 dv B).1 (eq sl.2.2.1 (lookupT keq sl.2.1 dv B).2)))
 
-/-- The item of the `k`-th occupied slot among `S`, where `r` counts the occupied slots before them; `dv` when fewer
-than `k + 1` are occupied. The counts are the same terms for every `k`, so a script defines each once. -/
 def nthT {s : SmtSort} (dv : Term s) (k : Nat) : Term .int → List (Slot [s]) → Term s
   | _, [] => dv
   | r, (f, xs) :: S => .ite (.and f (.eq r (.int k))) xs.1 (nthT dv k (.share (.add r (.ite f (.int 1) (.int 0)))) S)
 
-/-- `==` on lists: as many items, and the items at each position equal by `eq`. A list's free slots may sit between
-occupied ones, so the `k`-th item is the `k`-th occupied slot's (`nthT`), not the `k`-th slot's. -/
 def listEqT {s : SmtSort} (eq : EqT s) (dv : Term s) (A B : List (Slot [s])) : Term .bool :=
   let n := (sizeT A).share
   .and (.eq n (sizeT B)) (allT ((List.range A.length).map fun k =>
     .or (.not (.lt (.int (k : Nat)) n)) (eq (nthT dv k (.int 0) A).share (nthT dv k (.int 0) B).share)))
 
-/-- `==` on fields `j`, `j + 1`, ... of constructor `k` of datatype `d`, each by its own equality at its sort. -/
 def fieldsEqT (d k : Nat) : Nat → (ts : List Ty) → EqFns L ts → Term (.dt d) → Term (.dt d) → Term .bool
   | _, [], _, _, _ => .bool true
   | j, _ :: ts, (f, fs), x, y => .and (f (.sel d k j x) (.sel d k j y)) (fieldsEqT d k (j + 1) ts fs x y)
 
-/-- `==` on a custom type whose variants are constructors `k`, `k + 1`, ... of datatype `d`: the same constructor
-with equal fields. -/
 def altsEqT (d : Nat) : Nat → (vs : List (List Ty)) → EqFnss L vs → Term (.dt d) → Term (.dt d) → Term .bool
   | _, [], _, _, _ => .bool false
   | k, ts :: vs, (fs, fss), x, y =>
     .or (.and (.is d k x) (.and (.is d k y) (fieldsEqT L d k 0 ts fs x y))) (altsEqT d (k + 1) vs fss x y)
 
-/-- The term of a value of `t` that free slots hold, of `t`'s sort, a gap when the layout lacks a datatype it needs. -/
 abbrev defaultSE (t : Ty) : Except EncodeGap (Term (L.sort t)) := need (lacks t) (defaultS L t)
 
 mutual
-/-- Gleam's `==` on two terms of the type: SMT-LIB's `=` where codes are unique, multiset or map equality over the
-slots of bags and tables, whose slots can hold the same items in another order, position by position over the
-occupied slots of lists, whose free slots may sit between occupied ones, and field by field through tuples and
-custom types that hold them. -/
 def eqFn : (t : Ty) → Except EncodeGap (EqT (L.sort t))
   | .int | .str | .point _ | .id | .span | .bool => .ok .eq
   | .dsl k a => if k == .fresh then .ok .eq else .error (.unencodable (.equality (.dsl k a)))
@@ -861,12 +712,10 @@ def eqFnss : (vs : List (List Ty)) → Except EncodeGap (EqFnss L vs)
   | ts :: vs => do pure ((← eqFns ts), (← eqFnss vs))
 end
 
-/-- Gleam's `==` on two codes. -/
 def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
   let f ← eqFn L t
   pure (f (← Code.sortedE t x) (← Code.sortedE t y))
 
-/-- The table's slots and the lookup of the key's code in them. -/
 def lookupCode (k v : Ty) (t : Term (L.sort (.table k v))) (key : Term (L.sort k)) : Except EncodeGap (Term .bool × Term (L.sort v)) := do
   let (_, n, dt) ← collD L (.table k v) [k, v]
   let eq ← eqFn L k
@@ -889,9 +738,6 @@ def encodeBin {a b c : Ty} : BinOp a b c → Code L a → Code L b → Except En
   | @BinOp.eq t _, x, y => do .ok (← eqCode L t x y)
   | @BinOp.ne t _, x, y => do .ok (.not (← eqCode L t x y))
 
-/-- `bag.min_by` (`lt` is `<`) or `bag.max_by` (`lt` is `>`) of the bag `b` by the key function `f`: the item of
-the occupied slot whose key beats every other occupied slot's, `Tie` when none does and a slot is occupied, `Empty`
-when none is. A slot wins when its own key is the only one among the occupied slots that fails to beat it. -/
 def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L.sort (.bag a))) (f : Codes L [a] → Except EncodeGap (Code L .int × Term .bool)) :
     Except EncodeGap (Term (L.sort (Ty.result a Ty.pickError)) × Term .bool) := do
   let (d, n, dt) ← collD L (.bag a) [a]
@@ -906,8 +752,6 @@ def pickCode (lt : Term .int → Term .int → Term .bool) (a : Ty) (b : Term (L
   let empty ← ctorOf L (Ty.result a Ty.pickError) 1 [⟨_, ← ctorOf L Ty.pickError 0 []⟩]
   pure (.ite (anySlotT S ws) found (.ite (anySlotT S (S.map fun _ => .bool true)) tie empty), guardsT S (R.map (·.2)))
 
-/-- An effect of the kind `key`: its variant of the effect datatype, with the input and the terms of the values the
-`ensures` and `on_answer` sites captured. -/
 def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
@@ -916,8 +760,6 @@ def effectT (key : EffectKey) (input : Term (L.sort key.input)) (ens answer : Li
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d k [⟨_, input⟩, ⟨_, .ctor de 0 ens⟩, ⟨_, .ctor da 0 answer⟩]))
 
-/-- An effect of the own kind `key`: its variant of the effect datatype, after the request kinds', with the input and
-the terms of the values the `on_answer` site captured. -/
 def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.dsl .effect [key.event]))) := do
   let F ← Found.of L (.dsl .effect [key.event])
@@ -925,7 +767,6 @@ def ownT (key : OwnKey) (input : Term (L.sort key.input)) (answer : List (Σ s, 
   let da ← tupleD L key.answer.Γ
   pure (F.term (.ctor F.d ((L.effectsOf key.event).length + k) [⟨_, input⟩, ⟨_, .ctor da 0 answer⟩]))
 
-/-- The code of each built-in that has an exact encoding: a table of term builders indexed by the built-in. -/
 def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeGap (Code L (p.ty.inst args)) :=
   match p, args, h with
   | .length, _, _ => .ok fun (s, ()) => .ok (Term.len s, tt)
@@ -1131,7 +972,6 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     let key : OwnKey := .query ((Ty.param 1).inst args) name ((Ty.param 2).inst args) ((Ty.param 3).inst args)
       ((Ty.param 4).inst args) oa.key
     pure (← ownT L key it oa.env, tt)
-  -- The built-ins that build a spec, a model or a scenario: the encoded fragment holds none of them.
   | p@.spec, _, _ | p@.service, _, _ | p@.anyService, _, _ | p@.machine, _, _ | p@.anyMachine, _, _ | p@.timers, _, _
   | p@.noTimers, _, _ | p@.lateByAtMost, _, _ | p@.noBound, _, _ | p@.reaction, _, _ | p@.external, _, _
   | p@.source, _, _ | p@.declareCommand, _, _ | p@.declareQuery, _, _ | p@.declareSource, _, _
@@ -1148,7 +988,6 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
 variable {G : List Ty} (gs : GlobalEncodings L G)
 
 mutual
-/-- The code of an expression whose variables have the codes `σ`, with its condition. -/
 def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L t)
   | .int n, _ => .ok (.int n, tt)
   | .str s, _ => .ok (.str s, tt)
@@ -1229,7 +1068,6 @@ def encodeItems {Γ : List Ty} {t : Ty} : Items G Γ t → Codes L Γ → Enc (L
     let (s, c1) ← encode e σ
     let (ss, c2) ← encodeItems es σ
     pure (s :: ss, andT c1 c2)
-/-- The terms of the updated fields, from field `j`; `keep j` is field `j` of the old value. -/
 def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ → (d : Nat) → Term (.dt d) → Nat →
     Enc (List (Σ s, Term s))
   | .nil, _, _, _, _ => .ok ([], tt)
@@ -1241,8 +1079,6 @@ def encodePatch {Γ : List Ty} {ts : List Ty} : Patch G Γ ts → Codes L Γ →
     let y ← Code.sortedE t s
     let (ys, c2) ← encodePatch rest σ d x (j + 1)
     pure (⟨L.sort t, y⟩ :: ys, andT c1 c2)
-/-- The clauses' value as a chain of `ite` over their match conditions; `none` when there is no clause. The last
-clause needs no test: exhaustiveness rules out falling past it. -/
 def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Codes L Γ → Code L t →
     Except EncodeGap (Option (Code L r × Term .bool))
   | .nil, _, _ => .ok none
@@ -1261,7 +1097,6 @@ def encodeClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clau
     | some (vr, cr) =>
       pure (some (← need (.unencodable (.function r)) (Code.ite? r (.and m vg) vb vr),
         .ite m (andT cg (.ite vg cb cr)) cr))
-/-- The code of a case's clauses, of which there is one at least: `encodeClauses` without the empty list. -/
 def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → ne = true → Codes L Γ →
     Code L t → Enc (Code L r)
   | .nil, h, _, _ => nomatch h
@@ -1282,7 +1117,6 @@ def encodeCase {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses
         .ite m (andT cg (.ite vg cb cr)) cr)
 end
 
-/-- A case's clauses code as the list of them does, where there is one at least. -/
 theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (cs : Clauses G Γ t r sh ne)
     (h : ne = true) (σ : Codes L Γ) (s : Code L t) : encodeClauses L gs cs σ s = some <$> encodeCase L gs cs h σ s := by
   cases cs with
@@ -1298,19 +1132,14 @@ theorem encodeClauses_case {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Boo
 
 end
 
-/-- Each global's code, from the ones before it. -/
 def _root_.Tazuna.Ir.Defs.encode (L : Layout) : {G : List Ty} → Defs G → GlobalEncodings L G
   | [], .nil => ()
-  -- A model's value or a scenario has no sort, and no service's step reads one.
   | _ :: _, .snoc defs t body =>
     let gs := defs.encode L
     (if t.outsideSteps then .error (.unencodable (.unsortable t)) else Smt.encode L gs body (), gs)
 
-/-! Layouts for scripts: the datatypes an expression meets, each after the datatypes its fields use. -/
-
 namespace Layout
 
-/-- The layout with `t` as its next datatype, unless it already has it. -/
 def push (L : Layout) (t : Ty) (n : Nat := 0) : Layout :=
   if (L.find? t).isSome then L else { L with types := L.types ++ [(t, n)] }
 
@@ -1318,9 +1147,6 @@ section
 variable (slots : Ty → Nat) (dsl : Layout → Dsl → List Ty → Layout)
 
 mutual
-/-- The layout with every datatype `t` needs: its fields' types first, so each datatype refers only to earlier
-ones. A bag, table or list gets `slots` of its type, each a tuple of an occupied flag and the item. `dsl` adds what a
-structure type needs. -/
 def addTyWith (L : Layout) : Ty → Layout
   | .tuple ts => (addTysWith L ts).push (.tuple ts)
   | .adt i a vs => (addTyssWith L vs).push (.adt i a vs)
@@ -1339,31 +1165,24 @@ def addTyssWith (L : Layout) : List (List Ty) → Layout
   | ts :: vs => addTyssWith (addTysWith L ts) vs
 end
 
-/-- The effect datatype of the event type `e`, after the types of its kinds' fields, which are data. -/
 def addEffect (L : Layout) (e : Ty) : Layout :=
   ((L.effectFields e).foldl (fun L fs => addTysWith slots (fun L _ _ => L) L fs) L).push (.dsl .effect [e])
 
-/-- The slot count of each type, except that a list of effects of an event type no effect kind names has none: no
-effect value of that type has a code, so every list of them that has one is empty. -/
 def effectSlots (L : Layout) : Ty → Nat
   | .list (.dsl .effect [e]) => if (L.effectFields e).isEmpty then 0 else slots (.list (.dsl .effect [e]))
   | t => slots t
 
-/-- The layout with every datatype the types `ts` need, an effect type's included. -/
 def addTys (L : Layout) (ts : List Ty) : Layout :=
   addTysWith (effectSlots slots L) (fun L k a => match k, a with
     | .effect, [e] => addEffect (effectSlots slots L) L e | _, _ => L) L ts
 
 end
 
-/-- The sort that codes values of a first-order type, as `Layout.sort` gives it, but none where the layout has no
-datatype for the type instead of `Layout.dtOf`'s default. -/
 def sort? (L : Layout) (t : Ty) : Option SmtSort :=
   match t.primSort? with
   | some s => some s
   | none => (L.find? t).map fun (d, _) => .dt d
 
-/-- The declaration of a layout entry's datatype. -/
 def datatype? (L : Layout) : Ty × Nat → Option Datatype
   | (.tuple ts, _) => do pure ⟨[← ts.mapM L.sort?]⟩
   -- A datatype needs a constructor (SMT-LIB declares none without one), so a type without variants gets one that codes
@@ -1385,7 +1204,6 @@ end Layout
 section
 variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
-/-- The type of every node of an expression, a case's subject's too, which a layout for it must cover. -/
 abbrev tysV : Visit G Ty where
   own {_ t} e := t :: match e with
     | @ExprAt.case _ _ _ u _ _ _ _ _ => [u]
@@ -1431,7 +1249,6 @@ def ClausesAt.tysFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : 
   | .guarded _ g body rest => ExprAt.tysFast g ++ ExprAt.tysFast body ++ ClausesAt.tysFast rest
 end
 
-/-- Compiled code walks the types directly (`csimp`, as `Tazuna.Ir.ExprAt.handles_eq_handlesFast`). -/
 @[csimp] theorem ExprAt.tys_eq_tysFast : @ExprAt.tys = @ExprAt.tysFast := by
   funext G Γ t e; revert Γ t e
   apply ExprAt.rec (motive_1 := fun _ _ e => ExprAt.tys e = ExprAt.tysFast e)
@@ -1443,15 +1260,12 @@ end
 
 end
 
-/-- The types an expression computes with: every node's, the kept functions it writes included. -/
 def tysC : Collect Ty := fun _ e => ExprAt.tys e
 
 section
 variable {G : List Ty}
 
 mutual
-/-- The type and length of every list literal of an expression but a scenario's, which no step runs. A list type's
-longest literal is its slot count; a list from an input can be longer, so a verdict's bounds name it. -/
 def ExprAt.lits {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Ty × Nat)
   | .list items => (t, ItemsAt.len items) :: ItemsAt.lits items
   | .ctor _ es | .tuple es => ExprsAt.lits es
@@ -1483,25 +1297,19 @@ end
 
 end
 
-/-- The type and length of every list literal an expression writes. -/
 def litsC : Collect (Ty × Nat) := fun _ e => ExprAt.lits e
 
-/-- The list type whose literals write a collection's items: a list's own, a bag's of its items and a table's of its
-pairs, as `bag.from_list` and `table.from_list` take them. -/
 def Ty.itemList : Ty → Option Ty
   | .list a => some (.list a)
   | .bag a => some (.list a)
   | .table k v => some (.list (.tuple [k, v]))
   | _ => none
 
-/-- The longest literal among `lits` of the list type that writes the type's items (`Ty.itemList`), 0 for a type
-with none. -/
 def longestLit (lits : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t with
   | some l => lits.foldl (fun m (u, k) => if (Ty.same u l).isSome then max m k else m) 0
   | none => 0
 
 mutual
-/-- Each list, bag and table inside a value, the value itself first, as its type with how many items it holds. -/
 def Ty.sizes : (t : Ty) → t.den → List (Ty × Nat)
   | .list t, xs => (.list t, (show List t.den from xs).length) :: (show List t.den from xs).flatMap (Ty.sizes t)
   | .bag t, xs => (.bag t, (show List t.den from xs).length) :: (show List t.den from xs).flatMap (Ty.sizes t)
@@ -1518,8 +1326,6 @@ def Ty.sizesAlts : (vs : List (List Ty)) → Ty.alts vs → List (Ty × Nat)
   | _ :: vs, .inr y => Ty.sizesAlts vs y
 end
 
-/-- The most items a collection of the type holds among `caps` (`Ty.sizes`), 0 for a type with none and for a type
-that is no collection. -/
 def longestCap (caps : List (Ty × Nat)) (t : Ty) : Nat := match Ty.itemList t with
   | some _ => (caps.filter fun p => (Ty.same p.1 t).isSome).foldl (fun m p => max m p.2) 0
   | none => 0
@@ -1540,8 +1346,6 @@ theorem longestCap_ge {caps : List (Ty × Nat)} {t : Ty} {n : Nat} (ht : (Ty.ite
   simp only [longestCap, hl]
   exact (longestCap_ge_aux _ 0).2 (t, n) (List.mem_filter.2 ⟨h, Ty_same_self t⟩)
 
-/-- The slot count of each type: every collection at least the longest literal that writes its items, so a value the
-spec writes fits, and at least `base`, its bound. -/
 def listSlots (base : Ty → Nat) (lits : List (Ty × Nat)) (t : Ty) : Nat := max (base t) (longestLit lits t)
 
 end Tazuna.Smt

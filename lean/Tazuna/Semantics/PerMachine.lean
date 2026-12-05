@@ -1,13 +1,7 @@
 import Tazuna.Semantics.Structure
 
-/-! One value per machine of a service, as a list indexed by the machine list (Mathlib's `List.TProd`): a state's
-instances, whose type depends on the machine, and on the symbolic side each machine's table term, reaction or firing
-part, start slots. Recursion over the machines and their values together has no case where the two differ in
-number. -/
-
 namespace Tazuna.Ir
 
-/-- One `β m` per machine `m` of `ms`, in their order. -/
 inductive PerMachine {r e : Ty} (β : MachineV r e → Type) : List (MachineV r e) → Type where
   | nil : PerMachine β []
   | cons {m : MachineV r e} {ms : List (MachineV r e)} (x : β m) (xs : PerMachine β ms) : PerMachine β (m :: ms)
@@ -15,12 +9,10 @@ inductive PerMachine {r e : Ty} (β : MachineV r e → Type) : List (MachineV r 
 namespace PerMachine
 variable {r e : Ty}
 
-/-- The same value `f m` for every machine `m`. -/
 def ofFn {β : MachineV r e → Type} (f : (m : MachineV r e) → β m) : (ms : List (MachineV r e)) → PerMachine β ms
   | [] => .nil
   | _ :: ms => .cons (f _) (ofFn f ms)
 
-/-- Each machine with its value, in order. -/
 def toSigma {β : MachineV r e → Type} : {ms : List (MachineV r e)} → PerMachine β ms → List ((m : MachineV r e) × β m)
   | _, .nil => []
   | _, .cons x xs => ⟨_, x⟩ :: xs.toSigma

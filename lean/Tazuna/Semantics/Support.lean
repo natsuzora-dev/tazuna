@@ -1,17 +1,9 @@
 import Tazuna.Semantics.StepReorder
 
-/-! What a step in progress holds names only below its counter. A renaming that leaves the counters below `n` as they
-are (`PartialBijection.Fixes`) relates such a value to itself; for stored data it is enough that the value relates to
-anything under the renaming that keeps exactly those counters (`PartialBijection.below`), since that renaming moves no
-name (the support of nominal techniques, Pitts 2013). These renamings are counter bijections, read on values with every
-instant kept. -/
-
 namespace Tazuna.Ir
 
-/-- `P` keeps every counter below `n`. -/
 def PartialBijection.Fixes (P : PartialBijection) (n : Nat) : Prop := ∀ c < n, P.rel c c
 
-/-- Each counter below `n` to itself, and nothing else. -/
 def PartialBijection.below (n : Nat) : PartialBijection where
   rel a b := a = b ∧ a < n
   func := by rintro _ _ _ ⟨rfl, _⟩ ⟨rfl, _⟩; rfl
@@ -22,8 +14,6 @@ theorem PartialBijection.below_fixes (n : Nat) : (PartialBijection.below n).Fixe
 theorem PartialBijection.Fixes.mono {P : PartialBijection} {n m : Nat} (h : P.Fixes m) (hnm : n ≤ m) : P.Fixes n :=
   fun c hc => h c (Nat.lt_of_lt_of_le hc hnm)
 
-/-- `x` holds names only below `n`: every renaming that keeps the counters below `n` relates it to itself, as `self`
-reads that for its kind of value. -/
 def Below {α : Type} (self : ValRen → α → Prop) (n : Nat) (x : α) : Prop := ∀ P : PartialBijection, P.Fixes n → self P x
 
 theorem Below.mono {α : Type} {self : ValRen → α → Prop} {n m : Nat} {x : α} (h : Below self n x) (hnm : n ≤ m) :
@@ -43,8 +33,6 @@ theorem Multi.self_of {α β : Type} {r : α → β → Prop} {s : α → α →
   | ⟨_, hz, _⟩ => Multi.of_forall2 (forall2_self_of h hz)
 
 mutual
-/-- Stored data that relates to anything under the renaming keeping the counters below `n` relates to itself under
-every renaming that keeps them. -/
 theorem Ty.self_of_below (hP : P.Fixes n) : (t : Ty) → t.comparable = true → {x y : t.den0} →
     Ty.rel0 (PartialBijection.below n) t x y → Ty.rel0 P t x x
   | .int, _, _, _, _ | .str, _, _, _, _ | .span, _, _, _, _ | .bool, _, _, _, _ => rfl
@@ -91,15 +79,10 @@ namespace Step
 
 variable {v : ServiceV} (T : List TypeDecl)
 
-/-- The step in progress related to itself by `P` with every wire id kept, and each pending request and each waiting
-own effect related to itself on its own: the multiset relation does not give an item's relation back, since two items
-may relate to each other and not to themselves. -/
 def Acc.Self (P : ValRen) (a : Acc v) : Prop :=
   Acc.Rel ⟨P, PartialBijection.refl⟩ a a ∧ (∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p) ∧
     ∀ x ∈ a.own, OwnEffectV.Rel P x x
 
-/-- Starting effects that each relate to themselves keeps a step in progress related to itself with every wire id
-kept: each request it writes relates to itself at its own id. -/
 theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) {b : Acc v} (h : start a effs = .ok b) : Acc.Self P b := by
   have hd : ¬ ∃ x ∈ reqsOf effs, Undeclared v.declared x := fun ⟨x, hx, hu⟩ => by
@@ -130,8 +113,6 @@ theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Re
 section Machine
 variable {r e : Ty} {n : Nat}
 
-/-- Every effect a machine starts on an event relates to itself under each renaming that keeps the counters below `n`,
-when the records, the event and the instances do. -/
 theorem machineStep_self {m : MachineV r e} (hm : m.Equivariant) {records : r.den0}
     (hrec : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P r records records) (now : Int) {ev : e.den0}
     (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P e ev ev) {insts : Instances m}
@@ -166,8 +147,6 @@ end Machine
 
 variable {v : ServiceV} {n : Nat}
 
-/-- Every effect an event starts relates to itself under each renaming that keeps the counters below `n`, when the
-records, the instances and the event do. -/
 theorem react_self (hv : v.Equivariant) {s : State v}
     (hs : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.records s.records s.records ∧ Machines.Rel P s.machines s.machines)
     {ev : v.event.den0} (hev : ∀ P : PartialBijection, P.Fixes n → Ty.rel0 P v.event ev ev) :
@@ -216,7 +195,6 @@ theorem below_fresh {n k : Nat} {a : Acc v} (h : Below Acc.Self n a) :
   obtain ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩ := h P hP
   exact ⟨⟨hst, hevs, hout, hown⟩, hp, hoi⟩
 
-/-- The step in progress with some of its waiting own effects. -/
 theorem Acc.Self.sub_own {P : ValRen} {a : Acc v} (h : Acc.Self P a) {xs : List (OwnEffectV v.event)}
     (hxs : ∀ x ∈ xs, x ∈ a.own) : Acc.Self P { a with own := xs } := by
   obtain ⟨⟨hst, hevs, hout, -⟩, hp, hoi⟩ := h
@@ -359,7 +337,6 @@ theorem runCommand_fresh {a b : Acc v} {x : CommandV v.records v.event v.caller}
       simp only [bind, Except.bind] at h
       exact applyEvents_fresh T _ _ h
 
-/-- An own command or query that runs takes one counter. -/
 theorem runOwn_fresh {a b : Acc v} {e : OwnEffectV v.event} (h : runOwn T a e = .ok b) :
     b.state.fresh = a.state.fresh + 1 := by
   replace h := runOwn_cases T h
@@ -394,10 +371,8 @@ theorem runOwn_self (hv : v.Equivariant) {a : Acc v}
   · exact runQuery_self T hv ha hmem (fun _ _ => rel0_own)
       (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).1) (fun P hP => (OwnEffectV.rel_query_inv (he P hP)).2) b h
 
-/-- A step in progress whose names are all below its counter. The own cascade keeps it (`ownSys_preserved`). -/
 abbrev BelowCounter (a : Acc v) : Prop := Below Acc.Self a.state.fresh a
 
-/-- The own cascade keeps every name below the counter. -/
 theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys T v) BelowCounter := by
   intro a ⟨i, hi⟩ b ha hb
   simp only [ownSys, Fin.getElem_fin] at hb

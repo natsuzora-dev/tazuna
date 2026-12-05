@@ -4,16 +4,6 @@ import Tazuna.Smt.MachineReactExact
 import Tazuna.Smt.Unsat
 import Tazuna.Smt.LayoutCovers
 
-/-! Every sort a script declares holds a value, so `Unsat`'s premise is never free: a sort with no value would make
-every question over it unsat whatever it asked. A script declares its variables at `Layout.sort?` of their types and
-its datatypes from `Layout.datatypes?`; where both are found, every data
-type's sort holds a value of `Sorted` (`sorted_exists`) and every effect type's a value of `EffectSorted`
-(`varSorted_exists`): a constructor whose fields' sorts are found too, or a collection whose slots are all free.
-`fixV` makes such a value one of its SMT sort too, so some SMT-LIB structure for the declarations exists.
-`sorts_inhabited` gives the `sorts` field of `Unsat` for the scripts of each question family: an input kind's step and
-bound questions (`questions`), and a commute target's (`commuteQuestions`) here, a response's (`resp_sorts`) beside its
-builder, and a search's cubes (`cube_sorts`, UnrollSorts). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -42,7 +32,6 @@ theorem slotsView_free (dt : Nat) (zs : List Val) : (n : Nat) →
   | 0 => rfl
   | n + 1 => by simp [List.replicate_succ, slotsView, slotsView_free dt zs n]
 
-/-- A collection value whose `n` slots are all free. -/
 theorem collView_free (d dt n : Nat) (zs : List Val) :
     collView d dt n zs.length (.ctor d 0 (List.replicate n (.ctor dt 0 (.bool false :: zs)))) =
       some (List.replicate n (false, zs)) := by
@@ -56,7 +45,6 @@ theorem free_occupied {zs : List Val} {n : Nat} {p : Bool × List Val} (hp : p �
 variable {dts : List Datatype}
 
 mutual
-/-- A data type whose sort a script can declare holds a value of that sort. -/
 theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.sort? t).isSome = true → t.isData = true →
     ∃ w, Sorted L t w
   | .int, _, _ | .point _, _, _ | .span, _, _ => ⟨.int 0, 0, rfl⟩
@@ -119,8 +107,6 @@ theorem sortedVs_exists (hd : L.datatypes? = some dts) : (ts : List Ty) → (∀
     exact ⟨w :: ws, hw, hws⟩
 end
 
-/-- A data type's or an effect type's sort that a script can declare holds a value of the sort it declares, which is
-one of its SMT sort too. -/
 theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.sort? t).isSome = true)
     (ht : t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
     ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.sort? t = some σ → Val.InSort dts' σ w := by
@@ -157,8 +143,6 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     obtain ⟨ss, hss, _, -, rfl⟩ := hfss
     exact inSort_ctor hD2 rfl (fixVs_inSorts hd' fs hdatas ws ss hss)
 
-/-- The sorts of a script's variables hold values wherever the script's declarations are found and each type is data
-or an effect: `Unsat`'s `sorts`. -/
 theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
     (hv : tys.mapM L.sort? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :
     SortsInhabited L tys := by
@@ -174,7 +158,6 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-/-- The sorts of an input kind's step and bound questions hold values: the input's types are data. -/
 theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
     {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
     (hq : questions L T P v senv coded inp = .ok r) (hc : v.caller.isData = true)
@@ -190,7 +173,6 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
 
-/-- The sorts of a commute target's questions hold values: the state's, the effect datatype's twice, and Int's. -/
 theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
     {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
     (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by

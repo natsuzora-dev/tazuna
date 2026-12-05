@@ -1,36 +1,25 @@
 import Tazuna.Semantics.Rename
 
-/-! Values and lines as verify compares them. A tree's leaves are ids, its atoms data; a `seq` is ordered and a `bag`
-is a multiset, so two trees are the same (`Tree.Same`) when they are equal once every bag's items are reordered. The
-spec's side has the spec's ids (`Key`) at its leaves and the trace's side the names the trace wrote (`Name`); a
-binding maps the one to the other (`Tree.map`). -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir
 
-/-- What the spec names in its out lines: an id, or the wire id of a request it sent. -/
 inductive Key where
   | id (x : IdV)
   | wire (n : Nat)
 deriving DecidableEq, Repr, Inhabited
 
-/-- What a trace calls an id or a request's wire id. -/
 inductive Name where
   | id (s : String)
   | wire (s : String)
 deriving DecidableEq, Repr, Inhabited
 
-/-- The ids among a list of keys, in order. -/
 def Key.ids (ks : List Key) : List IdV := ks.filterMap fun | .id x => some x | .wire _ => none
 
-/-- The wire ids among a list of keys, in order. -/
 def Key.wires (ks : List Key) : List Nat := ks.filterMap fun | .wire n => some n | .id _ => none
 
-/-- The id names among a list of names, in order. -/
 def Name.ids (ns : List Name) : List String := ns.filterMap fun | .id s => some s | .wire _ => none
 
-/-- The wire names among a list of names, in order. -/
 def Name.wires (ns : List Name) : List String := ns.filterMap fun | .wire s => some s | .id _ => none
 
 @[simp] theorem Key.mem_ids {ks : List Key} {x : IdV} : x ∈ Key.ids ks ↔ Key.id x ∈ ks := by
@@ -110,7 +99,6 @@ theorem leavess_eq : (ts : List (Tree α)) → leavess ts = ts.flatMap leaves
   | t :: ts => by simp [leavess, leavess_eq ts]
 
 mutual
-/-- The term a tree reads as, with each bag's items sorted, so that same trees read alike. `e` reads the leaves. -/
 def erl (e : α → ErlangTerm) : Tree α → ErlangTerm
   | .leaf a => .tuple [.int 0, e a]
   | .atom x => .tuple [.int 1, x]
@@ -163,7 +151,6 @@ end
 
 end Tree
 
-/-- Leaves that read as distinct terms, so that a tree's term tells its leaves apart. -/
 class Leaf (α : Type) where
   toErl : α → ErlangTerm
   inj : ∀ a b, toErl a = toErl b → a = b
@@ -196,7 +183,6 @@ namespace Tree
 
 variable {α β : Type} [Leaf α] [Leaf β]
 
-/-- The same tree once every bag's items are reordered. -/
 def Same (x y : Tree α) : Prop := x.erl Leaf.toErl = y.erl Leaf.toErl
 
 instance (x y : Tree α) : Decidable (Same x y) := inferInstanceAs (Decidable (_ = _))
@@ -231,7 +217,6 @@ theorem Same.tag {x y : Tree α} (h : Same x y) : x.tag = y.tag := by
   cases x <;> cases y <;> simp_all [Same, erl, Tree.tag]
 
 mutual
-/-- Same trees hold the same leaves, as often. -/
 theorem Same.leaves : {x y : Tree α} → Same x y → x.leaves.Perm y.leaves
   | .leaf _, .leaf _, h => by rw [same_leaf.1 h]
   | .atom _, .atom _, _ => by simp [Tree.leaves]
@@ -254,7 +239,6 @@ omit [Leaf α] in
 theorem tag_map {γ : Type} (f : γ → α) (x : Tree γ) : (x.map f).tag = x.tag := by cases x <;> rfl
 
 mutual
-/-- Renaming the leaves keeps same trees the same. -/
 theorem Same.map (f : α → β) : {x y : Tree α} → Same x y → Same (x.map f) (y.map f)
   | .leaf _, .leaf _, h => by rw [same_leaf.1 h]; exact same_refl _
   | .atom _, .atom _, h => by simp only [Tree.map]; rw [same_atom.1 h]; exact same_refl _
@@ -281,8 +265,6 @@ theorem mem_leavess {t : Tree α} {ts : List (Tree α)} (ht : t ∈ ts) {a : α}
   rw [leavess_eq]; exact List.mem_flatMap.2 ⟨t, ht, ha⟩
 
 mutual
-/-- Two trees whose leaves read through `bk` and `bn` (their skeletons) are the same, and whose leaves agree under `g`
-wherever their readings agree, are the same once the first's leaves are renamed by `g`. -/
 theorem same_of_skel {σ : Type} [Leaf σ] (bk : γ → σ) (bn : α → σ) (g : γ → α) : (x : Tree γ) → (y : Tree α) →
     Same (x.map bk) (y.map bn) → (∀ a ∈ x.leaves, ∀ b ∈ y.leaves, bk a = bn b → g a = b) → Same (x.map g) y
   | .leaf a, .leaf b, h, hg => by

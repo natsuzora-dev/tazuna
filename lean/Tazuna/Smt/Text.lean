@@ -1,10 +1,6 @@
 import Tazuna.Ir.Literal
 import Tazuna.Smt.Term
 
-/-! SMT-LIB text as S-expressions: printing, and reading back what a solver prints. The printer writes a list's items
-one space apart inside its parentheses, as solvers print; the reader takes any whitespace, so it reads any layout.
-`SExp.parse_print` proves that reading a printed S-expression gives it back. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir.Literal (decimalDigits digitChar hexValue)
@@ -29,7 +25,6 @@ deriving Repr, Inhabited
 
 def isDigit (c : Char) : Bool := '0' ≤ c && c ≤ '9'
 
-/-- The characters of SMT-LIB's simple symbols. -/
 def isSymChar (c : Char) : Bool := c.isAlphanum || "~!@$%^&*_-+=<>.?/".toList.contains c
 
 def isSpace (c : Char) : Bool := c = ' ' || c = '\n' || c = '\t' || c = '\r'
@@ -38,8 +33,6 @@ def hexChar (d : Nat) : Char := Char.ofNat (if d < 10 then 48 + d else 87 + d)
 
 def hex5 (n : Nat) : List Char := [n / 65536 % 16, n / 4096 % 16, n / 256 % 16, n / 16 % 16, n % 16].map hexChar
 
-/-- How a string literal writes a character: printable ASCII as itself with `"` doubled, every other character as
-`\u{XXXXX}`, which covers the string domain up to U+2FFFF. -/
 def escape (c : Char) : List Char :=
   if c = '"' then ['"', '"']
   else if 32 ≤ c.toNat ∧ c.toNat ≤ 126 ∧ c ≠ '\\' then [c]
@@ -65,8 +58,6 @@ def SExp.tokensList : List SExp → List Token
 end
 
 mutual
-/-- The text of an S-expression as SMT-LIB solvers print one: a list's items one space apart inside its parentheses,
-as in `(f x (g y))`. -/
 def SExp.layout : SExp → List Char
   | .sym s => (Token.sym s).chars
   | .num n => (Token.num n).chars
@@ -75,7 +66,6 @@ def SExp.layout : SExp → List Char
 def SExp.layoutList : List SExp → List Char
   | [] => []
   | x :: xs => SExp.layout x ++ SExp.layoutRest xs
-/-- Items after the first, each after a space. -/
 def SExp.layoutRest : List SExp → List Char
   | [] => []
   | x :: xs => ' ' :: SExp.layout x ++ SExp.layoutRest xs
@@ -84,8 +74,6 @@ end
 def SExp.print (e : SExp) : String := String.ofList e.layout
 
 mutual
-/-- `SExp.print` after the text `acc`, appended in place: the compiled printer, since a script's text built as a list
-of characters took most of the time a cache hit spends. -/
 def SExp.write (acc : String) : SExp → String
   | .sym s => acc ++ s
   | .num n => acc ++ String.ofList (Token.num n).chars
@@ -127,7 +115,7 @@ end
   simp [SExp.print, SExp.printFast, SExp.write_eq]
 
 
-/-- Where the reader is inside a string literal's escapes. A backslash that starts no `\u{...}` escape stands for
+/-- A backslash that starts no `\u{...}` escape stands for
 itself, as SMT-LIB 2.6 says, so `raw` keeps what an escape in progress has read. -/
 inductive EscapeState where
   | plain
@@ -159,8 +147,6 @@ def decodeFrom : EscapeState → List Char → Option (List Char)
     let (st', out) ← decStep st c
     pure (out ++ (← decodeFrom st' cs))
 
-/-- Where the lexer is: between tokens, inside a symbol, a numeral or a string literal, or just after a `"` inside a
-string literal, which either doubles the quote or ends the literal. -/
 inductive Lex where
   | idle
   | sym (acc : List Char)
@@ -210,7 +196,6 @@ def lexFrom : Lex → List Char → Option (List Token)
 def lex (s : String) : Option (List Token) := lexFrom .idle s.toList
 
 mutual
-/-- One S-expression from the front of the tokens; `fuel` bounds the nesting. -/
 def parseExp : Nat → List Token → Option (SExp × List Token)
   | 0, _ => none
   | _ + 1, .sym s :: r => some (.sym s, r)
@@ -218,7 +203,6 @@ def parseExp : Nat → List Token → Option (SExp × List Token)
   | _ + 1, .str s :: r => some (.str s, r)
   | n + 1, .lp :: r => (parseItems n r).map fun (xs, r) => (.list xs, r)
   | _ + 1, _ => none
-/-- The items of a list up to its `)`. -/
 def parseItems : Nat → List Token → Option (List SExp × List Token)
   | 0, _ => none
   | _ + 1, .rp :: r => some ([], r)
@@ -228,17 +212,12 @@ def parseItems : Nat → List Token → Option (List SExp × List Token)
     pure (x :: xs, r)
 end
 
-/-- One S-expression from the front of the tokens, with the tokens after it. -/
 def SExp.take (ts : List Token) : Option (SExp × List Token) := parseExp (ts.length + 1) ts
 
 def SExp.parse (text : String) : Option SExp := do
   let (e, rest) ← SExp.take (← lex text)
   if rest.isEmpty then some e else none
 
-/-! Reading back what was printed. -/
-
-/-- A token the printer writes as itself: a symbol is simple and starts with no digit, and a string stays in the SMT-LIB
-string domain. -/
 def Token.wf : Token → Prop
   | .sym s => ∃ c cs, s.toList = c :: cs ∧ isDigit c = false ∧ isSymChar c = true ∧ ∀ x ∈ cs, isSymChar x = true
   | .str s => ∀ c ∈ s.toList, c.toNat ≤ maxChar
@@ -254,7 +233,6 @@ theorem hexChar_ne_brace (d : Nat) (h : d < 16) : hexChar d ≠ '}' := (hexChar_
 
 theorem hexChar_ne_quote (d : Nat) (h : d < 16) : hexChar d ≠ '"' := (hexChar_facts ⟨d, h⟩).2.2
 
-/-- What the lexer keeps of an escaped character: the doubled quote reads as one. -/
 def unquoted (c : Char) : List Char := if c = '"' then ['"'] else escape c
 
 theorem decodeFrom_hex (v k : Nat) (raw : List Char) (ds : List Nat) (hds : ∀ d ∈ ds, d < 16)
@@ -379,10 +357,8 @@ theorem lexFrom_cons {st st' : Lex} {c : Char} {ts : List Token} (cs : List Char
 theorem lexFrom_idle {st' : Lex} {c : Char} {ts : List Token} (cs : List Char) (h : idleStep c = some (st', ts)) :
     lexFrom .idle (c :: cs) = (lexFrom st' cs).map (ts ++ ·) := lexFrom_cons (st := .idle) cs h
 
-/-- What the printer writes after an S-expression: nothing, the space before the next item, or the `)` of its list. -/
 def Gap (rest : List Char) : Prop := ∀ c r, rest = c :: r → c = ' ' ∨ c = ')'
 
-/-- At a gap, the lexer emits the token it holds in state `st` and goes on idle. -/
 theorem lex_pending (st : Lex) (tok : Token)
     (hst : ∀ c, (c = ' ' ∨ c = ')') → lexStep st c = (idleStep c).map fun (s, ts) => (s, tok :: ts))
     (hend : lexFrom st [] = some [tok]) (rest : List Char) (hg : Gap rest) :
@@ -536,10 +512,8 @@ theorem parseItems_tokens : (xs : List SExp) → (n : Nat) → (SExp.tokensList 
   | [], 0, h, _ | _ :: _, 0, h, _ => by simp at h
 end
 
-/-- An S-expression the printer writes as itself: each of its tokens is. -/
 def SExp.wf (e : SExp) : Prop := ∀ t ∈ e.tokens, t.wf
 
-/-- Reading back a printed S-expression gives it. -/
 theorem SExp.parse_print (e : SExp) (h : e.wf) : SExp.parse e.print = some e := by
   have hl : lex e.print = some e.tokens := by
     simpa [lex, SExp.print, lexFrom] using lex_layout e h [] (fun _ _ e => nomatch e)

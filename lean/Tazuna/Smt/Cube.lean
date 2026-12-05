@@ -1,33 +1,18 @@
 import Tazuna.Smt.Dead
 
-/-! search's split of a depth into cubes (cube and conquer, Heule, Kullmann, Wieringa and Biere 2011). A cube fixes
-the input kinds of the last steps of a depth-`d` run (`cubeFilters`); its steps encode only those kinds
-(`unrollOne`'s pick), so its script is smaller and easier than the whole depth's. A cube the solver leaves undecided
-splits on the step before it, one cube per pick (`PickKind.all`), until the first step. A cube is asked as the run of
-its unfixed steps, shared by every cube and target on that many steps, then its fixed steps and the goal as one
-assertion (`cubeGoal`, `extendBase`). Every input's pick is one the split lists, so cubes that cover the depth and
-have no model leave no run of `d` inputs that reaches the target (`noModel_cubes`, `reachCert_sound` at depth `d`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-- What a cube asks after the run of its unfixed steps `Bj`: the assertions of its fixed steps, which `B` adds to
-`Bj` (`extendBase`), and the goal. -/
 def cubeGoal {L : Layout} {v : ServiceV} {n : Nat} (Bj B : UnrollBase L v n) (goal : Term .bool) : Term .bool :=
   andT (allT (B.asserts.drop Bj.asserts.length)) goal
 
-/-- What every cube and target on the run of the unfixed steps `Bj` shares: the depth's declarations (`Bd`, the whole
-depth's run, whose constants are the cube's) and that run as the context, written once (`Script.sentPrefix`). -/
 def cubePrefix {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) : TypedScript :=
   ⟨Bd.datatypes, Bd.tys, Bd.vars, Bj.asserts, []⟩
 
-/-- A cube's question: its prefix (`cubePrefix`), then the cube's goal `q` (`cubeGoal`). search sends it as the
-prefix's text and then the goal's (`TypedScript.exact_text`). -/
 def cubeAsk {L : Layout} {v : ServiceV} {n : Nat} (Bj Bd : UnrollBase L v n) (q : Term .bool) : TypedScript :=
   { cubePrefix Bj Bd with asserts := [q] }
 
-/-- The steps of a depth-`d` run whose last `ps.length` steps take the kinds `ps` picks, in step order. -/
 def cubeFilters {v : ServiceV} (d : Nat) (ps : List (PickKind v)) : List (Option (PickKind v)) :=
   List.replicate (d - ps.length) none ++ ps.map some
 
@@ -39,14 +24,12 @@ theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bo
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
-/-- An unrolled step's constants are its kinds', whatever its goal, state, shown ids and fixed pick. -/
 theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f f' : Option (PickKind v)) :
     (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
       (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
-/-- An unrolled run's constants depend only on its number of steps. -/
 theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v (shapes v)) →
     (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
     (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
@@ -59,12 +42,9 @@ theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = 
     congr 1
     exact unrollSteps_tys fs fs' (by simpa using h) _ _ _ _ _ _
 
-/-- Some steps of an unrolled run, then more from the state they leave: the steps of both. -/
 def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollPart L v n) : UnrollPart L v n :=
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
-/-- An unrolled run on `fs1 ++ fs2` is the run on `fs1` and then, from the state its last step leaves and after the
-ids its steps show, the run on `fs2`. -/
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) →
     (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
       (unrollSteps L T P v senv S shown i b fs1).append
@@ -82,7 +62,6 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
     simp only [List.cons_append, unrollSteps, h1, ih, UnrollPart.append, List.flatMap_cons, List.append_assoc,
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
-/-- Runs on as many steps have the same constants. -/
 theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs = .ok B) (hB' : unrollBase L T P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
@@ -98,7 +77,6 @@ theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase 
   cases pure_ok.1 hB'
   rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
-/-- `extendBase` is the run on the base's picks then `fs`. -/
 theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
     (hB : unrollBase L T P v senv fs1 = .ok B) (hB' : extendBase L T P v senv B fs2 = .ok B') :
     unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
@@ -132,8 +110,6 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
     (inputVals L hc x).isSome := by
   cases x <;> first | rfl | exact h
 
-/-- A step that fits the slots from a state within them leaves a state within them, where every input kind's step
-question is built (`stepAsk`): the question's terms say what the step is. -/
 theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
@@ -148,8 +124,6 @@ theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {co
       hW
   · rw [h.2.2.1]; exact hW
 
-/-- Every state a run within the bounds on valid inputs reaches from the initial state is within the bounds, where the
-initial state is and every input kind's step question is built. -/
 theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
@@ -185,19 +159,12 @@ theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M
     | none, none, _ => rfl
     | some ⟨j, k⟩, some t, ⟨hj, _⟩ => subst hj; rfl
 
-/-- A depth-`d` split into cubes (cube and conquer), each fixing the picks `ps` of its last steps: a cube is a leaf
-(`Leaf ps`, a fact about its own question), or its last pick `k` is dead (`Dead k`, a fact about every step of that
-pick from a state a run reaches), or it splits on the step before its fixed ones, into one cube per pick. search's two
-searches are its instances: a run to a target (`CubesCover`) and a run that breaks one (`BreakCover`). -/
 inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (Dead : PickKind v → Prop) :
     List (PickKind v) → Prop
   | leaf {ps : List (PickKind v)} : ps.length ≤ d → Leaf ps → Cover v d Leaf Dead ps
   | dead {ps : List (PickKind v)} {k : PickKind v} : ps.getLast? = some k → Dead k → Cover v d Leaf Dead ps
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
-/-- A leaf of the search for a run to the target: the cube has no model, as an unsat answer to its question
-(`cubeAsk`) or a goal false by its shape says, and has no encoding gap; or the code rules out that any kind its last
-step takes shows the target (`mayShow`). -/
 def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
   (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
@@ -208,7 +175,6 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
     extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
-/-- What search shows of a depth for a run to the target. search marks no pick of it dead. -/
 abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
   Cover v d (ReachLeaf (T := T) (P := P) senv g d) (fun _ => False)
 
@@ -230,10 +196,6 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   rw [cubeFilters, ← hl]
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
-/-- `reachCert_sound` at depth `d`: where search's cubes cover the depth (`CubesCover` from no fixed step) with no model, no run from
-the initial state of `d` inputs that fit the slots and are valid, whose steps stay within the bounds and fault
-nowhere, answers at its last step in a class the target aims at. search's "unreached within k steps" is this at
-every depth up to k (`noModel_upto`). -/
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -302,10 +264,6 @@ theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s 
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
-/-- search's "unreached within k steps" (Search.unreached): where its cubes cover every depth from 1 to `k` with no
-model, no run from the initial state of at most `k` inputs within the bounds, on which the line's `assumes` hold, shows
-the target's class at any step. A step of such a run is the last of a run of its prefix's length, on which the
-assumptions still hold, so `noModel_cubes` at that depth rules it out. -/
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])

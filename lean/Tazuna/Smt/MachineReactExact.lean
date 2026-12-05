@@ -1,11 +1,6 @@
 import Tazuna.Smt.MachineReact
 import Tazuna.Smt.EncodeExact
 
-/-! The condition of a machine's reaction is exact: it holds exactly when every function the step applies fits the
-layout's slot counts, where the step applies it: `instances` at the records, `on` at each key with an instance,
-`effect` only where the instance enters a state (`react_at` per key). A guard that asks a function of every instance
-where only an entered one applies it makes this theorem false. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -30,7 +25,6 @@ theorem ctx_ev_rels (m : MachineV r e) {x : (Ty.machineContext r m.key m.state).
   show Smt.Rel M L _ (Ty.up (.tuple [e]) (by simp [Ty.isData, Ty.isDatas, m.event_data]) (ev, ())).1 evc ∧ True
   erw [Ty.up_tuple _ _ _ m.event_data rfl]; exact ⟨hev, trivial⟩
 
-/-- The codes a reaction applies are exact where their own conditions hold. -/
 theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode L m} {crc : Term .bool}
     (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) : ReactExact (M := M) (L := L) m rc := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
@@ -48,7 +42,6 @@ theorem reactExact_of (m : MachineV r e) (he : e.isFn = false) {rc : ReactCode L
     · exact he
   · exact m.effect.app_exact g4 hc4 hctx _ _ (ctx_rels m hcx _) h
 
-/-- A reaction's codes' own condition is exact: it holds exactly when the three kept functions' sources fit. -/
 theorem reactCode_exact (m : MachineV r e) {rc : ReactCode L m} {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) :
     Holds M crc ↔ (m.instances.fits L.count).1 ∧ (m.on.fits L.count).1 ∧ (m.effect.fits L.count).1 := by
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
@@ -69,8 +62,6 @@ theorem firstSlots_length (t : Ty) (ht : t.termCoded = true) :
     cases pure_ok.1 h
     simp [firstSlots_length t ht _ rest fs' h3]
 
-/-- Conditions of the form "where the slot is occupied": their conjunction holds exactly when the property each
-occupied slot's condition decides holds of every item. -/
 theorem allT_slots_exact {α : Type} {E : α → List Val → Prop} {P : α → Prop} {ss : List SmtSort}
     (G : Slot ss → Term .bool → Prop)
     (hG : ∀ sl c, G sl c → (sl.1.denote M = .bool false → Holds M c) ∧
@@ -102,9 +93,6 @@ theorem reactAt_cond (m : MachineV r e) {rc : ReactCode L m} {N : Found L (Ty.ne
   cases pure_ok.1 hg
   exact ⟨_, rfl⟩
 
-/-- The condition of a machine's reaction is exact: where the reaction's codes' own condition holds, it holds exactly
-when `instances` fits at the records and the functions the step applies to each key of its bag fit
-(`keyFits`). -/
 theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCode L m}
     {crc : Term .bool} (hrc : ReactCode.of L m = .ok (rc, crc)) (hcrc : Holds M crc) (recs : r.den0) (tnow : Int) (ev : e.den0)
     {records : Term (L.sort r)} {now : Term .int} {evT : Term (L.sort e)} (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))

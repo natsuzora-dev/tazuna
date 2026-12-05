@@ -1,12 +1,5 @@
 import Tazuna.Smt.EncodePrim
 
-/-! Decoding (`decode_run`): the value of a first-order type that an SMT value codes, as `RelV` relates them, and the embedding
-of a value as the SMT value that codes it. `decode_rel` proves that a decoded value is the one the model's value
-codes, so a value read from a model is a real value of its type; `decode_embed` proves that decoding inverts the
-embedding, so every value within the layout's slots is some model's value. A bag, table or list embeds its items in
-its first slots, in order, and decodes from its occupied slots, in order; a value with more items than its slots has no
-embedding, and a table whose occupied slots repeat a key has no decoding. -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -14,32 +7,26 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-/-- The slots of a collection's value: each slot's flag and its `w` item values. -/
 def slotsView (dt w : Nat) : List Val → Option (List (Bool × List Val))
   | [] => some []
   | .ctor d k (.bool b :: vs) :: rest =>
     if d = dt ∧ k = 0 ∧ vs.length = w then (slotsView dt w rest).map ((b, vs) :: ·) else none
   | _ :: _ => none
 
-/-- The `n` slots of a collection value of datatype `d` whose slots are datatype `dt`. -/
 def collView (d dt n w : Nat) : Val → Option (List (Bool × List Val))
   | .ctor d' k vals => if d' = d ∧ k = 0 then (slotsView dt w vals).bind fun sv =>
       if sv.length = n then some sv else none else none
   | _ => none
 
-/-- A table value from entries whose keys differ by `f`, or none when two share a key. -/
 def uniqueKeys {κ ν : Type} (f : κ → κ → Bool) (xs : List (κ × ν)) : Option { xs : List (κ × ν) // KeysUnique f xs } :=
   if h : xs.Pairwise (fun (a b : κ × ν) => f a.1 b.1 = false ∧ f b.1 a.1 = false) then some ⟨xs, h⟩ else none
 
-/-- The id an id's constructor and fields code: a fresh one by its step's counter and label, an outside one by its
-name. -/
 def decodeId : Nat → List Val → Option IdV
   | 0, [.int s, .str i] => if 0 ≤ s then some (.fresh s.toNat i) else none
   | 1, [.str s] => some (.named s)
   | _, _ => none
 
 mutual
-/-- The value an SMT value codes. -/
 def decodeV : (t : Ty) → Val → Option t.den
   | .int, .int n | .span, .int n => some n
   | .str, .str s => some s
@@ -85,15 +72,12 @@ def decodeAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Val → Optio
     | _ => none
 end
 
-/-- The fields of a constructor value; none of another value. -/
 def Val.args : Val → List Val
   | .ctor _ _ vals => vals
   | _ => []
 
 -- A missing slot or field is fixed from any value: `fixV` puts it in its sort whatever it was.
 set_option linter.tazuna.silentDefault false in
-/-- The flag and items of each of `n` slots of a collection whose slot values are `vals`, the items through `fix`; a
-missing or malformed slot counts as free. -/
 def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × List Val)
   | 0, _ => []
   | n + 1, vals => (match vals.headD default with
@@ -103,9 +87,6 @@ def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × 
 -- A missing slot or field is fixed from any value: `fixV` puts it in its sort whatever it was.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- The value with each part outside the type's sort replaced by one inside it, where the layout has the type: a value
-the type's sort holds is its own, and an SMT-LIB model holds only such values (`fixV_inSort`). A free slot's items get
-one this way too. -/
 def fixV : Ty → Val → Val
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => match w with
     | .int n => .int n
@@ -141,24 +122,19 @@ def fixV : Ty → Val → Val
       slotsVal d dt (fixSlots (fun zs => [fixV k (zs.headD default), fixV v (zs.tail.headD default)]) n w.args)
     | none => w
   | _, w => w
-/-- The fields `vals` fixed at the types `ts`, one per type. -/
 def fixVs : List Ty → List Val → List Val
   | [], _ => []
   | t :: ts, vals => fixV t (vals.headD default) :: fixVs ts vals.tail
-/-- The fields `vals` fixed at the types of variant `k` of `vs`. -/
 def fixAlts : List (List Ty) → Nat → List Val → List Val
   | [], _, _ => []
   | fs :: _, 0, vals => fixVs fs vals
   | _ :: vs, k + 1, vals => fixAlts vs k vals
 end
 
-/-- The slots of a collection holding the item values `zs` first, then free slots up to `n` holding the items `item`;
-none when the items outnumber the slots. -/
 def fillSlots (n : Nat) (item : List Val) (zs : List (List Val)) : Option (List (Bool × List Val)) :=
   if zs.length ≤ n then some (zs.map (true, ·) ++ List.replicate (n - zs.length) (false, item)) else none
 
 mutual
-/-- The SMT value that codes a value, as `RelV` relates them. -/
 def embedV : (t : Ty) → t.den → Option Val
   | .int, n | .span, n => some (.int n)
   | .str, s => some (.str (s : Str))
@@ -287,7 +263,6 @@ theorem decodeId_val (d : Nat) {k : Nat} {args : List Val} {x : IdV} (h : decode
   · cases h
 
 mutual
-/-- For `decode_run`: a decoded value is the value the SMT value codes. -/
 theorem decode_rel : (t : Ty) → (v : Val) → (x : t.den) → decodeV L t v = some x → RelV L t x v
   | .int, .int n, x, h | .point _, .int n, x, h | .span, .int n, x, h => by cases h; rfl
   | .str, .str s, x, h => by cases h; rfl
@@ -406,7 +381,6 @@ theorem mapM_lengths {α : Type} {f : α → Option (List Val)} {w : Nat} (hf : 
     · exact mapM_lengths hf as bs' hbs z hz
 
 mutual
-/-- For `decode_run`: decoding inverts the embedding. -/
 theorem decode_embed : (t : Ty) → (x : t.den) → (v : Val) → embedV L t x = some v → decodeV L t v = some x
   | .int, x, v, h | .point _, x, v, h | .span, x, v, h => by cases h; rfl
   | .str, x, v, h => by cases h; rfl
@@ -512,7 +486,6 @@ theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x 
     obtain ⟨d', k', vals, rfl, hk⟩ := embedAlts_ctor d (k + 1) vs y _ h'
     have hne : ¬(d' = d ∧ k' = k) := fun ⟨_, h⟩ => by omega
     simp [decodeAlts, hne, hy]; rfl
-/-- An embedded variant is a constructor from `k` on. -/
 theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Ty.alts vs) → (v : Val) →
     embedAlts L d k vs x = some v → ∃ d' k' vals, v = .ctor d' k' vals ∧ k ≤ k'
   | k, fs :: _, .inl x, v, h => by
@@ -523,7 +496,6 @@ theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : 
     exact ⟨d', k', vals, rfl, by omega⟩
 end
 
-/-- An embedded value is the value the SMT value codes. -/
 theorem embed_rel (t : Ty) (x : t.den) (v : Val) (h : embedV L t x = some v) : RelV L t x v :=
   decode_rel t v x (decode_embed t x v h)
 

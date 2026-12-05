@@ -1,25 +1,8 @@
 import Tazuna.Smt.Solver
 import SmtCheck.Sizes
 
-/-! Checks what the theorems leave to the solver and to code no theorem covers. The theorems prove the encodings
-against `Term.denote`, so a case that compares a model's terms with `eval` or `step` restates a theorem; those were
-dropped. What stays, by class:
-- Not proved, the solver: z3 reads every kind of term as `Term.denote` does (`termCheck`), reads the printed text
-  (`layoutCheck`), and its answers read back: values of every type (the expression cases), an unknown with its
-  reason, a crash as failed (`unknownCheck`), a surrogate in a string as a model with no Lean value
-  (`surrogateCheck`), `false` as unsat. Output that is not an answer decides nothing (`failClosedCheck`).
-- Not proved, the engine: `encode` accepts each construct, so a spec using it meets no encoding gap (the expression cases,
-  `fresh`); the layout pairs an own kind with the site that sends it (`ownKindsCheck`, `perSendCheck`); a direct key
-  names every input (`directCheck`).
-- Non-vacuity: each question family's context and question are sat (`familyCheck`), and a collection past its slots
-  is unsat (the overflow cases), so a sort with no value or a condition no model meets would show.
-- Sizes: `--sizes` measures the step scripts against lean/sizes-budget.txt, and `reshareCheck` guards a chain that
-  is exponential when shared terms are compared as trees.
-Usage: smt-check <z3 executable> | smt-check --sizes [budget file]. -/
-
 open Tazuna Tazuna.Ir Tazuna.Smt
 
-/-- Runs one script and reads the answer, with no cache. -/
 def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   let p := script.written s.header
   match ← s.runText p.parts.text with
@@ -27,10 +10,9 @@ def Tazuna.Smt.Solver.run (s : Solver) (script : Script) : IO Answer := do
   | .error a => return a
 
 def optI : Ty := Ty.option .int
-/-- A record with two variants that share an Int field `id` at index 0. -/
 def shape : Ty := .adt 8 [] [[.int, .str], [.int]]
 
-/-- A tuple of ten Ints. A value holding it twice is one z3 prints with a `let` unless its header says otherwise. -/
+/-- A value holding it twice is one z3 prints with a `let` unless its header says otherwise. -/
 def ten : Ty := .tuple [.int, .int, .int, .int, .int, .int, .int, .int, .int, .int]
 def tenE : E ten := .tuple (.cons (.int 1) (.cons (.int 2) (.cons (.int 3) (.cons (.int 4) (.cons (.int 5)
   (.cons (.int 6) (.cons (.int 7) (.cons (.int 8) (.cons (.int 9) (.cons (.int 10) .nil))))))))))
@@ -38,7 +20,6 @@ def tru : E Ty.bool := .bool true
 def some5 : E optI := .ctor (vs := [[.int], []]) ⟨0, by decide⟩ (.cons (.int 5) .nil)
 def none' : E optI := .ctor (vs := [[.int], []]) ⟨1, by decide⟩ .nil
 
-/-- `case o { Some(x) if x > 3 -> x * 2  Some(x) -> x  None -> 0 }` -/
 def guarded (o : E optI) : E .int :=
   .case o
     (.guarded (.ctor (vs := [[.int], []]) ⟨0, by decide⟩ (.cons .bind .nil)) (.bin .gt (.var .here) (.int 3))
@@ -50,7 +31,6 @@ def guarded (o : E optI) : E .int :=
 def circle : E shape := .ctor ⟨1, by decide⟩ (.cons (.int 7) .nil)
 def square : E shape := .ctor ⟨0, by decide⟩ (.cons (.int 3) (.cons (.str (str! "sq")) .nil))
 
-/-- `bag.from_list([1, 2, 2])` -/
 def b3 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl) (.cons (.list (.cons (.int 1) (.cons (.int 2) (.cons (.int 2) .nil)))) .nil)
 def bagOp (p : Prim) (r : Ty) (h : p.ok [.int] = true) (hty : p.ty.inst [.int] = .fn [.bag .int, .fn [.int] Ty.bool] r)
@@ -73,7 +53,6 @@ def bagOf (xs : List Int) : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl) (.cons (.list (xs.foldr (fun x r => .cons (.int x) r) .nil)) .nil)
 def isTwo : Expr [] [.int] Ty.bool := .bin (.eq rfl) (.var .here) (.int 2)
 def bigger : Expr [] [.int] Ty.bool := .bin .gt (.var .here) (.int 1)
-/-- `table.from_list([#(1, str! "a"), #(1, str! "c")])`: the last pair for key 1 wins. -/
 def t2 : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
   .call (.prim .tableFromList [.int, .str] rfl)
@@ -83,24 +62,19 @@ def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
     (.cons t (.cons (.lam (.bin (.eq rfl) (.var (.there .here)) (.str v))) .nil))
 def tableSize (t : E (.table .int .str)) : E .int := .call (.prim .tableSize [.int, .str] rfl) (.cons t .nil)
 
-/-- `n` inserts into a new table, cycling through three keys, so the table stays within its three slots. As trees,
-the terms would grow about seventyfold per insert; shared, the script grows by one definition per insert. -/
 def inserts : Nat → E (.table .int .str)
   | 0 => .call (.prim .tableNew [.int, .str] rfl) .nil
   | n + 1 => .call (.prim .tableInsert [.int, .str] rfl)
     (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str (Str.of? s!"v{n}").get!) .nil)))
-/-- `let x = 1; let x = x + x; ...`, `n` times: a tree of `2 ^ n` leaves, a script of `n` definitions. -/
 def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
   | 0, _ => .int 1
   | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here))
 
 def tableKeys (t : E (.table .int .str)) : E (.bag .int) := .call (.prim .tableKeys [.int, .str] rfl) (.cons t .nil)
 def tableValues (t : E (.table .int .str)) : E (.bag .str) := .call (.prim .tableValues [.int, .str] rfl) (.cons t .nil)
-/-- `table.map_values(t, fn(k, v) { v <> "!" })` -/
 def tableBang (t : E (.table .int .str)) : E (.table .int .str) :=
   .call (.prim .tableMap [.int, .str, .str] rfl)
     (.cons t (.cons (.lam (.bin .concat (.var (.there .here)) (.str (str! "!")))) .nil))
-/-- `bag.from_list([1, 5])` -/
 def b2 : E (.bag .int) :=
   .call (.prim .bagFromList [.int] rfl) (.cons (.list (.cons (.int 1) (.cons (.int 5) .nil))) .nil)
 
@@ -109,12 +83,10 @@ def tableOf (kvs : List (Int × Str)) : E (.table .int .str) :=
   .call (.prim .tableFromList [.int, .str] rfl) (.cons (.list (kvs.foldr (fun (k, v) r => .cons (pair k v) r) .nil)) .nil)
 def tableGet (t : E (.table .int .str)) (k : Int) : E (Ty.result .str Ty.nil) :=
   .call (.prim .tableGet [.int, .str] rfl) (.cons t (.cons (.int k) .nil))
-/-- `use v <- ref(t, k, "no")` continuing with `Ok(v)`. -/
 def refOk (t : E (.table .int .str)) (k : Int) : E (Ty.result .str .str) :=
   .call (.prim .tableLookup [.int, .str, .str, .str] rfl) (.cons t (.cons (.int k) (.cons (.str (str! "no"))
     (.cons (.lam (.ctor (vs := [[.str], [.str]]) ⟨0, by decide⟩ (.cons (.var .here) .nil))) .nil))))
 
-/-- `case o { Some(x) -> [x, x + 1]  None -> [] }`: branches of different lengths share the list's two slots. -/
 def twoOrNone (o : E optI) : E (.list .int) :=
   .case o
     (.cons (.ctor (vs := [[.int], []]) ⟨0, by decide⟩ (.cons .bind .nil))
@@ -122,11 +94,9 @@ def twoOrNone (o : E optI) : E (.list .int) :=
       (.cons (.ctor (vs := [[.int], []]) ⟨1, by decide⟩ .nil) (.list .nil) .nil))
     ⟨10, rfl⟩
 
-/-- `Ok(twoOrNone(o))`: a list inside a constructor, as a command's `decide` returns its events. -/
 def okList (o : E optI) : E (Ty.result (.list .int) .str) :=
   .ctor (vs := [[.list .int], [.str]]) ⟨0, by decide⟩ (.cons (twoOrNone o) .nil)
 
-/-- `table.from_list` of pairs a case chooses, so free slots of the list are skipped. -/
 def tableOfCase (o : E optI) : E (.table .int .str) :=
   let pair (k : Int) (v : Str) : Expr [] [] (.tuple [.int, .str]) := .tuple (.cons (.int k) (.cons (.str v) .nil))
   .call (.prim .tableFromList [.int, .str] rfl)
@@ -136,14 +106,11 @@ def tableOfCase (o : E optI) : E (.table .int .str) :=
         (.cons (.ctor (vs := [[.int], []]) ⟨1, by decide⟩ .nil) (.list (.cons (pair 4 (str! "d")) .nil)) .nil))
       ⟨10, rfl⟩) .nil)
 
-/-- A record holding a table and an Int. -/
 def recT : Ty := .adt prelude.length [] [[.table .int .str, .int]]
 def recOf (t : E (.table .int .str)) (n : Int) : E recT := .ctor ⟨0, by decide⟩ (.cons t (.cons (.int n) .nil))
 def someBag (b : E (.bag .int)) : E (Ty.option (.bag .int)) := .ctor (vs := [[.bag .int], []]) ⟨0, by decide⟩ (.cons b .nil)
 def noBag : E (Ty.option (.bag .int)) := .ctor (vs := [[.bag .int], []]) ⟨1, by decide⟩ .nil
 
-/-- `==` through the fields of records, Options and tuples that hold tables and bags: the slots of two equal values
-may hold their entries in another order. -/
 def eqCases : List (String × (t : Ty) × E t) :=
   [ ("== on records ignores table order", ⟨Ty.bool, .bin (.eq rfl) (recOf (tableOf [(1, str! "a"), (2, str! "b")]) 3)
       (recOf (tableOf [(2, str! "b"), (1, str! "a")]) 3)⟩),
@@ -242,8 +209,6 @@ def cases : List (String × (t : Ty) × E t) :=
       (.cons (.bin .lt (.int 1) (.int 2)) (.cons (.str (str! "no"))
         (.cons (.lam (.ctor (vs := [[.int], [.str]]) ⟨0, by decide⟩ (.cons (.int 1) .nil))) .nil)))⟩) ]
 
-/-- Slot counts that differ by item type, so maps and keys carry slots into a collection of another count: bags of
-Bool get two slots, bags of String four, the rest three. -/
 def reslots : Ty → Nat
   | .bag .bool => 2
   | .bag .str => 4
@@ -254,11 +219,9 @@ def reslotted : List (String × (t : Ty) × E t) :=
     ("map into fewer slots keeps items", ⟨Ty.bool, bagContains Ty.bool rfl (bagMap b2 Ty.bool rfl (.bin .gt (.var .here) (.int 1))) tru⟩),
     ("values into more slots", ⟨Ty.bool, bagContains .str rfl (tableValues t2) (.str (str! "c"))⟩) ]
 
-/-- Mapped items that outgrow the two slots of a bag of Bool. -/
 def reslotOverflows : List (String × (t : Ty) × E t) :=
   [ ("map past the target's slots", ⟨.int, bagSize Ty.bool rfl (bagMap b3 Ty.bool rfl (.bin .gt (.var .here) (.int 1)))⟩) ]
 
-/-- Expressions whose collections outgrow their one slot: the condition is false, so the script is unsat. -/
 def overflows : List (String × (t : Ty) × E t) :=
   [ ("bag insert past the slots", ⟨.int, .call (.prim .bagSize [.int] rfl)
       (.cons (.call (.prim .bagInsert [.int] rfl) (.cons b3 (.cons (.int 7) .nil))) .nil)⟩),
@@ -287,20 +250,13 @@ partial def kindsInArgs {n : Nat} : IntArgs n → List String
   | .cons a as => kindsIn a ++ kindsInArgs as
 end
 
-/-- `D0 = A(Int, String) | B`, `D1 = C(D0)`, `D2 = E(Int × 10)`, `D3 = F(D2, D2)`. -/
 def rowDatatypes : List Datatype :=
   [⟨[[.int, .str], []]⟩, ⟨[[.dt 0]]⟩, ⟨[List.replicate 10 .int]⟩, ⟨[[.dt 2, .dt 2]]⟩]
 
 def tenT : Term (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => ⟨.int, .int (i + 1 : Nat)⟩)
 
-/-- The code point at the top of the SMT-LIB string domain. -/
 def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
 
-/-- One row per operator and per sort, with arguments where the solver and `Term.denote` could part: negative
-operands of Euclidean `div` and `mod`, characters above U+FFFF, escapes, the code point order of `str.<`, a datatype
-numbered apart from its index (the script declares only the datatypes it reads, by first use), a value the solver
-prints with a `let`. Division by zero and a selector on another constructor are left to the model (`Model.divZero`,
-`Model.selOther`), so no row asks for them. The function `u1` is pinned at 1 to 7, as `rowModel` reads it. -/
 def termRows : List (String × Σ s, Term s) :=
   let A (n : Int) (s : String) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str (Str.of? s).get!⟩]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
@@ -328,8 +284,6 @@ def termRows : List (String × Σ s, Term s) :=
 
 def rowModel : Model := { modelOf [] with funs := fun _ _ => 7 }
 
-/-- One script asserts `v<i>` equal to row `i`'s term, so the solver's answer lists a value per row: each is the one
-`Term.denote` gives, and the script uses every kind of term (`Term.ctorNames`). -/
 def termCheck (solver : Solver) : IO Bool := do
   let asserts : List (Term .bool) :=
     .eq (Term.app .len (.cons (.int 1) .nil)) (.int 7) :: termRows.zipIdx.map fun ((_, t), i) => .eq (.var i) t.2
@@ -346,14 +300,10 @@ def termCheck (solver : Solver) : IO Bool := do
   | a => IO.println s!"smt-check: terms: {repr a}"; ok := false
   return ok
 
-/-- `n` slots for every bag and table type, and none beyond its literals for a list: a fixture's lists are built
-only by literals. -/
 def bagsAndTables (n : Nat) : Ty → Nat
   | .list _ => 0
   | _ => n
 
-/-- The script asking for a variable equal to the expression under its condition. Every collection gets at least its
-longest literal's slots. -/
 def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × Script) := do
   let L := Layout.addTys (listSlots slots (Tazuna.Smt.ExprAt.lits e)) {} (Tazuna.Smt.ExprAt.tys e)
   match encode L (G := []) () e (), L.sort? t, L.datatypes? with
@@ -363,7 +313,6 @@ def scriptOf (slots : Ty → Nat) {t : Ty} (e : E t) : Except String (Layout × 
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-/-- `fresh(source, label)`, with the source a variable the script fixes, as a step fixes its counter. -/
 def freshOf (label : Str) : Expr [] [.dsl .fresh []] .id :=
   .call (.prim .fresh [] rfl) (.cons (.var .here) (.cons (.str label) .nil))
 
@@ -376,9 +325,6 @@ def freshScript (step : Nat) (index : Str) : Except String (Layout × Script) :=
   | .error r, _, _ => throw s!"no encoding: {repr r}"
   | _, _, _ => throw "no sort"
 
-/-- The builder's own kinds are the handles a function of the step makes, each with the `on_answer` sites that
-function writes: `once` sends `put` with its site, so `put` at that site is the only kind, even with `twice` listed
-too. -/
 def unsentSvc : ServiceV := { cascSvc 1 with declarations := [.command { twiceC with name := "put" }, .command twiceC] }
 
 def ownKindsCheck : IO Bool := do
@@ -386,11 +332,6 @@ def ownKindsCheck : IO Bool := do
   if owns.length == 1 && owns.all (· == onceKey) then return true
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
-
-/-! Own kinds per send: the reaction `both` sends `dbl` and `inc`, two commands of one type, each with its own
-`on_answer`, naming each handle by a call of the global that makes it, as a loaded program does. Each kind pairs a
-send's handle with that send's site, so the layout has two own kinds where pairing every handle the reaction makes
-with every site it writes had four. -/
 
 def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str]
 
@@ -430,10 +371,6 @@ def perSendCheck : IO Bool := do
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
 
-/-- Prints `reshared depth`, with one definition per level, and builds its abstract variant, with strings as codes:
-neither may compare the copies as trees, which is exponential in depth and at
-40 levels never ends. Its size is the sizes budget's row; here a guard of 30 seconds, far above the milliseconds it
-takes, only stops a hang, after which the process exits at once (the work still runs), so it runs last. -/
 def reshareCheck (depth : Nat) : IO Bool := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let s := (reshared depth).shared
@@ -450,8 +387,6 @@ def reshareCheck (depth : Nat) : IO Bool := do
     IO.println "smt-check: re-shared chain: no abstract variant"; return false
   return true
 
-/-- A script prints a list's items one space apart inside its parentheses, as solvers print, and a shared term once
-as a definition; the solver answers the printed script. -/
 def layoutCheck (solver : Solver) : IO Bool := do
   let x := (Term.add (.var 0) (.int 1)).share
   let s : Script := { vars := [.int, .bool], asserts := [.and (.lt x (.int 5)) (.lt (.int 2) x), .not (.var 1)] }
@@ -465,8 +400,6 @@ def layoutCheck (solver : Solver) : IO Bool := do
   | a => IO.println s!"smt-check: layout: {repr a}, want sat"; ok := false
   return ok
 
-/-- An unknown answer names the resource limit where it ran out and is kept in the cache, as the resource limit decides it on every
-machine; output that does not read is a failed answer, never kept. -/
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
@@ -491,14 +424,9 @@ def surrogateCheck (solver : Solver) : IO Bool := do
   | .satNoLeanValue => return true
   | a => IO.println s!"smt-check: surrogate: {repr a}, want a model with no Lean value"; return false
 
-/-- Output the solver prints that is not z3's ordinary answer decides nothing, and nothing machine-dependent is kept:
-a crash of the abstract variant or of a confirmation is the answer (`Solver.overApprox`), so it never makes the exact
-script answer instead, and an unknown for a reason the machine may cause is reported but not kept. Each case runs a
-stand-in solver that prints the reply. -/
 def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let fake (name reply : String) : IO Solver := do
     let path := dir / name
-    -- A script whose text asserts a negation is the confirmation; it gets `reply`, the variant a sat answer.
     Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
       else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
     IO.setAccessRights path { user := { read := true, write := true, execution := true } }
@@ -524,9 +452,6 @@ def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
   | a => IO.println s!"smt-check: fail closed: memout read as {repr a}"; ok := false
   return ok
 
-/-- prove's direct keys (`Solver.ask`, `directKey`). The second ask has the first one's key and another script, and
-no solver: it reads the first answer, as a direct key answers without building the script, which is why the key must
-name every input. With the engine's digest or the IR's changed, the key is another one, so the new script is asked. -/
 def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
   let dir := tmp / "cache"
   let sat : Script := { vars := [.bool], asserts := [.var 0], shows := [0] }
@@ -546,16 +471,6 @@ def directCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun tmp => do
     | a => IO.println s!"smt-check: direct key, {what}: {repr a}"; ok := false
   return ok
 
-/-! Every question family can be sat (a sort with no value, or a context no model meets, would make every question of
-the family unsat whatever it asked). For each family, a question of a real layout is sat, and so are the assertions it shares with every question
-of its family, the context it asks about: an input kind's step question (the event of the service `em` breaks
-`small`) and its bound question (without `small`, the event of `e` inserts a fourth key into three slots) after the well-formed state, its
-wire ids and the input's case; a commute question (`set`, `set`) after the state, its names and the two variant tests.
-A context that no model meets would make each of its family's
-questions unsat for free. -/
-
-/-- A question of each family, with the context every question of its family shares kept apart. The cover family
-asks the step family's questions (`Cover.lean` reads `questions`), so it has none of its own. -/
 def familyQuestions : Except String (List (String × TypedScript)) := do
   let v := evMSvc
   let L := svcLayout v 3
@@ -590,7 +505,6 @@ def familyCheck (solver : Solver) : IO Bool := do
         | a => IO.println s!"smt-check: {name} family's {part} is not sat: {repr a}"; ok := false
     return ok
 
-/-- Each expression case's value, read back from the solver and decoded (`decode_run`), is `==` to what `eval` computes. -/
 def exprCheck (solver : Solver) : IO Bool := do
   let mut ok := true
   for (slots, list) in [((bagsAndTables 3 : Ty → Nat), cases), ((bagsAndTables 3 : Ty → Nat), listCases),
@@ -640,7 +554,6 @@ def falseCheck (solver : Solver) : IO Bool := do
   | .unsat => return true
   | a => IO.println s!"smt-check: false is not unsat: {repr a}"; return false
 
-/-- Every check, run in this order. The re-shared chain is last: its hang guard ends the process. -/
 def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
    fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => reshareCheck 40]

@@ -1,11 +1,5 @@
 import Tazuna.Semantics.Rename
 
-/-! Moving every instant by one amount keeps the canonical order. Two values of one type related by a renaming that
-keeps every name (`Ty.rel0 R` with `R.rel` equality) differ only in their instants, each moved by `R`'s shift, and
-they compare as the originals do (`Ty.cmp_shift`): at a place where the two terms first differ both hold instants, or
-both hold the same tag, size or name, and moving both instants by one amount keeps their order. So a machine's keys
-sort the same way after a time shift, whatever instants they hold. -/
-
 namespace Tazuna.Ir
 
 namespace ErlangTerm
@@ -23,7 +17,6 @@ theorem cmp_list_cons (x y : ErlangTerm) (xs ys : List ErlangTerm) :
   simp only [cmp, ser, serl, List.compareLex_cons_cons, e, Ordering.then]
   exact ser_then x y _ _
 
-/-- A table's term compares by size, then keys, then values. -/
 theorem cmp_map (ks vs ks' vs' : List ErlangTerm) (h : ks.length = vs.length) (h' : ks'.length = vs'.length) :
     cmp (.map ks vs) (.map ks' vs') =
       if ks.length = ks'.length then (cmps ks ks').then (cmps vs vs') else compare ks.length ks'.length := by
@@ -48,8 +41,6 @@ theorem cmp_map (ks vs ks' vs' : List ErlangTerm) (h : ks.length = vs.length) (h
     rw [← hc]
     cases compare (ks.length : Int) ks'.length <;> simp_all
 
-/-- A term's head as a variant writes it: an atom alone, or a tuple of an atom and its fields. Terms with the same
-head and as many fields compare with any other term by the head alone, when the other's atom differs. -/
 def SameHead (e e' : ErlangTerm) : Prop :=
   (∃ a, e = .atom a ∧ e' = .atom a) ∨ ∃ a xs xs', e = .tuple (.atom a :: xs) ∧ e' = .tuple (.atom a :: xs') ∧
     xs.length = xs'.length
@@ -73,7 +64,6 @@ theorem cmp_heads {e1 e1' e2 e2' : ErlangTerm} (h1 : SameHead e1 e1') (h2 : Same
     · simp only [cmps, then_of_ne hne]
     · rfl
 
-/-- Lists related item by item by `E`, which keeps comparisons, compare alike. -/
 theorem cmp_list_congr {E : ErlangTerm → ErlangTerm → Prop} (hE : ∀ a a' b b', E a a' → E b b' → cmp a b = cmp a' b') :
     {xs xs' ys ys' : List ErlangTerm} → Forall2 E xs xs' → Forall2 E ys ys' →
       cmp (.list xs) (.list ys) = cmp (.list xs') (.list ys')
@@ -93,7 +83,6 @@ theorem cmps_congr {E : ErlangTerm → ErlangTerm → Prop} (hE : ∀ a a' b b',
   | [], _ :: _, _, _, h, _ | _ :: _, [], _, _, h, _ | _ :: _, _ :: _, [], _ :: _, _, h
   | _ :: _, _ :: _, _ :: _, [], _, h => h.elim
 
-/-- Sorting lists related item by item by `E`, which keeps comparisons, keeps them related item by item. -/
 theorem sort_forall2 {α : Type} [Ord α] {E : α → α → Prop}
     (hE : ∀ a a' b b', E a a' → E b b' → compare a b = compare a' b') {xs xs' : List α} (h : Forall2 E xs xs') :
     Forall2 E (sort xs) (sort xs') :=
@@ -105,7 +94,6 @@ section
 variable (T : List TypeDecl) {R : ValRen}
 attribute [local instance] lexOrd
 
-/-- Erlang terms of values of `t` related by `R`. -/
 def ErlRel (R : ValRen) (t : Ty) (e e' : ErlangTerm) : Prop := ∃ a a', Ty.rel0 R t a a' ∧ e = t.erl T a ∧ e' = t.erl T a'
 
 theorem erls_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ty.erls T ts x).length = ts.length
@@ -127,8 +115,6 @@ theorem cmp_int_add (a b d : Int) : ErlangTerm.cmp (.int (a + d)) (.int (b + d))
   simp only [compare, compareOfLessAndEq]
   split <;> split <;> (try split) <;> (try split) <;> first | rfl | omega
 
-/-- A renaming that keeps the order of the counters it relates, as a rank does: the canonical order compares fresh ids
-by their counters, so such a renaming keeps it. -/
 def _root_.Tazuna.Ir.PartialBijection.Mono (R : PartialBijection) : Prop := ∀ {a b a' b'}, R.rel a b → R.rel a' b' → compare a a' = compare b b'
 
 theorem _root_.Tazuna.Ir.PartialBijection.mono_of_eq {R : PartialBijection} (hR : ∀ {a b}, R.rel a b → a = b) : R.Mono := by
@@ -142,7 +128,6 @@ theorem cmp_nat_mono (hR : R.Mono) {a b a' b' : Nat} (h : R.rel a b) (h' : R.rel
   rw [ErlangTerm.cmp_int, ErlangTerm.cmp_int, ErlangTerm.compare_int_nat, ErlangTerm.compare_int_nat, hR h h']
 
 mutual
-/-- Values related by a renaming that keeps every name compare as the originals do. -/
 theorem Ty.cmp_shift (hR : R.Mono) : (t : Ty) → t.ordered T = true → {x x' y y' : t.den0} → Ty.rel0 R t x x' →
     Ty.rel0 R t y y' → ErlangTerm.cmp (t.erl T x) (t.erl T y) = ErlangTerm.cmp (t.erl T x') (t.erl T y')
   | .int, _, _, _, _, _, hx, hy | .str, _, _, _, _, _, hx, hy | .span, _, _, _, _, _, hx, hy

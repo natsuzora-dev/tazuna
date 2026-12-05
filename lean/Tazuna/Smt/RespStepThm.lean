@@ -1,21 +1,13 @@
 import Tazuna.Smt.RespStep
 import Tazuna.Smt.DecodeTotal
 
-/-! What a response question (RespStep) means: its terms denote what a step does to the response's triggers and
-deadlines (`goal_exact`), so where every input kind's question is unsat no run violates the response
-(`response_scoped`, `response_holds`), and a model of one decodes to a step that breaks a part of it (`resp_decode`,
-`resp_cti`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
-/-! The semantic side of the terms. -/
-
 section
 variable (L : Layout) {v : ServiceV}
 
-/-- Every `due` fits at the state a clock line comes to, which the timely-clock term reads. -/
 def ClockFits (s : State v) : Input v → Prop
   | .clock _ _ => timersFit L.count s.records s.machines
   | _ => True
@@ -67,8 +59,6 @@ theorem pred2T_encode {e : Ty} (he : e.isData = true) (f : Fun (Ty.fn [e, e] Ty.
   generalize f.fn (x, y, ()) = y
   rcases y with _ | _ | e <;> rfl
 
-/-- What `pred` says of an event term that denotes `ev`: its condition holds exactly when `F ev`, and then it holds
-exactly when `p ev`. -/
 def PredExact (M : Model) (L : Layout) (v : ServiceV) (pred : Term (L.sort v.event) → Except EncodeGap (Term .bool × Term .bool))
     (p : v.event.den0 → Bool) (F : v.event.den0 → Prop) : Prop :=
   ∀ a t c, pred a = .ok (t, c) → ∀ ev, RelV L v.event (Ty.up _ v.event_data ev) (a.denote M) →
@@ -112,7 +102,6 @@ theorem slotHitsT_iff {pred : Term (L.sort v.event) → Except EncodeGap (Term .
         refine ⟨Iff.rfl, fun ⟨hc, hk⟩ => ?_⟩
         rw [e1.2 ((e1.1).2 hc), ih.2 ((ih.1).2 hk)]
 
-/-- A step of the kind applies no event where it has no end or does not reach it. -/
 theorem events_nil {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (h : ∀ fo, out.finish? = some fo → ¬ Holds M out.reached) :
@@ -232,12 +221,9 @@ theorem kindTimelyT_sound {L : Layout} {P : List AnySite} {ds : List (String × 
   | .command .. | .query .. | .answer .. | .unmatched .. | .event .. => trivial
 
 
-/-! The semantic side. -/
-
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
-/-- A term of an `Option(Int)` value: its variant test and its field. -/
 theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = some (dopt, n1))
     (hd : (Ty.option (.point .ms)).isData = true) (o : (Ty.option (.point .ms)).den0) {ot : Term (.dt dopt)}
     (ho : RelV L _ (Ty.up _ hd o) (ot.denote M)) :
@@ -265,8 +251,6 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
     exact ⟨by simp [Term.denote, hv, Step.optionInt], fun _ h => nomatch h⟩
   | .inr (.inr x) => nomatch x
 
-/-- The deadline terms of the records term and the trigger term: the condition holds exactly when `deadline` fits
-there, and then the terms say whether it gives a deadline and which. -/
 theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {cd : Term .bool} (hfd : resp.deadline.code L = .ok (fd, cd)) (hcd : Holds M cd) (recs : v.records.den0)
     (tr : v.event.den0) {rt : Term (L.sort v.records)} {et : Term (L.sort v.event)}
@@ -297,9 +281,6 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   refine ⟨?_, fun dl hdl => hsel dl hdl⟩
   simp only [Holds, his, Val.toBool, ResponseV.deadlineAt]
 
-/-- Where a step's terms leave it: quiet, with the records and the time as they were and the step not accepted, or at
-its end (`Finished`) from a state with the records and the time before it, with the guards on the way there
-(`reached`) holding and the time after the step `nowAfter`'s. -/
 theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} {r : Result v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s)
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x r) :
@@ -367,8 +348,6 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
         · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
 
-/-- An accepted step's end, as the terms say: the step is accepted by them (`acceptedT`), the records term after it
-denotes its records, the time after it is `nowAfter`'s, and every machine's `instances` fits at its records. -/
 theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hacc : (step T v s x).outcome = .accepted) :
@@ -399,7 +378,6 @@ theorem accepted_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       simp only [acceptedT, hfo, holds_andT, holds_not]
       exact ⟨hre, by simp [Holds, hft, Val.toBool], (holds_allT_rules _).2 hb1, instHold_of_nil _ _ hb2⟩
 
-/-- A step that is not accepted leaves the records and the time as they were. -/
 theorem rel_quiet {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hR : StateRel M L T (shapes v) (SymState.vars (L := L) 0) s) (hx : inp.decode M L hc = some x)
     (hrel : out.Rel M L T (shapes v) s x (step T v s x)) (hna : (step T v s x).outcome ≠ .accepted) :
@@ -421,7 +399,6 @@ theorem holds_lt_of {a b : Term .int} {x y : Int} (ha : a.denote M = .int x) (hb
     Holds M (.lt a b) ↔ x < y := by
   simp [Holds, Term.denote, ha, hb, Val.toInt, Val.toBool]
 
-/-- A clock line that a step accepts fits its timers, which its step condition asks. -/
 theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count L.written T (shapes v) s x)
     (hacc : (step T v s x).outcome = .accepted) : ClockFits L s x := by
   cases x with
@@ -435,9 +412,6 @@ theorem clockFits_of {s : State v} {x : Input v} (hst : stepFits L.count L.writt
     exact (hst hle).1.1
   | _ => trivial
 
-/-- The response's functions fit the slots at the step from `s` on `x` for the trigger `tr`, as an input kind's
-response bound question asks: their codes fit, and where the step is accepted, so do their applications to the events
-it applies, the records before and after it, and the trigger. -/
 def RespFits (L : Layout) (T : List TypeDecl) (resp : ResponseV v.records v.event) (s : State v) (x : Input v)
     (tr : v.event.den0) : Prop :=
   (resp.after.fits L.count).1 ∧ (resp.then_.fits L.count).1 ∧ (resp.deadline.fits L.count).1 ∧
@@ -449,8 +423,6 @@ def RespFits (L : Layout) (T : List TypeDecl) (resp : ResponseV v.records v.even
       (∀ ev ∈ (step T v s x).events, resp.then_.appFits L.count (tr, ev, ())) ∧
       resp.deadline.appFits L.count ((step T v s x).state.records, tr, ()))
 
-/-- The terms of an accepted step's response goal, exact: where the response's codes fit, each condition holds exactly
-when its function fits, and then each term says what the step does. -/
 theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.event] Ty.bool)}
     {fq : Code L (Ty.fn [v.event, v.event] Ty.bool)} {fd : Code L (Ty.fn [v.records, v.event] (Ty.option (.point .ms)))}
     {ca cq cd : Term .bool} (hfa : resp.after.code L = .ok (fa, ca)) (hfq : resp.then_.code L = .ok (fq, cq))
@@ -526,11 +498,6 @@ theorem goal_exact {resp : ResponseV v.records v.event} {fa : Code L (Ty.fn [v.e
     simp [ResponseV.answers, Result.moment, List.any_eq_true]
   exact ⟨eO.1, eO.2, y1.1, y1.2, y2.1, fun h => by rw [hans]; exact y2.2 h, y3.1, y3.2⟩
 
-/-- The response questions in one model: where the symbolic state, input and trigger decode to a state of the right
-shape whose invariants hold, an input and a trigger, the model satisfies some assertion of the target question
-nowhere, and of the bound question too or the response's functions fit, and the step fits the slots and is timely,
-the step opens each trigger it does not answer with a deadline in time, and where every machine's `instances` fits
-at the records before it, it keeps the trigger's deadline and passes none. -/
 theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
@@ -663,21 +630,16 @@ theorem step_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {cod
     rw [resp.breaks_quiet T tr (Step.step_quiet T hacc).1 hrec hnow]
     simp
 
-/-- What an input kind's response line says, whichever verdict it reads: its questions are built and the target
-question is unsat. -/
 def RespLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v)
     (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L tq
 
-/-- An input kind's response bound question is built and unsat. -/
 def RespBoundUnsat (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v)
     (resp : ResponseV v.records v.event) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   ∃ a bq tq, stepAsk L T P v senv coded inp = .ok a ∧ respQuestions L senv resp inp a = .ok (bq, tq) ∧ Unsat L bq
 
-/-- Both response questions of an input kind have the state's variables, the input's and the trigger's, declared at
-their sorts. -/
 theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
@@ -706,8 +668,6 @@ theorem respQuestions_facts {senv : ServiceEnv L v (shapes v)} {coded : StateCod
   · exact one _
   · exact one _
 
-/-- The sorts of a response's questions about an input kind hold values: the state's, the input's and the trigger's
-types are data. -/
 theorem resp_sorts (hL : SortedLayout L) {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
@@ -729,11 +689,6 @@ theorem layoutSorted_prefix {tys more : List Ty} {vs : List SmtSort} (hv : (tys 
     (h dts vs hd hv).1 n σ (by
       rw [mapM_getElem? hv n, List.getElem?_append_left (List.getElem?_eq_some_iff.1 ht).1, ht]; exact hs)
 
-/-- What a step from a state within the bounds keeps of the response, where the response target question of every
-input kind the step is of (`SymInput.OfKind`) is unsat, the step fits the slots (or those kinds' bound questions are
-unsat), the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely: the
-waiting parts are known where every machine's
-`instances` fits at the records, for every trigger that fits the slots. -/
 theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
@@ -853,8 +808,6 @@ theorem state_keeps_fixed (chk : Checked P T v) (senv : ServiceEnv L v (shapes v
       · rw [h]; simp
     exact quiet hna (by rw [hst]) (by rw [hst])
 
-/-- The response facts read the state's records and time and the step's events, records and time, which moving the
-answered request first keeps. -/
 theorem respFits_front {resp : ResponseV v.records v.event} {s : State v} {x : Input v} {tr : v.event.den0} :
     RespFits L T resp (s.front x) x tr ↔ RespFits L T resp s x tr := by
   obtain ⟨ho, hev, -, -⟩ := Step.step_front (T := T) s x
@@ -879,11 +832,6 @@ theorem keeps_front {resp : ResponseV v.records v.event} {F : v.records.den0 →
     rw [← hev] at h1; simp only [← hb, ← hr] at h2; rw [← hr, ← hev, ← hrec] at h3
     exact ⟨h1, h2, h3⟩
 
-/-- What a step from a state within the bounds keeps of the response, where the response target question of every
-input kind the step is of (`SymInput.OfKind`) is unsat, the step fits the slots (or those kinds' bound questions are
-unsat), the response's functions fit them (or those kinds' response bound questions are unsat) and the step is timely
-(`state_keeps_fixed` at the state with the answered
-request moved first). -/
 theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
     {s : State v} {x : Input v}
@@ -907,10 +855,6 @@ theorem state_keeps (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {co
       rw [(Step.step_front (T := T) s x).1, h])) (hfit.imp_left stepFits_front.2)
     (hrf.imp_left fun h tr htr => respFits_front.2 (h tr htr)))
 
-/-- What a run's scope asks of each step: the state is within the bounds, the input is within the written bounds and
-fits the slots (or is an answer that names no request and leaves the state), the step fits them (or every bound
-question is unsat), and the response's functions fit them at the step for every trigger that fits them (or every
-response bound question is unsat). -/
 def RespScope (L : Layout) (T : List TypeDecl) (P : List AnySite) (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (s : State v) (x : Input v) : Prop :=
   Within L (shapes v) s ∧ L.written.input x = true ∧
@@ -936,9 +880,6 @@ theorem eachStep_keeps (chk : Checked P T v) (he : v.Equivariant) (senv : Servic
       eachStep_keeps chk he senv hl xs _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp x hx)
         (step_invariants T s x hheld) (step_keys T s hkeys x) hxs hsc⟩
 
-/-- A response within the bounds: where every input kind's response target question is unsat, no run on valid inputs
-from an initial state whose invariants hold violates the response, as long as every step of the run stays within the
-slots (`RespScope`). A clock line past a firing bound is refused, so it moves no time. -/
 theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
@@ -951,9 +892,6 @@ theorem response_scoped (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
   exact not_violated T resp _ _ xs _ (eachStep_keeps chk he senv hl xs _ Step.init_inv (Step.init_supp he) hinit
     (Step.init_keys T hord chk.idle) hvalid hscope)
 
-/-- Every step of a run on inputs within the written bounds stays within the bounds where every input kind's bound
-question and response bound question are unsat, every input within the written bounds fits and the state the run
-starts from is within them. -/
 theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hin : inputsFit L v = true)
@@ -970,10 +908,6 @@ theorem scope_of_bounds (chk : Checked P T v) (he : v.Equivariant) (senv : Servi
         (step_invariants T s x hheld) (step_keys T s hkeys x) (within_step chk senv hin hb hinv hsupp hheld hkeys hW x hxb)
         hxs fun y hy => hib y (List.mem_cons_of_mem _ hy)⟩
 
-/-- A response proved by induction over steps (Prove.proved): where every input kind's response questions and bound
-question are unsat and the initial state and every value an input within the written bounds can carry fit the slots,
-no run on valid inputs within the written bounds from an initial state whose invariants hold violates the response, at
-any length. -/
 theorem response_holds (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event}
@@ -1002,7 +936,6 @@ theorem deadlineT_sound {O : Found L (Ty.option (.point .ms))} {fd : Code L (Ty.
 
 end
 
-/-- In each service's layout, a response's questions never have a layout gap. -/
 theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
     {resp : ResponseV v.records v.event} (hr : resp ∈ v.responses)
     (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {n : Nat}
@@ -1038,8 +971,6 @@ theorem respQuestions_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV} {P : List AnySite}
 
-/-- A response's target question never yields a model that does not decode: a model of its context whose variables
-hold values of their sorts gives the state, the input and the trigger its report shows. -/
 theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT}
     (hmem : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) (hc : v.caller.isData = true)
     {resp : ResponseV v.records v.event} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript} (ha : stepAsk L T P v senv coded inp = .ok a)
@@ -1085,8 +1016,6 @@ theorem resp_decode (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} 
     (hctx twf (by simp [TypedScript.addVar]))
   exact ⟨s, x, tr, hs, hx, by simpa [Term.denote] using htr⟩
 
-/-- A step whose terms say it is accepted is: it reaches its end, its cascade does not fault, and the invariants hold
-after it. -/
 theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
     {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
     (h : Holds M (acceptedT out)) : (step T v s x).outcome = .accepted := by
@@ -1110,10 +1039,6 @@ theorem accepted_of_holds {n : Nat} {hc : v.caller.isData = true} {inp : SymInpu
       rfl
   · simp [Holds, ff, Term.denote, Val.toBool] at h
 
-/-- A response's counterexample is honest: wherever a model satisfies an input kind's response target question and
-its values decode to a state, an input and a trigger, the step from that state on that input breaks a part of the
-response for that trigger, as Lean recomputes it (`ResponseV.breaks`). The target question asserts the response's
-functions fit where the step reads them, so their terms are exact there. -/
 theorem resp_cti (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} {bq tq : TypedScript}
     (ha : stepAsk L T P v senv coded inp = .ok a) (hq : respQuestions L senv resp inp a = .ok (bq, tq))

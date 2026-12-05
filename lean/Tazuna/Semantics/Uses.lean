@@ -1,14 +1,7 @@
 import Tazuna.Semantics.Step
 
-/-! What a program's expressions use: the kept functions they write (`ExprAt.sites`), the handles they make
-(`ExprAt.handles`) and the sends they make (`ExprAt.sends`), each gathered through called globals by one fold
-(`ExprAt.uses`, over a `Collect`), and the kept functions a service's step starts from (`rootFuns`), whose uses are
-everything the step can run. -/
-
 namespace Tazuna.Ir
 
-/-- One walk over an expression: what each node gives of its own (`own`), before what its parts give, and whether a
-call's function is walked (`head`): a call whose own already names what its function would give skips it. -/
 structure Visit (G : List Ty) (α : Type) where
   own : {Γ : List Ty} → {t : Ty} → Expr G Γ t → List α
   head : {Γ ps : List Ty} → {r : Ty} → Expr G Γ (.fn ps r) → Exprs G Γ ps → Bool := fun _ _ => true
@@ -16,11 +9,7 @@ structure Visit (G : List Ty) (α : Type) where
 section
 variable {G : List Ty} {α : Type} (v : Visit G α)
 
--- A node's own is read where its parent holds it, at the indices the parent already has: reading it after matching
--- the node would compute the node's refined type (a built-in's instance, a constructor's fields) on every node.
 mutual
-/-- What the walk `v` collects of an expression's parts, each part's own before its parts, nested functions
-included. -/
 def ExprAt.parts {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
   | .int _ | .str _ | .bool _ | .var _ | .global _ | .prim .. => []
   | .ctor _ es | .tuple es => ExprsAt.collect es
@@ -31,7 +20,6 @@ def ExprAt.parts {Γ : List Ty} {t : Ty} : Expr G Γ t → List α
   | .case x cs _ => v.own x ++ ExprAt.parts x ++ ClausesAt.collect cs
   | .list items => ItemsAt.collect items
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.collect env ++ (v.own body ++ ExprAt.parts body)
-/-- What the walk `v` collects of expressions, in order. -/
 def ExprsAt.collect {Γ ts : List Ty} : Exprs G Γ ts → List α
   | .nil => []
   | .cons e es => v.own e ++ ExprAt.parts e ++ ExprsAt.collect es
@@ -48,13 +36,10 @@ def ClausesAt.collect {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : 
   | .guarded _ g body rest => v.own g ++ ExprAt.parts g ++ (v.own body ++ ExprAt.parts body) ++ ClausesAt.collect rest
 end
 
-/-- What the walk `v` collects of an expression, the node's own before its parts'. -/
 def ExprAt.collect {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : List α := v.own e ++ e.parts v
 
 section
 variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
-
-/-! `collect`'s equations, a node's own before its parts', which the proofs read. -/
 
 macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts, ExprsAt.collect, ItemsAt.collect,
   PatchAt.collect, ClausesAt.collect, List.append_assoc, List.append_nil])
@@ -128,8 +113,6 @@ end
 section
 variable {G : List Ty}
 
-/-- The handles an expression makes. A handle built-in passed as a value names whatever its caller gives it, which
-check cannot see; a call that makes a handle names it in place of its function's. -/
 abbrev handlesV : Visit G HandleSite where
   own
     | .prim p ts _ => (handleOf p ts none).toList
@@ -137,14 +120,12 @@ abbrev handlesV : Visit G HandleSite where
     | _ => []
   head f args := (handleAt f args).isNone
 
-/-- The kept functions an expression writes, each over the definitions `D`. -/
 abbrev sitesV (D : Defs G) : Visit G AnySite where
   own
     | @ExprAt.close _ _ _ Γ' t' site _ hΓ hF _ body => [⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩]
     | @ExprAt.closeEffect _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
     | _ => []
 
-/-- The globals an expression reads, by position from the innermost. -/
 abbrev globalsV : Visit G Nat where
   own
     | .global v => [v.idx]
@@ -170,12 +151,6 @@ abbrev ClausesAt.globals (cs : Clauses G Γ t r sh ne) : List Nat := cs.collect 
 
 end
 
-/-! Compiled code walks each `Visit` above by a direct walk, proved equal to its `collect` (`csimp`, as the printer's
-`print_eq_printFast`): `collect` calls the visit's `own` and `head` through closures on every node, a cost check
-and prove pay on every expression. -/
-
-/-- Closes the goals of `ExprAt.rec` whose motives equate a direct walk with its `collect`, given the walk's
-definitions. -/
 macro "walk_eq " fs:ident* : tactic =>
   `(tactic| (intros <;> simp_all [$[$fs:ident],*]) <;> first | done | (split <;> split <;> simp_all))
 
@@ -297,73 +272,54 @@ end
 
 end
 
-/-- What an expression collects of its own source (`f`), its sites, handles or sends, over the definitions `D`. -/
 abbrev Collect (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs G → Expr G Γ t → List α
 
 -- A global's position is below the table's length, so the empty list is never read.
 set_option linter.tazuna.silentDefault false in
-/-- What `f` collects of an expression and, by the table `tbl` of each global's, of every global it reads. -/
 def ExprAt.usesWith {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : Defs G) (tbl : List (List α))
     (e : Expr G Γ t) : List α :=
   f D e ++ e.globals.flatMap fun i => tbl.getD i []
 
-/-- For each global, innermost first, what `f` collects of it and of every global it reads, transitively: the kept
-functions, handles or sends its value can hold or make. -/
 def Defs.uses {α : Type} (f : Collect α) : {G : List Ty} → Defs G → List (List α)
   | [], .nil => []
   | _ :: _, .snoc defs _ body => body.usesWith f defs (defs.uses f) :: defs.uses f
 
 -- A global's position is below the table's length, so the empty list is never read.
 set_option linter.tazuna.silentDefault false in
-/-- What `f` collects of the global at position `i` and of every global it reads. -/
 def Defs.usesAt {α : Type} (f : Collect α) {G : List Ty} (D : Defs G) (i : Nat) : List α := (D.uses f).getD i []
 
-/-- What `f` collects of an expression and of every global it reads, transitively. -/
 def ExprAt.uses {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List α :=
   e.usesWith f D (D.uses f)
 
-/-- What `f` collects of every global. -/
 def Defs.collect {α : Type} (f : Collect α) : {G : List Ty} → Defs G → List α
   | [], .nil => []
   | _ :: _, .snoc defs _ body => defs.collect f ++ f defs body
 
-/-- The kept functions an expression writes. -/
 def sitesC : Collect AnySite := fun D e => e.sites D
 
-/-- The handles an expression makes. -/
 def handlesC : Collect HandleSite := fun _ e => e.handles
 
-/-- Every kept function a program writes: each global's, over the definitions before it, as `Defs.eval` evaluates
-it. -/
 abbrev Defs.sites {G : List Ty} (D : Defs G) : List AnySite := D.collect sitesC
 
-/-- Every handle a program makes. -/
 abbrev Defs.handles {G : List Ty} (D : Defs G) : List HandleSite := D.collect handlesC
 
-/-- An own command or query a call sends: the handles its first argument can make, when that argument calls a global
-with no arguments (`none`: any of the function's), and the site of its `on_answer`, when written in place (`none`: any
-of its type). The encoder codes a send by the handle's name and that site, so these bound its own kinds. -/
 structure SendSite where
   handles : Option (List HandleSite)
   site : Option SiteId
 
-/-- The global a call of no arguments calls. -/
 def ExprAt.globalCall? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option Nat
   | .call (.global v) .nil => some v.idx
   | _ => none
 
-/-- The site of a kept function written in place. -/
 def ExprAt.closeSite? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option SiteId
   | .close site .. => some site
   | _ => none
 
-/-- The global the `k`th expression calls with no arguments. -/
 def ExprsAt.globalCallAt? {G Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → Option Nat
   | _, .nil, _ => none
   | _, .cons e _, 0 => e.globalCall?
   | _, .cons _ es, k + 1 => es.globalCallAt? k
 
-/-- The site of the `k`th expression, a kept function written in place. -/
 def ExprsAt.closeSiteAt? {G Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → Option SiteId
   | _, .nil, _ => none
   | _, .cons e _, 0 => e.closeSite?
@@ -373,14 +329,11 @@ def Prim.sends : Prim → Bool
   | .sendCommand | .sendQuery => true
   | _ => false
 
-/-- Whether the function is `send_command` or `send_query`. -/
 def sendPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
   match f with
   | .prim p _ _ => p.sends
   | _ => false
 
-/-- What a call sends, when it calls `send_command` or `send_query`: the command or query is its first argument, the
-`on_answer` its third. -/
 def sendAt {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
     Option SendSite :=
   if sendPrim f then some ⟨(args.globalCallAt? 0).map (D.usesAt handlesC), args.closeSiteAt? 2⟩ else none
@@ -392,8 +345,6 @@ theorem sendPrim_of_sendAt {G Γ ps : List Ty} {r : Ty} {D : Defs G} {f : Expr G
 section
 variable {G : List Ty} {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
 
-/-- The own commands and queries an expression sends. A send built-in passed as a value sends whatever its caller
-gives it; a call that sends names it in place of its function's. -/
 abbrev sendsV (D : Defs G) : Visit G SendSite where
   own
     | .prim p _ _ => if p.sends then [⟨none, none⟩] else []
@@ -450,7 +401,6 @@ end
 
 end
 
-/-- The own commands and queries an expression sends. -/
 def sendsC : Collect SendSite := fun D e => e.sends D
 
 theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs G) → (i : Nat) →
@@ -467,10 +417,6 @@ theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs
     simp only [Defs.collect, List.mem_append]
     exact .inl (Defs.uses_sub f defs i x h)
 
-/-! A site's body is a part of the expression that writes it, over the same definitions, so a walk collects no more
-of the body than of the expression (`ExprAt.inside`), and what a site an expression uses uses is among what the
-expression uses (`ExprAt.uses_closed`). -/
-
 section
 variable {G : List Ty}
 
@@ -484,7 +430,6 @@ theorem sites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ
 
 variable {α : Type} (V : {G : List Ty} → Defs G → Visit G α)
 
-/-- A source over the definitions `D` of whose body the walk `V` collects no more than `xs`. -/
 def Inside (D : Defs G) (xs : List α) (s : AnySite) : Prop :=
   s.source.G = G ∧ HEq s.source.defs D ∧ ∀ y ∈ s.source.body.collect (V s.source.defs), y ∈ xs
 
@@ -492,7 +437,6 @@ theorem Inside.mono {D : Defs G} {xs ys : List α} {s : AnySite} (h : Inside V D
     Inside V D ys s :=
   ⟨h.1, h.2.1, fun y hy => hs y (h.2.2 y hy)⟩
 
-/-- The walk skips no call's function that writes a site. -/
 def Visit.Deep : Prop :=
   ∀ {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps),
     (V D).head f args = false → f.collect (sitesV D) = []
@@ -500,7 +444,6 @@ def Visit.Deep : Prop :=
 variable {V} (D : Defs G)
 
 mutual
-/-- Every site an expression writes is inside it. -/
 theorem ExprAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ e.collect (sitesV D),
     Inside V D (e.collect (V D)) s
   | _, _, .int _, _, h | _, _, .str _, _, h | _, _, .bool _, _, h | _, _, .var _, _, h | _, _, .global _, _, h
@@ -580,14 +523,11 @@ theorem ClausesAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t r : Ty} →
 end
 end
 
-/-- A walk that walks every call's function is deep. -/
 theorem Visit.deep_of_head {α : Type} {V : {G : List Ty} → Defs G → Visit G α}
     (h : ∀ {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps),
       (V D).head f args = true) : Visit.Deep V :=
   fun D f args hf => by rw [h D f args] at hf; cases hf
 
-/-- What `f` collects of a site's body is among what it collects of the expression that writes it: true of the sites
-and of the handles (`ExprAt.inside`). -/
 def Nested {α : Type} (f : Collect α) : Prop :=
   ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), ∀ s ∈ ExprAt.sites D e, ∀ y ∈ f s.source.defs s.source.body,
     y ∈ f D e
@@ -608,7 +548,6 @@ theorem inside_globals {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ ExprAt.sites D e) :
     s.source.G = G ∧ HEq s.source.defs D := ⟨(inside_globals hs).1, (inside_globals hs).2.1⟩
 
-/-- What a site that a global's value holds uses is among what that global uses. -/
 theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → (i : Nat) →
     ∀ s ∈ D.usesAt sitesC i, ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ D.usesAt f i
   | [], .nil, _, s, hs, _, _ => by simp [Defs.usesAt, Defs.uses] at hs
@@ -630,7 +569,6 @@ theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : L
     simp only [Defs.usesAt, Defs.uses, List.getD_cons_succ] at hs ⊢
     exact Defs.usesAt_closed hf defs i s hs y hy
 
-/-- What a site an expression uses uses is among what the expression uses. -/
 theorem ExprAt.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : List Ty} {t : Ty} {D : Defs G}
     {e : Expr G Γ t} {s : AnySite} (hs : s ∈ e.uses sitesC D) : ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ e.uses f D := by
   intro y hy
@@ -647,19 +585,12 @@ theorem ExprAt.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : 
     · exact .inr ⟨k, (inside_globals hs).2.2 k hk, hy⟩
   · exact .inr ⟨j, hj, Defs.usesAt_closed hf D j s hs y hy⟩
 
-/-- A kept function of any type. -/
 abbrev AnyClosure := (t : Ty) × Closure t
 
 abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 
-/-- What `c` collects of a kept function's source and of every global it reads, transitively: the kept functions its
-values can hold (`sitesC`), the handles it makes (`handlesC`) or the sends it runs (`sendsC`). -/
 def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
-/-- Each function a step of the service runs, each response function a run's goal applies and each bound's
-function: every kept function of the service (`rootFuns_eq`). A site such a function uses (a pending
-request's `on_answer`, an own command's) uses no more (`ExprAt.uses_closed`), so these are all the codes a script
-meets. -/
 def rootFuns (v : ServiceV) : List AnyClosure :=
   [v.apply.any, v.invariants.any] ++
     v.commands.flatMap (fun x => [x.accepts.any, x.decide.any, x.ensures.any]) ++
@@ -669,10 +600,6 @@ def rootFuns (v : ServiceV) : List AnyClosure :=
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
     v.responses.flatMap (fun r => [r.after.any, r.then_.any, r.deadline.any])
 
-/-- Every kept function of a service, by field. Each structure is matched whole, so a field added to one of them stops
-this from compiling until it is listed or matched as `_`; `rootFuns_eq` then holds only once `rootFuns` reads it too.
-`_` marks a field that holds no function a script runs: data, names and types; `declared` holds the externals'
-declarations, whose functions a step reaches through the program's sites; `scenarios` run in `test` alone. -/
 def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, responses,
       _cascade, _scenarios⟩, _declared⟩ =>
@@ -690,39 +617,28 @@ def keptFuns : ServiceV → List AnyClosure
       responses.flatMap (fun (⟨_name, after, then_, _within, deadline⟩ : ResponseV _records _event) =>
         [after.any, then_.any, deadline.any])
 
-/-- `rootFuns` reads every kept function of the service. -/
 theorem rootFuns_eq (v : ServiceV) : rootFuns v = keptFuns v := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩, _⟩ := v
   rfl
 
-/-- The handles of `H` a send can make. -/
 def SendSite.handlesIn (w : SendSite) (H : List HandleSite) : List HandleSite :=
   match w.handles with
   | some hs => hs
   | none => H
 
-/-- The sends a function of the step can run: its own, and those of each kept function it uses that an answer or an
-own command's result can reach: one whose function is data, as an `on_answer` is. -/
 def rootSends (r : AnyClosure) : List SendSite :=
   r.2.uses sendsC ++ (dataSites (r.2.uses sitesC)).flatMap fun s => s.2.2.body.uses sendsC s.2.2.defs
 
-/-- The handles the service's own sends can name: each send's own, or for a send whose handle is no global called in
-place, every handle of the function it is in. Every own effect of the service names one of these. -/
 def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
   (rootFuns v).flatMap fun r =>
     let hs := r.2.uses handlesC
     (rootSends r).flatMap (·.handlesIn hs)
 
-/-- The handles the service's own sends name for certain: each send whose handle is a global called in place that
-makes exactly one handle. -/
 def ServiceV.definiteSends (v : ServiceV) : List HandleSite :=
   (rootFuns v).flatMap fun r => (rootSends r).filterMap fun w => match w.handles with
     | some [h] => some h
     | _ => none
 
-/-- The findings of `Illegal.callers` for a service: `Own` listed exactly when one of its sends may name the request,
-read on `sentHandles` (every handle a send may name, so a request it lacks is never sent) and `definiteSends` (the
-handles a send names for certain). -/
 def ServiceV.callerRules (v : ServiceV) : List Finding :=
   let rule (kind name : String) (callers : List (Ty.origin v.caller).den0) (named : HandleSite → Bool) :=
     let own := callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 Step.own)

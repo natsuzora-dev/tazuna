@@ -1,13 +1,6 @@
 import Tazuna.Smt.Step
 import Tazuna.Smt.LayoutCovers
 
-/-! No layout gap in the step: `encodeStep` has a gap only for the spec's reasons in each service's layout built from a
-checked spec (`encodeStep_ofService`). Each encoder's lemma takes the types it looks up as `Got` or `Avail` facts and
-the codes it applies as `CodeOk`, as `NoGap`'s expression encoder takes `Covers`; `ServiceGot` bundles them, and
-`serviceGot_ofService` proves the builder supplies every one: the step's types are listed (`stepTys`, `useTys`),
-every function the service keeps is a record of the program's sites (`ServiceV.Reach`), and every
-request kind has an external that lists it (`kinds_owner`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -24,7 +17,6 @@ theorem apply_sound {ps : List Ty} {r : Ty} {f : Code L (.fn ps r)} (hf : CodeOk
     (hxs : CodesOk L P ds H ps xs) (hr : Avail L r) : Sound (fun p => CodeOk L P ds H r p.1) (f xs) :=
   hf xs hxs hr
 
-/-- Reading the rules' literal names has a gap only by the limit `dynamicName`. -/
 theorem litRules_sound : (raw : List (Term .str × Term .bool)) → Sound (fun _ => True) (litRules raw)
   | [] => trivial
   | (n, b) :: rs => by
@@ -70,7 +62,6 @@ theorem ordFields_some (T : List TypeDecl) (d : Nat) : (ts : List Ty) → Ty.ord
     simp [ordFields?, ha, hb]
 end
 
-/-- A request's admission, from an `accepts` code with no gap behind it, has none. -/
 theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = true} {hct : c.termCoded = true}
     {accepts : Code L (Ty.fn [i] Ty.rules)} (hacc : CodeOk L P ds H _ accepts) (hc : Avail L c) (hi : Avail L i)
     (hr : Got L Ty.rules) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
@@ -81,29 +72,24 @@ theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = 
   refine sound_bind (apply_sound hacc ⟨ofSorted_ok (P := P) (ds := ds) (H := H) hi, trivial⟩ (avail_of_got hr)) fun _ _ => ?_
   exact sound_bind (litRules_sound _) fun _ _ => trivial
 
-/-- A command's context type the layout lists is available where its fields' types are. -/
 theorem avail_commandContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
     (C : Found L (Ty.commandContext r c i)) : Avail L (Ty.commandContext r c i) := fun hs => by
   simp only [Ty.commandContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
   exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
-/-- A result type the layout lists is available where its value and error types are. -/
 theorem avail_result {a e : Ty} (ha : Avail L a) (he : Avail L e) (R : Found L (Ty.result a e)) :
     Avail L (Ty.result a e) := fun hs => by
   simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
   exact ⟨⟨⟨ha hs.1.1, trivial⟩, ⟨he hs.2.1.1, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, R.h⟩⟩
 
-/-- `Nil` is available where the layout lists it. -/
 theorem avail_nil (N : Found L Ty.nil) : Avail L Ty.nil := fun _ =>
   ⟨⟨trivial, trivial⟩, Option.isSome_iff_exists.2 ⟨_, N.h⟩⟩
 
-/-- A query's context type the layout lists is available where its fields' types are. -/
 theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
     (C : Found L (Ty.queryContext r c i)) : Avail L (Ty.queryContext r c i) := fun hs => by
   simp only [Ty.queryContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
   exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
-/-- The service's invariants on a records term, from a code with no gap behind it, have none. -/
 theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code L (Ty.fn [r] Ty.rules)}
     (hinv : CodeOk L P ds H _ inv) (hr : Avail L r) (hR : Got L Ty.rules) (records : Term (L.sort r)) :
     Sound (fun _ => True) (encodeInvariants L R hrT inv records) := by
@@ -129,7 +115,6 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty} {R : RulesLayout L}
 
-/-- The types a machine's step looks up are in the layout. -/
 structure MachineGot (L : Layout) (m : MachineV r e) : Prop where
   table : Got L m.table
   context : Avail L (Ty.machineContext r m.key m.state)
@@ -145,7 +130,6 @@ structure MachineGot (L : Layout) (m : MachineV r e) : Prop where
   rules : Got L Ty.rules
   keyTuple : Got L (.tuple [m.key])
 
-/-- A machine's kept functions have codes with no gap behind them. -/
 structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (m : MachineV r e) : Prop where
   instances : Sound (fun p => CodeOk L P ds H _ p.1) (m.instances.code L)
@@ -169,7 +153,6 @@ theorem timerOne : Got L (Ty.timer m.state) := got_adt h.timer ⟨0, by simp⟩ 
 theorem table_find : (L.find? m.table).isSome = true ∧ (L.find? (.tuple [Ty.bool, m.key, m.state])).isSome = true :=
   ⟨(got_table h.table).2.2.1, (got_table h.table).2.2.2⟩
 
-/-- A machine whose step's types are in the layout has its environment there. -/
 theorem env (hL : SortedLayout L) (hk : m.key.termCoded = true) : ∃ me, MachineEnv.of L m hk = .ok me := by
   obtain ⟨⟨dd, n, dt⟩, hT⟩ : ∃ x, collD L m.table [m.key, m.state] = .ok x := collD_of_has_table h.table.1
   obtain ⟨⟨dn, nn⟩, hn⟩ : ∃ x, L.find? (Ty.next m.state) = some x := Option.isSome_iff_exists.1 (has_find h.next.1)
@@ -300,7 +283,6 @@ end
 section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {r e : Ty}
 
-/-- Every request kind of the layout of the event type `e` has an external in `ds`. -/
 def OwnersOk (L : Layout) (e : Ty) (ds : List (String × ExternalDeclaredV)) : Prop :=
   ∀ key ∈ L.effectsOf e, ∃ x, key.owner ds = some x
 
@@ -331,7 +313,6 @@ theorem encodePending_sound (hL : SortedLayout L) {shs : List (PendingShape e)} 
   unfold encodePending
   exact sound_bind (collD_sound hL (avail_of_got ht) fun g => ⟨g.2.2.2, g.2.2.1⟩) fun _ _ => trivial
 
-/-- The types and codes a reaction's step needs. -/
 structure ReactionOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (shs : List (PendingShape e)) (ds' : List (String × ExternalDeclaredV)) (x : ReactionV r e) : Prop where
   code : Sound (fun p => CodeOk L P ds H _ p.1) (x.react.code L)
@@ -375,7 +356,6 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV}
   {live : Option (List SiteId)}
 
-/-- The types and codes a command's step needs. -/
 structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (x : CommandV v.records v.event v.caller) : Prop where
   accepts : Sound (fun p => CodeOk L P ds H _ p.1) (x.accepts.code L)
@@ -384,7 +364,6 @@ structure CommandOk (L : Layout) (P : List AnySite) (ds : List (String × Extern
   input : Avail L x.input
   rejection : Avail L x.rejection
 
-/-- The types and codes a query's step needs. -/
 structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (q : QueryV v.records v.caller) : Prop where
   accepts : Sound (fun p => CodeOk L P ds H _ p.1) (q.accepts.code L)
@@ -392,7 +371,6 @@ structure QueryOk (L : Layout) (P : List AnySite) (ds : List (String × External
   input : Avail L q.input
   output : Avail L q.output
 
-/-- What an own kind's internal step needs: its command's or query's, the captured values' tuple, and its site. -/
 def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) (v : ServiceV)
     (key : OwnKey) : Prop :=
   match ownShape v P key with
@@ -401,7 +379,6 @@ def OwnOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclared
   | some (.unreached _) => True
   | none => False
 
-/-- Everything a step of the service looks up is in the layout, and every code it applies has no gap behind it. -/
 structure ServiceGot (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     (v : ServiceV) (shs : List (PendingShape v.event)) : Prop where
   sorted : SortedLayout L
@@ -482,7 +459,6 @@ theorem tupleCodes_ok (d : Nat) (x : Term (.dt d)) : (Γ : List Ty) → (hd : Ty
     ⟨codeOk_ofSorted? Code.ofSorted?_some (ha t (by simp)),
       tupleCodes_ok d x Γ (isDatas_cons hd).2 (holdsFns_cons hf).2 (i + 1) fun u hu => ha u (by simp [hu])⟩
 
-/-- The codes of a site's captured values read from a tuple field have no gap behind them, given the tuple's type. -/
 theorem capturedCodes_ok {Γ : List Ty} (hg : Got L (.tuple Γ)) (d : Nat) (hd : Ty.isDatas Γ = true)
     (hf : Ty.holdsFns Γ = false) (x : Term (.dt d)) : CodesOk L P ds H Γ (tupleCodes d Γ hd hf x 0) :=
   tupleCodes_ok d x Γ hd hf 0 fun u hu => avail_of_got (got_tuple hg u hu)
@@ -672,8 +648,6 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite} {v : ServiceV} {R : RulesLayout L}
   {live : Option (List SiteId)}
 
-/-- What an answer to a request of the shape needs: the captured values' tuples, the input's and answer's types and
-the shape's sites. -/
 structure AnswerOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite)
     {e : Ty} (sh : PendingShape e) : Prop where
   answerΓ : Got L (.tuple sh.answerΓ)
@@ -823,8 +797,6 @@ theorem queryEnv_sound {q : QueryV v.records v.caller} (hq : QueryOk L P ds H v 
   unfold QueryEnv.of
   exact sound_bind (queryCode_sound hq) fun _ hc => sound_bind sound_need_unencodable fun _ _ => hc
 
-/-- The step encoding has a gap only for the spec's reasons where the layout has every type the step looks up and the
-pending shapes' types and sites. -/
 theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
     (hans : ∀ sh ∈ shapes v, AnswerOk L P ds H sh) (T : List TypeDecl) (senv : ServiceEnv L v (shapes v))
     (S : SymState L v (shapes v)) (inp : SymInput L v (shapes v) senv.nT) :
@@ -856,8 +828,6 @@ theorem encodeStep_sound (h : ServiceGot L P ds H v (shapes v))
 
 end
 
-
-/-! The service's layout has every type the step looks up, and every code it applies has no gap behind it. -/
 
 section
 variable (v : ServiceV) {bnd : BoundsV v.records}
@@ -915,7 +885,6 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
 end
 
 
-/-- A request shape of the service's effects has an external in `declared`. -/
 theorem kinds_owner {v : ServiceV} {P : List AnySite} {rs : RequestShape v.event}
     (hrs : rs ∈ requestShapesAt v.declared v.event P) : ∃ x, rs.key.owner v.declared = some x := by
   simp only [requestShapesAt, List.mem_flatMap] at hrs
@@ -1052,8 +1021,6 @@ theorem ownShape_query {v : ServiceV} {P : List AnySite} {key : OwnKey} {x : Que
         split at h <;> cases h
 
 
-/-- A pending shape asks with the input and output types of an external's command or query the service may request,
-which are wire types. -/
 theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) :
     sh.input ∈ v.wireTys ∧ sh.output ∈ v.wireTys := by
   replace h := allShapes_of_mem h
@@ -1083,7 +1050,6 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
   · simp at h
 
 mutual
-/-- A type with a wire form has an SMT sort: neither holds a function, a type variable or a structure type. -/
 theorem sorted_of_encodes {T : List TypeDecl} : (t : Ty) → t.encodes T = true → t.sorted = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .list t, he | .bag t, he => by
@@ -1118,7 +1084,6 @@ theorem sortedss_of_encodesAlts {T : List TypeDecl} : (decl : List Variant) → 
     exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts decl (k + 1) vs he.2⟩
 end
 
-/-- Check's stateType and wireType rules give the types a step codes by terms. -/
 theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {T : List TypeDecl} {v : ServiceV} (hk : Checked P T v) : TermTys v := by
   have hs := stateTysOk_iff.1 hk.stateTysOk
   have hw : ∀ t ∈ v.wireTys, t.termCoded = true := fun t ht => by
@@ -1141,14 +1106,11 @@ section
 variable {c : CheckedSpec} {v : ServiceV} {bnd : BoundsV v.records} (hv : v ∈ c.spec.services)
 include hv
 
-/-- A type that crosses the wire has a sort. -/
 theorem sorted_of_line {what : String} {t : Ty} (h : (what, t) ∈ v.lineTypes) : t.sorted = true := by
   have he := (c.checked v hv).wire
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at he
   exact sorted_of_encodes _ (he _ (ServiceV.wire_of_line h)).1.1
 
-/-- A command's context and result types are in its service's layout: its input and rejection cross the wire, so
-they have sorts. -/
 theorem commandTys_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
     Got (Layout.ofService v bnd) (Ty.commandContext v.records v.caller x.input) ∧
       Got (Layout.ofService v bnd) (Ty.result (.list v.event) x.rejection) := by
@@ -1188,7 +1150,6 @@ theorem queryOk_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries)
   exact ⟨Fun.code_ofService c hv _ hr.accepts hq'.1, Fun.code_ofService c hv _ hr.resolve hq'.2,
     avail_use v (hu _ (by simp)), avail_use v (hu _ (by simp))⟩
 
-/-- A query's context type is in its service's layout: its input crosses the wire, so it has a sort. -/
 theorem queryContext_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
     Got (Layout.ofService v bnd) (Ty.queryContext v.records v.caller q.input) := by
   obtain ⟨⟨her, -⟩, -, -, -, -, ⟨hec, -⟩⟩ := stateTysOk_iff.1 (c.checked v hv).stateTysOk
@@ -1203,7 +1164,6 @@ theorem Closure.uses_sub {t : Ty} {f : Closure t} (hf : f.asSite ∈ c.P) : ∀ 
   have h := sites_spec c hv _ hf
   exact usesSites_of_defsOk h.2.2 h.1
 
-/-- What the step's and the response goals' functions use is the program's. -/
 theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.P := by
   have chk := c.checked v hv
   intro r hr
@@ -1229,8 +1189,6 @@ theorem rootFuns_sub : ∀ r ∈ rootFuns v, ∀ s ∈ r.2.uses sitesC, s ∈ c.
   · exact Closure.uses_sub hv (chk.reach.responses x hx).then_
   · exact Closure.uses_sub hv (chk.reach.responses x hx).deadline
 
-/-- A site of the program at an own kind's `on_answer` is one a function of the step uses: the kind pairs a handle with
-a site that function uses, and the program's sites are unique. -/
 theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : List Ty} {t : Ty}
     {site : DataSite Γ t} (hm : site.any ∈ c.P) (hsite : site.site = key.answer.site) :
     ∃ r ∈ rootFuns v, site.any ∈ r.2.uses sitesC := by
@@ -1256,8 +1214,6 @@ theorem own_root {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) {Γ : Lis
     exact hfin hs' rfl
   · cases hk
 
-/-- Every own kind of a checked service's layout names a command or query the service lists: the kinds come from the
-handles its sends can name, which check's unknownHandle rule compares with what it lists. -/
 theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P : List AnySite) :
     ownShape v P key ≠ none := by
   have chk := c.checked v hv
@@ -1290,7 +1246,6 @@ theorem ownShape_some {key : OwnKey} (hk : key ∈ (Layout.kindsOf v).owns) (P :
     split <;> simp
   · cases hk
 
-/-- An own command kind of a checked service's layout has the rejection type of a command the service lists. -/
 theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
     (hk : OwnKey.command e n cc i j a ∈ (Layout.kindsOf v).owns) : ∃ x ∈ v.commands, j = x.rejection := by
   have chk := c.checked v hv
@@ -1312,7 +1267,6 @@ theorem ownKey_rejection {e : Ty} {n : String} {cc i j : Ty} {a : SiteKey}
     cases he
   · cases hk
 
-/-- The types an own kind of a checked service's layout builds values of are in the layout. -/
 theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ownsOf v.event) :
     ∀ t ∈ key.stepTys, ((Layout.ofService v bnd).find? t).isSome = true := by
   have hkK : key ∈ (Layout.kindsOf v).owns := by
@@ -1369,7 +1323,6 @@ theorem ownOk_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).ow
     exact ownShape_some hv hkK _ hsh
 
 omit hv in
-/-- A pending request's `on_answer` and `ensures` sites are ones its requester's effect function uses. -/
 theorem shapes_root {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     ∃ r ∈ rootFuns v, sh.InSites (r.2.uses sitesC) := by
   obtain ⟨⟨ks, snd, S⟩, hS, -, hin, -⟩ := shapes_from (allShapes_of_mem hsh)
@@ -1396,8 +1349,6 @@ theorem answerOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     DataSite.code_ofService c hv _ hin.1 ⟨r, hr, hr1.1⟩,
     fun s hs => DataSite.code_ofService c hv _ (hin.2 s hs) ⟨r, hr, hr1.2 s hs⟩⟩
 
-/-- A machine's timer code has no gap behind it: its `due`'s, as any kept function's, or the none a machine without
-timers gives, whose type the layout has for every machine (`useTys`). -/
 theorem timerCode_ofService {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
     Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles _ p.1)
       (m.timerCode (Layout.ofService v bnd)) := by
@@ -1448,7 +1399,6 @@ theorem serviceGot_ofService :
   · exact ⟨avail_use v (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),
       Fun.code_ofService c hv _ (chk.reach.subscriptions _ (List.get_mem _ i)) (root_subscribe (List.get_mem _ i))⟩
 
-/-- The service's layout holds its step's datatypes and every machine's, so its service environment is found. -/
 theorem serviceEnv_ofService :
     ∃ senv, ServiceEnv.of (Layout.ofService v bnd) v (c.checked v hv).termTys (shapes v) = .ok senv := by
   obtain ⟨s, hs⟩ := stepEnv_ofService (bnd := bnd) c.program.defs (c.checked v hv)
@@ -1489,8 +1439,6 @@ theorem serviceEnv_ofService :
   exact ⟨⟨s, tys, mes, ⟨d, n, hd⟩, ⟨de, ne, dte, he⟩, cs, rs, qs, os, as, ns⟩, by
     rw [ServiceEnv.of, hs, hmes, Found.of_eq hd, FoundColl.of_eq he, hcs, hrs, hqs, hos, has, hns]; rfl⟩
 
-/-- In each service's layout, built from a checked spec's program, the step encoding never ends in a layout gap:
-every gap is the spec's (an unencodable construct, a string outside SMT-LIB's). -/
 theorem encodeStep_ofService (T : List TypeDecl) (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v))
     (S : SymState (Layout.ofService v bnd) v (shapes v)) (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT) :
     Sound (fun _ => True) (encodeStep (Layout.ofService v bnd) T c.P v senv S inp) :=

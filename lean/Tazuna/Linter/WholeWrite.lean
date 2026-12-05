@@ -14,7 +14,6 @@ register_option linter.tazuna.wholeWrite : Bool := {
   descr := "flag functions that write a file in place instead of through Smt.writeWhole"
 }
 
-/-- Whether the constant writes a file in place. -/
 def inPlaceWrite? (n : Name) : Bool :=
   n == ``IO.FS.writeFile || n == ``IO.FS.writeBinFile || n == ``IO.FS.withFile || n == ``IO.FS.Handle.mk
 

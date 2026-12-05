@@ -1,9 +1,5 @@
 import Tazuna.Trace.Verify
 
-/-! What verify's replay is proved to do: reading a window agrees with some binding writing it (`reading_sound`,
-`reading_complete`), and the replay passes from a state exactly where some binding reads the lines from it
-(`readFrom_sound`, `readFrom_complete`), which `replayAt_iff` states for a whole trace. -/
-
 namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
@@ -59,7 +55,6 @@ theorem mapM_congr_strs {β : Type} {F G : Wire → Option β} : (ws : List Wire
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-/-- Reading a value looks ids up only by the strings its wire form holds. -/
 theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec T f t w = dec T g t w
   | .int, .num _, _ | .str, .str _, _ | .point _, .num _, _ | .span, .num _, _ => rfl
   | .bool, w, _ => by cases w <;> rfl
@@ -160,8 +155,6 @@ theorem further_ne_passed {v₁ v₂ : Verdict} (h₁ : v₁ ≠ .passed) (h₂ 
 theorem ne_passed_of_not_settled {x : Verdict} (h : x.settled = false) : x ≠ .passed := by
   rintro rfl; cases h
 
-/-- Tries each alternative in turn with the fuel left, each try costing one, until one passes or the fuel runs out;
-when all fail, the failure that got furthest, or `empty` if there is none. -/
 theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀ a ∈ l, p a = q a) → l.find? p = l.find? q
   | [], _ => rfl
   | a :: l, h => by
@@ -263,7 +256,6 @@ theorem tryAll_complete {α : Type} {n : Nat} {empty : Verdict} {f : Nat → α 
           have := tryAll_complete (n := n) (empty := empty) ha (c' :: as') ((List.mem_cons.1 h).resolve_left (Ne.symm hc)) (f (fuel - 1) c).2
           simp [this]
 
-/-- `b` names exactly the keys a space's blocks hold, each as `f` does. -/
 def SpaceCandidates.Agrees {κ : Type} (C : SpaceCandidates κ String) (b : Bind1 κ) (f : κ → String) : Prop :=
   ∀ k s, (k, s) ∈ b ↔ k ∈ C.keys ∧ f k = s
 
@@ -298,8 +290,6 @@ theorem mem_bind {k : κ} {s : String} : (k, s) ∈ C.bind ↔ ([k], [s]) ∈ C.
     | ([_], [_]), h => cases h; exact hb
   · intro h; exact ⟨_, h, rfl⟩
 
-/-- Where a name lies in no undecided block, a binding that agrees with the blocks reads it as the decided bindings
-do. -/
 theorem keyOf_bind (hC : C.Ok) (h : C.Has f) {b : Bind1 κ} (ha : C.Agrees b f) {x : String}
     (hd : x ∈ C.names → ∃ k, ([k], [x]) ∈ C.blocks) : b.keyOf x = C.bind.keyOf x := by
   simp only [Bind1.keyOf]
@@ -433,7 +423,6 @@ theorem Bind1.keyOf_mem {κ : Type} {b : Bind1 κ} {s : String} {k : κ} (h : b.
   have h2 : p.2 = s := by simpa using List.find?_some hp
   rw [← h2]; exact List.mem_of_find?_eq_some hp
 
-/-- Where the binding names every id among `ks`, it reads each back by its name. -/
 theorem Bind.undoes {b : Bind} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
     Undoes b.ids.keyOf b.name ks := fun i s hi he => by
   obtain ⟨t, ht⟩ := hk _ hi
@@ -468,8 +457,6 @@ theorem same_rules {rs rs' : List String} {f : Key → Name} :
     rw [map_inj_of (fun a b e => by simpa [Tree.erl] using e) he]; exact hl'
   · intro h; exact h.map _
 
-/-- A trace line that matches an expected line as verify compares them writes it, where the binding names the
-line's keys one to one and its value's type is comparable. -/
 theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
     (hk : ∀ k ∈ Expect.keys T v now e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
     (h : TreeW T v b.name now e l) : LineW T v b now e l := by
@@ -538,7 +525,6 @@ theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     exact ⟨rfl, rfl, rfl, hone.wires.keyOf_of_mem hm,
       writes_of_tree hone (hc ty rfl) hte htl hs.2.1 fun k hk' => hk k (by simp [Tree.leavess, Tree.leaves, hk'])⟩
 
-/-- A trace line that writes an expected line matches it as verify compares them, where the binding is one to one. -/
 theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
     (h : LineW T v b now e l) : TreeW T v b.name now e l := by
   cases e with
@@ -593,12 +579,9 @@ theorem expTrees_spec {now : Int} {es : List (Expect v)} {ets : List (Tree Key)}
     Forall2 (fun e t => e.tree T v now = some t) es ets :=
   mapM_forall2 h
 
-/-- Expected lines of one head have one type. -/
 def HeadsTyped (now : Int) (es : List (Expect v)) : Prop :=
   ∀ e ∈ es, ∀ e' ∈ es, e.head v now = e'.head v now → Expect.ty v e = Expect.ty v e'
 
-/-- The window's reading, where the expected trees are the trace's, makes the window's lines write the expected
-lines. -/
 theorem reading_sound {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
     {ets : List (Tree Key)} (ht : HeadsTyped now es) (hR : reading T v now es ls = some R)
     (he : expTrees T v now es = some ets) (hm : Multi (fun a b => Tree.Same (a.map β) b) ets R) :
@@ -608,7 +591,6 @@ theorem reading_sound {β : Key → Name} {now : Int} {es : List (Expect v)} {ls
   obtain ⟨r, ⟨te, hte, hs⟩, e', he'', hh, hl⟩ := h
   exact ⟨te, r, hte, ht e he' e' he'' (Option.some.inj ((tree_heads hte hl hs).symm.trans hh)) ▸ hl, hs⟩
 
-/-- Lines that write the expected lines, of which one head has one type, read as trees the expected trees are. -/
 theorem reading_complete {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line}
     (ht : HeadsTyped now es) (hm : Multi (TreeW T v β now) es ls) :
     ∃ ets, expTrees T v now es = some ets ∧ ∃ R, reading T v now es ls = some R ∧
@@ -659,7 +641,6 @@ theorem Agrees.one (hC : C.Ok) (h : C.Has f) {b : Bind1 κ} (ha : C.Agrees b f) 
   ⟨fun k s s' h1 h2 => ((ha k s).1 h1).2.symm.trans ((ha k s').1 h2).2,
     fun k k' s h1 h2 => h.inj hC _ ((ha k s).1 h1).1 _ ((ha k' s).1 h2).1 (((ha k s).1 h1).2.trans ((ha k' s).1 h2).2.symm)⟩
 
-/-- The binding `f` gives the blocks' keys, as a binding of lists. -/
 def bindOf (f : κ → String) (C : SpaceCandidates κ String) : Bind1 κ := C.keys.map fun k => (k, f k)
 
 theorem bindOf_agrees : C.Agrees (bindOf f C) f := fun k s => by
@@ -668,7 +649,6 @@ theorem bindOf_agrees : C.Agrees (bindOf f C) f := fun k s => by
   · rintro ⟨k', hk', rfl, rfl⟩; exact ⟨hk', rfl⟩
   · rintro ⟨hk, rfl⟩; exact ⟨k, hk, rfl, rfl⟩
 
-/-- `b` grows from one binding that agrees with the blocks to the next, where the keys grow by `ks`. -/
 theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : Bind1 κ} {ks : List κ} (hC : C.Ok) (h : C.Has f)
     (ha₀ : C₀.Agrees b₀ f) (ha : C.Agrees b f) (hk : ∀ k, k ∈ C.keys ↔ k ∈ C₀.keys ∨ k ∈ ks) : b₀.Grows ks b :=
   ⟨fun p hp => by obtain ⟨h1, h2⟩ := (ha₀ p.1 p.2).1 hp; exact (ha p.1 p.2).2 ⟨(hk _).2 (.inl h1), h2⟩,
@@ -677,7 +657,6 @@ theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : Bind1 κ} {ks 
       exact ((hk _).1 h1).imp (fun h1 => (ha₀ p.1 p.2).2 ⟨h1, h2⟩) id,
     fun k hk' => ⟨_, (ha k _).2 ⟨(hk k).2 (.inr hk'), rfl⟩⟩, ha.one hC h⟩
 
-/-- A one-to-one binding that names every key of the blocks and only those agrees with them as itself. -/
 theorem agrees_self [DecidableEq κ] {b : Bind1 κ} (hone : b.OneToOne) (hb : ∀ k ∈ C.keys, b.Binds k)
     (hk : ∀ p ∈ b, p.1 ∈ C.keys) : C.Agrees b b.name := fun k s =>
   ⟨fun hp => ⟨hk _ hp, hone.name_of_mem hp⟩, fun ⟨h1, he⟩ => by
@@ -701,7 +680,6 @@ theorem agrees_keys {C' : Candidates} {b : Bind} (hk : ∀ k, k ∈ C.keys ↔ k
 theorem agrees_one (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) : b.OneToOne :=
   ⟨ha.1.one hC.ids h.1, ha.2.one hC.wires h.2⟩
 
-/-- The binding `β` gives the blocks' keys, as a binding of lists. -/
 def bindOf (β : Binding) (C : Candidates) : Bind := ⟨SpaceCandidates.bindOf β.ids C.ids, SpaceCandidates.bindOf β.wires C.wires⟩
 
 theorem bindOf_agrees : Agrees (bindOf β C) β C := ⟨SpaceCandidates.bindOf_agrees, SpaceCandidates.bindOf_agrees⟩
@@ -773,8 +751,6 @@ theorem same_bag_map {β : Key → Name} {ets : List (Tree Key)} {R : List (Tree
 section
 variable (T : List TypeDecl) (v : ServiceV)
 
-/-- A result's out lines read back one way: every value they carry has a comparable type, and requests to one
-external's command or query carry values of one type. -/
 def OutReadable (r : Result v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.answered w) → w.1.comparable = true) ∧
     (∀ w, r.outcome = .halted (.rejected w) → w.1.comparable = true) ∧ (∀ o ∈ r.out, o.input.1.comparable = true) ∧
@@ -793,8 +769,6 @@ theorem expects_comparable {r : Result v} (hr : OutReadable v r) (x : Input v) (
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.1
   · simp only [Expect.ty, Option.some.injEq] at ht; subst ht; exact hr.2.2.2.1 o ho
 
-/-- A step's expected lines of one head have one type: one answer at most, events of the service's event type, and
-requests to one external's command or query of one input type. -/
 theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : Option String) (now : Int) :
     HeadsTyped now (expects v x a r) := by
   have key : ∀ e ∈ expects v x a r, (∃ to, a = some to ∧ e = .answered to r.outcome) ∨ (∃ ev, e = .applied ev) ∨
@@ -836,9 +810,6 @@ include hI
 -- One mutual block proves the theorems together; `windowFrom_sound` passes the invariant on without using it.
 set_option linter.unusedSectionVars false in
 mutual
-/-- A passed verdict reads the trace as the spec, from a state of an invariant `I` whose steps' out lines carry values
-of comparable types: some binding the blocks hold possible reads it from any binding that names the blocks' keys as
-it does. -/
 theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : State v) → I s → (C : Candidates) → C.Ok →
     (readFrom T v fuel s C lines).1 = .passed → ∃ β, C.Has β ∧ ∀ b, Agrees b β C → Reads T v s b lines
   | [], _, s, _, C, hC, _ => by
@@ -965,7 +936,6 @@ theorem Bind.binds_mono {b b' : Bind} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw :
 section
 variable (T : List TypeDecl) (v : ServiceV)
 
-/-- Where a binding reads a window and the lines after it, verify settles on the window. -/
 theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind} {rest : List (Nat × Line)}
     {ets : List (Tree Key)} {R : List (Tree Name)}
     (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C → ∀ fuel, (readFrom T v fuel s C rest).1.settled = true) :
@@ -999,7 +969,6 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
       rw [hd] at heq; cases heq
       exact tryAll_complete (a := ⟨β.str k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
-/-- A trace that reads as the spec is passed, unless the tries run out first. -/
 theorem readFrom_complete {I : State v → Prop}
     (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s : State v} {b : Bind}
     {lines : List (Nat × Line)} (h : Reads T v s b lines) :
@@ -1082,9 +1051,6 @@ theorem readFrom_complete {I : State v → Prop}
       exact windowFrom_complete T v (ih hIr.1) _ C₁ b'.binding rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
-/-- Verify's oracle comparison from a state `s0`, for a service whose reachable states keep an invariant `I` under
-which every step's out lines carry values of comparable types: unless it runs out of tries (`tryLimit`), it reads a
-trace as passed exactly when some binding reads it. -/
 theorem readFrom_iff_of {I : State v → Prop}
     (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s0 : State v} (h0 : I s0)
     (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryLimit s0 {} lines).1 ≠ .tryLimit k) :

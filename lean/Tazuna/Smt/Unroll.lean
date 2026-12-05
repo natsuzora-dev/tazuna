@@ -1,19 +1,5 @@
 import Tazuna.Smt.ShownStep
 
-/-! The unrolled run: a script whose models are runs of `d` inputs from the initial state (bounded model checking,
-as CBMC and Kani unroll). The initial state is constants, so the solver folds the first step. Each step is one input
-kind chosen by a selector: the chosen kind's step encoding (`encodeStep`, `step_encode`) holds from the state before, its input
-carries only names the service made or names from outside (`atomsT`, `Input.Valid`), every id it carries that the
-service made is one an earlier step's out lines showed (`SymInput.knownT`, `Input.Shown`), the step stays within the
-slots (its condition) and takes place (neither faults nor is refused). The state after is the chosen kind's end terms,
-one shared term per component, which the next step reads as its state. A script stays linear in `d` because each
-component is defined once however often later steps read it, and its only constants are the selectors and the inputs,
-whose values a run fixes one by one: so every taken run is a model without any argument about which constants a term
-reads (`runs_covered`), and every model is a taken run (`unrollOne_at`). An answer's kinds (one per pending shape
-and slot) share one selector value and are told apart by the case each asks about, so the selector's value is the
-input's kind, whichever slot holds the request. A goal on the steps (what search asks) is the only part callers add,
-as the last assertion (`UnrollBase.withGoal`). -/
-
 namespace Tazuna.Smt
 
 open Tazuna.Ir
@@ -25,7 +11,6 @@ def unrollKinds {L : Layout} (v : ServiceV) (shs : List (PendingShape v.event)) 
     List (Nat × (Nat → SymInput L v shs n)) :=
   (PickKind.all v).flatMap fun k => (k.inputs shs n answers).map fun f => ((f 0).tys.length, f)
 
-/-- Which kind of `unrollKinds` a kind is, as its proofs take the kinds apart. -/
 theorem mem_unrollKinds {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat} {ans : Bool}
     {p : Nat × (Nat → SymInput L v shs n)} (hp : p ∈ unrollKinds (L := L) v shs n ans) :
     ((((∃ i, i ∈ List.finRange v.commands.length ∧ (2, fun b => .command i (.var b) (.var (b + 1))) = p) ∨
@@ -51,7 +36,6 @@ theorem mem_unrollKinds_of {L : Layout} {v : ServiceV} {shs : List (PendingShape
     ((f 0).tys.length, f) ∈ unrollKinds v shs n ans :=
   List.mem_flatMap.2 ⟨k, k.mem_all, List.mem_map_of_mem hf⟩
 
-/-- The selector's value for the kind: its position in `PickKind.all`. -/
 def PickKind.pick {v : ServiceV} (k : PickKind v) : Nat := (PickKind.all v).idxOf k
 
 theorem PickKind.pick_lt {v : ServiceV} (k : PickKind v) : k.pick < (PickKind.all v).length :=
@@ -74,23 +58,17 @@ def placeKinds : List (Nat × (Nat → SymInput L v shs n)) → Nat → List (Sy
 
 end
 
-/-- The terms that each component of the state is `a`'s where `c` holds and `b`'s elsewhere. -/
 def SymState.ite {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (c : Term .bool) (a b : SymState L v shs) : SymState L v shs :=
   ⟨.ite c a.records b.records, .ite c a.now b.now, .ite c a.fresh b.fresh, .ite c a.nextId b.nextId,
     .ite c a.pending b.pending, PerMachine.zipWith (fun x y => Term.ite c x y) a.machines b.machines⟩
 
-/-- Each component of the state as one shared term, which a script defines once however often it is read. -/
 def SymState.share {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (S : SymState L v shs) : SymState L v shs :=
   ⟨S.records.share, S.now.share, S.fresh.share, S.nextId.share, S.pending.share, S.machines.map Term.share⟩
 
-/-- The state a step's end leaves where it does not fault: what the cascade leaves, the pending table it writes, and
-the time `now`. -/
 def FinishOut.state {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) (now : Term .int) : SymState L v shs :=
   ⟨fo.settle.terms.done.records, now, fo.settle.terms.fresh, fo.settle.terms.done.nextId, fo.pending,
     fo.settle.terms.done.tables⟩
 
-/-- Whether a step's end does not fault: no internal step faults and no place past the bound is taken, and every
-invariant of the service and every instance's holds on the state the cascade leaves. -/
 def FinishOut.ok {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (fo : FinishOut L v shs) : Term .bool :=
   andT (.not fo.settle.faultT) (andT (allT (fo.invariants.map (·.2))) (allT (fo.checks.toList.map instHoldT)))
 
@@ -144,7 +122,6 @@ def firstPicks : List (Term .bool) → Term .bool → List (Term .bool)
   | [], _ => []
   | p :: ps, before => andT before p :: firstPicks ps (Term.share (andT before (.not p)))
 
-/-- A symbolic input with the terms of its step. -/
 abbrev KindStep (L : Layout) (v : ServiceV) (n : Nat) := (inp : SymInput L v (shapes v) n) × EncodedStep L v inp.stepKind
 
 /-- One step of an unrolled run: its selector, the states before and after, each kind it may take, with the kind's
@@ -161,7 +138,6 @@ terms ask about (for an answer, that its slot holds the request). -/
 def selectsT {L : Layout} {v : ServiceV} {n : Nat} (sel : Term .int) (k : KindStep L v n) : Term .bool :=
   andT (.eq sel (.int k.1.kind.pick)) k.2.out.case
 
-/-- Whether the step takes the kind (`selectsT` of its selector). -/
 def UnrollStep.picks {L : Layout} {v : ServiceV} {n : Nat} (st : UnrollStep L v n) (k : KindStep L v n) :
     Term .bool :=
   selectsT st.sel k
@@ -177,16 +153,12 @@ structure UnrollBase (L : Layout) (v : ServiceV) (n : Nat) where
   gaps : List (SymInput L v (shapes v) n × EncodeGap)
   last : SymState L v (shapes v)
 
-/-- The script of the run alone; `withGoal`'s script is it with the goal's assertion added. -/
 def UnrollBase.script {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) : Script :=
   ({ datatypes := B.datatypes, tys := B.tys, vars := B.vars, context := [], asserts := B.asserts } : TypedScript).script
 
-/-- The unrolled run with `goal`, a term on its steps, as its last assertion. -/
 def UnrollBase.withGoal {L : Layout} {v : ServiceV} {n : Nat} (B : UnrollBase L v n) (goal : Term .bool) : TypedScript :=
   ⟨B.datatypes, B.tys, B.vars, [], B.asserts ++ [goal]⟩
 
-/-- The goal is the unrolled script's last assertion: a model of the script's assertions is one of the run's and of the
-goal, and back. -/
 theorem UnrollBase.holds_withGoal {L : Layout} {v : ServiceV} {n : Nat} {M : Model} (B : UnrollBase L v n) (goal : Term .bool) :
     (∀ a ∈ (B.withGoal goal).script.asserts, Holds M a) ↔ (∀ a ∈ B.asserts, Holds M a) ∧ Holds M goal := by
   simp [UnrollBase.withGoal, TypedScript.script, or_imp, forall_and]
@@ -205,7 +177,6 @@ def collT (c : Ty) (item : List Ty) (xs : List (SlotItems (item.map L.sort)))
       (xs.map (Term.bool true, ·) ++ List.replicate (n - xs.length) (Term.bool false, dflt))).cast hs.symm)
   else none
 
-/-- The initial state as constants: the initial records, no instance, no pending request, time and counters 0. -/
 def initState (v : ServiceV) : Option (SymState L v (shapes v)) := do
   let r ← embedT L v.records (Ty.up _ v.records_data v.initial)
   let p ← collT L (pendingTable (shapes v)) [.dsl .fresh [], pendingEntry (shapes v)] []
@@ -222,19 +193,14 @@ end
 place, for a step of a run (`StepGoal.taken`), or that it breaks a target, for search's break step (`breakT`). -/
 abbrev StepGoal (L : Layout) (v : ServiceV) (n : Nat) := SymState L v (shapes v) → (inp : SymInput L v (shapes v) n) → StepOut L v (shapes v) inp.stepKind → Term .bool
 
-/-- A run's step takes place: it neither faults nor is refused (`StepOut.after`). -/
 def StepGoal.taken {L : Layout} {v : ServiceV} {n : Nat} : StepGoal L v n := fun S inp out => (out.after S inp).1
 
-/-- What one input kind adds to a step of an unrolled run: the kind with its terms, the condition that it is the one
-taken, the assertion of its step where it is, and the state its step leaves. -/
 structure KindPart (L : Layout) (v : ServiceV) (n : Nat) where
   kind : KindStep L v n
   picks : Term .bool
   assert : Term .bool
   after : SymState L v (shapes v)
 
-/-- What one step adds to an unrolled run: the types of its constants, its assertions, the step, the input kinds'
-encoding gaps, and the constant after its last. -/
 structure StepPart (L : Layout) (v : ServiceV) (n : Nat) where
   tys : List Ty
   asserts : List (Term .bool)
@@ -299,27 +265,21 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
     let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
-/-- The run of no step: the initial state as constants, and the layout's datatypes. -/
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
-  -- The initial records have a term where they fit the slots (`embedV`); else a bound is below them.
   let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.initial)).isSome then .layout (.type v.records)
     else .unencodable (.slots v.records)) (initState L v)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨dts, [], [], [], [], [], S0⟩
 
-/-- The run `B` with one step per pick of `fs` after its steps, from the state its last step leaves. -/
 def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
   let vars ← r.tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.gaps ++ r.gaps,
     r.last⟩
 
-/-- The runs of one input per pick of `fs` from the initial state, before a goal: what every goal on those steps
-shares. -/
 def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
   extendBase L T P v senv (← initBase L v senv) fs
 
-/-- The run of no step starts at the initial state. -/
 theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B) :
     initState L v = some B.last ∧ L.datatypes? = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
       B.steps = [] ∧ B.gaps = [] := by
@@ -329,7 +289,6 @@ theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B
   cases pure_ok.1 hB
   exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The runs declare each variable at its type's sort. -/
 theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     B.tys.mapM L.sort? = some B.vars := by
   simp only [unrollBase] at hB
@@ -340,7 +299,6 @@ theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v se
   cases pure_ok.1 hB
   simpa [ht, hv] using mapM_need hvars
 
-/-- The runs declare the layout's datatypes. -/
 theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
@@ -353,13 +311,10 @@ theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v sen
 
 end
 
-/-- The kind a step of an unrolled run takes in the model: the first it picks. The state after the step is that
-kind's, and a goal reads that kind's terms. -/
 def UnrollStep.taken {L : Layout} {v : ServiceV} {n : Nat} (M : Model) (st : UnrollStep L v n) :
     Option (KindStep L v n) :=
   st.kinds.find? fun k => (st.picks k).denote M |>.toBool
 
-/-- The input each step of an unrolled run took in the model: the kind it takes, decoded. -/
 def UnrollStep.decode {v : ServiceV} {n : Nat} (M : Model) (L : Layout) (hc : v.caller.isData = true)
     (st : UnrollStep L v n) : Option (Input v) := do
   let ⟨inp, _⟩ ← st.taken M
