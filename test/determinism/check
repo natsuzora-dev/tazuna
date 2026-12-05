@@ -40,13 +40,15 @@ for p in "$here"/patches/*.patch; do
 done
 src() { case $1 in */*) echo "$tests/$1" ;; *) echo "$work/variants/$1/src" ;; esac; }
 
-# run <dir> <source: a variant or a directory under test/> <command and arguments>: runs in a fresh $work/<dir>, keeping
-# stdout in out.jsonl and the exit code in exit.
+# run <dir> <source: a variant or a directory under test/> <command and arguments>: runs in a fresh spec package
+# $work/<dir>, keeping stdout in out.jsonl, standard error in stderr and the exit code in exit.
+"$tests/spec-package" "$work/package"
 run() {
   dir=$1
   from=$(src "$2")
   shift 2
   mkdir "$work/$dir"
+  cp -R "$work/package/." "$work/$dir/"
   cp -R "$from" "$work/$dir/src"
   rerun "$dir" "$@"
 }
@@ -55,7 +57,7 @@ rerun() {
   dir=$1
   shift
   code=0
-  (cd "$work/$dir" && launch "$@" >out.jsonl) || code=$?
+  (cd "$work/$dir" && launch "$@" >out.jsonl 2>>stderr) || code=$?
   echo "$code" >"$work/$dir/exit"
 }
 # same <a> <b> <what differs>: the two runs printed the same bytes, exited the same and wrote the same files.
@@ -133,7 +135,8 @@ done
 # full run's cache at once, and its explore takes several times the limit, so the deadline falls inside explore.
 run slow-full slow explore m written
 mkdir "$work/slow-cut"
-cp -R "$work/slow-full/src" "$work/slow-full/build" "$work/slow-cut/"
+cp -R "$work/slow-full/gleam.toml" "$work/slow-full/manifest.toml" "$work/slow-full/src" "$work/slow-full/build" \
+  "$work/slow-cut/"
 rerun slow-cut explore m written --timeout 3
 [ "$(cat "$work/slow-cut/exit")" = 5 ] || fail "explore --timeout 3 on slow did not stop unfinished (exit $(cat "$work/slow-cut/exit"))"
 grep -q '"kind":"Prove\.' "$work/slow-cut/out.jsonl" || fail "explore --timeout 3 on slow printed no prove line"

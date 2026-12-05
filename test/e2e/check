@@ -1,7 +1,7 @@
 #!/bin/sh
 # The end-to-end cases, each a directory named by the behaviour it shows. Each runs as a user would: the launcher, run
-# in a copy of the case's src/ (and snapshots/ and traces/, when the case has them) with the arguments in its args file,
-# must print the case's stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a
+# in a spec package (test/spec-package's) holding a copy of the case's src/ (and snapshots/ and traces/, when the case
+# has them) with the arguments in its args file, must print the case's stdout and exit with the code in its exit file. Each line of args is one run in that copy, as a
 # behaviour one root module cannot show alone needs: stdout holds the runs' lines in order, and exit is the last run's
 # code. A case with written/ must leave a directory written/ equal to it, as explore and search write their traces
 # there; a case with old/ starts with it as written/, the traces an earlier run left. A behaviour no spec can reach (a
@@ -17,8 +17,9 @@ trap 'rm -rf "$work"' EXIT
 kinds_exe=$1
 engine=$2
 dev=$3
+# What a run prints on standard error, such as gleam build's lines, is kept in the case's stderr, shown on a failure.
 launch() { (cd "$work/$case" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' \
-  -extra "$@" </dev/null); }
+  -extra "$@" </dev/null 2>>stderr); }
 direct() { (cd "$case" && "$engine" "$@"); }
 # Runs each line of the case's args with the runner $1 and compares the lines and the last exit code with the case's.
 run_case() {
@@ -33,11 +34,16 @@ run_case() {
     out=${out:+$out
 }$lines
   done <"$case/args"
-  [ "$out" = "$(cat "$case/stdout")" ] || { printf 'e2e: %s printed\n%s\n' "$case" "$out"; status=1; }
+  [ "$out" = "$(cat "$case/stdout")" ] || {
+    printf 'e2e: %s printed\n%s\n' "$case" "$out"
+    [ ! -s "$work/$case/stderr" ] || cat "$work/$case/stderr"
+    status=1
+  }
   [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
 }
 status=0
 "$kinds_exe" */stdout || status=1
+../spec-package "$work/.package"
 for dir in */; do
   case=${dir%/}
   if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
@@ -50,6 +56,7 @@ for dir in */; do
     continue
   fi
   mkdir "$work/$case"
+  cp -R "$work/.package/." "$work/$case/"
   for part in src snapshots traces; do
     if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$case/"; fi
   done

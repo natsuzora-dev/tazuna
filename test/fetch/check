@@ -1,12 +1,12 @@
 #!/bin/sh
-# A user needs only Gleam and Erlang: the launcher fetches the engine and z3 from the release its package pins, checks
-# them, keeps them in the user cache directory, and runs the engine, which finds z3 beside it. The release here is a
-# directory of this tree's engine and the z3 on PATH, gzipped as the release workflow does, pinned by the same
-# scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one, only the URL differs.
-# With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's lines, byte for byte, a
-# rule name with a character past ASCII included. A release whose engine is not the pinned one is refused and nothing
-# is cached; with the release gone, the cache is enough. On Windows the user cache is LOCALAPPDATA, and erl runs from
-# its own directory, since a copy of erl.exe elsewhere finds no runtime.
+# A user needs only Gleam and Erlang: the launcher builds the spec's package with gleam, fetches the engine and z3 from
+# the release its package pins, checks them, keeps them in the user cache directory, and runs the engine, which finds z3
+# beside it. The release here is a directory of this tree's engine and the z3 on PATH, gzipped as the release workflow
+# does, pinned by the same scripts/engine-pin into a copy of the Gleam package: the launcher's code is the released one,
+# only the URL differs. With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's
+# lines, byte for byte, a rule name with a character past ASCII included. A release whose engine is not the pinned one
+# is refused and nothing is cached; with the release gone, the cache is enough. On Windows the user cache is
+# LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -41,20 +41,23 @@ pin=$work/package/src/tazuna/internal/engine_pin.gleam
 dev=$work/package/build/dev
 
 if [ "$platform" = win32-x64 ]; then
-  path=$(dirname "$(command -v erl)"):/usr/bin:/bin
+  path=$(dirname "$(command -v erl)"):$(dirname "$(command -v gleam)"):/usr/bin:/bin
 else
   ln -s "$(command -v erl)" "$work/bin/erl"
+  for tool in gleam escript; do ln -s "$(command -v $tool)" "$work/bin/$tool"; done
   path=$work/bin:/usr/bin:/bin
 fi
 for tool in lean lake z3; do
   if (PATH=$path; command -v $tool >/dev/null); then echo "fetch: $tool is on $path, so the test proves nothing"; exit 1; fi
 done
-# Runs the launcher in a fresh copy of the e2e case's spec, once per line of the case's args as test/e2e/check does,
-# with HOME as the user's home. Windows also needs its system directory, and the launcher reads the architecture and
+"$root/test/spec-package" "$work/spec-package"
+# Runs the launcher in a fresh spec package holding a copy of the e2e case's spec, once per line of the case's args as
+# test/e2e/check does, with HOME as the user's home. Windows also needs its system directory, and the launcher reads the architecture and
 # the cache directory from the environment there.
 prove() {
   home=$1
   dir=$(mktemp -d "$work/spec.XXXXXX")
+  cp -R "$work/spec-package/." "$dir/"
   cp -R "$root/test/e2e/Prove.proved/src" "$dir/"
   set -- HOME="$home" PATH="$path"
   if [ "$platform" = win32-x64 ]; then
