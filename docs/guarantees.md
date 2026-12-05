@@ -64,10 +64,11 @@ So a target whose step line reads `Prove.unproved` keeps exit 2 unless a run bre
 The model holds no spec of its own, so every command judges the same `spec()`.
 
 A verdict speaks only of states and inputs within the bounds the scope writes.
-Each `bound(of:, at_most:)` bounds the items of the one field or machine's instances it names, and `collections_at_most` bounds every other list, bag and table a state or an input holds, the items of a named collection included.
-The number of pending requests is bounded by `collections_at_most` too.
+The scope writes them as `bounds(at_most:, except:)`.
+Each `bound(of:, at_most:)` in `except` bounds the items of the one field or machine's instances it names, and `at_most` bounds every other list, bag and table a state or an input holds, the items of a named collection included.
+The number of pending requests is bounded by `at_most` too.
 A step from a state within the bounds that leaves a state past a bound goes past the bounds.
-Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `collectionsAtMost` and `bounds`.
+Each line whose verdict rests on the bounds names the model and prints them as the scope writes them, under `bounds` with its `atMost` and `except`.
 
 A value a step computes on the way is held in the collection type's slots: the largest bound the scope gives a collection of that type, or the longest list literal in the spec's functions that writes its items, or the longest value of it that a function captures, where one is longer.
 A list type that no state or input holds, such as a list a step builds and folds, gets only its longest literal.
@@ -116,7 +117,7 @@ A field that takes neither tries no value, so `explore` tries no input that hold
 An id field takes the ids the state holds, the outside ids the spec names, and the kind's `outside_ids`.
 Wherever a time enters a step, `explore` tries the instants the state holds, each moved by every length of time the spec writes, with the millisecond before and after.
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
-A list, bag or table an input holds tries at most `collections_at_most` items.
+A list, bag or table an input holds tries at most `items_at_most` items, which `explore(items_at_most:)` writes apart from the bounds.
 A step into a state past the bounds is checked like any other, but `explore` keeps no such state, so it covers no run through one, as no verdict speaks of such a state.
 Nor does it keep an initial state past the bounds, so it then tries no step at all.
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.

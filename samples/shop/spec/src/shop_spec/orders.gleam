@@ -60,8 +60,7 @@ pub fn service() -> Service(Records) {
 pub fn scope() -> Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.orders }),
         at_most: 3,
@@ -70,33 +69,39 @@ pub fn scope() -> Scope {
         of: tazuna.table_field(fn(records: Records) { records.prices }),
         at_most: 2,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 20_000, waits: [], values: [
-      tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
-        tazuna.strings(["MUG"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(commands.place_order()), try: [
-        tazuna.strings(["MUG"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(commands.cancel_order()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.query_input(queries.order_status()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(
-        of: tazuna.source_input(inventory_events.stock_events()),
-        try: [
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.source_input(payments_events.payment_events()),
-        try: [
-          tazuna.outside_ids(1),
-        ],
-      ),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 20_000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        tazuna.values(of: tazuna.command_input(commands.set_price()), try: [
+          tazuna.strings(["MUG"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(commands.place_order()), try: [
+          tazuna.strings(["MUG"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(commands.cancel_order()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.query_input(queries.order_status()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(
+          of: tazuna.source_input(inventory_events.stock_events()),
+          try: [
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(payments_events.payment_events()),
+          try: [
+            tazuna.outside_ids(1),
+          ],
+        ),
+      ],
+    ),
     search: tazuna.search(steps: 3),
   )
 }

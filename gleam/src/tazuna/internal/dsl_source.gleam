@@ -88,6 +88,9 @@ pub type Domain
 /// At most how much of one measure a run of the model may spend.
 pub type Budget
 
+/// The most items each collection of a service's state and inputs holds in what prove and search consider.
+pub type Bounds(records)
+
 /// At most how many items one collection of a service's state holds at any time.
 pub type Bound(records)
 
@@ -121,7 +124,7 @@ pub type Timers(records, key, state)
 /// A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.
 pub type InputKind(records)
 
-/// What `explore` covers in one service: its caps, the waits it tries and the values of each input kind.
+/// What `explore` covers in one service: its caps, the most items of an input's collections, the waits it tries and the values of each input kind.
 pub type Explore(records)
 
 /// What `search` covers in one service: the most inputs of a run it unrolls.
@@ -426,21 +429,29 @@ pub fn model(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); what `explore` covers (`explore`); and how far `search` runs (`search`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.
+/// How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what `explore` covers (`explore`), and how far `search` runs (`search`).
 pub fn scope(
   service _service: Service(records),
-  collections_at_most _collections_at_most: Int,
-  bounds _bounds: List(Bound(records)),
+  bounds _bounds: Bounds(records),
   explore _explore: Explore(records),
   search _search: Search,
 ) -> Scope {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's scope says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. An input kind's Int, String, Date and Id fields take the values `values` says.
+/// The most items of each collection in a scope's service that prove and search consider: `at_most` items in every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`). A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.
+pub fn bounds(
+  at_most _at_most: Int,
+  except _except: List(Bound(records)),
+) -> Bounds(records) {
+  panic as \"tazuna's built-ins run only in the engine\"
+}
+
+/// What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's scope says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most `items_at_most` items, and an input kind's Int, String, Date and Id fields take the values `values` says.
 pub fn explore(
   depth _depth: Int,
   states _states: Int,
+  items_at_most _items_at_most: Int,
   waits _waits: List(Duration),
   values _values: List(Values(records)),
 ) -> Explore(records) {
@@ -543,7 +554,7 @@ pub fn undecided(at_most _at_most: Int) -> Budget {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// At most `at_most` items in the collection `of` at any time, in place of the scope's `collections_at_most`. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.
+/// At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.
 pub fn bound(
   of _of: Collection(records),
   at_most _at_most: Int,
@@ -1272,6 +1283,7 @@ pub const builtins = [
   "tazuna.subscribe",
   "tazuna.model",
   "tazuna.scope",
+  "tazuna.bounds",
   "tazuna.explore",
   "tazuna.search",
   "tazuna.values",

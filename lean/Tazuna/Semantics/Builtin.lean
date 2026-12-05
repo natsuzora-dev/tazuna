@@ -278,12 +278,16 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .subscribe, args, _ => fun (name, wrap, ()) =>
     { name, event := (Ty.param 1).inst args, wrap }
   | .model, _, _ => fun (resourceLimit, budgets, scopes, ()) => { scopes, resourceLimit, budgets }
-  | .scope, args, _ => fun (v, collectionsAtMost, bounds, ex, steps, ()) =>
+  | .scope, args, _ => fun (v, b, ex, steps, ()) =>
     let v : { v : ServiceDecl // v.records = (Ty.param 0).inst args } := v
+    let b : Int × List (BoundV ((Ty.param 0).inst args)) := b
     let ex : ExploreV := ex
-    { service := v.1.name, records := (Ty.param 0).inst args, collectionsAtMost, bounds, steps, exploreDepth := ex.depth,
-      exploreStates := ex.states, waits := ex.waits, values := ex.values }
-  | .explore, _, _ => fun (depth, states, waits, vs, ()) => { depth, states, waits, values := vs }
+    { service := v.1.name, records := (Ty.param 0).inst args, atMost := b.1, except := b.2, steps,
+      exploreDepth := ex.depth, exploreStates := ex.states, itemsAtMost := ex.itemsAtMost, waits := ex.waits,
+      values := ex.values }
+  | .bounds, _, _ => fun (atMost, except, ()) => (atMost, except)
+  | .explore, _, _ => fun (depth, states, itemsAtMost, waits, vs, ()) =>
+    { depth, states, itemsAtMost, waits, values := vs }
   | .search, _, _ => fun (steps, ()) => steps
   | .values, _, _ => fun (input, domains, ()) => ⟨_, input.1, input.2.1, input.2.2, domains⟩
   | .commandInput, args, _ => fun (x, ()) => ⟨(Ty.param 1).inst args, (Ty.param 2).inst args, .command x.1⟩

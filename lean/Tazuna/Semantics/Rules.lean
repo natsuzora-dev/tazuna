@@ -29,8 +29,8 @@ inductive Illegal where
   | stateType
   /-- A number the spec or a model writes is below its least value: the service's `cascade`, a machine's
   `late_by_at_most` and a response's `within` below 0; in a model, the `resource_limit` below 1 and a budget below 0, and in a scope
-  `collections_at_most`, a `bound`'s `at_most` and explore's `depth` below 0, `steps`, explore's `states`, each of its `waits` and a
-  value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
+  `bounds`' `at_most`, a `bound`'s `at_most` and explore's `depth` and `items_at_most` below 0, `steps`, explore's `states`, each
+  of its `waits` and a value set's `outside_ids` below 1. A bound of no slots or a deadline before its trigger means nothing, and a search of
   no depth, a cap of no state, a wait of no time or a limit of no work would read as a verdict. -/
   | minimum
   /-- A scenario step sends a request its service does not declare, two scenarios of a service share a name, a
@@ -825,13 +825,14 @@ def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (
 def ModelV.leasts (m : ModelV) : List Least :=
   ⟨"", "resource_limit", m.resourceLimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
     m.scopes.flatMap fun sc =>
-    let row (name : String) (value least : Int) : Least := ⟨sc.service, name, value, least, false⟩
-    [row "collections_at_most" sc.collectionsAtMost 0] ++
-      sc.bounds.map (fun c => row (match c.of.text with
+    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, 0, false⟩
+    [bound "at_most" sc.atMost] ++
+      sc.except.map (fun c => bound (match c.of.text with
         | some t => s!"bound of {t} at_most"
-        | none => "bound at_most") c.atMost 0) ++
+        | none => "bound at_most") c.atMost) ++
       let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
-      [ex "depth" sc.exploreDepth 0 false, ex "states" sc.exploreStates 1 false] ++
+      [ex "depth" sc.exploreDepth 0 false, ex "states" sc.exploreStates 1 false,
+        ex "items_at_most" sc.itemsAtMost 0 false] ++
       sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1 true) ++
       (sc.values.flatMap fun vs => vs.domains.filterMap fun
         | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1 false)
@@ -850,7 +851,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
     match m.scopes.filter (·.service == v.name) with
     | [] => [(Finding.of .model s!"{v.name} has no scope; give it one in the model's scopes")]
     | [sc] =>
-      let records := if sc.bounds.isEmpty || (Ty.same sc.records v.records).isSome then [] else
+      let records := if sc.except.isEmpty || (Ty.same sc.records v.records).isSome then [] else
         [(Finding.of .model s!"{v.name}: the scope's bounds read records of another type than the service's")]
       let values := (sc.values.filter fun vs => !v.inputKind vs.input).map (fun vs =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} are of no input kind of the service")) ++
@@ -860,12 +861,12 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
       let b := sc.boundsOf v
       let fields := collectionFields T v.records
-      let named := b.bounds.map fun c => match c.of with
+      let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
       let boundFindings := (duplicates (named.filterMap id)).map (fun t =>
           Finding.of .bounds s!"{v.name}: more than one bound names {t}") ++
-        ((b.bounds.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
+        ((b.except.zip named).filterMap fun (c, n) => if n.isSome then none else some (match c.of with
           | .instances m _ _ => Finding.of .bounds s!"{v.name}: machine_instances names {m}, which is no machine of the service"
           | _ => Finding.of .bounds s!"{v.name}: a bound's field function reads no field of the records"))
       records ++ values ++ boundFindings

@@ -64,35 +64,55 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: marks(),
-      collections_at_most: 2,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 2, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 2,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 3),
     ),
     tazuna.scope(
       service: jobs(),
-      collections_at_most: 1,
-      bounds: [
+      bounds: tazuna.bounds(at_most: 1, except: [
         tazuna.bound(
           of: tazuna.table_field(fn(records: JobRecords) { records.queued }),
           at_most: 1,
         ),
-      ],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      ]),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 1),
     ),
     tazuna.scope(
       service: calendar_checks(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 1),
     ),
   ])

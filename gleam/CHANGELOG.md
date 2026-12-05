@@ -27,8 +27,8 @@ Before 1.0, a minor version may break the DSL.
 
 - `tazuna.spec`, `service`, `command`, `query`, `machine`, `reaction`, `external`, `source` and `response` define a spec. A machine's `effect` and a reaction's `react` return a list of effects, and its timers fire with `late_by_at_most(bound:)` or `no_bound()`.
 - `tazuna.model(resource_limit:, budgets:, scopes:)` holds the scope `prove`, `explore` and `search` check in, apart from the spec. `resource_limit` is Z3's deterministic resource limit per question.
-- `tazuna.scope(service:, collections_at_most:, bounds:, explore:, search:)` bounds every bag, list and table, each machine's instances and the pending requests at `collections_at_most` items. `tazuna.bound(of:, at_most:)` gives one collection its own bound, named by `table_field`, `bag_field`, `list_field` or `machine_instances`.
-- `tazuna.explore(depth:, states:, waits:, values:)` says what `explore` covers. `tazuna.values(of:, try:)` gives an input kind's fields values to try, by `command_input`, `query_input`, `source_input`, `external_command_input` or `external_query_input`, with `ints`, `strings`, `dates` and `outside_ids`. `explore` adds the values on both sides of each literal the spec compares a field with.
+- `tazuna.scope(service:, bounds:, explore:, search:)` groups each setting under the stage it serves. `tazuna.bounds(at_most:, except:)` bounds every bag, list and table, each machine's instances and the pending requests at `at_most` items in what `prove` and `search` consider, and `explore` keeps no state past them. Each `tazuna.bound(of:, at_most:)` in `except` gives one collection its own bound, named by `table_field`, `bag_field`, `list_field` or `machine_instances`.
+- `tazuna.explore(depth:, states:, items_at_most:, waits:, values:)` says what `explore` covers. `items_at_most` is the most items of a list, bag or table in an input it tries. `tazuna.values(of:, try:)` gives an input kind's fields values to try, by `command_input`, `query_input`, `source_input`, `external_command_input` or `external_query_input`, with `ints`, `strings`, `dates` and `outside_ids`. `explore` adds the values on both sides of each literal the spec compares a field with.
 - `tazuna.search(steps:)` says how many inputs the longest run `search` unrolls holds.
 - Budgets `questions`, `script_bytes`, `largest_script_bytes`, `states`, `transitions` and `undecided` fail a run that spends more. They count no wall time, so a run over a budget fails the same way on every machine.
 - `tazuna/table` follows the names of `gleam/dict`: `delete`, `map_values`, and `get`, which returns a `Result`. `tazuna/bag`, `tazuna/date`, `tazuna/duration`, `tazuna/instant`, `tazuna/string` and the library `tazuna/calendar` hold the other values a spec computes with.
@@ -38,7 +38,7 @@ Before 1.0, a minor version may break the DSL.
 - Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal, 5 unfinished.
 - `explain <kind>` prints what a kind of line means, its exit code, and in `backedBy` the Lean theorems it rests on.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
-- A line whose verdict rests on the model names it and prints the scope as written, under `collectionsAtMost` and `bounds`.
+- A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.
 - Each entry of `assumes` is an object with its `kind`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
 
 ### Known limits

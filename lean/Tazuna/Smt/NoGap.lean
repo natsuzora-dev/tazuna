@@ -1019,8 +1019,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .spec, _, _ | .service, _, _ | .anyService, _, _ | .machine, _, _ | .anyMachine, _, _ | .timers, _, _ | .noTimers, _, _ | .lateByAtMost, _, _
   | .noBound, _, _ | .reaction, _, _
   | .external, _, _ | .source, _, _ | .declareCommand, _, _ | .declareQuery, _, _ | .declareSource, _, _ | .declareExternalCommand, _, _
-  | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .values, _, _ | .explore, _, _ | .search, _, _ | .commandInput, _, _
-  | .queryInput, _, _ | .sourceInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .outsideIds, _, _ | .budgetQuestions, _, _ | .budgetScriptBytes, _, _ | .budgetLargestScriptBytes, _, _ | .budgetStates, _, _ | .budgetTransitions, _, _ | .budgetUndecided, _, _ | .bound, _, _ | .tableField, _, _ | .bagField, _, _ | .listField, _, _ | .machineInstances, _, _ | .response, _, _
+  | .declareExternalQuery, _, _ | .subscribe, _, _ | .model, _, _ | .scope, _, _ | .bounds, _, _ | .values, _, _ | .explore, _, _ | .search, _, _
+  | .commandInput, _, _ | .queryInput, _, _ | .sourceInput, _, _ | .externalCommandInput, _, _ | .externalQueryInput, _, _ | .ints, _, _ | .strings, _, _ | .dates, _, _ | .outsideIds, _, _ | .budgetQuestions, _, _ | .budgetScriptBytes, _, _ | .budgetLargestScriptBytes, _, _ | .budgetStates, _, _ | .budgetTransitions, _, _ | .budgetUndecided, _, _ | .bound, _, _ | .tableField, _, _ | .bagField, _, _ | .listField, _, _ | .machineInstances, _, _ | .response, _, _
   | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
   | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
   | .stepCommandThen, _, _ => rfl

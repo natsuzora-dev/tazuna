@@ -118,8 +118,9 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .response, [_, _], r => ResponseV.Reach P r
   | .collection, [_], c => (c : CollectionV _).Reach P
   | .bound, [_], x => (x : BoundV _).of.Reach P
-  | .scope, _, sc => ∀ x ∈ (sc : ScopeV).bounds, x.of.Reach P
-  | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.bounds, x.of.Reach P
+  | .bounds, [_], x => ∀ c ∈ (x : Int × List (BoundV _)).2, c.of.Reach P
+  | .scope, _, sc => ∀ x ∈ (sc : ScopeV).except, x.of.Reach P
+  | .model, _, m => ∀ sc ∈ (m : ModelV).scopes, ∀ x ∈ sc.except, x.of.Reach P
   | .machine, [_, _, _, _], m => MachineV.Reach P m.1
   | .anyMachine, [_, _], m => MachineV.Reach P m
   | .timers, [_, _, _], x => TimersV.Reach P x
@@ -396,7 +397,10 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     rintro ⟨f, ⟨⟩⟩ ⟨hf, -⟩
     exact hf
   case scope =>
-    rintro ⟨v, collectionsAtMost, bounds, ex, search, ⟨⟩⟩ ⟨-, -, hc, -⟩
+    rintro ⟨v, b, ex, search, ⟨⟩⟩ ⟨-, hc, -⟩
+    exact hc
+  case bounds =>
+    rintro ⟨atMost, except, ⟨⟩⟩ ⟨-, hc, -⟩
     exact hc
   case model =>
     rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩

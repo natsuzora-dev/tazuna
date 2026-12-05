@@ -7,14 +7,12 @@
  
  pub type Records {
    Records(total: Int, last: Option(Int))
-@@ -139,7 +140,19 @@
-       service: counter(),
-       collections_at_most: 1,
-       bounds: [],
--      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
-+      explore: tazuna.explore(
-+        depth: 2,
-+        states: 50,
+@@ -142,8 +143,15 @@
+         depth: 2,
+         states: 50,
+         items_at_most: 1,
+-        waits: [],
+-        values: [],
 +        waits: [duration.milliseconds(5), duration.milliseconds(7)],
 +        values: [
 +          tazuna.values(of: tazuna.command_input(add()), try: [
@@ -24,7 +22,6 @@
 +            tazuna.ints([4]),
 +          ]),
 +        ],
-+      ),
+       ),
        search: tazuna.search(steps: 3),
      ),
-   ])

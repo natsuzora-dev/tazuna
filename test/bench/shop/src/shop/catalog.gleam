@@ -457,8 +457,7 @@ fn a_sale_runs_for_a_day() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.products }),
         at_most: 3,
@@ -467,31 +466,37 @@ pub fn scope() -> tazuna.Scope {
         of: tazuna.table_field(fn(records: Records) { records.sales }),
         at_most: 2,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      // Prices and a sale's percent take the values around the rules' limits.
-      // "" is a SKU too short and a missing name, and two SKUs let two sales
-      // end together.
-      tazuna.values(of: tazuna.command_input(add_product()), try: [
-        tazuna.strings(["", "MUG-01", "TEA-02"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(change_price()), try: [
-        tazuna.strings(["MUG-01", "TEA-02"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(retire_product()), try: [
-        tazuna.strings(["MUG-01", "TEA-02"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(start_sale()), try: [
-        tazuna.strings(["MUG-01", "TEA-02"]),
-      ]),
-      tazuna.values(of: tazuna.query_input(price_of()), try: [
-        tazuna.strings(["MUG-01", "TEA-02"]),
-      ]),
-      // The sale clock alone ends a sale; from outside the call is refused.
-      tazuna.values(of: tazuna.command_input(end_sale()), try: [
-        tazuna.strings(["MUG-01", "TEA-02"]),
-      ]),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 10_000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        // Prices and a sale's percent take the values around the rules' limits.
+        // "" is a SKU too short and a missing name, and two SKUs let two sales
+        // end together.
+        tazuna.values(of: tazuna.command_input(add_product()), try: [
+          tazuna.strings(["", "MUG-01", "TEA-02"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(change_price()), try: [
+          tazuna.strings(["MUG-01", "TEA-02"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(retire_product()), try: [
+          tazuna.strings(["MUG-01", "TEA-02"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(start_sale()), try: [
+          tazuna.strings(["MUG-01", "TEA-02"]),
+        ]),
+        tazuna.values(of: tazuna.query_input(price_of()), try: [
+          tazuna.strings(["MUG-01", "TEA-02"]),
+        ]),
+        // The sale clock alone ends a sale; from outside the call is refused.
+        tazuna.values(of: tazuna.command_input(end_sale()), try: [
+          tazuna.strings(["MUG-01", "TEA-02"]),
+        ]),
+      ],
+    ),
     search: tazuna.search(steps: 4),
   )
 }

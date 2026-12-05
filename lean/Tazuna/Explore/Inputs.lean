@@ -1,12 +1,12 @@
 import Tazuna.Semantics.Run
 
-/-! The inputs `explore` tries from a state, TLC's next-state relation over the constants a model gives: per input
-kind, every value its type allows over the leaves the rules' limits, the model and the state give (`Domain`). An Int,
-String or Date field takes the values of its place (`Place`), an id one the service made that an out line showed and
-the state still holds, an outside id the state holds or the spec names, or one of the kind's `outside_ids`, an instant
-one of the times a step can tell apart (`Node.times`), and a list, bag or table at most `collections_at_most` items. A
-fresh-id source takes none: it never crosses the wire. Every choice is a list in a fixed order, so the inputs and
-their order are a function of the state. -/
+/-! The inputs `explore` tries from a state, TLC's next-state relation over the constants a model gives: per input kind,
+every value its type allows over the leaves the rules' limits, the model and the state give (`Domain`). An Int, String
+or Date field takes the values of its place (`Place`), an id one the service made that an out line showed and the state
+still holds, an outside id the state holds or the spec names, or one of the kind's `outside_ids`, an instant one of the
+times a step can tell apart (`Node.times`), and a list, bag or table at most explore's `items_at_most` items. A fresh-id
+source takes none: it never crosses the wire. Every choice is a list in a fixed order, so the inputs and their order are
+a function of the state. -/
 
 namespace Tazuna.Explore
 

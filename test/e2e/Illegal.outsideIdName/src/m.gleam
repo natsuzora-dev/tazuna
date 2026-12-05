@@ -58,9 +58,14 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: counter(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 5),
     ),
   ])

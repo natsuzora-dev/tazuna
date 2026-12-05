@@ -126,14 +126,15 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .dates path s => sourcesJson Lean.toJson path "Date" s
 
 /-- An explore line's scope: the written bounds as prove's lines print them (`writtenFields`), which bound the states
-explore keeps and the collections its inputs hold. The waits print ascending and the input kinds by their text, not in
-the order the model writes them. -/
+explore keeps, and `itemsAtMost`, which bounds the collections its inputs hold. The waits print ascending and the
+input kinds by their text, not in the order the model writes them. -/
 def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV v.records) (tries : Tries)
     (c : Coverage) (uses : List TimeUse) : List (String × Json) :=
   let sc := tries.scope
   [("model", Json.str name), ("depth", Lean.toJson c.depth), ("stopped", Json.str c.stopped.name),
     ("exploreDepth", Lean.toJson sc.exploreDepth),
     ("exploreStates", Lean.toJson sc.exploreStates),
+    ("itemsAtMost", Lean.toJson sc.itemsAtMost),
     ("waits", Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b ++
   [("values", Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)

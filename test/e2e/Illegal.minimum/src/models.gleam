@@ -57,11 +57,11 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        collections_at_most: 1,
-        bounds: [],
+        bounds: tazuna.bounds(at_most: -1, except: []),
         explore: tazuna.explore(
           depth: 1,
           states: 0,
+          items_at_most: -1,
           waits: [duration.milliseconds(5), duration.milliseconds(0)],
           values: [],
         ),

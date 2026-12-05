@@ -1,6 +1,6 @@
 import Tazuna.Semantics.Sites
 
-/-! The slots the written bounds give a collection type: the largest `at_most` among `collections_at_most` and the
+/-! The slots the written bounds give a collection type: the largest `at_most` among `bounds`' own and the
 bounds of that type (`writtenSlots`), so one sort serves every collection of the type, which the type-generic built-in
 encodings need, and every collection of the type fits whether a bound names it or not. The slots are capacity, not
 what a verdict speaks of: the scripts assert each collection's own written bound where it is below its slots
@@ -23,10 +23,10 @@ def _root_.Tazuna.Ir.CollectionV.fn? : CollectionV r → Option AnyClosure
 /-- Whether a bound bounds collections of type `t`. -/
 def _root_.Tazuna.Ir.BoundV.bounds (c : BoundV r) (t : Ty) : Bool := (Ty.same c.of.ty t).isSome
 
-/-- The slots the written bounds give collections of type `t`: the largest of `collections_at_most` and every
+/-- The slots the written bounds give collections of type `t`: the largest of `bounds`' `at_most` and every
 `at_most` of a bound of that type. -/
 def writtenSlots (b : BoundsV r) (t : Ty) : Nat :=
-  b.bounds.foldl (fun m c => if c.bounds t then max c.atMostNat m else m) b.collectionsAtMostNat
+  b.except.foldl (fun m c => if c.bounds t then max c.atMostNat m else m) b.atMostNat
 
 /-- The slots of each bag and table type (`writtenSlots`). Literals can give a collection more (`stepSlots`). -/
 def boundSlots (b : BoundsV r) : Ty → Nat
@@ -57,8 +57,8 @@ theorem writtenSlots_ge {r : Ty} (t : Ty) : (cs : List (BoundV r)) → (m : Nat)
       · exact h2 c' hc' ht
 
 /-- Every bound fits the slots its collection's type gets from the written bounds. -/
-theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.bounds) :
+theorem atMost_le_slots {r : Ty} (b : BoundsV r) (c : BoundV r) (hc : c ∈ b.except) :
     c.atMostNat ≤ writtenSlots b c.of.ty :=
-  (writtenSlots_ge c.of.ty b.bounds _).2 c hc (by simp [BoundV.bounds, Ty_same_self])
+  (writtenSlots_ge c.of.ty b.except _).2 c hc (by simp [BoundV.bounds, Ty_same_self])
 
 end Tazuna.Smt

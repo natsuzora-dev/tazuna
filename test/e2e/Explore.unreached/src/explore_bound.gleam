@@ -1,4 +1,4 @@
-//// A third tag needs two tags held, past `collections_at_most` 1, so `Crowded` is unreachable within the bounds.
+//// A third tag needs two tags held, past the bounds' `at_most` 1, so `Crowded` is unreachable within the bounds.
 //// explore checks the step that adds the second tag but keeps no state past the bound, so it does not reach
 //// `Crowded` either.
 
@@ -26,13 +26,18 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: tags(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 3, states: 100, waits: [], values: [
-        tazuna.values(of: tazuna.command_input(tag()), try: [
-          tazuna.strings(["a"]),
-        ]),
-      ]),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        items_at_most: 1,
+        waits: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(tag()), try: [
+            tazuna.strings(["a"]),
+          ]),
+        ],
+      ),
       search: tazuna.search(steps: 3),
     ),
   ])

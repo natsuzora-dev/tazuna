@@ -1,5 +1,5 @@
 //// `go` queues two sets of different values, and a set keeps its value only where the records hold two or more
-//// numbers, so the two orders end differently only from a state past `collections_at_most`. The captured bag of five
+//// numbers, so the two orders end differently only from a state past the bounds' `at_most`. The captured bag of five
 //// gives `Bag(Int)` five slots; the commute target is still checked from states within the bound of 1.
 
 import tazuna.{type CommandContext}
@@ -26,9 +26,14 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: sets(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 2),
     ),
   ])

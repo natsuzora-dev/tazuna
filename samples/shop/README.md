@@ -42,7 +42,7 @@ gleam run -m tazuna -- check shop_spec
 {"kind":"Check.passed","service":"payments"}
 ```
 
-`prove` checks states with as many entries per table as the model allows: `collections_at_most` bounds every table, and `bounds` gives a table its own.
+`prove` checks states with as many entries per table as the model allows: `bounds`' `at_most` bounds every table, and its `except` gives a table its own.
 
 ## Prove what holds
 

@@ -274,16 +274,16 @@ structure BoundV (r : Ty) where
 /-- The bounds and run length a model's scope gives a service whose records are `r`, in Gleam's Int: what prove and
 search read beside the service, which holds only its meaning (`ScopeV.boundsOf`). -/
 structure BoundsV (r : Ty) where
-  /-- `collections_at_most`: the items of each collection no bound names. -/
-  collectionsAtMost : Int
-  bounds : List (BoundV r)
+  /-- `bounds`' `at_most`: the items of each collection no bound names. -/
+  atMost : Int
+  except : List (BoundV r)
   steps : Int
 
 /-! The bounds as counts, for everything after check. Check rejects a bound below 0 (`Illegal.minimum`), so `toNat`
 loses nothing there; these are the only places that convert. -/
 
 def BoundV.atMostNat {r : Ty} (c : BoundV r) : Nat := c.atMost.toNat
-def BoundsV.collectionsAtMostNat {r : Ty} (b : BoundsV r) : Nat := b.collectionsAtMost.toNat
+def BoundsV.atMostNat {r : Ty} (b : BoundsV r) : Nat := b.atMost.toNat
 def BoundsV.stepsNat {r : Ty} (b : BoundsV r) : Nat := b.steps.toNat
 
 structure ResponseV (r e : Ty) where
@@ -375,18 +375,21 @@ def ValuesV.outsideIds (vs : ValuesV) : Nat :=
 structure ExploreV where
   depth : Int
   states : Int
+  itemsAtMost : Int
   waits : List Int
   values : List ValuesV
 
 /-- How far prove, explore and search look in one service, as its model writes it, in Gleam's Int: `service` is the
-service's name, and `bounds` read records of the type `records`, which check requires to be the service's. -/
+service's name, and the bounds `except` names read records of the type `records`, which check requires to be the
+service's. -/
 structure ScopeV where
   service : String
   records : Ty
-  collectionsAtMost : Int
-  bounds : List (BoundV records)
+  atMost : Int
+  except : List (BoundV records)
   exploreDepth : Int
   exploreStates : Int
+  itemsAtMost : Int
   waits : List Int
   values : List ValuesV
   steps : Int
@@ -591,12 +594,12 @@ structure ModelV where
 none otherwise. -/
 def ScopeV.boundsFor (sc : ScopeV) (v : ServiceV) : List (BoundV v.records) :=
   match Ty.same sc.records v.records with
-  | some ⟨h⟩ => h ▸ sc.bounds
+  | some ⟨h⟩ => h ▸ sc.except
   | none => []
 
 /-- The bounds and run length the scope gives the service. -/
 def ScopeV.boundsOf (sc : ScopeV) (v : ServiceV) : BoundsV v.records :=
-  { collectionsAtMost := sc.collectionsAtMost, bounds := sc.boundsFor v, steps := sc.steps }
+  { atMost := sc.atMost, except := sc.boundsFor v, steps := sc.steps }
 
 /-- The explore caps and the resource limit as counts, for everything after check, which rejects a depth below 0 and
 a state cap or resource limit below 1 (`Illegal.minimum`); the only places that convert. -/
@@ -637,6 +640,7 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .values, _ => ValuesV
       | .domain, _ => DomainV
       | .budget, _ => BudgetV
+      | .bounds, [r] => Int × List (BoundV r)
       | .bound, [r] => BoundV r
       | .collection, [r] => CollectionV r
       | .response, [r, e] => ResponseV r e

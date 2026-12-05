@@ -411,8 +411,7 @@ fn restocking_adds_up() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.stock }),
         at_most: 3,
@@ -421,38 +420,47 @@ pub fn scope() -> tazuna.Scope {
         of: tazuna.table_field(fn(records: Records) { records.reservations }),
         at_most: 3,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 3000, waits: [], values: [
-      // A restock's units take the values around the rule's limits, and 4 and 5,
-      // as stock is low below 5; stock is never negative, so an order's lines,
-      // and a reservation's, try -1, 0 and 1 units.
-      tazuna.values(of: tazuna.command_input(restock()), try: [
-        tazuna.ints([4, 5]),
-        tazuna.strings(["", "MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(reserve()), try: [
-        tazuna.ints([-1, 0, 1]),
-        tazuna.strings(["MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.query_input(stock_level()), try: [
-        tazuna.strings(["MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
-        tazuna.ints([-1, 0, 1]),
-        tazuna.strings(["MUG-01"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(
-        of: tazuna.source_input(shared.order_cancelled_events()),
-        try: [
-          tazuna.strings(["cancelled by customer"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(of: tazuna.command_input(pick()), try: [
-        tazuna.outside_ids(1),
-      ]),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 3000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        // A restock's units take the values around the rule's limits, and 4 and 5,
+        // as stock is low below 5; stock is never negative, so an order's lines,
+        // and a reservation's, try -1, 0 and 1 units.
+        tazuna.values(of: tazuna.command_input(restock()), try: [
+          tazuna.ints([4, 5]),
+          tazuna.strings(["", "MUG-01"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(reserve()), try: [
+          tazuna.ints([-1, 0, 1]),
+          tazuna.strings(["MUG-01"]),
+        ]),
+        tazuna.values(of: tazuna.query_input(stock_level()), try: [
+          tazuna.strings(["MUG-01"]),
+        ]),
+        tazuna.values(
+          of: tazuna.source_input(shared.order_placed_events()),
+          try: [
+            tazuna.ints([-1, 0, 1]),
+            tazuna.strings(["MUG-01"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shared.order_cancelled_events()),
+          try: [
+            tazuna.strings(["cancelled by customer"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(of: tazuna.command_input(pick()), try: [
+          tazuna.outside_ids(1),
+        ]),
+      ],
+    ),
     search: tazuna.search(steps: 4),
   )
 }

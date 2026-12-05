@@ -1,18 +1,18 @@
 --- m.gleam
 +++ m.gleam
-@@ -156,7 +156,14 @@
-       service: counter(),
-       collections_at_most: 1,
-       bounds: [],
--      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: []),
-+      explore: tazuna.explore(depth: 2, states: 50, waits: [], values: [
-+        tazuna.values(of: tazuna.source_input(ping_count()), try: [
-+          tazuna.ints([7]),
-+        ]),
-+        tazuna.values(of: tazuna.source_input(ping_text()), try: [
-+          tazuna.strings(["x"]),
-+        ]),
-+      ]),
+@@ -160,7 +160,14 @@
+         states: 50,
+         items_at_most: 1,
+         waits: [],
+-        values: [],
++        values: [
++          tazuna.values(of: tazuna.source_input(ping_count()), try: [
++            tazuna.ints([7]),
++          ]),
++          tazuna.values(of: tazuna.source_input(ping_text()), try: [
++            tazuna.strings(["x"]),
++          ]),
++        ],
+       ),
        search: tazuna.search(steps: 3),
      ),
-   ])

@@ -55,8 +55,7 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: tasks("tasks"),
-      collections_at_most: 3,
-      bounds: [
+      bounds: tazuna.bounds(at_most: 3, except: [
         tazuna.bound(of: tazuna.table_field(task_table), at_most: 2),
         tazuna.bound(
           of: tazuna.table_field(fn(r: Records) { r.tasks }),
@@ -68,8 +67,14 @@ pub fn model() -> tazuna.Model {
           at_most: 2,
         ),
         tazuna.bound(of: tazuna.machine_instances(elsewhere()), at_most: 1),
-      ],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      ]),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 3,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 5),
     ),
   ])

@@ -23,9 +23,14 @@ pub fn service() -> tazuna.Service(Records) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 1,
-    bounds: [],
-    explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+    bounds: tazuna.bounds(at_most: 1, except: []),
+    explore: tazuna.explore(
+      depth: 0,
+      states: 1,
+      items_at_most: 1,
+      waits: [],
+      values: [],
+    ),
     search: tazuna.search(steps: 5),
   )
 }

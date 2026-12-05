@@ -32,21 +32,31 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 1, budgets: [], scopes: [
     tazuna.scope(
       service: cubes(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 5),
     ),
     tazuna.scope(
       service: tasks(),
-      collections_at_most: 1,
-      bounds: [
+      bounds: tazuna.bounds(at_most: 1, except: [
         tazuna.bound(
           of: tazuna.table_field(fn(records: Tasks) { records.tasks }),
           at_most: 2,
         ),
-      ],
-      explore: tazuna.explore(depth: 0, states: 1, waits: [], values: []),
+      ]),
+      explore: tazuna.explore(
+        depth: 0,
+        states: 1,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
       search: tazuna.search(steps: 5),
     ),
   ])

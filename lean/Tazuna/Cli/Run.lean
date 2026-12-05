@@ -144,15 +144,15 @@ def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable →
   | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
   | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
 
-/-- The written bounds of the service's scope as lines print them: `collectionsAtMost`, then each bound in the order the
-scope lists them, by the field (check rejects a field bound that reads none, `Illegal.bounds`) or the machine it
-names. The slots are no part of them: they are how a script holds
-values, not what a verdict speaks of. -/
+/-- The written bounds of the service's scope as lines print them, in the shape `bounds` writes them: `atMost`, then
+under `except` each bound in the order the scope lists them, by the field (check rejects a field bound that reads none,
+`Illegal.bounds`) or the machine it names. The slots are no part of them: they are how a script holds values, not what
+a verdict speaks of. -/
 def writtenFields {r : Ty} (b : BoundsV r) : List (String × Json) :=
-  [("collectionsAtMost", Lean.toJson b.collectionsAtMostNat), ("bounds", Json.arr (b.bounds.map fun c =>
+  [("bounds", Json.mkObj [("atMost", Lean.toJson b.atMostNat), ("except", Json.arr (b.except.map fun c =>
     Json.mkObj [(match c.of with
       | .instances m _ _ => ("machine", Json.str m)
-      | col => ("field", Lean.toJson col.reads)), ("atMost", Lean.toJson c.atMostNat)]).toArray)]
+      | col => ("field", Lean.toJson col.reads)), ("atMost", Lean.toJson c.atMostNat)]).toArray)])]
 
 /-- The bounds a line about runs is scoped to, from whether a step can go past the bounds (`left`: a bound question is
 not unsat) and whether every input within the written bounds and the initial state fit them: none where neither can

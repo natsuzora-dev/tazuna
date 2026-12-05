@@ -1,4 +1,4 @@
-//// The initial records hold two tags, past `collections_at_most` 1, so no state is within the bounds and
+//// The initial records hold two tags, past the bounds' `at_most` 1, so no state is within the bounds and
 //// `Crowded`, which the first tag step from the initial state reaches, is unreachable within them. explore keeps no
 //// state past the bounds, the initial one included, as prove speaks of none.
 
@@ -26,13 +26,18 @@ pub fn model() -> tazuna.Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     tazuna.scope(
       service: seeded(),
-      collections_at_most: 1,
-      bounds: [],
-      explore: tazuna.explore(depth: 3, states: 100, waits: [], values: [
-        tazuna.values(of: tazuna.command_input(tag()), try: [
-          tazuna.strings(["a"]),
-        ]),
-      ]),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        items_at_most: 1,
+        waits: [],
+        values: [
+          tazuna.values(of: tazuna.command_input(tag()), try: [
+            tazuna.strings(["a"]),
+          ]),
+        ],
+      ),
       search: tazuna.search(steps: 3),
     ),
   ])

@@ -555,8 +555,7 @@ fn an_unpaid_order_expires() -> tazuna.Scenario(Records, Event, Caller) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.orders }),
         at_most: 3,
@@ -565,50 +564,59 @@ pub fn scope() -> tazuna.Scope {
         of: tazuna.table_field(fn(records: Records) { records.prices }),
         at_most: 3,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 1000, waits: [], values: [
-      // A line's units and price take the values around the rules' limits. One
-      // string serves as SKU, customer, email and address, and "" as the
-      // missing email and the unnamed customer. A cancellation's reason is given
-      // or "".
-      tazuna.values(of: tazuna.command_input(place_order()), try: [
-        tazuna.strings(["", "MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.query_input(open_orders()), try: [
-        tazuna.strings(["MUG-01"]),
-      ]),
-      tazuna.values(of: tazuna.command_input(cancel_for()), try: [
-        tazuna.strings(["", "cancelled by customer"]),
-      ]),
-      tazuna.values(
-        of: tazuna.source_input(shared.price_changed_events()),
-        try: [
-          tazuna.ints([0, 1]),
-          tazuna.strings(["MUG-01"]),
-        ],
-      ),
-      tazuna.values(of: tazuna.source_input(shared.reservation_events()), try: [
-        tazuna.strings(["MUG-01"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(
-        of: tazuna.source_input(shared.payment_outcome_events()),
-        try: [
-          tazuna.ints([1]),
-          tazuna.strings(["declined"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(of: tazuna.command_input(cancel_order()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.query_input(order_status()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.source_input(shared.delivery_events()), try: [
-        tazuna.outside_ids(1),
-      ]),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 1000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        // A line's units and price take the values around the rules' limits. One
+        // string serves as SKU, customer, email and address, and "" as the
+        // missing email and the unnamed customer. A cancellation's reason is given
+        // or "".
+        tazuna.values(of: tazuna.command_input(place_order()), try: [
+          tazuna.strings(["", "MUG-01"]),
+        ]),
+        tazuna.values(of: tazuna.query_input(open_orders()), try: [
+          tazuna.strings(["MUG-01"]),
+        ]),
+        tazuna.values(of: tazuna.command_input(cancel_for()), try: [
+          tazuna.strings(["", "cancelled by customer"]),
+        ]),
+        tazuna.values(
+          of: tazuna.source_input(shared.price_changed_events()),
+          try: [
+            tazuna.ints([0, 1]),
+            tazuna.strings(["MUG-01"]),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shared.reservation_events()),
+          try: [
+            tazuna.strings(["MUG-01"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shared.payment_outcome_events()),
+          try: [
+            tazuna.ints([1]),
+            tazuna.strings(["declined"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(of: tazuna.command_input(cancel_order()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.query_input(order_status()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.source_input(shared.delivery_events()), try: [
+          tazuna.outside_ids(1),
+        ]),
+      ],
+    ),
     search: tazuna.search(steps: 4),
   )
 }

@@ -40,26 +40,34 @@ pub fn service() -> Service(Records) {
 pub fn scope() -> Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.payments }),
         at_most: 2,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      tazuna.values(of: tazuna.query_input(queries.payment_status()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.source_input(orders_events.order_events()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.outside_ids(2),
-      ]),
-      tazuna.values(
-        of: tazuna.external_command_input(payment_gateway.charge()),
-        try: [tazuna.strings(["", "T-1"])],
-      ),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 10_000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        tazuna.values(of: tazuna.query_input(queries.payment_status()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(
+          of: tazuna.source_input(orders_events.order_events()),
+          try: [
+            tazuna.ints([0, 1]),
+            tazuna.outside_ids(2),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.external_command_input(payment_gateway.charge()),
+          try: [tazuna.strings(["", "T-1"])],
+        ),
+      ],
+    ),
     search: tazuna.search(steps: 3),
   )
 }

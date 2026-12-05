@@ -28,13 +28,18 @@ pub fn model() -> tazuna.Model {
     scopes: [
       tazuna.scope(
         service: counter(),
-        collections_at_most: 1,
-        bounds: [],
-        explore: tazuna.explore(depth: 2, states: 100, waits: [], values: [
-          tazuna.values(of: tazuna.command_input(add()), try: [
-            tazuna.ints([1]),
-          ]),
-        ]),
+        bounds: tazuna.bounds(at_most: 1, except: []),
+        explore: tazuna.explore(
+          depth: 2,
+          states: 100,
+          items_at_most: 1,
+          waits: [],
+          values: [
+            tazuna.values(of: tazuna.command_input(add()), try: [
+              tazuna.ints([1]),
+            ]),
+          ],
+        ),
         search: tazuna.search(steps: 5),
       ),
     ],

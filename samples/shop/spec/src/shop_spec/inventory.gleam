@@ -39,8 +39,7 @@ pub fn service() -> Service(Records) {
 pub fn scope() -> Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.stock }),
         at_most: 2,
@@ -49,20 +48,32 @@ pub fn scope() -> Scope {
         of: tazuna.table_field(fn(records: Records) { records.holds }),
         at_most: 2,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      tazuna.values(of: tazuna.command_input(commands.restock_product()), try: [
-        tazuna.strings(["MUG"]),
-      ]),
-      tazuna.values(of: tazuna.query_input(queries.stock_level()), try: [
-        tazuna.strings(["", "MUG"]),
-      ]),
-      tazuna.values(of: tazuna.source_input(orders_events.order_events()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.strings(["", "MUG"]),
-        tazuna.outside_ids(2),
-      ]),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 10_000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        tazuna.values(
+          of: tazuna.command_input(commands.restock_product()),
+          try: [
+            tazuna.strings(["MUG"]),
+          ],
+        ),
+        tazuna.values(of: tazuna.query_input(queries.stock_level()), try: [
+          tazuna.strings(["", "MUG"]),
+        ]),
+        tazuna.values(
+          of: tazuna.source_input(orders_events.order_events()),
+          try: [
+            tazuna.ints([0, 1]),
+            tazuna.strings(["", "MUG"]),
+            tazuna.outside_ids(2),
+          ],
+        ),
+      ],
+    ),
     search: tazuna.search(steps: 3),
   )
 }

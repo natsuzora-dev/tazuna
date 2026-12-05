@@ -130,7 +130,7 @@ inductive Prim where
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe
-  | model | scope | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
+  | model | scope | bounds | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | ints | strings | dates | outsideIds
   | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
   | bound | tableField | bagField | listField | machineInstances | response
@@ -402,16 +402,23 @@ def sig : Prim → PrimSig :=
       ret := .dsl .model [] }
   | .scope =>
     { name := "scope",
-      doc := "How far prove, explore and search look in `service`: items per collection (`collections_at_most`), which bounds every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `bounds` names (`bound`); what `explore` covers (`explore`); and how far `search` runs (`search`). The bounds bound only what prove and search consider: a step that would go past one is neither cut nor a violation, their verdicts speak only of steps that stay within them, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore runs concrete states and reads only `collections_at_most`, as the most items of a list, bag or table in an input it tries.",
+      doc := "How far prove, explore and search look in `service`: the most items of each collection they consider (`bounds`), what `explore` covers (`explore`), and how far `search` runs (`search`).",
       tvars := ["records"], dataArgs := true,
-      params := [l "service" (.dsl .service [a]), l "collections_at_most" .int, l "bounds" (.list (.dsl .bound [a])),
-        l "explore" (.dsl .explore [a]), l "search" (.dsl .search [])],
+      params := [l "service" (.dsl .service [a]), l "bounds" (.dsl .bounds [a]), l "explore" (.dsl .explore [a]),
+        l "search" (.dsl .search [])],
       ret := .dsl .scope [] }
+  | .bounds =>
+    { name := "bounds",
+      doc := "The most items of each collection in a scope's service that prove and search consider: `at_most` items in every bag, list and table of the records, values and inputs, each machine's table of instances and the pending requests, except a collection one of `except` names (`bound`). A step that would go past one is neither cut nor a violation: the verdicts of prove and search speak only of steps that stay within the bounds, and each line that rests on them names every bound a step can go past, a machine's table by the machine. explore checks a step into a state past them but keeps no such state.",
+      tvars := ["records"], dataArgs := true,
+      params := [l "at_most" .int, l "except" (.list (.dsl .bound [a]))],
+      ret := .dsl .bounds [a] }
   | .explore =>
     { name := "explore",
-      doc := "What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's scope says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. An input kind's Int, String, Date and Id fields take the values `values` says.",
+      doc := "What `explore` covers in a scope's service. It stops after `depth` inputs or once it keeps `states` states; neither fails the run, and each explore line's scope says which stopped it. A time an input carries takes the state's time and each instant the state holds, its timers' deadlines included, each moved forward and back by each duration the spec writes and each of `waits`, with the millisecond before and after. A clock line goes to each instant the state holds, moved so, and to the state's time plus each of `waits`, with the millisecond before and after, naming no timer or each timer due then; so `waits` moves the clock from the state's time to where no instant the state holds lies. A list, bag or table an input carries holds at most `items_at_most` items, and an input kind's Int, String, Date and Id fields take the values `values` says.",
       tvars := ["records"], dataArgs := true,
-      params := [l "depth" .int, l "states" .int, l "waits" (.list .span), l "values" (.list (.dsl .values [a]))],
+      params := [l "depth" .int, l "states" .int, l "items_at_most" .int, l "waits" (.list .span),
+        l "values" (.list (.dsl .values [a]))],
       ret := .dsl .explore [a] }
   | .search =>
     { name := "search", doc := "What `search` covers in a scope's service: it unrolls runs of up to `steps` inputs, at least 1.",
@@ -461,7 +468,7 @@ def sig : Prim → PrimSig :=
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .bound =>
     { name := "bound",
-      doc := "At most `at_most` items in the collection `of` at any time, in place of the scope's `collections_at_most`. It bounds what prove and search consider, as `scope` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
+      doc := "At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
       tvars := ["records"], dataArgs := true,
       params := [l "of" (.dsl .collection [a]), l "at_most" .int], ret := .dsl .bound [a] }
   | .tableField =>
@@ -584,7 +591,7 @@ def module : Prim → DslModule
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
-  | .subscribe | .model | .scope | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
+  | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
   | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent

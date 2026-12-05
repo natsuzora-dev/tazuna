@@ -71,7 +71,7 @@ writes. Another service's are none of them. -/
 /-- The functions the service's scripts run within the bounds `b`: the service's own (`rootFuns`) and each bound's
 function. -/
 def scopeFuns (v : ServiceV) (b : BoundsV v.records) : List AnyClosure :=
-  rootFuns v ++ b.bounds.filterMap (·.of.fn?)
+  rootFuns v ++ b.except.filterMap (·.of.fn?)
 
 /-- The types the service's scripts compute with within `b`: each function's captured values' and every node's of the
 function and of the globals it reads (`tysC`). -/
@@ -205,7 +205,7 @@ def stepSlots (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Na
       if v.machines.any (fun m => (Ty.same m.table (.table k w)).isSome) then
         max (max own (boundSlots b (.bag k))) (written (.bag k))
       else own
-    | .list a => if v.holds (.list a) || b.bounds.any (·.bounds (.list a)) then writtenSlots b (.list a) else 0
+    | .list a => if v.holds (.list a) || b.except.any (·.bounds (.list a)) then writtenSlots b (.list a) else 0
     | t => boundSlots b t
   max bound (written t)
 
@@ -380,9 +380,9 @@ theorem stepSlots_instances (v : ServiceV) (b : BoundsV v.records) (lits caps : 
 /-- Every bound fits the slots its collection's type gets in the service's layout (`stepSlots`), so asserting the
 bounds of a state loses no state within them. -/
 theorem atMost_le_count (v : ServiceV) (b : BoundsV v.records) (lits caps : List (Ty × Nat)) {c : BoundV v.records}
-    (hc : c ∈ b.bounds) : c.atMostNat ≤ stepSlots v b lits caps c.of.ty := by
+    (hc : c ∈ b.except) : c.atMostNat ≤ stepSlots v b lits caps c.of.ty := by
   refine Nat.le_trans (atMost_le_slots b c hc) ?_
-  have hany : b.bounds.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
+  have hany : b.except.any (·.bounds c.of.ty) = true := List.any_eq_true.2 ⟨c, hc, by simp [BoundV.bounds, Ty_same_self]⟩
   rcases hty : c.of with ⟨k, w, f⟩ | ⟨a, f⟩ | ⟨a, f⟩ | ⟨m, k, w⟩ <;> rw [hty] at hany <;> simp only [CollectionV.ty] at hany ⊢
   · exact stepSlots_table_ge v b _ _ k w
   · simp only [stepSlots, boundSlots]; omega

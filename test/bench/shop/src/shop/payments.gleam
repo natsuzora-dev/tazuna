@@ -531,58 +531,69 @@ fn screening_ends_within_5_minutes() -> tazuna.Response(Records, Event) {
 pub fn scope() -> tazuna.Scope {
   tazuna.scope(
     service: service(),
-    collections_at_most: 2,
-    bounds: [
+    bounds: tazuna.bounds(at_most: 2, except: [
       tazuna.bound(
         of: tazuna.table_field(fn(records: Records) { records.payments }),
         at_most: 3,
       ),
-    ],
-    explore: tazuna.explore(depth: 6, states: 10_000, waits: [], values: [
-      // Every amount is positive, a score up to 80 lets the charge go ahead, and
-      // the gateway scores 0 to 100.
-      tazuna.values(of: tazuna.source_input(shared.order_placed_events()), try: [
-        tazuna.ints([0, 1]),
-        tazuna.strings(["MUG-01"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.source_input(shared.reservation_events()), try: [
-        tazuna.strings(["MUG-01"]),
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(
-        of: tazuna.source_input(shared.order_cancelled_events()),
-        try: [
-          tazuna.strings(["cancelled by customer"]),
-          tazuna.outside_ids(1),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.external_query_input(payment_gateway.risk_score()),
-        try: [tazuna.ints([0, 80, 81, 100])],
-      ),
-      tazuna.values(
-        of: tazuna.external_command_input(payment_gateway.charge()),
-        try: [
-          tazuna.strings(["TX-1"]),
-        ],
-      ),
-      tazuna.values(
-        of: tazuna.external_command_input(payment_gateway.refund()),
-        try: [
-          tazuna.strings(["declined"]),
-        ],
-      ),
-      tazuna.values(of: tazuna.command_input(refund_payment()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.command_input(retry_payment()), try: [
-        tazuna.outside_ids(1),
-      ]),
-      tazuna.values(of: tazuna.query_input(payment_state()), try: [
-        tazuna.outside_ids(1),
-      ]),
     ]),
+    explore: tazuna.explore(
+      depth: 6,
+      states: 10_000,
+      items_at_most: 2,
+      waits: [],
+      values: [
+        // Every amount is positive, a score up to 80 lets the charge go ahead, and
+        // the gateway scores 0 to 100.
+        tazuna.values(
+          of: tazuna.source_input(shared.order_placed_events()),
+          try: [
+            tazuna.ints([0, 1]),
+            tazuna.strings(["MUG-01"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shared.reservation_events()),
+          try: [
+            tazuna.strings(["MUG-01"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.source_input(shared.order_cancelled_events()),
+          try: [
+            tazuna.strings(["cancelled by customer"]),
+            tazuna.outside_ids(1),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.external_query_input(payment_gateway.risk_score()),
+          try: [tazuna.ints([0, 80, 81, 100])],
+        ),
+        tazuna.values(
+          of: tazuna.external_command_input(payment_gateway.charge()),
+          try: [
+            tazuna.strings(["TX-1"]),
+          ],
+        ),
+        tazuna.values(
+          of: tazuna.external_command_input(payment_gateway.refund()),
+          try: [
+            tazuna.strings(["declined"]),
+          ],
+        ),
+        tazuna.values(of: tazuna.command_input(refund_payment()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.command_input(retry_payment()), try: [
+          tazuna.outside_ids(1),
+        ]),
+        tazuna.values(of: tazuna.query_input(payment_state()), try: [
+          tazuna.outside_ids(1),
+        ]),
+      ],
+    ),
     search: tazuna.search(steps: 4),
   )
 }
