@@ -5,6 +5,7 @@
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import tazuna/internal/json.{type Json, Array, Object, Str}
+import tazuna/internal/protocol
 
 pub type At {
   At(line: Int, col: Int)
@@ -193,9 +194,6 @@ pub type Program(t) {
   )
 }
 
-/// The version of the JSON contract, `irVersion` in lean/Tazuna/Ir/Load.lean.
-pub const version = 2
-
 pub fn map_types(p: Program(a), f: fn(a) -> b) -> Program(b) {
   Program(
     root: p.root,
@@ -320,7 +318,7 @@ fn map_pat(p: Pat(a), f: fn(a) -> b) -> Pat(b) {
 
 pub fn to_json(p: Program(Ty)) -> Json {
   Object([
-    #("tazuna_ir", json.Int(version)),
+    #("tazuna_ir", json.Int(protocol.ir_version)),
     #("root", Str(p.root)),
     #(
       "sources",

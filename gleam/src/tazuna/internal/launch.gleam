@@ -7,6 +7,7 @@ import tazuna/internal/convert.{type Source, Source}
 import tazuna/internal/engine
 import tazuna/internal/json
 import tazuna/internal/kind
+import tazuna/internal/protocol
 
 pub fn main() -> Nil {
   unicode_stdout()
@@ -17,10 +18,15 @@ pub fn main() -> Nil {
   })
 }
 
+/// A command that takes a root module is converted first; the engine owns
+/// every other command line, and its usage errors.
 fn run(args: List(String)) -> Int {
   case args {
-    ["explain", ..] -> run_engine(args)
-    [_command, root, ..] -> check(args, root)
+    [command, root, ..] ->
+      case list.contains(protocol.root_commands, command) {
+        True -> check(args, root)
+        False -> run_engine(args)
+      }
     _ -> run_engine(args)
   }
 }

@@ -17,12 +17,20 @@ def commandOf : List String → Option (CliM Unit)
   | ["explain", kind] => some (explain (some kind))
   | _ => none
 
+def usage : String :=
+  "usage: check <root> | test <root> [--update] | verify <root> <traces-dir> | " ++
+    "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+    "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+    "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
+    "explain [<kind>]"
+
 def main (args : List String) : IO UInt32 :=
   Tazuna.Cli.CliM.exitCode <| match commandOf args with
     | some c => c
-    | none => Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str
-        ("usage: check <root> | test <root> [--update] | verify <root> <traces-dir> | " ++
-          "prove <root> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-          "explore <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-          "search <root> <traces-dir> [--model <name>] [--only <prefix>] [--jobs <n>] [--timeout <seconds>] | " ++
-          "explain [<kind>]"))]
+    | none =>
+      let message := match args with
+        | command :: _ =>
+          if command ∈ Tazuna.Cli.rootCommands || command == "explain" then usage
+          else s!"no command is named {command}; {usage}"
+        | [] => usage
+      Tazuna.Cli.printLine (.usage .arguments) [(.message, Lean.Json.str message)]

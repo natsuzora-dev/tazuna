@@ -1,4 +1,5 @@
 import Tazuna.Cli.Check
+import Tazuna.Cli.Command
 
 namespace Tazuna
 
