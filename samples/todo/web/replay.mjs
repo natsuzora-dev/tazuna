@@ -13,19 +13,30 @@ const made = (lines) =>
         ? [line.id]
         : [],
   );
+
+// The spec and the implementation make the same things in the same order, each under its own names, so the n-th
+// name the spec's trace made is the n-th the implementation's made.
+const ownNames = (spec, own) => {
+  const ownMade = made(own);
+  return new Map(made(spec).flatMap((name, n) => (ownMade[n] === undefined ? [] : [[name, ownMade[n]]])));
+};
+
 const isFresh = (id) => typeof id === "object" && id !== null;
-const tagged = (line) =>
-  line.out === "event" ? { ...line, value: { ...line.value, task: { fresh: line.value.task } } } : line;
 
 for (const file of readdirSync(from, { recursive: true }).filter((name) => name.endsWith(".jsonl"))) {
   const [header, ...lines] = readFileSync(join(from, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   const trace = [header];
-  const todo = createTodo((line) => trace.push(tagged(line)));
+  const madeTasks = new Set();
+  const wireTask = (task) => (madeTasks.has(task) ? { fresh: task } : task);
+  const todo = createTodo((line) => {
+    if (line.out !== "event") return trace.push(line);
+    if (line.value.tag === "Added") madeTasks.add(line.value.task);
+    trace.push({ ...line, value: { ...line.value, task: wireTask(line.value.task) } });
+  });
 
   lines.forEach((line, index) => {
-    const spec = made(lines.slice(0, index));
-    const own = made(trace);
-    const ours = (name) => own[spec.indexOf(name)] ?? name;
+    const names = ownNames(lines.slice(0, index), trace);
+    const ours = (name) => names.get(name) ?? name;
     const task = (id) => (isFresh(id) ? ours(id.fresh) : id);
     const wire = (id) => (isFresh(id) ? { fresh: task(id) } : id);
     switch (line.in) {
