@@ -19,7 +19,8 @@ export function paymentsRoutes(payments: Payments, webhookSecret: string) {
       }
       const event = webhookEvent.safeParse(JSON.parse(body));
       if (!event.success) return problem(c, 400, "validation_failed", "Unknown webhook event");
-      if (!payments.gatewayReported(event.data)) return problem(c, 404, "payment_not_found", "Unknown reference");
+      const report = payments.gatewayReported(event.data);
+      if (!report.ok) return problem(c, 404, report.error, "Unknown reference");
       return c.json({ received: true }, 200);
     });
 }

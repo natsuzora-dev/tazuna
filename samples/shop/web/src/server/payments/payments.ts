@@ -72,19 +72,15 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
       });
     },
 
-    gatewayReported(event: WebhookEvent): boolean {
-      let found = true;
+    gatewayReported(event: WebhookEvent): { ok: true } | { ok: false; error: "payment_not_found" } {
+      const payment = db
+        .select()
+        .from(payments)
+        .where(or(eq(payments.chargeReference, event.reference), eq(payments.refundReference, event.reference)))
+        .get();
+      if (!payment) return { ok: false, error: "payment_not_found" };
+      const { orderId } = payment;
       afterCommit((tx) => {
-        const payment = tx
-          .select()
-          .from(payments)
-          .where(or(eq(payments.chargeReference, event.reference), eq(payments.refundReference, event.reference)))
-          .get();
-        if (!payment) {
-          found = false;
-          return;
-        }
-        const { orderId } = payment;
         switch (event.type) {
           case "charge.succeeded": {
             const { transaction } = event;
@@ -106,7 +102,7 @@ export function createPayments({ db, clock, gateway }: { db: PaymentsDb; clock: 
             return;
         }
       });
-      return found;
+      return { ok: true };
     },
   };
 }

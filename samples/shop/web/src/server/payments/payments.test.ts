@@ -64,6 +64,13 @@ describe("payments", () => {
     expect(response.status).toBe(401);
   });
 
+  it("answers a webhook for no payment's reference with payment_not_found", async () => {
+    const shop = testShop(["payments"]);
+    const response = await shop.webhook({ type: "refund.succeeded", reference: "refund-o1" });
+    expect(response.status).toBe(404);
+    expect((await response.json()).type).toBe("payment_not_found");
+  });
+
   it("shows payments to staff only", async () => {
     const shop = testShop(["payments"]);
     expect((await shop.call("customer", "GET", "/api/payments/payments/o1")).status).toBe(403);
