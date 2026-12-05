@@ -1868,10 +1868,116 @@ fn place(
   }
 }
 
-fn is_lambda(s: Slot) -> Bool {
-  case s {
-    Written(_, g.Fn(..)) -> True
-    _ -> False
+/// Gleam types a call's arguments in three passes: the plain ones first,
+/// then lambdas, whose parameters the plain ones may have fixed, then a
+/// `use` callback.
+type Pass {
+  PlainArgs
+  LambdaArgs
+  CallbackArg
+}
+
+fn pass_of(slot: Slot) -> Pass {
+  case slot {
+    Back(_) -> CallbackArg
+    Written(_, g.Fn(..)) -> LambdaArgs
+    _ -> PlainArgs
+  }
+}
+
+/// A `use` callback once typed: its patterns and the statements after it.
+type UseBody {
+  UseBody(patterns: List(#(Pat, Option(Annotation))), rest: List(Stmt))
+}
+
+/// The arguments typed so far, by their index in the call, and the callback.
+type Checked {
+  Checked(args: Dict(Int, Expr), callback: Option(UseBody), st: InferState)
+}
+
+fn check_pass(
+  cx: Context,
+  span: g.Span,
+  pairs: List(#(Slot, Ty)),
+  pass: Pass,
+  checked: Checked,
+) -> Result(Checked, Finding) {
+  list.try_fold(pairs, checked, fn(acc, p) {
+    let #(slot, want) = p
+    case pass_of(slot) == pass, slot {
+      False, _ -> Ok(acc)
+      True, Written(k, v) -> {
+        use #(x, st) <- result.map(check(cx, acc.st, v, want))
+        Checked(..acc, args: dict.insert(acc.args, k, x), st:)
+      }
+      True, WrittenShorthand(l) -> {
+        use st <- result.map(shorthand(cx, acc.st, span, l, want))
+        Checked(..acc, st:)
+      }
+      True, Piped(x) -> {
+        use st <- result.map(expect(cx, acc.st, span, want, x.ty))
+        Checked(..acc, st:)
+      }
+      True, Back(b) -> {
+        use #(body, st) <- result.map(use_callback(cx, acc.st, b, want))
+        Checked(..acc, callback: Some(body), st:)
+      }
+    }
+  })
+}
+
+/// What the callee takes: each parameter's label and type, and what it
+/// returns.
+type Signature {
+  Signature(labels: List(Option(String)), params: List(Ty), ret: Ty)
+}
+
+fn signature(
+  cx: Context,
+  st: InferState,
+  span: g.Span,
+  c: Callee,
+  arity: Int,
+  through: Bool,
+) -> Inferred(Signature) {
+  case c {
+    CCtor(_, variant, cspan) if through ->
+      Error(finding(
+        cx.m,
+        ConstructorValue,
+        cspan,
+        variant
+          <> " called through a pipe or use: write "
+          <> variant
+          <> "(..) with every argument",
+      ))
+    CCtor(type_, variant, _) -> {
+      let #(t, fields, _, st) = constructor_type(cx, st, type_, variant)
+      Ok(#(
+        Signature(
+          list.map(fields, fn(f) { f.0 }),
+          list.map(fields, fn(f) { f.1 }),
+          t,
+        ),
+        st,
+      ))
+    }
+    CFn(f, labels) ->
+      case prune(st, f.ty) {
+        Fun(ps, r) -> {
+          let labels = case labels {
+            [] -> list.map(ps, fn(_) { None })
+            _ -> labels
+          }
+          Ok(#(Signature(labels, ps, r), st))
+        }
+        t -> {
+          let #(ps, st) = fresh_many(st, arity)
+          let #(r, st) = fresh(st)
+          use st <- result.map(expect(cx, st, span, Fun(ps, r), t))
+          #(Signature(list.map(ps, fn(_) { None }), ps, r), st)
+        }
+      }
   }
 }
 
@@ -1883,7 +1989,7 @@ fn apply(
   args: List(g.Field(g.Expression)),
   piped: Option(Expr),
   callback: Option(Callback),
-) -> Inferred(#(Expr, Option(#(List(#(Pat, Option(Annotation))), List(Stmt))))) {
+) -> Inferred(#(Expr, Option(UseBody))) {
   let source =
     list.index_map(args, fn(a, k) {
       case a {
@@ -1898,117 +2004,46 @@ fn apply(
       source,
       option.map(callback, fn(b) { [#(None, Back(b))] }) |> option.unwrap([]),
     ])
-  let total = list.length(slots)
-  use #(labels, params, ret, function, st) <- result.try(case c {
-    CCtor(type_, variant, cspan) ->
-      case piped, callback {
-        None, None -> {
-          let #(t, fields, _, st) = constructor_type(cx, st, type_, variant)
-          Ok(#(
-            list.map(fields, fn(f) { f.0 }),
-            list.map(fields, fn(f) { f.1 }),
-            t,
-            None,
-            st,
-          ))
-        }
-        _, _ ->
-          Error(finding(
-            cx.m,
-            ConstructorValue,
-            cspan,
-            variant
-              <> " called through a pipe or use: write "
-              <> variant
-              <> "(..) with every argument",
-          ))
-      }
-    CFn(f, labels) ->
-      case prune(st, f.ty) {
-        Fun(ps, r) -> {
-          let labels = case labels {
-            [] -> list.map(ps, fn(_) { None })
-            _ -> labels
-          }
-          Ok(#(labels, ps, r, Some(f), st))
-        }
-        t -> {
-          let #(ps, st) = fresh_many(st, total)
-          let #(r, st) = fresh(st)
-          use st <- result.map(expect(cx, st, span, Fun(ps, r), t))
-          #(list.map(ps, fn(_) { None }), ps, r, Some(f), st)
-        }
-      }
-  })
+  let through = option.is_some(piped) || option.is_some(callback)
+  use #(sig, st) <- result.try(signature(
+    cx,
+    st,
+    span,
+    c,
+    list.length(slots),
+    through,
+  ))
   use placed <- result.try(
-    place(labels, slots)
+    place(sig.labels, slots)
     |> result.replace_error(disagrees(cx.m, span)),
   )
-  let pairs = list.zip(placed, params)
-  let phase = fn(st, done, which: fn(Slot) -> Bool) {
-    list.try_fold(pairs, #(done, None, st), fn(acc, p) {
-      let #(done, back, st) = acc
-      let #(slot, want) = p
-      case which(slot), slot {
-        False, _ -> Ok(acc)
-        True, Written(k, v) -> {
-          use #(x, st) <- result.map(check(cx, st, v, want))
-          #(dict.insert(done, k, x), back, st)
-        }
-        True, WrittenShorthand(l) -> {
-          use st <- result.map(shorthand(cx, st, span, l, want))
-          #(done, back, st)
-        }
-        True, Piped(x) -> {
-          use st <- result.map(expect(cx, st, span, want, x.ty))
-          #(done, back, st)
-        }
-        True, Back(b) -> {
-          use #(typed, st) <- result.map(use_callback(cx, st, b, want))
-          #(done, Some(typed), st)
-        }
-      }
-    })
-  }
-  use #(done, _, st) <- result.try(
-    phase(st, dict.new(), fn(s) {
-      case s {
-        Back(_) -> False
-        _ -> !is_lambda(s)
-      }
-    }),
-  )
-  use #(done, _, st) <- result.try(phase(st, done, is_lambda))
-  use #(done, back, st) <- result.map(
-    phase(st, done, fn(s) {
-      case s {
-        Back(_) -> True
-        _ -> False
-      }
-    }),
+  let pairs = list.zip(placed, sig.params)
+  use checked <- result.map(
+    list.try_fold(
+      [PlainArgs, LambdaArgs, CallbackArg],
+      Checked(dict.new(), None, st),
+      fn(acc, pass) { check_pass(cx, span, pairs, pass, acc) },
+    ),
   )
   let ir_args =
     list.index_map(args, fn(a, k) {
       case a {
         g.UnlabelledField(_) -> {
-          let assert Ok(x) = dict.get(done, k)
+          let assert Ok(x) = dict.get(checked.args, k)
           ir.Positional(x)
         }
         g.LabelledField(l, _, _) -> {
-          let assert Ok(x) = dict.get(done, k)
+          let assert Ok(x) = dict.get(checked.args, k)
           ir.Labelled(l, x)
         }
         g.ShorthandField(l, lspan) -> ir.Shorthand(at(cx, lspan), l)
       }
     })
-  let n = case function {
-    Some(f) -> ir.Call(f, ir_args)
-    None -> {
-      let assert CCtor(type_, variant, _) = c
-      ir.Ctor(type_, variant, ir_args)
-    }
+  let n = case c {
+    CFn(f, _) -> ir.Call(f, ir_args)
+    CCtor(type_, variant, _) -> ir.Ctor(type_, variant, ir_args)
   }
-  #(#(node(cx, span, ret, n), back), st)
+  #(#(node(cx, span, sig.ret, n), checked.callback), checked.st)
 }
 
 fn use_callback(
@@ -2016,7 +2051,7 @@ fn use_callback(
   st: InferState,
   b: Callback,
   want: Ty,
-) -> Inferred(#(List(#(Pat, Option(Annotation))), List(Stmt))) {
+) -> Inferred(UseBody) {
   use #(ps, r, st) <- result.try(case prune(st, want) {
     Fun(ps, r) -> Ok(#(ps, r, st))
     t -> {
@@ -2049,7 +2084,7 @@ fn use_callback(
     b.rest,
   ))
   use st <- result.map(expect(cx, st, b.span, r, t))
-  #(#(pats, stmts), st)
+  #(UseBody(pats, stmts), st)
 }
 
 fn pipe(
@@ -2176,7 +2211,7 @@ fn block(
         None,
         Some(b),
       ))
-      let assert Some(#(pats, rest)) = back
+      let assert Some(UseBody(pats, rest)) = back
       let shown = case args, c {
         Some(_), _ -> call
         None, CFn(fx, _) -> fx
