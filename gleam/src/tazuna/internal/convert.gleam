@@ -65,20 +65,29 @@ type TypeInfo {
 }
 
 type Global {
-  GFn(labels: List(Option(String)), tvars: List(String), ty: Ty, written: Ty)
-  GConst(ty: Ty, written: Option(Ty))
+  GFn(
+    labels: List(Option(String)),
+    tvars: List(String),
+    expanded: Ty,
+    written: Ty,
+  )
+  GConst(expanded: Ty, written: Option(Ty))
   GCtor(type_: String, variant: String)
+}
+
+type AliasDef {
+  AliasDef(params: List(String), body: Ty)
 }
 
 type Environment {
   Environment(
-    dsl: List(String),
+    dsl_modules: List(String),
     mods: Dict(String, ModuleInfo),
     /// The number of type parameters of each type and alias, by global name,
     /// which a declaration may write before its definition is read.
     type_arities: Dict(String, Int),
     types: Dict(String, TypeInfo),
-    aliases: Dict(String, #(List(String), Ty)),
+    aliases: Dict(String, AliasDef),
     globals: Dict(String, Global),
   )
 }
@@ -216,6 +225,14 @@ pub fn convert(
   read: fn(String) -> Result(Source, Nil),
   root_module: String,
 ) -> Result(ir.Program(ir.Ty), List(Finding)) {
+  program(read, root_module)
+  |> result.map_error(list.sort(_, by_place))
+}
+
+fn program(
+  read: fn(String) -> Result(Source, Nil),
+  root_module: String,
+) -> Result(ir.Program(ir.Ty), List(Finding)) {
   use mods <- result.try(
     spec_modules(read, [root_module], [])
     |> result.map_error(list.wrap),
@@ -273,8 +290,10 @@ pub fn convert(
     |> partition
   use <- bail(alias_findings)
   let alias_defs =
-    dict.from_list(list.map(aliases, fn(a) { #(a.name, #(a.params, a.ty)) }))
-  use <- bail(recursive_type(
+    dict.from_list(
+      list.map(aliases, fn(a) { #(a.name, AliasDef(a.params, a.ty)) }),
+    )
+  use <- bail(first_type_cycle(
     alias_graph(alias_defs),
     list.flat_map(mods, fn(m) {
       list.map(list.reverse(m.ast.type_aliases), fn(d) {
@@ -298,7 +317,7 @@ pub fn convert(
         }),
       ),
     )
-  use <- bail(recursive_type(
+  use <- bail(first_type_cycle(
     user_graph(types),
     list.flat_map(mods, fn(m) {
       list.map(list.reverse(m.ast.custom_types), fn(d) {
@@ -308,7 +327,7 @@ pub fn convert(
   ))
   let env1 =
     Environment(
-      dsl: list.map(dsls, fn(m) { m.name }),
+      dsl_modules: list.map(dsls, fn(m) { m.name }),
       mods: dict.from_list(list.map(all, fn(m) { #(m.name, m) })),
       type_arities:,
       types:,
@@ -385,8 +404,8 @@ pub fn convert(
       })
     })
   use <- bail(list.reverse(findings))
-  use <- bail(recursion(refs))
-  let user = fn(name) { !list.contains(env.dsl, names.split(name).0) }
+  use <- bail(first_reference_cycle(refs))
+  let user = fn(name) { !list.contains(env.dsl_modules, names.split(name).0) }
   let user_types = list.filter(typedefs, fn(t) { user(t.name) })
   let inferred =
     ir.Program(
@@ -405,7 +424,7 @@ pub fn convert(
 
 fn root_findings(
   p: ir.Program(Ty),
-  aliases: Dict(String, #(List(String), Ty)),
+  aliases: Dict(String, AliasDef),
 ) -> List(Finding) {
   let #(module, _) = names.split(p.root)
   let path = list.key_find(p.sources, module) |> result.unwrap(module)
@@ -451,7 +470,7 @@ fn bail(
 ) -> Result(a, List(Finding)) {
   case findings {
     [] -> next()
-    _ -> Error(list.sort(findings, by_place))
+    _ -> Error(findings)
   }
 }
 
@@ -613,7 +632,7 @@ fn defined_twice(entries: List(#(String, g.Span))) -> List(#(String, g.Span)) {
   list.reverse(twice)
 }
 
-fn recursion(
+fn first_reference_cycle(
   refs: List(#(String, ModuleInfo, List(#(String, g.Span)))),
 ) -> List(Finding) {
   let graph =
@@ -660,15 +679,13 @@ fn named_types(t: Ty) -> List(String) {
   }
 }
 
-fn alias_graph(
-  aliases: Dict(String, #(List(String), Ty)),
-) -> Dict(String, List(String)) {
+fn alias_graph(aliases: Dict(String, AliasDef)) -> Dict(String, List(String)) {
   dict.map_values(aliases, fn(_, alias) {
-    list.filter(named_types(alias.1), dict.has_key(aliases, _))
+    list.filter(named_types(alias.body), dict.has_key(aliases, _))
   })
 }
 
-fn recursive_type(
+fn first_type_cycle(
   graph: Dict(String, List(String)),
   declarations: List(#(ModuleInfo, String, g.Span)),
 ) -> List(Finding) {
@@ -840,12 +857,12 @@ fn declared(
   }
 }
 
-fn expand(aliases: Dict(String, #(List(String), Ty)), t: Ty) -> Ty {
+fn expand(aliases: Dict(String, AliasDef), t: Ty) -> Ty {
   case t {
     Con(n, args) -> {
       let args = list.map(args, expand(aliases, _))
       case dict.get(aliases, n) {
-        Ok(#(params, body)) ->
+        Ok(AliasDef(params, body)) ->
           expand(aliases, instantiate(body, list.zip(params, args)))
         Error(_) -> Con(n, args)
       }
@@ -1470,7 +1487,7 @@ fn value_global(
   let found = fn(global) {
     let #(module, _) = names.split(global)
     let builtin = list.contains(dsl_source.builtins, global)
-    let in_dsl = list.contains(env.dsl, module)
+    let in_dsl = list.contains(env.dsl_modules, module)
     case dict.get(env.globals, global) {
       Ok(GFn(..)) | Ok(GConst(..)) if in_dsl && !builtin ->
         Error(finding(
