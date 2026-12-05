@@ -20,7 +20,7 @@ What a construct or a line means is in the docs and in `explain`, so read those 
 2. The commands and queries, each with `accepts`, `decide` and `ensures`, then `apply` and the invariants.
 3. The scenarios that show what the service does, one behavior each.
 4. The machines, reactions and responses that the scenarios need.
-5. The model: a scope per service with its bounds, `explore` and `values`.
+5. The model: a scope per service with its bounds, `explore` with its `values`, and `search`.
 
 Run `check` after every edit, and finish each step before you start the next.
 

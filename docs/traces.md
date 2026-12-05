@@ -33,7 +33,7 @@ This is the snapshot of the todo sample's scenario, `samples/todo/spec/snapshots
 The header names the service.
 Each later line is an input of the service (`in`) or an output (`out`), with the service's time in milliseconds.
 The inputs are requests, answers to the service's requests, events of subscribed sources, and clock lines.
-An event input names its source and carries the event, as in `{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}` from the shop sample.
+An event input names its source and carries the event, as in `{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"0","tag":"PaymentRequested"}}` from the shop sample.
 Where a service subscribes to two sources of one name, which two owners may list with other event types, the line names each as `<owner>.<name>`, such as `orders.order`, as `explore` and `search` name an event's kind.
 The event the subscription's `wrap` makes of the value follows from the spec and the line, so no line writes it.
 The `out` lines after an event input hold the rest of what the service did about it, such as the events its own commands applied and the requests it sent.

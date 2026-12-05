@@ -96,7 +96,7 @@ A solver still running after ten minutes on one question stops the run the same 
 `check` loads the IR and evaluates `spec()`.
 Every command but `explain` runs `check` first and stops at a finding.
 
-`test` runs each scenario from `init` at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
+`test` runs each scenario from the service's `initial` records at time 0 and compares its trace with `snapshots/<service>/<scenario>.jsonl` line by line as text.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of tries.
 
 `prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose step can break it.
@@ -124,7 +124,7 @@ The search stops at `depth` inputs or `states` states, as the scope's `explore` 
 `explore` also writes a run for each pair of input kinds, one right after the other, so an implementation sees both orders of any two kinds.
 That is the transition-pair criterion of model-based testing (Chow's switch cover, 1978).
 
-`search` unrolls runs one input longer each time, up to `steps` inputs, and splits each length into cubes by the input kinds of the last steps.
+`search` unrolls runs one input longer each time, up to `steps` inputs as the scope's `search` sets it, and splits each length into cubes by the input kinds of the last steps.
 A `Search.unreached` or `Search.unsettled` line does not rest on how the search picks and splits its cubes.
 The search writes a certificate of its cubes, and a small checker in Lean accepts the line only where the cubes cover the length.
 That each cube's unsat answer answers that cube's question rests on the code that hands each answer to its question, which the trusted base lists.
