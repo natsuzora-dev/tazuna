@@ -1,8 +1,8 @@
 {"service":"payments","trace":1}
-{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"0","tag":"PaymentDue"}}
+{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"0","tag":"PaymentRequested"}}
 {"out":"event","time":0,"value":{"amount":1,"order":"0","tag":"ChargeStarted"}}
 {"external":"payment gateway","id":"r1","input":{"amount":1,"order":"0","tag":"Charge"},"name":"charge","out":"request","time":0}
-{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"1","tag":"PaymentDue"}}
+{"in":"event","name":"order","time":0,"value":{"amount":1,"order":"1","tag":"PaymentRequested"}}
 {"out":"event","time":0,"value":{"amount":1,"order":"1","tag":"ChargeStarted"}}
 {"external":"payment gateway","id":"r2","input":{"amount":1,"order":"1","tag":"Charge"},"name":"charge","out":"request","time":0}
 {"error":{"tag":"CardDeclined"},"in":"answer","time":0,"to":"r1"}

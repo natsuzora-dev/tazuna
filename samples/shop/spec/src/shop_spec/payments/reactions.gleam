@@ -1,54 +1,55 @@
-import shop_spec/events
-import shop_spec/payment_gateway.{Charge, Refund}
-import shop_spec/payments/commands.{Due}
-import shop_spec/payments/state.{
-  type Records, Captured, ChargeCaptured, ChargeDeclined, ChargeStarted,
-  OrderNews, Payment, RefundDone, RefundFailed, RefundStarted,
-}
-import tazuna.{type Id, type ReactionContext}
+//// Payments' reaction: the payment processing that talks to the gateway.
+
+import shop_spec/orders/events as orders_events
+import shop_spec/payment_gateway
+import shop_spec/payments/commands
+import shop_spec/payments/state.{type Event, type Records}
+import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
 import tazuna/table
 
-/// Talks to the gateway: charges what orders asks for, and refunds the
-/// charge of a cancelled order, whether the cancellation comes before or
-/// after the capture.
-pub fn gateway() -> tazuna.Reaction(Records, state.Event) {
+/// Charges what orders asks for, and refunds the charge of a cancelled
+/// order, whether the cancellation comes before or after the capture.
+pub fn payment_processing() -> Reaction(Records, Event) {
   tazuna.reaction(
-    name: "gateway",
+    name: "payment processing",
     react: fn(ctx: ReactionContext(Records), event) {
       case event {
-        OrderNews(events.PaymentDue(order, amount)) -> [
+        state.OrderNews(news: orders_events.PaymentRequested(order:, amount:)) -> [
           tazuna.send_command(
             command: commands.start_charge(),
-            input: Due(order, amount),
+            input: commands.PaymentRequest(order:, amount:),
             on_answer: fn(_answer) { [] },
           ),
         ]
-        ChargeStarted(order, amount) -> [
+        state.ChargeStarted(order:, amount:) -> [
           tazuna.request_command(
             command: payment_gateway.charge(),
-            input: Charge(order, amount),
+            input: payment_gateway.Charge(order:, amount:),
             on_answer: fn(answer) {
               case answer {
-                Ok(receipt) -> [ChargeCaptured(order, receipt.transaction)]
-                Error(_) -> [ChargeDeclined(order)]
+                Ok(receipt) -> [
+                  state.ChargeCaptured(order:, transaction: receipt.transaction),
+                ]
+                Error(_) -> [state.ChargeDeclined(order:)]
               }
             },
           ),
         ]
-        RefundStarted(order, transaction, amount) -> [
+        state.RefundStarted(order:, transaction:, amount:) -> [
           tazuna.request_command(
             command: payment_gateway.refund(),
-            input: Refund(transaction, amount),
+            input: payment_gateway.Refund(transaction:, amount:),
             on_answer: fn(answer) {
               case answer {
-                Ok(Nil) -> [RefundDone(order)]
-                Error(_) -> [RefundFailed(order)]
+                Ok(Nil) -> [state.RefundCompleted(order:)]
+                Error(_) -> [state.RefundRefused(order:)]
               }
             },
           ),
         ]
-        ChargeCaptured(order, _) -> refund_if_cancelled(ctx.records, order)
-        OrderNews(events.OrderCancelled(order)) ->
+        state.ChargeCaptured(order:, ..) ->
+          refund_if_cancelled(ctx.records, order)
+        state.OrderNews(news: orders_events.OrderCancelled(order:)) ->
           refund_if_cancelled(ctx.records, order)
         _ -> []
       }
@@ -56,12 +57,9 @@ pub fn gateway() -> tazuna.Reaction(Records, state.Event) {
   )
 }
 
-fn refund_if_cancelled(
-  records: Records,
-  order: Id,
-) -> List(tazuna.Effect(state.Event)) {
+fn refund_if_cancelled(records: Records, order: Id) -> List(Effect(Event)) {
   case table.get(records.payments, order) {
-    Ok(Payment(status: Captured(_), cancelled: True, ..)) -> [
+    Ok(state.Payment(status: state.Captured(..), cancelled: True, ..)) -> [
       tazuna.send_command(
         command: commands.start_refund(),
         input: order,

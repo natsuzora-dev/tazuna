@@ -6,21 +6,21 @@ import shop_spec/mailer
 import shop_spec/orders
 import shop_spec/payment_gateway
 import shop_spec/payments
-import tazuna
+import tazuna.{type Model, type Spec}
 
-pub fn spec() -> tazuna.Spec {
+pub fn spec() -> Spec {
   tazuna.spec(
     services: [
       tazuna.any_service(orders.service()),
       tazuna.any_service(inventory.service()),
       tazuna.any_service(payments.service()),
     ],
-    externals: [mailer.external(), payment_gateway.external()],
+    externals: [payment_gateway.external(), mailer.external()],
   )
 }
 
 /// The model each commit is checked in.
-pub fn model() -> tazuna.Model {
+pub fn model() -> Model {
   tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
     orders.scope(),
     inventory.scope(),

@@ -1,5 +1,7 @@
-import shop_spec/events.{type OrderEvent}
-import tazuna.{type ApplyContext, type Id}
+//// Payments' records, the events that write them, and the rules they keep.
+
+import shop_spec/orders/events.{type OrderEvent} as orders_events
+import tazuna.{type ApplyContext, type Id, type Rules}
 import tazuna/table.{type Table}
 
 pub type Status {
@@ -9,7 +11,7 @@ pub type Status {
   Refunding(transaction: String)
   Refunded
   /// The gateway refused the refund; staff refund the customer by hand.
-  RefundRefused(transaction: String)
+  Refused(transaction: String)
 }
 
 /// A charge for one order: the amount in cents, where it stands, and whether
@@ -27,65 +29,69 @@ pub type Event {
   ChargeCaptured(order: Id, transaction: String)
   ChargeDeclined(order: Id)
   RefundStarted(order: Id, transaction: String, amount: Int)
-  RefundDone(order: Id)
-  RefundFailed(order: Id)
+  RefundCompleted(order: Id)
+  RefundRefused(order: Id)
   OrderNews(news: OrderEvent)
 }
 
 pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
-    ChargeStarted(order, amount) ->
+    ChargeStarted(order:, amount:) ->
       Records(payments: table.insert(
         records.payments,
         order,
-        Payment(amount: amount, status: Charging, cancelled: False),
+        Payment(amount:, status: Charging, cancelled: False),
       ))
-    ChargeCaptured(order, transaction) ->
-      set_status(records, order, Captured(transaction))
-    ChargeDeclined(order) -> set_status(records, order, Declined)
-    RefundStarted(order, transaction, _amount) ->
-      set_status(records, order, Refunding(transaction))
-    RefundDone(order) -> set_status(records, order, Refunded)
-    RefundFailed(order) ->
+    ChargeCaptured(order:, transaction:) ->
+      set_status(records, order, Captured(transaction:))
+    ChargeDeclined(order:) -> set_status(records, order, Declined)
+    RefundStarted(order:, transaction:, ..) ->
+      set_status(records, order, Refunding(transaction:))
+    RefundCompleted(order:) -> set_status(records, order, Refunded)
+    RefundRefused(order:) ->
       update(records, order, fn(payment) {
         case payment.status {
-          Refunding(transaction) ->
-            Payment(..payment, status: RefundRefused(transaction))
+          Refunding(transaction:) ->
+            Payment(..payment, status: Refused(transaction:))
           _ -> payment
         }
       })
-    OrderNews(events.OrderCancelled(order)) ->
+    OrderNews(news: orders_events.OrderCancelled(order:)) ->
       update(records, order, fn(payment) { Payment(..payment, cancelled: True) })
-    OrderNews(_) -> records
+    OrderNews(..) -> records
   }
 }
 
-fn set_status(records: Records, id: Id, status: Status) -> Records {
-  update(records, id, fn(payment) { Payment(..payment, status: status) })
+fn set_status(records: Records, order: Id, status: Status) -> Records {
+  update(records, order, fn(payment) { Payment(..payment, status:) })
 }
 
-fn update(records: Records, id: Id, change: fn(Payment) -> Payment) -> Records {
-  case table.get(records.payments, id) {
-    Ok(payment) ->
-      Records(payments: table.insert(records.payments, id, change(payment)))
+fn update(
+  records: Records,
+  order: Id,
+  change: fn(Payment) -> Payment,
+) -> Records {
+  case table.get(records.payments, order) {
+    Ok(found) ->
+      Records(payments: table.insert(records.payments, order, change(found)))
     Error(Nil) -> records
   }
 }
 
-pub fn invariants(records: Records) -> tazuna.Rules {
+pub fn invariants(records: Records) -> Rules {
   [
     #(
       "every amount is positive",
-      table.all(records.payments, satisfying: fn(_id, payment) {
-        payment.amount > 0
+      table.all(records.payments, satisfying: fn(_order, found) {
+        found.amount > 0
       }),
     ),
     #(
       "no cancelled order keeps its money",
-      table.all(records.payments, satisfying: fn(_id, payment) {
-        case payment {
-          Payment(status: Captured(_), cancelled: True, ..) -> False
+      table.all(records.payments, satisfying: fn(_order, found) {
+        case found {
+          Payment(status: Captured(..), cancelled: True, ..) -> False
           _ -> True
         }
       }),

@@ -121,20 +121,23 @@ const ordersInbound: Inbound[] = [
   {
     type: "order.payment_requested",
     source: "order",
-    tag: "PaymentDue",
-    toSpec: (payload, id) => ({ tag: "PaymentDue", order: id(payload.orderId), amount: payload.amount }),
+    tag: "PaymentRequested",
+    toSpec: (payload, id) => ({ tag: "PaymentRequested", order: id(payload.orderId), amount: payload.amount }),
     fromSpec: (value) => ({ orderId: value.order, amount: value.amount }),
   },
   aboutOrder("order.confirmed", "order", "OrderConfirmed"),
   aboutOrder("order.cancelled", "order", "OrderCancelled"),
 ];
 
-const cancelReasons: Record<string, string> = {
-  customer: "ByCustomer",
+const shopReasons: Record<string, string> = {
   out_of_stock: "NoStock",
-  payment_failed: "PaymentRefused",
+  payment_failed: "PaymentDeclined",
   payment_timeout: "NotPaidInTime",
 };
+
+/** The spec's cancellation reason for the app's: the customer's, or one of the shop's. */
+const cancelReason = (reason: string) =>
+  reason === "customer" ? tag("ByCustomer") : { tag: "ByShop", reason: tag(shopReasons[reason]) };
 
 const orderStatuses: Record<string, string> = {
   awaiting_stock: "AwaitingStock",
@@ -142,8 +145,8 @@ const orderStatuses: Record<string, string> = {
   confirmed: "Confirmed",
 };
 
-const orderStatus = ({ status, cancelReason }: Json) =>
-  status === "cancelled" ? { tag: "Cancelled", reason: tag(cancelReasons[cancelReason]) } : tag(orderStatuses[status]);
+const orderStatus = ({ status, cancelReason: reason }: Json) =>
+  status === "cancelled" ? { tag: "Cancelled", reason: cancelReason(reason) } : tag(orderStatuses[status]);
 
 const paymentStatus = ({ status, transactionId: transaction }: Json) =>
   ({
@@ -152,7 +155,7 @@ const paymentStatus = ({ status, transactionId: transaction }: Json) =>
     declined: tag("Declined"),
     refunding: { tag: "Refunding", transaction },
     refunded: tag("Refunded"),
-    refund_refused: { tag: "RefundRefused", transaction },
+    refund_refused: { tag: "Refused", transaction },
   })[status as string];
 
 /** A request whose input is the id in its path. */
@@ -187,7 +190,7 @@ export const mappings: Record<string, ServiceMapping> = {
           [/^lines\.\d+\.quantity$/, "each quantity is 1 to 10"],
         ],
         syntax: [/^email$/],
-        rejections: { unknown_product: "UnknownProduct" },
+        rejections: { unknown_product: "NoSuchProduct" },
       },
       {
         name: "cancel order",
@@ -200,13 +203,13 @@ export const mappings: Record<string, ServiceMapping> = {
         output: (status, body) => (status === 404 ? none : some(orderStatus(body))),
       },
       { name: "request payment" },
-      { name: "confirm" },
-      { name: "cancel for reason" },
+      { name: "confirm order" },
+      { name: "cancel order for reason" },
     ],
     events: {
       "price.set": ({ sku, price }) => ({ tag: "PriceSet", sku, price }),
       "order.placed": ({ orderId, email, lines, total }, id) => ({
-        tag: "Placed",
+        tag: "OrderPlaced",
         order: id(orderId),
         email: specAddress(email),
         lines: lines.map(line),
@@ -217,18 +220,18 @@ export const mappings: Record<string, ServiceMapping> = {
         order: id(orderId),
         amount,
       }),
-      "order.confirmed": ({ orderId }, id) => ({ tag: "Paid", order: id(orderId) }),
+      "order.confirmed": ({ orderId }, id) => ({ tag: "OrderConfirmed", order: id(orderId) }),
       "order.cancelled": ({ orderId, reason }, id) => ({
-        tag: "Voided",
+        tag: "OrderCancelled",
         order: id(orderId),
-        reason: tag(cancelReasons[reason]),
+        reason: cancelReason(reason),
       }),
     },
     inbound: [
       aboutOrder("stock.reserved", "stock", "StockHeld"),
-      aboutOrder("stock.reservation_failed", "stock", "OutOfStock"),
-      aboutOrder("payment.captured", "payment", "PaymentCaptured"),
-      aboutOrder("payment.declined", "payment", "PaymentFailed"),
+      aboutOrder("stock.reservation_failed", "stock", "StockHoldFailed"),
+      aboutOrder("payment.captured", "payment", "ChargeCaptured"),
+      aboutOrder("payment.declined", "payment", "ChargeDeclined"),
     ],
     timers: { payment_deadline: { machine: "payment deadline", key: (orderId, id) => id(orderId) } },
     makes: (type, payload) => (type === "order.placed" ? [payload.orderId] : []),
@@ -237,7 +240,7 @@ export const mappings: Record<string, ServiceMapping> = {
   inventory: {
     requests: [
       {
-        name: "restock",
+        name: "restock product",
         route: { method: "POST", path: "/deliveries" },
         input: ({ body }) => ({ tag: "Delivery", sku: body.sku, units: body.units }),
         request: ({ sku, units }) => ({ body: { sku, units } }),
@@ -253,12 +256,12 @@ export const mappings: Record<string, ServiceMapping> = {
         request: (sku) => ({ query: { sku } }),
         output: (_status, body) => body.onHand,
       },
-      { name: "hold" },
+      { name: "hold stock" },
     ],
     events: {
-      "stock.restocked": ({ sku, units }) => ({ tag: "Restocked", sku, units }),
-      "stock.reserved": ({ orderId, lines }, id) => ({ tag: "Held", order: id(orderId), lines: lines.map(line) }),
-      "stock.reservation_failed": ({ orderId }, id) => ({ tag: "Unavailable", order: id(orderId) }),
+      "stock.restocked": ({ sku, units }) => ({ tag: "ProductRestocked", sku, units }),
+      "stock.reserved": ({ orderId, lines }, id) => ({ tag: "StockHeld", order: id(orderId), lines: lines.map(line) }),
+      "stock.reservation_failed": ({ orderId }, id) => ({ tag: "StockHoldFailed", order: id(orderId) }),
     },
     inbound: ordersInbound,
     timers: {},
@@ -289,8 +292,8 @@ export const mappings: Record<string, ServiceMapping> = {
         transaction,
         amount,
       }),
-      "payment.refunded": ({ orderId }, id) => ({ tag: "RefundDone", order: id(orderId) }),
-      "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundFailed", order: id(orderId) }),
+      "payment.refunded": ({ orderId }, id) => ({ tag: "RefundCompleted", order: id(orderId) }),
+      "payment.refund_failed": ({ orderId }, id) => ({ tag: "RefundRefused", order: id(orderId) }),
     },
     inbound: ordersInbound,
     timers: {},

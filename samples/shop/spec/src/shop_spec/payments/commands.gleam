@@ -1,85 +1,73 @@
-import gleam/option.{type Option, None, Some}
-import shop_spec/caller.{type Caller, Staff}
-import shop_spec/payments/state.{
-  type Records, type Status, Captured, ChargeStarted, RefundStarted,
-}
-import tazuna.{type CommandContext, type Id, type QueryContext}
+//// Payments' commands, with the inputs they take and the rejections they give.
+
+import shop_spec/caller.{type Caller}
+import shop_spec/payments/state.{type Event, type Records}
+import tazuna.{type Command, type CommandContext, type Id}
 import tazuna/table
 
 pub type Rejection {
+  NoSuchPayment
+  NotCaptured
   AlreadyCharged
   AmountNotPositive
-  NothingToRefund
 }
 
-pub type Due {
-  Due(order: Id, amount: Int)
+pub type PaymentRequest {
+  PaymentRequest(order: Id, amount: Int)
 }
 
 /// Starts the charge for an order, once. An amount that is not positive is
 /// rejected, and no charge starts.
-pub fn start_charge() -> tazuna.Command(
+pub fn start_charge() -> Command(
   Records,
-  state.Event,
+  Event,
   Caller,
-  Due,
+  PaymentRequest,
   Rejection,
 ) {
   tazuna.command(
     name: "start charge",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
-    decide: fn(ctx: CommandContext(Records, Caller, Due)) {
-      let Due(order, amount) = ctx.input
+    decide: fn(ctx: CommandContext(Records, Caller, PaymentRequest)) {
+      let PaymentRequest(order:, amount:) = ctx.input
       use <- tazuna.require(
         table.get(ctx.records.payments, order) == Error(Nil),
         or: AlreadyCharged,
       )
       use <- tazuna.require(amount > 0, or: AmountNotPositive)
-      Ok([ChargeStarted(order, amount)])
+      Ok([state.ChargeStarted(order:, amount:)])
     },
-    ensures: fn(_ctx, _after) { [] },
+    ensures: fn(_ctx: CommandContext(Records, Caller, PaymentRequest), _after) {
+      []
+    },
   )
 }
 
 /// Starts the refund of a captured charge.
-pub fn start_refund() -> tazuna.Command(
-  Records,
-  state.Event,
-  Caller,
-  Id,
-  Rejection,
-) {
+pub fn start_refund() -> Command(Records, Event, Caller, Id, Rejection) {
   tazuna.command(
     name: "start refund",
     callers: [tazuna.Own],
-    accepts: fn(_id) { [] },
+    accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
-      use payment <- table.lookup(
+      use found <- table.lookup(
         ctx.records.payments,
         ctx.input,
-        or: NothingToRefund,
+        or: NoSuchPayment,
       )
-      case payment.status {
-        Captured(transaction) ->
-          Ok([RefundStarted(ctx.input, transaction, payment.amount)])
-        _ -> Error(NothingToRefund)
+      case found.status {
+        state.Captured(transaction:) ->
+          Ok([
+            state.RefundStarted(
+              order: ctx.input,
+              transaction:,
+              amount: found.amount,
+            ),
+          ])
+        _ -> Error(NotCaptured)
       }
     },
-    ensures: fn(_ctx, _after) { [] },
-  )
-}
-
-pub fn payment_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
-  tazuna.query(
-    name: "payment status",
-    callers: [tazuna.Outside(Staff)],
-    accepts: fn(_id) { [] },
-    resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
-      case table.get(ctx.records.payments, ctx.input) {
-        Ok(payment) -> Some(payment.status)
-        Error(Nil) -> None
-      }
-    },
+    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _after) { [] },
   )
 }

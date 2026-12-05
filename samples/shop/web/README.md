@@ -45,7 +45,7 @@ The recorder relies on these facts about the app:
 - A request that fails to parse at the app's boundary, such as an order whose email is not an address, never reaches the service, so the recorder writes no line for it. `syntax` in `mapping.ts` names the validation errors that mean so.
 
 An answer from the mailer has no counterpart in the app, because the shop does not read delivery reports, so the replay writes its line itself.
-A command only the service runs, such as `hold` or `confirm`, has no route, and no spec trace sends one from outside.
+A command only the service runs, such as `hold stock` or `confirm order`, has no route, and no spec trace sends one from outside.
 
 The spec takes an order's email as any string, such as `MUG`, that stands for an address the app has parsed.
 A replay sends each such string as an address at the reserved domain `replay.invalid`, and the recorder reads it back as the same string.

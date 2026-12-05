@@ -1,65 +1,68 @@
-import shop_spec/events
-import shop_spec/mailer.{
-  type MailKind, Mail, OrderCancellation, OrderConfirmation,
-}
-import shop_spec/orders/commands.{Cancellation}
-import shop_spec/orders/state.{
-  type Records, NoStock, Paid, PaymentNews, PaymentRefused, StockNews, Voided,
-}
-import tazuna.{type Id}
+//// Orders' reaction: the checkout that moves each order on.
+
+import shop_spec/inventory/events as inventory_events
+import shop_spec/mailer.{type MailKind}
+import shop_spec/orders/commands
+import shop_spec/orders/state.{type Event, type Records}
+import shop_spec/payments/events as payments_events
+import tazuna.{type Effect, type Id, type Reaction, type ReactionContext}
 import tazuna/table
 
 /// Moves an order on when inventory or payments report, and mails the
 /// customer when it is confirmed or cancelled.
-pub fn checkout() -> tazuna.Reaction(Records, state.Event) {
-  tazuna.reaction(name: "checkout", react: fn(ctx, event) {
-    case event {
-      StockNews(events.StockHeld(order)) -> [
-        tazuna.send_command(
-          command: commands.request_payment(),
-          input: order,
-          on_answer: fn(_answer) { [] },
-        ),
-      ]
-      StockNews(events.OutOfStock(order)) -> [
-        tazuna.send_command(
-          command: commands.cancel_for_reason(),
-          input: Cancellation(order: order, reason: NoStock),
-          on_answer: fn(_answer) { [] },
-        ),
-      ]
-      PaymentNews(events.PaymentCaptured(order)) -> [
-        tazuna.send_command(
-          command: commands.confirm(),
-          input: order,
-          on_answer: fn(_answer) { [] },
-        ),
-      ]
-      PaymentNews(events.PaymentFailed(order)) -> [
-        tazuna.send_command(
-          command: commands.cancel_for_reason(),
-          input: Cancellation(order: order, reason: PaymentRefused),
-          on_answer: fn(_answer) { [] },
-        ),
-      ]
-      Paid(order) -> mail_about(ctx.records, order, OrderConfirmation(order))
-      Voided(order, _reason) ->
-        mail_about(ctx.records, order, OrderCancellation(order))
-      _ -> []
-    }
-  })
+pub fn checkout() -> Reaction(Records, Event) {
+  tazuna.reaction(
+    name: "checkout",
+    react: fn(ctx: ReactionContext(Records), event) {
+      case event {
+        state.StockNews(news: inventory_events.StockHeld(order:)) -> [
+          tazuna.send_command(
+            command: commands.request_payment(),
+            input: order,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        state.StockNews(news: inventory_events.StockHoldFailed(order:)) -> [
+          tazuna.send_command(
+            command: commands.cancel_order_for_reason(),
+            input: commands.Cancellation(order:, reason: state.NoStock),
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        state.PaymentNews(news: payments_events.ChargeCaptured(order:)) -> [
+          tazuna.send_command(
+            command: commands.confirm_order(),
+            input: order,
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        state.PaymentNews(news: payments_events.ChargeDeclined(order:)) -> [
+          tazuna.send_command(
+            command: commands.cancel_order_for_reason(),
+            input: commands.Cancellation(order:, reason: state.PaymentDeclined),
+            on_answer: fn(_answer) { [] },
+          ),
+        ]
+        state.OrderConfirmed(order:) ->
+          mail_about(ctx.records, order, mailer.OrderConfirmation(order:))
+        state.OrderCancelled(order:, ..) ->
+          mail_about(ctx.records, order, mailer.OrderCancellation(order:))
+        _ -> []
+      }
+    },
+  )
 }
 
 fn mail_about(
   records: Records,
   order: Id,
   about: MailKind,
-) -> List(tazuna.Effect(state.Event)) {
+) -> List(Effect(Event)) {
   case table.get(records.orders, order) {
     Ok(found) -> [
       tazuna.request_command(
         command: mailer.send(),
-        input: Mail(to: found.email, about: about),
+        input: mailer.Mail(to: found.email, about:),
         on_answer: fn(_answer) { [] },
       ),
     ]

@@ -1,7 +1,9 @@
-import shop_spec/caller.{type Caller, Customer, Staff}
-import shop_spec/events.{type Line}
-import shop_spec/inventory/state.{type Records, Held, Restocked, Unavailable}
-import tazuna.{type CommandContext, type Id, type QueryContext}
+//// Inventory's commands, with the inputs they take and the rejections they give.
+
+import shop_spec/caller.{type Caller}
+import shop_spec/inventory/state.{type Event, type Records}
+import shop_spec/orders/events.{type Line} as _orders_events
+import tazuna.{type Command, type CommandContext, type Id}
 import tazuna/bag.{type Bag}
 import tazuna/table
 
@@ -18,35 +20,31 @@ pub type Hold {
   Hold(order: Id, lines: Bag(Line))
 }
 
-pub fn restock() -> tazuna.Command(
-  Records,
-  state.Event,
-  Caller,
-  Delivery,
-  Rejection,
-) {
+pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Rejection) {
   tazuna.command(
-    name: "restock",
-    callers: [tazuna.Outside(Staff)],
+    name: "restock product",
+    callers: [tazuna.Outside(caller.Staff)],
     accepts: fn(input: Delivery) {
       [
         #("sku is not empty", input.sku != ""),
         #("units are positive", input.units > 0),
       ]
     },
-    decide: fn(ctx) { Ok([Restocked(ctx.input.sku, ctx.input.units)]) },
-    ensures: fn(_ctx, _after) { [] },
+    decide: fn(ctx: CommandContext(Records, Caller, Delivery)) {
+      Ok([state.ProductRestocked(sku: ctx.input.sku, units: ctx.input.units)])
+    },
+    ensures: fn(_ctx: CommandContext(Records, Caller, Delivery), _after) { [] },
   )
 }
 
 /// Holds every line of an order, or reports that some product is short.
-pub fn hold() -> tazuna.Command(Records, state.Event, Caller, Hold, Rejection) {
+pub fn hold_stock() -> Command(Records, Event, Caller, Hold, Rejection) {
   tazuna.command(
-    name: "hold",
+    name: "hold stock",
     callers: [tazuna.Own],
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Hold)) {
-      let Hold(order, lines) = ctx.input
+      let Hold(order:, lines:) = ctx.input
       let stock = ctx.records.stock
       use <- tazuna.require(
         table.get(ctx.records.holds, order) == Error(Nil),
@@ -61,21 +59,10 @@ pub fn hold() -> tazuna.Command(Records, state.Event, Caller, Hold, Rejection) {
           state.wanted(lines, line.sku) <= state.units_of(stock, line.sku)
         })
       {
-        True -> Ok([Held(order, lines)])
-        False -> Ok([Unavailable(order)])
+        True -> Ok([state.StockHeld(order:, lines:)])
+        False -> Ok([state.StockHoldFailed(order:)])
       }
     },
-    ensures: fn(_ctx, _after) { [] },
-  )
-}
-
-pub fn stock_level() -> tazuna.Query(Records, Caller, String, Int) {
-  tazuna.query(
-    name: "stock level",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
-    accepts: fn(_sku) { [] },
-    resolve: fn(ctx: QueryContext(Records, Caller, String)) {
-      state.units_of(ctx.records.stock, ctx.input)
-    },
+    ensures: fn(_ctx: CommandContext(Records, Caller, Hold), _after) { [] },
   )
 }

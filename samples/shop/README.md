@@ -12,9 +12,9 @@ Orders runs the checkout.
 It asks the other services for what it needs by publishing events, and it moves an order on when their events come back:
 
 1. A customer places an order. Orders prices each line from its price list and publishes `OrderPlaced`.
-2. Inventory holds the stock for every line of the order, or for none of them, and publishes `StockHeld` or `OutOfStock`.
-3. Once the stock is held, orders publishes `PaymentDue` with the total.
-4. Payments charges the total at the payment gateway and publishes `PaymentCaptured` or `PaymentFailed`.
+2. Inventory holds the stock for every line of the order, or for none of them, and publishes `StockHeld` or `StockHoldFailed`.
+3. Once the stock is held, orders publishes `PaymentRequested` with the total.
+4. Payments charges the total at the payment gateway and publishes `ChargeCaptured` or `ChargeDeclined`.
 5. Orders confirms a paid order and mails the customer.
 
 An order that is not paid within 15 minutes is cancelled by the timer of the machine `payment deadline`, which may fire up to a minute late.
@@ -23,6 +23,7 @@ The gateway may take the money after the order was cancelled, so payments refund
 
 `spec/src/shop_spec.gleam` lists the services in `spec()` and their scope in `model()`.
 Each service is a module in `spec/src/shop_spec/`, with its parts in the directory of the same name, and its module doc says what it does.
+A service's `events.gleam` holds the events it publishes, and a subscriber imports it as `<service>_events`, so each event names its owner.
 
 ## Before you start
 
@@ -59,14 +60,14 @@ Every step line reads `Prove.withinBounds`.
 They did not at first.
 
 `prove` found a real bug in inventory.
-`hold` took the quantities in `OrderPlaced` on trust.
+`hold stock` took the quantities in `OrderPlaced` on trust.
 A hold for a negative quantity adds stock instead of taking it, another order can then hold that stock, and cancelling the first order takes stock below zero, which breaks `no stock level is negative`.
 Orders never sends such a quantity, but inventory must not depend on that, because an event from another service is an input like any other.
-`hold` now rejects an order with a quantity that is not positive.
+`hold stock` now rejects an order with a quantity that is not positive.
 
 Two counterexamples showed states that no run reaches, and each led to one more invariant:
 
-- After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
+- After the fix, the same cancellation broke the invariant from a state that held a negative quantity. `hold stock` no longer makes such a hold, but `prove` checks every state where the invariants hold. The invariant `every held quantity is positive` says so.
 - In orders, a clock line broke the response from a state where the deadline of an open order had already passed. No run reaches that state, because the clock line that fires a passed deadline cancels its order. The machine invariant `a passed deadline has cancelled its order` says so.
 
 ## Test the scenarios
@@ -94,7 +95,7 @@ For `place order`, a line's quantity takes 0, 1, 10 and 11 from the rule `each q
 Orders stops at its cap of 20,000 states during depth 6, since every payment deadline adds the times `explore` tries.
 
 `explore` reaches every class of output and writes one trace for each to `inputs/`.
-For example, `inputs/payments/event RefundDone.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
+For example, `inputs/payments/event RefundCompleted.jsonl` charges an order, receives its cancellation after the gateway took the money, and refunds it.
 It also writes a run for each pair of input kinds to `inputs/<service>/pairs/`.
 `inputs/payments/pairs/event orders.order OrderCancelled then answer payment+gateway.charge Ok.jsonl` cancels an order while its charge is at the gateway, and then the gateway takes the money.
 
@@ -122,12 +123,12 @@ npm run verify:e2e
 Every trace passes:
 
 ```json
-{"kind":"Verify.passed","trace":"../web/traces/inputs/payments/event RefundDone.jsonl"}
+{"kind":"Verify.passed","trace":"../web/traces/inputs/payments/event RefundCompleted.jsonl"}
 ```
 
 The pair traces check runs that one trace per class leaves out.
 To see one, replace `return refundIfCancelled(...)` in the `charge.succeeded` case of `web/src/server/payments/payments.ts` with `return;`, so a charge taken after the cancellation is kept.
-`inputs/payments/event RefundDone.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
+`inputs/payments/event RefundCompleted.jsonl` still passes, since it refunds a charge the gateway took before the cancellation.
 Three pair traces fail, among them the one that cancels first, because the spec refunds that charge in the same step:
 
 ```json
@@ -136,6 +137,6 @@ Three pair traces fail, among them the one that cancels first, because the spec 
 
 Pairs order inputs, not values.
 Change `units <= have` to `units < have` in `web/src/server/inventory/inventory.ts`, so the last units on the shelf are never held.
-Only `inputs/inventory/pairs/command restock then event orders.order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
+Only `inputs/inventory/pairs/command restock+product then event orders.order OrderPlaced.jsonl` fails. It restocks one mug and then holds it.
 That trace finds the bug only because a restock tries 1 unit, from the rule `units are positive`, and an order's quantity tries 1, which `model()` lists for the order events.
 So pick the values no rule names with care, write end-to-end tests for the runs your users depend on, and verify their traces too.

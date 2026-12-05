@@ -1,5 +1,7 @@
-import shop_spec/events.{type Line, type OrderEvent}
-import tazuna.{type ApplyContext, type Id}
+//// Inventory's records, the events that write them, and the rules they keep.
+
+import shop_spec/orders/events.{type Line, type OrderEvent} as orders_events
+import tazuna.{type ApplyContext, type Id, type Rules}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
@@ -9,16 +11,16 @@ pub type Records {
 }
 
 pub type Event {
-  Restocked(sku: String, units: Int)
-  Held(order: Id, lines: Bag(Line))
-  Unavailable(order: Id)
+  ProductRestocked(sku: String, units: Int)
+  StockHeld(order: Id, lines: Bag(Line))
+  StockHoldFailed(order: Id)
   OrderNews(news: OrderEvent)
 }
 
 pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   let records = ctx.records
   case event {
-    Restocked(sku, units) ->
+    ProductRestocked(sku:, units:) ->
       Records(
         ..records,
         stock: table.insert(
@@ -27,24 +29,24 @@ pub fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
           units_of(records.stock, sku) + units,
         ),
       )
-    Held(order, lines) ->
+    StockHeld(order:, lines:) ->
       Records(
         stock: shift(records.stock, lines, -1),
         holds: table.insert(records.holds, order, lines),
       )
-    Unavailable(_) -> records
-    OrderNews(events.OrderCancelled(order)) ->
+    StockHoldFailed(..) -> records
+    OrderNews(news: orders_events.OrderCancelled(order:)) ->
       case table.get(records.holds, order) {
-        Ok(lines) ->
+        Ok(found) ->
           Records(
-            stock: shift(records.stock, lines, 1),
+            stock: shift(records.stock, found, 1),
             holds: table.delete(records.holds, order),
           )
         Error(Nil) -> records
       }
-    OrderNews(events.OrderConfirmed(order)) ->
+    OrderNews(news: orders_events.OrderConfirmed(order:)) ->
       Records(..records, holds: table.delete(records.holds, order))
-    OrderNews(_) -> records
+    OrderNews(..) -> records
   }
 }
 
@@ -75,7 +77,7 @@ pub fn wanted(lines: Bag(Line), sku: String) -> Int {
   |> bag.sum(of: fn(line) { line.quantity })
 }
 
-pub fn invariants(records: Records) -> tazuna.Rules {
+pub fn invariants(records: Records) -> Rules {
   [
     #(
       "no stock level is negative",
@@ -83,8 +85,8 @@ pub fn invariants(records: Records) -> tazuna.Rules {
     ),
     #(
       "every held quantity is positive",
-      table.all(records.holds, satisfying: fn(_order, lines) {
-        bag.all(lines, satisfying: fn(line) { line.quantity > 0 })
+      table.all(records.holds, satisfying: fn(_order, found) {
+        bag.all(found, satisfying: fn(line) { line.quantity > 0 })
       }),
     ),
   ]

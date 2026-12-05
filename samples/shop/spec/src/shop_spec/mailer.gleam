@@ -1,4 +1,6 @@
-import tazuna.{type Id}
+//// The mailer: an external that sends the customer a mail.
+
+import tazuna.{type External, type ExternalCommand, type Id}
 
 pub type Mail {
   Mail(to: String, about: MailKind)
@@ -12,16 +14,16 @@ pub type MailKind {
   OrderCancellation(order: Id)
 }
 
-pub type Undeliverable {
+pub type SendRefusal {
   Undeliverable
 }
 
-pub fn external() -> tazuna.External {
+pub fn external() -> External {
   tazuna.external(name: "mailer", declarations: [
     tazuna.declare_external_command(send()),
   ])
 }
 
-pub fn send() -> tazuna.ExternalCommand(Mail, Nil, Undeliverable) {
+pub fn send() -> ExternalCommand(Mail, Nil, SendRefusal) {
   tazuna.external_command(name: "send")
 }
