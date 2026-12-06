@@ -97,19 +97,17 @@ theorem dec_enc : (t : Ty) → t.ordered = true → (x : t.den0) → (w : Wire) 
     obtain ⟨ws, hws, rfl⟩ := h
     obtain ⟨y, hy, he⟩ := decs_encs ts ho x ws hws
     exact ⟨y, hy, by simp only [Ty.erl]; rw [he]⟩
-  | .adt 0 _ _, _, _, _, h => by simp [enc] at h
-  | .adt 1 _ vs, _, x, w, h => ⟨x, decNil_encNil vs x w h, rfl⟩
-  | .adt (i + 2) _ vs, ho, x, w, h => by
+  | .adt i _ vs, ho, x, w, h => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi; exact ⟨x, decNil_encNil vs x w h, rfl⟩
     simp only [Ty.ordered, Bool.and_eq_true] at ho
-    have h : (if (vs.map (·.name)).Nodup then encAlts name vs x else none) = some w := h
+    rw [enc_adt name hi] at h
     split at h
     case isFalse => cases h
     case isTrue hnd =>
     obtain ⟨kvs, tag, rfl, htag, -, y, hdec, he⟩ := decAlts_encAlts vs hnd ho.2 x w h
     refine ⟨y, ?_, he⟩
-    show (if (vs.map (·.name)).Nodup then (do
-      let .str tag ← kvs.lookup "tag" | none
-      decAlts lookup kvs tag vs) else none) = some y
+    rw [dec_adt lookup hi]
     simp only [hnd, ↓reduceIte, htag]
     exact hdec
   | .table k v, ho, x, w, h => by
@@ -243,17 +241,16 @@ theorem enc_isSome : (t : Ty) → t.encodes = true → (x : t.den0) →
   | .tuple ts, he, x, h => by
     simp only [enc, Option.isSome_map]
     exact encs_isSome ts he x h
-  | .adt 0 _ _, he, _, _ => by simp [Ty.encodes] at he
-  | .adt 1 _ vs, he, x, _ => by
-    simp only [Ty.encodes] at he
-    split at he
-    · match x with
-      | .inl () => rfl
-    · cases he
-  | .adt (i + 2) _ vs, he, x, h => by
-    simp only [Ty.encodes, Bool.and_eq_true, decide_eq_true_eq] at he
-    have e : enc name (.adt (i + 2) _ vs) x = if (vs.map (·.name)).Nodup then encAlts name vs x else none := rfl
-    rw [e]; simp only [he.1, ↓reduceIte]
+  | .adt i _ vs, he, x, h => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi
+      simp only [Ty.encodes, ↓reduceIte] at he
+      split at he
+      · match x with
+        | .inl () => rfl
+      · cases he
+    simp only [Ty.encodes, hi, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq] at he
+    rw [enc_adt name hi]; simp only [he.1, ↓reduceIte]
     exact encAlts_isSome vs he.2 x h
   | .table k v, he, x, h => by
     simp only [Ty.encodes, Bool.and_eq_true] at he

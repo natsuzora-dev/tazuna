@@ -1058,11 +1058,14 @@ theorem sorted_of_encodes : (t : Ty) → t.encodes = true → t.sorted = true
   | .tuple ts, he => by
     simp only [Ty.encodes] at he
     simpa only [Ty.sorted] using sorteds_of_encodess ts he
-  | .adt 0 _ _, he => by simp [Ty.encodes] at he
-  | .adt 1 _ [⟨_, [], _⟩], _ => rfl
-  | .adt 1 _ [], he | .adt 1 _ (⟨_, _ :: _, _⟩ :: _), he | .adt 1 _ (⟨_, [], _⟩ :: _ :: _), he => by simp [Ty.encodes] at he
-  | .adt (i + 2) _ vs, he => by
-    simp only [Ty.encodes, Bool.and_eq_true] at he
+  | .adt i _ vs, he => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi
+      simp only [Ty.encodes, ↓reduceIte] at he
+      split at he
+      · rfl
+      · cases he
+    simp only [Ty.encodes, hi, ↓reduceIte, Bool.and_eq_true] at he
     simpa only [Ty.sorted] using sortedss_of_encodesAlts vs he.2
   | .table k v, he => by
     simp only [Ty.encodes, Bool.and_eq_true] at he

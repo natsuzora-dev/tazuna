@@ -43,11 +43,11 @@ def Ty.encodes : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
   | .list t | .bag t => Ty.encodes t
   | .tuple ts => Ty.encodess ts
-  | .adt 0 _ _ => false
-  | .adt 1 _ vs => match vs with
-    | [⟨_, [], _⟩] => true
-    | _ => false
-  | .adt (_ + 2) _ vs => decide (vs.map (·.name)).Nodup && Ty.encodesAlts vs
+  | .adt i _ vs =>
+    if i = PreludeTy.nil.index then (match vs with
+      | [⟨_, [], _⟩] => true
+      | _ => false)
+    else decide (vs.map (·.name)).Nodup && Ty.encodesAlts vs
   | .table k v => Ty.encodes k && Ty.encodes v
   | .fn .. | .param _ | .dsl .. => false
 def Ty.encodess : List Ty → Bool

@@ -81,7 +81,6 @@ def freshOf : Option IdV → Option IdV
 section
 variable (name : IdV → Option String)
 
--- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
 mutual
 def enc : (t : Ty) → t.den0 → Option Wire
   | .int, n | .span, n => some (.num n)
@@ -91,7 +90,7 @@ def enc : (t : Ty) → t.den0 → Option Wire
   | .bag t, xs => ((Ty.sortBy t xs).mapM (enc t)).map .arr
   | .tuple ts, x => (encs ts x).map .arr
   | .adt i _ vs, x =>
-    if i = 0 then none else if i = 1 then encNil vs x
+    if i = PreludeTy.nil.index then encNil vs x
     else if (vs.map (·.name)).Nodup then encAlts vs x else none
   | .table k v, x => ((Ty.sortKeys k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point _, n => some (.num n)
@@ -109,6 +108,9 @@ def encAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option
     pure (.obj (("tag", .str n) :: keys.zip ws))
   | _ :: vs, .inr y => encAlts vs y
 end
+
+theorem enc_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (x : (Ty.adt i a vs).den0) :
+    enc name (.adt i a vs) x = if (vs.map (·.name)).Nodup then encAlts name vs x else none := ite_eq_right hi
 
 end
 
@@ -130,7 +132,7 @@ def dec : (t : Ty) → Wire → Option t.den0
   | .bag t, .arr ws => ws.mapM (dec t)
   | .tuple ts, .arr ws => decs ts ws
   | .adt i _ vs, w =>
-    if i = 0 then none else if i = 1 then decNil vs w
+    if i = PreludeTy.nil.index then decNil vs w
     else if (vs.map (·.name)).Nodup then
       match w with
       | .obj kvs => do
@@ -164,6 +166,13 @@ def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) 
       if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
     else (decAlts kvs tag vs).map .inr
 end
+
+theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (w : Wire) :
+    dec lookup (.adt i a vs) w = if (vs.map (·.name)).Nodup then (match w with
+      | .obj kvs => do
+        let .str tag ← kvs.lookup "tag" | none
+        decAlts lookup kvs tag vs
+      | _ => none) else none := ite_eq_right hi
 
 end
 

@@ -53,24 +53,22 @@ theorem enc_tree : (t : Ty) → (x : t.den0) → (w : Wire) → enc name t x = s
     refine ⟨.seq tes, .seq tls, by simp [valTree, h1], by simp [wireTree, h2], ?_⟩
     simp only [Tree.map, Tree.maps_eq]
     exact Tree.same_seq.2 (forall2_map_left_iff.2 h3)
-  | .adt 0 _ _, _, _, h => nomatch (show (none : Option _) = some _ from h)
-  | .adt 1 _ vs, x, w, h => by
-    have hw : enc name (.adt 1 _ vs) x = encNil vs x := rfl
-    rw [hw] at h
-    obtain rfl := encNil_null h
-    refine ⟨.atom (.atom "nil"), .atom (.atom "nil"), by simp [valTree, h, litTree], by simp [wireTree, decNil_encNil vs x _ h, litTree], rfl⟩
-  | .adt (i + 2) a vs, x, w, h => by
-    have h : (if (vs.map (·.name)).Nodup then encAlts name vs x else none) = some w := h
+  | .adt i a vs, x, w, h => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi
+      have hw : enc name (.adt PreludeTy.nil.index _ vs) x = encNil vs x := rfl
+      rw [hw] at h
+      obtain rfl := encNil_null h
+      refine ⟨.atom (.atom "nil"), .atom (.atom "nil"), by simp [valTree, h, litTree], by simp [wireTree, decNil_encNil vs x _ h, litTree], rfl⟩
+    rw [enc_adt name hi] at h
     split at h
     case isFalse => cases h
     case isTrue hnd =>
     obtain ⟨kvs, tag, rfl, htag, te, tl, h1, h2, h3⟩ := encAlts_trees vs hnd x w h
     refine ⟨te, tl, ?_, ?_, h3⟩
-    · show (if (vs.map (·.name)).Nodup then valAlts vs x else none) = some te
+    · rw [valTree_adt hi]
       simp only [hnd, ↓reduceIte, h1]
-    · show (if (vs.map (·.name)).Nodup then (do
-        let .str tag ← kvs.lookup "tag" | none
-        wireAlts kvs tag vs) else none) = some tl
+    · rw [wireTree_adt hi]
       simp only [hnd, ↓reduceIte, htag, Option.bind_eq_bind, Option.bind_some, h2]
   | .table k v, x, w, h => by
     rw [enc, Option.map_eq_some_iff] at h
@@ -220,17 +218,17 @@ theorem valTree_leaves : (t : Ty) → (x : t.den0) → (te : Tree Key) → valTr
     obtain ⟨tes, htes, rfl⟩ := hx
     simp only [Tree.leaves, idsOf]
     exact valTrees_leaves ts x tes htes
-  | .adt 0 _ _, _, _, hx => nomatch (show (none : Option _) = some _ from hx)
-  | .adt 1 _ vs, x, te, hx => by
-    have e : valTree (.adt 1 _ vs) x = (encNil vs x).bind litTree := rfl
-    rw [e, Option.bind_eq_some_iff] at hx
-    obtain ⟨w, hw, hl⟩ := hx
-    obtain rfl := encNil_null hw
-    simp only [litTree, Option.some.injEq] at hl
-    subst hl
-    simp [Tree.leaves, idsOf, encNil_ids hw, freshKeys]
-  | .adt (i + 2) a vs, x, te, hx => by
-    have hx : (if (vs.map (·.name)).Nodup then valAlts vs x else none) = some te := hx
+  | .adt i a vs, x, te, hx => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi
+      have e : valTree (.adt PreludeTy.nil.index _ vs) x = (encNil vs x).bind litTree := rfl
+      rw [e, Option.bind_eq_some_iff] at hx
+      obtain ⟨w, hw, hl⟩ := hx
+      obtain rfl := encNil_null hw
+      simp only [litTree, Option.some.injEq] at hl
+      subst hl
+      simp [Tree.leaves, idsOf, encNil_ids hw, freshKeys]
+    rw [valTree_adt hi] at hx
     split at hx
     · simp only [idsOf]
       exact valAlts_leaves vs x te hx

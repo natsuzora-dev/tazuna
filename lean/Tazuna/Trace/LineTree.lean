@@ -16,7 +16,6 @@ def litTree {α : Type} : Wire → Option (Tree α)
 
 section
 
--- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
 mutual
 def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .int, n | .span, n => some (.atom (.int n))
@@ -26,7 +25,7 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .bag t, xs => (xs.mapM (valTree t)).map .bag
   | .tuple ts, x => (valTrees ts x).map .seq
   | .adt i _ vs, x =>
-    if i = 0 then none else if i = 1 then (encNil vs x).bind litTree
+    if i = PreludeTy.nil.index then (encNil vs x).bind litTree
     else if (vs.map (·.name)).Nodup then valAlts vs x else none
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point _, n => some (.atom (.int n))
@@ -45,7 +44,9 @@ def valAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option
   | _ :: vs, .inr y => valAlts vs y
 end
 
--- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
+theorem valTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (x : (Ty.adt i a vs).den0) :
+    valTree (.adt i a vs) x = if (vs.map (·.name)).Nodup then valAlts vs x else none := ite_eq_right hi
+
 mutual
 def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .int, .num n | .span, .num n => some (.atom (.int n))
@@ -55,8 +56,7 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .bag t, .arr ws => (ws.mapM (wireTree t)).map .bag
   | .tuple ts, .arr ws => (wireTrees ts ws).map .seq
   | .adt i _ vs, w =>
-    if i = 0 then none
-    else if i = 1 then (if (decNil vs w).isSome then litTree w else none)
+    if i = PreludeTy.nil.index then (if (decNil vs w).isSome then litTree w else none)
     else if (vs.map (·.name)).Nodup then
       match w with
       | .obj kvs => do
@@ -87,6 +87,13 @@ def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty))
       if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
     else wireAlts kvs tag vs
 end
+
+theorem wireTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (w : Wire) :
+    wireTree (.adt i a vs) w = if (vs.map (·.name)).Nodup then (match w with
+      | .obj kvs => do
+        let .str tag ← kvs.lookup "tag" | none
+        wireAlts kvs tag vs
+      | _ => none) else none := ite_eq_right hi
 
 variable (v : ServiceV)
 

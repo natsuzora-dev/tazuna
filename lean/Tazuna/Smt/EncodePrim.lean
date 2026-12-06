@@ -385,7 +385,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     have hv := hnext () () trivial v c1 h1
     have he := ctorOf_rel (M := M) (vs := [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) ⟨1, by simp⟩ [⟨_, t⟩] err h3 (rej, ())
       ⟨_, _, rfl, (rel_sorted? (need_ok.1 h2) _).1 hrej, rfl⟩
-    show RelV L (.adt 2 [_, _] [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) (if Ty.toBool b then next () else Ty.error rej)
+    show RelV L (Ty.result _ _) (if Ty.toBool b then next () else Ty.error rej)
       (Term.denote M (Term.ite sb v err))
     simp only [Holds, tt, Term.denote, hb', Val.toBool] at hc ⊢
     by_cases hbt : Ty.toBool b = true
@@ -403,7 +403,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨terr, h5, hr⟩ := map_ok.1 hr
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
-    change RelV L (.adt 2 [_, _] [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) (match lookupBy (Ty.deq _) key tb.1 with
+    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => Ty.ok v
       | none => Ty.error (e := Ty.nil) (.inl ())) ((Term.ite hit tok terr).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with
@@ -428,7 +428,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     obtain ⟨err, h6, hr⟩ := map_ok.1 hr
     cases hr
     obtain ⟨hhit, hval⟩ := lookup_rel ht key kt ((rel_sorted? (need_ok.1 h1) _).1 hk) h2
-    change RelV L (.adt 2 [_, _] [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) (match lookupBy (Ty.deq _) key tb.1 with
+    change RelV L (Ty.result _ _) (match lookupBy (Ty.deq _) key tb.1 with
       | some v => next (v, ())
       | none => Ty.error rej) ((Term.ite hit v err).denote M)
     cases hl : lookupBy (Ty.deq _) key tb.1 with

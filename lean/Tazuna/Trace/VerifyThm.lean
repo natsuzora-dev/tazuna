@@ -64,19 +64,16 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .tuple ts, .arr ws, h => by
     show decs f ts ws = decs g ts ws; exact decs_congr ts ws (by simpa [Wire.strs] using h)
-  | .adt 0 _ vs, w, _ => rfl
-  | .adt 1 _ vs, w, _ => rfl
-  | .adt (i + 2) _ vs, .obj kvs, h => by
-    show ((if (vs.map (·.name)).Nodup then (do
-      let .str tag ← kvs.lookup "tag" | none
-      decAlts f kvs tag vs) else none) : Option (Ty.semAltsWith Dsl.base vs).1) =
-      (if (vs.map (·.name)).Nodup then (do
-      let .str tag ← kvs.lookup "tag" | none
-      decAlts g kvs tag vs) else none)
-    simp only [Wire.strs] at h
-    simp only [decAlts_congr kvs _ vs h]
-  | .adt (_ + 2) _ _, .null, _ | .adt (_ + 2) _ _, .bool _, _ | .adt (_ + 2) _ _, .num _, _
-  | .adt (_ + 2) _ _, .str _, _ | .adt (_ + 2) _ _, .arr _, _ => rfl
+  | .adt i _ vs, w, h => by
+    by_cases hi : i = PreludeTy.nil.index
+    · subst hi; rfl
+    rw [dec_adt f hi, dec_adt g hi]
+    cases w with
+    | obj kvs =>
+      simp only [Wire.strs] at h
+      simp only [decAlts_congr kvs _ vs h]
+      rfl
+    | _ => rfl
   | .table k v, .arr ws, h => by
     have e : ∀ f' : String → Option IdV, dec f' (.table k v) (.arr ws) = (do
         let pairs ← ws.mapM fun (w : Wire) => match w with
