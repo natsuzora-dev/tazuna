@@ -318,9 +318,9 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    change ReachAlts P _ (match lookupBy _ k t.1 with
+    change ReachAlts P _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
-    cases hl : lookupBy _ k t.1 with
+    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
@@ -351,8 +351,8 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
     exact key _
   case tableLookup =>
     rintro ⟨t, k, rej, next, ⟨⟩⟩ ⟨ht, -, hr, hn, -⟩
-    change ReachAlts P _ (match lookupBy _ k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
-    cases hl : lookupBy _ k t.1 with
+    change ReachAlts P _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with | .some v => next (v, ()) | .none => Ty.error rej)
+    cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩

@@ -146,8 +146,6 @@ theorem resolve_sourced (services : List ServiceDecl) (externals : List External
   rw [hvs]
   exact sourceOwner_mem ho
 
--- The built-in's arity (`Prim.ok`) guarantees the type argument, so that default is never read.
-set_option linter.tazuna.silentDefault false in
 def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.inst args).den
   | .length, _, _ => fun (s, ()) => Gleam.length s.1
   | .bagFromList, _, _ => fun (xs, ()) => xs
@@ -159,14 +157,14 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .bagSum, _, _ => fun (xs, f, ()) => sumBy (fun x => f (x, ())) xs
   | .bagAny, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.any fun x => Ty.toBool (f (x, ())))
   | .bagAll, _, _ => fun (xs, f, ()) => Ty.ofBool (xs.all fun x => Ty.toBool (f (x, ())))
-  | .bagContains, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.deq (args[0]?.getD (.param 0)) x))
+  | .bagContains, args, _ => fun (xs, x, ()) => Ty.ofBool (xs.any (Ty.deq ((Ty.param 0).inst args) x))
   | .bagMinBy, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· < ·) (fun x => f (x, ())) xs)
   | .bagMaxBy, _, _ => fun (xs, f, ()) => Ty.ofPick (pick (· > ·) (fun x => f (x, ())) xs)
   | .tableNew, _, _ => fun () => Builtin.tableEmpty
   | .tableFromList, _, _ => fun (pairs, ()) => pairs.foldl (fun t (k, v, ()) => Builtin.tableInsert k v t) tableEmpty
   | .tableInsert, _, _ => fun (t, k, v, ()) => Builtin.tableInsert k v t
   | .tableRemove, _, _ => fun (t, k, ()) => Builtin.tableRemove k t
-  | .tableGet, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq (args[0]?.getD (.param 0))) k t.1 with
+  | .tableGet, args, _ => fun (t, k, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
     | .some v => Ty.ok v
     | .none => Ty.error (e := Ty.nil) (.inl ())
   | .tableSize, _, _ => fun (t, ()) => (t.1.length : Int)
@@ -345,7 +343,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
     .reaction x.name
   | .fresh, _, _ => fun (step, label, ()) => IdV.fresh step label
   | .outsideId, _, _ => fun (name, ()) => IdV.named name
-  | .tableLookup, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq (args[0]?.getD (.param 0))) k t.1 with
+  | .tableLookup, args, _ => fun (t, k, rejection, next, ()) => match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
     | .some v => next (v, ())
     | .none => Ty.error rejection
 

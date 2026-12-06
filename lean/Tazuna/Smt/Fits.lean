@@ -52,8 +52,6 @@ def insertsFit {k v : Carrier} (n : Nat) : List (k.1 × v.1 × Unit) → (Carrie
 section
 variable (S : Ty → Nat)
 
--- The built-in's arity (`Prim.ok`) guarantees the type argument, so the default is never read.
-set_option linter.tazuna.silentDefault false in
 def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args = true → Fitting (p.ty.inst args)
   | .bagFromList, args, _ => fun (xs, ()) _ => (xs.length ≤ S (.bag ((Ty.param 0).inst args)), ())
   | .bagInsert, args, _ => fun (xs, _, ()) _ => (xs.length + 1 ≤ S (.bag ((Ty.param 0).inst args)), ())
@@ -74,7 +72,7 @@ def _root_.Tazuna.Ir.Prim.fits : (p : Prim) → (args : List Ty) → p.ok args =
     (insertsFit (S (.table ((Ty.param 0).inst args) ((Ty.param 1).inst args))) pairs Builtin.tableEmpty, ())
   | .require, _, _ => fun (holds, _, _, ()) (_, _, fn, ()) => (if Ty.toBool holds then (fn () ()).1 else True, ())
   | .tableLookup, args, _ => fun (t, k, _, _, ()) (_, _, _, fn, ()) =>
-    (match lookupBy (Ty.deq (args[0]?.getD (.param 0))) k t.1 with
+    (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
       | .some v => (fn (v, ()) (Fitting.dflt _, ())).1
       | .none => True, ())
   | p, args, _ => Fitting.dflt (p.ty.inst args)

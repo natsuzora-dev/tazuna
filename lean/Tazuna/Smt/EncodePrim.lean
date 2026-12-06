@@ -756,7 +756,6 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     refine (anySlotT_den ha).trans ?_
     rw [hperm.any_eq]
     simp only [Prim.den, toBool_ofBool]
-    rfl
   case fresh =>
     simp only [primCode] at h; cases h
     intro ⟨step, index, ()⟩ ⟨ss, si, ()⟩ ⟨hs, hi, _⟩ r c hr _
