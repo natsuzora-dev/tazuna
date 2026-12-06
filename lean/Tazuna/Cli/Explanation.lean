@@ -131,12 +131,12 @@ def ProveKind.explanation : ProveKind → Explanation
     .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
     [req .service, req .target, req .step, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
-    [req .service, req .target, req .step, req .from, req .state, req .violated, req .assumes]⟩
-  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .step, req .assumes]⟩
+    [req .service, req .target, req .step, req .state, req .violated]⟩
+  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .step]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
       `Tazuna.Ir.commute_violates],
-    [req .service, req .target, req .step, req .from, req .state, onTag .input target stepped,
+    [req .service, req .target, req .step, req .state, onTag .input target stepped,
       onTag .after target stepped, onTag .outcome target stepped, onTag .out target stepped,
       onTag .firstEffect target commute, onTag .secondEffect target commute,
       onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
@@ -192,7 +192,8 @@ def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
     [req .service, questionTarget, opt .step "for prove, and for search where one input kind's step has the gap",
       req .gap, widenedSlot]⟩
-  | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line, req .tries]⟩
+  | .tryLimit => ⟨s!"{docOf% UndecidedKind.tryLimit} The most tries verify makes is a fixed number: {Trace.tryLimit}.",
+    .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line]⟩
 
 namespace Kind
 
@@ -207,7 +208,7 @@ def explanation : Kind → Explanation
     [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++ [req .message]⟩
   | illegal k => ⟨k.means, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",
-    if k = .minimum then [req .message, req .where, req .number, req .value, req .least] else [req .message]⟩
+    if k = .minimum then [req .where, req .number, req .value, req .least] else [req .message]⟩
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [req .service]⟩
   | fault k => k.explanation
   | test k => k.explanation

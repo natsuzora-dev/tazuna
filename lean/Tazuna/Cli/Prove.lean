@@ -159,7 +159,7 @@ def initReports (targets : List Target) : List Report :=
     | .fault (.invariant none r) =>
       if broken.contains r then
         let st := (stateWire c.T s).run' {}
-        some ⟨v.name, .initial, .target g, .model [(.from, Json.str "initial"), (.state, st.toJson),
+        some ⟨v.name, .initial, .target g, .model [(.state, st.toJson),
           (.violated, Json.arr ((nameSet broken).map Json.str).toArray)]⟩
       else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
@@ -186,7 +186,7 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
     | none => pure Json.null
   let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
-  pure [(.from, Json.str "validState"), (.state, st.toJson), (.input, inp.toJson), (.after, aft),
+  pure [(.state, st.toJson), (.input, inp.toJson), (.after, aft),
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
 -- A step that does not reach its invariant check shows no rules broken there.
@@ -315,7 +315,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
         let w2 ← effectWire c.T (EffectV.own e2)
         let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
         let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
-        pure [(.from, Json.str "validState"), (.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
+        pure [(.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
           (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
       .ok (.model (shown ++ [(.violated, Json.arr (why.map Json.str).toArray)]))
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
@@ -453,10 +453,9 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (LineField × Json))
   | ⟨s, .initial, .target g, .unsat⟩ =>
-    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text),
-      assumes .initial g])
+    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text)])
   | ⟨s, step, .target g, .unsat⟩ =>
-    let common := [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text), assumes step g] ++
+    let common := [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text), assumes g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
@@ -467,24 +466,23 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
       | some bs => (.prove .withinBounds, common ++ [m.field bs])
   | ⟨_, _, .bound, .unsat⟩ | ⟨_, _, .bound, .model _⟩ | ⟨_, _, .respBound _, .unsat⟩ | ⟨_, _, .respBound _, .model _⟩ =>
     none
+  | ⟨s, .initial, .target g, .model fields⟩ =>
+    some (.prove .violated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text)] ++
+      fields)
   | ⟨s, step, .target g, .model fields⟩ =>
-    let kind : ProveKind := match step with
-      | .initial => .violated
-      | _ => .unproved
-    some (.prove kind, [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text)] ++ fields ++
-      [assumes step g] ++ widenedField g)
+    some (.prove .unproved, [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text)] ++ fields ++
+      [assumes g] ++ widenedField g)
   | ⟨s, step, q, .undecided k fields⟩ =>
     some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
       [(.step, Json.str step.text)] ++ fields ++ q.target?.toList.flatMap widenedField))
 where
   widenedField (g : Target) : List (LineField × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
-  assumes (step : LineStep) (g : Target) : LineField × Json :=
-    assumesField <| match g, step with
-      | .commute .., _ => Step.Assumption.ofSteps.map .run
-      | .response _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
-      | _, .initial => []
-      | _, _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
+  assumes (g : Target) : LineField × Json :=
+    assumesField <| match g with
+      | .commute .. => Step.Assumption.ofSteps.map .run
+      | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
+      | _ => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
 inductive Leaves where
   | settled

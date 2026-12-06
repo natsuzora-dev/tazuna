@@ -284,7 +284,6 @@ def LineField.spec : LineField → FieldSpec
   | .outsideIds => ⟨"how many outside ids the spec does not name the kind tries", .int⟩
   | .uncoveredTimes => ⟨"each way the service computes with times beyond what times_cover and clockTimes_cover cover, one step comparing the time it takes with the state's time and instants moved by at most one written length: toMilliseconds (duration.to_milliseconds), durationFromValue (a duration of no literal amount), diff (instant.diff), sum (instant.add on an instant other than a context's now), inputTimes (an input kind that carries more than one instant) and keptTimes (the state can keep an instant to a later step, which compares it with times an earlier step took); where it lists one, explore may not try a time that tells two runs apart, so a target it finds no run of gets Explore.inconclusive", .list (.enum (Ir.TimeUse.Tag.all.map (·.name)))⟩
   | .untried => ⟨"each input kind with the fields that try no value, an Id field where it tries no such outside id, so explore tries no input of the kind that holds one", .list (.obj [req .inputKind, req .inputFields])⟩
-  | .«from» => ⟨"initial: from the initial state; validState: from any state of the right shape", .enum ["initial", "validState"]⟩
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"an input's value, as wire values: the step's, or an effect's", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, null where the step does not reach it", .wire⟩
@@ -303,7 +302,6 @@ def LineField.spec : LineField → FieldSpec
   | .expected => ⟨"the line or lines the snapshot or the spec has there, null for none", .oneOf [.str, .list .str, .null]⟩
   | .actual => ⟨"the line or lines the run or the trace has there, null for none", .oneOf [.str, .list .str, .null]⟩
   | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩
-  | .tries => ⟨s!"the most tries verify makes to bind a trace's names to the spec's ids, a fixed number: {Trace.tryLimit}", .int⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
@@ -312,9 +310,9 @@ def LineField.spec : LineField → FieldSpec
   | .reason => ⟨"for a definitional basis, why the kind names no theorem", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
   | .version => ⟨"the version", .str⟩
-  | .«where» => ⟨"where the number is written, as the message says it: the service, machine or response, the model and the scope's service, or the model alone for its resource limit", .str⟩
+  | .«where» => ⟨"where the number is written: the service, machine or response, the model and the scope's service, or the model alone for its resource limit", .str⟩
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
-  | .value => ⟨"the number written, a duration in milliseconds", .int⟩
+  | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩
   | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.covered's states over every service), transitions (the sum of its transitions) or undecided (the Undecided lines)", .enum (Measure.all.map (·.name))⟩
   | .spent => ⟨"the run's measure", .int⟩

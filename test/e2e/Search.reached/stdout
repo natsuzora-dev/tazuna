@@ -1,4 +1,4 @@
-{"assumes":[],"kind":"Prove.notViolated","service":"counter","step":"initial","target":{"rule":"not negative","tag":"invariant"}}
+{"kind":"Prove.notViolated","service":"counter","step":"initial","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","step":"command add","target":{"command":"add","rule":"grows","tag":"ensures"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"counter","step":"command add","target":{"request":"audit","tag":"effect"}}

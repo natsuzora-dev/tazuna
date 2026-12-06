@@ -168,6 +168,6 @@ def verify (root dir path : String) : CliM Unit := do
         | .fault n f =>
           printLine (.fault f.kind) ([at_, (.line, Json.num n)] ++ f.fields)
         | .tryLimit n =>
-          printLine (.undecided .tryLimit) [at_, (.line, Json.num n), (.tries, Json.num tryLimit)]
+          printLine (.undecided .tryLimit) [at_, (.line, Json.num n)]
 
 end Tazuna.Cli

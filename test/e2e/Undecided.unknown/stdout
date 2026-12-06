@@ -1,11 +1,11 @@
-{"assumes":[],"kind":"Prove.notViolated","service":"cubes","step":"initial","target":{"rule":"no cube sum","tag":"invariant"}}
+{"kind":"Prove.notViolated","service":"cubes","step":"initial","target":{"rule":"no cube sum","tag":"invariant"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"command set"}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"command set","target":{"rule":"no cube sum","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","rule":"no cube sum","tag":"invariantTaken"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"cubes","step":"command set","target":{"tag":"cascade"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"clock"}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"cubes","step":"clock","target":{"rule":"no cube sum","tag":"invariant"}}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","rule":"no cube sum","tag":"invariantTaken"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[]},"model":"model"},"service":"cubes","step":"clock","target":{"tag":"cascade"}}
-{"assumes":[],"kind":"Prove.notViolated","service":"tasks","step":"initial","target":{"rule":"always","tag":"invariant"}}
+{"kind":"Prove.notViolated","service":"tasks","step":"initial","target":{"rule":"always","tag":"invariant"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"tasks","step":"command add"}
 {"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"},{"checkedBy":"semantics","rule":"always","tag":"invariantTaken"}],"kind":"Prove.withinBounds","scope":{"bounds":{"atMost":1,"except":[{"atMost":2,"field":["tasks"]}]},"model":"model"},"service":"tasks","step":"command add","target":{"tag":"cascade"}}
 {"cause":"resourceLimit","kind":"Undecided.unknown","scope":{"model":"model","resourceLimit":1},"service":"tasks","step":"clock"}
