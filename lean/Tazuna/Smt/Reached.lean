@@ -115,7 +115,7 @@ structure Embeddable (v : ServiceV) (shs : List (PendingShape v.event)) : Prop w
   pending : (pendingTable shs).embeddable = true
   machines : ∀ m ∈ v.machines, m.table.embeddable = true
 
-theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P T v) :
+theorem _root_.Tazuna.Ir.Checked.embeddable {P : List AnySite} (chk : Checked P v) :
     Embeddable v (shapes v) := by
   obtain ⟨⟨her, -⟩, hms, hep, -⟩ := stateTysOk_iff.1 chk.stateTysOk
   exact ⟨her, embeddable_pending hep, fun m hm => (hms m hm).1⟩
@@ -340,7 +340,7 @@ theorem within_init (h : initFits L v = true) : Within L (shapes v) (Step.State.
   simp only [initFits, Bool.and_eq_true] at h
   exact ⟨⟨noPending _, rfl, h.1⟩, h.2⟩
 
-theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State v}
+theorem inputs_fit (chk : Checked P v) (hin : inputsFit L v = true) {s : State v}
     (hW : Within L (shapes v) s) (x : Input v) (hxb : L.written.input x = true) :
     (inputVals L chk.callerData x).isSome ∨ step v s x = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   have hall : ∀ t ∈ inputTys v, t.isData = true ∧ fitsAll L L.written.atMost t = true := fun t ht => by
@@ -391,7 +391,7 @@ theorem inputs_fit (chk : Checked P T v) (hin : inputsFit L v = true) {s : State
         (v.machines.get t.machine).key_data t.key hxb)
       simp only [inputVals, hw, Option.map_some, Option.isSome_some]
 
-theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+theorem within_step (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
@@ -411,7 +411,7 @@ theorem within_step (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     · rw [h.2.2.1]; exact hW
   · rw [hu]; exact hW
 
-theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem run_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (is : List (Input v))
@@ -431,7 +431,7 @@ theorem run_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv
       (step_keys s hkeys x) hxs (fun y hy => hib y (List.mem_cons_of_mem _ hy))
       (within_step chk senv hin hb hinv hsupp hheld hkeys hW x (hib x List.mem_cons_self))
 
-theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem line_proved (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hb : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp)
@@ -446,7 +446,7 @@ theorem line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEn
     kind_fault chk senv g f hf hinv hsupp hkeys hheld hW.2 x hxb inp
       (hq.imp_right fun ⟨a, ha, h⟩ => ⟨a, ha, h.imp_right False.elim⟩) hcov⟩
 
-theorem proved_sound (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem proved_sound (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     (g : FaultTarget) (f : Fault) (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), FaultLine L P v senv coded g False inp)

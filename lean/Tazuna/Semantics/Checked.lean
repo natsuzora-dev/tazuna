@@ -34,7 +34,7 @@ as its equality, so a value written reads back as the same value. -/
 def _root_.Tazuna.Ir.ServiceV.wireOk (v : ServiceV) : Bool :=
   v.wireTys.all fun t => t.encodes && t.ordered && t.comparable
 
-structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop where
+structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   sites : SitesUnique P
   reach : v.Reach P
   keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
@@ -56,8 +56,8 @@ structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop w
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
   literalRules : v.literalRules = true
 
-theorem Checked.stateTysOk {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P T v) : v.stateTysOk = true := by
+theorem Checked.stateTysOk {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : v.stateTysOk = true := by
   have hl := hk.loaded
   obtain ⟨hr, hm, he, hc, hpk⟩ := hk.plainKeys
   simp only [ServiceV.loadedTys, ServiceV.stateTys, List.all_eq_true] at hl
@@ -80,18 +80,18 @@ theorem stateTysOk_iff {v : ServiceV} : v.stateTysOk = true ↔
       (v.event.embeddable = true ∧ v.event.plainKeys = true) ∧ (v.caller.embeddable = true ∧ v.caller.plainKeys = true) := by
   simp [ServiceV.stateTysOk, ServiceV.stateTys, forall_and, and_assoc]
 
-theorem Checked.machines {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P T v) : ∀ m ∈ v.machines, m.Reach P := hk.reach.machines
+theorem Checked.machines {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : ∀ m ∈ v.machines, m.Reach P := hk.reach.machines
 
-theorem Checked.reactions {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P T v) : ∀ x ∈ v.reactions, x.Reach P := hk.reach.reactions
+theorem Checked.reactions {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : ∀ x ∈ v.reactions, x.Reach P := hk.reach.reactions
 
-theorem Checked.recordsComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P T v) : v.records.comparable = true := by
+theorem Checked.recordsComparable {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : v.records.comparable = true := by
   exact comparable_of_embeddable _ (stateTysOk_iff.1 hk.stateTysOk).1.1
 
-theorem Checked.machinesComparable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (hk : Checked P T v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
+theorem Checked.machinesComparable {P : List AnySite} {v : ServiceV}
+    (hk : Checked P v) : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true := fun m hm => by
   refine ⟨comparable_of_plain _ (Ty.plain_of_orderable _ (hk.keys m hm).1), ?_⟩
   have hm' := ((stateTysOk_iff.1 hk.stateTysOk).2.1 m hm).1
   simp only [MachineV.table, Ty.embeddable, Bool.and_eq_true] at hm'
@@ -108,7 +108,7 @@ structure CheckedSpec where
   root : Ty
   program : Program root
   spec : SpecV
-  checked : ∀ v ∈ spec.services, Checked program.defs.sites program.types v
+  checked : ∀ v ∈ spec.services, Checked program.defs.sites v
   handles : ∀ h ∈ program.defs.handles, h.Named spec
   self : ∀ R : ValRen, ∀ v ∈ spec.services, v.Self R
 
@@ -259,7 +259,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk = true)
     (h : SpecV.illegal T s handles P ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
-    ∀ v ∈ s.services, Checked P T v := by
+    ∀ v ∈ s.services, Checked P v := by
   intro v hv
   have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
     (spec_nil h (r := SpecFindings.unlistedSends) (by simp [SpecFindings.rules])) v hv)
@@ -323,8 +323,8 @@ theorem handles_ok {T : List TypeDecl} {s : SpecV} {handles : List HandleSite} {
     · simp only [hb] at hu; cases hu
     · rfl
 
-theorem Checked.callerData {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Checked P T v) : v.caller.isData = true :=
+theorem Checked.callerData {P : List AnySite} {v : ServiceV}
+    (chk : Checked P v) : v.caller.isData = true :=
   isData_of_embeddable _ (stateTysOk_iff.1 chk.stateTysOk).2.2.2.2.2.1
 
 end Tazuna.Ir

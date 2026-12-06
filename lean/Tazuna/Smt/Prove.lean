@@ -274,8 +274,8 @@ theorem stateContext_ok (coded : StateCoded L v) :
     | .ok _, _ => rfl
   exact get _ _
 
-theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
-    (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
+theorem stateContext_holds {M : Model} {P : List AnySite}
+    (chk : Checked P v) (coded : StateCoded L v) {s : State v}
     (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) (hsupp : Step.StateBelowCounter s) :
     Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded

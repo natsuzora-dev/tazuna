@@ -217,7 +217,7 @@ theorem ReadOk.withFresh {base : List (Pending v.event)} {outs : List OutLine} {
     (h : ReadOk P base outs n0 a) (k : Nat) : ReadOk P base outs n0 (a.withFresh k) :=
   ⟨h.self, h.inv.congr rfl, h.queue, h.sent, h.next⟩
 
-theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
+theorem ReadOk.run (chk : Checked P v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
     {n0 : Nat} {a b : Acc v} (h : ReadOk P base outs n0 a) {e : OwnEffectV v.event}
     (he : OwnEffectV.Rel ValRen.refl e e) (hb : runOwn a e = .ok b) : ReadOk P base outs n0 b := by
   obtain ⟨W, hW, ha⟩ := h.self
@@ -230,7 +230,7 @@ theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pend
       runOwn_inv chk.sites chk.reach a h.inv e hb, runOwn_queue chk.sites chk.reach a h.inv h.queue e hb,
       runOwn_sent a e h.sent b hb, by have := h.next; omega⟩
 
-theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending v.event)} {outs : List OutLine}
+theorem orderTerm_read (chk : Checked P v) {n0 f0 : Nat} {base : List (Pending v.event)} {outs : List OutLine}
     (hb : ∀ p ∈ base, p.id < n0) (houts : Multi (OutLine.Rel ⟨ValRen.refl, PartialBijection.refl⟩) outs outs)
     (hob : ∀ o ∈ outs, o.id < n0) {A X : Acc v} (hA : ReadOk P base outs n0 A) (hX : ReadOk P base outs n0 X)
     (h : orderTerm id n0 A = orderTerm id n0 X) : RenamedFrom f0 n0 A X := by
@@ -293,7 +293,7 @@ theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending
     sort_read (fun a ha b hb => ownTerm_read hP hR (hA.queue a ha) (hX.queue b hb)) hown⟩,
     hfr, hnx, hA.next, fun _ _ => rfl, hW⟩
 
-theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc v} (ha : BelowCounter a0)
+theorem commuteOrders_sound (chk : Checked P v) (hv : v.Equivariant) {a0 : Acc v} (ha : BelowCounter a0)
     (hi : PendingInv P a0.state) (hq : QueueOk P a0) {e1 e2 : OwnEffectV v.event}
     (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2)

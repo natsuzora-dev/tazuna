@@ -519,7 +519,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 
-theorem clock_parts {P : List AnySite} (chk : Checked P T v)
+theorem clock_parts {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {S : SymState L v shs} (hR : StateRel M L shs S s) {st : Term .int} (hst : st.denote M = .int time)
@@ -578,7 +578,7 @@ def ClockOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingSha
     else r = ⟨s, .halted (.refused .timerLate), [], []⟩
   else r = ⟨s, .halted (.refused .clockBackwards), [], []⟩
 
-theorem clock_encode {P : List AnySite} (chk : Checked P T v)
+theorem clock_encode {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hinv : Step.PendingInv P s) (time : Int) (t : Option (TimerRef v))
     {fin : ServiceCode L v} (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)

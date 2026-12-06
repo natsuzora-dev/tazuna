@@ -63,14 +63,14 @@ theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs :
       cases i <;> first | rfl | exact hx _ hi
     · cases h
 
-def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.event v.caller)) :
+def scenarioTrace (chk : Ir.Checked P v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
   let ⟨xs, hnf⟩ ← scenarioInputs v steps
   match firstUnshown [] (State.init v) xs 1 with
   | some k => throw (.badStep k .unshownId)
   | none => pure (traceOf chk xs hnf)
 
-theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
+theorem scenarioTrace_reads {chk : Ir.Checked P v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
     {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
   simp only [bind, Except.bind] at h

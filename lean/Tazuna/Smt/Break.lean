@@ -93,7 +93,7 @@ theorem unrollBase_tys_succ (senv : ServiceEnv L v (shapes v)) {fs : List (Optio
   simp only [UnrollPart.append, Nat.zero_add, unrollSteps, List.append_nil]
   exact congrArg _ (unrollOne_tys (P := P) (senv := senv) .taken goal _ S _ shown fs.length _ none p).1
 
-theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {d : Nat} (hc : BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
@@ -262,7 +262,7 @@ theorem noModel_breaks (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) 
       List.drop_eq_getElem_cons (by omega), List.map_cons, show d - ps.length - 1 + 1 = d - ps.length by omega, hx]
 
 
-theorem noModel_breaks_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem noModel_breaks_upto (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     {g : FaultTarget} {k : Nat} (hc : ∀ d, 1 ≤ d → d ≤ k → BreakCover (P := P) senv coded g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 ≤ k)

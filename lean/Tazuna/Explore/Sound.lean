@@ -57,7 +57,7 @@ theorem mem_sortIds {xs : List IdV} {a : IdV} (h : a ∈ sortIds xs) : a ∈ xs 
   rw [List.mem_eraseDups, List.mem_mergeSort] at h
   exact h
 
-theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P T v) {n : Node v} (hi : PendingInv P n.state)
+theorem inputsOf_valid {P : List AnySite} (chk : Ir.Checked P v) {n : Node v} (hi : PendingInv P n.state)
     (hs : StateBelowCounter n.state) (hsh : ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state) {x : Input v} (hx : x ∈ inputsOf sc n) :
     x.Valid n.state := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
@@ -101,7 +101,7 @@ theorem move_next_shown {n n' : Node v} {x : Input v} (h : (move w n x).next = s
     · cases h; rfl
     · cases h
 
-theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) {k : Nat}
+theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) {k : Nat}
     {n : Node v} (h : Reach w sc k n) : StateBelowCounter n.state ∧ ∀ a ∈ n.shown, a ∈ stateLeaves idLeaf n.state := by
   induction h with
   | init _ => exact ⟨init_supp hv, by simp [Node.init]⟩
@@ -431,7 +431,7 @@ theorem option_rel_refl {α : Type} {r : α → α → Prop} (hr : ∀ a, r a a)
   | none => .none
   | some a => .some (hr a)
 
-theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
+theorem sim_move (chk : Ir.Checked P v) (ho : Ordered v) {a b : Node v} (h : Sim P a b) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel (Sim P) (move w a x).next (move w b x').next ∧
@@ -461,7 +461,7 @@ theorem sim_move (chk : Ir.Checked P T v) (ho : Ordered v) {a b : Node v} (h : S
       cases f4 with
       | some hl' => exact .some (.tail hs ⟨hl', hb' _ rfl, hc' _ rfl⟩)
 
-theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st) {i : Nat}
+theorem sim_step (chk : Ir.Checked P v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st) {i : Nat}
     (hi : i < st.nodes.size)
     (hcl : ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move w (st.nodes[i]).1 x).next = some n' →
       st.seen.contains n'.key = true)
@@ -484,7 +484,7 @@ theorem sim_step (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v}
     exact ⟨i', hi', .tail hsim ⟨key_link chk hv (hn''.inv chk.sites chk.reach) (hk'.inv chk.sites chk.reach) hkey.symm,
       hn''.inv chk.sites chk.reach, hk'.inv chk.sites chk.reach⟩⟩
 
-theorem closed_all (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
+theorem closed_all (chk : Ir.Checked P v) (hv : v.Equivariant) {st : BfsState v} (hg : Good w sc st)
     (hcl : ∀ i (h : i < st.nodes.size), ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n',
       (move w (st.nodes[i]).1 x).next = some n' → st.seen.contains n'.key = true)
     (h0 : w.state (State.init v) = true → ∃ i, ∃ h : i < st.nodes.size, Sim P (Node.init v) (st.nodes[i]).1) :
@@ -508,7 +508,7 @@ def Covers (P : List AnySite) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnK
       ∀ x ∈ inputsOf sc (st.nodes[i]).1, ∀ n', (move w (st.nodes[i]).1 x).next = some n' →
         ∃ i', ∃ h' : i' < st.nodes.size, (st.nodes[i']).1.key = n'.key ∧ Closed w checks sc st (st.nodes[i']).1)
 
-theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
+theorem stop_case (chk : Ir.Checked P v) (hv : v.Equivariant) {st : BfsState v} {k pl lo hi : Nat}
     (hg : Good w sc st) (hhi : hi = st.nodes.size) (hpl : pl ≤ lo)
     (hC : ∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
       Recorded w checks st (st.nodes[i]).1 x ∧
@@ -546,7 +546,7 @@ theorem stop_case (chk : Ir.Checked P T v) (hv : v.Equivariant) {st : BfsState v
       obtain ⟨i', hi', hk⟩ := hg.seen _ ((hC i hi (ha i hi) x hx).2 n' hn)
       exact ⟨i', hi', hk, hcl i' hi' (ha i' hi')⟩
 
-theorem levels_spec (chk : Ir.Checked P T v) (hv : v.Equivariant) {depth cap : Nat} :
+theorem levels_spec (chk : Ir.Checked P v) (hv : v.Equivariant) {depth cap : Nat} :
     (fuel k : Nat) → (st : BfsState v) → (pl lo hi : Nat) → (sizes : Array Nat) → depth - k ≤ fuel →
     Good w sc st → hi = st.nodes.size → pl ≤ lo → lo ≤ hi →
     (∀ i (h : i < st.nodes.size), i < lo → ∀ x ∈ inputsOf sc (st.nodes[i]).1,
@@ -663,7 +663,7 @@ theorem good_init : Good w sc (BfsState.init v w) := by
     · simp [BfsState.init, h0] at h
     · simp [BfsState.init, h0] at h
 
-theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
+theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (depth cap : Nat) :
     Covers P w checks sc (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
         #[(BfsState.init v w).nodes.size]).st
@@ -680,7 +680,7 @@ theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equ
       cases hm with
       | init h0 => exact ⟨0, by simp [BfsState.init, h0], by simpa [BfsState.init, h0] using .refl _⟩)
 
-theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
+theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
     ∃ st, st = (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
         #[(BfsState.init v w).nodes.size]).st ∧
       Covers P w checks sc st (bfs v w sc depth cap checks).coverage.depth (bfs v w sc depth cap checks).coverage.stopped ∧
@@ -698,7 +698,7 @@ theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivaria
   obtain ⟨st, sizes, covered, stopped⟩ := r
   exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
+theorem explore_covers {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap checks).coverage.depth ∨ (bfs v w sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
@@ -717,7 +717,7 @@ theorem explore_covers {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equiv
   · obtain ⟨h, hh⟩ := Hits.has_iff.1 (hr.responses r (e3 ▸ hr'))
     exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
-theorem explore_sound {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
+theorem explore_sound {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap checks).coverage.depth ∨ (bfs v w sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) :
@@ -781,7 +781,7 @@ inductive Path (T : List TypeDecl) (w : Written) (sc : Tries) : Node v → List 
   | cons {n n' : Node v} {x : Input v} {xs : List (Input v)} : x ∈ inputsOf sc n → (move w n x).next = some n' →
     Path T w sc n' xs → Path T w sc n (x :: xs)
 
-theorem path_breaks {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant)
+theorem path_breaks {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
     (sc : Tries) (depth cap : Nat) {resp : ResponseV v.records v.event} {r : Nat}
     (hr : v.responses[r]? = some resp) : {n : Node v} → {xs : List (Input v)} → Path T w sc n xs → {k : Nat} →
     Reach w sc k n → (k + xs.length ≤ (bfs v w sc depth cap checks).coverage.depth ∨
@@ -822,7 +822,7 @@ theorem path_breaks {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivari
         simp only [watchNext, List.getElem?_map, hsteps]
         rfl
 
-theorem explore_response_sound {P : List AnySite} (chk : Ir.Checked P T v)
+theorem explore_response_sound {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) (h0 : w.state (State.init v) = true) {xs : List (Input v)}
     (hp : Path T w sc (Node.init v) xs) (hcov : xs.length ≤ (bfs v w sc depth cap checks).coverage.depth ∨ (bfs v w sc depth cap checks).coverage.stopped = .exhausted)
     {r : Nat} {resp : ResponseV v.records v.event}
@@ -835,7 +835,7 @@ end Sim
 
 section Commutes
 
-theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
+theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap checks).coverage.depth ∨
       (bfs v w sc depth cap checks).coverage.stopped = .exhausted) :
@@ -856,7 +856,7 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P T v)
   obtain ⟨h, hh⟩ := Hits.has_iff.1 hcon
   exact ⟨h, (List.mergeSort_perm _ _).symm.subset hh⟩
 
-theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P T v) (hv : v.Equivariant) (sc : Tries)
+theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (sc : Tries)
     (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j < (bfs v w sc depth cap checks).coverage.depth ∨
       (bfs v w sc depth cap checks).coverage.stopped = .exhausted)
@@ -970,7 +970,7 @@ theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) 
     exact foldl_contains_of_mem _ (fun acc b' k h => (kindPairs_step a b' i x acc k).1 h) (y := b)
       (fun acc => (kindPairs_step a b i x acc (a, b)).2) _ hout acc
 
-theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P T v)
+theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P v)
     (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) {j : Nat} {m : Node v} (hm : Reach w sc j m)
     (hcov : j + 1 < (bfs v w sc depth cap checks).coverage.depth ∨ (bfs v w sc depth cap checks).coverage.stopped = .exhausted)
     {x : Input v} (hx : x ∈ inputsOf sc m) {a : InputKind} (ha : inputKind v m.state x = some a)

@@ -74,7 +74,7 @@ theorem newsRel_writes {shs : List (PendingShape v.event)} {ds : List (String ×
   obtain ⟨ps, -, h2⟩ := forall2_perm hp (forall2_flip h1)
   exact ⟨ps, forall2_flip h2⟩
 
-theorem loop_apply {P : List AnySite} (chk : Checked P T v)
+theorem loop_apply {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
@@ -134,7 +134,7 @@ theorem AccRel.queueCoded {shs : List (PendingShape v.event)} {a : Step.Acc v} {
   cases hr
   simpa [QueueCoded, hown] using ownRel_coded e7
 
-theorem loop_acc {P : List AnySite} (chk : Checked P T v)
+theorem loop_acc {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca) (senv : ServiceEnv L v shs) (a : Step.Acc v) {now : Term .int} (hnow : now.denote M = .int a.state.now)
@@ -222,7 +222,7 @@ def decideFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.
   | .inl (events, ()) => eventsFit S s events ∧ x.ensures.appFits S (ctx, (Step.reactAll s events).1.records, ())
   | .inr _ => True
 
-theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
+theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (x : CommandV v.records v.event v.caller) {cc : CommandCode L x} {cx : Term .bool}
     (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))

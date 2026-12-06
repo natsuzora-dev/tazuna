@@ -261,7 +261,7 @@ def AnswerOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingSh
   | n :: ns => r = ⟨s, .halted (.refused (.answerBreaks (n :: ns))), [], []⟩
   | [] => Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
 
-theorem answer_encode {P : List AnySite} (chk : Checked P T v)
+theorem answer_encode {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     {k : Nat} {sh : PendingShape v.event} (hk : shs[k]? = some sh)

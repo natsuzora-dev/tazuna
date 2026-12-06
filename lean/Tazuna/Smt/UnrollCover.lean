@@ -579,7 +579,7 @@ theorem length_flatMap_congr {α β γ : Type} {f : α → List β} {g : α → 
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+  (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
 theorem unrollOne_covers (hL : SortedLayout L) (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f : Option (PickKind v)) {s : State v} {seen : List IdV} (hR : StateRel M L (shapes v) S s)
@@ -819,7 +819,7 @@ theorem forall2_sorted_of {L : Layout} : {tys : List Ty} → {ws : List Val} →
 
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+  (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
 theorem unrollOne_vals (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat)
     (f : Option (PickKind v)) (x : Input v) :
@@ -919,7 +919,7 @@ end
 
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
-  (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+  (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
 theorem runs_covered (hL : SortedLayout L) {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])

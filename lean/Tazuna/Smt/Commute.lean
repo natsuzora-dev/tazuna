@@ -476,7 +476,7 @@ theorem WitnessesOk.right {M : Model} {w : Nat} {B C : List ComparedBag} (h : Wi
   h (B.length + i) b (by rw [List.getElem?_append_right (by omega)]; simpa using hb) hI
     (by rw [← Nat.add_assoc]; exact hh)
 
-theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
+theorem rel_of_runs {P : List AnySite} (chk : Checked P v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
     (hA : AccRel M L (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
@@ -559,7 +559,7 @@ theorem acc_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : 
   | some g => intro _; exact absurd (by rw [fault_true h1, hk]; rfl) hf
   | none => intro h2; exact h2
 
-theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
+theorem commute_terms {P : List AnySite} (chk : Checked P v) (hv : v.Equivariant)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state) (hinv : Step.PendingInv P a0.state)
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : Term (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
@@ -728,7 +728,7 @@ def CommuteFits (S : Ty → Nat) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) 
       ownFits S (c.withFresh a0.state.fresh).state e1) ∧
     ownFits S a0.state e2 ∧ ∀ d, Step.runOwn a0 e2 = .ok d → ownFits S d.state e1
 
-theorem commute_fits {P : List AnySite} (chk : Checked P T v)
+theorem commute_fits {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state)
     (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
@@ -942,7 +942,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
       | command => exact hh.elim
   · cases ha
 
-theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
+theorem namesPending_supp {P : List AnySite} (chk : Checked P v) {S : SymState L v (shapes v)} {s : State v}
     (hR : StateRel M L (shapes v) S s) {c : Term .bool} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
     Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
@@ -964,7 +964,7 @@ theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState
     have hp : pendingOf (shapes v) y.1 y.2 ∈ s.pending := hperm.mem_iff.1 (List.mem_map_of_mem hy)
     exact pendingOf_self _ _ (hs _ (PartialBijection.below_fixes _) _ hp).2
 
-theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
+theorem commute_unfold {P : List AnySite} (chk : Checked P v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
     {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L P v senv coded k1 k2 = .ok (bq, tq))
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
@@ -1074,7 +1074,7 @@ def WitFamily (w : Nat) (Mw : (Nat → Nat) → Model) : Prop :=
     (∀ ws n, n < w → (Mw ws).vars n = (Mw (fun _ => 0)).vars n) ∧
     ∀ ws i, i < 6 → (Mw ws).vars (w + i) = .int (ws i)
 
-theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
+theorem commute_sound {P : List AnySite} (chk : Checked P v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
     (hl : CommuteLine L P v senv coded (CommuteFits L.count a0 x1 x2) (k1, k2))

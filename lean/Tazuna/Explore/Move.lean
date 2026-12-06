@@ -493,7 +493,7 @@ theorem clockLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {t t'
     (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
       (machinesGet_ren h.state.2.1 j))⟩
 
-theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered v)
+theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
@@ -795,7 +795,7 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered v) (w : Written)
+theorem link_move {P : List AnySite} (chk : Ir.Checked P v) (ho : Ordered v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
     ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧

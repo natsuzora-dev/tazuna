@@ -87,7 +87,7 @@ def CommandOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingS
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl}
 
-theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
+theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (s : State v) (hsinv : Step.PendingInv P s)
     (i : Fin v.commands.length) (caller : v.caller.den0) (input : (v.commands.get i).input.den0)

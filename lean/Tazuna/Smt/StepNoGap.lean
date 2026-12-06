@@ -1083,7 +1083,7 @@ theorem sortedss_of_encodesAlts : (vs : List (Alt Ty)) → Ty.encodesAlts vs = t
     exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts vs he.2⟩
 end
 
-theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {T : List TypeDecl} {v : ServiceV} (hk : Checked P T v) : TermTys v := by
+theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk : Checked P v) : TermTys v := by
   have hs := stateTysOk_iff.1 hk.stateTysOk
   have hw : ∀ t ∈ v.wireTys, t.termCoded = true := fun t ht => by
     have h := hk.wire

@@ -27,7 +27,7 @@ theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Inp
     Step.run_supp he hP hr _ Step.init_inv (Step.init_supp he) xs hxs,
     run_keys _ (Step.init_keys (fun m hm => ((c.checked v hv).keys m hm).2) (c.checked v hv).idle) xs⟩
 
-theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
+theorem begins_coded {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
       BoundLine L P v senv coded (StepFits L P v s x) inp)
@@ -66,7 +66,7 @@ theorem begins_keepsQueue {M : Model} {P : List AnySite} (hv : v.Reach P)
     obtain ⟨_, _, _, _, _, he⟩ := ownSites_some hc
     rcases he with ⟨_, _, he, -⟩ | ⟨_, _, he, -⟩ <;> cases he
 
-theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
+theorem begins_live {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.PendingInv P s) (hkeys : Step.KeysOk s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
     (hb : Step.begins s x = some a) :

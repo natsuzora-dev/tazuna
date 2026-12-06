@@ -92,7 +92,7 @@ def ownDecidedFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.even
   | .inr (.inl (j, ())) => onAnswerFits S s oa (.inr (.inl (j, ())))
   | .inr (.inr e) => e.elim
 
-theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
+theorem ownCommand_encode {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) {cc : CommandCode L x}
     {cx : Term .bool} (hcc : CommandCode.of L x = .ok (cc, cx)) (hccx : Holds M cx)
@@ -335,7 +335,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
         exact H
 
 variable {L : Layout} in
-theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
+theorem ownQuery_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared) (a : Step.Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0) {qc : QueryCode L x} {cq : Term .bool} (hqc : QueryCode.of L x = .ok (qc, cq)) (hcq : Holds M cq)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))

@@ -148,7 +148,7 @@ theorem step_sites {P : List AnySite} {v : ServiceV} (senv : ServiceEnv L v (sha
     cases pure_ok.1 henc
     exact sitesT_exact hsit
 
-theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P T v)
+theorem step_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     (senv : ServiceEnv L v (shapes v))
     {S : SymState L v (shapes v)} {s : State v} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s)
     {inp : SymInput L v (shapes v) senv.nT} {hc} {x : Input v} (hx : inp.decode M L hc = some x)

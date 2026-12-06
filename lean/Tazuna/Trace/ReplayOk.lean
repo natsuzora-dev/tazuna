@@ -842,13 +842,13 @@ end InLine
 section Answer
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P T v) {t : Ty}
+theorem wire_ordered {P : List AnySite} (chk : Ir.Checked P v) {t : Ty}
     (ht : t ∈ v.wireTys) : t.ordered = true ∧ t.comparable = true := by
   have h := chk.wire
   simp only [ServiceV.wireOk, List.all_eq_true, Bool.and_eq_true] at h
   exact ⟨(h t ht).1.2, (h t ht).2⟩
 
-theorem inv_out {P : List AnySite} (chk : Ir.Checked P T v) {s : State v} (hs : PendingInv P s) (x : Input v) :
+theorem inv_out {P : List AnySite} (chk : Ir.Checked P v) {s : State v} (hs : PendingInv P s) (x : Input v) :
     PendingInv P (step v s x).state ∧ OutReadable v (step v s x) := by
   have hc : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (wire_ordered chk ht).2
   refine ⟨step_inv chk.sites chk.reach s hs x, hc _ (List.mem_cons_of_mem _ List.mem_cons_self),
@@ -931,7 +931,7 @@ theorem enc_eq {ns ns1 : Bind} {t : Ty} {he : t.encodes = true} {x : t.den0} {c 
   rw [h] at this
   exact this
 
-theorem inLine_reads (chk : Ir.Checked P T v) {w : Run v} {s : State v} (hg : w.names.Good)
+theorem inLine_reads (chk : Ir.Checked P v) {w : Run v} {s : State v} (hg : w.names.Good)
     (hsame : StateSame w.state s) (hinv : PendingInv P w.state) (hpend : ∀ p ∈ w.state.pending, ∃ n, (p.id, n) ∈ w.names.wires)
     (x : Input v) (hk : ∀ a b, IdV.fresh a b ∈ x.ids → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids)
     (hm : (step v w.state x).outcome ≠ .halted (.refused .unmatched)) {inLine : Line} {ns : Bind} {req : Nat}
@@ -1103,7 +1103,7 @@ structure Sim (P : List AnySite) (w : Run v) (s : State v) (seen : List IdV) : P
   seen : ∀ a b, IdV.fresh a b ∈ seen → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids
   vinv : PendingInv P s
 
-theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered v) {w : Run v} {s : State v}
+theorem input_reads (chk : Ir.Checked P v) (ho : Ordered v) {w : Run v} {s : State v}
     {seen : List IdV} (hsim : Sim P w s seen) (x : Input v) (hnf : (step v w.state x).outcome.taken = true)
     (hknown : ∀ i ∈ x.ids, i.Known seen) {w' : Run v} (hw : w.input chk hsim.inv x hnf = w') :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
@@ -1325,7 +1325,7 @@ theorem known_of {seen : List IdV} {s : State v} {x : Input v} {xs : List (Input
   | named _ => trivial
   | fresh a b => simpa [IdV.Known] using this
 
-theorem run_reads (chk : Ir.Checked P T v) (ho : Ordered v) :
+theorem run_reads (chk : Ir.Checked P v) (ho : Ordered v) :
     (xs : List (Input v)) → (w : Run v) → (s : State v) → (seen : List IdV) → (hsim : Sim P w s seen) →
     knownRun seen w.state xs = true → (h : TakenRun w.state xs) →
     ∃ L, (runOf chk w hsim.inv xs h).lines = w.lines ++ L ∧ (∀ l ∈ L.head?, l.isIn = true) ∧
@@ -1367,7 +1367,7 @@ theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) 
   | nil => trivial
   | cons m ms ih => exact ⟨trivial, ih⟩
 
-theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered v) {xs : List (Input v)}
+theorem traceOf_reads (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input v)}
     (hnf : TakenRun (State.init v) xs) (hkn : knownRun [] (State.init v) xs = true) :
     Reads v { State.init v with now := origin (traceOf chk xs hnf).numbered } {} (traceOf chk xs hnf).numbered := by
   have hsim : Sim P ({ state := State.init v } : Run v) (State.init v) [] :=
@@ -1380,8 +1380,8 @@ theorem traceOf_reads (chk : Ir.Checked P T v) (ho : Ordered v) {xs : List (Inpu
 
 end Run
 
-theorem replayAt_iff {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Ir.Checked P T v) (lines : List (Nat × Line)) (h : ∀ k, replayAt v lines ≠ .tryLimit k) :
+theorem replayAt_iff {P : List AnySite} {v : ServiceV}
+    (chk : Ir.Checked P v) (lines : List (Nat × Line)) (h : ∀ k, replayAt v lines ≠ .tryLimit k) :
     replayAt v lines = .passed ↔ Reads v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
     ⟨by simp [State.init], by simp [State.init]⟩ lines h

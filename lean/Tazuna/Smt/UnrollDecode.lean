@@ -463,7 +463,7 @@ def UnrollRun (M : Model) (hc : v.caller.isData = true) {n : Nat} : State v → 
     UnrollRun M hc (step v s x).state sts xs
   | _, _, _ => False
 
-variable {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
+variable {P : List AnySite} (chk : Checked P v) (senv : ServiceEnv L v (shapes v))
 
 theorem unrollOne_at (hL : SortedLayout L) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) (f : Option (PickKind v)) {s : State v}
     {seen : List IdV} (hR : StateRel M L (shapes v) S s) (hinv : Step.PendingInv P s) (hs : IdsExact M L shown seen)

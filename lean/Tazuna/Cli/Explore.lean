@@ -9,12 +9,12 @@ open Tazuna.Ir Tazuna.Ir.Step Tazuna.Trace Tazuna.Explore
 section
 variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
-def responseTrace (chk : Ir.Checked P T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
+def responseTrace (chk : Ir.Checked P v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
     Except String TraceFile :=
   if ResponseV.violatedBy resp (State.init v) xs then foundTrace chk xs
   else .error "does not violate the response"
 
-theorem response_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem response_trace {chk : Ir.Checked P v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
   unfold responseTrace at h
@@ -27,7 +27,7 @@ def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
   | .accepted => true
   | _ => false
 
-def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
+def pairTrace (chk : Ir.Checked P v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x, y])
   let s := (run v (State.init v) ys).1
@@ -36,7 +36,7 @@ def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (
       inputKind v r.state y = some b then .ok tr
   else .error "does not take the pair's kinds in a row"
 
-theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
+theorem pair_trace {chk : Ir.Checked P v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x, y]) ∧
       inputKind v (run v (State.init v) ys).1 x = some a ∧
@@ -52,13 +52,13 @@ theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKin
       exact ⟨foundTrace_reads hv htr, hp⟩
     · cases h
 
-def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
+def commuteTrace (chk : Ir.Checked P v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
   if TakenRun (State.init v) (ys ++ [x]) ∧ (commuteBreak (run v (State.init v) ys).1 x k1 k2).isSome then .ok tr
   else .error "breaks no commute target of these kinds"
 
-theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
+theorem commute_trace {chk : Ir.Checked P v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x]) ∧
       ∃ a, begins (run v (State.init v) ys).1 x = some a ∧ ∃ b, Diamond.Within (ownSys v) v.cascadeNat a b ∧ ∃ i j,
@@ -235,11 +235,11 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       let row? : Except String Row := match t, objects with
         | .behavior g, _ => do
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
-            pure (← foundRun pre (reachTrace c.T v g chk (found.hitPath h)), h.depth, [])
+            pure (← foundRun pre (reachTrace v g chk (found.hitPath h)), h.depth, [])
           pure ⟨met, .reached, .unreached, Assumption.ofRuns.map .run⟩
         | .fault g, _ => do
           let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
-            let (tr, f) ← foundRun pre (breakTrace c.T v g chk (found.hitPath h))
+            let (tr, f) ← foundRun pre (breakTrace v g chk (found.hitPath h))
             pure (tr, h.depth, [(.outcome, (Halt.fault f).json)])
           pure ⟨met, .violated, .notViolated, Assumption.ofBreaks.map .run⟩
         | .response _, j => do

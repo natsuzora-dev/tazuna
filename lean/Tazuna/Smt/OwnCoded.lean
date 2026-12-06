@@ -7,7 +7,7 @@ open Tazuna.Ir
 section
 variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 
-theorem commute_queued {P : List AnySite} (chk : Checked P T v)
+theorem commute_queued {P : List AnySite} (chk : Checked P v)
     (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state)
     {t1 t2 : Term (.dt senv.dE)} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M))
@@ -47,7 +47,7 @@ end
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
+theorem queued_at {P : List AnySite} (chk : Checked P v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} (hkeys : Step.KeysOk a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateBelowCounter a0.state) (hqk : Step.QueueOk P a0)
@@ -86,7 +86,7 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     fun ⟨hpc, hof⟩ => ⟨(commute_codes ho).2 hpc, hof⟩
   exact commute_queued chk senv hR (t1 := .var (commuteVar v)) hx1 hreach ht1 ho hfit.1 hfit.2
 
-theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
+theorem coded_step {P : List AnySite} (chk : Checked P v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a : Step.Acc v} (hkeys : Step.KeysOk a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)
     (hsupp : Step.BelowCounter a) (hqk : Step.QueueOk P a)

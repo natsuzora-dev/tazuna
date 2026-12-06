@@ -156,8 +156,8 @@ theorem rulesD_of_has {L : Layout} (h : L.Has Ty.rules) : ∃ R, RulesLayout.of 
   have hl' := FoundColl.of_eq (t := Ty.rules) hl
   exact ⟨⟨⟨dl, n, dt, hl⟩, ⟨d, m, hd⟩⟩, by simp [RulesLayout.of, hl', Found.of_eq hd, bind, Except.bind, pure, Except.pure]⟩
 
-theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
-    (hk : Checked defs.sites T v) :
+theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {v : ServiceV} {bnd : BoundsV v.records}
+    (hk : Checked defs.sites v) :
     ∃ senv, StepEnv.of (Layout.ofService v bnd) (shapes v) = .ok senv := by
   have hs := stepTys_has (bnd := bnd) defs hk
   have hoh : (Layout.ofService v bnd).Has (.dsl .effect [v.event]) := hs _ (by simp [stepTys])

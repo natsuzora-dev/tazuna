@@ -226,8 +226,8 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
     | some (.failed out) => pure (.error (solverFailed out))
     | some _ => pure (.ok false)
 
-def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
+def foundTrace {P : List AnySite} {v : ServiceV}
+    (chk : Ir.Checked P v) (xs : List (Input v)) : Except String TraceFile :=
   if hnf : TakenRun (State.init v) xs then
     if knownRun [] (State.init v) xs then .ok (traceOf chk xs hnf)
     else .error "carries an id no earlier out line showed"
@@ -236,8 +236,8 @@ def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
-theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
-    {chk : Ir.Checked P T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
+theorem foundTrace_reads {P : List AnySite} {v : ServiceV}
+    {chk : Ir.Checked P v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
     (h : foundTrace chk xs = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold foundTrace at h
   split at h
@@ -318,7 +318,7 @@ def linePath (p : System.FilePath) : String :=
   "/".intercalate p.components
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget)
+variable (v : ServiceV) (g : BehaviorTarget)
 
 /-- Whether the last step of the run on `xs` from the initial state shows a class the target aims at, by running the
 run in Lean. A written trace rests on this replay (`reach_trace`), not on the solver's model: `modelOf` reads
@@ -329,13 +329,13 @@ def lastHits (xs : List (Input v)) : Bool :=
   | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
-def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
+def reachTrace {P : List AnySite} (chk : Checked P v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
   if lastHits v g xs then .ok tr else .error "misses the target"
 
-theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
-    {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
+theorem reach_trace {P : List AnySite} {chk : Checked P v} (hv : v.Equivariant)
+    {xs : List (Input v)} {tr : TraceFile} (h : reachTrace v g chk xs = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
@@ -359,7 +359,7 @@ theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant
 end
 
 section
-variable (T : List TypeDecl) (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P T v)
+variable (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P v)
 
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
@@ -382,7 +382,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
     else .error "does not take a step before its last"
 
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
-    (h : breakTrace T v g chk xs = .ok (tr, f)) :
+    (h : breakTrace v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       ∃ f', replayAt v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by

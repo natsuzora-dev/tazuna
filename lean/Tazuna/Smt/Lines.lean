@@ -25,7 +25,7 @@ theorem keeps_preserved {P : List AnySite} (hv : v.Equivariant)
     Step.runOwn_queue hP hr { a with own := a.own.eraseIdx i } ha.inv hq' _ hb,
     Step.runOwn_keys { a with own := a.own.eraseIdx i } ha.keys _ hb⟩
 
-theorem coded_preserved {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
+theorem coded_preserved {P : List AnySite} (chk : Checked P v)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {a b : Step.Acc v} {i : Nat}
     (ha : CascadeKeeps P a) (hW : Within L (shapes v) a.state) (hc : QueueCoded L a) (hi : i < a.own.length)
     (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded (ownFits L.count a.state a.own[i]) p)

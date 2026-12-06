@@ -159,7 +159,7 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
     .ok ⟨service, step, question, .undecided (.undecided .unknown) [(.cause, Json.str cause.name)]⟩
   | .failed out => .error (solverFailed out)
 
-def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
+def stepFields (chk : Checked c.P v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
   let r := step v s x
   let st ← stateWire s
@@ -172,7 +172,7 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
   pure ([(.state, st.toJson), (.input, inp.toJson)] ++ aft ++ [
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)])
 
-def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
+def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text
   reportOf v.name here (.ofTarget (q.target.map .fault)) fun vs =>
@@ -189,7 +189,7 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
 def boundReport (service : String) (step : LineStep) (q : LineQuestion) : Smt.Answer → Except String Report :=
   reportOf service step q fun _ => .ok (.model [])
 
-def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
+def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput L v (shapes v) senv.nT) :
     Smt.Answer → Except String Report :=
   let name := here.text

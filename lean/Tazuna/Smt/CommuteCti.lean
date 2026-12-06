@@ -431,7 +431,7 @@ theorem ownsOf_nodup (v : ServiceV) (bnd : BoundsV v.records) (e : Ty) : ((Layou
 section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
+theorem sameT_holds {P : List AnySite} (chk : Checked P v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
     (hA : AccRel M L (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)

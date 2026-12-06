@@ -161,7 +161,7 @@ def finishFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
 
-theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
+theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
     {inv : Code L (Ty.fn [v.records] Ty.rules)} {ci0 : Term .bool} (hinvc : v.invariants.code L = .ok (inv, ci0))

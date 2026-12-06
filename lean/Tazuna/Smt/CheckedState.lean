@@ -32,7 +32,7 @@ end
 section
 variable {G : List Ty} (defs : Defs G) {T : List TypeDecl} {v : ServiceV} {bnd : BoundsV v.records}
 
-theorem stepTys_has (hk : Checked defs.sites T v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
+theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.ofService v bnd).Has t := by
   obtain ⟨⟨her, -⟩, hms, hep, -, ⟨hee, -⟩, ⟨hec, -⟩⟩ := stateTysOk_iff.1 hk.stateTysOk
   have hsort : ∀ t ∈ stepTys v, t.sortable = true := by
     intro t ht
@@ -59,7 +59,7 @@ structure StateCoded (L : Layout) (v : ServiceV) : Prop where
 instance {L : Layout} {v : ServiceV} : Decidable (StateCoded L v) :=
   decidable_of_iff (v.stateTysOk = true ∧ ∀ t ∈ stepTys v, L.Has t) ⟨fun h => ⟨h.1, h.2⟩, fun h => ⟨h.1, h.2⟩⟩
 
-theorem stateCoded_ofService (hk : Checked defs.sites T v) : StateCoded (Layout.ofService v bnd) v :=
+theorem stateCoded_ofService (hk : Checked defs.sites v) : StateCoded (Layout.ofService v bnd) v :=
   ⟨hk.stateTysOk, stepTys_has defs hk⟩
 
 theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shapes v)) : (S.wf L).isSome = true := by
@@ -73,7 +73,7 @@ theorem wf_isSome {L : Layout} (coded : StateCoded L v) (S : SymState L v (shape
     (fun m hm => ⟨hs _ (table_mem_stepTys hm), (hms m hm).1, fun _ => (hms m hm).2⟩) S.machines)
   simp only [SymState.wf, wfPending, hc, hcp, hcm, Option.bind_some, Option.isSome_map, Option.isSome_some]
 
-theorem embedState_ofService (hk : Checked defs.sites T v) (s : State v) (pv : PendingVal (shapes v)) :
+theorem embedState_ofService (hk : Checked defs.sites v) (s : State v) (pv : PendingVal (shapes v)) :
     (embedState (Layout.ofService v bnd) s pv).isSome ↔
       FitsV (Layout.ofService v bnd) v.records (Ty.up _ v.records_data s.records) ∧
         FitsV (Layout.ofService v bnd) (pendingTable (shapes v)) pv ∧

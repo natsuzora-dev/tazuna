@@ -112,7 +112,7 @@ theorem ofKind_alone {senv : ServiceEnv L v (shapes v)} {inp : SymInput L v (sha
     ∀ inp' ∈ proveInputs v (shapes v) senv.nT (stateWidth v), inp'.OfKind s x → inp' = inp :=
   fun _ hm' hk' => ofKind_unique (dedupBy_pairwise _ _) hm' hm hk' hk
 
-theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem resp_line_within (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v) (inp : SymInput L v (shapes v) senv.nT)
@@ -132,7 +132,7 @@ theorem resp_line_within (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
   state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys hW hxb hx
     (hfit.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h) (hrf.imp_right fun h inp' hm hc => halone inp' hm hc ▸ h)
 
-theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
+theorem resp_line_proved (chk : Checked P v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
     {resp : ResponseV v.records v.event} (hinit : Step.invariants (Step.State.init v) = [])
     (h0 : initFits L v = true) (hin : inputsFit L v = true)
@@ -151,7 +151,7 @@ theorem resp_line_proved (chk : Checked P T v) (he : v.Equivariant) (senv : Serv
   exact state_keeps chk senv (fun inp' hm hc => halone inp' hm hc ▸ hq) hinv hsupp hheld hkeys
     hW hxb (inputs_fit chk hin hW x hxb) (.inr fun inp' hm _ => hb inp' hm) (.inr fun inp' hm hc => halone inp' hm hc ▸ hrb)
 
-theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : RespStatusesRead L P v senv coded resp rs)
@@ -163,7 +163,7 @@ theorem responseVerdict_proved (chk : Checked P T v) (he : v.Equivariant) {resp 
   simp only [Bool.and_eq_true] at hfits
   exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid hib
 
-theorem responseVerdict_within (chk : Checked P T v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
+theorem responseVerdict_within (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List (Option KindStatus)}
     (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds)

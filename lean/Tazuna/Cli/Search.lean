@@ -226,7 +226,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     for g in gs do
       let (j, r) ← Job.of do
         return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
-          (reachTrace c.T v g (c.checked v sv.mem))).map .reach
+          (reachTrace v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
@@ -255,7 +255,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         match ← asks with
         | .error m => pure (.error m)
         | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
-            (breakDead g asks) (breakTrace c.T v g (c.checked v sv.mem))).map .brk
+            (breakDead g asks) (breakTrace v g (c.checked v sv.mem))).map .brk
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨v.name, .fault g, file, scope, v.timerAssumptions, r⟩

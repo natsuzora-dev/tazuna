@@ -193,7 +193,7 @@ def eventsFit (S : Ty → Nat) : State v → List v.event.den0 → Prop
         x.react.appFits S (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ∧
     eventsFit S (Step.react s ev).1 evs
 
-theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
+theorem events_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca0 : Term .bool} (hap : v.apply.code L = .ok (apply, ca0))
     (hca0 : Holds M ca0) (senv : ServiceEnv L v shs) {now : Term .int} :

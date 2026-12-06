@@ -280,7 +280,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk s
       subst hs
       trivial
 
-theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
+theorem commutes_at {P : List AnySite} (chk : Checked P v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
     (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded (CommuteFits L.count a0 x1 x2) p)

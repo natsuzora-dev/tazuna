@@ -332,7 +332,7 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
     · cases hq
       exact .inl hu
 
-theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
+theorem reachCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
     (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
@@ -348,7 +348,7 @@ theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this
 
-theorem breakCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
+theorem breakCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
     (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L P v senv} {asks : KindAnswers L P v senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
