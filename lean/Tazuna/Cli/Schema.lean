@@ -208,7 +208,7 @@ where
   slots : InputKind.Tag → List Slot
     | .command | .query => [req .name, variantSlot]
     | .answer => [req .external, req .name, variantSlot]
-    | .event => [opt .source "where the service or an external lists the event's source", req .name, variantSlot]
+    | .event => [req .source, req .name, variantSlot]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
 def stepShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slots t))
@@ -218,7 +218,7 @@ where
     | .answer => [req .external, req .name, req .requester, req .payload,
       opt .digest "where another answer kind has the same external, name, requester and payload"]
     | .unmatched => []
-    | .event => [opt .source "where the service or an external lists the event's source", req .name]
+    | .event => [req .source, req .name]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
 def ownShape : Shape := .union (Cli.RequestKind.Tag.all.map fun t => (t.name,

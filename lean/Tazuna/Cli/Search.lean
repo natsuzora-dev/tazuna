@@ -172,7 +172,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
   match gap with
-  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (shapes s.v)))) r
+  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (shapes s.v)) s.source)) r
   | none =>
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
@@ -182,11 +182,12 @@ end
 def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
-    (an : Fin (shapes v).length → InputStep) (xs : List (KindAsk L P v senv coded)) : IO (Except String
+    (an : Fin (shapes v).length → InputStep) (src : Fin v.subscriptions.length → String)
+    (xs : List (KindAsk L P v senv coded)) : IO (Except String
     (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs
-      [(["breaks", service, e.inp.place an], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
+      [(["breaks", service, e.inp.place an src], Thunk.mk fun _ => some (e.ask.ask (breakAnyT e.inp e.ask.t.out)))]
   return (← waitAll ts).mapM id
 
 inductive Searched where
@@ -230,7 +231,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.P v sv.senv sv.coded with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep (shapes v)) sv.source xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
@@ -251,7 +252,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
             if a || goal.isFalse then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs
-                [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
+                [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep (shapes v)) sv.source], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
             match t with

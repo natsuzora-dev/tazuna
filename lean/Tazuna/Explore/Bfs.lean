@@ -290,7 +290,8 @@ def inputTys (v : ServiceV) : List (DeclKind × Option String × String × Input
     dedupBy (fun a b => a.1 == b.1 && a.2.1 == b.2.1 && a.2.2.1 == b.2.2.1) ((shapes v).map fun sh =>
       (requestKindOf sh.rejection, some sh.external, sh.name, .answer sh.external sh.name none,
         [(.input, answerTy sh.output sh.rejection)])) ++
-    v.subscriptions.map fun sb => (.source, sb.source, sb.name, .event sb.source sb.name none, [(.input, sb.event)])
+    v.subscriptions.filterMap fun sb =>
+      sb.source.map fun o => (.source, some o, sb.name, .event o sb.name none, [(.input, sb.event)])
 
 inductive FieldValues where
   | ints (path : String) (s : Sources Int)

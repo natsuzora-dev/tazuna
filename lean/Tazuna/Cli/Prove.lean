@@ -313,12 +313,12 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   -- A dead question rests on every input kind's step, so one kind without a step asks none.
   let mut everyStep := initHolds
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
-    let step := LineStep.kind k (inp.step an)
+    let step := LineStep.kind k (inp.step an sv.source)
     let asked := Sound.get (stepAsk L c.P v senv sv.coded inp) (stepAsk_ofService sv.mem senv inp
     (proveInputs_sub hinp))
     match asked with
     | .ok ⟨a, _⟩ =>
-      shows := shows.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L g c.P inp a)])
+      shows := shows.map fun (g, qs) => (g, qs ++ [(inp.place an sv.source, Thunk.mk fun _ => showsAsk L g c.P inp a)])
     | .error _ => everyStep := false
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
@@ -326,9 +326,9 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         if only g (some step) then
           match Sound.get (respQuestions L senv resp inp a) (respQuestions_ofService c sv.mem hr senv inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (.responseBounds g) ⟨["bound", v.name, g.key, inp.place an], bq.script,
+            items := items ++ [.ask v.name (.responseBounds g) ⟨["bound", v.name, g.key, inp.place an sv.source], bq.script,
                 boundReport v.name step (.responseBounds g)⟩,
-              .ask v.name (.target g) ⟨["response", v.name, g.key, inp.place an], tq.script,
+              .ask v.name (.target g) ⟨["response", v.name, g.key, inp.place an sv.source], tq.script,
                 respReport c v (c.checked v sv.mem) L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ gapItems c v L step (.target g) r
         else items := items ++ [.skipped v.name step g]
@@ -345,8 +345,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       items := items ++ kept.map (fun q =>
           if q.goalFalse then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
           else .ask v.name (.ofTarget (q.target.map .fault)) ⟨match q.target with
-            | some g => ["target", v.name, (Target.fault g).key, inp.place an]
-            | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v (c.checked v sv.mem) L senv sv.callerData step q⟩) ++
+            | some g => ["target", v.name, (Target.fault g).key, inp.place an sv.source]
+            | none => ["bound", v.name, "", inp.place an sv.source], q.script, answerReport c v (c.checked v sv.mem) L senv sv.callerData step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
   let owns := L.ownsOf v.event

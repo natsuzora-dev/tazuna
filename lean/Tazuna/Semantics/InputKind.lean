@@ -9,8 +9,8 @@ inductive InputKind where
   | query (name : String) (variant : Option String)
   | answer (external name : String) (variant : Option String)
   /-- An event of the source `name` that `owner` lists, as a trace's event line names it: two owners may list sources
-  of one name. The owner is none only for a subscription check refuses (`Illegal.unknownSource`). -/
-  | event (owner : Option String) (name : String) (variant : Option String)
+  of one name. -/
+  | event (owner : String) (name : String) (variant : Option String)
   | clock (machine : Option String)
 deriving DecidableEq, Repr, Hashable
 
@@ -18,16 +18,13 @@ def InputKind.text : InputKind → String
   | .command c k => "command " ++ c ++ variantText k
   | .query q k => "query " ++ q ++ variantText k
   | .answer x n k => "answer " ++ x ++ "." ++ n ++ variantText k
-  | .event o n k => "event " ++ sourceText o n ++ variantText k
+  | .event o n k => "event " ++ o ++ "." ++ n ++ variantText k
   | .clock none => "clock"
   | .clock (some m) => "clock firing " ++ m
 where
   variantText : Option String → String
     | some k => " " ++ k
     | none => ""
-  sourceText : Option String → String → String
-    | some o, n => o ++ "." ++ n
-    | none, n => n
 
 section
 
@@ -39,18 +36,19 @@ def kindVariants (t : Ty) : List (Option String) :=
 
 variable (v : ServiceV)
 
-/-- The kind of the input at the state; none for an answer that names no pending request, which faults. -/
+/-- The kind of the input at the state; none for an answer that names no pending request, which faults, and for an
+event of a source no service or external lists, which check refuses (`Illegal.unknownSource`). -/
 def inputKind (s : State v) : Input v → Option InputKind
   | .command i _ x => some (.command (v.commands.get i).name (kindVariant _ x))
   | .query i _ x => some (.query (v.queries.get i).name (kindVariant _ x))
   | .answer to w => (s.pending.find? (·.id == to)).map fun p => .answer p.external p.request.name (kindVariant w.1 w.2)
-  | .event i x => some (.event (v.subscriptions.get i).source (v.subscriptions.get i).name (kindVariant _ x))
+  | .event i x => (v.subscriptions.get i).source.map fun o => .event o (v.subscriptions.get i).name (kindVariant _ x)
   | .clock _ none => some (.clock none)
   | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
 
 /-- Every kind of input a run can take, in a fixed order: each command and query an outside caller may send, per
 constructor of its input; an answer to each external command or query some requester can send, per constructor of the
-answer; each subscription's events, per constructor; a clock line that names no timer; and one per machine with a timer
+answer; each listed source's events a subscription takes, per constructor; a clock line that names no timer; and one per machine with a timer
 that names it. A command or query that lists no outside caller is no kind: every input of it is refused for its caller,
 whatever came before. -/
 def inputKinds : List InputKind :=
@@ -58,7 +56,7 @@ def inputKinds : List InputKind :=
   (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.input).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
     (kindVariants (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
-  (v.subscriptions.flatMap fun sb => (kindVariants sb.event).map (.event sb.source sb.name)) ++
+  (v.subscriptions.flatMap fun sb => sb.source.toList.flatMap fun o => (kindVariants sb.event).map (.event o sb.name)) ++
   .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not

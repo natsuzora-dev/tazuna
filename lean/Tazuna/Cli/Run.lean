@@ -46,6 +46,9 @@ theorem CheckedService.coded {c : CheckedSpec} (s : CheckedService c) : StateCod
 theorem CheckedService.callerData {c : CheckedSpec} (s : CheckedService c) : s.v.caller.isData = true :=
   (c.checked s.v s.mem).callerData
 
+def CheckedService.source {c : CheckedSpec} (s : CheckedService c) (i : Fin s.v.subscriptions.length) : String :=
+  (s.v.subscriptions.get i).source.get ((c.checked s.v s.mem).sourced _ (List.get_mem _ _))
+
 section
 variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
@@ -53,19 +56,22 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-def _root_.Tazuna.Smt.SymInput.step {L : Layout} (an : Fin shs.length → InputStep) : SymInput L v shs n → InputStep
+/-- The step a symbolic input is, with `an` naming each answer shape and `src` each subscription's source. -/
+def _root_.Tazuna.Smt.SymInput.step {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String) :
+    SymInput L v shs n → InputStep
   | .command i .. => .command (v.commands.get i).name
   | .query i .. => .query (v.queries.get i).name
   | .answer k .. => an k
   | .unmatched .. => .unmatched
-  | .event i _ => .event (v.subscriptions.get i).source (v.subscriptions.get i).name
+  | .event i _ => .event (src i) (v.subscriptions.get i).name
   | .clock _ none => .clock none
   | .clock _ (some ⟨j, _⟩) => .clock (some (v.machines.get j).name)
 
-def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (inp : SymInput L v shs n) : String :=
+def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (src : Fin v.subscriptions.length → String)
+    (inp : SymInput L v shs n) : String :=
   match inp with
-  | .answer k j .. => s!"{(inp.step an).text} {(k : Nat)} {(j : Nat)}"
-  | _ => (inp.step an).text
+  | .answer k j .. => s!"{(inp.step an src).text} {(k : Nat)} {(j : Nat)}"
+  | _ => (inp.step an src).text
 
 end
 
@@ -273,7 +279,7 @@ def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
   LineField.object ((.tag, .str k.tag.name) :: match k with
     | .command n v | .query n v => (.name, .str n) :: variantField v
     | .answer x n v => [(.external, .str x), (.name, .str n)] ++ variantField v
-    | .event o n v => (o.map ((.source, Json.str ·))).toList ++ [(.name, .str n)] ++ variantField v
+    | .event o n v => [(.source, .str o), (.name, .str n)] ++ variantField v
     | .clock m => (m.map ((.machine, Json.str ·))).toList)
 
 def OwnName.json (o : OwnName) : Json :=
@@ -286,8 +292,7 @@ def InputStep.json : InputStep → Json
   | .answer x n r p d => LineField.object ([(.tag, .str InputStep.Tag.answer.name), (.external, .str x), (.name, .str n),
     (.requester, .str r), (.payload, .str p)] ++ (d.map ((.digest, Json.str ·))).toList)
   | .unmatched => LineField.object [(.tag, .str InputStep.Tag.unmatched.name)]
-  | .event o n => LineField.object ([(.tag, .str InputStep.Tag.event.name)] ++ (o.map ((.source, Json.str ·))).toList ++
-    [(.name, .str n)])
+  | .event o n => LineField.object [(.tag, .str InputStep.Tag.event.name), (.source, .str o), (.name, .str n)]
   | .clock m => LineField.object ([(.tag, .str InputStep.Tag.clock.name)] ++ (m.map ((.machine, Json.str ·))).toList)
 
 def Target.json : Target → Json
