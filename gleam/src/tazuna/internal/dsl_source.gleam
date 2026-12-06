@@ -944,11 +944,6 @@ pub fn hours(_amount: Int) -> Duration {
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The duration as a number of milliseconds.
-pub fn to_milliseconds(_duration: Duration) -> Int {
-  panic as \"tazuna's built-ins run only in the engine\"
-}
-
 /// The sum of two durations.
 pub fn add(_left: Duration, _right: Duration) -> Duration {
   panic as \"tazuna's built-ins run only in the engine\"
@@ -1241,7 +1236,6 @@ pub const builtins = [
   "tazuna/duration.seconds",
   "tazuna/duration.minutes",
   "tazuna/duration.hours",
-  "tazuna/duration.to_milliseconds",
   "tazuna/duration.add",
   "tazuna/instant.add",
   "tazuna/instant.diff",

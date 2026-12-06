@@ -187,7 +187,7 @@ pub fn captures(ids: bag.Bag(Int)) -> #(bag.Bag(Event), Int, Option(Event)) {
 }
 
 pub fn rules(n: Int, wait: Duration) -> tazuna.Rules {
-  [#("positive", n > 0), #("waits", duration.to_milliseconds(wait) >= 0)]
+  [#("positive", n > 0), #("waits", wait != duration.milliseconds(0))]
 }
 
 pub fn library() -> Bool {

@@ -763,7 +763,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .dateFromEpochDay, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .dateAddDays, _, _ => .ok fun (d, n, ()) => .ok (.add d n, tt)
   | .dateDaysBetween, _, _ => .ok fun (a, b, ()) => .ok (.sub b a, tt)
-  | .durationMilliseconds, _, _ | .durationToMilliseconds, _, _ => .ok fun (n, ()) => .ok (n, tt)
+  | .durationMilliseconds, _, _ => .ok fun (n, ()) => .ok (n, tt)
   | .durationSeconds, _, _ => .ok fun (n, ()) => .ok (n.scale 1000, tt)
   | .durationMinutes, _, _ => .ok fun (n, ()) => .ok (n.scale 60000, tt)
   | .durationHours, _, _ => .ok fun (n, ()) => .ok (n.scale 3600000, tt)

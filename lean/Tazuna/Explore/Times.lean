@@ -12,7 +12,6 @@ def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
     | _ => none).mergeSort (· ≤ ·)).eraseDups
 
 inductive TimeUse where
-  | toMilliseconds
   | durationFromValue
   | diff
   | sum
@@ -21,7 +20,6 @@ inductive TimeUse where
 deriving DecidableEq
 
 def TimeUse.name : TimeUse → String
-  | toMilliseconds => "toMilliseconds"
   | durationFromValue => "durationFromValue"
   | diff => "diff"
   | sum => "sum"
@@ -29,7 +27,7 @@ def TimeUse.name : TimeUse → String
   | keptTimes => "keptTimes"
 
 def Prim.computesTime (p : Prim) : Bool :=
-  p == .durationToMilliseconds || p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
+  p.spanUnit.isSome || p == .instantDiff || p == .instantAdd
 
 def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
   let has (f : PrimUse → Bool) := uses.any f
@@ -42,14 +40,13 @@ def TimeUse.ofUses (uses : List PrimUse) : List TimeUse :=
   let fromNow : PrimUse → Bool
     | .call _ (.now :: _) => true
     | _ => false
-  (if has (·.prim == .durationToMilliseconds) then [.toMilliseconds] else []) ++
-    (if has (fun u => (u.prim.spanUnit.isSome && !litAmount u) || (u.prim == .instantAdd && !spanAmount u))
+  (if has (fun u => (u.prim.spanUnit.isSome && !litAmount u) || (u.prim == .instantAdd && !spanAmount u))
       then [.durationFromValue] else []) ++
     (if has (·.prim == .instantDiff) then [.diff] else []) ++
     (if has (fun u => u.prim == .instantAdd && !fromNow u) then [.sum] else [])
 
 #guard Prim.all.filter (fun p => p.module == .duration || p.module == .instant) ==
-  [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationToMilliseconds, .durationAdd,
+  [.durationMilliseconds, .durationSeconds, .durationMinutes, .durationHours, .durationAdd,
     .instantAdd, .instantDiff, .instantIsBefore, .instantIsAfter]
 
 end Tazuna.Ir

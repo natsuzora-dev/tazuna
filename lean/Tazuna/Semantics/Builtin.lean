@@ -175,7 +175,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .dateFromEpochDay, _, _ => fun (n, ()) => n
   | .dateAddDays, _, _ => fun (d, n, ()) => @HAdd.hAdd Int Int Int _ d n
   | .dateDaysBetween, _, _ => fun (a, b, ()) => @HSub.hSub Int Int Int _ b a
-  | .durationMilliseconds, _, _ | .durationToMilliseconds, _, _ => fun (n, ()) => n
+  | .durationMilliseconds, _, _ => fun (n, ()) => n
   | .durationSeconds, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 1000
   | .durationMinutes, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 60000
   | .durationHours, _, _ => fun (n, ()) => @HMul.hMul Int Int Int _ n 3600000

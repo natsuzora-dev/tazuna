@@ -125,7 +125,7 @@ inductive Prim where
   | tableNew | tableFromList | tableInsert | tableRemove | tableGet | tableSize | tableKeys | tableValues
   | tableFilter | tableMap | tableCount | tableAny | tableAll
   | dateFromEpochDay | dateAddDays | dateDaysBetween
-  | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationToMilliseconds | durationAdd
+  | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
   | spec | service | anyService | command | query | machine | anyMachine | timers | noTimers | lateByAtMost | noBound
@@ -225,8 +225,6 @@ def sig : Prim → PrimSig :=
   | .durationSeconds => ⟨"seconds", "That many seconds.", [], [p "amount" .int], .span, [], false⟩
   | .durationMinutes => ⟨"minutes", "That many minutes.", [], [p "amount" .int], .span, [], false⟩
   | .durationHours => ⟨"hours", "That many hours.", [], [p "amount" .int], .span, [], false⟩
-  | .durationToMilliseconds => ⟨"to_milliseconds", "The duration as a number of milliseconds.", [],
-      [p "duration" .span], .int, [], false⟩
   | .durationAdd => ⟨"add", "The sum of two durations.", [], [p "left" .span, p "right" .span], .span, [], false⟩
   | .instantAdd => ⟨"add", "The instant the duration later (earlier when it is negative).", [],
       [p "instant" (.point .ms), p "duration" .span], .point .ms, [], false⟩
@@ -598,7 +596,7 @@ def module : Prim → DslModule
   | .tableNew | .tableFromList | .tableInsert | .tableRemove | .tableGet | .tableSize | .tableKeys | .tableValues
   | .tableFilter | .tableMap | .tableCount | .tableAny | .tableAll | .tableLookup => .table
   | .dateFromEpochDay | .dateAddDays | .dateDaysBetween => .date
-  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours | .durationToMilliseconds
+  | .durationMilliseconds | .durationSeconds | .durationMinutes | .durationHours
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
