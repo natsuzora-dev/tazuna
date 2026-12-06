@@ -118,8 +118,6 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
   | .applied ev => (enc (some ∘ idName) v.event ev).map (.applied now)
   | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent now (wireName id) x n)
 
--- An outcome no out line shows holds no id.
-set_option linter.tazuna.silentDefault false in
 def Expect.held : Expect v → List Key
   | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
   | .answered _ _ => []

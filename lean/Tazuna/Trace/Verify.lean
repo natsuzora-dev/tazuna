@@ -145,8 +145,6 @@ def Expect.keys (now : Int) (e : Expect v) : List Key := ((e.tree v now).map Tre
 
 def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
 
--- A trace line of another kind than the expected line writes nothing of it.
-set_option linter.tazuna.silentDefault false in
 def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .answered to o, .answered t to' a => t = now ∧ to' = to ∧ match o, a with
     | .accepted, .accepted => True

@@ -10,8 +10,6 @@ def guardIds {L : Layout} (g : Term .bool) (ps : List (Term .bool × Term (L.sor
 section
 variable (L : Layout)
 
--- A type with no datatype in the layout has no value with a term, so it has no id position.
-set_option linter.tazuna.silentDefault false in
 mutual
 def idsT : (t : Ty) → Term (L.sort t) → List (Term .bool × Term (L.sort .id))
   | .id, x => [(tt, x)]
