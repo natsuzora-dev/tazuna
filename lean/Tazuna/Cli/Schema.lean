@@ -74,7 +74,6 @@ inductive Shape where
   | int
   /-- A value of the spec, as tazuna writes it in a trace (`Trace.Wire`). -/
   | wire
-  | null
   /-- Each field a line of a kind carries, keyed by its key, with what it holds, its shape and its presence. -/
   | schema
   | enum (tags : List String)
@@ -82,7 +81,6 @@ inductive Shape where
   | obj (slots : List Slot)
   /-- An object whose `tag` names its arm, and whose other fields are the arm's. -/
   | union (arms : List (String × List Slot))
-  | oneOf (shapes : List Shape)
 
 structure FieldSpec where
   holds : String
@@ -308,8 +306,8 @@ def LineField.spec : LineField → FieldSpec
   | .queued => ⟨"the own effects an order left waiting", .list effectShape⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
   | .steps => ⟨"the number of inputs of the run", .int⟩
-  | .expected => ⟨"the line or lines the snapshot or the spec has there, null for none", .oneOf [.str, .list .str, .null]⟩
-  | .actual => ⟨"the line or lines the run or the trace has there, null for none", .oneOf [.str, .list .str, .null]⟩
+  | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
+  | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
@@ -350,8 +348,7 @@ partial def tagsAt (slots : List Slot) : List LineField → Option (List String)
       | .union arms =>
         if rest == [.tag] then some (arms.map (·.1))
         else (arms.findSome? fun (_, inner) => tagsAt inner rest)
-      | .oneOf shapes => shapes.findSome? go
-      | .list _ | .str | .int | .wire | .null | .schema => none
+      | .list _ | .str | .int | .wire | .schema => none
     go (LineField.spec f).shape
 
 /-- What is wrong with a list of slots: a field twice, or a condition whose path reaches no tag or names a tag the
@@ -375,16 +372,14 @@ partial def problems : Shape → List String
     (if (arms.map (·.1)).eraseDups.length != arms.length then ["a union names an arm twice"] else []) ++
       arms.flatMap fun (_, slots) => slotProblems (Slot.req .tag :: slots)
   | .list s => problems s
-  | .oneOf ss => ss.flatMap problems
-  | .str | .int | .wire | .null | .schema | .enum _ => []
+  | .str | .int | .wire | .schema | .enum _ => []
 
 /-- Every field an object of the shape can carry, nested ones included. -/
 partial def fields : Shape → List LineField
   | .obj slots => slots.flatMap fun s => s.field :: fields (LineField.spec s.field).shape
   | .union arms => .tag :: arms.flatMap fun (_, slots) => fields (.obj slots)
   | .list s => fields s
-  | .oneOf ss => ss.flatMap fields
-  | .str | .int | .wire | .null | .schema | .enum _ => []
+  | .str | .int | .wire | .schema | .enum _ => []
 
 end Shape
 
@@ -406,7 +401,7 @@ mutual
 
 /-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/
 partial def Shape.check (kind : Kind) (at_ : String) (narrow : Option (List String)) : Shape → Json → List String
-  | .str, .str _ | .wire, _ | .null, .null | .schema, .obj _ => []
+  | .str, .str _ | .wire, _ | .schema, .obj _ => []
   | .int, .num n => if n.exponent == 0 then [] else [s!"{at_} holds {n}, no integer"]
   | .enum tags, .str t =>
     let ts := Shape.narrowTo narrow tags
@@ -418,8 +413,6 @@ partial def Shape.check (kind : Kind) (at_ : String) (narrow : Option (List Stri
       | some slots => checkSlots kind s!"{at_}." [LineField.tag.toKey] slots j
       | none => [s!"{at_} has the tag {t}, none of {arms.map (·.1)}"]
     | .error _ => [s!"{at_} has no tag"]
-  | .oneOf shapes, j =>
-    if shapes.any fun s => (Shape.check kind at_ narrow s j).isEmpty then [] else [s!"{at_} holds {j.compress}, of none of its shapes"]
   | _, j => [s!"{at_} holds {j.compress}, not of its shape"]
 
 /-- What is wrong with the object `j` on a line of `kind` as an object of `slots`, whose keys `known` need no slot. -/

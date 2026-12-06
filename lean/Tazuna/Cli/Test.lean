@@ -86,8 +86,6 @@ theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps
 
 end Scenario
 
--- Report text: an absent line shows as empty or null.
-set_option linter.tazuna.silentDefault false in
 def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   let at_ := [(.service, Json.str v.name), (.scenario, Json.str sc.name)]
@@ -105,17 +103,17 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
       Smt.writeWhole path (String.intercalate "\n" lines ++ "\n")
       printLine (.test .written) (at_ ++ [(.snapshot, Json.str (linePath path))])
       return
+    let texts (l : Option String) : Json := Json.arr (l.toList.map Json.str).toArray
     let expected ← if ← path.pathExists then pure (some (textLines (← IO.FS.readFile path))) else pure none
     let some expected := expected | do
       printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num 1),
-        (.expected, Json.null), (.actual, Json.str (lines.headD ""))])
+        (.expected, texts none), (.actual, texts lines.head?)])
     let n := max expected.length lines.length
     match (List.range n).find? fun i => expected[i]? != lines[i]? with
     | none => printLine (.test .passed) at_
     | some i =>
-      let text (l : Option String) : Json := (l.map Json.str).getD Json.null
       printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
-        (.expected, text expected[i]?), (.actual, text lines[i]?)])
+        (.expected, texts expected[i]?), (.actual, texts lines[i]?)])
 
 def test (root path : String) (update : Bool) : CliM Unit := do
   let some c ← loadSpec root path | return

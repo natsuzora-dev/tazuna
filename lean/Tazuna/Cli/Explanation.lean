@@ -280,13 +280,11 @@ partial def _root_.Tazuna.Shape.json (narrow : Option (List String)) : Shape →
   | .str => Json.str "string"
   | .int => Json.str "integer"
   | .wire => Json.str "wire"
-  | .null => Json.str "null"
   | .schema => Json.str "schema"
   | .enum tags => Json.mkObj [("enum", Json.arr ((Shape.narrowTo narrow tags).map Json.str).toArray)]
   | .list s => Json.mkObj [("list", Shape.json none s)]
   | .obj slots => Json.mkObj [("object", slotsJson slots)]
   | .union arms => Json.mkObj [("union", Json.mkObj (arms.map fun (t, slots) => (t, slotsJson slots)))]
-  | .oneOf shapes => Json.mkObj [("oneOf", Json.arr (shapes.map (Shape.json narrow)).toArray)]
 
 /-- Each slot's field by its key, with what it holds, its shape and its presence. -/
 partial def slotsJson (slots : List Slot) : Json :=
