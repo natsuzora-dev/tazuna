@@ -179,8 +179,8 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let some (_, proveds) := p.services.find? (·.1 == v.name) | continue
     let kept := proveds.filter fun pr => opts.keeps v.name pr.target none
     for pr in kept do
-      if pr.target.route pr.leaves == .prove then unwriteTarget dir v.name pr.target
-    let taken := kept.filter fun pr => pr.target.route pr.leaves != .prove
+      if pr.target.route pr.verdict == .prove then unwriteTarget dir v.name pr.target
+    let taken := kept.filter fun pr => pr.target.route pr.verdict != .prove
     if taken.isEmpty then continue
     let sc := cm.scope v sv.mem
     let tries : Tries :=
@@ -190,7 +190,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       unfinished := cutOff
       continue
     let placesOf (pr : Proved) : List (Ir.OwnKey × Ir.OwnKey) :=
-      let ⟨⟨t, objects⟩, _, _⟩ := pr
+      let ⟨⟨t, objects⟩, _⟩ := pr
       match t, objects with
       | .commute .., ps => ps
       | _, _ => []
@@ -227,7 +227,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
     let mut firstCheck := 0
     for pr in taken do
-      let ⟨⟨t, objects⟩, _, _⟩ := pr
+      let ⟨⟨t, objects⟩, _⟩ := pr
       let first := firstCheck
       firstCheck := firstCheck + (placesOf pr).length
       let file := traceFile v.name t
@@ -269,7 +269,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       match row.met with
       | some (tr, _) => writeTrace dir file tr
       | none =>
-        if searches && t.route pr.leaves == .search then left := left.push (v.name, t)
+        if searches && t.route pr.verdict == .search then left := left.push (v.name, t)
         else unwriteTrace dir file
       verdicts := verdicts.push (v.name, t, .explore kind)
       printLine (.explore kind) (common t ++ fields)
