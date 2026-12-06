@@ -95,17 +95,14 @@ end
 
 theorem Prim.dataOf {p : Prim} {args : List Ty} (h : p.ok args = true) (hp : p.sig.dataArgs = true) :
     ∀ t ∈ args, t.isData = true := by
-  simp only [Prim.ok, hp, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at h
-  exact h.2
+  exact (Prim.ok_iff.1 h).2.2 hp
 
-theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Nat} {ks : List Nat}
-    (hp : p.sig.needsEq = k :: ks) : ((Ty.param k).inst args).comparable = true := by
-  simp only [Prim.ok, hp, List.all_cons, Bool.and_eq_true] at h
-  have := h.1.2.1
-  simp only [Ty.inst]
-  cases e : args[k]? with
-  | none => rw [e] at this; cases this
-  | some t => rw [e] at this; simpa using this
+theorem Prim.comparableOf {p : Prim} {args : List Ty} (h : p.ok args = true) {k : Fin p.sig.tvars.length}
+    {ks : List (Fin p.sig.tvars.length)} (hp : p.sig.needsEq = k :: ks) :
+    ((Ty.param k.val).inst args).comparable = true := by
+  obtain ⟨hl, hc, -⟩ := Prim.ok_iff.1 h
+  have hk : k.val < args.length := by have := k.isLt; omega
+  simpa [Ty.inst, List.getElem?_eq_getElem hk] using hc k (by simp [hp])
 
 abbrev Prim.dn {args : List Ty} (h : ∀ t ∈ args, t.isData = true) (t : Ty) (ht : t.isData = true := by rfl)
     (x : (t.inst args).den) : (t.inst args).den0 :=

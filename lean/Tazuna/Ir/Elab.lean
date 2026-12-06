@@ -143,6 +143,16 @@ abbrev Scope := List (String × Ty)
 
 def ctx (sc : Scope) : List Ty := sc.map Prod.snd
 
+/-- The first binding whose type holds a function, in a scope that holds one. -/
+def firstHoldingFn : (sc : Scope) → Ty.holdsFns (ctx sc) = true → String
+  | (n, t) :: sc, h => if ht : t.holdsFn then n else firstHoldingFn sc (by simpa [ctx, Ty.holdsFns, ht] using h)
+  | [], h => absurd h (by simp [ctx, Ty.holdsFns])
+
+/-- The first binding whose type is no data, with that type, in a scope that is no data. -/
+def firstNonData : (sc : Scope) → Ty.isDatas (ctx sc) = false → String × Ty
+  | (n, t) :: sc, h => if ht : t.isData then firstNonData sc (by simpa [ctx, Ty.isDatas, ht] using h) else (n, t)
+  | [], h => absurd h (by simp [ctx, Ty.isDatas])
+
 def lookupVar : (sc : Scope) → String → Option ((t : Ty) × Var (ctx sc) t)
   | [], _ => none
   | (n, t) :: sc, x =>
@@ -331,13 +341,20 @@ def toTyAt (pos : At) (t : SurfaceTy) : E Ty :=
   | .ok t => pure t
   | .error e => fail pos e
 
-def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × SurfaceTy)) : E (List Ty) := do
+def typeArgs (pos : At) (n : String) (tvars : List String) (targs : List (String × SurfaceTy)) :
+    E {args : List Ty // args.length = tvars.length} := do
   let keys := targs.map (·.1)
   unless keys.length == tvars.length && tvars.all keys.contains && (nodup keys).isNone do
     fail pos s!"{n} takes type arguments for [{", ".intercalate tvars}], given [{", ".intercalate keys}]"
-  tvars.mapM fun v => match targs.lookup v with
-    | some t => toTyAt cx pos t
-    | none => fail pos s!"missing type argument {v}"
+  let rec go : (vs : List String) → E {args : List Ty // args.length = vs.length}
+    | [] => pure ⟨[], rfl⟩
+    | v :: vs => do
+      let t ← match targs.lookup v with
+        | some t => toTyAt cx pos t
+        | none => fail pos s!"missing type argument {v}"
+      let ⟨ts, h⟩ ← go vs
+      pure ⟨t :: ts, by simp [h]⟩
+  go tvars
 
 def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : ExprAt At G Γ got) : E (ExprAt At G Γ want) :=
   let _ := cx
@@ -412,8 +429,32 @@ def placedArgs (args : List Surface.Arg) : List (Placed Slot) :=
     | .value pos label v => { pos, label, value := .expr v }
     | .shorthand pos label => { pos, label := some label, value := .expr (shorthand pos label) }
 
--- Message text prints an unknown type argument as `?`; a function without declared labels takes none per parameter.
-set_option linter.tazuna.silentDefault false in
+/-- The function a global name refers to, with the parameter labels its declaration gives, if it gives them. -/
+def elabRef (sc : Scope) (pos : At) (n : String) (targs : List (String × SurfaceTy)) :
+    E (((t : Ty) × ExprAt At G (ctx sc) t) × Option (List (Option String))) := do
+  if let some p := Prim.byName? n then
+    let ⟨args, hl⟩ ← typeArgs cx pos n p.sig.tvars targs
+    if h : p.ok args = true then return (⟨_, .prim p args h⟩, some p.labels) else
+    let arg (k : Fin p.sig.tvars.length) : Ty := args[k.val]'(by have := k.isLt; omega)
+    match hk : p.sig.needsEq.find? fun k => !(arg k).comparable with
+    | some k =>
+      refuse .incomparable pos s!"{n} compares values of its type {p.sig.tvars[k]}, here {← showTy T (arg k)}, \
+        which holds functions"
+    | none =>
+    match ht : args.find? (!·.isData) with
+    | some t =>
+      let named ← (p.sig.tvars.zip args).mapM fun (v, t) => do pure s!"{v} = {← showTy T t}"
+      refuse .structureValue pos s!"{n} keeps its values as data, but {← showTy T t} holds a structure value, \
+        which has no constant ({", ".intercalate named})"
+    | none =>
+      have h1 := List.find?_eq_none.1 hk
+      have h2 := List.find?_eq_none.1 ht
+      absurd (Prim.ok_iff.2 ⟨hl, fun k hk => by simpa using h1 k hk, fun _ t ht => by simpa using h2 t ht⟩) h
+  let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
+  let ⟨args, _⟩ ← typeArgs cx pos n sig.tvars targs
+  let some ⟨t, v⟩ := cx.glob n args | fail pos s!"internal: {n} is not elaborated"
+  return (⟨t, .global v⟩, sig.labels)
+
 mutual
 partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | .mk pos ann node => do
@@ -427,24 +468,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
     | .var n =>
       let some ⟨t, v⟩ := lookupVar sc n | fail pos s!"unbound variable {n}"
       pure ⟨t, .var v⟩
-    | .ref n targs =>
-      if let some p := Prim.byName? n then
-        let args ← typeArgs cx pos n p.sig.tvars targs
-        if h : p.ok args = true then pure ⟨_, .prim p args h⟩
-        else
-          let named ← (p.sig.tvars.zip args).mapM fun (v, t) => do pure s!"{v} = {← showTy T t}"
-          if let some k := p.sig.needsEq.find? fun k => !(args[k]?.map Ty.comparable).getD false then
-            refuse .incomparable pos s!"{n} compares values of its type {(p.sig.tvars[k]?).getD "?"}, here \
-              {← (args[k]?.mapM (showTy T)).map (·.getD "?")}, which holds functions"
-          else if let some t := args.find? (!·.isData) then
-            refuse .structureValue pos s!"{n} keeps its values as data, but {← showTy T t} holds a structure value, \
-              which has no constant ({", ".intercalate named})"
-          else fail pos s!"{n} takes {p.sig.tvars.length} type arguments, given {args.length}"
-      else
-      let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
-      let args ← typeArgs cx pos n sig.tvars targs
-      let some ⟨t, v⟩ := cx.glob n args | fail pos s!"internal: {n} is not elaborated"
-      pure ⟨t, .global v⟩
+    | .ref n targs => (·.1) <$> elabRef cx sc pos n targs
     | .ctor type variant [] =>
       match ann with
       | .fn ps r => elabExpr sc (etaCtor pos ann type variant ps r)
@@ -571,15 +595,18 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
 
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)
     (first last : List Slot) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
-  let ⟨ft, fe⟩ ← elabExpr sc f
+  let (⟨ft, fe⟩, callee) ← match f with
+    | .mk fpos fann (.ref n targs) => do
+      let (r, labels) ← elabRef cx sc fpos n targs
+      pure (← annotated cx fpos fann r, some (n, labels))
+    | _ => pure (← elabExpr sc f, none)
   let .fn ps r := ft | fail pos s!"call of {← showTy T ft}"
   let fe ← coerce cx pos (.fn ps r) ft fe
-  let labels := match f with
-    | .mk _ _ (.ref n _) => match Prim.byName? n with
-      | some p => p.labels
-      | none => ((cx.sigs.lookup n).bind (·.labels)).getD (ps.map fun _ => none)
-    | _ => ps.map fun _ => none
-  let what := match f with | .mk _ _ (.ref n _) => n | _ => "the function"
+  -- A constant holding a function, and a function value, take every argument by position.
+  let (what, labels) := match callee with
+    | some (n, some labels) => (n, labels)
+    | some (n, none) => (n, ps.map fun _ => none)
+    | none => ("the function", ps.map fun _ => none)
   let slots ← place pos what labels first (placedArgs args) last false
   pure ⟨r, .call fe (← elabSlots sc pos ps slots)⟩
 
@@ -610,12 +637,12 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
     if let .expr (.mk _ _ (.var x)) := src then
       refuse .keptCapture pos s!"the function kept here is the local function `{x}`, which Lean cannot keep as \
         data: define it at the top level and pass it by name"
-    let n := ((sc'.find? (Ty.holdsFn ·.2)).map (·.1)).getD ""
+    let n := firstHoldingFn sc' (by simpa [Ty.holdsFn] using hF)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a function Lean cannot keep as \
       data: define the function at the top level and call it by name"
   else if hΓ : (Ty.tuple (ctx sc')).isData = true then close pos env hΓ (by simpa using hF) body
   else
-    let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
+    let (n, t) := firstNonData sc' (by simpa [Ty.isData] using hΓ)
     refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {← showTy T t}, a structure \
       value Lean cannot keep as data: capture only the data the function reads"
 

@@ -238,7 +238,8 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact tableRemove_rel (Prim.comparableOf h rfl) ht hk
   | tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨t', k', ⟨⟩⟩ ⟨ht, hk, -⟩
-    have := lookup_rel (Prim.comparableOf h rfl) ht hk
+    have hc : ((Ty.param 0).inst args).comparable = true := Prim.comparableOf h rfl
+    have := lookup_rel hc ht hk
     show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
         | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
       (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with
@@ -325,7 +326,8 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     · exact hf () () trivial
   | tableLookup =>
     rintro ⟨t, k, j, f, ⟨⟩⟩ ⟨t', k', j', g, ⟨⟩⟩ ⟨ht, hk, hj, hf, -⟩
-    have := lookup_rel (Prim.comparableOf h rfl) ht hk
+    have hc : ((Ty.param 0).inst args).comparable = true := Prim.comparableOf h rfl
+    have := lookup_rel hc ht hk
     show Ty.relV R _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
         | .some v => f (v, ()) | .none => Ty.error j)
       (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k' t'.1 with | .some v => g (v, ()) | .none => Ty.error j')

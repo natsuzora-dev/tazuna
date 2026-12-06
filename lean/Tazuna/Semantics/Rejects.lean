@@ -172,7 +172,7 @@ theorem ExprAt.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} 
     split at h
     · rename_i hf
       obtain ⟨targs, hp, hT, hev⟩ := f.isPrim_eval D g .require hf
-      have hl : targs.length = 2 := by simpa [Prim.ok, Prim.sig] using hp
+      have hl : targs.length = 2 := (Prim.ok_iff.1 hp).1
       match targs, hl, hp, hT, hev with
       | [a, e], _, hp, hT, hev =>
         have hT' : Ty.fn [.bool, e, .fn [] (.result a e)] (.result a e) = _ := hT
@@ -200,7 +200,7 @@ theorem ExprAt.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} 
     · split at h
       · rename_i hf
         obtain ⟨targs, hp, hT, hev⟩ := f.isPrim_eval D g .tableLookup hf
-        have hl : targs.length = 4 := by simp [Prim.ok, Prim.sig] at hp; exact hp.1
+        have hl : targs.length = 4 := (Prim.ok_iff.1 hp).1
         match targs, hl, hp, hT, hev with
         | [kt, vt, a, e], _, hp, hT, hev =>
           have hT' : Ty.fn [.table kt vt, kt, e, .fn [vt] (.result a e)] (.result a e) = _ := hT

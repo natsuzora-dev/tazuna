@@ -152,7 +152,7 @@ structure PrimSig where
   tvars : List String
   params : List PrimParam
   ret : Ty
-  needsEq : List Nat := []
+  needsEq : List (Fin tvars.length) := []
   dataArgs : Bool := false
 
 namespace Prim
@@ -565,11 +565,31 @@ def ty (p : Prim) : Ty := .fn (p.sig.params.map (·.ty)) p.sig.ret
 
 def labels (p : Prim) : List (Option String) := p.sig.params.map (·.label)
 
--- A missing type argument is not comparable, so the check fails.
-set_option linter.tazuna.silentDefault false in
 def ok (p : Prim) (args : List Ty) : Bool :=
-  args.length == p.sig.tvars.length && p.sig.needsEq.all (fun k => (args[k]?.map Ty.comparable).getD false) &&
-    (!p.sig.dataArgs || args.all Ty.isData)
+  if h : args.length = p.sig.tvars.length then
+    p.sig.needsEq.all (fun k => (args[k.val]'(by have := k.isLt; omega)).comparable) &&
+      (!p.sig.dataArgs || args.all Ty.isData)
+  else false
+
+theorem ok_iff {p : Prim} {args : List Ty} : p.ok args = true ↔
+    ∃ hl : args.length = p.sig.tvars.length,
+      (∀ k ∈ p.sig.needsEq, (args[k.val]'(by have := k.isLt; omega)).comparable = true) ∧
+      (p.sig.dataArgs = true → ∀ t ∈ args, t.isData = true) := by
+  unfold ok
+  split
+  · rename_i hl
+    simp only [Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true']
+    constructor
+    · rintro ⟨h1, h2⟩
+      exact ⟨hl, h1, fun hd => h2.resolve_left (by simp [hd])⟩
+    · rintro ⟨_, h1, h2⟩
+      refine ⟨h1, ?_⟩
+      cases hd : p.sig.dataArgs
+      · exact Or.inl rfl
+      · exact Or.inr (h2 hd)
+  · rename_i hl
+    simp only [Bool.false_eq_true, false_iff, not_exists]
+    exact fun h => absurd h hl
 
 def module : Prim → DslModule
   | .bagFromList | .bagInsert | .bagSize | .bagFilter | .bagMap | .bagCount | .bagSum | .bagAny | .bagAll
@@ -609,8 +629,7 @@ partial def Ty.writable (n : Nat) (t : Ty) : Bool :=
   | .named _ args => args.all (Ty.writable n)
 
 #guard Prim.all.all fun p =>
-  (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length) &&
-    p.sig.needsEq.all (· < p.sig.tvars.length)
+  (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length)
 #guard prelude.all fun d => d.variants.all fun v => v.fields.all fun f => f.ty.writable d.params.length
 
 end Tazuna.Ir

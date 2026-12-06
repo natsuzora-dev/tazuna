@@ -785,8 +785,8 @@ variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV
 
 theorem avail_date {u : TimeUnit} : Avail L (.point u) := fun _ => trivial
 
-theorem ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length := by
-  simp only [Prim.ok, Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1
+theorem ok_length {p : Prim} {args : List Ty} (h : p.ok args = true) : args.length = p.sig.tvars.length :=
+  (Prim.ok_iff.1 h).1
 
 theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.ok args = true)
     (hp : handleOf p args none = none) (hany : p.sends = true → (⟨none, none⟩ : SendSite).Covered L P H) :
