@@ -209,7 +209,7 @@ same timed timed-const "a duration's amount named by a constant"
 # The order explore keeps states in decides which it keeps at its state cap, so it is the canonical one: capped stops
 # at its cap and prints as itself reordered and with moved's edit.
 for v in capped capped-reordered capped-moved; do run "$v" "$v" explore m written; done
-grep -q '"kind":"Explore.covered".*"stopped":"exploreStates"' "$work/capped/out.jsonl" ||
+grep -q '"coverage":{[^}]*"stopped":"exploreStates".*"kind":"Explore.covered"' "$work/capped/out.jsonl" ||
   fail "the capped case's explore no longer stops at its state cap"
 for v in capped-reordered capped-moved; do same capped "$v" "an edit that changes no meaning ($v)"; done
 
