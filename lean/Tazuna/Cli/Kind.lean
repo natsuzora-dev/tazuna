@@ -89,7 +89,7 @@ inductive Tazuna.ExploreKind : Type
   | reached
   /-- No run explore covered shows the target's class at any step: every run of at most `depth` inputs, or of any
   length where it stopped `exhausted`, on the inputs the scope generates, on which its `assumes` hold. Not
-  "unreachable": other inputs or a longer run may reach it. Only a service whose scope lists no `uncoveredTimes` gets
+  "unreachable": other inputs or a longer run may reach it. Only a service whose coverage lists no `uncoveredTimes` gets
   it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
@@ -104,7 +104,7 @@ inductive Tazuna.ExploreKind : Type
   the cascade reaches within its fuel, and a run through a state it did not keep is checked at the kept state it
   renames to. A covered cascade whose every two waiting own effects are of commute targets explore reports so ends
   alike in every order, up to renaming the names it made, or faults in every order. Not "proved": other inputs or a
-  longer run may break it. Only where the scope lists no `uncoveredTimes`, as for `unreached`. -/
+  longer run may break it. Only where the coverage lists no `uncoveredTimes`, as for `unreached`. -/
   | notViolated
   /-- A run from the initial state on the scope's inputs whose last two steps take an input of the pair's first kind,
   which the service accepts and which changes its state, and then one of its second kind, and every step of which
@@ -117,10 +117,10 @@ inductive Tazuna.ExploreKind : Type
   instants relates the states before and after it), and right after it one of the second kind. A first kind whose
   inputs never change the state, such as an event the service ignores, has no such run, nor has a second kind whose
   inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where the
-  scope lists no `uncoveredTimes`, as for `unreached`. -/
+  coverage lists no `uncoveredTimes`, as for `unreached`. -/
   | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
-  in ways its tries are not shown to cover (the scope's `uncoveredTimes`), so a run it never tried may reach or break
+  in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), so a run it never tried may reach or break
   it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
   a target no stage judged, such as a pair of input kinds, ends with this kind. -/
   | inconclusive

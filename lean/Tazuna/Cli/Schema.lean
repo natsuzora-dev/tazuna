@@ -277,6 +277,11 @@ def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
 
 def kindNames : List String := Kind.all.map (·.name)
 
+def basisShape : Shape := .union (Backing.Tag.all.map fun t => (t.name, match t with
+  | .theorems => [req .backedBy]
+  | .definitional => [req .reason]
+  | .notAVerdict => []))
+
 def LineField.spec : LineField → FieldSpec
   | .message => ⟨"what is wrong, in words", .str⟩
   | .file => ⟨"the source file", .str⟩
@@ -375,9 +380,9 @@ def LineField.spec : LineField → FieldSpec
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
-  | .basis => ⟨"what backs a line of the kind: theorems (backedBy), definitional (a Lean definition computes what it says), or notAVerdict (it judges nothing)", .enum (Backing.Tag.all.map (·.name))⟩
+  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), or notAVerdict (it judges nothing)", basisShape⟩
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
-  | .reason => ⟨"for a definitional basis, why the kind names no theorem", .str⟩
+  | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
   | .version => ⟨"the version", .str⟩
   | .«where» => ⟨"where the number is written: the service, machine or response, the model and the scope's service, or the model alone for its resource limit", .str⟩

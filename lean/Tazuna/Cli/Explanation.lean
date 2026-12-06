@@ -243,8 +243,7 @@ def explanation : Kind → Explanation
   | explore k => k.explanation
   | undecided k => k.explanation
   | explainKind => ⟨docOf% Kind.explainKind, .notAVerdict,
-    [req .explained, req .means, req .exit, req .basis, req .backedBy,
-      onTag .reason [.basis] [Backing.Tag.definitional.name], req .fields]⟩
+    [req .explained, req .means, req .exit, req .basis, req .fields]⟩
   | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [req .version]⟩
   | budgetWithin => ⟨docOf% Kind.budgetWithin, .definitional "the line compares the run's measure with the model's budget",
     [req .model, req .measure, req .spent, req .budget]⟩
@@ -308,11 +307,10 @@ end
 def explainFields (k : Kind) : List (LineField × Json) :=
   let e := k.explanation
   [(.explained, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
-    (.basis, Json.str e.backedBy.tag.name), (.backedBy, Json.arr (e.backedBy.names.map (Json.str ·.toString)).toArray)] ++
-    (match e.backedBy with
+    (.basis, LineField.object ((.tag, Json.str e.backedBy.tag.name) :: match e.backedBy with
+      | .theorems ns => [(.backedBy, Json.arr (ns.map (Json.str ·.toString)).toArray)]
       | .definitional why => [(.reason, Json.str why)]
-      | .theorems _ | .notAVerdict => []) ++
-    [(.fields, slotsJson e.slots)]
+      | .notAVerdict => [])), (.fields, slotsJson e.slots)]
 
 end Kind
 
