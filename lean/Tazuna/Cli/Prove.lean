@@ -296,8 +296,6 @@ def commuteItems (L : Layout) (only : Target → Option LineStep → Bool) (g : 
         else .ask v.name (.commute g) ⟨["target", v.name, g.key, place], tq.script, report⟩]
     else [.skipped v.name step g])
 
--- The bound question has no target, and its name says so.
-set_option linter.tazuna.silentDefault false in
 def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → Bool) : Except String ServiceItems := do
   let v := sv.v
   let L := sv.L
@@ -311,16 +309,17 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
-  let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
-    if initHolds then some (goals.map (·, [])) else none
+  let mut shows : List (BehaviorTarget × List (String × Thunk (Option TypedScript))) := goals.map (·, [])
+  -- A dead question rests on every input kind's step, so one kind without a step asks none.
+  let mut everyStep := initHolds
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k (inp.step an)
     let asked := Sound.get (stepAsk L c.P v senv sv.coded inp) (stepAsk_ofService sv.mem senv inp
     (proveInputs_sub hinp))
-    shows := match shows, asked with
-      | some acc, .ok ⟨a, _⟩ =>
-        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L g c.P inp a)]))
-      | _, _ => none
+    match asked with
+    | .ok ⟨a, _⟩ =>
+      shows := shows.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L g c.P inp a)])
+    | .error _ => everyStep := false
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
         let g := Target.response resp.name
@@ -386,7 +385,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     | some g => if only g (some .initial) then Item.ready r else .skipped v.name .initial g
     | none => .ready r
   let fits := inputsFit L v && initFits L v
-  let dead : List ShowsItem := (shows.getD []).map fun (g, asks) => { target := g, asks }
+  let dead : List ShowsItem := if everyStep then shows.map fun (g, asks) => { target := g, asks } else []
   return {
     targets
     items := init ++ if initHolds then items else []

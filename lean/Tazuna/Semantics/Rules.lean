@@ -95,12 +95,24 @@ enum_table Illegal
 
 end Illegal
 
+/-- The least value a number the spec or a model writes may take. -/
+inductive Floor where
+  | zero
+  | one
+deriving BEq
+
+def Floor.int : Floor → Int
+  | .zero => 0
+  | .one => 1
+
 structure Least where
   place : String
   name : String
   value : Int
-  least : Int
+  floor : Floor
 deriving BEq
+
+def Least.least (r : Least) : Int := r.floor.int
 
 inductive Finding where
   | rule (kind : Illegal) (message : String) (notMinimum : kind ≠ .minimum)
@@ -534,9 +546,9 @@ def Least.findings (rows : List Least) : List Finding :=
   rows.filterMap fun r => if r.value < r.least then some (.minimum r) else none
 
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨v.name, "cascade", v.cascade, 0⟩ ::
-    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0⟩)) ++
-    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, 0⟩
+  ⟨v.name, "cascade", v.cascade, .zero⟩ ::
+    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, .zero⟩)) ++
+    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, .zero⟩
 
 structure ServiceFindings where
   inits : List Finding
@@ -725,20 +737,20 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"", "resource_limit", m.resourceLimit, 1⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0⟩) ++
+  ⟨"", "resource_limit", m.resourceLimit, .one⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, .zero⟩) ++
     m.scopes.flatMap fun sc =>
-    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, 0⟩
+    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, .zero⟩
     [bound "at_most" sc.atMost] ++
       sc.except.map (fun c => bound (match c.of.text with
         | some t => s!"bound of {t} at_most"
         | none => "bound at_most") c.atMost) ++
-      let ex (name : String) (value least : Int) : Least := ⟨s!"{sc.service}, explore", name, value, least⟩
-      [ex "depth" sc.exploreDepth 0, ex "states" sc.exploreStates 1, ex "items_at_most" sc.itemsAtMost 0] ++
-      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1) ++
+      let ex (name : String) (value : Int) (floor : Floor) : Least := ⟨s!"{sc.service}, explore", name, value, floor⟩
+      [ex "depth" sc.exploreDepth .zero, ex "states" sc.exploreStates .one, ex "items_at_most" sc.itemsAtMost .zero] ++
+      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w .one) ++
       (sc.values.flatMap fun vs => vs.domains.filterMap fun
-        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1)
+        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n .one)
         | _ => none) ++
-      [⟨s!"{sc.service}, search", "steps", sc.steps, 1⟩]
+      [⟨s!"{sc.service}, search", "steps", sc.steps, .one⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
