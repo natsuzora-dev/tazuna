@@ -82,6 +82,8 @@ structure PendingShape (e : Ty) extends RequestShape e where
 
 def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toRequestShape.fields
 
+def PendingShape.alt {e : Ty} (sh : PendingShape e) : Alt Ty := ⟨sh.name, sh.fields, sh.fields.map fun _ => none⟩
+
 theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
   have h1 := sh.hks; have h2 := sh.hfields
   simp only [PendingShape.fields, RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at h1 h2 ⊢
@@ -146,23 +148,23 @@ theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ 
 
 def pendingDecl : Nat := 1000000
 
-def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt pendingDecl [] (shs.map PendingShape.fields)
+def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt pendingDecl [] (shs.map PendingShape.alt)
 
 theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isData = true := by
   induction shs with
   | nil => rfl
   | cons sh shs ih =>
     have h := sh.hdata
-    simp only [pendingEntry, Ty.isData, List.map_cons, Ty.isDatass, Bool.and_eq_true] at ih h ⊢
+    simp only [pendingEntry, PendingShape.alt, Ty.isData, List.map_cons, Ty.isDatass, Bool.and_eq_true] at ih h ⊢
     exact ⟨h, ih⟩
 
 def pendingTable {e : Ty} (shs : List (PendingShape e)) : Ty := .table (.dsl .fresh []) (pendingEntry shs)
 
-def pendingOf {e : Ty} : (shs : List (PendingShape e)) → Nat → Ty.alts (shs.map PendingShape.fields) → Step.Pending e
+def pendingOf {e : Ty} : (shs : List (PendingShape e)) → Nat → Ty.alts (shs.map PendingShape.alt) → Step.Pending e
   | sh :: _, id, .inl x => sh.pending id x
   | _ :: shs, id, .inr y => pendingOf shs id y
 
-theorem pendingOf_id {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) →
+theorem pendingOf_id {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) →
     (pendingOf shs id x).id = id
   | _ :: _, _, .inl _ => rfl
   | _ :: shs, id, .inr y => pendingOf_id shs id y
@@ -171,7 +173,7 @@ section
 variable {e : Ty}
 
 def pendingInj : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} → shs[j]? = some sh →
-    Ty.dens sh.fields → Ty.alts (shs.map PendingShape.fields)
+    Ty.dens sh.fields → Ty.alts (shs.map PendingShape.alt)
   | _ :: _, 0, _, h, fx => .inl ((Option.some.inj h).symm ▸ fx)
   | _ :: shs, j + 1, _, h, fx => .inr (pendingInj shs j h fx)
 
@@ -187,7 +189,7 @@ end
 def AtShapes {e : Ty} (shs : List (PendingShape e)) (p : Step.Pending e) : Prop :=
   ∃ x, pendingOf shs p.id x = p
 
-theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (y : Ty.alts (shs.map PendingShape.fields)) →
+theorem pendingOf_mem {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (y : Ty.alts (shs.map PendingShape.alt)) →
     ∃ sh ∈ shs, ∃ fx, pendingOf shs id y = sh.pending id fx
   | sh :: _, id, .inl fx => ⟨sh, List.mem_cons_self, fx, rfl⟩
   | _ :: shs, id, .inr y => by

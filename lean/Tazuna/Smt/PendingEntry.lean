@@ -55,18 +55,18 @@ theorem relDatas_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (
     erw [Ty.up_tuple t ts h ht hts]
     obtain ⟨v, vs, e, h1, h2⟩ := hv
     exact ⟨v, vs, e, relData_up t ht y.1 v h1, relDatas_up ts hts y.2 vs h2⟩
-theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty)) → (h : (Ty.adt i a vs).isData = true) →
+theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isData = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelDataAlts L d k vs y v →
     RelAlts L d k vs (Ty.up (.adt i a vs) h y) v
   | _, [], _, y, _, _ => nomatch y
-  | k, fs :: vs, h, .inl x, v, hv => by
+  | k, ⟨_, fs, _⟩ :: vs, h, .inl x, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
     have hfs : (Ty.tuple fs).isData = true := by simpa [Ty.isData] using h'.1
     erw [Ty.up_inl i a fs vs h hfs x]
     obtain ⟨vals, e, hr⟩ := hv
     exact ⟨vals, e, relDatas_up fs hfs x vals hr⟩
-  | k, fs :: vs, h, .inr y, v, hv => by
+  | k, ⟨_, fs, _⟩ :: vs, h, .inr y, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData] using h'.2
@@ -202,7 +202,7 @@ variable {e : Ty} {L : Layout}
 
 theorem relAlts_pendingInj (d : Nat) : (shs : List (PendingShape e)) → (k j : Nat) → {sh : PendingShape e} →
     (h : shs[j]? = some sh) → (fx : Ty.dens sh.fields) → {vals : List Val} → RelVs L sh.fields fx vals →
-    RelAlts L d k (shs.map PendingShape.fields) (pendingInj shs j h fx) (.ctor d (k + j) vals)
+    RelAlts L d k (shs.map PendingShape.alt) (pendingInj shs j h fx) (.ctor d (k + j) vals)
   | s :: _, k, 0, sh, h, fx, vals, hr => by
     obtain rfl : s = sh := Option.some.inj h
     exact ⟨vals, rfl, hr⟩

@@ -231,10 +231,10 @@ theorem defaultsWith_isSome (hd : DslDefaults L D dsl fx) : (ts : List Ty) → L
     obtain ⟨x, hx'⟩ := Option.isSome_iff_exists.1 (defaultWith_isSome hd t ht hs.1 fun h => (hx2 h).1)
     obtain ⟨xs, hxs⟩ := Option.isSome_iff_exists.1 (defaultsWith_isSome hd ts hts hs.2 fun h => (hx2 h).2)
     simp [defaultsWith, hx', hxs]
-theorem firstWith_isSome (hd : DslDefaults L D dsl fx) : (vs : List (List Ty)) → Layout.HasWithss L D vs → Ty.sortedss vs = true →
+theorem firstWith_isSome (hd : DslDefaults L D dsl fx) : (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.sortedss vs = true →
     (fx = false → Ty.isDatass vs = true) → (firstWith L dsl vs).isSome = true
   | [], _, _, _ => rfl
-  | fs :: _, ⟨hfs, _⟩, hs, hx => by
+  | ⟨_, fs, _⟩ :: _, ⟨hfs, _⟩, hs, hx => by
     simp only [Ty.sortedss, Bool.and_eq_true] at hs
     exact defaultsWith_isSome hd fs hfs hs.1 fun h => by simp only [Ty.isDatass, Bool.and_eq_true] at hx; exact (hx h).1
 end
@@ -254,10 +254,6 @@ theorem effectFields_sorted (hL : SortedLayout L) {e : Ty} {fs : List Ty} (h : f
 theorem sorted_dsl_data {k : Dsl} {a : List Ty} (h : (Ty.dsl k a).isData = true) : k = .fresh := by
   simpa [Ty.isData] using h
 
-theorem hasWiths_of_head? {D : Dsl → List Ty → Prop} : {vs : List (List Ty)} → {fs : List Ty} →
-    Layout.HasWithss L D vs → vs.head? = some fs → Layout.HasWiths L D fs
-  | _ :: _, _, ⟨h, _⟩, rfl => h
-
 theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sorted = true) : (defaultT L t).isSome = true := by
   refine defaultWith_isSome (fx := true) ?_ t h hs (by simp)
   intro k a hks _ hD
@@ -274,7 +270,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
         obtain ⟨hso, hda⟩ := effectFields_sorted hL (List.mem_of_mem_head? hh)
         have hd' := defaultsWith_isSome (D := fun _ _ => True) (fx := false)
           (dsl := freshDefault L) (fun k a _ hx _ => by
-            obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hasWiths_of_head? hfs hh) hso
+            obtain rfl := sorted_dsl_data (hx rfl); rfl) fs (hfs fs (List.mem_of_mem_head? hh)) hso
             (fun _ => by simpa [Ty.isData] using hda)
         obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.1 hd'
         simp [hys]
@@ -319,7 +315,7 @@ theorem sound_of_some {α : Type} {x : Except EncodeGap α} {q : α → Prop}
   | error => exact h
   | ok a => exact h a rfl
 
-theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
+theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
     (fs : List (Σ s, Term s)) : Sound (fun _ => True) (adtCtor L i a vs k fs) := by
   unfold adtCtor; split
   · trivial
@@ -328,7 +324,7 @@ theorem adtCtor_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail 
     | false => exact hg
     | true => have := (ha (lacks_gap hg)).2; simp [h] at this
 
-theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (List Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
+theorem ctorOf_sound {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (ha : Avail L (.adt i a vs)) (k : Nat)
     (fs : List (Σ s, Term s)) : Sound (fun _ => True) (ctorOf L (.adt i a vs) k fs) :=
   adtCtor_sound ha k fs
 
@@ -394,15 +390,15 @@ theorem got_mems {D : Dsl → List Ty → Prop} (hD : D = Layout.HasDsl L) : {ts
 theorem got_tuple {ts : List Ty} (h : Got L (.tuple ts)) : ∀ t ∈ ts, Got L t :=
   got_mems rfl h.1.1 (by simpa [Ty.sorted] using h.2)
 
-theorem hasWithss_get {D : Dsl → List Ty → Prop} : {vs : List (List Ty)} → Layout.HasWithss L D vs →
-    Ty.sortedss vs = true → (k : Fin vs.length) → Layout.HasWiths L D (vs.get k) ∧ Ty.sorteds (vs.get k) = true
+theorem hasWithss_get {D : Dsl → List Ty → Prop} : {vs : List (Alt Ty)} → Layout.HasWithss L D vs →
+    Ty.sortedss vs = true → (k : Fin vs.length) → Layout.HasWiths L D (vs.get k).fields ∧ Ty.sorteds (vs.get k).fields = true
   | _ :: _, ⟨h, _⟩, hs, ⟨0, _⟩ => by simp only [Ty.sortedss, Bool.and_eq_true] at hs; exact ⟨h, hs.1⟩
   | _ :: vs, ⟨_, h⟩, hs, ⟨k + 1, hk⟩ => by
     simp only [Ty.sortedss, Bool.and_eq_true] at hs
     exact hasWithss_get (vs := vs) h hs.2 ⟨k, by simpa using hk⟩
 
-theorem got_adt {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : Got L (.adt i a vs)) (k : Fin vs.length) :
-    ∀ t ∈ vs.get k, Got L t := by
+theorem got_adt {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (h : Got L (.adt i a vs)) (k : Fin vs.length) :
+    ∀ t ∈ (vs.get k).fields, Got L t := by
   obtain ⟨⟨hv, _⟩, hs⟩ := h
   have := hasWithss_get hv hs k
   exact got_mems rfl this.1 this.2
@@ -540,12 +536,12 @@ theorem eqFns_sound (hL : SortedLayout L) : (ts : List Ty) → (∀ t ∈ ts, Av
     unfold eqFns
     exact sound_bind (eqFn_sound hL t (h t (.head _))) fun _ _ =>
       sound_bind (eqFns_sound hL ts fun t' ht => h t' (.tail _ ht)) fun _ _ => trivial
-theorem eqFnss_sound (hL : SortedLayout L) : (vs : List (List Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs, Avail L t) →
+theorem eqFnss_sound (hL : SortedLayout L) : (vs : List (Alt Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs.fields, Avail L t) →
     Sound (fun _ => True) (eqFnss L vs)
   | [], _ => trivial
-  | ts :: vs, h => by
+  | ⟨_, ts, _⟩ :: vs, h => by
     unfold eqFnss
-    exact sound_bind (eqFns_sound hL ts (h ts (.head _))) fun _ _ =>
+    exact sound_bind (eqFns_sound hL ts (h _ (.head _))) fun _ _ =>
       sound_bind (eqFnss_sound hL vs fun fs hfs => h fs (.tail _ hfs)) fun _ _ => trivial
 end
 
@@ -610,11 +606,6 @@ theorem SendSite.Covered.mono {L : Layout} {P P' : List AnySite} {H H' : List Ha
 section
 variable {L : Layout}
 
-theorem hasWithss_mem {D : Dsl → List Ty → Prop} : {vs : List (List Ty)} → Layout.HasWithss L D vs → ∀ fs ∈ vs,
-    Layout.HasWiths L D fs
-  | _ :: _, ⟨h, _⟩, _, .head _ => h
-  | _ :: _, ⟨_, h⟩, fs, .tail _ hm => hasWithss_mem h fs hm
-
 theorem tupleD_of_find {ts : List Ty} (h : (L.find? (.tuple ts)).isSome = true) : ∃ d, tupleD L ts = .ok d := by
   obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h
   exact ⟨d, by simp [tupleD, hd]⟩
@@ -651,7 +642,7 @@ theorem effectT_sound (hL : SortedLayout L) (key : EffectKey) (input : Term (L.s
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
     obtain rfl := eq_of_beq hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
-      hasWithss_mem hd.1.1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
+      hd.1.1 _ (List.mem_append_left _ (List.mem_map_of_mem hx))
     obtain ⟨de, hde⟩ := tupleD_of_find hf.2.1.2
     obtain ⟨da, hda⟩ := tupleD_of_find hf.2.2.1.2
     simp only [hde, hda]; trivial
@@ -674,7 +665,7 @@ theorem ownT_sound (hL : SortedLayout L) (key : OwnKey) (input : Term (L.sort ke
   · obtain ⟨x, hx, hxs⟩ := mem_of_findIdx hk'
     obtain rfl := eq_of_beq hxs
     have hf : Layout.HasWiths L (fun _ _ => True) x.fields :=
-      hasWithss_mem hd.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
+      hd.1.1 _ (List.mem_append_right _ (List.mem_map_of_mem hx))
     have ha : (L.find? (.tuple x.answer.Γ)).isSome = true := by
       cases x <;> exact hf.2.1.2
     obtain ⟨da, hda⟩ := tupleD_of_find ha
@@ -781,7 +772,7 @@ theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → T
   refine sound_bind_ok hdv ?_
   have hres : L.Has (Ty.result a Ty.pickError) :=
     hr (by simp [Ty.result, Ty.pickError, Ty.sorted, Ty.sorteds, Ty.sortedss, ha.2])
-  have hpe : Avail L (.adt 4 [] [[], []]) := fun _ => hres.1.2.1.1
+  have hpe : Avail L (.adt 4 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]) := fun _ => hres.1.2.1.1
   refine sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_

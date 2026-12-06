@@ -9,12 +9,12 @@ open Step
 section Variants
 variable (T : List TypeDecl)
 
-def altIndex : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Nat
+def altIndex : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Nat
   | [], x => nomatch x
   | _ :: _, .inl _ => 0
   | _ :: vs, .inr y => altIndex vs y + 1
 
-theorem altIndex_lt : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) → altIndex vs x < vs.length
+theorem altIndex_lt : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) → altIndex vs x < vs.length
   | [], x => nomatch x
   | _ :: _, .inl _ => by simp [altIndex]
   | _ :: vs, .inr y => by simpa [altIndex] using altIndex_lt vs y
@@ -38,10 +38,10 @@ theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf T t x ∈ varian
   | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn _ _, _ | .param _, _ | .bag _, _ | .table _ _, _
   | .point _, _ | .id, _ | .dsl _ _, _ | .span, _ => List.mem_singleton.2 rfl
 
-theorem view_up (i : Nat) (as : List Ty) : (vs : List (List Ty)) → (h : (Ty.adt i as vs).isData = true) →
+theorem view_up (i : Nat) (as : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt i as vs).isData = true) →
     (j : (Ty.adt i as vs).den0) → (Alts.view (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
   | [], _, j => nomatch j
-  | fs :: _, h, .inl x => by
+  | ⟨_, fs, _⟩ :: _, h, .inl x => by
     have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
     rw [Ty.up_inl i as fs _ h hfs x]
     rfl
@@ -60,21 +60,21 @@ end Variants
 section Origins
 
 /-- Every value of a custom type whose variants have no fields; none when one has a field. -/
-def nullaryVals : (vs : List (List Ty)) → Option (List (Ty.semAltsWith Dsl.base vs).1)
+def nullaryVals : (vs : List (Alt Ty)) → Option (List (Ty.semAltsWith Dsl.base vs).1)
   | [] => some []
-  | [] :: vs => (nullaryVals vs).map fun xs => .inl () :: xs.map .inr
-  | (_ :: _) :: _ => none
+  | ⟨_, [], _⟩ :: vs => (nullaryVals vs).map fun xs => .inl () :: xs.map .inr
+  | ⟨_, _ :: _, _⟩ :: _ => none
 
-theorem mem_nullaryVals : (vs : List (List Ty)) → {xs : List (Ty.semAltsWith Dsl.base vs).1} →
+theorem mem_nullaryVals : (vs : List (Alt Ty)) → {xs : List (Ty.semAltsWith Dsl.base vs).1} →
     nullaryVals vs = some xs → ∀ x, x ∈ xs
   | [], _, _, x => nomatch x
-  | [] :: vs, xs, h, x => by
+  | ⟨_, [], _⟩ :: vs, xs, h, x => by
     simp only [nullaryVals, Option.map_eq_some_iff] at h
     obtain ⟨ys, hys, rfl⟩ := h
     match x with
     | .inl () => exact List.mem_cons_self
     | .inr y => exact List.mem_cons_of_mem _ (List.mem_map_of_mem (mem_nullaryVals vs hys y))
-  | (_ :: _) :: _, _, h, _ => by simp [nullaryVals] at h
+  | ⟨_, _ :: _, _⟩ :: _, _, h, _ => by simp [nullaryVals] at h
 
 /-- Whether `callers` lists `Outside` of every value of the caller type `c`. Only a custom type whose variants have
 no fields is read as listed whole; for any other type a target stays, at worst unreachable. -/
@@ -282,7 +282,7 @@ theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple
   rw [this, Ty.down_up]
   rfl
 
-theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List Ty)}
+theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (Alt Ty)}
     (f : Fun (.fn [ctx] (.result a (.adt i as vs)))) {ks : List Nat}
     (hk : f.source.body.thenRejects f.source.defs.rejectTable = some ks)
     (cx : ctx.den0) (j : (Ty.adt i as vs).den0) (hd : f.fn (cx, ()) = .inr (.inl (j, ()))) : altIndex vs j ∈ ks := by
@@ -295,12 +295,12 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (List T
   rw [happ] at hd
   have hy := congrArg (Ty.up _ hres) hd
   rw [Ty.up_down] at hy
-  have h1 : (Ty.adt 2 [a, .adt i as vs] [[.adt i as vs]]).isData = true := by
+  have h1 : (Ty.adt 2 [a, .adt i as vs] [⟨"Error", [.adt i as vs], [none]⟩]).isData = true := by
     simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDatas]
   have h2 : (Ty.tuple [Ty.adt i as vs]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
   have hup : Ty.up (Ty.result a (.adt i as vs)) hres (.inr (.inl (j, ()))) =
       (.inr (.inl (Ty.up _ hR j, ())) : (Ty.result a (.adt i as vs)).den) := by
-    have := Ty.up_inr 2 [a, .adt i as vs] [a] [[.adt i as vs]] hres h1 (.inl (j, ()))
+    have := Ty.up_inr 2 [a, .adt i as vs] [a] [⟨"Error", [.adt i as vs], [none]⟩] hres h1 (.inl (j, ()))
     erw [Ty.up_inl 2 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
     exact this
   rw [hup] at hy
@@ -505,7 +505,7 @@ theorem step_outsWait (s : State v) (x : Input v) :
 end Step
 
 theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
-    (x : Ty.alts (shs.map PendingShape.fields)) →
+    (x : Ty.alts (shs.map PendingShape.alt)) →
     ∃ sh ∈ shs, sh.external = (pendingOf shs id x).external ∧ sh.name = (pendingOf shs id x).request.name
   | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self, rfl, rfl⟩
   | _ :: shs, id, .inr y => by

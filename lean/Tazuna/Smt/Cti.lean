@@ -24,7 +24,7 @@ theorem shape_reach {P : List AnySite} (hv : v.Reach P) {sh : PendingShape v.eve
   exact hin.2 s hs
 
 theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (PendingShape v.event)) → (∀ sh ∈ shs, sh ∈ shapes v) →
-    (id : Nat) → (x : Ty.alts (shs.map PendingShape.fields)) → (EffectV.request (pendingOf shs id x).request).Reach P
+    (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) → (EffectV.request (pendingOf shs id x).request).Reach P
   | sh :: _, h, id, .inl fx => shape_reach hv (h sh (List.mem_cons_self ..)) id fx
   | _ :: shs, h, id, .inr y => pendingOf_reach hv shs (fun sh hs => h sh (List.mem_cons_of_mem _ hs)) id y
 

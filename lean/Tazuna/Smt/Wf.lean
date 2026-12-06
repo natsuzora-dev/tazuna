@@ -25,7 +25,7 @@ theorem Val.denotes_terms (M : Model) : (ws : List Val) → ((Val.terms ws)).map
 end
 
 theorem embedV_sort {L : Layout} {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : w.sort = L.sort t := by
-  have alts : ∀ {d k : Nat} {vs : List (List Ty)} {y : Ty.alts vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
+  have alts : ∀ {d k : Nat} {vs : List (Alt Ty)} {y : Ty.alts vs}, embedAlts L d k vs y = some w → w.sort = .dt d := by
     intro d k vs y hy
     induction vs generalizing k with
     | nil => cases y
@@ -134,9 +134,9 @@ def atomsT : (t : Ty) → Term (L.sort t) → Option (Term .bool)
 def atomsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → Option (Term .bool)
   | [], _, _ => some tt
   | t :: ts, x, j => (atomsT t (.sel d k j x)).bind fun c => (atomsFields d k ts x (j + 1)).map (.and c)
-def atomsAlts (d : Nat) : Nat → List (List Ty) → Term (.dt d) → Option (Term .bool)
+def atomsAlts (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Option (Term .bool)
   | _, [], _ => some W.empty
-  | k, fs :: vs, x => (atomsFields d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
+  | k, ⟨_, fs, _⟩ :: vs, x => (atomsFields d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
 end
 
 mutual
@@ -157,9 +157,9 @@ def SortedVs : List Ty → List Val → Prop
   | [], [] => True
   | t :: ts, w :: ws => Sorted t w ∧ SortedVs ts ws
   | _, _ => False
-def SortedAlts (d : Nat) : Nat → List (List Ty) → Val → Prop
+def SortedAlts (d : Nat) : Nat → List (Alt Ty) → Val → Prop
   | k, [], w => k = 0 ∧ w = .ctor d 0 []
-  | k, fs :: vs, w => ∃ k' vals, w = .ctor d k' vals ∧ ((k' = k ∧ SortedVs fs vals) ∨ (k' ≠ k ∧ SortedAlts d (k + 1) vs w))
+  | k, ⟨_, fs, _⟩ :: vs, w => ∃ k' vals, w = .ctor d k' vals ∧ ((k' = k ∧ SortedVs fs vals) ∨ (k' ≠ k ∧ SortedAlts d (k + 1) vs w))
 end
 
 end
@@ -413,14 +413,14 @@ theorem wfFields_iff (d k : Nat) : (ts : List Ty) → (x : Term (.dt d)) → (vs
       rw [holds_and, ih1, ih2]
       simp only [decodeVs]
       cases decodeV L t w <;> cases decodeVs L ts ws <;> simp <;> rfl
-theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Term (.dt d)) → (c : Term .bool) →
+theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term (.dt d)) → (c : Term .bool) →
     atomsAlts L .wf d k vs x = some c → SortedAlts L d k vs (x.denote M) →
     (Holds M c ↔ (decodeAlts L d k vs (x.denote M)).isSome = true)
   | _, [], _, c, h, _ => by
     simp only [atomsAlts, AtomCheck.wf, Option.some.injEq] at h
     subst h
     simp [Holds, Term.denote, Val.toBool, decodeAlts]
-  | k, fs :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
+  | k, ⟨_, fs, _⟩ :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
     rcases hs with ⟨rfl, hs⟩ | ⟨hne, hs⟩
@@ -529,10 +529,10 @@ theorem decodeVs_sorted : (ts : List Ty) → (vals : List Val) → (x : Ty.dens 
     obtain ⟨ys, hys, _⟩ := map_some.1 h
     exact ⟨decode_sorted t v y hy, decodeVs_sorted ts vs ys hys⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp [decodeVs] at h
-theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (v : Val) → (x : Ty.alts vs) →
+theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts vs) →
     decodeAlts L d k vs v = some x → SortedAlts L d k vs v
   | _, [], _, _, h => by simp [decodeAlts] at h
-  | k, fs :: vs, .ctor d' k' vals, x, h => by
+  | k, ⟨_, fs, _⟩ :: vs, .ctor d' k' vals, x, h => by
     simp only [decodeAlts] at h
     split at h
     · rename_i hc; obtain ⟨rfl, rfl⟩ := hc

@@ -39,7 +39,7 @@ theorem ordOf_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.H
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordOf?, hd, Option.bind_some]
     exact ordFields_some T _ ts (by simpa [Ty.orderable] using ho) h.1 0
-  | .adt i a [fs], ho, h => by
+  | .adt i a [⟨_, fs, _⟩], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordOf?, hd, Option.bind_some]
     exact ordFields_some T _ fs (by simpa [Ty.orderable] using ho) h.1.1 0
@@ -48,7 +48,7 @@ theorem ordOf_some (T : List TypeDecl) : (t : Ty) → t.orderable = true → L.H
     simp [ordOf?, hd]
   | .adt i a (v1 :: v2 :: vs), ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
-    have hv : (v1 :: v2 :: vs).all (·.isEmpty) = true := by simpa [Ty.orderable] using ho
+    have hv : (v1 :: v2 :: vs).all (·.fields.isEmpty) = true := by simpa [Ty.orderable] using ho
     simp only [ordOf?, hv, ite_true, hd, Option.map_some, Option.isSome_some]
   | .list _, ho, _ | .bag _, ho, _ | .table .., ho, _ | .fn .., ho, _
   | .param _, ho, _ | .dsl .., ho, _ => by simp [Ty.orderable] at ho
@@ -138,7 +138,7 @@ structure MachineCodes (L : Layout) (P : List AnySite) (ds : List (String × Ext
   effect : Sound (fun p => CodeOk L P ds H _ p.1) (m.effect.code L)
   invariants : Sound (fun p => CodeOk L P ds H _ p.1) (m.invariants.code L)
 
-theorem has_find {i : Nat} {a : List Ty} {vs : List (List Ty)} (h : L.Has (.adt i a vs)) :
+theorem has_find {i : Nat} {a : List Ty} {vs : List (Alt Ty)} (h : L.Has (.adt i a vs)) :
     (L.find? (.adt i a vs)).isSome = true := h.2
 
 theorem has_find_tuple {ts : List Ty} (h : L.Has (.tuple ts)) : (L.find? (.tuple ts)).isSome = true := h.2
@@ -1059,8 +1059,8 @@ theorem sorted_of_encodes {T : List TypeDecl} : (t : Ty) → t.encodes T = true 
     simp only [Ty.encodes] at he
     simpa only [Ty.sorted] using sorteds_of_encodess ts he
   | .adt 0 _ _, he => by simp [Ty.encodes] at he
-  | .adt 1 _ [[]], _ => rfl
-  | .adt 1 _ [], he | .adt 1 _ ((_ :: _) :: _), he | .adt 1 _ ([] :: _ :: _), he => by simp [Ty.encodes] at he
+  | .adt 1 _ [⟨_, [], _⟩], _ => rfl
+  | .adt 1 _ [], he | .adt 1 _ (⟨_, _ :: _, _⟩ :: _), he | .adt 1 _ (⟨_, [], _⟩ :: _ :: _), he => by simp [Ty.encodes] at he
   | .adt (i + 2) _ vs, he => by
     simp only [Ty.encodes] at he
     simpa only [Ty.sorted] using sortedss_of_encodesAlts _ _ vs he
@@ -1075,10 +1075,10 @@ theorem sorteds_of_encodess {T : List TypeDecl} : (ts : List Ty) → Ty.encodess
     simp only [Ty.encodess, Bool.and_eq_true] at he
     simp only [Ty.sorteds, Bool.and_eq_true]
     exact ⟨sorted_of_encodes t he.1, sorteds_of_encodess ts he.2⟩
-theorem sortedss_of_encodesAlts {T : List TypeDecl} : (decl : List Variant) → (k : Nat) → (vs : List (List Ty)) →
+theorem sortedss_of_encodesAlts {T : List TypeDecl} : (decl : List Variant) → (k : Nat) → (vs : List (Alt Ty)) →
     Ty.encodesAlts T decl k vs = true → Ty.sortedss vs = true
   | _, _, [], _ => rfl
-  | decl, k, fs :: vs, he => by
+  | decl, k, ⟨_, fs, _⟩ :: vs, he => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     simp only [Ty.sortedss, Bool.and_eq_true]
     exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts decl (k + 1) vs he.2⟩
@@ -1341,7 +1341,7 @@ theorem answerOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     AnswerOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles sh := by
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hsh
   have hf := got_adt (entry_ofService (bnd := bnd) hv) ⟨k, by simpa using hk⟩
-  simp only [List.get_eq_getElem, List.getElem_map, PendingShape.fields, RequestShape.fields] at hf
+  simp only [List.get_eq_getElem, List.getElem_map, PendingShape.alt, PendingShape.fields, RequestShape.fields] at hf
   have hin := shapes_inSites (c.checked v hv).reach hsh
   obtain ⟨r, hr, hr1⟩ := shapes_root hsh
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),

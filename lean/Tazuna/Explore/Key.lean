@@ -23,9 +23,9 @@ def leavessIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List 
   | [], () => []
   | t :: ts, (x, xs) => leavesIn leaf t x ++ leavessIn leaf ts xs
 def leavesAltsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) :
-    (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List α
+    (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List α
   | [], x => nomatch x
-  | fs :: _, .inl x => leavessIn leaf fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => leavessIn leaf fs x
   | _ :: vs, .inr y => leavesAltsIn leaf vs y
 end
 
@@ -50,6 +50,10 @@ def siteKey (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal]
 def funKey (σ : Nat → Nat) (δ : Int) {t : Ty} (f : Fun t) : ErlangTerm :=
   .tuple [siteKey f.source.site, Ty.canonBy σ δ (.tuple f.Γ) f.env]
 
+def labelKey : Option String → ErlangTerm
+  | none => .list []
+  | some s => .list [.bin s]
+
 mutual
 def tyKey : Ty → ErlangTerm
   | .int => .int 0
@@ -69,9 +73,9 @@ def tyKey : Ty → ErlangTerm
 def tysKey : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => tyKey t :: tysKey ts
-def tyssKey : List (List Ty) → List ErlangTerm
+def tyssKey : List (Alt Ty) → List ErlangTerm
   | [] => []
-  | ts :: vs => .list (tysKey ts) :: tyssKey vs
+  | ⟨n, ts, ls⟩ :: vs => .tuple [.list (tysKey ts), .bin n, .list (ls.map labelKey)] :: tyssKey vs
 end
 
 def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → ErlangTerm

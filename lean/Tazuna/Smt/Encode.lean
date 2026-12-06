@@ -395,7 +395,7 @@ def fieldT {s : SmtSort} (d j : Nat) (x : Term (.dt d)) : Nat → Nat → Term s
 section
 variable (L : Layout)
 
-def adtCtor (i : Nat) (args : List Ty) (vs : List (List Ty)) (k : Nat) (fs : List (Σ s, Term s)) :
+def adtCtor (i : Nat) (args : List Ty) (vs : List (Alt Ty)) (k : Nat) (fs : List (Σ s, Term s)) :
     Except EncodeGap (Term (L.sort (.adt i args vs))) :=
   match h : L.find? (.adt i args vs) with
   | some (d, _) => .ok (Term.ofFound h (.ctor d k fs))
@@ -483,7 +483,7 @@ def encodePat {t : Ty} {Δ : List Ty} : Pat t Δ → Code L t → Except EncodeG
     encodePats ps fs
   | @Pat.ctor i args vs _ v ps, s => do
     let F ← Found.of L (.adt i args vs)
-    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.ofItems? (vs.get v) (selItems F.d v (F.view s) (vs.get v) 0))
+    let fs ← need (.unencodable (.function (.tuple (vs.get v).fields))) (Codes.ofItems? (vs.get v).fields (selItems F.d v (F.view s) (vs.get v).fields 0))
     let (m', δ) ← encodePats ps fs
     pure (andT (.is F.d v (F.view s)) m', δ)
   | .as p, s => do
@@ -529,9 +529,9 @@ def defaultWith : (t : Ty) → Option (Term (L.sort t))
 def defaultsWith : List Ty → Option (List (Σ s, Term s))
   | [] => some []
   | t :: ts => do pure (⟨L.sort t, ← defaultWith t⟩ :: (← defaultsWith ts))
-def firstWith : List (List Ty) → Option (List (Σ s, Term s))
+def firstWith : List (Alt Ty) → Option (List (Σ s, Term s))
   | [] => some []
-  | fs :: _ => defaultsWith fs
+  | ⟨_, fs, _⟩ :: _ => defaultsWith fs
 end
 
 end
@@ -592,9 +592,9 @@ def EqFns (L : Layout) : List Ty → Type
   | [] => Unit
   | t :: ts => EqT (L.sort t) × EqFns L ts
 
-def EqFnss (L : Layout) : List (List Ty) → Type
+def EqFnss (L : Layout) : List (Alt Ty) → Type
   | [] => Unit
-  | ts :: vs => EqFns L ts × EqFnss L vs
+  | ⟨_, ts, _⟩ :: vs => EqFns L ts × EqFnss L vs
 
 def keepQs {sk sv : SmtSort} (eq : EqT sk) (key : Term sk) (S : List (Slot [sk, sv])) : List (Term .bool) :=
   S.map fun (_, xs) => .not (.or (eq key xs.1) (eq xs.1 key))
@@ -668,9 +668,9 @@ def fieldsEqT (d k : Nat) : Nat → (ts : List Ty) → EqFns L ts → Term (.dt 
   | _, [], _, _, _ => .bool true
   | j, _ :: ts, (f, fs), x, y => .and (f (.sel d k j x) (.sel d k j y)) (fieldsEqT d k (j + 1) ts fs x y)
 
-def altsEqT (d : Nat) : Nat → (vs : List (List Ty)) → EqFnss L vs → Term (.dt d) → Term (.dt d) → Term .bool
+def altsEqT (d : Nat) : Nat → (vs : List (Alt Ty)) → EqFnss L vs → Term (.dt d) → Term (.dt d) → Term .bool
   | _, [], _, _, _ => .bool false
-  | k, ts :: vs, (fs, fss), x, y =>
+  | k, ⟨_, ts, _⟩ :: vs, (fs, fss), x, y =>
     .or (.and (.is d k x) (.and (.is d k y) (fieldsEqT L d k 0 ts fs x y))) (altsEqT d (k + 1) vs fss x y)
 
 abbrev defaultSE (t : Ty) : Except EncodeGap (Term (L.sort t)) := need (lacks t) (defaultS L t)
@@ -707,9 +707,9 @@ def eqFn : (t : Ty) → Except EncodeGap (EqT (L.sort t))
 def eqFns : (ts : List Ty) → Except EncodeGap (EqFns L ts)
   | [] => .ok ()
   | t :: ts => do pure ((← eqFn t), (← eqFns ts))
-def eqFnss : (vs : List (List Ty)) → Except EncodeGap (EqFnss L vs)
+def eqFnss : (vs : List (Alt Ty)) → Except EncodeGap (EqFnss L vs)
   | [] => .ok ()
-  | ts :: vs => do pure ((← eqFns ts), (← eqFnss vs))
+  | ⟨_, ts, _⟩ :: vs => do pure ((← eqFns ts), (← eqFnss vs))
 end
 
 def eqCode (t : Ty) (x y : Code L t) : Except EncodeGap (Term .bool) := do
@@ -996,7 +996,7 @@ def encode {Γ : List Ty} {t : Ty} : Expr G Γ t → Codes L Γ → Enc (Code L 
   | .global v, _ => v.enc gs
   | @ExprAt.ctor _ _ _ i args vs v es, σ => do
     let (ss, c) ← encodes es σ
-    let fs ← need (.unencodable (.function (.tuple (vs.get v)))) (Codes.sorted? _ ss)
+    let fs ← need (.unencodable (.function (.tuple (vs.get v).fields))) (Codes.sorted? _ ss)
     pure (← adtCtor L i args vs v.val fs, c)
   | @ExprAt.field _ _ _ i args vs ft _ k _ e, σ => do
     let (x, c) ← encode e σ
@@ -1160,9 +1160,9 @@ def addTyWith (L : Layout) : Ty → Layout
 def addTysWith (L : Layout) : List Ty → Layout
   | [] => L
   | t :: ts => addTysWith (addTyWith L t) ts
-def addTyssWith (L : Layout) : List (List Ty) → Layout
+def addTyssWith (L : Layout) : List (Alt Ty) → Layout
   | [] => L
-  | ts :: vs => addTyssWith (addTysWith L ts) vs
+  | ⟨_, ts, _⟩ :: vs => addTyssWith (addTysWith L ts) vs
 end
 
 def addEffect (L : Layout) (e : Ty) : Layout :=
@@ -1188,7 +1188,7 @@ def datatype? (L : Layout) : Ty × Nat → Option Datatype
   -- A datatype needs a constructor (SMT-LIB declares none without one), so a type without variants gets one that codes
   -- no value; so does the effect datatype with no kind.
   | (.adt _ _ [], _) => some ⟨[[]]⟩
-  | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.mapM L.sort?)⟩
+  | (.adt _ _ vs, _) => do pure ⟨← vs.mapM (·.fields.mapM L.sort?)⟩
   | (.id, _) => some ⟨[[.int, .str], [.str]]⟩
   | (.bag t, n) | (.list t, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, t]))]⟩
   | (.table k v, n) => do pure ⟨[List.replicate n (← L.sort? (.tuple [Ty.bool, k, v]))]⟩
@@ -1320,9 +1320,9 @@ def Ty.sizes : (t : Ty) → t.den → List (Ty × Nat)
 def Ty.sizesVs : (ts : List Ty) → Ty.dens ts → List (Ty × Nat)
   | [], _ => []
   | t :: ts, (x, xs) => Ty.sizes t x ++ Ty.sizesVs ts xs
-def Ty.sizesAlts : (vs : List (List Ty)) → Ty.alts vs → List (Ty × Nat)
+def Ty.sizesAlts : (vs : List (Alt Ty)) → Ty.alts vs → List (Ty × Nat)
   | [], _ => []
-  | fs :: _, .inl x => Ty.sizesVs fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => Ty.sizesVs fs x
   | _ :: vs, .inr y => Ty.sizesAlts vs y
 end
 

@@ -40,7 +40,7 @@ instance : DecidableEq SPat := SPat.decEq
 mutual
 def SPat.Fits : SPat → (t : Ty) → t.den → Prop
   | .int n, .int, x => x = n
-  | .ctor k fs, .adt _ _ vs, x => ∃ v y, x = Alts.inj v y ∧ v.val = k ∧ SPat.Fitss fs (vs.get v) y
+  | .ctor k fs, .adt _ _ vs, x => ∃ v y, x = Alts.inj v y ∧ v.val = k ∧ SPat.Fitss fs (vs.get v).fields y
   | _, _, _ => True
 def SPat.Fitss : List SPat → (ts : List Ty) → Ty.dens ts → Prop
   | p :: ps, t :: ts, (x, xs) => p.Fits t x ∧ SPat.Fitss ps ts xs
@@ -472,9 +472,9 @@ theorem ok_true : (t : Ty) → (x : t.den) → Ok i (fun _ => True) t x
 theorem oks_true : (ts : List Ty) → (xs : Ty.dens ts) → Oks i (fun _ => True) ts xs
   | [], _ => trivial
   | t :: ts, (x, xs) => ⟨ok_true t x, oks_true ts xs⟩
-theorem okAlts_true : (vs : List (List Ty)) → (x : Ty.alts vs) → OkAlts i (fun _ => True) vs x
+theorem okAlts_true : (vs : List (Alt Ty)) → (x : Ty.alts vs) → OkAlts i (fun _ => True) vs x
   | [], e => nomatch e
-  | fs :: _, .inl x => oks_true fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => oks_true fs x
   | _ :: vs, .inr y => okAlts_true vs y
 end
 

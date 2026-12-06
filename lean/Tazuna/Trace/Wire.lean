@@ -51,12 +51,12 @@ end
 
 instance : DecidableEq Wire := Wire.decEq
 
-def encNil : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
-  | [] :: _, .inl _ => some .null
+def encNil : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
+  | ⟨_, [], _⟩ :: _, .inl _ => some .null
   | _, _ => none
 
-def decNil : (vs : List (List Ty)) → Wire → Option (Ty.semAltsWith Dsl.base vs).1
-  | [] :: _, .null => some (.inl ())
+def decNil : (vs : List (Alt Ty)) → Wire → Option (Ty.semAltsWith Dsl.base vs).1
+  | ⟨_, [], _⟩ :: _, .null => some (.inl ())
   | _, _ => none
 
 def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
@@ -103,9 +103,9 @@ def enc : (t : Ty) → t.den0 → Option Wire
 def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
   | [], () => some []
   | t :: ts, (x, xs) => do pure ((← enc t x) :: (← encs ts xs))
-def encAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
+def encAlts (decl : List Variant) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [], x => nomatch x
-  | fs :: _, .inl x => do
+  | ⟨_, fs, _⟩ :: _, .inl x => do
     let (tag, keys) ← variantKeys? decl k
     let ws ← encs fs x
     if keys.length == ws.length then pure (.obj (("tag", .str tag) :: keys.zip ws)) else none
@@ -160,9 +160,9 @@ def decFields (kvs : List (String × Wire)) : (fs : List Ty) → List String →
   | f :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
   | _, _ => none
 def decAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : Nat) :
-    (vs : List (List Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
+    (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => none
-  | fs :: vs =>
+  | ⟨_, fs, _⟩ :: vs =>
     if k = j then do
       let (_, keys) ← variantKeys? decl j
       if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none

@@ -40,17 +40,17 @@ private def tctxE {Γ : List Ty} {k st r : Ty} (label : String) (n : Fin 3) (x :
     Expr [] Γ ([r, k, st].get n) :=
   .field label n.val (by intro fs h; simp at h; subst h; simp) x
 private def enterE {Γ : List Ty} {st : Ty} (x : Expr [] Γ st) : Expr [] Γ (Ty.next st) :=
-  .ctor (vs := [[], [st]]) ⟨1, by simp⟩ (.cons x .nil)
+  .ctor (vs := [⟨"Stay", [], []⟩, ⟨"Enter", [st], [none]⟩]) ⟨1, by simp⟩ (.cons x .nil)
 private def noTimersE {Γ : List Ty} {st : Ty} : Expr [] Γ (Ty.option (Ty.timer st)) :=
-  .ctor (vs := [[Ty.timer st], []]) ⟨1, by simp⟩ .nil
+  .ctor (vs := [⟨"Some", [Ty.timer st], [none]⟩, ⟨"None", [], []⟩]) ⟨1, by simp⟩ .nil
 private def timerE {Γ : List Ty} {st : Ty} (d : Expr [] Γ (.point .ms)) (x : Expr [] Γ st) :
     Expr [] Γ (Ty.option (Ty.timer st)) :=
-  .ctor (vs := [[Ty.timer st], []]) ⟨0, by simp⟩ (.cons (.ctor (vs := [[.point .ms, st]]) ⟨0, by simp⟩
+  .ctor (vs := [⟨"Some", [Ty.timer st], [none]⟩, ⟨"None", [], []⟩]) ⟨0, by simp⟩ (.cons (.ctor (vs := [⟨"Timer", [.point .ms, st], [some "at", some "enter"]⟩]) ⟨0, by simp⟩
     (.cons d (.cons x .nil))) .nil)
 
 private def someE {Γ : List Ty} {t : Ty} (x : Expr [] Γ t) : Expr [] Γ (Ty.option t) :=
-  .ctor (vs := [[t], []]) ⟨0, by simp⟩ (.cons x .nil)
-private def noneE {Γ : List Ty} {t : Ty} : Expr [] Γ (Ty.option t) := .ctor (vs := [[t], []]) ⟨1, by simp⟩ .nil
+  .ctor (vs := [⟨"Some", [t], [none]⟩, ⟨"None", [], []⟩]) ⟨0, by simp⟩ (.cons x .nil)
+private def noneE {Γ : List Ty} {t : Ty} : Expr [] Γ (Ty.option t) := .ctor (vs := [⟨"Some", [t], [none]⟩, ⟨"None", [], []⟩]) ⟨1, by simp⟩ .nil
 private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
     Expr [] Γ (.dsl .closure [t]) :=
   .close ⟨⟨"examples", n⟩, "", ""⟩ .nil rfl rfl ht body
@@ -60,8 +60,8 @@ private def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
     (.cons (.call (.prim .externalCommand [.str, .int, .str] rfl) (.cons (.str (str! "ping")) .nil))
       (.cons (.str (str! "hi"))
         (.cons (keptE 1 (.lam (.case (.var .here)
-          (.cons (.ctor (vs := [[.int], [.str]]) ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil))
-            (.cons (.ctor (vs := [[.int], [.str]]) ⟨1, by decide⟩ (.cons .wild .nil)) (.list .nil) .nil)) ⟨4, rfl⟩)))
+          (.cons (.ctor (vs := [⟨"Ok", [.int], [none]⟩, ⟨"Error", [.str], [none]⟩]) ⟨0, by decide⟩ (.cons .wild .nil)) (.list (.cons (.int 1) .nil))
+            (.cons (.ctor (vs := [⟨"Ok", [.int], [none]⟩, ⟨"Error", [.str], [none]⟩]) ⟨1, by decide⟩ (.cons .wild .nil)) (.list .nil) .nil)) ⟨4, rfl⟩)))
           .nil)))
 
 private abbrev watchT : Ty := .tuple [.int, Ty.option (.point .ms)]
@@ -78,9 +78,9 @@ def watch : MachineV .int .int :=
         .nil))))),
     timers := some ⟨.closed (.lam (iteE (.bin (.eq rfl) (countE (tctxE "state" 2 (.var .here))) (.int 1))
       (.case (dueE (tctxE "state" 2 (.var .here)))
-        (.cons (.ctor (vs := [[.point .ms], []]) ⟨0, by decide⟩ (.cons .bind .nil))
+        (.cons (.ctor (vs := [⟨"Some", [.point .ms], [none]⟩, ⟨"None", [], []⟩]) ⟨0, by decide⟩ (.cons .bind .nil))
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil))))
-          (.cons (.ctor (vs := [[.point .ms], []]) ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩) noTimersE)),
+          (.cons (.ctor (vs := [⟨"Some", [.point .ms], [none]⟩, ⟨"None", [], []⟩]) ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩) noTimersE)),
       .lateByAtMost 2⟩, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons pingE .nil)) (.list .nil))),
     invariants := .closed (.lam (.list .nil)) }
 

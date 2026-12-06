@@ -52,10 +52,10 @@ theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : 
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_relV t he.1 x w hw)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_relVs ts he.2 xs ws hws)
     simp [embedVs, ha, hb]
-theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.embeddabless vs = true →
+theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.embeddabless vs = true →
     (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (embedAlts L d k vs x).isSome
   | _, [], _, x, _, _ => nomatch x
-  | _, fs :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
+  | _, ⟨_, fs, _⟩ :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts, Option.isSome_map]
     exact embedVs_of_relVs fs he.1 x vals hr
@@ -176,7 +176,7 @@ theorem within_stepRel {shs : List (PendingShape v.event)} (he : Embeddable v sh
     · subst h; exact hs
 
 theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) →
-    (y : Ty.alts (shs.map PendingShape.fields)) → ∃ sh ∈ shs,
+    (y : Ty.alts (shs.map PendingShape.alt)) → ∃ sh ∈ shs,
       (pendingOf shs id y).request.output = sh.output ∧ (pendingOf shs id y).request.rejection = sh.rejection
   | sh :: _, _, .inl _ => ⟨sh, List.mem_cons_self .., rfl, rfl⟩
   | _ :: shs, id, .inr y =>
@@ -216,9 +216,9 @@ def fitsAll (L : Layout) (n : Option Nat) : Ty → Bool
 def fitsAlls (L : Layout) (n : Option Nat) : List Ty → Bool
   | [] => true
   | t :: ts => fitsAll L n t && fitsAlls L n ts
-def fitsAllss (L : Layout) (n : Option Nat) : List (List Ty) → Bool
+def fitsAllss (L : Layout) (n : Option Nat) : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => fitsAlls L n ts && fitsAllss L n vs
+  | ⟨_, ts, _⟩ :: vs => fitsAlls L n ts && fitsAllss L n vs
 end
 
 section
@@ -306,17 +306,17 @@ theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n t
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll n t hf.1 h'.1 x hy.1)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_fitsAlls n ts hf.2 h'.2 xs hy.2)
     simp [embedVs, ha, hb]
-theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (List Ty)) →
+theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     fitsAllss L n vs = true → (h : (Ty.adt i a vs).isData = true) → (y : (Ty.adt i a vs).den0) →
     Ty.atMostAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
   | _, _, _, [], _, _, y, _ => nomatch y
-  | k, i, a, fs :: vs, hf, h, .inl x, hy => by
+  | k, i, a, ⟨_, fs, _⟩ :: vs, hf, h, .inl x, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
     have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
     erw [Ty.up_inl i a fs vs h hfs]
     simp only [embedAlts, Option.isSome_map]
     exact embedVs_of_fitsAlls n fs hf.1 hfs x hy
-  | k, i, a, fs :: vs, hf, h, .inr y, hy => by
+  | k, i, a, ⟨_, fs, _⟩ :: vs, hf, h, .inr y, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
     have hvs : (Ty.adt i a vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
     erw [Ty.up_inr i a fs vs h hvs]

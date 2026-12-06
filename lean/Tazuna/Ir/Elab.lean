@@ -105,7 +105,7 @@ partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
     if builtinName n || d.params.length != args.length then
       throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
     let args ← args.mapM (toTy σ)
-    return if i == PreludeTy.bool.index then .bool else .adt i args (d.variantTys args)
+    return if i == PreludeTy.bool.index then .bool else .adt i args (d.alts args)
   | .fn ps r => return .fn (← ps.mapM (toTy σ)) (← toTy σ r)
   | .tuple ts => return .tuple (← ts.mapM (toTy σ))
   | .var n => match σ.lookup n with
@@ -190,7 +190,7 @@ def lookupDecl (pos : At) (name : String) : E ((i : Nat) × (d : TypeDecl) × PL
   | some d => pure ⟨i, d, ⟨h⟩⟩
   | none => fail pos s!"unknown type {name}"
 
-def variantIndex (pos : At) (d : TypeDecl) (vs : List (List Ty)) (name : String) :
+def variantIndex (pos : At) (d : TypeDecl) (vs : List (Alt Ty)) (name : String) :
     E (Fin vs.length × List (Option String)) :=
   match d.variants.findIdx? (·.name == name) with
   | some k => match d.variants[k]? with
@@ -227,7 +227,7 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
       match t with
       | .bool =>
       unless i == PreludeTy.bool.index && args.isEmpty && !spread do fail pos s!"{type}.{variant} pattern on Bool"
-      let (v, _) ← variantIndex pos d [[], []] variant
+      let (v, _) ← variantIndex pos d [⟨"True", [], []⟩, ⟨"False", [], []⟩] variant
       pure ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       | .adt j targs vs =>
       unless i == j do fail pos s!"{type}.{variant} pattern on {showTy T t}"
@@ -238,7 +238,7 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
         | (some (some p), _) => p
         | (some none, some l) => .mk pos (.hole "_") (.var l)
         | _ => .mk pos (.hole "_") (.discard "_")
-      let ⟨Δ, ps⟩ ← elabPats (vs.get v) pats
+      let ⟨Δ, ps⟩ ← elabPats (vs.get v).fields pats
       pure ⟨Δ, ← castPat T pos (.adt j targs vs) t (.ctor v ps)⟩
       | t => fail pos s!"{type}.{variant} pattern on {showTy T t}"
     | .as p n =>
@@ -340,7 +340,7 @@ partial def gleamTy : Ty → Ty
   | .list t => .list (gleamTy t)
   | .tuple ts => .tuple (ts.map gleamTy)
   | .fn ps r => .fn (ps.map gleamTy) (gleamTy r)
-  | .adt i args vs => .adt i (args.map gleamTy) (vs.map (·.map gleamTy))
+  | .adt i args vs => .adt i (args.map gleamTy) (vs.map fun a => { a with fields := a.fields.map gleamTy })
   | .bag t => .bag (gleamTy t)
   | .table k v => .table (gleamTy k) (gleamTy v)
   | .dsl k args => .dsl k (args.map gleamTy)
@@ -474,7 +474,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
       for (l, _) in given do
         unless labels.contains (some l) do fail pos s!"{variant} has no field labelled {l}"
       let re ← coerce cx pos (.adt i targs [fs]) rt re
-      let p ← elabPatch sc pos labels fs given
+      let p ← elabPatch sc pos labels fs.fields given
       pure ⟨.adt i targs [fs], .update re p⟩
     | .call f args => elabCall sc pos f args [] []
     | .pipe left right =>
@@ -548,7 +548,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
   let want ← toTyAt cx pos ann
   if want matches .bool then
     unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} annotated Bool"
-    let (v, _) ← variantIndex pos d [[], []] variant
+    let (v, _) ← variantIndex pos d [⟨"True", [], []⟩, ⟨"False", [], []⟩] variant
     return ⟨.bool, .bool (v.val == 0)⟩
   let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {showTy T want}"
   unless i == j do fail pos s!"{type}.{variant} annotated {showTy T want}"
@@ -556,7 +556,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
   if args.isEmpty && !labels.isEmpty then
     fail pos s!"{variant} used as a function value"
   let slots ← place pos s!"constructor {variant}" labels [] (placedArgs args) [] false
-  let es ← elabSlots sc pos (vs.get v) slots
+  let es ← elabSlots sc pos (vs.get v).fields slots
   pure ⟨.adt i targs vs, .ctor v es⟩
 
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)

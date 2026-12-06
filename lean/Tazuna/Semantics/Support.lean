@@ -59,12 +59,12 @@ theorem Ty.selfs_of_below (hP : P.Fixes n) : (ts : List Ty) → Ty.comparables t
   | t :: ts, hw, _, _, ⟨h, hs⟩ => by
     simp only [Ty.comparables, Bool.and_eq_true] at hw
     exact ⟨Ty.self_of_below hP t hw.1 h, Ty.selfs_of_below hP ts hw.2 hs⟩
-theorem Ty.selfAlts_of_below (hP : P.Fixes n) : (vs : List (List Ty)) → Ty.comparabless vs = true →
+theorem Ty.selfAlts_of_below (hP : P.Fixes n) : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) vs x y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x x
   | [], _, x, _, _ => nomatch x
-  | fs :: _, hw, .inl _, .inl _, h => by
+  | ⟨_, fs, _⟩ :: _, hw, .inl _, .inl _, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hw
     exact Ty.selfs_of_below hP fs hw.1 h
   | _ :: vs, hw, .inr _, .inr _, h => by

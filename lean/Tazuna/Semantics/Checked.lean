@@ -214,7 +214,7 @@ theorem shapes_inSites {v : ServiceV} {P : List AnySite} (hv : v.Reach P)
   allShapes_inSites hv (allShapes_of_mem h)
 
 theorem plainKeysss_map {e : Ty} : (shs : List (PendingShape e)) → (∀ sh ∈ shs, Ty.plainKeyss sh.fields = true) →
-    Ty.plainKeysss (shs.map PendingShape.fields) = true
+    Ty.plainKeysss (shs.map PendingShape.alt) = true
   | [], _ => rfl
   | sh :: shs, h => by
     simp only [List.map_cons, Ty.plainKeysss, Bool.and_eq_true]

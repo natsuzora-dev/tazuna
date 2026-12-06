@@ -71,7 +71,7 @@ def ctorIdxOf : (t : Ty) → t.den → Option Nat
 
 /-- The constructor of the rejection a `Result` holds in `Error`; none for `Ok` and any other value. -/
 def errIndex : (t : Ty) → t.den → Option Nat
-  | .adt _ _ [[_], [e]], .inr (.inl (x, ())) => ctorIdxOf e x
+  | .adt _ _ [⟨_, [_], _⟩, ⟨_, [e], _⟩], .inr (.inl (x, ())) => ctorIdxOf e x
   | _, _ => none
 
 section
@@ -100,11 +100,11 @@ theorem ExprAt.ctorIndex?_eval {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {k : Na
   simp [ExprAt.eval, ctorIdxOf, Alts.view_inj]
 
 theorem errIndex_some {t : Ty} {x : t.den} {n : Nat} (h : errIndex t x = some n) :
-    ∃ i as a e, ∃ _ : t = .adt i as [[a], [e]], ∃ y : e.den,
-      HEq x (Sum.inr (Sum.inl (y, ())) : Ty.alts [[a], [e]]) ∧ ctorIdxOf e y = some n := by
+    ∃ i as na la a ne le e, ∃ _ : t = .adt i as [⟨na, [a], la⟩, ⟨ne, [e], le⟩], ∃ y : e.den,
+      HEq x (Sum.inr (Sum.inl (y, ())) : Ty.alts [⟨na, [a], la⟩, ⟨ne, [e], le⟩]) ∧ ctorIdxOf e y = some n := by
   unfold errIndex at h
   split at h
-  · exact ⟨_, _, _, _, rfl, _, HEq.rfl, h⟩
+  · exact ⟨_, _, _, _, _, _, _, _, rfl, _, HEq.rfl, h⟩
   · cases h
 
 theorem require_errIndex {a e : Ty} (hp : Prim.require.ok [a, e] = true) (b : Ty.bool.den) (rej : e.den)
@@ -133,7 +133,7 @@ mutual
 theorem ExprAt.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {ks : List Nat} →
     e.rejects tbl = some ks → ∀ ρ n, errIndex t (e.eval D g ρ) = some n → n ∈ ks
   | _, .ctor v es, ks, h, ρ, n, hn => by
-    obtain ⟨i, as, a, e, ht, y, hx, hy⟩ := errIndex_some hn
+    obtain ⟨i, as, _, _, a, _, _, e, ht, y, hx, hy⟩ := errIndex_some hn
     cases ht
     obtain ⟨vv, hv⟩ := v
     simp only [ExprAt.eval] at hx

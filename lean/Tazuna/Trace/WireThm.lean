@@ -45,13 +45,13 @@ theorem variantKeys?_lookup {decl : List Variant} {j : Nat} {tag : String} {keys
   simp only [List.lookup_cons, hk]; exact lookup_zip _ ws hw.1.2 k w hm
 
 -- `encNil` has overlapping patterns, so each case unfolds it by definition.
-theorem decNil_encNil (vs : List (List Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
+theorem decNil_encNil (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) (w : Wire)
     (h : encNil vs x = some w) : decNil vs w = some x := by
   match vs, x with
   | [], x => exact nomatch x
-  | [] :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
-  | (_ :: _) :: _, .inl _ => have h : none = some w := h; cases h
-  | f :: _, .inr _ => cases f <;> (have h : none = some w := h; cases h)
+  | ⟨_, [], _⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
+  | ⟨_, _ :: _, _⟩ :: _, .inl _ => have h : none = some w := h; cases h
+  | ⟨_, fs, _⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
 
 section
 variable (T : List TypeDecl) (name : IdV → Option String) (lookup : String → Option IdV)
@@ -184,12 +184,12 @@ theorem decFields_encs : (fs : List Ty) → Ty.ordereds T fs = true → (x : (Ty
       obtain ⟨y, hy, e⟩ := dec_enc f ho.1 x w hw
       obtain ⟨ys, hys, es⟩ := decFields_encs fs ho.2 xs ws' hws' keys kvs hlen hrest
       exact ⟨(y, ys), by simp [decFields, hhead, hy, hys], by simp [Ty.erls, e, es]⟩
-theorem decAlts_encAlts : (vs : List (List Ty)) → (decl : List Variant) → (j : Nat) → Ty.orderedss T vs = true →
+theorem decAlts_encAlts : (vs : List (Alt Ty)) → (decl : List Variant) → (j : Nat) → Ty.orderedss T vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts T name decl j vs x = some w →
     ∃ kvs tag k, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ decl.findIdx? (·.name == tag) = some k ∧
       j ≤ k ∧ ∃ y, decAlts T lookup decl kvs k j vs = some y ∧ Ty.erlAlts T decl j vs y = Ty.erlAlts T decl j vs x
   | [], _, _, _, x, _, _ => nomatch x
-  | fs :: _, decl, j, ho, .inl x, w, h => by
+  | ⟨_, fs, _⟩ :: _, decl, j, ho, .inl x, w, h => by
     simp only [Ty.orderedss, Bool.and_eq_true] at ho
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨tag, keys⟩, hvk, ws, hws, h⟩ := h
@@ -272,12 +272,12 @@ theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.se
     obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
       (encs_isSome ts he.2 xs fun a b hi => h a b (List.mem_append_right _ hi))
     simp [encs, hw, hws]
-theorem encAlts_isSome : (vs : List (List Ty)) → (decl : List Variant) → (k : Nat) →
+theorem encAlts_isSome : (vs : List (Alt Ty)) → (decl : List Variant) → (k : Nat) →
     Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (∀ a b, IdV.fresh a b ∈ idsOfAlts T vs x → (name (.fresh a b)).isSome) →
     (encAlts T name decl k vs x).isSome
   | [], _, _, _, x, _ => nomatch x
-  | fs :: _, decl, k, he, .inl x, h => by
+  | ⟨_, fs, _⟩ :: _, decl, k, he, .inl x, h => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     obtain ⟨⟨hv, hfs⟩, -⟩ := he
     split at hv

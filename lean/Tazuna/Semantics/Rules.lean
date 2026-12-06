@@ -143,10 +143,10 @@ theorem Ty.beq_plains : (ts : List Ty) → Ty.plains ts = true → (x y : (Ty.se
     · intro hh
       cases hh
       simp [e1.2 rfl, e2.2 rfl]
-theorem Ty.beq_plainss : (vs : List (List Ty)) → Ty.plainss vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
+theorem Ty.beq_plainss : (vs : List (Alt Ty)) → Ty.plainss vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ x = y)
   | [], _, x, _ => nomatch x
-  | ts :: vs, h, x, y => by
+  | ⟨_, ts, _⟩ :: vs, h, x, y => by
     simp only [Ty.plainss, Bool.and_eq_true] at h
     rcases x with a | a <;> rcases y with b | b
     · refine (Ty.beq_plains ts h.1 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
@@ -242,9 +242,9 @@ def Ty.default? : (t : Ty) → Option t.den0
 def Ty.defaults? : (ts : List Ty) → Option (Ty.semsWith Dsl.base ts).1
   | [] => Option.some ()
   | t :: ts => do pure (← Ty.default? t, ← Ty.defaults? ts)
-def Ty.defaultAlt? : (vs : List (List Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
+def Ty.defaultAlt? : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => Option.none
-  | fs :: vs => match Ty.defaults? fs with
+  | ⟨_, fs, _⟩ :: vs => match Ty.defaults? fs with
     | Option.some x => Option.some (.inl x)
     | Option.none => (Ty.defaultAlt? vs).map .inr
 end
@@ -254,7 +254,7 @@ set_option linter.tazuna.silentDefault false in
 def collectionFields (T : List TypeDecl) : Ty → List String
   | .adt i _ vs =>
     let decl := variantsAt T i
-    vs.zipIdx.flatMap fun (fs, vi) => fs.zipIdx.filterMap fun (f, fi) => match f with
+    vs.zipIdx.flatMap fun (a, vi) => a.fields.zipIdx.filterMap fun (f, fi) => match f with
       | .table .. | .bag _ | .list _ => some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}")
       | _ => none
   | _ => []

@@ -125,9 +125,9 @@ def Ty.collections : Ty → List Ty
 def Ty.collectionsOf : List Ty → List Ty
   | [] => []
   | t :: ts => Ty.collections t ++ Ty.collectionsOf ts
-def Ty.collectionsOfAlts : List (List Ty) → List Ty
+def Ty.collectionsOfAlts : List (Alt Ty) → List Ty
   | [] => []
-  | ts :: vs => Ty.collectionsOf ts ++ Ty.collectionsOfAlts vs
+  | ⟨_, ts, _⟩ :: vs => Ty.collectionsOf ts ++ Ty.collectionsOfAlts vs
 end
 
 def heldTys (v : ServiceV) : List Ty :=
@@ -214,9 +214,9 @@ theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → S
   | _, h, [] => h
   | L, h, t :: ts => slotted_addTysWith hS hd _ (slotted_addTyWith hS hd L h t) ts
 theorem slotted_addTyssWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
-    (L : Layout) → Slotted S K L → (vs : List (List Ty)) → Slotted S K (Layout.addTyssWith S dsl L vs)
+    (L : Layout) → Slotted S K L → (vs : List (Alt Ty)) → Slotted S K (Layout.addTyssWith S dsl L vs)
   | _, h, [] => h
-  | L, h, ts :: vs => slotted_addTyssWith hS hd _ (slotted_addTysWith hS hd L h ts) vs
+  | L, h, ⟨_, ts, _⟩ :: vs => slotted_addTyssWith hS hd _ (slotted_addTysWith hS hd L h ts) vs
 end
 
 end

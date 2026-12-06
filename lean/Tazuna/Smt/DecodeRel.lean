@@ -9,7 +9,7 @@ open Tazuna.Ir
 section
 variable {L : Layout}
 
-theorem relAlts_ge {d : Nat} : (k : Nat) → (vs : List (List Ty)) → {x : Ty.alts vs} → {z : Val} →
+theorem relAlts_ge {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → {x : Ty.alts vs} → {z : Val} →
     RelAlts L d k vs x z → ∃ k' vals, z = .ctor d k' vals ∧ k ≤ k'
   | _, [], x, _, _ => nomatch x
   | k, _ :: _, .inl _, _, ⟨vals, h, _⟩ => ⟨k, vals, h, Nat.le_refl k⟩
@@ -122,10 +122,10 @@ theorem decodeVs_isSome_of_relVs : (ts : List Ty) → Ty.comparables ts = true �
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV t hc.1 x z h1)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (decodeVs_isSome_of_relVs ts hc.2 xs zs h2)
     simp [decodeVs, ha, hb]; rfl
-theorem decodeAlts_isSome_of_relV (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.comparabless vs = true →
+theorem decodeAlts_isSome_of_relV (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (decodeAlts L d k vs z).isSome = true
   | _, [], _, x, _, _ => nomatch x
-  | k, fs :: _, hc, .inl x, _, ⟨vals, hz, h⟩ => by
+  | k, ⟨_, fs, _⟩ :: _, hc, .inl x, _, ⟨vals, hz, h⟩ => by
     subst hz
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [decodeAlts, and_self, ite_true]

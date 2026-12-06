@@ -39,9 +39,9 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
 def valTrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List (Tree Key))
   | [], () => some []
   | t :: ts, (x, xs) => do pure ((← valTree t x) :: (← valTrees ts xs))
-def valAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
+def valAlts (decl : List Variant) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
   | [], x => nomatch x
-  | fs :: _, .inl x => do
+  | ⟨_, fs, _⟩ :: _, .inl x => do
     let (tag, keys) ← variantKeys? decl k
     let ts ← valTrees fs x
     if keys.length == ts.length then pure (.seq (.atom (.bin tag) :: ts)) else none
@@ -85,9 +85,9 @@ def wireFields (kvs : List (String × Wire)) : (fs : List Ty) → List String �
   | f :: fs, key :: keys => do pure ((← wireTree f (← kvs.lookup key)) :: (← wireFields kvs fs keys))
   | _, _ => none
 def wireAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : Nat) :
-    (vs : List (List Ty)) → Option (Tree Name)
+    (vs : List (Alt Ty)) → Option (Tree Name)
   | [] => none
-  | fs :: vs =>
+  | ⟨_, fs, _⟩ :: vs =>
     if k = j then do
       let (tag, keys) ← variantKeys? decl j
       if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin tag) :: (← wireFields kvs fs keys))) else none

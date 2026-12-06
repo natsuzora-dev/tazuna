@@ -9,7 +9,7 @@ open Tazuna.Ir
 section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
-theorem sortedAlts_ge {d : Nat} : (k : Nat) → (vs : List (List Ty)) → {w : Val} → SortedAlts L d k vs w →
+theorem sortedAlts_ge {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → {w : Val} → SortedAlts L d k vs w →
     ∃ k' vals, w = .ctor d k' vals ∧ k ≤ k'
   | k, [], _, ⟨_, h⟩ => ⟨0, [], h, by omega⟩
   | k, _ :: vs, _, ⟨k', vals, h, hc⟩ => by
@@ -62,9 +62,9 @@ theorem sortedVs_of_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts)
   | t :: ts, (x, xs), _, ⟨z, zs, h, hz, hzs⟩ => by
     subst h
     exact ⟨sorted_of_relData t x z hz, sortedVs_of_relDatas ts xs zs hzs⟩
-theorem sortedAlts_of_relData (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+theorem sortedAlts_of_relData (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (z : Val) → RelDataAlts L d k vs x z → SortedAlts L d k vs z
-  | k, fs :: _, .inl x, _, ⟨vals, h, hr⟩ => ⟨k, vals, h, .inl ⟨rfl, sortedVs_of_relDatas fs x vals hr⟩⟩
+  | k, ⟨_, fs, _⟩ :: _, .inl x, _, ⟨vals, h, hr⟩ => ⟨k, vals, h, .inl ⟨rfl, sortedVs_of_relDatas fs x vals hr⟩⟩
   | k, _ :: vs, .inr y, z, h => by
     have hs := sortedAlts_of_relData d (k + 1) vs y z h
     obtain ⟨k', vals, hz, hle⟩ := sortedAlts_ge (k + 1) vs hs

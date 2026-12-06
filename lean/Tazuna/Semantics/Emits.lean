@@ -17,12 +17,12 @@ def Ty.mentions (i : Nat) : Ty → Bool
 def Ty.mentionsL (i : Nat) : List Ty → Bool
   | [] => false
   | t :: ts => Ty.mentions i t || Ty.mentionsL i ts
-def Ty.mentionsLL (i : Nat) : List (List Ty) → Bool
+def Ty.mentionsLL (i : Nat) : List (Alt Ty) → Bool
   | [] => false
-  | ts :: vs => Ty.mentionsL i ts || Ty.mentionsLL i vs
+  | ⟨_, ts, _⟩ :: vs => Ty.mentionsL i ts || Ty.mentionsLL i vs
 end
 
-def Alts.index {vs : List (List Ty)} (x : Ty.alts vs) : Nat := (Alts.view x).1.val
+def Alts.index {vs : List (Alt Ty)} (x : Ty.alts vs) : Nat := (Alts.view x).1.val
 
 section
 variable (i : Nat) (okV : Nat → Prop)
@@ -52,9 +52,9 @@ def Ok : (t : Ty) → t.den → Prop
 def Oks : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => Ok t x ∧ Oks ts xs
-def OkAlts : (vs : List (List Ty)) → Ty.alts vs → Prop
+def OkAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], e => nomatch e
-  | fs :: _, .inl x => Oks fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => Oks fs x
   | _ :: vs, .inr y => OkAlts vs y
 end
 
@@ -107,9 +107,9 @@ theorem oks_free : (ts : List Ty) → Ty.mentionsL i ts = false → (xs : Ty.den
   | t :: ts, h, (x, xs) => by
     simp only [Ty.mentionsL, Bool.or_eq_false_iff] at h
     exact ⟨ok_free t h.1 x, oks_free ts h.2 xs⟩
-theorem okAlts_free : (vs : List (List Ty)) → Ty.mentionsLL i vs = false → (x : Ty.alts vs) → OkAlts i okV vs x
+theorem okAlts_free : (vs : List (Alt Ty)) → Ty.mentionsLL i vs = false → (x : Ty.alts vs) → OkAlts i okV vs x
   | [], _, e => nomatch e
-  | fs :: _, h, .inl x => by
+  | ⟨_, fs, _⟩ :: _, h, .inl x => by
     simp only [Ty.mentionsLL, Bool.or_eq_false_iff] at h
     exact oks_free fs h.1 x
   | _ :: vs, h, .inr y => by
@@ -139,23 +139,23 @@ theorem Dens.ok_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.ok_field xs k _ h.2
 
-theorem Alts.okAlts_inj : {vs : List (List Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v)) →
-    Oks i okV (vs.get v) x → OkAlts i okV vs (Alts.inj v x)
+theorem Alts.okAlts_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) →
+    Oks i okV (vs.get v).fields x → OkAlts i okV vs (Alts.inj v x)
   | _ :: _, ⟨0, _⟩, _, h => h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.okAlts_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.index_inj {vs : List (List Ty)} (v : Fin vs.length) (x : Ty.dens (vs.get v)) :
+theorem Alts.index_inj {vs : List (Alt Ty)} (v : Fin vs.length) (x : Ty.dens (vs.get v).fields) :
     Alts.index (Alts.inj v x) = v.val := by
   simp [Alts.index, Alts.view_inj]
 
-theorem Alts.ok_view : {vs : List (List Ty)} → (x : Ty.alts vs) → OkAlts i okV vs x →
-    Oks i okV (vs.get (Alts.view x).1) (Alts.view x).2
+theorem Alts.ok_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → OkAlts i okV vs x →
+    Oks i okV (vs.get (Alts.view x).1).fields (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => h
   | _ :: _, .inr y, h => Alts.ok_view y h
 
-theorem Alts.ok_proj : {vs : List (List Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v)} →
-    Alts.proj x v = some y → OkAlts i okV vs x → Oks i okV (vs.get v) y
+theorem Alts.ok_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).fields} →
+    Alts.proj x v = some y → OkAlts i okV vs x → Oks i okV (vs.get v).fields y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact h
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp, h => Alts.ok_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp h
   | _ :: _, .inl _, ⟨_ + 1, _⟩, _, hp, _ => by cases hp
@@ -514,7 +514,7 @@ theorem quiet_facts {v : ServiceV} {i : Nat} (h : v.quiet i = true) : Quiet i v 
 section
 variable {i : Nat} {okV : Nat → Prop}
 
-theorem altIndex_up {k : Nat} {a : List Ty} (vs : List (List Ty)) (h : (Ty.adt k a vs).isData = true)
+theorem altIndex_up {k : Nat} {a : List Ty} (vs : List (Alt Ty)) (h : (Ty.adt k a vs).isData = true)
     (x : (Ty.adt k a vs).den0) : Alts.index (Ty.up _ h x) = altIndex vs x :=
   view_up k a vs h x
 
@@ -708,7 +708,7 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
     rw [← h, Fun.fn_app f hps hr, Ty.up_down]
   rw [hy] at hf
   have hl : (Ty.list e).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inl 2 _ [.list e] [[j]] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
+  erw [Ty.up_inl 2 _ [.list e] [⟨"Error", [j], [none]⟩] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
   intro ev hev he
   have := hf.2.1
   erw [Ty.up_list e hl he] at this
@@ -963,12 +963,12 @@ end
 def EffectFun.liveUses (i : Nat) (ok : Nat → Bool) {ps : List Ty} {r : Ty} (f : EffectFun ps r) : List AnySite :=
   f.source.body.liveUses i ok f.source.defs
 
-theorem Alts.index_inr {fs : List Ty} {vs : List (List Ty)} (y : Ty.alts vs) :
+theorem Alts.index_inr {fs : Alt Ty} {vs : List (Alt Ty)} (y : Ty.alts vs) :
     Alts.index (vs := fs :: vs) (.inr y) = Alts.index y + 1 := by
   simp only [Alts.index, Alts.view]
 
-theorem Alts.index_proj : {vs : List (List Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) →
-    {y : Ty.dens (vs.get v)} → Alts.proj x v = some y → Alts.index x = v.val
+theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) →
+    {y : Ty.dens (vs.get v).fields} → Alts.proj x v = some y → Alts.index x = v.val
   | _ :: _, .inl _, ⟨0, _⟩, _, _ => rfl
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp => by
     rw [Alts.index_inr, Alts.index_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp]
@@ -1270,9 +1270,9 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]
   change Ok j _ _ (m.on.eval (Ty.up _ hps xs)) at hok
   rw [hy] at hok
-  have hvs : (Ty.adt 6 [m.state] [[m.state]]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hvs : (Ty.adt 6 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDatas]
   have hfs : (Ty.tuple [m.state]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inr 6 [m.state] [] [[m.state]] hr hvs, Ty.up_inl 6 [m.state] [m.state] [] hvs hfs,
+  erw [Ty.up_inr 6 [m.state] [] [⟨"Enter", [m.state], [none]⟩] hr hvs, Ty.up_inl 6 [m.state] [m.state] [] hvs hfs,
     Ty.up_tuple m.state [] hfs hs rfl] at hok
   exact hok.2.1
 

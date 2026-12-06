@@ -92,11 +92,11 @@ theorem keysBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c
       keysBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
         (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
 theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ'))
-    (k : Nat) : (vs : List (List Ty)) → Ty.comparabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
+    (k : Nat) : (vs : List (Alt Ty)) → Ty.comparabless vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     (∀ c ∈ leavesAltsIn ctrLeaf vs x, A c) → (∀ c ∈ leavesAltsIn ctrLeaf vs y, B c) → Ty.canonAltsBy σ δ k vs x = Ty.canonAltsBy σ' δ' k vs y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
   | [], _, x, _, _, _, _ => nomatch x
-  | fs :: _, hc, .inl x, .inl y, hx, hy, h => by
+  | ⟨_, fs, _⟩ :: _, hc, .inl x, .inl y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h
     exact keysBy_read hR hsh fs hc.1 x y hx hy h
@@ -119,6 +119,14 @@ theorem Dsl.ctorIdx_inj {a b : Dsl} (h : a.ctorIdx = b.ctorIdx) : a = b := by
   cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
 local macro "mismatch" : tactic => `(tactic| first | (simp [tyKey] at *; done) | skip)
+
+theorem labelsKey_inj : (a b : List (Option String)) → a.map labelKey = b.map labelKey → a = b
+  | [], [], _ => rfl
+  | x :: xs, y :: ys, h => by
+    simp only [List.map_cons, List.cons.injEq] at h
+    rw [labelsKey_inj _ _ h.2]
+    cases x <;> cases y <;> simp_all [labelKey]
+  | [], _ :: _, h | _ :: _, [], h => by simp at h
 
 mutual
 theorem tyKey_inj : (a b : Ty) → tyKey a = tyKey b → a = b
@@ -169,11 +177,12 @@ theorem tysKey_inj : (a b : List Ty) → tysKey a = tysKey b → a = b
     simp only [tysKey, List.cons.injEq] at h
     rw [tyKey_inj _ _ h.1, tysKey_inj _ _ h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [tysKey] at h
-theorem tyssKey_inj : (a b : List (List Ty)) → tyssKey a = tyssKey b → a = b
+theorem tyssKey_inj : (a b : List (Alt Ty)) → tyssKey a = tyssKey b → a = b
   | [], [], _ => rfl
-  | t :: ts, u :: us, h => by
-    simp only [tyssKey, List.cons.injEq, ErlangTerm.list.injEq] at h
-    rw [tysKey_inj _ _ h.1, tyssKey_inj _ _ h.2]
+  | ⟨n, ts, ls⟩ :: vs, ⟨n', ts', ls'⟩ :: vs', h => by
+    simp only [tyssKey, List.cons.injEq, ErlangTerm.tuple.injEq, ErlangTerm.list.injEq, ErlangTerm.bin.injEq,
+      and_true] at h
+    rw [tysKey_inj _ _ h.1.1, h.1.2.1, labelsKey_inj _ _ h.1.2.2, tyssKey_inj _ _ h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [tyssKey] at h
 end
 

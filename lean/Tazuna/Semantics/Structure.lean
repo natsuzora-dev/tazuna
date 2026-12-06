@@ -560,16 +560,18 @@ theorem Ty.up_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isData = t
   obtain ⟨a, b⟩ := x
   unfold Ty.up; exact cast_prod _ _ _ a b
 
-theorem Ty.up_inl (k : Nat) (a : List Ty) (fs : List Ty) (vs : List (List Ty)) (h : (Ty.adt k a (fs :: vs)).isData = true)
+theorem Ty.up_inl (k : Nat) (a : List Ty) {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
+    (h : (Ty.adt k a (⟨n, fs, ls⟩ :: vs)).isData = true)
     (hfs : (Ty.tuple fs).isData = true) (x : (Ty.tuple fs).den0) :
-    Ty.up (.adt k a (fs :: vs)) h (.inl x) = .inl (Ty.up (.tuple fs) hfs x) := by
+    Ty.up (.adt k a (⟨n, fs, ls⟩ :: vs)) h (.inl x) = .inl (Ty.up (.tuple fs) hfs x) := by
   have hvs : Ty.isDatass vs = true := by simp_all [Ty.isData, Ty.isDatass]
   unfold Ty.up
   exact cast_sumL _ (congrArg Sigma.fst (Ty.semAltsWith_data Dsl.val_fresh vs hvs)).symm _ x
 
-theorem Ty.up_inr (k : Nat) (a : List Ty) (fs : List Ty) (vs : List (List Ty)) (h : (Ty.adt k a (fs :: vs)).isData = true)
+theorem Ty.up_inr (k : Nat) (a : List Ty) {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
+    (h : (Ty.adt k a (⟨n, fs, ls⟩ :: vs)).isData = true)
     (hvs : (Ty.adt k a vs).isData = true) (y : (Ty.semAltsWith Dsl.base vs).1) :
-    Ty.up (.adt k a (fs :: vs)) h (.inr y) = .inr (Ty.up (.adt k a vs) hvs y) := by
+    Ty.up (.adt k a (⟨n, fs, ls⟩ :: vs)) h (.inr y) = .inr (Ty.up (.adt k a vs) hvs y) := by
   have hfs : Ty.isDatas fs = true := by simp_all [Ty.isData, Ty.isDatass]
   unfold Ty.up
   exact cast_sumR (congrArg Sigma.fst (Ty.semsWith_data Dsl.val_fresh fs hfs)).symm _ _ y

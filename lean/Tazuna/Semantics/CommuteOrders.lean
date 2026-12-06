@@ -27,9 +27,10 @@ def Ty.term : Ty → ErlangTerm
 def Ty.terms : List Ty → List ErlangTerm
   | [] => []
   | t :: ts => Ty.term t :: Ty.terms ts
-def Ty.termss : List (List Ty) → List ErlangTerm
+def Ty.termss : List (Alt Ty) → List ErlangTerm
   | [] => []
-  | ts :: vs => .list (Ty.terms ts) :: Ty.termss vs
+  | ⟨n, ts, ls⟩ :: vs =>
+    .tuple [.list (Ty.terms ts), .bin n, .list (ls.map fun l => .list (l.toList.map .bin))] :: Ty.termss vs
 end
 
 section Terms

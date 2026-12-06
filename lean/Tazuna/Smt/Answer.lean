@@ -22,7 +22,7 @@ theorem slot_at {ss : List SmtSort} : {S : List (Slot ss)} → {sv : List (Bool 
   | [], _ :: _, h, _, _, _, _ | _ :: _, [], h, _, _, _, _ => h.elim
 
 theorem relAlts_pending {e : Ty} {d : Nat} (id : Nat) : (shs : List (PendingShape e)) → (k0 : Nat) →
-    (x : Ty.alts (shs.map PendingShape.fields)) → (w : Val) → RelAlts L d k0 (shs.map PendingShape.fields) x w →
+    (x : Ty.alts (shs.map PendingShape.alt)) → (w : Val) → RelAlts L d k0 (shs.map PendingShape.alt) x w →
     ∃ j sh fx vals, shs[j]? = some sh ∧ w = .ctor d (k0 + j) vals ∧ RelVs L sh.fields fx vals ∧
       pendingOf shs id x = sh.pending id fx
   | sh :: _, k0, .inl fx, _, ⟨vals, e, h⟩ => ⟨0, sh, fx, vals, rfl, by simpa using e, h, rfl⟩
@@ -46,7 +46,7 @@ theorem find?_perm_ids {e : Ty} {l l' : List (Step.Pending e)} (h : l.Perm l') (
       exact congrArg some (nodup_map_inj hnd hb ha (hpb.trans hpa.symm))
 
 theorem find_pending {e : Ty} (shs : List (PendingShape e)) :
-    (tbl : List (Nat × Ty.alts (shs.map PendingShape.fields))) →
+    (tbl : List (Nat × Ty.alts (shs.map PendingShape.alt))) →
     tbl.Pairwise (fun a b => (a.1 == b.1) = false ∧ (b.1 == a.1) = false) → (a : Nat × _) → a ∈ tbl →
     (tbl.map fun x => pendingOf shs x.1 x.2).find? (·.id == a.1) = some (pendingOf shs a.1 a.2)
   | [], _, _, h => by simp at h
@@ -97,7 +97,7 @@ section
 variable {M : Model} {L : Layout} {v : ServiceV}
 
 theorem filter_pendingList (shs : List (PendingShape v.event)) (to : Nat)
-    (xs : List (Nat × Ty.alts (shs.map PendingShape.fields))) :
+    (xs : List (Nat × Ty.alts (shs.map PendingShape.alt))) :
     (xs.filter fun e => !((to == e.1) || (e.1 == to))).map (fun x => pendingOf shs x.1 x.2) =
       (xs.map fun x => pendingOf shs x.1 x.2).filter (·.id != to) := by
   rw [List.filter_map]

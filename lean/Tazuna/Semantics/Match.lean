@@ -35,8 +35,8 @@ def MatchesAll : (ts : List Ty) → List Shape → Ty.dens ts → Prop
   | [], [], _ => True
   | t :: ts, s :: ss, (x, xs) => Matches t s x ∧ MatchesAll ts ss xs
   | [], _ :: _, _ | _ :: _, [], _ => False
-def MatchesAlt : (vs : List (List Ty)) → Nat → List Shape → Ty.alts vs → Prop
-  | fs :: _, 0, args, .inl x => MatchesAll fs args x
+def MatchesAlt : (vs : List (Alt Ty)) → Nat → List Shape → Ty.alts vs → Prop
+  | ⟨_, fs, _⟩ :: _, 0, args, .inl x => MatchesAll fs args x
   | _ :: vs, k + 1, args, .inr x => MatchesAlt vs k args x
   | _ :: _, 0, _, .inr _ | _ :: _, _ + 1, _, .inl _ => False
 end
@@ -46,16 +46,16 @@ theorem matches_any : {t : Ty} → (x : t.den) → Matches t .any x
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .dsl .., _ | .span, _ => trivial
 
 theorem matches_bool {k : Nat} {args : List Shape} {x : Ty.bool.den} :
-    MatchesAlt [[], []] k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
+    MatchesAlt [⟨"True", [], []⟩, ⟨"False", [], []⟩] k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
   cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [MatchesAlt, MatchesAll, Matches, Ty.toBool]
 
-theorem matchesAlt_inj : {vs : List (List Ty)} → (v : Fin vs.length) → (args : List Shape) →
-    (y : Ty.dens (vs.get v)) → MatchesAll (vs.get v) args y → MatchesAlt vs v.val args (Alts.inj v y)
+theorem matchesAlt_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (args : List Shape) →
+    (y : Ty.dens (vs.get v).fields) → MatchesAll (vs.get v).fields args y → MatchesAlt vs v.val args (Alts.inj v y)
   | _ :: _, ⟨0, _⟩, _, _, h => h
   | _ :: _, ⟨k + 1, hk⟩, args, y, h => matchesAlt_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ args y h
 
-theorem proj_of_matchesAlt : {vs : List (List Ty)} → (v : Fin vs.length) → (args : List Shape) →
-    (x : Ty.alts vs) → MatchesAlt vs v.val args x → ∃ y, Alts.proj x v = some y ∧ MatchesAll (vs.get v) args y
+theorem proj_of_matchesAlt : {vs : List (Alt Ty)} → (v : Fin vs.length) → (args : List Shape) →
+    (x : Ty.alts vs) → MatchesAlt vs v.val args x → ∃ y, Alts.proj x v = some y ∧ MatchesAll (vs.get v).fields args y
   | _ :: _, ⟨0, _⟩, _, .inl y, h => ⟨y, rfl, h⟩
   | _ :: _, ⟨k + 1, hk⟩, args, .inr x, h => proj_of_matchesAlt (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ args x h
   | _ :: _, ⟨0, _⟩, _, .inr _, h => nomatch h
@@ -162,8 +162,8 @@ theorem dflt_sound {t : Ty} {ts : List Ty} (x : t.den) (xs : Ty.dens ts) :
     exact ⟨row, by simp [hr], hmr⟩
 
 theorem eachVariant_get (c : List (List Shape) → List Ty → Bool) (rows : List (List Shape)) (ts : List Ty) :
-    (k : Nat) → (vs : List (List Ty)) → eachVariant c rows ts k vs = true → (v : Fin vs.length) →
-    c (specialize (k + v.val) (vs.get v).length rows) (vs.get v ++ ts) = true
+    (k : Nat) → (vs : List (Alt Ty)) → eachVariant c rows ts k vs = true → (v : Fin vs.length) →
+    c (specialize (k + v.val) (vs.get v).fields.length rows) ((vs.get v).fields ++ ts) = true
   | _, [], _, v => v.elim0
   | k, _ :: _, h, ⟨0, _⟩ => by
     simp only [eachVariant, Bool.and_eq_true] at h
@@ -198,8 +198,8 @@ theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : Lis
     exact this
   | n + 1, rows, .bool :: ts, h, (x, xs) => by
     simp only [covers] at h
-    let a : Ty.alts [[], []] := if Ty.toBool x then .inl () else .inr (.inl ())
-    have hv := eachVariant_get (covers n) rows ts 0 [[], []] h (Alts.view a).1
+    let a : Ty.alts [⟨"True", [], []⟩, ⟨"False", [], []⟩] := if Ty.toBool x then .inl () else .inr (.inl ())
+    have hv := eachVariant_get (covers n) rows ts 0 [⟨"True", [], []⟩, ⟨"False", [], []⟩] h (Alts.view a).1
     rw [Nat.zero_add] at hv
     obtain ⟨row', hr', hm'⟩ := covers_sound n _ _ hv (Dens.append (Alts.view a).2 xs)
     refine specialize_sound (t := .bool) _ x (Alts.view a).2 xs ?_ rows row' hr' hm'

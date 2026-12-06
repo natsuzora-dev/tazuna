@@ -199,11 +199,11 @@ theorem fixVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isD
     obtain ⟨s, hs, ss', hss, rfl⟩ := h
     simp only [Ty.isDatas, Bool.and_eq_true] at hx
     exact ⟨fixV_inSort hd t hx.1 _ s hs, fixVs_inSorts hd ts hx.2 _ ss' hss⟩
-theorem fixAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (List Ty)) → Ty.isDatass vs = true → (k : Nat) →
-    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.mapM L.sort?) = some fss →
+theorem fixAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (k : Nat) →
+    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.fields.mapM L.sort?) = some fss →
     ∃ ss, fss[k]? = some ss ∧ Val.InSorts dts ss (fixAlts L vs k vals)
   | [], _, _, hk, _, _, _ => by simp at hk
-  | fs :: vs, hx, k, hk, vals, fss, h => by
+  | ⟨_, fs, _⟩ :: vs, hx, k, hk, vals, fss, h => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨ss, hss, fss', hfss, rfl⟩ := h
@@ -346,11 +346,11 @@ theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.i
     obtain ⟨a, ha, h⟩ := bind_some.1 h
     obtain ⟨as, has, rfl⟩ := map_some.1 h
     exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedVs_inSorts hd ts hx.2 xs as has ss' hss⟩
-theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
+theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     Ty.isDatass vs = true → (x : Ty.alts vs) → (w : Val) → embedAlts L d k vs x = some w →
-    (fss : List (List SmtSort)) → vs.mapM (·.mapM L.sort?) = some fss →
+    (fss : List (List SmtSort)) → vs.mapM (·.fields.mapM L.sort?) = some fss →
     ∃ j vals ss, w = .ctor d (k + j) vals ∧ fss[j]? = some ss ∧ Val.InSorts dts ss vals
-  | k, fs :: _, hx, .inl x, w, h, fss, hf => by
+  | k, ⟨_, fs, _⟩ :: _, hx, .inl x, w, h, fss, hf => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hf
     obtain ⟨ss, hss, fss', -, rfl⟩ := hf
@@ -440,11 +440,11 @@ theorem fixVs_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) �
     RelDatas L ts x (fixVs L ts vals)
   | [], _, _, h => by cases h; rfl
   | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, fixV_relData t x w hw, fixVs_relDatas ts xs ws hws⟩
-theorem fixAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+theorem fixAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (w : Val) → RelDataAlts L d j vs x w →
     ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
       RelDataAlts L d j vs x (.ctor d k (fixAlts L vs (k - j) vals))
-  | j, fs :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
+  | j, ⟨_, fs, _⟩ :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
     refine ⟨j, vals, rfl, Nat.le_refl j, by simp, ?_⟩
     simp only [Nat.sub_self, fixAlts]
     exact ⟨_, rfl, fixVs_relDatas fs x vals h⟩
@@ -529,11 +529,11 @@ theorem fixVs_sorted : (ts : List Ty) → (vals : List Val) → SortedVs L ts va
   | [], [], _ => trivial
   | t :: ts, w :: ws, ⟨h1, h2⟩ => ⟨fixV_sorted t w h1, fixVs_sorted ts ws h2⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
-theorem fixAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (List Ty)) → (w : Val) → SortedAlts L d j vs w →
+theorem fixAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (w : Val) → SortedAlts L d j vs w →
     vs ≠ [] → ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
       SortedAlts L d j vs (.ctor d k (fixAlts L vs (k - j) vals))
   | _, [], _, _, h => absurd rfl h
-  | j, fs :: vs, _, ⟨k, vals, rfl, h⟩, _ => by
+  | j, ⟨_, fs, _⟩ :: vs, _, ⟨k, vals, rfl, h⟩, _ => by
     rcases h with ⟨rfl, h⟩ | ⟨hne, h⟩
     · refine ⟨k, vals, rfl, Nat.le_refl k, by simp, ?_⟩
       simp only [Nat.sub_self, fixAlts]

@@ -65,9 +65,9 @@ def decodeVs : (ts : List Ty) → List Val → Option (Ty.dens ts)
   | [], [] => some ()
   | t :: ts, v :: vs => (decodeV t v).bind fun a => (decodeVs ts vs).map fun b => (a, b)
   | _, _ => none
-def decodeAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Val → Option (Ty.alts vs)
+def decodeAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Val → Option (Ty.alts vs)
   | _, [], _ => none
-  | k, fs :: vs, v => match v with
+  | k, ⟨_, fs, _⟩ :: vs, v => match v with
     | .ctor d' k' vals => if d' = d ∧ k' = k then (decodeVs fs vals).map .inl else (decodeAlts d (k + 1) vs v).map .inr
     | _ => none
 end
@@ -125,9 +125,9 @@ def fixV : Ty → Val → Val
 def fixVs : List Ty → List Val → List Val
   | [], _ => []
   | t :: ts, vals => fixV t (vals.headD default) :: fixVs ts vals.tail
-def fixAlts : List (List Ty) → Nat → List Val → List Val
+def fixAlts : List (Alt Ty) → Nat → List Val → List Val
   | [], _, _ => []
-  | fs :: _, 0, vals => fixVs fs vals
+  | ⟨_, fs, _⟩ :: _, 0, vals => fixVs fs vals
   | _ :: vs, k + 1, vals => fixAlts vs k vals
 end
 
@@ -165,8 +165,8 @@ def embedV : (t : Ty) → t.den → Option Val
 def embedVs : (ts : List Ty) → Ty.dens ts → Option (List Val)
   | [], _ => some []
   | t :: ts, (x, xs) => (embedV t x).bind fun a => (embedVs ts xs).map (a :: ·)
-def embedAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Option Val
-  | k, fs :: _, .inl x => (embedVs fs x).map (.ctor d k)
+def embedAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts vs → Option Val
+  | k, ⟨_, fs, _⟩ :: _, .inl x => (embedVs fs x).map (.ctor d k)
   | k, _ :: vs, .inr y => embedAlts d (k + 1) vs y
 end
 
@@ -344,10 +344,10 @@ theorem decodeVs_rel : (ts : List Ty) → (vals : List Val) → (x : Ty.dens ts)
     obtain ⟨ys, hys, rfl⟩ := map_some.1 h
     exact ⟨v, vs, rfl, decode_rel t v y hy, decodeVs_rel ts vs ys hys⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => by simp [decodeVs] at h
-theorem decodeAlts_rel (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (v : Val) → (x : Ty.alts vs) →
+theorem decodeAlts_rel (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts vs) →
     decodeAlts L d k vs v = some x → RelAlts L d k vs x v
   | _, [], _, _, h => by simp [decodeAlts] at h
-  | k, fs :: vs, .ctor d' k' vals, x, h => by
+  | k, ⟨_, fs, _⟩ :: vs, .ctor d' k' vals, x, h => by
     simp only [decodeAlts] at h
     split at h
     · rename_i hc; obtain ⟨rfl, rfl⟩ := hc
@@ -475,9 +475,9 @@ theorem decodeVs_embed : (ts : List Ty) → (x : Ty.dens ts) → (vals : List Va
     obtain ⟨v, hv, h⟩ := bind_some.1 h
     obtain ⟨vs, hvs, rfl⟩ := map_some.1 h
     simp [decodeVs, decode_embed t x v hv, decodeVs_embed ts xs vs hvs]; rfl
-theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Ty.alts vs) → (v : Val) →
+theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts vs) → (v : Val) →
     embedAlts L d k vs x = some v → decodeAlts L d k vs v = some x
-  | k, fs :: _, .inl x, v, h => by
+  | k, ⟨_, fs, _⟩ :: _, .inl x, v, h => by
     obtain ⟨vals, hv, rfl⟩ := map_some.1 h
     simp [decodeAlts, decodeVs_embed fs x vals hv]; rfl
   | k, _ :: vs, .inr y, v, h => by
@@ -486,9 +486,9 @@ theorem decodeAlts_embed (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x 
     obtain ⟨d', k', vals, rfl, hk⟩ := embedAlts_ctor d (k + 1) vs y _ h'
     have hne : ¬(d' = d ∧ k' = k) := fun ⟨_, h⟩ => by omega
     simp [decodeAlts, hne, hy]; rfl
-theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : Ty.alts vs) → (v : Val) →
+theorem embedAlts_ctor (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Ty.alts vs) → (v : Val) →
     embedAlts L d k vs x = some v → ∃ d' k' vals, v = .ctor d' k' vals ∧ k ≤ k'
-  | k, fs :: _, .inl x, v, h => by
+  | k, ⟨_, fs, _⟩ :: _, .inl x, v, h => by
     obtain ⟨vals, _, rfl⟩ := map_some.1 h
     exact ⟨d, k, vals, rfl, Nat.le_refl k⟩
   | k, _ :: vs, .inr y, v, h => by

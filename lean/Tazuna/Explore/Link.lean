@@ -38,7 +38,7 @@ structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop wher
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
   onAnswer : p.request.onAnswer.asSite ∈ P ∧ (Ty.tuple p.request.onAnswer.Γ).comparable = true
 
-theorem embeddables_of_mem : {vs : List (List Ty)} → Ty.embeddabless vs = true → ∀ fs ∈ vs, Ty.embeddables fs = true
+theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddables a.fields = true
   | _ :: vs, h, fs, hm => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at h
     rcases List.mem_cons.1 hm with rfl | hm
@@ -65,7 +65,7 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
     {s : State v} (hs : PendingInv P s) : ∀ p ∈ s.pending, PendingKeyable P p := by
   intro p hp
   have hreach := hs.reach p hp
-  have hemb : Ty.embeddabless ((shapes v).map PendingShape.fields) = true := by
+  have hemb : Ty.embeddabless ((shapes v).map PendingShape.alt) = true := by
     have := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
     simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
   obtain ⟨x, hx⟩ := hs.shaped p hp
@@ -74,7 +74,7 @@ theorem keyable {P : List AnySite} {T : List TypeDecl} (chk : Ir.Checked P T v)
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -⟩ := hreach
   have hc := Ir.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
-  simp only [PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
+  simp only [PendingShape.alt, PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩

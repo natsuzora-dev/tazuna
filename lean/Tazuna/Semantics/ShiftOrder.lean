@@ -100,12 +100,12 @@ theorem erls_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
   | [], () => rfl
   | _ :: ts, (_, xs) => by simp only [Ty.erls, List.length_cons, erls_length ts xs]
 
-theorem Ty.erlAlts_sameHead (decl : List Variant) : (j : Nat) → (vs : List (List Ty)) →
+theorem Ty.erlAlts_sameHead (decl : List Variant) : (j : Nat) → (vs : List (Alt Ty)) →
     {x x' : (Ty.semAltsWith Dsl.base vs).1} → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x x' →
     ErlangTerm.SameHead (Ty.erlAlts T decl j vs x) (Ty.erlAlts T decl j vs x')
   | _, [], x, _, _ => nomatch x
-  | _, [] :: _, .inl (), .inl (), _ => .inl ⟨_, rfl, rfl⟩
-  | _, (f :: fs) :: _, .inl x, .inl x', _ =>
+  | _, ⟨_, [], _⟩ :: _, .inl (), .inl (), _ => .inl ⟨_, rfl, rfl⟩
+  | _, ⟨_, f :: fs, _⟩ :: _, .inl x, .inl x', _ =>
     .inr ⟨_, _, _, rfl, rfl, by rw [erls_length, erls_length]⟩
   | j, _ :: vs, .inr _, .inr _, h => by simp only [Ty.erlAlts]; exact Ty.erlAlts_sameHead decl (j + 1) vs h
   | _, _ :: _, .inl _, .inr _, h | _, _ :: _, .inr _, .inl _, h => h.elim
@@ -221,15 +221,15 @@ theorem Ty.cmps_shift (hR : R.Mono) : (ts : List Ty) → Ty.ordereds T ts = true
   | t :: ts, h, (_, _), (_, _), (_, _), (_, _), ⟨hx, hxs⟩, ⟨hy, hys⟩ => by
     simp only [Ty.ordereds, Bool.and_eq_true] at h
     simp only [Ty.erls, ErlangTerm.cmps, Ty.cmp_shift hR t h.1 hx hy, Ty.cmps_shift hR ts h.2 hxs hys]
-theorem Ty.cmpAlts_shift (hR : R.Mono) (decl : List Variant) : (j : Nat) → (vs : List (List Ty)) → Ty.orderedss T vs = true →
+theorem Ty.cmpAlts_shift (hR : R.Mono) (decl : List Variant) : (j : Nat) → (vs : List (Alt Ty)) → Ty.orderedss T vs = true →
     ((List.range vs.length).map fun m => atomAt decl (j + m)).Nodup →
     {x x' y y' : (Ty.semAltsWith Dsl.base vs).1} → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x x' →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs y y' →
     ErlangTerm.cmp (Ty.erlAlts T decl j vs x) (Ty.erlAlts T decl j vs y) =
       ErlangTerm.cmp (Ty.erlAlts T decl j vs x') (Ty.erlAlts T decl j vs y')
   | _, [], _, _, x, _, _, _, _, _ => nomatch x
-  | _, [] :: _, _, _, .inl (), .inl (), .inl (), .inl (), _, _ => rfl
-  | j, (f :: fs) :: _, h, _, .inl x, .inl x', .inl y, .inl y', hx, hy => by
+  | _, ⟨_, [], _⟩ :: _, _, _, .inl (), .inl (), .inl (), .inl (), _, _ => rfl
+  | j, ⟨_, f :: fs, _⟩ :: _, h, _, .inl x, .inl x', .inl y, .inl y', hx, hy => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     show ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls T (f :: fs) x)) (.tuple (.atom _ :: Ty.erls T (f :: fs) y)) =
       ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls T (f :: fs) x')) (.tuple (.atom _ :: Ty.erls T (f :: fs) y'))
@@ -246,22 +246,18 @@ theorem Ty.cmpAlts_shift (hR : R.Mono) (decl : List Variant) : (j : Nat) → (vs
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     simp only [Ty.erlAlts]
     exact Ty.cmpAlts_shift hR decl (j + 1) vs h.2 (atoms_head hd).2 hx hy
-  | j, fs :: vs, _, hd, .inl x, .inl x', .inr y, .inr y', hx, hy => by
-    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead T decl j (fs :: vs) (x := .inl x) (x' := .inl x') hx)
-      (Ty.erlAlts_sameHead T decl j (fs :: vs) (x := .inr y) (x' := .inr y') hy) fun e => ?_
+  | j, ⟨n, fs, ls⟩ :: vs, _, hd, .inl x, .inl x', .inr y, .inr y', hx, hy => by
+    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead T decl j (⟨n, fs, ls⟩ :: vs) (x := .inl x) (x' := .inl x') hx)
+      (Ty.erlAlts_sameHead T decl j (⟨n, fs, ls⟩ :: vs) (x := .inr y) (x' := .inr y') hy) fun e => ?_
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs y
     rw [Ty.erlAlts_tag_inl] at e
-    simp only [Ty.erlAlts] at e
-    rw [ht, Option.some.injEq] at e
-    exact (atoms_head hd).1 m hm e
-  | j, fs :: vs, _, hd, .inr x, .inr x', .inl y, .inl y', hx, hy => by
-    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead T decl j (fs :: vs) (x := .inr x) (x' := .inr x') hx)
-      (Ty.erlAlts_sameHead T decl j (fs :: vs) (x := .inl y) (x' := .inl y') hy) fun e => ?_
+    cases fs <;> (simp only [Ty.erlAlts] at e; rw [ht, Option.some.injEq] at e; exact (atoms_head hd).1 m hm e)
+  | j, ⟨n, fs, ls⟩ :: vs, _, hd, .inr x, .inr x', .inl y, .inl y', hx, hy => by
+    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead T decl j (⟨n, fs, ls⟩ :: vs) (x := .inr x) (x' := .inr x') hx)
+      (Ty.erlAlts_sameHead T decl j (⟨n, fs, ls⟩ :: vs) (x := .inl y) (x' := .inl y') hy) fun e => ?_
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs x
     rw [Ty.erlAlts_tag_inl] at e
-    simp only [Ty.erlAlts] at e
-    rw [ht, Option.some.injEq] at e
-    exact (atoms_head hd).1 m hm e.symm
+    cases fs <;> (simp only [Ty.erlAlts] at e; rw [ht, Option.some.injEq] at e; exact (atoms_head hd).1 m hm e.symm)
   | _, _ :: _, _, _, .inl _, .inr _, _, _, hx, _ | _, _ :: _, _, _, .inr _, .inl _, _, _, hx, _
   | _, _ :: _, _, _, _, _, .inl _, .inr _, _, hy | _, _ :: _, _, _, _, _, .inr _, .inl _, _, hy => by
     first | exact hx.elim | exact hy.elim

@@ -113,7 +113,7 @@ theorem instCheck_exact (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
   obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [[r, m.key, m.state, .point .ms]]) ⟨0, by simp⟩ _ _ h1
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [r, m.key, m.state, .point .ms], [some "records", some "key", some "state", some "now"]⟩]) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx

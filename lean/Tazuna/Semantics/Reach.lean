@@ -130,9 +130,9 @@ def Reach : (t : Ty) → t.den → Prop
 def Reaches : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => Reach t x ∧ Reaches ts xs
-def ReachAlts : (vs : List (List Ty)) → Ty.alts vs → Prop
+def ReachAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], e => nomatch e
-  | fs :: _, .inl x => Reaches fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => Reaches fs x
   | _ :: vs, .inr y => ReachAlts vs y
 end
 
@@ -159,9 +159,9 @@ theorem reaches_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens
   | t :: ts, h, (x, xs) => by
     simp only [Ty.isDatas, Bool.and_eq_true] at h
     exact ⟨reach_data t h.1 x, reaches_data ts h.2 xs⟩
-theorem reachAlts_data : (vs : List (List Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → ReachAlts P vs x
+theorem reachAlts_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → ReachAlts P vs x
   | [], _, e => nomatch e
-  | fs :: _, h, .inl x => by
+  | ⟨_, fs, _⟩ :: _, h, .inl x => by
     simp only [Ty.isDatass, Bool.and_eq_true] at h
     exact reaches_data fs h.1 x
   | _ :: vs, h, .inr y => by
@@ -192,19 +192,19 @@ theorem Dens.reach_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) →
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.reach_field xs k _ h.2
 
-theorem Alts.reach_inj : {vs : List (List Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v)) →
-    Reaches P (vs.get v) x → ReachAlts P vs (Alts.inj v x)
+theorem Alts.reach_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) →
+    Reaches P (vs.get v).fields x → ReachAlts P vs (Alts.inj v x)
   | _ :: _, ⟨0, _⟩, _, h => h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.reach_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.reach_view : {vs : List (List Ty)} → (x : Ty.alts vs) → ReachAlts P vs x →
-    Reaches P (vs.get (Alts.view x).1) (Alts.view x).2
+theorem Alts.reach_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → ReachAlts P vs x →
+    Reaches P (vs.get (Alts.view x).1).fields (Alts.view x).2
   | [], e, _ => nomatch e
   | _ :: _, .inl _, h => h
   | _ :: _, .inr y, h => Alts.reach_view y h
 
-theorem Alts.reach_proj : {vs : List (List Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v)} →
-    Alts.proj x v = some y → ReachAlts P vs x → Reaches P (vs.get v) y
+theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).fields} →
+    Alts.proj x v = some y → ReachAlts P vs x → Reaches P (vs.get v).fields y
   | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact h
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp, h => Alts.reach_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp h
   | _ :: _, .inl _, ⟨_ + 1, _⟩, _, hp, _ => by cases hp

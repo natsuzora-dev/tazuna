@@ -36,7 +36,7 @@ inductive ContentTerm (R : Type) where
 deriving Inhabited
 
 partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
-  | .adt _ args vs => .adt 0 (args.map Ty.unindexed) (vs.map (·.map Ty.unindexed))
+  | .adt _ args vs => .adt 0 (args.map Ty.unindexed) (vs.map fun a => { a with fields := a.fields.map Ty.unindexed })
   | .list t => .list t.unindexed
   | .bag t => .bag t.unindexed
   | .table k v => .table k.unindexed v.unindexed

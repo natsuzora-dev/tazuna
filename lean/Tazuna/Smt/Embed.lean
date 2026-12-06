@@ -20,9 +20,9 @@ def FitsV : (t : Ty) → t.den → Prop
 def FitsVs : (ts : List Ty) → Ty.dens ts → Prop
   | [], _ => True
   | t :: ts, (x, xs) => FitsV t x ∧ FitsVs ts xs
-def FitsAlts : (vs : List (List Ty)) → Ty.alts vs → Prop
+def FitsAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], _ => True
-  | fs :: _, .inl x => FitsVs fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => FitsVs fs x
   | _ :: vs, .inr y => FitsAlts vs y
 end
 
@@ -81,10 +81,10 @@ theorem fitsVs_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = tr
     exact ⟨fitsV_of_sizes hc t ht hd'.1 x fun p hp => hs p (.inl hp),
       fitsVs_of_sizes hc ts hts hd'.2 xs fun p hp => hs p (.inr hp)⟩
 theorem fitsAlts_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
-    (vs : List (List Ty)) → Layout.HasWithss L D vs → Ty.isDatass vs = true → (x : Ty.alts vs) →
+    (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.isDatass vs = true → (x : Ty.alts vs) →
     (∀ p ∈ Ty.sizesAlts vs x, p ∈ caps) → FitsAlts L vs x
   | [], _, _, x, _ => nomatch x
-  | fs :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsVs_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
+  | ⟨_, fs, _⟩ :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsVs_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
   | _ :: vs, ⟨_, hvs⟩, hd, .inr y, hs => fitsAlts_of_sizes hc vs hvs (by simp_all [Ty.isDatass]) y hs
 end
 
@@ -148,10 +148,10 @@ theorem embedVs_iff : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddabl
     simp only [embedVs, FitsVs]
     rw [← embed_iff t ht he.1 x, ← embedVs_iff ts hts he.2 xs]
     cases embedV L t x <;> cases embedVs L ts xs <;> simp
-theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Layout.HasWithss L D vs →
+theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Layout.HasWithss L D vs →
     Ty.embeddabless vs = true → (x : Ty.alts vs) → ((embedAlts L d k vs x).isSome ↔ FitsAlts L vs x)
   | _, [], _, _, x => nomatch x
-  | k, fs :: vs, ⟨hfs, _⟩, he, .inl x => by
+  | k, ⟨_, fs, _⟩ :: vs, ⟨hfs, _⟩, he, .inl x => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts, FitsAlts, Option.isSome_map]
     exact embedVs_iff fs hfs he.1 x

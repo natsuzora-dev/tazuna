@@ -34,9 +34,9 @@ def Ty.atMost (n : Option Nat) : (t : Ty) → t.den0 → Bool
 def Ty.atMosts (n : Option Nat) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Bool
   | [], _ => true
   | t :: ts, (x, xs) => Ty.atMost n t x && Ty.atMosts n ts xs
-def Ty.atMostAlts (n : Option Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
+def Ty.atMostAlts (n : Option Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
   | [], _ => true
-  | fs :: _, .inl x => Ty.atMosts n fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => Ty.atMosts n fs x
   | _ :: vs, .inr y => Ty.atMostAlts n vs y
 end
 
@@ -56,9 +56,9 @@ def Written.fieldsFrom (w : Written) : Nat → (ts : List Ty) → (Ty.semsWith D
   | _, [], _ => true
   | j, t :: ts, (x, xs) => w.field j t x && w.fieldsFrom (j + 1) ts xs
 
-def Written.alts (w : Written) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
+def Written.alts (w : Written) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
   | [], _ => true
-  | fs :: _, .inl x => w.fieldsFrom 0 fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => w.fieldsFrom 0 fs x
   | _ :: vs, .inr y => w.alts vs y
 
 def Written.records (w : Written) : (t : Ty) → t.den0 → Bool

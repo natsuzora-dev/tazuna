@@ -401,10 +401,10 @@ def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
   | t :: ts, (x, xs) => Ty.erl t x :: Ty.erls ts xs
 /-- A value of the variants `vs`, which are the declaration's variants from index `k` on: an atom for a variant
 without fields, else a tuple of the atom and the fields. -/
-def Ty.erlAlts (decl : List Variant) (k : Nat) : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
+def Ty.erlAlts (decl : List Variant) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
   | [], x => nomatch x
-  | [] :: _, .inl () => .atom (atomAt decl k)
-  | (f :: fs) :: _, .inl x => .tuple (.atom (atomAt decl k) :: Ty.erls (f :: fs) x)
+  | ⟨_, [], _⟩ :: _, .inl () => .atom (atomAt decl k)
+  | ⟨_, f :: fs, _⟩ :: _, .inl x => .tuple (.atom (atomAt decl k) :: Ty.erls (f :: fs) x)
   | _ :: vs, .inr y => Ty.erlAlts decl (k + 1) vs y
 end
 
@@ -422,9 +422,9 @@ def Ty.ordered : Ty → Bool
 def Ty.ordereds : List Ty → Bool
   | [] => true
   | t :: ts => Ty.ordered t && Ty.ordereds ts
-def Ty.orderedss : List (List Ty) → Bool
+def Ty.orderedss : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => Ty.ordereds ts && Ty.orderedss vs
+  | ⟨_, ts, _⟩ :: vs => Ty.ordereds ts && Ty.orderedss vs
 end
 
 def Ty.cmp (t : Ty) (x y : t.den0) : Ordering := compare (Ty.erl T t x) (Ty.erl T t y)
@@ -589,18 +589,18 @@ section
 variable (T : List TypeDecl)
 
 theorem Ty.erlAlts_tag (decl : List Variant) :
-    ∀ (j : Nat) (vs : List (List Ty)) (y : (Ty.semAltsWith Dsl.base vs).1),
+    ∀ (j : Nat) (vs : List (Alt Ty)) (y : (Ty.semAltsWith Dsl.base vs).1),
       ∃ m < vs.length, (Ty.erlAlts T decl j vs y).tag = some (atomAt decl (j + m))
   | _, [], y => nomatch y
-  | j, [] :: _, .inl () => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
-  | j, (_ :: _) :: _, .inl _ => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
+  | j, ⟨_, [], _⟩ :: _, .inl () => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
+  | j, ⟨_, _ :: _, _⟩ :: _, .inl _ => ⟨0, by simp, by simp [Ty.erlAlts, ErlangTerm.tag]⟩
   | j, _ :: vs, .inr y => by
     obtain ⟨m, hm, h⟩ := Ty.erlAlts_tag decl (j + 1) vs y
     exact ⟨m + 1, by simp; omega, by simp only [Ty.erlAlts]; rw [h]; congr 2; omega⟩
 
-theorem Ty.erlAlts_tag_inl (decl : List Variant) (j : Nat) (fs : List Ty) (vs : List (List Ty))
+theorem Ty.erlAlts_tag_inl (decl : List Variant) (j : Nat) {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
     (x : (Ty.semsWith Dsl.base fs).1) :
-    (Ty.erlAlts T decl j (fs :: vs) (.inl x)).tag = some (atomAt decl j) := by
+    (Ty.erlAlts T decl j (⟨n, fs, ls⟩ :: vs) (.inl x)).tag = some (atomAt decl j) := by
   cases fs with
   | nil => cases x; rfl
   | cons => rfl
@@ -655,39 +655,37 @@ theorem Ty.erls_iff : (ts : List Ty) → Ty.ordereds T ts = true → (x y : (Ty.
     simp only [Ty.ordereds, Bool.and_eq_true] at h
     show ((Ty.semWith Dsl.base t).2 x y && (Ty.semsWith Dsl.base ts).2 xs ys) = true ↔ _
     simp only [Bool.and_eq_true, Ty.erls, List.cons.injEq, Ty.erl_iff t h.1 x y, Ty.erls_iff ts h.2 xs ys]
-theorem Ty.erlAlts_iff (decl : List Variant) : (j : Nat) → (vs : List (List Ty)) → Ty.orderedss T vs = true →
+theorem Ty.erlAlts_iff (decl : List Variant) : (j : Nat) → (vs : List (Alt Ty)) → Ty.orderedss T vs = true →
     ((List.range vs.length).map fun m => atomAt decl (j + m)).Nodup →
     (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ Ty.erlAlts T decl j vs x = Ty.erlAlts T decl j vs y)
   | _, [], _, _, x, _ => nomatch x
-  | j, [] :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Carrier.sum, Ty.semsWith, Ty.erlAlts]
-  | j, (f :: fs) :: vs, h, _, .inl x, .inl y => by
+  | j, ⟨_, [], _⟩ :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Carrier.sum, Ty.semsWith, Ty.erlAlts]
+  | j, ⟨_, f :: fs, _⟩ :: vs, h, _, .inl x, .inl y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     show (Ty.semsWith Dsl.base (f :: fs)).2 x y = true ↔ _
     simp only [Ty.erlAlts, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
     exact Ty.erls_iff (f :: fs) h.1 x y
-  | j, fs :: vs, h, hd, .inr x, .inr y => by
+  | j, ⟨_, fs, _⟩ :: vs, h, hd, .inr x, .inr y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
-    simp only [Ty.semAltsWith, Carrier.sum, Ty.erlAlts]
-    exact Ty.erlAlts_iff decl (j + 1) vs h.2 (atoms_head hd).2 x y
-  | j, fs :: vs, _, hd, .inl x, .inr y => by
+    cases fs <;>
+      (simp only [Ty.semAltsWith, Carrier.sum, Ty.erlAlts]; exact Ty.erlAlts_iff decl (j + 1) vs h.2 (atoms_head hd).2 x y)
+  | j, ⟨n, fs, ls⟩ :: vs, _, hd, .inl x, .inr y => by
     simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs y
-    have := Ty.erlAlts_tag_inl T decl j fs vs x
+    have := Ty.erlAlts_tag_inl T decl j (n := n) fs (ls := ls) vs x
     rw [heq] at this
-    simp only [Ty.erlAlts] at this
-    rw [ht, Option.some.injEq] at this
-    exact (atoms_head hd).1 m hm this.symm
-  | j, fs :: vs, _, hd, .inr x, .inl y => by
+    cases fs <;>
+      (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this; exact (atoms_head hd).1 m hm this.symm)
+  | j, ⟨n, fs, ls⟩ :: vs, _, hd, .inr x, .inl y => by
     simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     obtain ⟨m, hm, ht⟩ := Ty.erlAlts_tag T decl (j + 1) vs x
-    have := Ty.erlAlts_tag_inl T decl j fs vs y
+    have := Ty.erlAlts_tag_inl T decl j (n := n) fs (ls := ls) vs y
     rw [← heq] at this
-    simp only [Ty.erlAlts] at this
-    rw [ht, Option.some.injEq] at this
-    exact (atoms_head hd).1 m hm this.symm
+    cases fs <;>
+      (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this; exact (atoms_head hd).1 m hm this.symm)
 end
 
 instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp T t) where
@@ -891,9 +889,9 @@ def idsOf : (t : Ty) → t.den0 → List IdV
 def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
   | [], () => []
   | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
-def idsOfAlts : (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
+def idsOfAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
   | [], x => nomatch x
-  | fs :: _, .inl x => idsOfs fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => idsOfs fs x
   | _ :: vs, .inr y => idsOfAlts vs y
 end
 

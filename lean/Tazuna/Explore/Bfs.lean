@@ -254,9 +254,9 @@ def leafPathss (T : List TypeDecl) (path : List String) (p : Place) (decl : Opti
       | none => path
     leafPaths T path' (p.item decl k) t ++ leafPathss T path p decl j (k + 1) ts
 def leafPathsAlts (T : List TypeDecl) (path : List String) (p : Place) (i j : Nat) :
-    List (List Ty) → List (List String × Place × Leaf)
+    List (Alt Ty) → List (List String × Place × Leaf)
   | [] => []
-  | fs :: vs => leafPathss T path p (some i) j 0 fs ++ leafPathsAlts T path p i (j + 1) vs
+  | ⟨_, fs, _⟩ :: vs => leafPathss T path p (some i) j 0 fs ++ leafPathsAlts T path p i (j + 1) vs
 end
 
 def fieldsOf (T : List TypeDecl) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
@@ -289,9 +289,9 @@ def instants : Ty → Instants
 def instantsSum : List Ty → Instants
   | [] => .zero
   | t :: ts => (instants t).add (instantsSum ts)
-def instantsMaxAlt : List (List Ty) → Instants
+def instantsMaxAlt : List (Alt Ty) → Instants
   | [] => .zero
-  | ts :: vs => (instantsSum ts).max (instantsMaxAlt vs)
+  | ⟨_, ts, _⟩ :: vs => (instantsSum ts).max (instantsMaxAlt vs)
 end
 
 def inputTys (v : ServiceV) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=

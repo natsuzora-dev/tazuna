@@ -171,11 +171,11 @@ theorem namesFields_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : L
     rw [holds_and, names_iff hn t hc.1 _ c1 h1 (hsel ▸ hw),
       namesFields_iff hn d k ts hc.2 x vs hx (j + 1) c2 h2 (hj1 ▸ hws)]
     rfl
-theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (List Ty)) →
+theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     Ty.comparabless vs = true → (x : Term (.dt d)) → (c : Term .bool) → atomsAlts L (.names n) d k vs x = some c →
     {v : Ty.alts vs} → RelAlts L d k vs v (x.denote M) →
     (Holds M c ↔ Ty.relAltsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
-  | k, fs :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
+  | k, ⟨_, fs, _⟩ :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h

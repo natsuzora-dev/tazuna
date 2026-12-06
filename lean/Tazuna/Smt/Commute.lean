@@ -135,7 +135,7 @@ def patT : SPat → (t : Ty) → Term (L.sort t) → Term .bool
   | .int n, .int, z => .eq z (.int n)
   | .ctor k fs, .adt i a vs, z => match L.find? (.adt i a vs) with
     | some _ => if h : k < vs.length then
-        .and (.is (L.dtOf (.adt i a vs)) k z) (patsT fs (vs.get ⟨k, h⟩) (L.dtOf (.adt i a vs)) k 0 z)
+        .and (.is (L.dtOf (.adt i a vs)) k z) (patsT fs (vs.get ⟨k, h⟩).fields (L.dtOf (.adt i a vs)) k 0 z)
       else .bool false
     | none => .bool true
   | _, _, _ => .bool true
@@ -214,9 +214,9 @@ end
 section
 variable {M : Model} {L : Layout}
 
-theorem relAlts_of_inj (d : Nat) : (k : Nat) → {vs : List (List Ty)} → (v : Fin vs.length) →
-    (y : Ty.dens (vs.get v)) → (w : Val) → RelAlts L d k vs (Alts.inj v y) w →
-    ∃ vals, w = .ctor d (k + v.val) vals ∧ RelVs L (vs.get v) y vals
+theorem relAlts_of_inj (d : Nat) : (k : Nat) → {vs : List (Alt Ty)} → (v : Fin vs.length) →
+    (y : Ty.dens (vs.get v).fields) → (w : Val) → RelAlts L d k vs (Alts.inj v y) w →
+    ∃ vals, w = .ctor d (k + v.val) vals ∧ RelVs L (vs.get v).fields y vals
   | _, _ :: _, ⟨0, _⟩, _, _, ⟨vals, e, h⟩ => ⟨vals, e, h⟩
   | k, _ :: _, ⟨j + 1, hj⟩, y, w, h => by
     obtain ⟨vals, e, hv⟩ := relAlts_of_inj d (k + 1) (vs := _) ⟨j, Nat.lt_of_succ_lt_succ hj⟩ y w h
@@ -240,7 +240,7 @@ theorem patT_holds : (p : SPat) → (t : Ty) → (x : t.den) → (z : Term (L.so
     have he := Layout.dtOf_eq hd
     simp only [patT, hd, holds_and, w.isLt, ↓reduceDIte]
     refine ⟨by simp [Holds, Term.denote, hz, he, Val.toBool], ?_⟩
-    exact patsT_holds fs (vs.get w) y _ w.val 0 z vals (hz.trans (by rw [he])) (by simpa using hrs) hfs
+    exact patsT_holds fs (vs.get w).fields y _ w.val 0 z vals (hz.trans (by rw [he])) (by simpa using hrs) hfs
   | .any, _, _, _, _, _ => by simp [patT, Holds, Term.denote, Val.toBool]
   | .int _, .str, _, _, _, _ | .int _, .list _, _, _, _, _ | .int _, .bag _, _, _, _, _
   | .int _, .tuple _, _, _, _, _ | .int _, .fn .., _, _, _, _ | .int _, .adt .., _, _, _, _

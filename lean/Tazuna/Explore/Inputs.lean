@@ -60,9 +60,9 @@ def cands (d : Domain) (p : Place) : (t : Ty) → List t.den0
 def candss (d : Domain) (p : Place) (decl : Option Nat) (k : Nat) : (ts : List Ty) → List (Ty.semsWith Dsl.base ts).1
   | [] => [()]
   | t :: ts => (cands d (p.item decl k) t).flatMap fun x => (candss d p decl (k + 1) ts).map (x, ·)
-def candAlts (d : Domain) (p : Place) (i : Nat) : (vs : List (List Ty)) → List (Ty.semAltsWith Dsl.base vs).1
+def candAlts (d : Domain) (p : Place) (i : Nat) : (vs : List (Alt Ty)) → List (Ty.semAltsWith Dsl.base vs).1
   | [] => []
-  | fs :: vs => (candss d p (some i) 0 fs).map .inl ++ (candAlts d p i vs).map .inr
+  | ⟨_, fs, _⟩ :: vs => (candss d p (some i) 0 fs).map .inl ++ (candAlts d p i vs).map .inr
 end
 
 end Tazuna.Explore

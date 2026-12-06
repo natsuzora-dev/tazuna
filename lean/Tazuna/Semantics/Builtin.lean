@@ -86,9 +86,9 @@ theorem Ty.isDatas_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
   | t :: ts, ht => by
     simp only [Ty.isDatas, Ty.insts, Bool.and_eq_true] at ht ⊢; exact ⟨Ty.isData_inst h t ht.1, Ty.isDatas_inst h ts ht.2⟩
 theorem Ty.isDatass_inst {args : List Ty} (h : ∀ t ∈ args, t.isData = true) :
-    (vs : List (List Ty)) → Ty.isDatass vs = true → Ty.isDatass (Ty.instss args vs) = true
+    (vs : List (Alt Ty)) → Ty.isDatass vs = true → Ty.isDatass (Ty.instss args vs) = true
   | [], _ => rfl
-  | ts :: vs, ht => by
+  | ⟨_, ts, _⟩ :: vs, ht => by
     simp only [Ty.isDatass, Ty.instss, Bool.and_eq_true] at ht ⊢
     exact ⟨Ty.isDatas_inst h ts ht.1, Ty.isDatass_inst h vs ht.2⟩
 end

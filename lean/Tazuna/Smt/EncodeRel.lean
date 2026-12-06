@@ -37,8 +37,8 @@ def RelWiths (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty
   | [], _, vals => vals = []
   | t :: ts, (x, xs), vals => ∃ v vs, vals = v :: vs ∧ RelWith D dsl t x v ∧ RelWiths D dsl ts xs vs
 def RelWithAlts (D : Dsl → List Ty → Carrier) (dsl : (k : Dsl) → (a : List Ty) → (D k a).1 → Val → Prop) (d : Nat) :
-    (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith D vs).1 → Val → Prop
-  | k, fs :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelWiths D dsl fs x vals
+    (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith D vs).1 → Val → Prop
+  | k, ⟨_, fs, _⟩ :: _, .inl x, v => ∃ vals, v = .ctor d k vals ∧ RelWiths D dsl fs x vals
   | k, _ :: vs, .inr y, v => RelWithAlts D dsl d (k + 1) vs y v
 end
 
@@ -48,7 +48,7 @@ def RelDsl.base : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → Val → P
 
 abbrev RelData : (t : Ty) → t.den0 → Val → Prop := RelWith L Dsl.base RelDsl.base
 abbrev RelDatas : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List Val → Prop := RelWiths L Dsl.base RelDsl.base
-abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
+abbrev RelDataAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Val → Prop :=
   RelWithAlts L Dsl.base RelDsl.base d
 
 def CapRel {t : Ty} (f : Fun t) (v : Val) : Prop :=
@@ -86,7 +86,7 @@ def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Pro
 
 abbrev RelV : (t : Ty) → t.den → Val → Prop := RelWith L Dsl.val (RelDsl.val L)
 abbrev RelVs : (ts : List Ty) → Ty.dens ts → List Val → Prop := RelWiths L Dsl.val (RelDsl.val L)
-abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (List Ty)) → Ty.alts vs → Val → Prop :=
+abbrev RelAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.alts vs → Val → Prop :=
   RelWithAlts L Dsl.val (RelDsl.val L) d
 
 def ClosureRel {t : Ty} (f : Fun t) (c : ClosureCode) : Prop :=
@@ -211,18 +211,18 @@ theorem relVs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y :
     erw [Ty.up_tuple t ts h ht hts] at hv
     obtain ⟨v, vs, e, h1, h2⟩ := hv
     exact ⟨v, vs, e, relV_up t ht y.1 v h1, relVs_up ts hts y.2 vs h2⟩
-theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (List Ty)) → (h : (Ty.adt i a vs).isData = true) →
+theorem relAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isData = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelAlts L d k vs (Ty.up (.adt i a vs) h y) v →
     RelDataAlts L d k vs y v
   | _, [], _, y, _, _ => nomatch y
-  | k, fs :: vs, h, .inl x, v, hv => by
+  | k, ⟨_, fs, _⟩ :: vs, h, .inl x, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
     have hfs : (Ty.tuple fs).isData = true := by simpa [Ty.isData] using h'.1
     erw [Ty.up_inl i a fs vs h hfs x] at hv
     obtain ⟨vals, e, hr⟩ := hv
     exact ⟨vals, e, relVs_up fs hfs x vals hr⟩
-  | k, fs :: vs, h, .inr y, v, hv => by
+  | k, ⟨_, fs, _⟩ :: vs, h, .inr y, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData] using h'.2

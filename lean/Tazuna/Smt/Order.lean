@@ -78,9 +78,9 @@ def ordOf? : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .
   | .id => (L.find? .id).map fun _ => idOrd (L.dtOf .id)
   | .tuple ts => (L.find? (.tuple ts)).bind fun _ => ordFields? (L.dtOf (.tuple ts)) ts 0
   | .bool => some (enumOrd boolIs ["true", "false"])
-  | .adt i a [fs] => (L.find? (.adt i a [fs])).bind fun _ => ordFields? (L.dtOf (.adt i a [fs])) fs 0
+  | .adt i a [fs] => (L.find? (.adt i a [fs])).bind fun _ => ordFields? (L.dtOf (.adt i a [fs])) fs.fields 0
   | .adt i a vs =>
-    if vs.all (·.isEmpty) then (L.find? (.adt i a vs)).map fun _ =>
+    if vs.all (·.fields.isEmpty) then (L.find? (.adt i a vs)).map fun _ =>
       enumOrd (Term.is (L.dtOf (.adt i a vs))) ((List.range vs.length).map (atomAt (variantsAt T i)))
     else none
   | _ => none
@@ -155,24 +155,24 @@ theorem enumOrd_den {s : SmtSort} {isK : Nat → Term s → Term .bool} {x y : T
     refine ⟨trivial, ?_⟩
     exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
-theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (List Ty)) →
-    vs.all (·.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isData = true) →
+theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (Alt Ty)) →
+    vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isData = true) →
     (v : Val) → RelAlts L d k0 vs (Ty.up (.adt i a vs) h x) v →
     ∃ k < vs.length, v = .ctor d (k0 + k) [] ∧ Ty.erlAlts T decl k0 vs x = .atom (atomAt decl (k0 + k))
   | _, [], _, x, _, _, _ => nomatch x
-  | k0, [] :: vs, he, .inl u, h, v, hv => by
+  | k0, ⟨_, [], _⟩ :: vs, he, .inl u, h, v, hv => by
     have e := Ty.up_inl i a [] vs h rfl u
     erw [e] at hv
     obtain ⟨vals, rfl, hvals⟩ := hv
     simp only [RelWiths] at hvals; subst hvals
     exact ⟨0, by simp, rfl, rfl⟩
-  | k0, [] :: vs, he, .inr y, h, v, hv => by
+  | k0, ⟨_, [], _⟩ :: vs, he, .inr y, h, v, hv => by
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData, Ty.isDatass, Ty.isDatas] using h
     rw [Ty.up_inr i a [] vs h hvs] at hv
     obtain ⟨k, hk, rfl, he'⟩ := enum_rel L T decl d i a (k0 + 1) vs (by simpa using he) y hvs v hv
     exact ⟨k + 1, by simp; omega, by rw [show k0 + (k + 1) = k0 + 1 + k by omega], by
       simp only [Ty.erlAlts]; rw [he', show k0 + (k + 1) = k0 + 1 + k by omega]⟩
-  | _, (_ :: _) :: _, he, _, _, _, _ => by simp at he
+  | _, ⟨_, _ :: _, _⟩ :: _, he, _, _, _, _ => by simp at he
 
 theorem erls_length (T : List TypeDecl) : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) →
     (Ty.erls T ts x).length = ts.length
@@ -268,7 +268,7 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
       (by cases a <;> decide) (by cases b <;> decide) (hk a x ha) (hk b y hb)
     show OrdDen M _ (ErlangTerm.cmp _ _)
     cases a <;> cases b <;> (simp only [Ty.erl]; rw [ErlangTerm.cmp_atom]; exact this)
-  | .adt i args [fs], x, y, p, h, ht, a, b, ha, hb => by
+  | .adt i args [⟨_, fs, _⟩], x, y, p, h, ht, a, b, ha, hb => by
     obtain ⟨d, n, hf, ha⟩ := ha
     obtain ⟨d', n', hf', hb⟩ := hb
     rw [hf] at hf'; cases hf'

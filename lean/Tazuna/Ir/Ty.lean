@@ -78,6 +78,14 @@ inductive TimeUnit where
   | day | ms
 deriving Repr, DecidableEq, Inhabited
 
+/-- A variant of a custom type as a type holds it: the variant's name, its fields' types, and each field's label,
+which Gleam's record syntax gives and a positional field lacks. -/
+structure Alt (α : Type) where
+  name : String
+  fields : List α
+  labels : List (Option String)
+deriving Repr, Inhabited
+
 inductive Ty where
   | int
   | str
@@ -85,7 +93,7 @@ inductive Ty where
   | list (t : Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
-  | adt (i : Nat) (args : List Ty) (variants : List (List Ty))
+  | adt (i : Nat) (args : List Ty) (variants : List (Alt Ty))
   | param (k : Nat)
   | bag (t : Ty)
   | table (k v : Ty)
@@ -129,11 +137,13 @@ def sames : (a b : List Ty) → Option (PLift (a = b))
     | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
     | _, _ => none
   | _, _ => none
-def samess : (a b : List (List Ty)) → Option (PLift (a = b))
+def samess : (a b : List (Alt Ty)) → Option (PLift (a = b))
   | [], [] => some ⟨rfl⟩
-  | x :: xs, y :: ys => match sames x y, samess xs ys with
-    | some ⟨h⟩, some ⟨h'⟩ => some ⟨h ▸ h' ▸ rfl⟩
-    | _, _ => none
+  | ⟨n, x, l⟩ :: xs, ⟨m, y, k⟩ :: ys =>
+    if hn : n = m ∧ l = k then match sames x y, samess xs ys with
+      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hn.1 ▸ hn.2 ▸ h ▸ h' ▸ rfl⟩
+      | _, _ => none
+    else none
   | _, _ => none
 end
 
@@ -158,9 +168,9 @@ def inst (args : List Ty) : Ty → Ty
 def insts (args : List Ty) : List Ty → List Ty
   | [] => []
   | t :: ts => inst args t :: insts args ts
-def instss (args : List Ty) : List (List Ty) → List (List Ty)
+def instss (args : List Ty) : List (Alt Ty) → List (Alt Ty)
   | [] => []
-  | ts :: vs => insts args ts :: instss args vs
+  | ⟨n, ts, l⟩ :: vs => ⟨n, insts args ts, l⟩ :: instss args vs
 end
 
 mutual
@@ -175,14 +185,14 @@ def comparable : Ty → Bool
 def comparables : List Ty → Bool
   | [] => true
   | t :: ts => comparable t && comparables ts
-def comparabless : List (List Ty) → Bool
+def comparabless : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => comparables ts && comparabless vs
+  | ⟨_, ts, _⟩ :: vs => comparables ts && comparabless vs
 end
 
-def fieldAt (k : Nat) (ft : Ty) : (vs : List (List Ty)) → Option (PLift (∀ fs ∈ vs, fs[k]? = some ft))
+def fieldAt (k : Nat) (ft : Ty) : (vs : List (Alt Ty)) → Option (PLift (∀ a ∈ vs, a.fields[k]? = some ft))
   | [] => some ⟨by simp⟩
-  | fs :: vs => match h : fs[k]?, fieldAt k ft vs with
+  | a :: vs => match h : a.fields[k]?, fieldAt k ft vs with
     | some f, some ⟨p⟩ => (same f ft).map fun ⟨e⟩ => ⟨by
         intro gs hg
         cases hg with
@@ -223,8 +233,8 @@ where
 
 namespace TypeDecl
 
-def variantTys (d : TypeDecl) (args : List Ty) : List (List Ty) :=
-  d.variants.map fun v => Ty.insts args (v.fields.map (·.ty))
+def alts (d : TypeDecl) (args : List Ty) : List (Alt Ty) :=
+  d.variants.map fun v => ⟨v.name, Ty.insts args (v.fields.map (·.ty)), v.fields.map (·.label)⟩
 
 def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
   match d.variants with
@@ -239,22 +249,27 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-def Ty.nil : Ty := .adt 1 [] [[]]
+def Ty.nil : Ty := .adt 1 [] [⟨"Nil", [], []⟩]
 def Ty.spec : Ty := .dsl .spec []
-def Ty.pickError : Ty := .adt 4 [] [[], []]
-def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [[a], [e]]
-def Ty.option (a : Ty) : Ty := .adt 3 [a] [[a], []]
-def Ty.origin (c : Ty) : Ty := .adt 12 [c] [[c], []]
-def Ty.commandContext (r c i : Ty) : Ty := .adt 5 [r, c, i] [[r, Ty.origin c, i, .point .ms, .dsl .fresh []]]
-def Ty.next (s : Ty) : Ty := .adt 6 [s] [[], [s]]
-def Ty.timer (s : Ty) : Ty := .adt 7 [s] [[.point .ms, s]]
-def Ty.machineContext (r k s : Ty) : Ty := .adt 8 [r, k, s] [[r, k, s, .point .ms]]
-def Ty.reactionContext (r : Ty) : Ty := .adt 9 [r] [[r, .point .ms]]
-def Ty.queryContext (r c i : Ty) : Ty := .adt 10 [r, c, i] [[r, Ty.origin c, i, .point .ms]]
-def Ty.applyContext (r : Ty) : Ty := .adt 13 [r] [[r, .point .ms]]
-def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s] [[r, k, s]]
+def Ty.pickError : Ty := .adt 4 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]
+def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [⟨"Ok", [a], [none]⟩, ⟨"Error", [e], [none]⟩]
+def Ty.option (a : Ty) : Ty := .adt 3 [a] [⟨"Some", [a], [none]⟩, ⟨"None", [], []⟩]
+def Ty.origin (c : Ty) : Ty := .adt 12 [c] [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]
+def Ty.commandContext (r c i : Ty) : Ty := .adt 5 [r, c, i]
+  [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []],
+    [some "records", some "caller", some "input", some "now", some "fresh"]⟩]
+def Ty.next (s : Ty) : Ty := .adt 6 [s] [⟨"Stay", [], []⟩, ⟨"Enter", [s], [none]⟩]
+def Ty.timer (s : Ty) : Ty := .adt 7 [s] [⟨"Timer", [.point .ms, s], [some "at", some "enter"]⟩]
+def Ty.machineContext (r k s : Ty) : Ty := .adt 8 [r, k, s]
+  [⟨"MachineContext", [r, k, s, .point .ms], [some "records", some "key", some "state", some "now"]⟩]
+def Ty.reactionContext (r : Ty) : Ty := .adt 9 [r] [⟨"ReactionContext", [r, .point .ms], [some "records", some "now"]⟩]
+def Ty.queryContext (r c i : Ty) : Ty := .adt 10 [r, c, i]
+  [⟨"QueryContext", [r, Ty.origin c, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩]
+def Ty.applyContext (r : Ty) : Ty := .adt 13 [r] [⟨"ApplyContext", [r, .point .ms], [some "records", some "now"]⟩]
+def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s]
+  [⟨"TimerContext", [r, k, s], [some "records", some "key", some "state"]⟩]
 def Ty.never : Ty := .adt 11 [] []
-def Ty.externalOwner : Ty := .adt 15 [] [[]]
+def Ty.externalOwner : Ty := .adt 15 [] [⟨"ExternalOwner", [], []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 
 inductive PreludeTy where
@@ -352,9 +367,9 @@ def Ty.isData : Ty → Bool
 def Ty.isDatas : List Ty → Bool
   | [] => true
   | t :: ts => Ty.isData t && Ty.isDatas ts
-def Ty.isDatass : List (List Ty) → Bool
+def Ty.isDatass : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => Ty.isDatas ts && Ty.isDatass vs
+  | ⟨_, ts, _⟩ :: vs => Ty.isDatas ts && Ty.isDatass vs
 end
 
 mutual
@@ -368,15 +383,15 @@ def Ty.holdsFn : Ty → Bool
 def Ty.holdsFns : List Ty → Bool
   | [] => false
   | t :: ts => Ty.holdsFn t || Ty.holdsFns ts
-def Ty.holdsFnss : List (List Ty) → Bool
+def Ty.holdsFnss : List (Alt Ty) → Bool
   | [] => false
-  | ts :: vs => Ty.holdsFns ts || Ty.holdsFnss vs
+  | ⟨_, ts, _⟩ :: vs => Ty.holdsFns ts || Ty.holdsFnss vs
 end
 
 
 def Ty.ofPrelude : PreludeTy → List Ty → Ty
   | .bool, _ => .bool
-  | p, args => .adt p.index args (p.decl.variantTys args)
+  | p, args => .adt p.index args (p.decl.alts args)
 
 example : Ty.ofPrelude .bool [] = Ty.bool := rfl
 example : Ty.ofPrelude .nil [] = Ty.nil := rfl
@@ -422,9 +437,9 @@ theorem Ty_sames_self : (ts : List Ty) → (Ty.sames ts ts).isSome = true
     obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_sames_self ts)
     simp [Ty.sames, e, e']
-theorem Ty_samess_self : (vs : List (List Ty)) → (Ty.samess vs vs).isSome = true
+theorem Ty_samess_self : (vs : List (Alt Ty)) → (Ty.samess vs vs).isSome = true
   | [] => rfl
-  | ts :: vs => by
+  | ⟨_, ts, _⟩ :: vs => by
     obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sames_self ts)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_samess_self vs)
     simp [Ty.samess, e, e']

@@ -137,10 +137,10 @@ theorem decFields_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKv
         decFields_congr kvs h fs keys]
   | [], _ :: _ | _ :: _, [] => rfl
 theorem decAlts_congr (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) :
-    (j : Nat) → (vs : List (List Ty)) → (∀ s ∈ Wire.strsKvs kvs, f s = g s) →
+    (j : Nat) → (vs : List (Alt Ty)) → (∀ s ∈ Wire.strsKvs kvs, f s = g s) →
     decAlts T f decl kvs k j vs = decAlts T g decl kvs k j vs
   | _, [], _ => rfl
-  | j, fs :: vs, h => by
+  | j, ⟨_, fs, _⟩ :: vs, h => by
     simp only [decAlts]
     split
     · simp only [decFields_congr kvs h fs]

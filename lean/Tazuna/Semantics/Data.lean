@@ -69,9 +69,9 @@ def Ty.semsWith (D : Dsl → List Ty → Carrier) : List Ty → Carrier
   | [] => ⟨Unit, fun _ _ => true⟩
   | t :: ts => Carrier.pair (Ty.semWith D t) (Ty.semsWith D ts)
 /-- One variant's fields: the first variant's on the left. -/
-def Ty.semAltsWith (D : Dsl → List Ty → Carrier) : List (List Ty) → Carrier
+def Ty.semAltsWith (D : Dsl → List Ty → Carrier) : List (Alt Ty) → Carrier
   | [] => ⟨Empty, fun _ _ => false⟩
-  | fs :: vs => Carrier.sum (Ty.semsWith D fs) (Ty.semAltsWith D vs)
+  | ⟨_, fs, _⟩ :: vs => Carrier.sum (Ty.semsWith D fs) (Ty.semAltsWith D vs)
 end
 
 
@@ -106,10 +106,10 @@ theorem Ty.semsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (ts : Li
   | t :: ts, h => by
     simp only [Ty.isDatas, Bool.and_eq_true] at h
     simp only [Ty.semsWith]; rw [Ty.semWith_data hD t h.1, Ty.semsWith_data hD ts h.2]
-theorem Ty.semAltsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (List Ty)) → Ty.isDatass vs = true →
+theorem Ty.semAltsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isDatass vs = true →
     Ty.semAltsWith D vs = Ty.semAltsWith Dsl.base vs
   | [], _ => rfl
-  | ts :: vs, h => by
+  | ⟨_, ts, _⟩ :: vs, h => by
     simp only [Ty.isDatass, Bool.and_eq_true] at h
     simp only [Ty.semAltsWith]; rw [Ty.semsWith_data hD ts h.1, Ty.semAltsWith_data hD vs h.2]
 end

@@ -54,7 +54,7 @@ inductive Pat : Ty → List Ty → Type
   | str (s : Str) : Pat .str []
   | bool (b : Bool) : Pat .bool []
   | tuple {ts Δ} (ps : Pats ts Δ) : Pat (.tuple ts) Δ
-  | ctor {i args vs Δ} (v : Fin vs.length) (ps : Pats (vs.get v) Δ) : Pat (.adt i args vs) Δ
+  | ctor {i args vs Δ} (v : Fin vs.length) (ps : Pats (vs.get v).fields Δ) : Pat (.adt i args vs) Δ
   | as {t Δ} (p : Pat t Δ) : Pat t (Δ ++ [t])
 inductive Pats : List Ty → List Ty → Type
   | nil : Pats [] []
@@ -96,15 +96,15 @@ def dflt : List (List Shape) → List (List Shape)
   | _ :: rows => dflt rows
 
 def eachVariant (c : List (List Shape) → List Ty → Bool) (rows : List (List Shape)) (ts : List Ty) (k : Nat) :
-    List (List Ty) → Bool
+    List (Alt Ty) → Bool
   | [] => true
-  | fs :: vs => c (specialize k fs.length rows) (fs ++ ts) && eachVariant c rows ts (k + 1) vs
+  | ⟨_, fs, _⟩ :: vs => c (specialize k fs.length rows) (fs ++ ts) && eachVariant c rows ts (k + 1) vs
 
 def covers : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
   | n + 1, rows, .adt _ _ vs :: ts => eachVariant (covers n) rows ts 0 vs
-  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 [[], []]
+  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 [⟨"True", [], []⟩, ⟨"False", [], []⟩]
   | n + 1, rows, .tuple us :: ts => covers n (specialize 0 us.length rows) (us ++ ts)
   | n + 1, rows, _ :: ts => covers n (dflt rows) ts
 
@@ -118,9 +118,9 @@ def Ty.size : Ty → Nat
 def Ty.sizes : List Ty → Nat
   | [] => 0
   | t :: ts => Ty.size t + Ty.sizes ts
-def Ty.sizess : List (List Ty) → Nat
+def Ty.sizess : List (Alt Ty) → Nat
   | [] => 0
-  | ts :: vs => Ty.sizes ts + Ty.sizess vs
+  | ⟨_, ts, _⟩ :: vs => Ty.sizes ts + Ty.sizess vs
 end
 
 def Exhaustive (t : Ty) (sh : List Shape) : Prop := ∃ fuel, Shape.covers fuel (sh.map fun s => [s]) [t] = true
@@ -135,11 +135,11 @@ inductive ExprAt (L : Type) (G : List Ty) : List Ty → Ty → Type
   | bool {Γ} (b : Bool) : ExprAt L G Γ .bool
   | var {Γ t} (v : Var Γ t) : ExprAt L G Γ t
   | global {Γ t} (v : Var G t) : ExprAt L G Γ t
-  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt L G Γ (vs.get v)) : ExprAt L G Γ (.adt i args vs)
-  | field {Γ i args vs ft} (label : String) (k : Nat) (hk : ∀ fs ∈ vs, fs[k]? = some ft)
+  | ctor {Γ i args vs} (v : Fin vs.length) (es : ExprsAt L G Γ (vs.get v).fields) : ExprAt L G Γ (.adt i args vs)
+  | field {Γ i args vs ft} (label : String) (k : Nat) (hk : ∀ a ∈ vs, a.fields[k]? = some ft)
       (e : ExprAt L G Γ (.adt i args vs)) : ExprAt L G Γ ft
   | index {Γ ts} (e : ExprAt L G Γ (.tuple ts)) (k : Fin ts.length) : ExprAt L G Γ (ts.get k)
-  | update {Γ i args fs} (e : ExprAt L G Γ (.adt i args [fs])) (p : PatchAt L G Γ fs) : ExprAt L G Γ (.adt i args [fs])
+  | update {Γ i args fs} (e : ExprAt L G Γ (.adt i args [fs])) (p : PatchAt L G Γ fs.fields) : ExprAt L G Γ (.adt i args [fs])
   | call {Γ ps r} (f : ExprAt L G Γ (.fn ps r)) (args : ExprsAt L G Γ ps) : ExprAt L G Γ r
   | lam {Γ ps r} (body : ExprAt L G (ps ++ Γ) r) : ExprAt L G Γ (.fn ps r)
   | let_ {Γ t r} (e : ExprAt L G Γ t) (body : ExprAt L G (t :: Γ) r) : ExprAt L G Γ r

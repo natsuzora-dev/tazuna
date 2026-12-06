@@ -155,13 +155,15 @@ def ownKey (L : Layout) (e : Ty) : Val → Option (Nat × List (Option ErlangTer
 
 abbrev sameOwn (L : Layout) (e : Ty) : Val → Val → Bool := fun p q => decide (ownKey L e p = ownKey L e q)
 
+def _root_.Tazuna.Ir.OwnKey.alt (k : OwnKey) : Alt Ty := ⟨k.name, k.fields, k.fields.map fun _ => none⟩
+
 def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (EqT (L.sort (.dsl .effect [e]))) := do
   let fss := (L.ownsOf e).map (·.fields)
   need (lacksDatas fss.flatten) (if fss.flatten.all (fun t => t.embeddable && t.plainKeys) then some () else none)
-  if Ty.eqabless fss then pure .eq else do
+  if Ty.eqabless ((L.ownsOf e).map OwnKey.alt) then pure .eq else do
     let F ← Found.of L (.dsl .effect [e])
-    let fs ← eqFnss L fss
-    pure fun x y => altsEqT L F.d (L.effectsOf e).length fss fs (F.view x).share (F.view y).share
+    let fs ← eqFnss L ((L.ownsOf e).map OwnKey.alt)
+    pure fun x y => altsEqT L F.d (L.effectsOf e).length ((L.ownsOf e).map OwnKey.alt) fs (F.view x).share (F.view y).share
 
 def codesOf (M : Model) (S : List (Slot [s])) : List Val :=
   S.filterMap fun sl => if (sl.1.denote M).toBool then some (sl.2.1.denote M) else none
@@ -500,8 +502,8 @@ theorem pendingShape_alike {R : ValRen} {e : Ty} (sh : PendingShape e) (i j : Na
   exact ⟨requesterShape_rel sh.requester hk, rfl, .mk _ _ _ _ hi (ensuresFn_rel sh.ensures he) (sh.onAnswer.fn_rel ha)⟩
 
 theorem pendingOf_alike {R : ValRen} {e : Ty} : (shs : List (PendingShape e)) → (i j : Nat) →
-    {y y' : Ty.alts (shs.map PendingShape.fields)} →
-    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y' →
+    {y y' : Ty.alts (shs.map PendingShape.alt)} →
+    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.alt) y y' →
     PendingAlike R (pendingOf shs i y) (pendingOf shs j y')
   | sh :: _, i, j, .inl _, .inl _, h => pendingShape_alike sh i j h
   | _ :: shs, i, j, .inr _, .inr _, h => pendingOf_alike shs i j h
@@ -545,8 +547,8 @@ theorem pendingShape_self {R : ValRen} {e : Ty} (sh : PendingShape e) (i : Nat) 
   exact relV_of_down sh.hdata rfl rfl h0
 
 theorem pendingOf_self {R : ValRen} {e : Ty} : (shs : List (PendingShape e)) → (i : Nat) →
-    {y : Ty.alts (shs.map PendingShape.fields)} → PendingAlike R (pendingOf shs i y) (pendingOf shs i y) →
-    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) y y
+    {y : Ty.alts (shs.map PendingShape.alt)} → PendingAlike R (pendingOf shs i y) (pendingOf shs i y) →
+    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.alt) y y
   | sh :: _, i, .inl _, h => pendingShape_self sh i h
   | _ :: shs, i, .inr _, h => pendingOf_self shs i h
 
@@ -688,13 +690,13 @@ theorem ownKey_codes {e : Ty} {d d' k k' : Nat} {key key' : OwnKey} {t1 t2 t1' t
     simp [Bool.decide_and]
   · simp [hkk]
 
-theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (List Ty)) → (fss : EqFnss L vs) → EqssOk M L vs fss →
-    (a b : Term (.dt d)) → (i i' : Nat) → (va vb : List Val) → {ts : List Ty} → vs[i]? = some ts →
+theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → (fss : EqFnss L vs) → EqssOk M L vs fss →
+    (a b : Term (.dt d)) → (i i' : Nat) → (va vb : List Val) → {ts : Alt Ty} → vs[i]? = some ts →
     a.denote M = .ctor d (k + i) va → b.denote M = .ctor d (k + i') vb →
-    ∃ fs : EqFns L ts, EqsOk M L ts fs ∧ (altsEqT L d k vs fss a b).denote M =
-      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts fs a b).denote M).toBool)
+    ∃ fs : EqFns L ts.fields, EqsOk M L ts.fields fs ∧ (altsEqT L d k vs fss a b).denote M =
+      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts.fields fs a b).denote M).toBool)
   | _, [], _, _, _, _, _, _, _, _, _, hts, _, _ => by simp at hts
-  | k, ts0 :: vs, (fs0, fss), ⟨hfs0, _⟩, a, b, 0, i', va, vb, _, hts, ha, hb => by
+  | k, ⟨_, ts0, _⟩ :: vs, (fs0, fss), ⟨hfs0, _⟩, a, b, 0, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_zero, Option.some.injEq] at hts
     subst hts
     refine ⟨fs0, hfs0, ?_⟩
@@ -703,7 +705,7 @@ theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (List Ty)) → (fss : 
     cases i' with
     | zero => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
     | succ j => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
-  | k, ts0 :: vs, (fs0, fss), ⟨_, hfss⟩, a, b, i + 1, i', va, vb, _, hts, ha, hb => by
+  | k, ⟨_, ts0, _⟩ :: vs, (fs0, fss), ⟨_, hfss⟩, a, b, i + 1, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_succ] at hts
     cases i' with
     | zero =>
@@ -728,9 +730,9 @@ theorem eqable_of_eqables : {ts : List Ty} → Ty.eqables ts = true → ∀ t �
     · exact h.1
     · exact eqable_of_eqables h.2 t' ht
 
-theorem eqable_of_eqabless : {vs : List (List Ty)} → Ty.eqabless vs = true → ∀ ts ∈ vs, ∀ t ∈ ts, t.eqable = true
+theorem eqable_of_eqabless : {vs : List (Alt Ty)} → Ty.eqabless vs = true → ∀ ts ∈ vs, ∀ t ∈ ts.fields, t.eqable = true
   | [], _, _, h, _, _ => by simp at h
-  | ts :: vs, h, ts', hts, t, ht => by
+  | ⟨_, ts, _⟩ :: vs, h, ts', hts, t, ht => by
     simp only [Ty.eqabless, Bool.and_eq_true] at h
     rcases List.mem_cons.1 hts with rfl | hts
     · exact eqable_of_eqables h.1 t ht
@@ -770,8 +772,8 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
   split at h
   · rename_i heq
     cases pure_ok.1 h
-    have he1 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [hf])
-    have he2 := eqable_of_eqabless heq key.fields (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [hf])
+    have he1 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [OwnKey.alt, hf])
+    have he2 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [OwnKey.alt, hf])
     simp only [Term.denote]
     rw [hza, hzc, ownKey_codes hk hk' hf hf']
     show Val.bool (Val.beq _ _) = _
@@ -794,7 +796,7 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
       rw [hd] at hfind
       cases hfind
       rfl
-    have hget : ((L.ownsOf e).map (·.fields))[k]? = some [t1, t2] := by simp [hk, hf]
+    have hget : ((L.ownsOf e).map OwnKey.alt)[k]? = some ⟨key.name, [t1, t2], [none, none]⟩ := by simp [hk, hf, OwnKey.alt]
     obtain ⟨fsk, heqs, hval⟩ := altsEqT_ctor (M := M) (L.effectsOf e).length _ fs (eqFnss_ok _ hfs) (Found.view ⟨d, n0, hfind⟩ a).share
       (Found.view ⟨d, n0, hfind⟩ c).share k k' [vi, va] [vi', va'] hget
       (by simp [Found.view, hza]) (by simp [Found.view, hzc])

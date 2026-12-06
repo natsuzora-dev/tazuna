@@ -5,7 +5,7 @@ namespace Tazuna.Ir
 abbrev Ty.sem (t : Ty) : Carrier := Ty.semWith Dsl.val t
 abbrev Ty.den (t : Ty) : Type := t.sem.1
 abbrev Ty.dens (ts : List Ty) : Type := (Ty.semsWith Dsl.val ts).1
-abbrev Ty.alts (vs : List (List Ty)) : Type := (Ty.semAltsWith Dsl.val vs).1
+abbrev Ty.alts (vs : List (Alt Ty)) : Type := (Ty.semAltsWith Dsl.val vs).1
 abbrev Ty.deq (t : Ty) : t.den → t.den → Bool := t.sem.2
 
 def Var.get : {Γ : List Ty} → {t : Ty} → Var Γ t → Ty.dens Γ → t.den
@@ -31,32 +31,32 @@ end Dens
 
 namespace Alts
 
-def inj : {vs : List (List Ty)} → (v : Fin vs.length) → Ty.dens (vs.get v) → Ty.alts vs
+def inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → Ty.dens (vs.get v).fields → Ty.alts vs
   | _ :: _, ⟨0, _⟩, x => .inl x
   | _ :: _, ⟨k + 1, h⟩, x => .inr (inj ⟨k, Nat.lt_of_succ_lt_succ h⟩ x)
 
-def view : {vs : List (List Ty)} → Ty.alts vs → (v : Fin vs.length) × Ty.dens (vs.get v)
+def view : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) × Ty.dens (vs.get v).fields
   | [], e => nomatch e
   | _ :: _, .inl x => ⟨⟨0, by simp⟩, x⟩
   | _ :: _, .inr y =>
     let ⟨⟨k, h⟩, x⟩ := view y
     ⟨⟨k + 1, by simp; omega⟩, x⟩
 
-def proj : {vs : List (List Ty)} → Ty.alts vs → (v : Fin vs.length) → Option (Ty.dens (vs.get v))
+def proj : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) → Option (Ty.dens (vs.get v).fields)
   | _ :: _, .inl x, ⟨0, _⟩ => some x
   | _ :: _, .inr y, ⟨k + 1, h⟩ => proj y ⟨k, Nat.lt_of_succ_lt_succ h⟩
-  | _ :: _, _, _ => none
+  | _ :: _, .inl _, ⟨_ + 1, _⟩ | _ :: _, .inr _, ⟨0, _⟩ => none
 
-def only {fs : List Ty} : Ty.alts [fs] → Ty.dens fs
+def only {a : Alt Ty} : Ty.alts [a] → Ty.dens a.fields
   | .inl x => x
 
-theorem view_inj : {vs : List (List Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v)) → (view (inj v x)).1 = v
+theorem view_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) → (view (inj v x)).1 = v
   | _ :: _, ⟨0, _⟩, _ => rfl
   | _ :: _, ⟨k + 1, h⟩, x => by
     have := view_inj (v := ⟨k, Nat.lt_of_succ_lt_succ h⟩) x
     simp only [inj, view, this]
 
-theorem inj_view : {vs : List (List Ty)} → (x : Ty.alts vs) → inj (view x).1 (view x).2 = x
+theorem inj_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → inj (view x).1 (view x).2 = x
   | [], e => nomatch e
   | _ :: _, .inl _ => rfl
   | _ :: _, .inr y => by

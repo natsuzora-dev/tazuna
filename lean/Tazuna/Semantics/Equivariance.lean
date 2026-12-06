@@ -499,13 +499,13 @@ theorem Dens.field_rel : {ts : List Ty} → {t : Ty} → {x y : Ty.dens ts} → 
     exact hxy.1
   | _ :: _, _, _, _, hxy, k + 1, h => Dens.field_rel hxy.2 k (by simpa using h)
 
-theorem Alts.inj_rel : {vs : List (List Ty)} → (v : Fin vs.length) → {x y : Ty.dens (vs.get v)} →
-    Ty.relsV R (vs.get v) x y → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Alts.inj v x) (Alts.inj v y)
+theorem Alts.inj_rel : {vs : List (Alt Ty)} → (v : Fin vs.length) → {x y : Ty.dens (vs.get v).fields} →
+    Ty.relsV R (vs.get v).fields x y → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Alts.inj v x) (Alts.inj v y)
   | _ :: _, ⟨0, _⟩, _, _, h => h
   | _ :: _, ⟨k + 1, hk⟩, _, _, h => Alts.inj_rel (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ h
 
-theorem Alts.proj_rel : {vs : List (List Ty)} → {x y : Ty.alts vs} → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs x y →
-    (v : Fin vs.length) → Option.Rel (Ty.relsV R (vs.get v)) (Alts.proj x v) (Alts.proj y v)
+theorem Alts.proj_rel : {vs : List (Alt Ty)} → {x y : Ty.alts vs} → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs x y →
+    (v : Fin vs.length) → Option.Rel (Ty.relsV R (vs.get v).fields) (Alts.proj x v) (Alts.proj y v)
   | [], x, _, _, _ => nomatch x
   | _ :: _, .inl _, .inl _, h, ⟨0, _⟩ => .some h
   | _ :: _, .inl _, .inl _, _, ⟨_ + 1, _⟩ => .none
@@ -513,12 +513,12 @@ theorem Alts.proj_rel : {vs : List (List Ty)} → {x y : Ty.alts vs} → Ty.relA
   | _ :: vs, .inr _, .inr _, h, ⟨k + 1, hk⟩ => Alts.proj_rel (vs := vs) h ⟨k, by simp at hk; omega⟩
   | _ :: _, .inl _, .inr _, h, _ | _ :: _, .inr _, .inl _, h, _ => h.elim
 
-theorem Alts.only_rel {fs : List Ty} {x y : Ty.alts [fs]} (h : Ty.relAltsWith Dsl.val (Dsl.relV R) R [fs] x y) :
-    Ty.relsV R fs (Alts.only x) (Alts.only y) := by
+theorem Alts.only_rel {a : Alt Ty} {x y : Ty.alts [a]} (h : Ty.relAltsWith Dsl.val (Dsl.relV R) R [a] x y) :
+    Ty.relsV R a.fields (Alts.only x) (Alts.only y) := by
   match x, y, h with
   | .inl _, .inl _, h => exact h
 
-theorem Alts.field_rel {ft : Ty} (k : Nat) : {vs : List (List Ty)} → (hk : ∀ fs ∈ vs, fs[k]? = some ft) →
+theorem Alts.field_rel {ft : Ty} (k : Nat) : {vs : List (Alt Ty)} → (hk : ∀ a ∈ vs, a.fields[k]? = some ft) →
     {x y : Ty.alts vs} → Ty.relAltsWith Dsl.val (Dsl.relV R) R vs x y →
     Ty.relV R ft (Dens.field (Alts.view x).2 k (hk _ (List.get_mem _ (Alts.view x).1)))
       (Dens.field (Alts.view y).2 k (hk _ (List.get_mem _ (Alts.view y).1)))

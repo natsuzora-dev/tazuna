@@ -36,7 +36,7 @@ theorem holds2_same {α : Type} {E : α → List Val → Prop} {r : α → α �
     (hx : Holds2 E xs sv) (hy : Holds2 E ys sv) : Forall2 r xs ys :=
   forall2_imp (fun _ _ ⟨_, h1, h2⟩ => h _ _ _ h1 h2) (forall2_comp hx (forall2_flip hy))
 
-theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+theorem relDAlts_index (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     {w : Val} → RelDataAlts L d k vs x w → ∃ j vals, w = .ctor d j vals ∧ k ≤ j
   | k, _ :: _, .inl _, _, ⟨vals, e, _⟩ => ⟨k, vals, e, Nat.le_refl k⟩
   | k, _ :: vs, .inr y, _, h => by
@@ -113,10 +113,10 @@ theorem relDatas_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} �
     rw [e, List.cons.injEq] at e'
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨relData_same t h h', relDatas_same ts hs hs'⟩
-theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     {z : Val} → RelDataAlts L d k vs x z → RelDataAlts L d k vs y z →
     Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y
-  | k, fs :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
+  | k, ⟨_, fs, _⟩ :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
     rw [e, Val.ctor.injEq] at e'
     obtain ⟨-, -, rfl⟩ := e'
     exact relDatas_same fs h h'

@@ -59,7 +59,7 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.sort? t).
   | .adt i a [], hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 0 [], d, n, hf, rfl, rfl⟩
-  | .adt i a (fs :: rest), hs, hx => by
+  | .adt i a (⟨_, fs, _⟩ :: rest), hs, hx => by
     obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.isSome_bind] at hdt

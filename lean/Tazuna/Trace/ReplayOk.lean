@@ -131,13 +131,13 @@ theorem fields_trees : (fs : List Ty) → (x : (Ty.semsWith Dsl.base fs).1) → 
       obtain ⟨te, tl, h1, h2, h3⟩ := enc_tree f x w hw
       obtain ⟨tes, tls, h4, h5, h6⟩ := fields_trees fs xs ws' hws' keys kvs hlen hrest
       exact ⟨te :: tes, tl :: tls, by simp [valTrees, h1, h4], by simp [wireFields, hhead, h2, h5], h3, h6⟩
-theorem encAlts_trees : (vs : List (List Ty)) → (decl : List Variant) → (j : Nat) →
+theorem encAlts_trees : (vs : List (Alt Ty)) → (decl : List Variant) → (j : Nat) →
     (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts T name decl j vs x = some w →
     ∃ kvs tag k, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ decl.findIdx? (·.name == tag) = some k ∧
       j ≤ k ∧ ∃ te tl, valAlts T decl j vs x = some te ∧ wireAlts T decl kvs k j vs = some tl ∧
         Tree.Same (te.map β) tl
   | [], _, _, x, _, _ => nomatch x
-  | fs :: _, decl, j, .inl x, w, h => by
+  | ⟨_, fs, _⟩ :: _, decl, j, .inl x, w, h => by
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨⟨tag, keys⟩, hvar, ws, hws, h⟩ := h
     split at h
@@ -172,13 +172,13 @@ section Same
 variable (T : List TypeDecl)
 
 
-theorem encNil_ids {vs : List (List Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w : Wire}
+theorem encNil_ids {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w : Wire}
     (h : encNil vs x = some w) : idsOfAlts T vs x = [] := by
   match vs, x with
   | [], x => exact nomatch x
-  | [] :: _, .inl () => rfl
-  | (_ :: _) :: _, .inl _ => have h : none = some w := h; cases h
-  | f :: _, .inr _ => cases f <;> (have h : none = some w := h; cases h)
+  | ⟨_, [], _⟩ :: _, .inl () => rfl
+  | ⟨_, _ :: _, _⟩ :: _, .inl _ => have h : none = some w := h; cases h
+  | ⟨_, fs, _⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
 
 
 theorem freshKeys_append (a b : List IdV) : freshKeys (a ++ b) = freshKeys a ++ freshKeys b := List.filterMap_append
@@ -264,10 +264,10 @@ theorem valTrees_leaves : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) �
     obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
     simp only [Tree.leavess, idsOfs, freshKeys_append]
     exact (valTree_leaves t x te h1).append (valTrees_leaves ts xs tes0 h2)
-theorem valAlts_leaves (decl : List Variant) : (k : Nat) → (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+theorem valAlts_leaves (decl : List Variant) : (k : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (te : Tree Key) → valAlts T decl k vs x = some te → te.leaves.Perm (freshKeys (idsOfAlts T vs x))
   | _, [], x, _, _ => nomatch x
-  | k, fs :: _, .inl x, te, hx => by
+  | k, ⟨_, fs, _⟩ :: _, .inl x, te, hx => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff] at hx
     obtain ⟨var, -, ts, hts, hx⟩ := hx
     split at hx

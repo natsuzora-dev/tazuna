@@ -16,7 +16,7 @@ theorem sort?_isSome_le {L L' : Layout} (h : Le L L') : (t : Ty) → (L.sort? t)
 
 def DatatypeCondition (L : Layout) : Ty → Prop
   | .tuple ts => ∀ u ∈ ts, (L.sort? u).isSome = true
-  | .adt _ _ vs => ∀ fs ∈ vs, ∀ u ∈ fs, (L.sort? u).isSome = true
+  | .adt _ _ vs => ∀ fs ∈ vs, ∀ u ∈ fs.fields, (L.sort? u).isSome = true
   | .id => True
   | .bag t | .list t => (L.sort? (.tuple [Ty.bool, t])).isSome = true
   | .table k w => (L.sort? (.tuple [Ty.bool, k, w])).isSome = true
@@ -37,7 +37,10 @@ theorem datatype_isSome_iff (L : Layout) (t : Ty) (n : Nat) : (L.datatype? (t, n
     | nil => simp [datatype?, DatatypeCondition]
     | cons fs vs =>
       simp only [datatype?, DatatypeCondition]
-      rw [← mapM_mapM_isSome]; cases (fs :: vs).mapM (fun fs : List Ty => fs.mapM L.sort?) <;> simp
+      have e : ((fs :: vs).mapM (fun a : Alt Ty => a.fields.mapM L.sort?)).isSome = true ↔
+          ∀ a ∈ fs :: vs, ∀ u ∈ a.fields, (L.sort? u).isSome = true := by
+        rw [mapM_isSome_iff]; exact forall₂_congr fun a _ => mapM_isSome_iff L.sort? a.fields
+      rw [← e]; cases (fs :: vs).mapM (fun a : Alt Ty => a.fields.mapM L.sort?) <;> simp
   | id => simp [datatype?, DatatypeCondition]
   | bag t | list t => simp only [datatype?, DatatypeCondition]; cases L.sort? (.tuple [Ty.bool, t]) <;> simp
   | table k w => simp only [datatype?, DatatypeCondition]; cases L.sort? (.tuple [Ty.bool, k, w]) <;> simp
@@ -113,23 +116,23 @@ theorem addTysWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
     · exact addTysWith_sort? hd hdsl _ us t hm hok ht
 
 theorem addTyssWith_sort? (hd : ∀ L k a, Le L (dsl L k a))
-    (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true) : (L : Layout) → (vs : List (List Ty)) → ∀ fs ∈ vs, ∀ t ∈ fs, ok t → t.sorted = true →
+    (hdsl : ∀ L e, ok (.dsl .effect [e]) → ((dsl L .effect [e]).find? (.dsl .effect [e])).isSome = true) : (L : Layout) → (vs : List (Alt Ty)) → ∀ fs ∈ vs, ∀ t ∈ fs.fields, ok t → t.sorted = true →
     ((addTyssWith slots dsl L vs).sort? t).isSome = true
   | _, [], _, h, _, _, _, _ => nomatch h
   | L, gs :: vs, fs, hm, t, ht, hok, hs => by
     rcases List.mem_cons.1 hm with rfl | hm
-    · exact sort?_isSome_le (addTyssWith_le hd _ vs) _ (addTysWith_sort? ok hd hdsl L fs t ht hok hs)
+    · exact sort?_isSome_le (addTyssWith_le hd _ vs) _ (addTysWith_sort? ok hd hdsl L fs.fields t ht hok hs)
     · exact addTyssWith_sort? hd hdsl _ vs fs hm t ht hok hs
 
 structure OkClosed : Prop where
   tuple : ∀ ts, ok (.tuple ts) → ∀ t ∈ ts, ok t
-  adt : ∀ i a vs, ok (.adt i a vs) → ∀ fs ∈ vs, ∀ t ∈ fs, ok t
+  adt : ∀ i a vs, ok (.adt i a vs) → ∀ fs ∈ vs, ∀ t ∈ fs.fields, ok t
   list : ∀ t, ok (.list t) → ok t
   bag : ∀ t, ok (.bag t) → ok t
   table : ∀ k w, ok (.table k w) → ok k ∧ ok w
   fn : ∀ ps r, ok (.fn ps r) → (∀ p ∈ ps, ok p) ∧ ok r
 
-theorem sortedss_mem : {vs : List (List Ty)} → Ty.sortedss vs = true → ∀ fs ∈ vs, Ty.sorteds fs = true
+theorem sortedss_mem : {vs : List (Alt Ty)} → Ty.sortedss vs = true → ∀ fs ∈ vs, Ty.sorteds fs.fields = true
   | _ :: _, h, _, .head _ => by simp only [Ty.sortedss, Bool.and_eq_true] at h; exact h.1
   | _ :: _, h, fs, .tail _ hf => by simp only [Ty.sortedss, Bool.and_eq_true] at h; exact sortedss_mem h.2 fs hf
 
@@ -202,12 +205,12 @@ theorem addTysWith_dts : (L : Layout) → Le K L → DatatypesOk L → (ts : Lis
   | _, _, h, [], _ => h
   | L, hK, h, t :: ts, ht => addTysWith_dts _ (hK.trans (addTyWith_le hd L t)) (addTyWith_dts L hK h t (ht t (by simp)).1 (ht t (by simp)).2) ts
       fun t' h' => ht t' (by simp [h'])
-theorem addTyssWith_dts : (L : Layout) → Le K L → DatatypesOk L → (vs : List (List Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs, ok t) →
+theorem addTyssWith_dts : (L : Layout) → Le K L → DatatypesOk L → (vs : List (Alt Ty)) → (∀ fs ∈ vs, ∀ t ∈ fs.fields, ok t) →
     Ty.sortedss vs = true → DatatypesOk (addTyssWith slots dsl L vs)
   | _, _, h, [], _, _ => h
-  | L, hK, h, ts :: vs, hok, hv => by
+  | L, hK, h, ⟨_, ts, _⟩ :: vs, hok, hv => by
     simp only [Ty.sortedss, Bool.and_eq_true] at hv
-    exact addTyssWith_dts _ (hK.trans (addTysWith_le hd L ts)) (addTysWith_dts L hK h ts fun t ht => ⟨hok ts (by simp) t ht,
+    exact addTyssWith_dts _ (hK.trans (addTysWith_le hd L ts)) (addTysWith_dts L hK h ts fun t ht => ⟨hok _ (.head _) t ht,
       sortable_of_sorted t (sorteds_mem hv.1 t ht)⟩) vs (fun fs hfs => hok fs (by simp [hfs])) hv.2
 end
 
@@ -217,7 +220,7 @@ theorem dataMem : {ts : List Ty} → Ty.isDatas ts = true → ∀ t ∈ ts, t.is
   | _ :: _, h, _, .head _ => by simp only [Ty.isDatas, Bool.and_eq_true] at h; exact h.1
   | _ :: _, h, t, .tail _ ht => by simp only [Ty.isDatas, Bool.and_eq_true] at h; exact dataMem h.2 t ht
 
-theorem datasMem : {vs : List (List Ty)} → Ty.isDatass vs = true → ∀ fs ∈ vs, Ty.isDatas fs = true
+theorem datasMem : {vs : List (Alt Ty)} → Ty.isDatass vs = true → ∀ fs ∈ vs, Ty.isDatas fs.fields = true
   | _ :: _, h, _, .head _ => by simp only [Ty.isDatass, Bool.and_eq_true] at h; exact h.1
   | _ :: _, h, fs, .tail _ hf => by simp only [Ty.isDatass, Bool.and_eq_true] at h; exact datasMem h.2 fs hf
 
@@ -701,11 +704,6 @@ theorem questions_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v
 
 end
 
-theorem hasWiths_of_mem {L : Layout} {D : Dsl → List Ty → Prop} : {vs : List (List Ty)} → Layout.HasWithss L D vs →
-    ∀ fs ∈ vs, Layout.HasWiths L D fs
-  | _ :: _, ⟨h, _⟩, _, .head _ => h
-  | _ :: _, ⟨_, h⟩, fs, .tail _ hf => hasWiths_of_mem h fs hf
-
 mutual
 theorem hasWith_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
     (t : Ty) → t.embeddable = true → Layout.HasWith L D t → Layout.HasWith L D' t
@@ -729,9 +727,9 @@ theorem hasWiths_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD :
     simp only [Ty.embeddables, Bool.and_eq_true] at he
     exact ⟨hasWith_embeddable hD t he.1 h1, hasWiths_embeddable hD ts he.2 h2⟩
 theorem hasWithss_embeddable {L : Layout} {D D' : Dsl → List Ty → Prop} (hD : ∀ a, D' .fresh a) :
-    (vs : List (List Ty)) → Ty.embeddabless vs = true → Layout.HasWithss L D vs → Layout.HasWithss L D' vs
+    (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Layout.HasWithss L D vs → Layout.HasWithss L D' vs
   | [], _, h => h
-  | ts :: vs, he, ⟨h1, h2⟩ => by
+  | ⟨_, ts, _⟩ :: vs, he, ⟨h1, h2⟩ => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     exact ⟨hasWiths_embeddable hD ts he.1 h1, hasWithss_embeddable hD vs he.2 h2⟩
 end
@@ -755,7 +753,7 @@ theorem ownEqT_sound {L : Layout} {e : Ty} (hL : SortedLayout L) (heff : L.Has (
     · refine sound_bind (foundOf_sound hL (fun _ => heff) fun h => h.2) fun _ _ => ?_
       refine sound_bind (eqFnss_sound hL _ fun fs hfs t ht => ?_) fun _ _ => trivial
       obtain ⟨key, hk, rfl⟩ := List.mem_map.1 hfs
-      have hw := hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem hk))
+      have hw := heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem hk))
       have he := hall t (List.mem_flatten.2 ⟨_, List.mem_map_of_mem hk, ht⟩)
       exact fun _ => hasWith_embeddable (D' := Layout.HasDsl L) (fun _ => trivial) t he (hasWiths_mem hw t ht)
 
@@ -788,7 +786,7 @@ theorem commuteQuestions_ofService (k1 k2 : OwnPlace (Layout.ofService v bnd) v.
     hs (.dsl .effect [v.event]) (by simp [stepTys])
   have hown : ∀ k : OwnPlace (Layout.ofService v bnd) v.event, ∀ t ∈ ((Layout.ofService v bnd).ownsOf v.event)[k].fields,
       Layout.HasWith (Layout.ofService v bnd) (fun _ _ => True) t := fun k t ht =>
-    hasWiths_mem (hasWiths_of_mem heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem (List.getElem_mem _)))) t ht
+    hasWiths_mem (heff.1 _ (List.mem_append_right _ (List.mem_map_of_mem (List.getElem_mem _)))) t ht
   have hat : ∀ (W : AtomCheck) (k : OwnPlace (Layout.ofService v bnd) v.event) z,
       Sound (fun a => ownAtoms (Layout.ofService v bnd) v.event senv.dE W k z = some a)
         (need (lacksDatas ((Layout.ofService v bnd).ownsOf v.event)[k].fields)

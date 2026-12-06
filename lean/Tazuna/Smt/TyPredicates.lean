@@ -15,9 +15,9 @@ def Ty.sorted : Ty → Bool
 def Ty.sorteds : List Ty → Bool
   | [] => true
   | t :: ts => Ty.sorted t && Ty.sorteds ts
-def Ty.sortedss : List (List Ty) → Bool
+def Ty.sortedss : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => Ty.sorteds ts && Ty.sortedss vs
+  | ⟨_, ts, _⟩ :: vs => Ty.sorteds ts && Ty.sortedss vs
 end
 
 mutual
@@ -42,9 +42,9 @@ def Ty.eqable : Ty → Bool
 def Ty.eqables : List Ty → Bool
   | [] => true
   | t :: ts => Ty.eqable t && Ty.eqables ts
-def Ty.eqabless : List (List Ty) → Bool
+def Ty.eqabless : List (Alt Ty) → Bool
   | [] => true
-  | ts :: vs => Ty.eqables ts && Ty.eqabless vs
+  | ⟨_, ts, _⟩ :: vs => Ty.eqables ts && Ty.eqabless vs
 end
 
 mutual
@@ -65,10 +65,10 @@ theorem Ty.comparables_of_sorteds : (ts : List Ty) → Ty.sorteds ts = true → 
   | t :: ts, h, hd => by
     simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at h hd
     simp [Ty.comparables, Ty.comparable_of_sorted t h.1 hd.1, Ty.comparables_of_sorteds ts h.2 hd.2]
-theorem Ty.comparabless_of_sortedss : (vs : List (List Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
+theorem Ty.comparabless_of_sortedss : (vs : List (Alt Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
     Ty.comparabless vs = true
   | [], _, _ => rfl
-  | ts :: vs, h, hd => by
+  | ⟨_, ts, _⟩ :: vs, h, hd => by
     simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at h hd
     simp [Ty.comparabless, Ty.comparables_of_sorteds ts h.1 hd.1, Ty.comparabless_of_sortedss vs h.2 hd.2]
 end
@@ -89,9 +89,9 @@ theorem sorteds_of_embeddables : (ts : List Ty) → Ty.embeddables ts = true →
   | t :: ts, h => by
     simp only [Ty.embeddables, Bool.and_eq_true] at h
     simp [Ty.sorteds, sorted_of_embeddable t h.1, sorteds_of_embeddables ts h.2]
-theorem sortedss_of_embeddabless : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.sortedss vs = true
+theorem sortedss_of_embeddabless : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.sortedss vs = true
   | [], _ => rfl
-  | ts :: vs, h => by
+  | ⟨_, ts, _⟩ :: vs, h => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at h
     simp [Ty.sortedss, sorteds_of_embeddables ts h.1, sortedss_of_embeddabless vs h.2]
 end
@@ -112,10 +112,10 @@ theorem embeddables_of_sorted : (ts : List Ty) → Ty.sorteds ts = true → Ty.i
   | t :: ts, hs, h => by
     simp only [Ty.sorteds, Ty.isDatas, Bool.and_eq_true] at hs h
     simp [Ty.embeddables, embeddable_of_sorted t hs.1 h.1, embeddables_of_sorted ts hs.2 h.2]
-theorem embeddabless_of_sorted : (vs : List (List Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
+theorem embeddabless_of_sorted : (vs : List (Alt Ty)) → Ty.sortedss vs = true → Ty.isDatass vs = true →
     Ty.embeddabless vs = true
   | [], _, _ => rfl
-  | ts :: vs, hs, h => by
+  | ⟨_, ts, _⟩ :: vs, hs, h => by
     simp only [Ty.sortedss, Ty.isDatass, Bool.and_eq_true] at hs h
     simp [Ty.embeddabless, embeddables_of_sorted ts hs.1 h.1, embeddabless_of_sorted vs hs.2 h.2]
 end
@@ -142,10 +142,10 @@ theorem eqables_of_plains : (ts : List Ty) → Ty.embeddables ts = true → Ty.p
   | t :: ts, he, hp => by
     simp only [Ty.embeddables, Ty.plains, Ty.eqables, Bool.and_eq_true] at he hp ⊢
     exact ⟨eqable_of_plain t he.1 hp.1, eqables_of_plains ts he.2 hp.2⟩
-theorem eqabless_of_plainss : (vs : List (List Ty)) → Ty.embeddabless vs = true → Ty.plainss vs = true →
+theorem eqabless_of_plainss : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.plainss vs = true →
     Ty.eqabless vs = true
   | [], _, _ => rfl
-  | ts :: vs, he, hp => by
+  | ⟨_, ts, _⟩ :: vs, he, hp => by
     simp only [Ty.embeddabless, Ty.plainss, Ty.eqabless, Bool.and_eq_true] at he hp ⊢
     exact ⟨eqables_of_plains ts he.1 hp.1, eqabless_of_plainss vs he.2 hp.2⟩
 end

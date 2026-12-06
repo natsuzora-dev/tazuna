@@ -42,10 +42,10 @@ theorem leavessIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x)
   | [], (), (), _ => Multi.nil
   | t :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (leavesIn_rel hleaf t x y h).append (leavessIn_rel hleaf ts xs ys hs)
 theorem leavesAltsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
-    (vs : List (List Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
+    (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi Q (leavesAltsIn leaf vs x) (leavesAltsIn leaf vs y)
   | [], x, _, _ => nomatch x
-  | fs :: _, .inl x, .inl y, h => leavessIn_rel hleaf fs x y h
+  | ⟨_, fs, _⟩ :: _, .inl x, .inl y, h => leavessIn_rel hleaf fs x y h
   | _ :: vs, .inr x, .inr y, h => leavesAltsIn_rel hleaf vs x y h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 end
@@ -83,10 +83,10 @@ theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (leaves
 theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs T ts x).Perm (leavessIn idLeaf ts x)
   | [], () => .refl _
   | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
-theorem idsOfAlts_perm : (vs : List (List Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+theorem idsOfAlts_perm : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (Ir.idsOfAlts T vs x).Perm (leavesAltsIn idLeaf vs x)
   | [], x => nomatch x
-  | fs :: _, .inl x => idsOfs_perm fs x
+  | ⟨_, fs, _⟩ :: _, .inl x => idsOfs_perm fs x
   | _ :: vs, .inr y => idsOfAlts_perm vs y
 end
 
@@ -312,10 +312,10 @@ theorem candss_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : N
     exact forall2_flatMap2
       (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candss_rel hd p decl (k + 1) ts hc.2))
       (cands_rel hd _ t hc.1)
-theorem candAlts_rel (hd : DomRel R d d') (p : Place) (i : Nat) : (vs : List (List Ty)) →
+theorem candAlts_rel (hd : DomRel R d d') (p : Place) (i : Nat) : (vs : List (Alt Ty)) →
     Ty.comparabless vs = true → Forall2 (Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs) (candAlts d p i vs) (candAlts d' p i vs)
   | [], _ => trivial
-  | fs :: vs, hc => by
+  | ⟨_, fs, _⟩ :: vs, hc => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [candAlts]
     exact forall2_append
@@ -555,10 +555,10 @@ theorem Ty.atMosts_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} 
     Ty.relsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.atMosts n ts x = Ty.atMosts n ts y
   | [], _, _, _ => rfl
   | t :: ts, _, _, h => and_eq_and (Ty.atMost_rel t h.1) (Ty.atMosts_rel ts h.2)
-theorem Ty.atMostAlts_rel : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+theorem Ty.atMostAlts_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.atMostAlts n vs x = Ty.atMostAlts n vs y
   | [], x, _, _ => nomatch x
-  | fs :: _, .inl _, .inl _, h => Ty.atMosts_rel fs h
+  | ⟨_, fs, _⟩ :: _, .inl _, .inl _, h => Ty.atMosts_rel fs h
   | _ :: vs, .inr _, .inr _, h => Ty.atMostAlts_rel vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 end
@@ -590,10 +590,10 @@ theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → 
       · exact Ty.atMost_rel _ t h.1
     exact and_eq_and hf (Written.fieldsFrom_rel w (j + 1) ts h.2)
 
-theorem Written.alts_rel (w : Written) : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → w.alts vs x = w.alts vs y
   | [], x, _, _ => nomatch x
-  | fs :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 fs h
+  | ⟨_, fs, _⟩ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 fs h
   | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
@@ -622,7 +622,7 @@ end Written
 section Moves
 variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
 
-theorem altIndex_rel {P : ValRen} : (vs : List (List Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
+theorem altIndex_rel {P : ValRen} : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → altIndex vs x = altIndex vs y
   | [], x, _, _ => nomatch x
   | _ :: _, .inl _, .inl _, _ => rfl

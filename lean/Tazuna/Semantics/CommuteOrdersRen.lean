@@ -75,12 +75,24 @@ theorem Ty.terms_inj : (ts : List Ty) → {ts' : List Ty} → Ty.terms ts = Ty.t
   | t :: ts, t' :: ts', h => by
     simp only [Ty.terms, List.cons.injEq] at h
     rw [Ty.term_inj t h.1, Ty.terms_inj ts h.2]
-theorem Ty.termss_inj : (vs : List (List Ty)) → {vs' : List (List Ty)} → Ty.termss vs = Ty.termss vs' → vs = vs'
+theorem Ty.termss_inj : (vs : List (Alt Ty)) → {vs' : List (Alt Ty)} → Ty.termss vs = Ty.termss vs' → vs = vs'
   | [], [], _ => rfl
   | [], _ :: _, h | _ :: _, [], h => by simp [Ty.termss] at h
-  | ts :: vs, ts' :: vs', h => by
-    simp only [Ty.termss, List.cons.injEq, ErlangTerm.list.injEq] at h
-    rw [Ty.terms_inj ts h.1, Ty.termss_inj vs h.2]
+  | ⟨n, ts, ls⟩ :: vs, ⟨n', ts', ls'⟩ :: vs', h => by
+    simp only [Ty.termss, List.cons.injEq, ErlangTerm.tuple.injEq, ErlangTerm.list.injEq, ErlangTerm.bin.injEq,
+      and_true] at h
+    obtain ⟨⟨hts, rfl, hls⟩, hvs⟩ := h
+    have hl : ls = ls' := by
+      induction ls generalizing ls' with
+      | nil => cases ls' <;> simp_all
+      | cons l ls ih =>
+        cases ls' with
+        | nil => simp at hls
+        | cons l' ls' =>
+          simp only [List.map_cons, List.cons.injEq, ErlangTerm.list.injEq] at hls
+          rw [ih _ hls.2]
+          cases l <;> cases l' <;> simp_all
+    rw [Ty.terms_inj ts hts, Ty.termss_inj vs hvs, hl]
 end
 
 section Canon
@@ -144,11 +156,11 @@ theorem Ty.canonsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' 
   | t :: ts, (_, _), (_, _), (_, _), (_, _), ⟨hx, hxs⟩, ⟨hy, hys⟩, h => by
     simp only [Ty.canonsBy, List.cons.injEq] at h ⊢
     exact ⟨Ty.canonBy_transport hσ t hx hy h.1, Ty.canonsBy_transport hσ ts hxs hys h.2⟩
-theorem Ty.canonAltsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') (k : Nat) : (vs : List (List Ty)) → {x x' y y' : (Ty.semAltsWith Dsl.base vs).1} →
+theorem Ty.canonAltsBy_transport (hσ : ∀ {c c' d d'}, R.rel c c' → R.rel d d' → σ1 c = σ2 d → σ1' c' = σ2' d') (k : Nat) : (vs : List (Alt Ty)) → {x x' y y' : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x x' → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs y y' →
     Ty.canonAltsBy σ1 0 k vs x = Ty.canonAltsBy σ2 0 k vs y → Ty.canonAltsBy σ1' 0 k vs x' = Ty.canonAltsBy σ2' 0 k vs y'
   | [], x, _, _, _, _, _, _ => nomatch x
-  | fs :: _, .inl _, .inl _, .inl _, .inl _, hx, hy, h => by
+  | ⟨_, fs, _⟩ :: _, .inl _, .inl _, .inl _, .inl _, hx, hy, h => by
     simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h ⊢
     exact Ty.canonsBy_transport hσ fs hx hy h
   | _ :: vs, .inr _, .inr _, .inr _, .inr _, hx, hy, h => Ty.canonAltsBy_transport hσ (k + 1) vs hx hy h

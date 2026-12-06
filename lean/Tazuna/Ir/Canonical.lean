@@ -29,9 +29,9 @@ def ty : Ty → String → String
 def tys : List Ty → String → String
   | [], out => atom "." out
   | t :: ts, out => tys ts (ty t (atom "," out))
-def tyss : List (List Ty) → String → String
+def tyss : List (Alt Ty) → String → String
   | [], out => atom "." out
-  | ts :: vs, out => tyss vs (tys ts (atom "," out))
+  | ⟨_, ts, _⟩ :: vs, out => tyss vs (tys ts (atom "," out))
 end
 
 def typeDecl (d : TypeDecl) (out : String) : String :=

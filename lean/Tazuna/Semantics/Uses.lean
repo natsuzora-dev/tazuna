@@ -51,12 +51,12 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
 @[simp] theorem ExprAt.collect_global (x : Var G t) : (ExprAt.global (Γ := Γ) x).collect v = v.own (ExprAt.global (Γ := Γ) x) := by collect_eq
 @[simp] theorem ExprAt.collect_prim (p : Prim) (ts : List Ty) (h : p.ok ts = true) :
     (ExprAt.prim (G := G) (Γ := Γ) p ts h).collect v = v.own (ExprAt.prim (G := G) (Γ := Γ) p ts h) := by collect_eq
-@[simp] theorem ExprAt.collect_ctor {i args} {vs : List (List Ty)} (k : Fin vs.length) (es : Exprs G Γ (vs.get k)) :
+@[simp] theorem ExprAt.collect_ctor {i args} {vs : List (Alt Ty)} (k : Fin vs.length) (es : Exprs G Γ (vs.get k).fields) :
     (ExprAt.ctor (i := i) (args := args) k es).collect v = v.own (ExprAt.ctor (i := i) (args := args) k es) ++ es.collect v := by
   collect_eq
 @[simp] theorem ExprAt.collect_tuple (es : Exprs G Γ ts) : (ExprAt.tuple es).collect v = v.own (ExprAt.tuple es) ++ es.collect v := by
   collect_eq
-@[simp] theorem ExprAt.collect_field {i args vs ft} (l : String) (k : Nat) (hk : ∀ fs ∈ vs, fs[k]? = some ft)
+@[simp] theorem ExprAt.collect_field {i args vs ft} (l : String) (k : Nat) (hk : ∀ a ∈ vs, a.fields[k]? = some ft)
     (x : Expr G Γ (.adt i args vs)) : (ExprAt.field l k hk x).collect v = v.own (ExprAt.field l k hk x) ++ x.collect v := by
   collect_eq
 @[simp] theorem ExprAt.collect_index (x : Expr G Γ (.tuple ts)) (k : Fin ts.length) :
@@ -67,7 +67,7 @@ macro "collect_eq" : tactic => `(tactic| simp only [ExprAt.collect, ExprAt.parts
   collect_eq
 @[simp] theorem ExprAt.collect_lam {ps} (x : Expr G (ps ++ Γ) r) : (ExprAt.lam x).collect v = v.own (ExprAt.lam x) ++ x.collect v := by
   collect_eq
-@[simp] theorem ExprAt.collect_update {i args fs} (x : Expr G Γ (.adt i args [fs])) (p : Patch G Γ fs) :
+@[simp] theorem ExprAt.collect_update {i args fs} (x : Expr G Γ (.adt i args [fs])) (p : Patch G Γ fs.fields) :
     (ExprAt.update x p).collect v = v.own (ExprAt.update x p) ++ x.collect v ++ p.collect v := by collect_eq
 @[simp] theorem ExprAt.collect_call {ps} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
     (ExprAt.call f args).collect v =

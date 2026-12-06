@@ -309,7 +309,7 @@ theorem restTerm_alike {p q : Step.Pending e} (h : PendingAlike ValRen.refl p q)
   dsimp only at hx
   simp only [restTerm, hs', hx, hr']
 
-theorem pendingInj_of : (shs : List (PendingShape e)) → (y : Ty.alts (shs.map PendingShape.fields)) →
+theorem pendingInj_of : (shs : List (PendingShape e)) → (y : Ty.alts (shs.map PendingShape.alt)) →
     ∃ (j : Nat) (sh : PendingShape e) (h : shs[j]? = some sh) (fx : Ty.dens sh.fields), y = pendingInj shs j h fx
   | sh :: _, .inl fx => ⟨0, sh, rfl, fx, rfl⟩
   | _ :: shs, .inr y => by
@@ -318,7 +318,7 @@ theorem pendingInj_of : (shs : List (PendingShape e)) → (y : Ty.alts (shs.map 
 
 theorem relAltsWith_pendingInj {R : ValRen} : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} →
     (h : shs[j]? = some sh) → {fx fx' : Ty.dens sh.fields} → Ty.relsWith Dsl.val (Dsl.relV R) R sh.fields fx fx' →
-    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.fields) (pendingInj shs j h fx) (pendingInj shs j h fx')
+    Ty.relAltsWith Dsl.val (Dsl.relV R) R (shs.map PendingShape.alt) (pendingInj shs j h fx) (pendingInj shs j h fx')
   | s :: _, 0, sh, h, fx, fx', hr => by
     obtain rfl : s = sh := Option.some.inj h
     exact hr
@@ -340,9 +340,9 @@ theorem rel0_of_canon {t : Ty} (hc : t.comparable = true) {a b : t.den0} (h : Ty
   Ty.rel0_deq_right hc (Ty.rel0_refl t hc a) ((Ty.canon_iff t hc a b).2 h)
 
 theorem entries_of_terms {shs : List (PendingShape e)} (hnd : shs.Pairwise fun a b => decide (b.key = a.key) = false)
-    (hc : (pendingEntry shs).comparable = true) {y y' : Ty.alts (shs.map PendingShape.fields)} {n n' : Nat}
+    (hc : (pendingEntry shs).comparable = true) {y y' : Ty.alts (shs.map PendingShape.alt)} {n n' : Nat}
     (h : restTerm (pendingOf shs n y) = restTerm (pendingOf shs n' y')) :
-    Ty.relAltsWith Dsl.val (Dsl.relV ValRen.refl) ValRen.refl (shs.map PendingShape.fields) y y' := by
+    Ty.relAltsWith Dsl.val (Dsl.relV ValRen.refl) ValRen.refl (shs.map PendingShape.alt) y y' := by
   obtain ⟨j, sh, hj, fx, rfl⟩ := pendingInj_of shs y
   obtain ⟨j', sh', hj', fx', rfl⟩ := pendingInj_of shs y'
   rw [pendingOf_inj, pendingOf_inj] at h

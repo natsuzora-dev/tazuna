@@ -133,11 +133,11 @@ theorem Ty.rels0_deq_left : (ts : List Ty) → Ty.comparables ts = true → {x x
     have e : (Ty.deq0 t _ _ && _) = true := e
     rw [Bool.and_eq_true] at e
     exact ⟨Ty.rel0_deq_left t hc.1 e.1 h1, Ty.rels0_deq_left ts hc.2 e.2 h⟩
-theorem Ty.relAlts0_deq_left : (vs : List (List Ty)) → Ty.comparabless vs = true →
+theorem Ty.relAlts0_deq_left : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     {x x1 y : (Ty.semAltsWith Dsl.base vs).1} → (Ty.semAltsWith Dsl.base vs).2 x x1 = true →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x1 y → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
   | [], _, x, _, _, _, _ => nomatch x
-  | fs :: _, hc, .inl _, .inl _, .inl _, e, h => by
+  | ⟨_, fs, _⟩ :: _, hc, .inl _, .inl _, .inl _, e, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact Ty.rels0_deq_left fs hc.1 e h
   | _ :: vs, hc, .inr _, .inr _, .inr _, e, h => by
@@ -503,10 +503,10 @@ theorem Ty.rels0_refl : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty
   | t :: ts, h, x => by
     simp only [Ty.comparables, Bool.and_eq_true] at h
     exact ⟨Ty.rel0_refl t h.1 x.1, Ty.rels0_refl ts h.2 x.2⟩
-theorem Ty.relAlts0_refl : (vs : List (List Ty)) → Ty.comparabless vs = true →
+theorem Ty.relAlts0_refl : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x x
   | [], _, x => nomatch x
-  | fs :: _, h, .inl x => by
+  | ⟨_, fs, _⟩ :: _, h, .inl x => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
     exact Ty.rels0_refl fs h.1 x
   | _ :: vs, h, .inr x => by
