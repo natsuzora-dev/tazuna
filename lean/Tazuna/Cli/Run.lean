@@ -75,12 +75,11 @@ def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → Input
 
 end
 
--- Where every prefix starts another digest, the digests are equal, and the whole digest is the meaning.
-set_option linter.tazuna.silentDefault false in
+/-- The shortest prefix of `d`, at least 4 characters, that starts no digest of `others`: one character past the
+longest prefix it shares with any of them. -/
 def abbrevDigest (d : String) (others : List String) : String :=
-  let n := ((List.range (d.length + 1)).drop 4).find? (fun k => others.all fun o => o.toList.take k != d.toList.take k)
-    |>.getD d.length
-  String.ofList (d.toList.take n)
+  let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
+  String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
 /-- A declared type's name in a line: its short name, followed by the shortest prefix of its digest that tells it apart
 where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the type table. -/

@@ -3,10 +3,6 @@ import Tazuna.Ir.Literal
 import Tazuna.Cli.Explain
 import Tazuna.Smt.Solver
 
--- Generated Gleam text: a field or parameter with no label prints none; the fallbacks for a type never print, by
--- `Ty.writable`'s guards in Tazuna/Ir/Builtin.lean.
-set_option linter.tazuna.silentDefault false
-
 open Tazuna Tazuna.Ir
 
 def Tazuna.Ir.DslModule.path (m : DslModule) : String := m.name ++ ".gleam"
@@ -47,18 +43,24 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
-partial def gleamTy (tvars : List String) (t : Ty) : String :=
-  if t = Ty.rules then "Rules" else match t with
+/-- A type as Gleam writes it. Fails on a type `Ty.writable` rejects: a declaration past the prelude or a parameter
+past `tvars`. -/
+partial def gleamTy (tvars : List String) (t : Ty) : Except String String :=
+  if t = Ty.rules then pure "Rules" else match t with
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
   | t => match t.head with
-    | .named n args => applied (shortName n) (args.map (gleamTy tvars))
-    | .decl i args => applied (shortName ((prelude[i]?.map (·.name)).getD s!"type{i}")) (args.map (gleamTy tvars))
-    | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
-    | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
-    | .param k => tvars[k]?.getD s!"t{k}"
+    | .named n args => return applied (shortName n) (← args.mapM (gleamTy tvars))
+    | .decl i args => do
+      let some d := prelude[i]? | throw s!"gen-dsl writes no Gleam name for type {i}, which is past the prelude"
+      return applied (shortName d.name) (← args.mapM (gleamTy tvars))
+    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.mapM (gleamTy tvars)) ++ ")"
+    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.mapM (gleamTy tvars)) ++ ") -> " ++ (← gleamTy tvars r)
+    | .param k => match tvars[k]? with
+      | some v => pure v
+      | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
 
 partial def surfaceTy : Surface.SurfaceTy → String
-  | .con n args => (n.splitOn ".").getLast! ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
+  | .con n args => shortName n ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map surfaceTy) ++ ")"
   | .fn ps r => "fn(" ++ ", ".intercalate (ps.map surfaceTy) ++ ") -> " ++ surfaceTy r
   | .var n | .hole n => n
@@ -67,62 +69,68 @@ def docLines (doc : String) : String := s!"/// {doc}\n"
 
 def typeParams (ps : List String) : String := if ps.isEmpty then "" else "(" ++ ", ".intercalate ps ++ ")"
 
+-- A parameter without a label prints no label.
+set_option linter.tazuna.silentDefault false in
 /-- A function whose body panics, laid out as `gleam format` lays it out: on one line when it fits in 80 columns,
 else one parameter per line. -/
-def gleamFn (p : Prim) : String :=
+def gleamFn (p : Prim) : Except String String := do
   let s := p.sig
-  let paramTy (q : PrimParam) : String := gleamTy s.tvars q.ty
-  let params := s.params.map fun q => (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ paramTy q
-  let ret := gleamTy s.tvars s.ret
+  let paramTy (q : PrimParam) : Except String String := gleamTy s.tvars q.ty
+  let params ← s.params.mapM fun q => return (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": " ++ (← paramTy q)
+  let ret ← gleamTy s.tvars s.ret
   let oneLine := s!"pub fn {s.name}(" ++ ", ".intercalate params ++ s!") -> {ret} \{"
-  let head := if oneLine.length ≤ 80 then oneLine
+  let head ← if oneLine.length ≤ 80 then pure oneLine
     else
-      let line (q : PrimParam) : String :=
+      let line (q : PrimParam) : Except String String := do
         let pre := (q.label.map (· ++ " ")).getD "" ++ "_" ++ q.name ++ ": "
-        let whole := s!"  {pre}{paramTy q},\n"
+        let whole := s!"  {pre}{← paramTy q},\n"
         match q.ty with
         | .fn ps r | .dsl .closure [.fn ps r] | .dsl .effectClosure [.fn ps r] =>
           -- gleam format lets the trailing comma stand past the 80th column.
-          if whole.length ≤ 82 then whole
+          if whole.length ≤ 82 then pure whole
           else
-            s!"  {pre}fn(" ++ ", ".intercalate (ps.map (gleamTy s.tvars)) ++ s!") ->\n    {gleamTy s.tvars r},\n"
-        | .list t => if whole.length ≤ 81 then whole else s!"  {pre}List(\n    {gleamTy s.tvars t},\n  ),\n"
-        | _ => whole
-      s!"pub fn {s.name}(\n" ++ String.join (s.params.map line) ++ s!") -> {ret} \{"
-  docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
+            return s!"  {pre}fn(" ++ ", ".intercalate (← ps.mapM (gleamTy s.tvars)) ++
+              s!") ->\n    {← gleamTy s.tvars r},\n"
+        | .list t => if whole.length ≤ 81 then pure whole else return s!"  {pre}List(\n    {← gleamTy s.tvars t},\n  ),\n"
+        | _ => pure whole
+      pure (s!"pub fn {s.name}(\n" ++ String.join (← s.params.mapM line) ++ s!") -> {ret} \{")
+  return docLines s.doc ++ head ++ "\n  panic as \"tazuna's built-ins run only in the engine\"\n}\n"
 
-def gleamSection (m : DslModule) : String :=
+-- A field without a label prints no label, and a type without a doc prints no doc line.
+set_option linter.tazuna.silentDefault false in
+def gleamSection (m : DslModule) : Except String String := do
   let types := (opaqueTypes.filter (·.module == m)).map fun t =>
     docLines t.doc ++ s!"pub type {t.name}{typeParams t.params}\n"
-  let preludeTypes := (PreludeTy.all.filter (·.decl.name.startsWith (m.name ++ "."))).map fun p =>
+  let preludeTypes ← (PreludeTy.all.filter (·.decl.name.startsWith (m.name ++ "."))).mapM fun p => do
     let d := p.decl
-    let n := (d.name.splitOn ".").getLast!
-    let variant (v : Variant) : String :=
-      if v.fields.isEmpty then s!"  {v.name}\n" else
-      let fs := v.fields.map fun f => (f.label.map (· ++ ": ")).getD "" ++ gleamTy d.params f.ty
+    let n := shortName d.name
+    let variant (v : Variant) : Except String String := do
+      if v.fields.isEmpty then return s!"  {v.name}\n"
+      let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy d.params f.ty)
       let one := s!"  {v.name}(" ++ ", ".intercalate fs ++ ")"
-      if one.length ≤ 80 then one ++ "\n"
-      else s!"  {v.name}(\n" ++ String.join (fs.map (s!"    {·},\n")) ++ "  )\n"
+      if one.length ≤ 80 then return one ++ "\n"
+      else return s!"  {v.name}(\n" ++ String.join (fs.map (s!"    {·},\n")) ++ "  )\n"
     let doc := (p.doc.map docLines).getD ""
-    if d.variants.isEmpty then doc ++ s!"pub type {n}{typeParams d.params}\n" else
-    doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (d.variants.map variant) ++ "}\n"
+    if d.variants.isEmpty then return doc ++ s!"pub type {n}{typeParams d.params}\n"
+    return doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (← d.variants.mapM variant) ++ "}\n"
   let aliases := (builtinAliases.filter (·.1.name.startsWith (m.name ++ "."))).map fun (a, doc) =>
     let body := surfaceTy a.ty
-    docLines doc ++ s!"pub type {(a.name.splitOn ".").getLast!} =\n  {body}\n"
-  "\n".intercalate (types ++ preludeTypes ++ aliases ++ (Prim.all.filter (·.module == m)).map gleamFn)
+    docLines doc ++ s!"pub type {shortName a.name} =\n  {body}\n"
+  let fns ← (Prim.all.filter (·.module == m)).mapM gleamFn
+  return "\n".intercalate (types ++ preludeTypes ++ aliases ++ fns)
 
-def moduleText (m : DslModule) : String := moduleHead m ++ gleamSection m
+def moduleText (m : DslModule) : Except String String := return moduleHead m ++ (← gleamSection m)
 
 def libraryModules : List (String × String) := [("tazuna/calendar", "tazuna/calendar.gleam")]
 
-def embedded (texts : List String) : String :=
+def embedded (modules : List (DslModule × String)) (texts : List String) : String :=
   "//// The text of the tazuna modules in src/, which the converter reads as\n" ++
   "//// those modules. `lake exe gen-dsl --write ..` in lean/ writes this file.\n\n" ++
   "/// Each module's name, path under src/ and text.\n" ++
   "pub const modules = [\n" ++
-  String.join (DslModule.all.map fun m =>
+  String.join (modules.map fun (m, text) =>
     s!"  #(\n    {Tazuna.Ir.Literal.printStr m.name},\n    {Tazuna.Ir.Literal.printStr m.path},\n" ++
-    s!"    {Tazuna.Ir.Literal.printStr (moduleText m)},\n  ),\n") ++ "]\n\n" ++
+    s!"    {Tazuna.Ir.Literal.printStr text},\n  ),\n") ++ "]\n\n" ++
   "/// Each library's name, path under src/ and text. A library is written in\n" ++
   "/// the spec language, so it converts as a spec's own module.\n" ++
   "pub const libraries = [\n" ++
@@ -248,8 +256,11 @@ def main (args : List String) : IO UInt32 := do
   let fields ← match launcherFields with
     | .ok fs => pure fs
     | .error m => do IO.eprintln m; return 1
-  let files := (DslModule.all.map fun m => (root ++ "/gleam/src/" ++ m.path, moduleText m)) ++
-    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded texts),
+  let modules ← match DslModule.all.mapM fun m => return (m, ← moduleText m) with
+    | .ok ms => pure ms
+    | .error m => do IO.eprintln m; return 1
+  let files := (modules.map fun (m, text) => (root ++ "/gleam/src/" ++ m.path, text)) ++
+    [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded modules texts),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule),
       (root ++ "/gleam/src/tazuna/internal/field.gleam", fieldModule fields),
       (root ++ "/gleam/src/tazuna/internal/protocol.gleam", protocolModule),
