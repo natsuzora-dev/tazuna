@@ -35,15 +35,29 @@ inductive ContentTerm (R : Type) where
   | gref (r : R)
 deriving Inhabited
 
-partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
-  | .adt _ args vs => .adt 0 (args.map Ty.unindexed) (vs.map fun a => { a with fields := a.fields.map Ty.unindexed })
+mutual
+def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
+  | .adt _ args vs => .adt 0 (Ty.unindexeds args) (Ty.unindexedss vs)
   | .list t => .list t.unindexed
   | .bag t => .bag t.unindexed
   | .table k v => .table k.unindexed v.unindexed
-  | .tuple ts => .tuple (ts.map Ty.unindexed)
-  | .fn ps r => .fn (ps.map Ty.unindexed) r.unindexed
-  | .dsl k args => .dsl k (args.map Ty.unindexed)
-  | t => t
+  | .tuple ts => .tuple (Ty.unindexeds ts)
+  | .fn ps r => .fn (Ty.unindexeds ps) r.unindexed
+  | .dsl k args => .dsl k (Ty.unindexeds args)
+  | .int => .int
+  | .str => .str
+  | .bool => .bool
+  | .param k => .param k
+  | .point u => .point u
+  | .span => .span
+  | .id => .id
+def _root_.Tazuna.Ir.Ty.unindexeds : List Ty → List Ty
+  | [] => []
+  | t :: ts => t.unindexed :: Ty.unindexeds ts
+def _root_.Tazuna.Ir.Ty.unindexedss : List (Alt Ty) → List (Alt Ty)
+  | [] => []
+  | ⟨n, ts, l⟩ :: vs => ⟨n, Ty.unindexeds ts, l⟩ :: Ty.unindexedss vs
+end
 
 def tyText (t : Ty) : String := Canonical.ty t.unindexed ""
 
@@ -128,13 +142,13 @@ end
 
 end
 
-partial def shift (d c : Nat) : ContentTerm Empty → ContentTerm Empty
+def shift (d c : Nat) : ContentTerm Empty → ContentTerm Empty
   | .var i => .var (if i < c then i else i + d)
   | .node h kids => .node h (kids.map (shift d c))
   | .bind n body => .bind n (shift d (c + n) body)
   | .close s caps env body => .close s caps (env.map (shift d c)) body
 
-partial def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empty → ContentTerm Empty
+def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empty → ContentTerm Empty
   | .var i =>
     if i < c then .var i
     else if h : i - c < args.size then shift c 0 args[i - c]
@@ -143,27 +157,33 @@ partial def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empt
   | .bind n body => .bind n (inst args (c + n) body)
   | .close s caps env body => .close s caps (env.map (inst args c)) body
 
-partial def reduce (fuel : Nat) : ContentTerm Empty → ContentTerm Empty
+def reduce (fuel : Nat) : ContentTerm Empty → ContentTerm Empty
   | .node .call (f :: args) =>
-    let args := args.map (reduce fuel)
+    let args := args.attach.map fun ⟨a, ha⟩ =>
+      have : sizeOf a < sizeOf (ContentTerm.node .call (f :: args)) := by
+        have := List.sizeOf_lt_of_mem ha; simp; omega
+      reduce fuel a
     match reduce fuel f with
     | .node .lam [.bind n body] =>
-      if n == args.length && fuel > 0 then reduce (fuel - 1) (inst args.toArray 0 body)
+      if h : n == args.length && fuel > 0 then
+        have : fuel - 1 < fuel := by simp at h; omega
+        reduce (fuel - 1) (inst args.toArray 0 body)
       else .node .call (.node .lam [.bind n body] :: args)
     | f => .node .call (f :: args)
   | .node h kids => .node h (kids.map (reduce fuel))
   | .bind n body => .bind n (reduce fuel body)
   | .close s caps env body => .close s caps (env.map (reduce fuel)) (reduce fuel body)
   | t => t
+termination_by t => (fuel, t)
 
-partial def inline {R : Type} (defs : R → ContentTerm Empty) : ContentTerm R → ContentTerm Empty
+def inline {R : Type} (defs : R → ContentTerm Empty) : ContentTerm R → ContentTerm Empty
   | .gref r => defs r
   | .node h kids => .node h (kids.map (inline defs))
   | .bind n body => .bind n (inline defs body)
   | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
   | .var i => .var i
 
-partial def renumber (c : Nat) : ContentTerm Empty → StateM (List Nat) (ContentTerm Empty)
+def renumber (c : Nat) : ContentTerm Empty → StateM (List Nat) (ContentTerm Empty)
   | .var i => do
     if i < c then return .var i
     let seen ← get
@@ -174,14 +194,14 @@ partial def renumber (c : Nat) : ContentTerm Empty → StateM (List Nat) (Conten
   | .bind n body => return .bind n (← renumber (c + n) body)
   | .close s caps env body => return .close s caps (← env.mapM (renumber c)) body
 
-partial def text : ContentTerm Empty → String → String
+def text : ContentTerm Empty → String → String
   | .var i, out => out ++ s!"v{i} "
   | .node h kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{h.tag.length}:{h.tag} {kids.length} ")
   | .bind n body, out => text body (out ++ s!"b{n} ")
   | .close _ caps env body, out =>
     text body (env.foldl (fun o k => text k o) (out ++ s!"c{caps.length}:{caps} {env.length} "))
 
-partial def literals : ContentTerm Empty → List String
+def literals : ContentTerm Empty → List String
   | .node (.ctor name) [] => [name]
   | .node (.ctor _) kids | .node .tuple kids => kids.flatMap literals
   | .node (.int n) _ => [toString n]
@@ -193,7 +213,7 @@ structure Info where
   label : String
   digest : String
 
-partial def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)))
+def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)))
   | .node .call (.node (.prim p _) [] :: kids) =>
     let here := if awaitsAnswer p then
       match kids with

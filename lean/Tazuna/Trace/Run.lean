@@ -241,11 +241,13 @@ inductive ScenarioStop where
   | fault (step : Nat) (f : Fault)
   | badStep (step : Nat) (why : BadStep)
 
-instance : Inhabited ScenarioStop := ⟨.badStep 0 (.negativeWait 0)⟩
+theorem TakenRun.append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
+    TakenRun s (xs ++ ys)
+  | _, [], _, _, h => h
+  | _, _ :: xs, ys, ⟨hx, hxs⟩, h => ⟨hx, TakenRun.append _ xs ys hxs (by simpa [run] using h)⟩
 
-/-- A continuation is a function the spec wrote,
-so nothing bounds how deep it nests and the evaluation is `partial`. -/
-partial def scenarioFrom (s : State v) (k : Nat) :
+mutual
+def scenarioFrom (s : State v) (k : Nat) :
     List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
   | [] => pure ⟨([], k), trivial⟩
   | st :: rest => do
@@ -256,17 +258,15 @@ partial def scenarioFrom (s : State v) (k : Nat) :
     | .halted (.refused w) => throw (.badStep (k + 1) (.refused w))
     | .accepted | .halted (.answered _) | .halted (.rejected _) | .halted (.invalid _) =>
       have hx : r.outcome.taken = true := by rw [hr]; rfl
-      let ⟨(ys, k1), hys⟩ ← match st with
-        | .command _ _ _ next => scenarioFrom r.state (k + 1) (next s.fresh)
-        | _ => pure ⟨([], k + 1), trivial⟩
+      let ⟨(ys, k1), hys⟩ ← scenarioNext r.state (k + 1) s.fresh st
       let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run v r.state ys).1 k1 rest
-      have append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
-          TakenRun s (xs ++ ys) := by
-        intro s xs
-        induction xs generalizing s with
-        | nil => intro ys _ h; exact h
-        | cons x xs ih => intro ys ⟨hx, hxs⟩ h; exact ⟨hx, ih _ ys hxs (by simpa [run] using h)⟩
-      pure ⟨(x :: (ys ++ zs), k2), ⟨hx, append _ ys zs hys hzs⟩⟩
+      pure ⟨(x :: (ys ++ zs), k2), ⟨hx, TakenRun.append v _ ys zs hys hzs⟩⟩
+/-- The inputs a command step's continuation adds, given the fresh-id counter the command read; other steps add none. -/
+def scenarioNext (s : State v) (k fresh : Nat) :
+    StepV v.records v.event v.caller → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
+  | .command _ _ _ next => scenarioFrom s k (next fresh)
+  | _ => pure ⟨([], k), trivial⟩
+end
 
 def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop { xs : List (Input v) // TakenRun (State.init v) xs } :=
