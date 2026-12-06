@@ -76,26 +76,6 @@ theorem begins_live {P : List AnySite} (chk : Checked P v)
   · exact ⟨inp, hmem, begins_liveJ chk.reach hinv hxd hb, begins_keepsQueue chk.reach hxd hb⟩
   · simp [h.2.1] at hb
 
-theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v
-    (shapes v)) {coded : StateCoded L v}
-    (hinit : Step.invariants (Step.State.init v) = [])
-    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds (Step.State.init v) xs) :
-    (∀ {x : Input v}, x.Valid (run v (Step.State.init v) xs).1 →
-      Within L (shapes v) (run v (Step.State.init v) xs).1 →
-      (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →
-      (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-        BoundLine L c.P v senv coded (StepFits L c.P v (run v (Step.State.init v) xs).1 x) inp) →
-      ∀ {a : Step.Acc v}, Step.begins (run v (Step.State.init v) xs).1 x = some a →
-      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.P v senv coded (CascadeFits L a) p) →
-      (∀ b, Diamond.Reach (Step.ownSys v) a b → Within L (shapes v) b.state) →
-      ∀ fuel {r}, Diamond.Runs (Step.ownSys v) fuel a r →
-        Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle fuel a)) := by
-  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
-  intro x hx hW hvals hxb hsteps a ha hpairs hfit
-  exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv hs
-    (Tazuna.Ir.run_invariants _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
-    hpairs hfit
-
 end
 
 end Tazuna.Smt

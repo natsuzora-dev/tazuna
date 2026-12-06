@@ -37,8 +37,9 @@ inductive Tazuna.ProveKind : Type
   slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
   list type no state or input holds, the longest literal of it. For a response, the same of every run whose steps,
   the response's functions included, stay within the bounds. For a
-  commute target, the two orders end
-  alike wherever every order of the cascade stays within the bounds, which no question proves, so a commute line
+  commute target, one line, where every commute place's questions were asked and none has a model or no answer, and
+  every input kind's step is encoded with its bound question answered: the two orders end
+  alike wherever every order of the cascade stays within the bounds, which no question proves, so the line
   names every bound of the service and never reads proved. -/
   | withinBounds
   /-- The initial state breaks the target, an invariant of the service: every run starts there, so the line needs no

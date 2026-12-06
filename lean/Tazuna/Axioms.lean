@@ -150,7 +150,6 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Ir.faultTargets_cover,
     ``Tazuna.Smt.unshown_within, ``Tazuna.Smt.unshown_sound,
     ``Tazuna.Smt.cti_sound,
-    ``Tazuna.Smt.run_lines,
     ``Tazuna.Smt.resp_cti,
     ``Tazuna.Smt.commute_cti,
     ``Tazuna.Ir.commute_violates,

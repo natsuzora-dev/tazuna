@@ -117,11 +117,12 @@ def LineAnswer.status : LineAnswer → Status
   | .model _ => .sat
   | .undecided .. => .undecided
 
-/-- The words a line's key adds after its target's: the input kind's step, or `initial`. -/
+/-- The words a line's key adds after its target's: the input kind's step, or `initial`. A commute place's line adds
+none, since its target's key already holds the two own kinds' words. -/
 def Report.stepText? : Report → Option String
   | .initial .. => some "initial"
   | .kind _ _ step _ _ => some step.text
-  | .commute _ _ a b _ _ => some (ownPairKey a b)
+  | .commute .. => none
 
 def lineKey (service : String) (target : Target) : Option String → String
   | some step => s!"{targetKey service target}/{step}"
@@ -377,8 +378,9 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
   let pairText (ks : Fin owns.length × Fin owns.length) : String := ownPairKey (nameOf ks.1) (nameOf ks.2)
   let sorted := ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx
   -- Places whose two kinds have the same names are one target's: a line can tell them apart by nothing it prints.
-  let groups : List (OwnName × OwnName × List ((OwnPlace L v.event × OwnPlace L v.event) × Nat)) := (sorted.map fun ((k1, k2), _) => (nameOf k1, nameOf k2)).eraseDups.map fun (a, b) =>
-    (a, b, sorted.filter fun ((k1, k2), _) => nameOf k1 == a && nameOf k2 == b)
+  let groups : List (OwnName × OwnName × List ((OwnPlace L v.event × OwnPlace L v.event) × Nat)) :=
+    (sorted.map fun ((k1, k2), _) => (nameOf k1, nameOf k2)).eraseDups.map fun (a, b) =>
+      (a, b, sorted.filter fun ((k1, k2), _) => nameOf k1 == a && nameOf k2 == b)
   let mut commutes : List Aimed := []
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × List (Nat × CommuteAsk)) := []
@@ -393,7 +395,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
       let ask := L.commuteAsk c.P v senv k1 k2
       asks := asks ++ [(place, ask)]
       let report := Report.commute v.name place a b
-      unless only g (some (ownPairKey a b)) do continue
+      unless only g none do continue
       if ask = .none then
         items := items ++ [.ready (report .target .unsat)]
         continue
@@ -432,6 +434,16 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
 end
 
 
+def widenedField (widened : List (Target × List OwnName)) : Target → List (LineField × Json)
+  | g@(.commute ..) => [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
+  | _ => []
+
+/-- A commute target's `Prove.withinBounds` line, where `commuteVerdict` over every place reads `withinBounds`. -/
+def commuteLine (spec : SpecV) (m : RunModel) (s : String) (g : Target) (whole : List (LineField × Json))
+    (widened : List (Target × List OwnName)) : List (LineField × Json) :=
+  (.service, Json.str s) :: targetFields spec s g ++ [assumesField (Step.Assumption.ofSteps.map .run)] ++
+    widenedField widened g ++ [m.field whole]
+
 def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : Nat → Option (List (LineField × Json)))
     (whole : List (LineField × Json))
     (respLeft : String → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) (r : Report) :
@@ -453,9 +465,10 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : Nat �
     let g := Target.commute a b
     match q, answer with
     | _, .undecided kind fields => some (undecided kind q.line (some g) fields)
-    | .bounds, _ => none
-    | .target, .unsat => some (bounded (some whole) (head g ++ [assumes g] ++ widenedField g))
-    | .target, .model fields => some (.prove .unproved, head g ++ fields ++ [assumes g] ++ widenedField g)
+    -- A place's unsat target question proves nothing alone: `commuteVerdict_within` rests on every place, so the
+    -- target's one line comes from `commuteLine`.
+    | .bounds, _ | .target, .unsat => none
+    | .target, .model fields => some (.prove .unproved, head g ++ fields ++ [assumes g] ++ widenedField widened g)
 where
   aimed (g : Target) : List (LineField × Json) :=
     [targetField spec r.service g, (.only, Json.str (lineKey r.service g r.stepText?))]
@@ -465,11 +478,7 @@ where
   undecided (k : Kind) (q : LineQuestion) (g? : Option Target) (fields : List (LineField × Json)) :
       Kind × List (LineField × Json) :=
     (k, m.undecided k ([(.service, Json.str r.service), (.stage, Json.str Stage.prove.ctorName),
-      (.question, Json.str q.ctorName)] ++ g?.toList.flatMap aimed ++ fields ++ g?.toList.flatMap widenedField))
-  widenedField : Target → List (LineField × Json)
-    | g@(.commute ..) =>
-      [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
-    | _ => []
+      (.question, Json.str q.ctorName)] ++ g?.toList.flatMap aimed ++ fields ++ g?.toList.flatMap (widenedField widened)))
   assumes (g : Target) : LineField × Json :=
     assumesField <| match g with
       | .commute .. => Step.Assumption.ofSteps.map .run
@@ -686,13 +695,12 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let unproved := (proveds.filter fun p => match p.verdict with
       | some (.prove .proved) | some (.prove .withinBounds) => false
       | _ => true).map (·.target)
-    let mut printed : Std.HashSet String := {}
     for r in rs do
       if let some (kind, fields) := lineOf c.spec rm unproved past sc.scope respLeft sc.widened sc.firing r then
-        if let .ok line := kind.line fields then
-          if printed.contains line then continue
-          printed := printed.insert line
         printLine kind fields
+    for p in proveds do
+      if let (.commute .., some (.prove .withinBounds)) := (p.target, p.verdict) then
+        printLine (.prove .withinBounds) (commuteLine c.spec rm s p.target sc.scope sc.widened)
     judged := judged ++ [(s, sc, proveds, reach, boundOpen)]
   let mut dead : List (String × BehaviorTarget × Kind) := []
   for (s, g, r) in deads do

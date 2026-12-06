@@ -101,7 +101,7 @@ Every command but `explain` runs `check` first and stops at a finding.
 A snapshot that `test` wrote or passed is one `verify` passes, unless `verify` runs out of tries.
 
 `prove` prints one `initial` line per service invariant and, for each target, one line per input kind whose step can break it.
-A commute target gets one line per two own kinds it names instead.
+A commute target gets one `Prove.unproved` line per counterexample instead, and one `Prove.withinBounds` line only where no commute question of the service has a counterexample or no answer, since the theorem behind it rests on all of them.
 A step line asks the solver for a state where every invariant holds and an input whose step breaks the target.
 A commute line asks for any state of the right shape where the two orders of the two effects end differently.
 Its `assumes` lists the invariants it took as holding that this run did not prove.

@@ -26,8 +26,8 @@ inductive CommuteVerdict where
   | undecided
   /-- `--only` left out a commute place's questions. -/
   | skipped
-  /-- Another commute target's line has a model, and `run_lines` rests on every place, so no theorem speaks for this
-  target. -/
+  /-- Another commute target's line has a model, and `commuteVerdict_within` rests on every place, so no theorem
+  speaks for this target. -/
   | othersUnproved
 deriving DecidableEq, Repr
 

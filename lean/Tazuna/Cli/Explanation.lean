@@ -135,7 +135,7 @@ def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
     [req .service, req .target, req .only, stepSlot, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
-    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
+    .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.resp_line_within, `Tazuna.Smt.commuteVerdict_within],
     [req .service, req .target, req .only, stepSlot, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
     [req .service, req .target, req .only, req .state, req .rules]⟩
