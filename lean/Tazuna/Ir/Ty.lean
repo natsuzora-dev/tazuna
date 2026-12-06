@@ -275,6 +275,7 @@ def Ty.rules : Ty := .list (.tuple [.str, .bool])
 
 inductive PreludeTy where
   | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
+  | pendingEntry
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -327,6 +328,10 @@ def decl : PreludeTy → TypeDecl
         variants := [⟨"TimerContext", [⟨some "records", .param 0⟩, ⟨some "key", .param 1⟩, ⟨some "state", .param 2⟩]⟩] }
   | .externalOwner =>
     { name := "tazuna.ExternalOwner", params := [], variants := [⟨"ExternalOwner", []⟩] }
+  -- A service's pending requests: each `Ty.adt` of it carries its variants, one per request shape. No module exports
+  -- it, so no spec names it.
+  | .pendingEntry =>
+    { name := "tazuna/internal.PendingEntry", params := [], variants := [] }
 
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
@@ -342,7 +347,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 16 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 17 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel

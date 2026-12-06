@@ -146,9 +146,7 @@ def shapes (v : ServiceV) : List (PendingShape v.event) :=
 theorem allShapes_of_mem {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shapes v) : sh ∈ allShapes v :=
   mem_of_mem_dedupBy _ _ h
 
-def pendingDecl : Nat := 1000000
-
-def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt pendingDecl [] (shs.map PendingShape.alt)
+def pendingEntry {e : Ty} (shs : List (PendingShape e)) : Ty := .adt PreludeTy.pendingEntry.index [] (shs.map PendingShape.alt)
 
 theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry shs).isData = true := by
   induction shs with

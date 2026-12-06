@@ -102,7 +102,7 @@ def PreludeTy.doc : PreludeTy → Option String
   | .timerContext => some "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."
   | .externalOwner => some "What an external's declarations carry where a service's carry its records, event and caller, so a service's list and an external's never take each other's declarations."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
-  | .bool | .nil | .result | .option | .next | .pickError => none
+  | .bool | .nil | .result | .option | .next | .pickError | .pendingEntry => none
 
 /-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
 rejects either. -/

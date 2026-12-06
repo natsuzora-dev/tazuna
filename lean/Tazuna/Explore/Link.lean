@@ -67,7 +67,7 @@ theorem keyable {P : List AnySite} (chk : Ir.Checked P v)
   have hreach := hs.reach p hp
   have hemb : Ty.embeddabless ((shapes v).map PendingShape.alt) = true := by
     have := (Ir.stateTysOk_iff.1 chk.stateTysOk).2.2.1
-    simpa [pendingEntry, pendingDecl, Ty.embeddable] using this
+    simpa [pendingEntry, Ty.embeddable] using this
   obtain ⟨x, hx⟩ := hs.shaped p hp
   obtain ⟨sh, hsh, fx, e⟩ := Ir.pendingOf_mem (shapes v) p.id x
   rw [hx] at e

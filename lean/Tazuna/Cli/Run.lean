@@ -84,7 +84,6 @@ def typeName (T : List TypeDecl) (scope : List (Fin T.length)) (i : Fin T.length
 
 def typeIdx? (T : List TypeDecl) (i : Nat) : Option (Fin T.length) := if h : i < T.length then some ⟨i, h⟩ else none
 
-/-- The layout's types the table declares: the pending entry's type has an index past the table, and no name. -/
 def _root_.Tazuna.Smt.Layout.declared (T : List TypeDecl) (L : Layout) : List (Fin T.length) :=
   L.types.filterMap fun (t, _) => match t with
     | .adt i .. => typeIdx? T i
