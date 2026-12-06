@@ -139,9 +139,7 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
     | .halted (.refused w) => .error (.refused n w)
     | _ => .ok (r, expects v input answerTo r)
 
--- An expected line with no tree has no keys; no trace line writes it.
-set_option linter.tazuna.silentDefault false in
-def Expect.keys (now : Int) (e : Expect v) : List Key := ((e.tree v now).map Tree.leaves).getD []
+def Expect.keys (now : Int) (e : Expect v) : List Key := (e.tree v now).toList.flatMap Tree.leaves
 
 def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
 

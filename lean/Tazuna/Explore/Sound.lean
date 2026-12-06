@@ -117,21 +117,17 @@ theorem Reach.supp {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant
 
 end Valid
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
 structure Recorded (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (st : BfsState v) (n : Node v) (x : Input v) : Prop where
   classes : ∀ c ∈ classes v x (move w n x).result, st.classes.has c = true
   faults : ∀ f, (move w n x).result.outcome = .halted (.fault f) → st.faults.has f = true
   responses : ∀ j ∈ (move w n x).broken, st.responses.has j = true
   pairIn : ∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
-    (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ st.pairIn.getD n'.key [], e.1 = a
+    (move w n x).next = some n' → n'.key ≠ n.key → ∃ e ∈ kindsAt st.pairIn n'.key, e.1 = a
   pairOut : ∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
-    b ∈ st.pairOut.getD n.key []
+    b ∈ kindsAt st.pairOut n.key
   commutes : (move w n x).result.outcome = .accepted → ∀ c k1 k2, checks[c]? = some (k1, k2) →
     (commuteBreak n.state x k1 k2).isSome = true → st.commutes.has c = true
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
 structure Extends (st st' : BfsState v) : Prop where
   classes : ∀ c, st.classes.has c = true → st'.classes.has c = true
   faults : ∀ f, st.faults.has f = true → st'.faults.has f = true
@@ -139,8 +135,8 @@ structure Extends (st st' : BfsState v) : Prop where
   seen : ∀ key, st.seen.contains key = true → st'.seen.contains key = true
   size : st.nodes.size ≤ st'.nodes.size
   nodes : ∀ i (h : i < st.nodes.size), st'.nodes[i]'(Nat.lt_of_lt_of_le h size) = st.nodes[i]
-  pairIn : ∀ key e, e ∈ st.pairIn.getD key [] → e ∈ st'.pairIn.getD key []
-  pairOut : ∀ key b, b ∈ st.pairOut.getD key [] → b ∈ st'.pairOut.getD key []
+  pairIn : ∀ key e, e ∈ kindsAt st.pairIn key → e ∈ kindsAt st'.pairIn key
+  pairOut : ∀ key b, b ∈ kindsAt st.pairOut key → b ∈ kindsAt st'.pairOut key
   commutes : ∀ c, st.commutes.has c = true → st'.commutes.has c = true
   full : st.full = true → st'.full = true
 
@@ -235,10 +231,9 @@ theorem keep_spec (next : Option (Node v)) :
           exact .inr (by simp [Std.HashSet.contains_insert])
         · simp [h1.1] at h
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
-theorem mem_getD_append {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] {m : Std.HashMap κ (List α)} {k k' : κ}
-    {a e : α} (he : e ∈ m.getD k' []) : e ∈ (m.insert k (m.getD k [] ++ [a])).getD k' [] := by
+theorem mem_kindsAt_append {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] {m : Std.HashMap κ (List α)} {k k' : κ}
+    {a e : α} (he : e ∈ kindsAt m k') : e ∈ kindsAt (m.insert k (kindsAt m k ++ [a])) k' := by
+  unfold kindsAt at he ⊢
   rw [Std.HashMap.getD_insert]
   split
   · rename_i h
@@ -247,47 +242,43 @@ theorem mem_getD_append {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] {m 
     exact List.mem_append_left _ he
   · exact he
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
-theorem mem_getD_append_self {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] {m : Std.HashMap κ (List α)} {k : κ}
-    {a : α} : a ∈ (m.insert k (m.getD k [] ++ [a])).getD k [] := by
-  simp
+theorem mem_kindsAt_append_self {κ α : Type} [BEq κ] [Hashable κ] [LawfulBEq κ] {m : Std.HashMap κ (List α)} {k : κ}
+    {a : α} : a ∈ kindsAt (m.insert k (kindsAt m k ++ [a])) k := by
+  simp [kindsAt]
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
 theorem visit_pairs :
-    (∀ key e, e ∈ st.pairIn.getD key [] → e ∈ (visit w checks cap k i n n.key st x).pairIn.getD key []) ∧
-    (∀ key b, b ∈ st.pairOut.getD key [] → b ∈ (visit w checks cap k i n n.key st x).pairOut.getD key []) ∧
+    (∀ key e, e ∈ kindsAt st.pairIn key → e ∈ kindsAt (visit w checks cap k i n n.key st x).pairIn key) ∧
+    (∀ key b, b ∈ kindsAt st.pairOut key → b ∈ kindsAt (visit w checks cap k i n n.key st x).pairOut key) ∧
     (∀ a n', inputKind v n.state x = some a → (move w n x).result.outcome = .accepted →
       (move w n x).next = some n' → n'.key ≠ n.key →
-      ∃ e ∈ (visit w checks cap k i n n.key st x).pairIn.getD n'.key [], e.1 = a) ∧
+      ∃ e ∈ kindsAt (visit w checks cap k i n n.key st x).pairIn n'.key, e.1 = a) ∧
     (∀ b, inputKind v n.state x = some b → (move w n x).result.outcome.taken = true →
-      b ∈ (visit w checks cap k i n n.key st x).pairOut.getD n.key []) := by
+      b ∈ kindsAt (visit w checks cap k i n n.key st x).pairOut n.key) := by
   refine ⟨fun key e he => ?_, fun key b hb => ?_, fun a n' hk ho hn hne => ?_, fun b hk hf => ?_⟩
   · simp only [visit, moveChecked_eq]
     split
     · split
       · exact he
-      · exact mem_getD_append he
+      · exact mem_kindsAt_append he
     · exact he
   · simp only [visit, moveChecked_eq]
     split
     · split
       · exact hb
-      · exact mem_getD_append hb
+      · exact mem_kindsAt_append hb
     · exact hb
   · simp only [visit, moveChecked_eq, hk, ho, hn, Option.map]
     split
     · rename_i hc
-      have hany : (st.pairIn.getD n'.key []).any (·.1 == a) = true := by
+      have hany : (kindsAt st.pairIn n'.key).any (·.1 == a) = true := by
         simpa [hne] using hc
       obtain ⟨e, he, hea⟩ := List.any_eq_true.1 hany
       exact ⟨e, he, by simpa using hea⟩
-    · exact ⟨(a, i, x), mem_getD_append_self, rfl⟩
+    · exact ⟨(a, i, x), mem_kindsAt_append_self, rfl⟩
   · simp only [visit, moveChecked_eq, hk, hf, Bool.not_true, Bool.false_or]
     split
     · next hc => simpa using hc
-    · exact mem_getD_append_self
+    · exact mem_kindsAt_append_self
 
 theorem visit_spec (hg : Good w sc st) (hn : ∃ k, Reach w sc k n) (hx : x ∈ inputsOf sc n) :
     Good w sc (visit w checks cap k i n n.key st x) ∧ Extends st (visit w checks cap k i n n.key st x) ∧
@@ -939,11 +930,9 @@ theorem kindPairs_step (a b : InputKind) (i : Nat) (x : Input v) (acc : Std.Hash
       · simp [Std.HashMap.contains_insert]
     · simp [Std.HashMap.contains_insert]
 
--- A key with no pair entry has seen no kind yet: the empty list is the meaning, as in `visit`.
-set_option linter.tazuna.silentDefault false in
 theorem kindPairs_contains (st : BfsState v) {j : Nat} (hj : j < st.nodes.size) {a b : InputKind} {i : Nat}
-    {x : Input v} (hin : (a, i, x) ∈ st.pairIn.getD (st.nodes[j]).1.key [])
-    (hout : b ∈ st.pairOut.getD (st.nodes[j]).1.key []) : (kindPairs st).contains (a, b) = true := by
+    {x : Input v} (hin : (a, i, x) ∈ kindsAt st.pairIn (st.nodes[j]).1.key)
+    (hout : b ∈ kindsAt st.pairOut (st.nodes[j]).1.key) : (kindPairs st).contains (a, b) = true := by
   unfold kindPairs
   have inner : ∀ (a' : InputKind) (i' : Nat) (x' : Input v) (bs : List InputKind)
       (acc : Std.HashMap (InputKind × InputKind) (Nat × Input v)) k, acc.contains k = true →

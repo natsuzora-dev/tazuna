@@ -44,12 +44,10 @@ def CliM.exitCode (c : CliM Unit) : IO UInt32 := do
 
 def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.message, Json.str message)]
 
--- An error without a position has no line or column fields.
-set_option linter.tazuna.silentDefault false in
 def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
   printLine (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr)
     ((e.file.map fun f => (.file, Json.str f)).toList ++
-      (e.pos.map fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]).getD [] ++
+      e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])
 
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.

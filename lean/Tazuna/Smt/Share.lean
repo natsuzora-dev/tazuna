@@ -11,24 +11,23 @@ structure Defs where
 
 -- A hash with no bucket has no entries.
 set_option linter.tazuna.silentDefault false in
+/-- The entries whose shared term has hash `h`. -/
+def bucket (index : Std.HashMap UInt64 (List Nat)) (h : UInt64) : List Nat := index.getD h []
+
 def Defs.find? {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) : Option Nat :=
-  (D.index.getD h []).find? fun i => match D.entries[i]? with
+  (bucket D.index h).find? fun i => match D.entries[i]? with
     | some (o, _) => o.2.same t
     | none => false
 
--- A hash with no bucket has no entries.
-set_option linter.tazuna.silentDefault false in
 def Defs.add {s : SmtSort} (D : Defs) (h : UInt64) (t : Term s) (b : STerm) : Defs :=
-  { entries := D.entries.push (⟨s, t⟩, b), index := D.index.insert h (D.entries.size :: D.index.getD h []) }
+  { entries := D.entries.push (⟨s, t⟩, b), index := D.index.insert h (D.entries.size :: bucket D.index h) }
 
--- A hash with no bucket has no entries.
-set_option linter.tazuna.silentDefault false in
 /-- `Defs.add` taking the definitions apart first, so neither the entries nor the index is still shared with them
 when it is extended and both are extended in place; built from the record's fields, each would be copied. -/
 def Defs.addFast {s : SmtSort} : Defs → UInt64 → Term s → STerm → Defs
   | ⟨entries, index⟩, h, t, b =>
     let n := entries.size
-    let index := index.insert h (n :: index.getD h [])
+    let index := index.insert h (n :: bucket index h)
     ⟨entries.push (⟨s, t⟩, b), index⟩
 
 @[csimp] theorem Defs.add_eq_addFast : @Defs.add = @Defs.addFast := by

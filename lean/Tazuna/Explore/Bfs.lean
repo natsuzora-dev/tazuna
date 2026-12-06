@@ -34,6 +34,8 @@ structure Tries where
   spans : List Int
   limits : List (DeclKind × String × List (Place × Limit))
 
+/-- The value set the scope gives a kind. A kind without one gives no values of its own and tries no anonymous outside
+id, as `tazuna.values` says, so a reader takes its values through `Option.toList`. -/
 def valuesOf (v : ServiceV) (sc : ScopeV) (kind : DeclKind) (owner : Option String) (name : String) : Option ValuesV :=
   sc.values.find? fun vs => vs.input.kind == kind && vs.owner v == owner && vs.input.name == name
 
@@ -191,29 +193,21 @@ def Tries.limitsOf (sc : Tries) (kind : DeclKind) (name : String) : List (Place 
   | some (_, _, ls) => ls
   | none => []
 
--- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
 def intSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Int :=
-  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) ((vs.map (·.ints)).getD [])
+  Sources.of (· ≤ ·) ((ls.filter (·.1 == p)).flatMap (·.2.ints)) (vs.toList.flatMap (·.ints))
 
--- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
 def strSources (vs : Option ValuesV) (ls : List (Place × Limit)) (p : Place) : Sources Str :=
-  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) ((vs.map (·.strings)).getD [])
+  Sources.of strLe ((ls.filter (·.1 == p)).flatMap (·.2.strs)) (vs.toList.flatMap (·.strings))
 
--- No value set gives no value of its own: the empty list is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
-def dateSources (vs : Option ValuesV) : Sources Int := Sources.of (· ≤ ·) [] ((vs.map (·.dates)).getD [])
+def dateSources (vs : Option ValuesV) : Sources Int := Sources.of (· ≤ ·) [] (vs.toList.flatMap (·.dates))
 
--- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
 def domainOf (sc : Tries) (n : Node v) (times : List Int) (kind : DeclKind) (owner : Option String) (name : String) :
     Domain :=
   let vs := valuesOf v sc.scope kind owner name
   let ls := sc.limitsOf kind name
   { ints := fun p => (intSources vs ls p).all (· ≤ ·), strs := fun p => (strSources vs ls p).all strLe,
     dates := fun _ => (dateSources vs).all (· ≤ ·),
-    ids := n.ids sc ((vs.map (·.outsideIds)).getD 0), instants := times, items := sc.scope.itemsAtMost.toNat }
+    ids := n.ids sc (vs.toList.map (·.outsideIds)).sum, instants := times, items := sc.scope.itemsAtMost.toNat }
 
 def requestKindOf : Option Ty → DeclKind
   | some _ => .externalCommand
@@ -309,22 +303,18 @@ def FieldValues.empty : FieldValues → Bool
   | .ints _ s | .dates _ s => (s.all (· ≤ ·)).isEmpty
   | .strs _ s => (s.all strLe).isEmpty
 
--- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
 def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     (kind.named owner name, k, (fieldsOf roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
-      (vs.map (·.outsideIds)).getD 0)
+      (vs.toList.map (·.outsideIds)).sum)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
--- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
-set_option linter.tazuna.silentDefault false in
 def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
   (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
-    let anon := ((vs.map (·.outsideIds)).getD 0) > 0
+    let anon := (vs.toList.map (·.outsideIds)).sum > 0
     match (fieldsOf roots).filterMap fun f => match f, fieldValues vs ls f with
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with
@@ -536,8 +526,11 @@ def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
     else (st.nodes.push (n', i, some x), st.seen.insert key, false)
   | none => (st.nodes, st.seen, st.full)
 
--- A key or node with no entry has seen no kind yet: the empty list is the meaning.
+-- A key with no entry in a pair map has seen no kind yet.
 set_option linter.tazuna.silentDefault false in
+/-- The kinds a pair map records at a node's key. -/
+def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
+
 def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
   let mc := moveChecked w checks n x
@@ -555,12 +548,12 @@ def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat)
     transitions := st.transitions + mc.2.2
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
-        let es := st.pairIn.getD key []
+        let es := kindsAt st.pairIn key
         if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
       | _, _, _ => st.pairIn
     pairOut := match kind with
       | some b =>
-        let ks := st.pairOut.getD nk []
+        let ks := kindsAt st.pairOut nk
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
@@ -596,13 +589,11 @@ def BfsState.init (v : ServiceV) (w : Written) : BfsState v :=
     faults := #[], responses := #[], commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
--- A node's key with no entry was reached by no accepted input yet: the empty list is the meaning.
-set_option linter.tazuna.silentDefault false in
 def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
   (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
     | some (n, _, _) =>
       let nk := n.key
-      (st.pairIn.getD nk []).foldl (fun acc (a, i, x) => (st.pairOut.getD nk []).foldl (fun acc b => match acc.get? (a, b) with
+      (kindsAt st.pairIn nk).foldl (fun acc (a, i, x) => (kindsAt st.pairOut nk).foldl (fun acc b => match acc.get? (a, b) with
         | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}

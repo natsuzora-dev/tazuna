@@ -102,10 +102,8 @@ inductive Expect where
   | applied (event : v.event.den0)
   | sent (id : Nat) (external name : String) (input : WireVal)
 
--- No answer target means no answered line.
-set_option linter.tazuna.silentDefault false in
 def expects (x : Input v) (answerTo : Option String) (r : Result v) : List (Expect v) :=
-  (answerTo.map fun to => [Expect.answered to r.outcome]).getD [] ++ (x.shownEvents r.events).map .applied ++
+  answerTo.toList.map (Expect.answered · r.outcome) ++ (x.shownEvents r.events).map .applied ++
     r.out.map fun o => .sent o.id o.external o.name o.input
 
 def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line

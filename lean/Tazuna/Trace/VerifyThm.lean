@@ -693,7 +693,7 @@ theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (
     | nil => exact hf.elim
     | cons t ets =>
       obtain ⟨hte, hs⟩ := hf
-      simp only [Tree.leavess, List.flatMap_cons, Expect.keys, hte, Option.map_some, Option.getD_some]
+      simp only [Tree.leavess, List.flatMap_cons, Expect.keys, hte, Option.toList_some, List.flatMap_nil, List.append_nil]
       rw [ih hs]
 
 theorem treeW_congr {β β' : Key → Name} {now : Int} {e : Expect v} {l : Line}
@@ -768,7 +768,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
     simp only [expects, List.mem_append, List.mem_map] at he
     rcases he with (he | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
     · cases a <;> simp at he
-      exact .inl ⟨_, rfl, he⟩
+      exact .inl ⟨_, rfl, he.symm⟩
     · exact .inr (.inl ⟨ev, rfl⟩)
     · exact .inr (.inr ⟨o, ho, rfl⟩)
   intro e he e' he' hh
