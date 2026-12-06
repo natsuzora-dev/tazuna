@@ -60,7 +60,8 @@ inductive Node where
   | bin (op : String) (left right : Expr)
   | un (op : String) (arg : Expr)
 inductive Arg where
-  | mk (pos : At) (label : Option String) (value : Option Expr)
+  | value (pos : At) (label : Option String) (value : Expr)
+  | shorthand (pos : At) (label : String)
 inductive Param where
   | mk (name : String) (ty : SurfaceTy) (annotation : Option SurfaceTy)
 inductive Stmt where
@@ -215,10 +216,9 @@ partial def readPat (j : Json) : ReadM Pat := do
 
 mutual
 partial def readArg (j : Json) : ReadM Arg := do
-  let label ← optStr j "label"
   match opt j "value" with
-  | some v => let v ← readExpr v; pure (.mk v.pos label (some v))
-  | none => pure (.mk (← readAt j) label none)
+  | some v => let v ← readExpr v; pure (.value v.pos (← optStr j "label") v)
+  | none => pure (.shorthand (← readAt j) (← str j "label"))
 
 partial def readStmt (j : Json) : ReadM Stmt := do
   match ← str j "stmt" with

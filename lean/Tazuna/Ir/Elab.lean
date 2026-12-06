@@ -384,25 +384,23 @@ def etaCtor (pos : At) (ann : SurfaceTy) (type variant : String) (ps : List Surf
   let at_ (k : Nat) : At := ⟨pos.line, pos.col + k⟩
   .mk pos ann (.lam ((names.zip ps).map fun (n, p) => .mk n p none) none
     (.mk pos r (.ctor type variant ((names.zip ps).zipIdx.map fun ((n, p), k) =>
-      .mk (at_ k) none (some (.mk (at_ k) p (.var n)))))))
+      .value (at_ k) none (.mk (at_ k) p (.var n))))))
 
 def etaCapture (pos : At) (ann p r : SurfaceTy) (label : Option String) (f : Surface.Expr)
     (before after : List Surface.Arg) : Surface.Expr :=
   let holePos := match before.getLast? with
-    | some (.mk ⟨l, c⟩ _ _) => ⟨l, c + 1⟩
+    | some (.value ⟨l, c⟩ ..) | some (.shorthand ⟨l, c⟩ _) => ⟨l, c + 1⟩
     | none => pos
-  let args := before ++ [.mk holePos label (some (.mk holePos p (.var "$")))] ++ after
+  let args := before ++ [.value holePos label (.mk holePos p (.var "$"))] ++ after
   let body : Surface.Node := match f with
     | .mk _ _ (.ctor type variant []) => .ctor type variant args
     | _ => .call f args
   .mk pos ann (.lam [.mk "$" p none] none (.mk pos r body))
 
--- The parser gives every shorthand argument a label, so the default is never read.
-set_option linter.tazuna.silentDefault false in
 def placedArgs (args : List Surface.Arg) : List (Placed Slot) :=
   args.map fun
-    | .mk pos label (some v) => { pos, label, value := .expr v }
-    | .mk pos label none => { pos, label, value := .expr (shorthand pos (label.getD "")) }
+    | .value pos label v => { pos, label, value := .expr v }
+    | .shorthand pos label => { pos, label := some label, value := .expr (shorthand pos label) }
 
 -- Message text prints an unknown type argument as `?`; a function without declared labels takes none per parameter.
 set_option linter.tazuna.silentDefault false in
@@ -469,9 +467,9 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
       let (_, labels) ← variantIndex pos d vs variant
       let [fs] := vs | fail pos s!"record update on {type}, which has several variants"
       let given ← fields.mapM fun
-        | .mk _ (some l) (some e) => pure (l, Slot.expr e)
-        | .mk p (some l) none => pure (l, Slot.expr (shorthand p l))
-        | .mk p none _ => fail p "a record update field needs a label"
+        | .value _ (some l) e => pure (l, Slot.expr e)
+        | .shorthand p l => pure (l, Slot.expr (shorthand p l))
+        | .value p none _ => fail p "a record update field needs a label"
       if let some l := nodup (given.map (·.1)) then fail pos s!"record update sets {l} twice"
       for (l, _) in given do
         unless labels.contains (some l) do fail pos s!"{variant} has no field labelled {l}"

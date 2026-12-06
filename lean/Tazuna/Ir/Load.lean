@@ -18,11 +18,9 @@ structure Global where
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
 
--- An argument or clause without an expression references nothing.
-set_option linter.tazuna.silentDefault false in
 partial def refs : Surface.Expr → List (String × At × List (String × SurfaceTy))
   | .mk pos _ node =>
-    let args (as : List Surface.Arg) := as.flatMap fun | .mk _ _ v => (v.map refs).getD []
+    let args (as : List Surface.Arg) := as.flatMap fun | .value _ _ v => refs v | .shorthand .. => []
     match node with
     | .int _ | .str _ | .var _ => []
     | .ref n targs => [(n, pos, targs)]
@@ -37,7 +35,7 @@ partial def refs : Surface.Expr → List (String × At × List (String × Surfac
       | .let_ _ _ _ v | .expr v => refs v
       | .use _ _ c => refs c
     | .case ss cs => ss.flatMap refs ++ cs.flatMap fun
-      | .mk _ g b => (g.map refs).getD [] ++ refs b
+      | .mk _ g b => g.toList.flatMap refs ++ refs b
     | .list es | .tuple es => es.flatMap refs
 
 def Global.refs (g : Global) : List (String × At × List (String × SurfaceTy)) :=
