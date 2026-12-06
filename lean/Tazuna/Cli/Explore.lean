@@ -99,15 +99,17 @@ def _root_.Tazuna.Explore.FieldValues.json : FieldValues → Json
   | .strs path s => sourcesJson (fun x => Json.str x.1) path "String" s
   | .dates path s => sourcesJson Lean.toJson path "Date" s
 
-def exploreScope (name : String) (T : List TypeDecl) (v : ServiceV) (b : BoundsV v.records) (tries : Tries)
-    (c : Coverage) (uses : List TimeUse) : List (LineField × Json) :=
+def exploreScope {v : ServiceV} (name : String) (b : BoundsV v.records) (tries : Tries) : List (LineField × Json) :=
   let sc := tries.scope
-  [(.model, Json.str name), (.depth, Lean.toJson c.depth), (.stopped, Json.str c.stopped.name),
-    (.exploreDepth, Lean.toJson sc.exploreDepth),
+  [(.model, Json.str name), (.exploreDepth, Lean.toJson sc.exploreDepth),
     (.exploreStates, Lean.toJson sc.exploreStates),
     (.itemsAtMost, Lean.toJson sc.itemsAtMost),
-    (.waits, Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b ++
-  [(.values, Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
+    (.waits, Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b
+
+def exploreCoverage (T : List TypeDecl) (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
+    List (LineField × Json) :=
+  [(.depth, Lean.toJson c.depth), (.stopped, Json.str c.stopped.name),
+    (.values, Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none
       else some (LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map (·.json)).toArray),
@@ -216,12 +218,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
-    let scope := exploreScope name c.T v sv.b tries cov (timeUses v)
+    let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
+      (.coverage, LineField.object (exploreCoverage c.T v tries cov (timeUses v)))]
     let common (t : Target) := [(.service, Json.str v.name), targetField c.spec v.name t]
     let chk := c.checked v sv.mem
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
-    printLine (.explore .covered) [(.service, Json.str v.name), (.scope, LineField.object scope),
-      (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)]
+    printLine (.explore .covered) ([(.service, Json.str v.name)] ++ scope ++ [
+      (.states, Json.arr (cov.levels.map Lean.toJson).toArray), (.transitions, Lean.toJson cov.transitions)])
     let mut firstCheck := 0
     for pr in taken do
       let ⟨⟨t, objects⟩, _, _⟩ := pr
@@ -261,8 +264,8 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
         | some (_, steps, more) =>
           (row.metKind, [(.trace, Json.str (linePath (System.FilePath.mk dir / file))), (.steps, Lean.toJson steps)] ++ more)
         | none =>
-          if judgesUnmet v then (row.unmetKind, [(.scope, LineField.object scope), assumes row.assumes])
-          else (.inconclusive, [(.scope, LineField.object scope)])
+          if judgesUnmet v then (row.unmetKind, scope ++ [assumes row.assumes])
+          else (.inconclusive, scope)
       match row.met with
       | some (tr, _) => writeTrace dir file tr
       | none =>

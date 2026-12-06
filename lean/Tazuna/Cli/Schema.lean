@@ -211,9 +211,10 @@ def orderShape : Shape :=
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
   onKinds .stepsAtMost [.search .unreached, .search .unsettled], onKinds .resourceLimit [.undecided .unknown],
-  onKinds .depth exploreScoped, onKinds .stopped exploreScoped, onKinds .exploreDepth exploreScoped,
-  onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped, onKinds .waits exploreScoped,
-  onKinds .values exploreScoped, onKinds .uncoveredTimes exploreScoped, onKinds .untried exploreScoped]
+  onKinds .exploreDepth exploreScoped, onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped,
+  onKinds .waits exploreScoped]
+
+def coverageShape : Shape := .obj [req .depth, req .stopped, req .values, req .uncoveredTimes, req .untried]
 
 def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
   opt .boundaries "in an entry of values, not of untried", opt .modelValues "in an entry of values, not of untried"])
@@ -268,7 +269,8 @@ def LineField.spec : LineField → FieldSpec
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
   | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type", .list ownShape⟩
-  | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads", scopeShape⟩
+  | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads, as the model writes them", scopeShape⟩
+  | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried and left untried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩
   | .bounds => ⟨"the written bounds the verdict speaks of (explore checks a step into a state past them but keeps no such state, so no run through one is covered)", .obj [req .atMost, req .except]⟩
   | .atMost => ⟨"the most items: of every list, bag and table a state or an input holds, or of what one bound bounds", .int⟩

@@ -168,7 +168,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
     `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.times_cover,
-    `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .scope, req .assumes]⟩
+    `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
     `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .trace, req .steps,
@@ -176,14 +176,14 @@ def ExploreKind.explanation : ExploreKind → Explanation
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
       `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
-    [req .service, req .target, req .scope, req .assumes]⟩
+    [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .trace, req .steps]⟩
   | .pairUnreached => ⟨docOf% ExploreKind.pairUnreached, .theorems [`Tazuna.Explore.explore_pairs_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover],
-    [req .service, req .target, req .scope, req .assumes]⟩
-  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .scope]⟩
-  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .states, req .transitions]⟩
+    [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
+  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .scope, req .coverage]⟩
+  | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .coverage, req .states, req .transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
