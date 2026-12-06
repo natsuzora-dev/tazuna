@@ -502,6 +502,20 @@ def Target.stepped : Target → Bool
   | .fault _ | .response _ | .commute .. => true
   | _ => false
 
+section
+/-- A target of each kind, to hold `Tazuna.Verdict.finalBasis` to the kinds prove's verdicts admit. -/
+private def sampleTarget : Target.Tag → Target
+  | .fault => .fault .cascade
+  | .response => .response ""
+  | .behavior => .behavior (.event none)
+  | .commute => .commute ⟨.command, "", "", none⟩ ⟨.command, "", "", none⟩
+  | .pair => .pair (.command "" none) (.command "" none)
+
+#guard Target.Tag.all.all fun t =>
+  (Tazuna.Verdict.finalBasis t (.prove ⟨.proved, by decide⟩)).isSome == (sampleTarget t).settles &&
+    (Tazuna.Verdict.finalBasis t (.prove ⟨.withinBounds, by decide⟩)).isSome == (sampleTarget t).stepped
+end
+
 /-- prove's verdict on the target `t`: each kind says which targets it can be of. -/
 inductive ProveVerdict (t : Target) where
   | proved (h : t.settles = true)

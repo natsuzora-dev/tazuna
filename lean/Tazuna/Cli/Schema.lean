@@ -14,13 +14,17 @@ inductive Basis where
   | theorems (names : List Name)
   | definitional (why : String)
   | notAVerdict
+deriving BEq
 
 ctor_tags Basis
 
+ctor_tags Cli.Target
+
 inductive Backing where
   | basis (b : Basis)
-  /-- A `Target.final` line repeats a verdict, so each verdict it can carry has its own basis. -/
-  | ofVerdict (basis : Verdict → Basis)
+  /-- A `Target.final` line repeats a verdict, so each verdict it can carry, on each kind of target that can carry it,
+  has its own basis: none where no target of the kind gets the verdict. -/
+  | ofVerdict (basis : Cli.Target.Tag → Verdict → Option Basis)
 
 ctor_tags Backing
 
@@ -96,7 +100,6 @@ ctor_tags Ir.FaultTarget
 ctor_tags Ir.BehaviorTarget
 ctor_tags Ir.InputKind
 ctor_tags Cli.RequestKind
-ctor_tags Cli.Target
 ctor_tags Cli.InputStep
 ctor_tags Ir.ResponseV.Part
 
@@ -230,7 +233,8 @@ where
 def ownShape : Shape := .union (Cli.RequestKind.Tag.all.map fun t => (t.name,
   [req .name, req .payload, opt .digest "where a kind of other content has its name and payload"]))
 
-def targetArms : List (String × List Slot) := Cli.Target.Tag.all.flatMap fun
+/-- The arms of a target of each kind, by the tag a line's target carries. -/
+def targetArmsOf : Cli.Target.Tag → List (String × List Slot)
   | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
   | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
   | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
@@ -250,6 +254,8 @@ where
     | .answered => [req .query]
     | .event => [opt .variant "for an event of one variant"]
     | .request => [req .external, req .name]
+
+def targetArms : List (String × List Slot) := Cli.Target.Tag.all.flatMap targetArmsOf
 
 def targetShape : Shape := .union targetArms
 
@@ -391,8 +397,9 @@ def LineField.spec : LineField → FieldSpec
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
-  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict the line can carry)", basisShape⟩
-  | .byVerdict => ⟨"per verdict the line can carry, what backs a line with it, as basis gives it", .list (.union (Basis.Tag.all.map fun t => (t.name, req .verdict :: t.slots)))⟩
+  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict and kind of target the line can carry)", basisShape⟩
+  | .byVerdict => ⟨"per verdict the line can carry and the kinds of target that carry it, what backs a line with it, as basis gives it", .list (.union (Basis.Tag.all.map fun t => (t.name, req .verdict :: req .targetTags :: t.slots)))⟩
+  | .targetTags => ⟨"the tags a line's target carries, of the targets a line with the verdict is backed this way for", .list (.enum Cli.targetTags)⟩
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩

@@ -18,7 +18,8 @@ def Basis.names : Basis → List Name
 
 def Backing.names : Backing → List Name
   | .basis b => b.names
-  | .ofVerdict byVerdict => Verdict.all.flatMap (byVerdict · |>.names)
+  | .ofVerdict byVerdict => Verdict.all.flatMap fun v => Cli.Target.Tag.all.flatMap fun t =>
+    ((byVerdict t v).map (·.names)).toList.flatten
 
 /-- A kind's meaning, what backs its lines, and the fields they carry. Only `Target.final`'s backing is per verdict, so
 every other kind's explanation is an `Explanation Basis`. -/
@@ -218,18 +219,23 @@ def Verdict.lineBasis : Verdict → Basis
   | .explore k => (ExploreKind.explanation k.1).backedBy
   | .undecided k => (UndecidedKind.explanation k.1).backedBy
 
-/-- What backs a `Target.final` line with the verdict: the line it repeats; for prove's verdict, the theorems that bring
-every input kind's and commute place's lines to it where it aggregates them, and the one that keeps it past later lines
-that judge nothing; for a later stage's, the one that gives each target that stage took a final line. -/
-def Verdict.finalBasis (v : Verdict) : Basis :=
-  match v, v.lineBasis with
-  | .prove ⟨.proved, _⟩, _ => .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.responseVerdict_proved,
-    `Tazuna.Cli.finalKind_inconclusive]
-  | .prove ⟨.withinBounds, _⟩, _ => .theorems [`Tazuna.Smt.faultVerdict_within, `Tazuna.Smt.responseVerdict_within,
-    `Tazuna.Smt.commuteVerdict_within, `Tazuna.Cli.finalKind_inconclusive]
-  | .prove _, .theorems ns => .theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive])
-  | _, .theorems ns => .theorems (ns ++ [`Tazuna.Cli.finalKind_isSome])
-  | _, b => b
+/-- What backs a `Target.final` line with the verdict on a target of kind `t`: the line it repeats and, for prove's
+verdicts, the theorem that keeps it past later lines that judge nothing; for a later stage's, the one that gives each
+target that stage took a final line. Where prove's proved or withinBounds aggregates input kind or commute place lines,
+the theorem that does so for that kind of target stands for the line; none where prove gives no such target the verdict. -/
+def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
+  let prove (n : Name) : Option Basis := some (.theorems [n, `Tazuna.Cli.finalKind_inconclusive])
+  match v, t, v.lineBasis with
+  | .prove ⟨.proved, _⟩, .fault, _ => prove `Tazuna.Smt.faultVerdict_proved
+  | .prove ⟨.proved, _⟩, .response, _ => prove `Tazuna.Smt.responseVerdict_proved
+  | .prove ⟨.proved, _⟩, _, _ => none
+  | .prove ⟨.withinBounds, _⟩, .fault, _ => prove `Tazuna.Smt.faultVerdict_within
+  | .prove ⟨.withinBounds, _⟩, .response, _ => prove `Tazuna.Smt.responseVerdict_within
+  | .prove ⟨.withinBounds, _⟩, .commute, _ => prove `Tazuna.Smt.commuteVerdict_within
+  | .prove ⟨.withinBounds, _⟩, _, _ => none
+  | .prove _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive]))
+  | _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_isSome]))
+  | _, _, b => some b
 
 namespace Kind
 
@@ -293,7 +299,8 @@ def bare : List String := all.filterMap fun k =>
     | _, _ => false
   let bare := match k.explanation.backedBy with
     | .basis b => backsNothing b k.exit
-    | .ofVerdict byVerdict => Verdict.all.any fun v => backsNothing (byVerdict v) v.kind.exit
+    | .ofVerdict byVerdict => Verdict.all.any fun v => Cli.Target.Tag.all.any fun t =>
+      (byVerdict t v).any (backsNothing · v.kind.exit)
   if bare then some k.name else none
 
 /-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. -/
@@ -342,8 +349,12 @@ def explainFields (k : Kind) : List (LineField × Json) :=
   let basis := match e.backedBy with
     | .basis b => basisFields b
     | .ofVerdict byVerdict => [(.tag, Json.str Backing.Tag.ofVerdict.name),
-        (.byVerdict, Json.arr (Verdict.all.map fun v =>
-          LineField.object ((.verdict, Json.str v.kind.name) :: basisFields (byVerdict v))).toArray)]
+        (.byVerdict, Json.arr (Verdict.all.flatMap (fun v =>
+          let backed := Cli.Target.Tag.all.filterMap fun t => (byVerdict t v).map (t, ·)
+          (backed.map (·.2)).eraseDups.map fun b =>
+            let tags := (backed.filter (·.2 == b)).flatMap fun (t, _) => (targetArmsOf t).map (·.1)
+            LineField.object ((.verdict, Json.str v.kind.name) ::
+              (.targetTags, Json.arr (tags.map Json.str).toArray) :: basisFields b))).toArray)]
   [(.explained, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
     (.basis, LineField.object basis), (.fields, slotsJson e.slots)]
 
