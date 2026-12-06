@@ -29,10 +29,14 @@ def widenedSlot : Slot := onTag .widened [.target, .tag] [Cli.Target.Tag.commute
 
 def stepSlot : Slot := onTag .step [.target, .tag] (Cli.targetTags.filter (· != Cli.Target.Tag.commute.name))
 
-def undecidedStep : Slot :=
-  opt .step "for prove, except on a commute question, and for search where one input kind's step has the gap"
+def targetQuestions : List String :=
+  (Cli.LineQuestion.ctorNames.filter (· != "bounds")) ++ Cli.SearchQuestion.ctorNames
 
-def questionTarget : Slot := opt .target "absent for a question about the bounds, which no target names"
+def steppedQuestions : List String := ["bounds", "target", "responseBounds"]
+
+def undecidedSlots : List Slot :=
+  [req .service, req .stage, req .question, onTag .target [.question] targetQuestions,
+    onTag .steps [.stage] [Cli.Stage.search.ctorName], widenedSlot]
 
 def InternalKind.explanation : InternalKind → Explanation
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict,
@@ -193,11 +197,11 @@ def ExploreKind.explanation : ExploreKind → Explanation
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
-    [req .service, questionTarget, undecidedStep,
-      opt .depth "for search", narrowed .cause (Smt.Unknown.Tag.all.map (·.name)), req .scope, widenedSlot]⟩
+    undecidedSlots ++ [onTag .step [.question] steppedQuestions, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
+      req .scope]⟩
   | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
-    [req .service, questionTarget, undecidedStep,
-      req .gap, widenedSlot]⟩
+    undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds; for search, \
+      where the gap is at one input kind, which the step names", req .gap]⟩
   | .tryLimit => ⟨s!"{docOf% UndecidedKind.tryLimit} The most tries verify makes is a fixed number: {Trace.tryLimit}.",
     .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line]⟩
 

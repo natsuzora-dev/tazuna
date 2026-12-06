@@ -37,6 +37,46 @@ inductive CommuteDiff where
 
 ctor_names CommuteDiff
 
+/-- The stage that asked a question it could not decide. -/
+inductive Stage where
+  | prove
+  | search
+
+ctor_names Stage
+
+/-- The question a prove line answers, per input kind or per commute pair. -/
+inductive LineQuestion where
+  /-- Does a step of the kind go past the bounds. -/
+  | bounds
+  /-- Does a step of the kind break the target. -/
+  | target (g : Target)
+  /-- Does a step of the kind, tracking the response's waiting trigger, go past the bounds. -/
+  | responseBounds (g : Target)
+  /-- Do the two own kinds' steps go past the bounds. -/
+  | commuteBounds (g : Target)
+  /-- Do the two own kinds end alike in both orders. -/
+  | commute (g : Target)
+deriving DecidableEq
+
+ctor_names LineQuestion
+
+def LineQuestion.ofTarget : Option Target → LineQuestion
+  | some g => .target g
+  | none => .bounds
+
+def LineQuestion.target? : LineQuestion → Option Target
+  | .bounds => none
+  | .target g | .responseBounds g | .commuteBounds g | .commute g => some g
+
+/-- The question search asks of a target. -/
+inductive SearchQuestion where
+  /-- Does a run within the steps searched reach the behavior target. -/
+  | reach
+  /-- Does a run within the steps searched break the fault target. -/
+  | «break»
+
+ctor_names SearchQuestion
+
 end Cli
 
 ctor_tags Trace.LineError
@@ -245,6 +285,8 @@ def LineField.spec : LineField → FieldSpec
   | .service => ⟨"the service", .str⟩
   | .scenario => ⟨"the scenario", .str⟩
   | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
+  | .stage => ⟨"the stage that asked the question it could not decide: prove or search", .enum Cli.Stage.ctorNames⟩
+  | .question => ⟨"the question left undecided. prove's, per input kind or commute pair: bounds (does a step of the kind go past the bounds), target (does the step break the target), responseBounds (does the step, tracking the response's waiting trigger, go past the bounds), commuteBounds (do the two own kinds' steps go past the bounds) or commute (do the two own kinds end alike in both orders); search's, per target: reach (does a run of at most stepsAtMost inputs reach the behavior target) or break (does one break the fault target)", .enum (Cli.LineQuestion.ctorNames ++ Cli.SearchQuestion.ctorNames)⟩
   | .step => ⟨"the input kind the question is about: a command or query, an answer to an external's request from a requester, an answer that matches no pending request, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
@@ -295,7 +337,7 @@ def LineField.spec : LineField → FieldSpec
   | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or input", .list .str⟩
   | .stepsAtMost => ⟨"the most inputs searched", .int⟩
   | .resourceLimit => ⟨"the solver's resource limit per question", .int⟩
-  | .depth => ⟨"for explore, the most inputs of every run covered; for search, the number of inputs of the run searched when the solver gave up", .int⟩
+  | .depth => ⟨"the most inputs of every run explore covered", .int⟩
   | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, exploreStates, a level hit explore's states before its depth, or exploreDepth, it reached explore's depth with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
   | .exploreDepth => ⟨"explore's cap on the inputs of a run", .int⟩
   | .exploreStates => ⟨"explore's cap on the states it keeps", .int⟩
@@ -325,7 +367,7 @@ def LineField.spec : LineField → FieldSpec
   | .events => ⟨"the events an order applied", .list .wire⟩
   | .queued => ⟨"the own effects an order left waiting", .list effectShape⟩
   | .trigger => ⟨"for a response, the waiting trigger whose deadline the step lets go, moves later or passes", .wire⟩
-  | .steps => ⟨"the number of inputs of the run", .int⟩
+  | .steps => ⟨"the number of inputs of the run: the run found, or, on search's Undecided lines, the runs the search could not decide (the solver gave up on, a run of which the encoding has no terms for, or a solver model of which Lean did not read or replay)", .int⟩
   | .expected => ⟨"the trace lines, as text, the snapshot or the spec has there: for test, the snapshot's line, none where the snapshot has no line there or there is no snapshot", .list .str⟩
   | .actual => ⟨"the trace lines, as text, the run or the trace has there: for test, the run's line, none where the run has no line there", .list .str⟩
   | .gap => ⟨"what the encoding is not exact for: a construct of the spec it has no terms for, or a solver model Lean cannot read or replay", .str⟩

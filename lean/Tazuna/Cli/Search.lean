@@ -76,23 +76,23 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
-  let undecided (step : Option InputStep) (r : Unencodable) : Except String (SearchResult α) :=
+  let undecided (steps : Nat) (step : Option InputStep) (r : Unencodable) : Except String (SearchResult α) :=
     let (kind, fields) := gapLine c.T s.L r
-    .ok (.undecided kind (step.toList.map ((.step, ·.json)) ++ fields))
+    .ok (.undecided kind (step.toList.map ((.step, ·.json)) ++ (.steps, Lean.toJson steps) :: fields))
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
     | none => return .error (fail s!"depth {j} was never built")
-    | some (.error r) => return .error (undecided none r)
+    | some (.error r) => return .error (undecided j none r)
     | some (.ok r) => return .ok r
   let L := s.L
-  let mut gap : Option (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable) := none
+  let mut gap : Option (Nat × SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
     let rd ← match ← depth d with
       | .error e => return e
       | .ok r => pure r
-    if gap.isNone then gap := rd.gaps.head?
+    if gap.isNone then gap := rd.gaps.head?.map (d, ·)
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult α))
         (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
       if ps.getLast?.any dead then return .ok none
@@ -117,11 +117,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | some (a, _) => pure a
         | none => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
-        .open (.undecided .unencodable) [(.gap, Json.str s!"a solver model of {d} steps {why}")]
+        .open (.undecided .unencodable) [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
-        return .ok (.open (.undecided .unknown) [(.depth, Lean.toJson d), (.cause, Json.str cause.name)])
+        return .ok (.open (.undecided .unknown) [(.steps, Lean.toJson d), (.cause, Json.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
@@ -163,7 +163,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
   match gap with
-  | some (inp, r) => return undecided (some (inp.step (answerStep (Content.sites c.T c.program.defs) (shapes s.v)))) r
+  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
@@ -298,7 +298,9 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
       verdicts := verdicts.push (job.service, job.target, kind)
-      printLine kind (rm.undecided kind (common ++ fields))
+      let question : SearchQuestion := if res matches .reach _ then .reach else .«break»
+      printLine kind (rm.undecided kind (common ++ [(.stage, Json.str Stage.search.ctorName),
+        (.question, Json.str question.ctorName)] ++ fields))
   return some ⟨unfinished.toList, verdicts.toList⟩
 
 end Tazuna.Cli

@@ -8,7 +8,7 @@ open Lean (Json)
 /-- A field of an output line, top-level or nested in one of its objects. The constructor's name is the key, so no two
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
-  | message | file | line | col | service | scenario | scenarioStep | step | trace | snapshot
+  | message | file | line | col | service | scenario | scenarioStep | stage | question | step | trace | snapshot
   | target | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
   | payload | digest | firstOwn | secondOwn | firstInput | secondInput
   | cause | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count | ms

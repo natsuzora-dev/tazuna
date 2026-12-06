@@ -88,20 +88,6 @@ def LineStep.index? : LineStep → Option Nat
   | .kind k _ => some k
   | _ => none
 
-inductive LineQuestion where
-  | bound
-  | target (g : Target)
-  | respBound (g : Target)
-deriving DecidableEq
-
-def LineQuestion.ofTarget : Option Target → LineQuestion
-  | some g => .target g
-  | none => .bound
-
-def LineQuestion.target? : LineQuestion → Option Target
-  | .bound => none
-  | .target g | .respBound g => some g
-
 inductive LineAnswer where
   | unsat
   | model (fields : List (LineField × Json))
@@ -200,11 +186,8 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
-def boundReport (service : String) (step : LineStep) : Smt.Answer → Except String Report :=
-  reportOf service step .bound fun _ => .ok (.model [])
-
-def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answer → Except String Report :=
-  reportOf service step (.respBound g) fun _ => .ok (.model [])
+def boundReport (service : String) (step : LineStep) (q : LineQuestion) : Smt.Answer → Except String Report :=
+  reportOf service step q fun _ => .ok (.model [])
 
 def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (resp : ResponseV v.records v.event) (here : LineStep) (inp : SymInput L v (shapes v) senv.nT) :
@@ -282,7 +265,7 @@ def commuteDiff (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : 
 
 def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) :
     Smt.Answer → Except String Report :=
-  reportOf v.name step (.target g) fun vs =>
+  reportOf v.name step (.commute g) fun vs =>
     let M := modelOf vs
     match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L c.T, decodeOwn L c.P v k1 (M.vars (commuteVar v)),
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
@@ -301,20 +284,21 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
-def gapItems (L : Layout) (step : LineStep) (g : Option Target) (r : Unencodable) :
+def gapItems (L : Layout) (step : LineStep) (q : LineQuestion) (r : Unencodable) :
     List (Item (Obligation (Except String Report))) :=
   let (k, fields) := gapLine c.T L r
-  [.ready ⟨v.name, step, .ofTarget g, .undecided k fields⟩]
+  [.ready ⟨v.name, step, q, .undecided k fields⟩]
 
-def familyItems (L : Layout) (only : Target → Option LineStep → Bool) (g : Target) (step : LineStep) (place : String)
+def commuteItems (L : Layout) (only : Target → Option LineStep → Bool) (g : Target) (step : LineStep) (place : String)
     (built : Except Unencodable (TypedScript × TypedScript)) (report : Smt.Answer → Except String Report)
     (targetUnsat : Bool := false) : Except String (List (Item (Obligation (Except String Report)))) :=
   match built with
-  | .error r => .ok (gapItems c v L step (some g) r)
+  | .error r => .ok (gapItems c v L step (.commute g) r)
   | .ok (bq, tq) => .ok (if only g (some step) then
-      [.ask v.name .bound ⟨["bound", v.name, g.text, place], bq.script, boundReport v.name step⟩,
-        if targetUnsat then .ready ⟨v.name, step, .target g, .unsat⟩
-        else .ask v.name (.target g) ⟨["target", v.name, g.text, place], tq.script, report⟩]
+      [.ask v.name (.commuteBounds g) ⟨["bound", v.name, g.text, place], bq.script,
+          boundReport v.name step (.commuteBounds g)⟩,
+        if targetUnsat then .ready ⟨v.name, step, .commute g, .unsat⟩
+        else .ask v.name (.commute g) ⟨["target", v.name, g.text, place], tq.script, report⟩]
     else [.skipped v.name step g])
 
 -- The bound question has no target, and its name says so.
@@ -349,16 +333,16 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         if only g (some step) then
           match Sound.get (respQuestions L senv resp inp a) (respQuestions_ofService c sv.mem hr senv inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (.respBound g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
-                respBoundReport v.name step g⟩,
+            items := items ++ [.ask v.name (.responseBounds g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
+                boundReport v.name step (.responseBounds g)⟩,
               .ask v.name (.target g) ⟨["response", v.name, g.text, inp.place an], tq.script,
                 respReport c v (c.checked v sv.mem) L senv sv.callerData resp step inp⟩]
-          | .error r => items := items ++ gapItems c v L step (some g) r
+          | .error r => items := items ++ gapItems c v L step (.target g) r
         else items := items ++ [.skipped v.name step g]
     match Sound.get (questions L c.T c.P v senv sv.coded inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
     | .error r =>
       gapKinds := gapKinds ++ [k]
-      items := items ++ gapItems c v L step none r
+      items := items ++ gapItems c v L step .bounds r
     | .ok ⟨(gs, qs), _⟩ =>
       for g in gs do
         unless named.contains g do named := named ++ [g]
@@ -392,10 +376,10 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     let ask := L.commuteAsk c.P v senv k1 k2
     places := places ++ [(g, decide (ask = .none))]
     if ask = .none then
-      items := items ++ [if only g (some step) then .ready ⟨v.name, step, .target g, .unsat⟩
+      items := items ++ [if only g (some step) then .ready ⟨v.name, step, .commute g, .unsat⟩
         else .skipped v.name step g]
       continue
-    items := items ++ (← familyItems c v L only g step s!"own {k1} {k2}"
+    items := items ++ (← commuteItems c v L only g step s!"own {k1} {k2}"
         ((Sound.get (commuteQuestions L c.T c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let commutes : List Aimed := (ownPairs.map fun (a, b, _) => (a, b)).eraseDups.map fun (a, b) =>
@@ -434,7 +418,7 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     Report → Option (Kind × List (LineField × Json))
   | ⟨s, .initial, .target g, .unsat⟩ =>
     some (.prove .notViolated, [(.service, Json.str s), targetField spec s g])
-  | ⟨s, step, .target g, .unsat⟩ =>
+  | ⟨s, step, .target g, .unsat⟩ | ⟨s, step, .commute g, .unsat⟩ =>
     let common := [(.service, Json.str s), targetField spec s g] ++ step.field ++ [assumes g] ++
       widenedField g
     let bounds := match g with
@@ -444,15 +428,17 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     some <| match bounds with
       | none => (.prove .proved, common)
       | some bs => (.prove .withinBounds, common ++ [m.field bs])
-  | ⟨_, _, .bound, .unsat⟩ | ⟨_, _, .bound, .model _⟩ | ⟨_, _, .respBound _, .unsat⟩ | ⟨_, _, .respBound _, .model _⟩ =>
+  | ⟨_, _, .bounds, .unsat⟩ | ⟨_, _, .bounds, .model _⟩ | ⟨_, _, .responseBounds _, .unsat⟩
+  | ⟨_, _, .responseBounds _, .model _⟩ | ⟨_, _, .commuteBounds _, .unsat⟩ | ⟨_, _, .commuteBounds _, .model _⟩ =>
     none
   | ⟨s, .initial, .target g, .model fields⟩ =>
     some (.prove .violated, [(.service, Json.str s), targetField spec s g] ++ fields)
-  | ⟨s, step, .target g, .model fields⟩ =>
+  | ⟨s, step, .target g, .model fields⟩ | ⟨s, step, .commute g, .model fields⟩ =>
     some (.prove .unproved, [(.service, Json.str s), targetField spec s g] ++ step.field ++ fields ++
       [assumes g] ++ widenedField g)
   | ⟨s, step, q, .undecided k fields⟩ =>
-    some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
+    some (k, m.undecided k ([(.service, Json.str s), (.stage, Json.str Stage.prove.ctorName),
+      (.question, Json.str q.ctorName)] ++ (q.target?.map (targetField spec s)).toList ++
       step.field ++ fields ++ q.target?.toList.flatMap widenedField))
 where
   widenedField : Target → List (LineField × Json)
@@ -591,7 +577,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | some (.error m) => return ← stop m
       | none => return ← stop "a question's job never ran"
   if let some (s, step) := reports.findSome? (fun r => match r with
-      | ⟨s, step, .bound, .model _⟩ | ⟨s, step, .respBound _, .model _⟩ =>
+      | ⟨s, step, .bounds, .model _⟩ | ⟨s, step, .responseBounds _, .model _⟩ | ⟨s, step, .commuteBounds _, .model _⟩ =>
         if (scopes.find? (·.1 == s)).any (·.2.bare) then some (s, step) else none
       | _ => none) then
     return ← stop s!"service {s}, {step.text}: a step left the bounds of a layout with no collection"
@@ -601,7 +587,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let rs := reports.filter (·.service == s)
     let skips := (skipped.filter (·.1 == s)).map (·.2)
     let left (at? : LineStep → Bool) : Bool := rs.any fun
-      | ⟨_, st, .bound, .model _⟩ | ⟨_, st, .bound, .undecided ..⟩ => at? st && st.index?.isSome
+      | ⟨_, st, .bounds, .model _⟩ | ⟨_, st, .bounds, .undecided ..⟩ => at? st && st.index?.isSome
       | _ => false
     let reach (here : Bool) : Option (List (LineField × Json)) := runScope (here || left fun _ => true) sc.fits sc.scope
     let past (step : LineStep) : Option (List (LineField × Json)) := match step with
@@ -612,7 +598,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       if sc.gapKinds.contains k then none
       else
         let here (st : LineStep) := st.index? == some k
-        let bound := match rs.find? (fun r => r.question == .bound && here r.step) with
+        let bound := match rs.find? (fun r => r.question == .bounds && here r.step) with
           | some r => r.status
           | none => .skipped
         let about := (rs.filterMap fun r => match r.question.target? with
@@ -624,14 +610,14 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         some { bound, about }
     let statuses := (List.range sc.kinds).map kindStatus
     let boundOpen := rs.any fun
-      | ⟨_, st, .bound, .undecided ..⟩ => st.index?.isSome
+      | ⟨_, st, .bounds, .undecided ..⟩ => st.index?.isSome
       | _ => false
     let firstUndecided (about : Option Target → Bool) : Option Kind := rs.findSome? fun
       | ⟨_, st, q, .undecided k _⟩ => if about q.target? || (q.target?.isNone && st.index?.isSome) then some k else none
       | _ => none
     let lines (t : Target) := rs.filter (·.question.target? == some t)
     let respLeft (t : Target) : Bool := rs.any fun r => match r.question, r.answer with
-      | .respBound t', .model _ => t' == t
+      | .responseBounds t', .model _ => t' == t
       | q, .undecided .. => q.target? == some t
       | _, _ => false
     let respStatus (t : Target) (k : Nat) : RespStatus :=
@@ -644,7 +630,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       if sc.gapKinds.contains k then ⟨.undecided, .undecided⟩
       else if skips.any fun (st, t') => t' == t && st.index? == some k then ⟨.skipped, .skipped⟩
       else
-        ⟨statusOf (rs.find? fun r => (about r).isSome && r.question matches .respBound _),
+        ⟨statusOf (rs.find? fun r => (about r).isSome && r.question matches .responseBounds _),
           statusOf (rs.find? fun r => (about r).isSome && r.question matches .target _)⟩
     let pairStatus (k : Nat) (unasked : Bool) : PairStatus :=
       let here (st : LineStep) := match st with
@@ -654,7 +640,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         | some r => r.status
         | none => .skipped
       if unasked then .unasked
-      else .asked (statusOf (·.question.target?.isNone)) (statusOf (·.question.target?.isSome))
+      else .asked (statusOf (·.question matches .commuteBounds _)) (statusOf (·.question matches .commute _))
     let pairs := sc.places.zipIdx.map fun ((t, unasked), k) => (t, pairStatus k unasked)
     let verdict (t : Target) : Leaves × Option Kind :=
       match t with
