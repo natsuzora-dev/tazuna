@@ -882,8 +882,8 @@ theorem explore_cascades_agree {P : List AnySite} (chk : Ir.Checked P v) (hv : v
       fun c hc => hbw c (.step ⟨i, hi⟩ hd hc)⟩
   · refine commuteOrders_sound chk hv (a0 := { b with own := dropTwo b.own i k })
       (fun P hP => (hsb P hP).sub_own fun y hy => mem_dropTwo hy) hbi
-      (fun y hy => hbq y (mem_dropTwo hy)) (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hi))
-      (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hk)) ?_
+      (fun y hy => hbq y (mem_dropTwo hy)) (fun P hP => (hsb P hP).own _ (List.getElem_mem hi))
+      (fun P hP => (hsb P hP).own _ (List.getElem_mem hk)) ?_
     obtain ⟨c, k1, k2, hc, h1, h2, hn⟩ := hpairs b (hbw b .refl) i k hi hk hik
     cases hviol : (commuteOrders { b with own := dropTwo b.own i k } b.own[i] b.own[k]).violated with
     | false => rfl

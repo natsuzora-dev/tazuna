@@ -221,7 +221,7 @@ theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i 
     a.state.nextId ≤ b.state.nextId := by
   have hA := ha PartialBijection.refl fun _ _ => rfl
   have hl := runOwn_rel hv (hA.sub_own (xs := a.own.eraseIdx i) fun x hx => List.mem_of_mem_eraseIdx hx).1 rfl
-    (hA.2.2 _ (List.getElem_mem hi))
+    (hA.own _ (List.getElem_mem hi))
   rw [hb] at hl
   rcases hl with ⟨h, -⟩ | ⟨_, _, _, h1, -, -, -, -, -, -, hl, -⟩
   · exact h.elim
@@ -249,7 +249,7 @@ theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
   have hp := hP a ha hJ i j hi hj hij A1 hA1
   obtain ⟨hl, hac⟩ := actual_canon hv (a0 := { a with own := dropTwo a.own i j })
     (fun P hP => (ha P hP).sub_own fun x hx => mem_dropTwo hx)
-    (fun P hP => (ha P hP).2.2 _ (List.getElem_mem hi)) (fun P hP => (ha P hP).2.2 _ (List.getElem_mem hj))
+    (fun P hP => (ha P hP).own _ (List.getElem_mem hi)) (fun P hP => (ha P hP).own _ (List.getElem_mem hj))
   refine ⟨fun c hc => ?_, fun e he => ?_⟩
   · obtain ⟨C1, hk', hC1, hpc⟩ := pick_two a hj hi (Ne.symm hij) hc
     rw [dropTwo_comm _ (Ne.symm hij)] at hC1

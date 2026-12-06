@@ -240,9 +240,7 @@ theorem ownTerm_of_rel {e : Ty} {x y : OwnEffectV e} (h : OwnEffectV.Rel ValRen.
   | command n c i j hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
   | query n c i o hv hf => simp only [ownTerm, Ty.canonBy_rel hσ _ _ _ hv, funTerm_rel hσ hf]
 
-def effTerm {e : Ty} : EffectV e → ErlangTerm
-  | .own x => ownTerm _root_.id (funTerm _root_.id) x
-  | .request _ => .atom ""
+def effTerm {e : Ty} (x : EffectV e) : Option ErlangTerm := x.own?.map (ownTerm _root_.id (funTerm _root_.id))
 
 theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.ownsOf e).Nodup)
     (hc : ∀ key ∈ L.ownsOf e, ∀ t ∈ key.fields, t.comparable = true) {A C : List (OwnSlot L e)}
@@ -267,10 +265,10 @@ theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.o
     exact ⟨x, hx, e.symm⟩
   have hkeys {os : List (OwnEffectV e)} {q : Nat} {zs : List (EffectV e × Nat)}
       (hp : zs.Perm ((os.map EffectV.own).zipIdx q)) :
-      (zs.map fun z => effTerm z.1).Perm (os.map (ownTerm _root_.id (funTerm _root_.id))) := by
+      (zs.map fun z => effTerm z.1).Perm (os.map fun x => some (ownTerm _root_.id (funTerm _root_.id) x)) := by
     have h := hp.map fun z => effTerm z.1
     rwa [show ((os.map EffectV.own).zipIdx q).map (fun z => effTerm z.1) =
-        os.map (ownTerm _root_.id (funTerm _root_.id)) by
+        os.map (fun x => some (ownTerm _root_.id (funTerm _root_.id) x)) by
       rw [show (fun z : EffectV e × Nat => effTerm z.1) = effTerm ∘ Prod.fst from rfl, ← List.map_map,
         List.zipIdx_map_fst, List.map_map]; rfl] at h
   have hreach : ∀ z ∈ zsA ++ zsC, ∃ x, z.1 = .own x ∧ x.Reach P := fun z hz => by
@@ -278,13 +276,13 @@ theorem owns_counts {P : List AnySite} (hP : SitesUnique P) {e : Ty} (hnd : (L.o
     · obtain ⟨x, hx, e⟩ := hmem hpA z hz; exact ⟨x, e, hrA x hx⟩
     · obtain ⟨x, hx, e⟩ := hmem hpC z hz; exact ⟨x, e, hrC x hx⟩
   refine counts_of_perm (ownKey L e) (fun z => effTerm z.1) hzA hzC (fun z hz cz z' hz' cz' h1 h2 => ?_)
-    (((hkeys hpA).trans hp).trans (hkeys hpC).symm)
+    (((hkeys hpA).trans (by simpa only [List.map_map, Function.comp_def] using hp.map some)).trans (hkeys hpC).symm)
   obtain ⟨x, ex, hx⟩ := hreach z hz
   obtain ⟨x', ex', hx'⟩ := hreach z' hz'
   rw [ex] at h1 ⊢
   rw [ex'] at h2 ⊢
-  refine ⟨fun hk => ownTerm_of_rel (OwnEffectV.rel_iff.2 (eff_key hP hc h1 h2 hk hx hx' rfl)),
-    fun ht => ownKey_of_terms hnd hc h1 h2 ht⟩
+  refine ⟨fun hk => congrArg some (ownTerm_of_rel (OwnEffectV.rel_iff.2 (eff_key hP hc h1 h2 hk hx hx' rfl))),
+    fun ht => ownKey_of_terms hnd hc h1 h2 (Option.some.inj ht)⟩
 
 end
 

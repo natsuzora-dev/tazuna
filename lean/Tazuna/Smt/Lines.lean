@@ -73,8 +73,8 @@ theorem cascade_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : Sorte
     (fun _ b hsb hb i j hi hj hij => ?_) fuel a ha.supp ⟨.refl, ha, hcoded, hlive, hco⟩ hr
   obtain ⟨hk, hs, hq, hsa, hr1, hr2⟩ := commute_pre hb.2.1 hi hj
   exact commutes_at chk he hL senv (fun p hp => (hall p hp).mono fun h => (h b hb.1).2 i j hi hj hij) hk (hfit b hb.1)
-    hs hq hsa (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hi))
-    (fun P hP => (hsb P hP).2.2 _ (List.getElem_mem hj)) (hb.2.2.1 _ (List.getElem_mem hi))
+    hs hq hsa (fun P hP => (hsb P hP).own _ (List.getElem_mem hi))
+    (fun P hP => (hsb P hP).own _ (List.getElem_mem hj)) (hb.2.2.1 _ (List.getElem_mem hi))
     (hb.2.2.1 _ (List.getElem_mem hj)) hr1 hr2 (coQueued_at hm hb.2.2.2.1 hb.2.2.2.2 hi hj hij)
     (fits_at hm hb.2.2.2.1 hb.2.2.2.2 (List.getElem_mem hi)) (fits_at hm hb.2.2.2.1 hb.2.2.2.2 (List.getElem_mem hj))
 

@@ -97,7 +97,7 @@ theorem coded_step {P : List AnySite} (chk : Checked P v) (hL : SortedLayout L)
   have hq' : Step.QueueOk P { a with own := a.own.eraseIdx i } := fun x hx => hqk x (List.mem_of_mem_eraseIdx hx)
   have hs : Step.StateBelowCounter a.state := fun P hP => (hsupp P hP).state
   obtain ⟨os, hos, hcod⟩ := queued_at chk hL senv (a0 := { a with own := a.own.eraseIdx i }) hkeys hW hinv hs hq'
-    (hc _ hmem) (hqk _ hmem) ((hsupp _ (PartialBijection.below_fixes _)).2.2 _ hmem) hcf d hd
+    (hc _ hmem) (hqk _ hmem) ((hsupp _ (PartialBijection.below_fixes _)).own _ hmem) hcf d hd
   intro y hy
   rw [hos] at hy
   rcases List.mem_append.1 hy with h | h

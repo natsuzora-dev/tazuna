@@ -18,7 +18,7 @@ theorem State.Self.acc {P : PartialBijection} {s : State v} (h : State.Self P s)
     h.2.2, nofun⟩
 
 theorem Acc.Self.state {P : ValRen} {a : Acc v} (h : Acc.Self P a) : State.Self P a.state :=
-  ⟨h.1.1.1, h.1.1.2.1, h.2.1⟩
+  ⟨h.rel.1.1, h.rel.1.2.1, h.pending⟩
 
 theorem StateBelowCounter.sub {s s' : State v} (h : StateBelowCounter s) (hr : s'.records = s.records)
     (hm : s'.machines = s.machines) (hp : ∀ p ∈ s'.pending, p ∈ s.pending) (hf : s.fresh ≤ s'.fresh) :

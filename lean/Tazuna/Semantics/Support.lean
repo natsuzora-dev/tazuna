@@ -79,9 +79,10 @@ namespace Step
 
 variable {v : ServiceV} (T : List TypeDecl)
 
-def Acc.Self (P : ValRen) (a : Acc v) : Prop :=
-  Acc.Rel ⟨P, PartialBijection.refl⟩ a a ∧ (∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p) ∧
-    ∀ x ∈ a.own, OwnEffectV.Rel P x x
+structure Acc.Self (P : ValRen) (a : Acc v) : Prop where
+  rel : Acc.Rel ⟨P, PartialBijection.refl⟩ a a
+  pending : ∀ p ∈ a.state.pending, Pending.Rel ⟨P, PartialBijection.refl⟩ p p
+  own : ∀ x ∈ a.own, OwnEffectV.Rel P x x
 
 theorem start_self {P : ValRen} {a : Acc v} (ha : Acc.Self P a) {effs : List (Requester × EffectV v.event)}
     (he : ∀ x ∈ effs, Started.Rel P x x) {b : Acc v} (h : start a effs = .ok b) : Acc.Self P b := by
@@ -380,7 +381,7 @@ theorem ownSys_preserved (hv : v.Equivariant) : Diamond.Preserved (ownSys v) Bel
   have ha' : Below Acc.Self (a.state.fresh + 1) { a with own := a.own.eraseIdx i } :=
     Below.mono (fun P hP => (ha P hP).sub_own fun x hx => List.mem_of_mem_eraseIdx hx) (Nat.le_succ _)
   have hs := runOwn_self hv (a := { a with own := a.own.eraseIdx i }) ha'
-    (fun P hP => (ha P (hP.mono (Nat.le_succ _))).2.2 _ hmem) b hb
+    (fun P hP => (ha P (hP.mono (Nat.le_succ _))).own _ hmem) b hb
   have hfr : b.state.fresh = a.state.fresh + 1 := runOwn_fresh (a := { a with own := a.own.eraseIdx i }) hb
   show BelowCounter b
   rw [BelowCounter, hfr]; exact hs
