@@ -127,8 +127,9 @@ def globalValue (cx : Cx) (pos : At) (n : String) : M (TE × ITy × Option (List
 
 /-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/
 def variantType (cx : Cx) (pos : At) (type variant : String) : M (ITy × List (Option String × ITy) × TypeDecl) := do
-  let some i := Elab.typeIndex cx.T type | fail pos s!"unknown type {type}"
-  let d ← liftE (Elab.declAt cx.T i)
+  let d ← if type == Elab.boolDecl.name then pure Elab.boolDecl else
+    let some i := Elab.typeIndex cx.T type | fail pos s!"unknown type {type}"
+    liftE (Elab.declAt cx.T i)
   let some v := d.variants.find? (·.name == variant) | fail pos s!"{d.name} has no variant {variant}"
   let targs ← freshMany d.params.length
   let fields ← v.fields.mapM fun f => do return (f.label, ← ofTy cx.T targs f.ty)

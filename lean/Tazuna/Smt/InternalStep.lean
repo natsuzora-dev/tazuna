@@ -59,22 +59,22 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 theorem up_nil (h : Ty.nil.isData = true) :
     Ty.up Ty.nil h (.inl () : Ty.nil.den0) = Alts.inj (vs := [⟨"Nil", [], []⟩]) ⟨0, by simp⟩ () :=
-  (Ty.up_inl 1 [] [] [] h rfl _).trans rfl
+  (Ty.up_inl 0 [] [] [] h rfl _).trans rfl
 
 theorem up_okNil {j : Ty} (h : (Ty.result Ty.nil j).isData = true) :
     Ty.up _ h (Step.okNil : (Ty.result Ty.nil j).den0) =
       Alts.inj (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [j], [none]⟩]) ⟨0, by simp⟩ (Ty.up Ty.nil rfl (.inl ()), ()) := by
-  refine (Ty.up_inl 2 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h rfl _).trans ?_
+  refine (Ty.up_inl 1 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h rfl _).trans ?_
   show Sum.inl _ = Sum.inl _
   exact congrArg _ (Ty.up_tuple _ _ _ rfl rfl _)
 
 theorem up_err {j : Ty} (h : (Ty.result Ty.nil j).isData = true) (hj : j.isData = true) (y : j.den0) :
     Ty.up _ h (.inr (.inl (y, ())) : (Ty.result Ty.nil j).den0) =
       Alts.inj (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [j], [none]⟩]) ⟨1, by simp⟩ (Ty.up j hj y, ()) := by
-  have hj' : (Ty.adt 2 [Ty.nil, j] [⟨"Error", [j], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hj]
-  refine (Ty.up_inr 2 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h hj' _).trans ?_
+  have hj' : (Ty.adt 1 [Ty.nil, j] [⟨"Error", [j], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hj]
+  refine (Ty.up_inr 1 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h hj' _).trans ?_
   show Sum.inr _ = Sum.inr _
-  refine congrArg Sum.inr ((Ty.up_inl 2 [Ty.nil, j] [j] [] hj' (by simp [Ty.isData, Ty.isDatas, hj]) _).trans ?_)
+  refine congrArg Sum.inr ((Ty.up_inl 1 [Ty.nil, j] [j] [] hj' (by simp [Ty.isData, Ty.isDatas, hj]) _).trans ?_)
   show Sum.inl _ = Sum.inl _
   exact congrArg _ (Ty.up_tuple _ _ _ hj rfl _)
 

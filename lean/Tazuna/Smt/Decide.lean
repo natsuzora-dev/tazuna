@@ -286,14 +286,14 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     erw [Ty.up_fn _ _ _ x.data.contextArgs x.data.result] at hres
     have hres' := (rel_sorted? h9 _).1 hres
     have hsh : r.denote M = rest.denote M := by rw [← hrE, ← hrestE]; erw [Term.denote_share, Found.denote_view]; rfl
-    have hdata2 : (Ty.adt 2 [.list v.event, x.rejection] [⟨"Error", [x.rejection], [none]⟩]).isData = true := by
+    have hdata2 : (Ty.adt 1 [.list v.event, x.rejection] [⟨"Error", [x.rejection], [none]⟩]).isData = true := by
       simp only [Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection, Bool.and_true]
     cases hdv : x.decide.fn (cv, ()) with
     | inr q' =>
       match q', hdv with
       | .inl (j, ()), hdv =>
         rw [hdv] at hres'
-        erw [Ty.up_inr 2 _ _ _ x.data.result hdata2, Ty.up_inl 2 _ _ _ hdata2
+        erw [Ty.up_inr 1 _ _ _ x.data.result hdata2, Ty.up_inl 1 _ _ _ hdata2
           (by simp only [Ty.isData, Ty.isDatas, x.data.rejection, Bool.and_true]),
           Ty.up_tuple _ _ _ x.data.rejection rfl] at hres'
         obtain ⟨d', n', hf', vals, hw, rv, rest', rfl, hrv, rfl⟩ := hres'
@@ -318,7 +318,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     | inl p =>
       obtain ⟨events, ⟨⟩⟩ := p
       rw [hdv] at hres'
-      erw [Ty.up_inl 2 _ _ _ x.data.result (by simp only [Ty.isData, Ty.isDatas, v.event_data, Bool.and_true]),
+      erw [Ty.up_inl 1 _ _ _ x.data.result (by simp only [Ty.isData, Ty.isDatas, v.event_data, Bool.and_true]),
         Ty.up_tuple _ _ _ x.data.events rfl] at hres'
       obtain ⟨d', n', hf', vals, hw, ev, rest', rfl, hev, rfl⟩ := hres'
       obtain rfl := find_det hfd hf'

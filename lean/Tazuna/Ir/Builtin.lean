@@ -68,7 +68,7 @@ inductive TyHead where
 def Ty.head : Ty → TyHead
   | .int => .named "Int" []
   | .str => .named "String" []
-  | .bool => .named PreludeTy.bool.decl.name []
+  | .bool => .named "Bool" []
   | .list t => .named "List" [t]
   | .adt i args _ => .decl i args
   | .dsl k args => .named (DslModule.tazuna.name ++ "." ++ k.name) args
@@ -126,7 +126,7 @@ def PreludeTy.doc : PreludeTy → Option String
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .sendable => some "The `reach` of a command or query whose callers include `Own`: only such a one goes to `send_command` or `send_query`."
   | .outsideOnly => some "The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one."
-  | .bool | .nil | .result | .option | .next | .pickError | .pendingEntry => none
+  | .nil | .result | .option | .next | .pickError | .pendingEntry => none
 
 /-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
 rejects either. -/

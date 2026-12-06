@@ -74,13 +74,13 @@ theorem timer_app (m : MachineV r e)
     obtain ⟨⟨dopt, nopt, hf⟩, -, htc⟩ := bind_ok.1 htc
     cases pure_ok.1 htc
     cases pure_ok.1 h
-    have hnone : (Ty.adt 3 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+    have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
     have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by
       simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
     show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) (Term.denote M _)
     erw [Found.denote_term]
     show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) ((Term.ctor dopt 1 []).denote M)
-    erw [Ty.up_inr 3 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 3 _ [] [] hnone rfl]
+    erw [Ty.up_inr 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 2 _ [] [] hnone rfl]
     exact ⟨dopt, nopt, hf, [], rfl, by simp [RelWiths]⟩
 
 def dueT (dopt dtm : Nat) (tm : Term (.dt dopt)) (now : Term .int) : Term .bool :=

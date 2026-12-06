@@ -773,7 +773,7 @@ theorem pickCode_sound (hL : SortedLayout L) (lt : Term .int → Term .int → T
   refine sound_bind_ok hdv ?_
   have hres : L.Has (Ty.result a Ty.pickError) :=
     hr (by simp [Ty.result, Ty.pickError, Ty.sorted, Ty.sorteds, Ty.sortedss, ha.2])
-  have hpe : Avail L (.adt 4 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]) := fun _ => hres.1.2.1.1
+  have hpe : Avail L (.adt 3 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]) := fun _ => hres.1.2.1.1
   refine sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_
   refine sound_bind (adtCtor_sound hpe _ _) fun _ _ => sound_bind (adtCtor_sound hr _ _) fun _ _ => ?_

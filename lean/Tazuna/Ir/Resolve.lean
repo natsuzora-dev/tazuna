@@ -66,7 +66,11 @@ def tvarsOf (acc : List String) : SurfaceTy → List String
   | .fn ps r => tvarsOf (ps.attach.foldl (fun acc ⟨p, _⟩ => tvarsOf acc p) acc) r
   | .hole _ => acc
 
-def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "List"
+def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "Bool" || n == "List"
+
+/-- Bool is built in, as Int and String are, so the type table holds no entry for it; its variants still resolve by
+name, `True` first. -/
+def boolDecl : TypeDecl := { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
 
 def ownedByTazuna (n : String) : Bool := DslModule.all.any fun m => n.startsWith (m.name ++ ".")
 
@@ -96,6 +100,7 @@ decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by sim
 def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str
+  | .con "Bool" [] => pure .bool
   | .con "List" [t] => return .list (← toTy σ t)
   | .con n args => do
     let args ← args.attach.mapM fun ⟨a, _⟩ => toTy σ a
@@ -104,7 +109,7 @@ def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
     let some d := T[i]? | throw s!"unknown type {n}"
     if builtinName n || d.params.length != args.length then
       throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
-    return if i == PreludeTy.bool.index then .bool else .adt i args (d.alts args)
+    return .adt i args (d.alts args)
   | .fn ps r => do
     let ps ← ps.attach.mapM fun ⟨p, _⟩ => toTy σ p
     return .fn ps (← toTy σ r)

@@ -88,7 +88,7 @@ private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.rules) := .lam (ruleE "smal
 private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl)
     (.cons (.bin .lt (.int 0) (inputE (.var .here))) (.cons (.str (str! "positive"))
-      (.cons (.lam (.ctor (i := 2) (args := [.list .int, .str]) ⟨0, by decide⟩
+      (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (inputE (.var .here)) .nil)) .nil))) .nil))))
 private def addEnsures : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int, .int] Ty.rules) :=
   .lam (ruleE "grows" (.bin .le (recordsE (.var .here)) (.var (.there .here))))

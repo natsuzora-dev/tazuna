@@ -230,12 +230,12 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
     (Term.is dopt 0 ot).denote M = .bool (Step.optionInt o).isSome ∧
       ∀ dl, Step.optionInt o = some dl → (Term.sel (s := .int) dopt 0 0 ot).denote M = .int dl := by
   have h1t : (Ty.tuple [.point .ms]).isData = true := by simp [Ty.isData, Ty.isDatas]
-  have hnone : (Ty.adt 3 [.point .ms] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hnone : (Ty.adt 2 [.point .ms] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
   obtain ⟨d', n', hf', hra⟩ := ho
   obtain rfl := find_det hf' h1
   match o with
   | .inl (dl, ()) =>
-    erw [Ty.up_inl 3 _ [.point .ms] [⟨"None", [], []⟩] hd h1t] at hra
+    erw [Ty.up_inl 2 _ [.point .ms] [⟨"None", [], []⟩] hd h1t] at hra
     obtain ⟨vals, hv, hvals⟩ := hra
     erw [Ty.up_tuple _ _ _ rfl rfl] at hvals
     obtain ⟨v0, _, rfl, hv0, rfl⟩ := hvals
@@ -246,7 +246,7 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
     cases h
     simp [Term.denote, hv]
   | .inr (.inl ()) =>
-    erw [Ty.up_inr 3 _ [.point .ms] [⟨"None", [], []⟩] hd hnone, Ty.up_inl 3 _ [] [] hnone rfl] at hra
+    erw [Ty.up_inr 2 _ [.point .ms] [⟨"None", [], []⟩] hd hnone, Ty.up_inl 2 _ [] [] hnone rfl] at hra
     obtain ⟨vals, hv, -⟩ := hra
     exact ⟨by simp [Term.denote, hv, Step.optionInt], fun _ h => nomatch h⟩
   | .inr (.inr x) => nomatch x

@@ -34,7 +34,7 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isDa
     Ty.up _ h (.inl (recs, k, st, now, ()) : (Ty.machineContext r m.key m.state).den0) =
       Alts.inj (vs := [⟨"MachineContext", [r, m.key, m.state, .point .ms], [some "records", some "key", some "state", some "now"]⟩]) ⟨0, by simp⟩
         (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, now, ()) := by
-  refine (Ty.up_inl 8 [r, m.key, m.state] [r, m.key, m.state, .point .ms] [] h
+  refine (Ty.up_inl 7 [r, m.key, m.state] [r, m.key, m.state, .point .ms] [] h
     (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1

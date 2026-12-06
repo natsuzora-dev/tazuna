@@ -104,18 +104,18 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
   have hs := m.state_data
   have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, hs]
   have hpair : (Ty.tuple [.point .ms, m.state]).isData = true := by simp [Ty.isData, Ty.isDatas, hs]
-  have hnone : (Ty.adt 3 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
   obtain ⟨d', n', hf', hra⟩ := ha
   obtain rfl := find_det hf' h1
   match a with
   | .inl (.inl (dl, target, ()), ()) =>
-    erw [Ty.up_inl 3 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data htm1] at hra
+    erw [Ty.up_inl 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data htm1] at hra
     obtain ⟨vals, hv, hvals⟩ := hra
     erw [Ty.up_tuple _ _ _ (by simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, hs]) rfl] at hvals
     obtain ⟨v0, _, rfl, hv0, rfl⟩ := hvals
     obtain ⟨d7, n7, hf7, hr7⟩ := hv0
     obtain rfl := find_det hf7 h2
-    erw [Ty.up_inl 7 _ [.point .ms, m.state] [] (by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]) hpair] at hr7
+    erw [Ty.up_inl 6 _ [.point .ms, m.state] [] (by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]) hpair] at hr7
     obtain ⟨vals7, hv7, hvals7⟩ := hr7
     erw [Ty.up_tuple _ _ _ rfl (by simp [Ty.isData, Ty.isDatas, hs])] at hvals7
     obtain ⟨vd, vs7, rfl, hvd, hvals7⟩ := hvals7
@@ -128,7 +128,7 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨by simp [Term.denote, hv, hv7], by simpa [Term.denote, hv, hv7] using hvt⟩
   | .inr (.inl ()) =>
-    erw [Ty.up_inr 3 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 3 _ [] [] hnone rfl] at hra
+    erw [Ty.up_inr 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 2 _ [] [] hnone rfl] at hra
     obtain ⟨vals, hv, -⟩ := hra
     exact ⟨by simp [Term.denote, hv, Step.timerVal], fun _ _ h => nomatch h⟩
   | .inr (.inr x) => nomatch x
@@ -144,14 +144,14 @@ theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.stat
   have hs := m.state_data
   obtain ⟨d', n', hf, hr⟩ := h
   obtain rfl := find_det hf hdn
-  have h1 : (Ty.adt 6 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]
+  have h1 : (Ty.adt 5 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]
   match x with
   | .inl () =>
-    erw [Ty.up_inl 6 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data rfl] at hr
+    erw [Ty.up_inl 5 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data rfl] at hr
     obtain ⟨vals, hv, hvals⟩ := hr
     cases hvals; exact hv
   | .inr (.inl (s, ())) =>
-    erw [Ty.up_inr 6 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data h1, Ty.up_inl 6 _ [m.state] [] h1 (by simp [Ty.isData, Ty.isDatas, hs])]
+    erw [Ty.up_inr 5 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data h1, Ty.up_inl 5 _ [m.state] [] h1 (by simp [Ty.isData, Ty.isDatas, hs])]
       at hr
     obtain ⟨vals, hv, hvals⟩ := hr
     erw [Ty.up_tuple _ _ _ hs rfl] at hvals
@@ -175,7 +175,7 @@ theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : 
     Ty.up _ m.tctx_data (.inl (recs, k, st, ()) : (Ty.timerContext r m.key m.state).den0) =
       Alts.inj (vs := [⟨"TimerContext", [r, m.key, m.state], [some "records", some "key", some "state"]⟩]) ⟨0, by simp⟩
         (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, ()) := by
-  refine (Ty.up_inl 14 [r, m.key, m.state] [r, m.key, m.state] [] m.tctx_data
+  refine (Ty.up_inl 13 [r, m.key, m.state] [r, m.key, m.state] [] m.tctx_data
     (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1

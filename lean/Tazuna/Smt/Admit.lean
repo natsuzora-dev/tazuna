@@ -597,7 +597,7 @@ theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData
       Alts.inj (vs := [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []], [some "records", some "caller", some "input", some "now", some "fresh"]⟩]) ⟨0, by simp⟩
         (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, s.fresh, ()) := by
   unfold Step.ctx
-  refine (Ty.up_inl 5 [r, c, i] [r, Ty.origin c, i, .point .ms, .dsl .fresh []] [] h
+  refine (Ty.up_inl 4 [r, c, i] [r, Ty.origin c, i, .point .ms, .dsl .fresh []] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -614,7 +614,7 @@ theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi :
       Alts.inj (vs := [⟨"QueryContext", [r, Ty.origin c, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩]) ⟨0, by simp⟩
         (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, ()) := by
   unfold Step.queryContext
-  refine (Ty.up_inl 10 [r, c, i] [r, Ty.origin c, i, .point .ms] [] h
+  refine (Ty.up_inl 9 [r, c, i] [r, Ty.origin c, i, .point .ms] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
@@ -626,7 +626,7 @@ theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi :
 theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (x : c.den0) :
     Ty.up _ h (Step.outside x) = Alts.inj (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨0, by simp⟩ (Ty.up c hc x, ()) := by
   unfold Step.outside
-  refine (Ty.up_inl 12 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, hc]) _).trans ?_
+  refine (Ty.up_inl 11 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
   congr 1
   exact Ty.up_tuple _ _ _ hc rfl _
@@ -648,7 +648,7 @@ theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData =
 theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
     Ty.up _ h (Step.own (c := c)) = Alts.inj (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨1, by simp⟩ () := by
   unfold Step.own
-  refine (Ty.up_inr 12 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, Ty.isDatass]) _).trans ?_
+  refine (Ty.up_inr 11 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, Ty.isDatass]) _).trans ?_
   show Sum.inr _ = Sum.inr _
   congr 1
 

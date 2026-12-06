@@ -278,11 +278,11 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     exact hf (x, ()) ⟨hb x hx, trivial⟩
   case bagMinBy | bagMaxBy =>
     rintro ⟨xs, f, ⟨⟩⟩ ⟨hb, -, -⟩
-    refine ⟨hne 2 (by omega) _, ?_⟩
+    refine ⟨hne 1 (by omega) _, ?_⟩
     change OkAlts i okV _ (Ty.ofPick (Builtin.pick _ (fun x => f (x, ())) xs))
     cases hp : Builtin.pick _ (fun x => f (x, ())) xs with
     | ok w => exact ⟨hb w (pick_mem _ _ _ hp), trivial⟩
-    | error b => cases b <;> exact ⟨⟨hne 4 (by omega) _, trivial⟩, trivial⟩
+    | error b => cases b <;> exact ⟨⟨hne 3 (by omega) _, trivial⟩, trivial⟩
   case tableNew => intro _ _ e he; cases he
   case tableFromList =>
     rintro ⟨pairs, ⟨⟩⟩ ⟨hp, -⟩
@@ -299,14 +299,14 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     exact ht e (List.mem_filter.1 he).1
   case tableGet =>
     rintro ⟨t, k, ⟨⟩⟩ ⟨ht, -, -⟩
-    refine ⟨hne 2 (by omega) _, ?_⟩
+    refine ⟨hne 1 (by omega) _, ?_⟩
     change OkAlts i okV _ (match lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
       | .some v => Ty.ok (e := Ty.nil) v | .none => Ty.error (e := Ty.nil) (.inl ()))
     cases hl : lookupBy (Ty.deq ((Ty.param 0).inst args)) k t.1 with
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact ⟨(ht e he).2, trivial⟩
-    | none => exact ⟨⟨hne 1 (by omega) _, trivial⟩, trivial⟩
+    | none => exact ⟨⟨hne 0 (by omega) _, trivial⟩, trivial⟩
   case tableKeys =>
     rintro ⟨t, ⟨⟩⟩ ⟨ht, -⟩ y hy
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hy
@@ -328,7 +328,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     have key : ∀ c : Bool, Ok i okV (Ty.inst args ((Ty.param 0).result (Ty.param 1)))
         (if c = true then next () else Ty.error rej) := fun c => by
       cases c
-      · exact ⟨hne 2 (by omega) _, hr, trivial⟩
+      · exact ⟨hne 1 (by omega) _, hr, trivial⟩
       · exact hn () trivial
     exact key _
   case tableLookup =>
@@ -338,7 +338,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     | some v =>
       obtain ⟨e, he, rfl⟩ := lookupBy_mem _ _ _ hl
       exact hn (e.2, ()) ⟨(ht e he).2, trivial⟩
-    | none => exact ⟨hne 2 (by omega) _, hr, trivial⟩
+    | none => exact ⟨hne 1 (by omega) _, hr, trivial⟩
   case sendCommand =>
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
@@ -707,7 +707,7 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
     rw [← h, Fun.fn_app f hps hr, Ty.up_down]
   rw [hy] at hf
   have hl : (Ty.list e).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inl 2 _ [.list e] [⟨"Error", [j], [none]⟩] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
+  erw [Ty.up_inl 1 _ [.list e] [⟨"Error", [j], [none]⟩] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
   intro ev hev he
   have := hf.2.1
   erw [Ty.up_list e hl he] at this
@@ -1269,9 +1269,9 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]
   change Ok j _ _ (m.on.eval (Ty.up _ hps xs)) at hok
   rw [hy] at hok
-  have hvs : (Ty.adt 6 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hvs : (Ty.adt 5 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDatas]
   have hfs : (Ty.tuple [m.state]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inr 6 [m.state] [] [⟨"Enter", [m.state], [none]⟩] hr hvs, Ty.up_inl 6 [m.state] [m.state] [] hvs hfs,
+  erw [Ty.up_inr 5 [m.state] [] [⟨"Enter", [m.state], [none]⟩] hr hvs, Ty.up_inl 5 [m.state] [m.state] [] hvs hfs,
     Ty.up_tuple m.state [] hfs hs rfl] at hok
   exact hok.2.1
 
@@ -1286,7 +1286,7 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List An
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [r, m.key, m.state, .point .ms]).isData = true := by
         simp_all [Ty.machineContext, Ty.isData, Ty.isDatass, Ty.isDatas]
-      erw [Ty.up_inl 8 _ _ [] hc hfs]
+      erw [Ty.up_inl 7 _ _ [] hc hfs]
       refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
       exact oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ =>
         oks_up_cons _ _ _ hst (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))

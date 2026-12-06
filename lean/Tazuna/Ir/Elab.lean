@@ -83,12 +83,12 @@ def elabPat (t : Ty) : Typed.Pat → E ((Δ : Scope) × Pat t (ctx Δ))
         pure ⟨Δ, ← castPat T pos (.tuple ts) t (.tuple ps)⟩
       | t => fail pos s!"tuple pattern on {← showTy T t}"
     | .ctor type variant args => do
+      if type == boolDecl.name then
+        unless args.isEmpty do fail pos s!"{type}.{variant} pattern with arguments"
+        let (v, _) ← variantIndex pos boolDecl Ty.boolAlts variant
+        return ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       match t with
-      | .bool =>
-        unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} pattern on Bool"
-        let (v, _) ← variantIndex pos d Ty.boolAlts variant
-        pure ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       | .adt j targs vs =>
         unless i == j do fail pos s!"{type}.{variant} pattern on {← showTy T t}"
         let (v, _) ← variantIndex pos d vs variant
@@ -236,12 +236,12 @@ def elabExpr (sc : Scope) : Typed.Expr SurfaceTy → E ((t : Ty) × ExprAt At G 
       pure ⟨t, .var v⟩
     | .global n targs => elabRef cx sc pos n targs
     | .ctor type variant ty args => do
-      let ⟨i, d, _⟩ ← lookupDecl T pos type
       let want ← toTyAt cx pos ty
-      if want matches .bool then
-        unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} annotated Bool"
-        let (v, _) ← variantIndex pos d Ty.boolAlts variant
+      if type == boolDecl.name then
+        unless args.isEmpty && want matches .bool do fail pos s!"{type}.{variant} typed {← showTy T want}"
+        let (v, _) ← variantIndex pos boolDecl Ty.boolAlts variant
         return ⟨.bool, .bool (v.val == 0)⟩
+      let ⟨i, d, _⟩ ← lookupDecl T pos type
       let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {← showTy T want}"
       unless i == j do fail pos s!"{type}.{variant} annotated {← showTy T want}"
       let (v, _) ← variantIndex pos d vs variant

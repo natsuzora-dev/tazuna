@@ -294,13 +294,13 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (Alt Ty
   rw [happ] at hd
   have hy := congrArg (Ty.up _ hres) hd
   rw [Ty.up_down] at hy
-  have h1 : (Ty.adt 2 [a, .adt i as vs] [⟨"Error", [.adt i as vs], [none]⟩]).isData = true := by
+  have h1 : (Ty.adt 1 [a, .adt i as vs] [⟨"Error", [.adt i as vs], [none]⟩]).isData = true := by
     simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDatas]
   have h2 : (Ty.tuple [Ty.adt i as vs]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
   have hup : Ty.up (Ty.result a (.adt i as vs)) hres (.inr (.inl (j, ()))) =
       (.inr (.inl (Ty.up _ hR j, ())) : (Ty.result a (.adt i as vs)).den) := by
-    have := Ty.up_inr 2 [a, .adt i as vs] [a] [⟨"Error", [.adt i as vs], [none]⟩] hres h1 (.inl (j, ()))
-    erw [Ty.up_inl 2 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
+    have := Ty.up_inr 1 [a, .adt i as vs] [a] [⟨"Error", [.adt i as vs], [none]⟩] hres h1 (.inl (j, ()))
+    erw [Ty.up_inl 1 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
     exact this
   rw [hup] at hy
   have hn := ExprAt.thenRejects_sound f.source.defs f.source.defs.eval (Defs.rejectTable_ok f.source.defs) f.source.body hk rfl (Ty.up _ f.source.hΓ f.env)

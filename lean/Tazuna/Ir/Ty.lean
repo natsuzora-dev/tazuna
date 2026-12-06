@@ -251,34 +251,34 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-def Ty.nil : Ty := .adt 1 [] [⟨"Nil", [], []⟩]
+def Ty.nil : Ty := .adt 0 [] [⟨"Nil", [], []⟩]
 def Ty.spec : Ty := .dsl .spec []
-def Ty.pickError : Ty := .adt 4 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]
-def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [⟨"Ok", [a], [none]⟩, ⟨"Error", [e], [none]⟩]
-def Ty.option (a : Ty) : Ty := .adt 3 [a] [⟨"Some", [a], [none]⟩, ⟨"None", [], []⟩]
+def Ty.pickError : Ty := .adt 3 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]
+def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [a], [none]⟩, ⟨"Error", [e], [none]⟩]
+def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [a], [none]⟩, ⟨"None", [], []⟩]
 def Ty.boolAlts : List (Alt Ty) := [⟨"True", [], []⟩, ⟨"False", [], []⟩]
-def Ty.origin (c : Ty) : Ty := .adt 12 [c] [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]
-def Ty.commandContext (r c i : Ty) : Ty := .adt 5 [r, c, i]
+def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]
+def Ty.commandContext (r c i : Ty) : Ty := .adt 4 [r, c, i]
   [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []],
     [some "records", some "caller", some "input", some "now", some "fresh"]⟩]
-def Ty.next (s : Ty) : Ty := .adt 6 [s] [⟨"Stay", [], []⟩, ⟨"Enter", [s], [none]⟩]
-def Ty.timer (s : Ty) : Ty := .adt 7 [s] [⟨"Timer", [.point .ms, s], [some "at", some "enter"]⟩]
-def Ty.machineContext (r k s : Ty) : Ty := .adt 8 [r, k, s]
+def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", [], []⟩, ⟨"Enter", [s], [none]⟩]
+def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [.point .ms, s], [some "at", some "enter"]⟩]
+def Ty.machineContext (r k s : Ty) : Ty := .adt 7 [r, k, s]
   [⟨"MachineContext", [r, k, s, .point .ms], [some "records", some "key", some "state", some "now"]⟩]
-def Ty.reactionContext (r : Ty) : Ty := .adt 9 [r] [⟨"ReactionContext", [r, .point .ms], [some "records", some "now"]⟩]
-def Ty.queryContext (r c i : Ty) : Ty := .adt 10 [r, c, i]
+def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [r, .point .ms], [some "records", some "now"]⟩]
+def Ty.queryContext (r c i : Ty) : Ty := .adt 9 [r, c, i]
   [⟨"QueryContext", [r, Ty.origin c, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩]
-def Ty.applyContext (r : Ty) : Ty := .adt 13 [r] [⟨"ApplyContext", [r, .point .ms], [some "records", some "now"]⟩]
-def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s]
+def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [r, .point .ms], [some "records", some "now"]⟩]
+def Ty.timerContext (r k s : Ty) : Ty := .adt 13 [r, k, s]
   [⟨"TimerContext", [r, k, s], [some "records", some "key", some "state"]⟩]
-def Ty.never : Ty := .adt 11 [] []
-def Ty.externalOwner : Ty := .adt 15 [] [⟨"ExternalOwner", [], []⟩]
+def Ty.never : Ty := .adt 10 [] []
+def Ty.externalOwner : Ty := .adt 14 [] [⟨"ExternalOwner", [], []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
-def Ty.sendable : Ty := .adt 17 [] []
-def Ty.outsideOnly : Ty := .adt 18 [] []
+def Ty.sendable : Ty := .adt 16 [] []
+def Ty.outsideOnly : Ty := .adt 17 [] []
 
 inductive PreludeTy where
-  | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
+  | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
   | pendingEntry | sendable | outsideOnly
 deriving Repr, DecidableEq
 
@@ -287,8 +287,6 @@ enum_list PreludeTy
 namespace PreludeTy
 
 def decl : PreludeTy → TypeDecl
-  | .bool =>
-    { name := "Bool", params := [], variants := [⟨"True", []⟩, ⟨"False", []⟩] }
   | .nil =>
     { name := "Nil", params := [], variants := [⟨"Nil", []⟩] }
   | .result =>
@@ -355,7 +353,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 19 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 18 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
@@ -403,11 +401,8 @@ def Ty.holdsFnss : List (Alt Ty) → Bool
 end
 
 
-def Ty.ofPrelude : PreludeTy → List Ty → Ty
-  | .bool, _ => .bool
-  | p, args => .adt p.index args (p.decl.alts args)
+def Ty.ofPrelude (p : PreludeTy) (args : List Ty) : Ty := .adt p.index args (p.decl.alts args)
 
-example : Ty.ofPrelude .bool [] = Ty.bool := rfl
 example : Ty.ofPrelude .nil [] = Ty.nil := rfl
 example (a e : Ty) : Ty.ofPrelude .result [a, e] = Ty.result a e := rfl
 example (a : Ty) : Ty.ofPrelude .option [a] = Ty.option a := rfl
