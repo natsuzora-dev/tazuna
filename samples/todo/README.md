@@ -38,7 +38,7 @@ gleam run -m tazuna -- prove todo_spec
 The first line says that the initial records keep the invariant `no title is empty`:
 
 ```json
-{"assumes":[],"kind":"Prove.notViolated","service":"todo","step":"initial","target":{"rule":"no title is empty","tag":"invariant"}}
+{"kind":"Prove.notViolated","only":"todo/violated/invariant no+title+is+empty/initial","service":"todo","target":{"rule":"no title is empty","tag":"invariant"}}
 ```
 
 The step lines read `Prove.withinBounds`, and the command exits 0.
@@ -52,7 +52,7 @@ The two clock lines then read `Prove.unproved`, since a clock line may move time
 The run ends with one `Target.final` line per target. A response's target carries the time it was checked against, `within`, in milliseconds:
 
 ```json
-{"kind":"Target.final","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
+{"kind":"Target.final","only":"todo/violated/response an+added+task+is+reminded+or+done+in+time","service":"todo","target":{"response":"an added task is reminded or done in time","tag":"response","within":3660000},"verdict":"Prove.withinBounds"}
 ```
 
 ## Test the scenario
@@ -83,7 +83,7 @@ gleam run -m tazuna -- search todo_spec inputs
 The search stops at the `depth` of `explore`, six inputs:
 
 ```json
-{"kind":"Explore.covered","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":"tasks"}]},"depth":6,"exploreDepth":6,"exploreStates":10000,"itemsAtMost":2,"model":"model","stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"fields":[{"boundaries":[""],"field":"input","model":["Buy milk"],"type":"String"}],"input":"command add","outsideIds":0},{"fields":[],"input":"command complete","outsideIds":1}],"waits":[3600000]},"service":"todo","states":[1,1,14,40,138,154,203],"transitions":25592}
+{"coverage":{"depth":6,"stopped":"exploreDepth","uncoveredTimes":["keptTimes"],"untried":[],"values":[{"inputFields":[{"boundaries":[""],"field":["input"],"modelValues":["Buy milk"],"type":"String"}],"inputKind":{"name":"add","tag":"command"},"outsideIds":0},{"inputFields":[],"inputKind":{"name":"complete","tag":"command"},"outsideIds":1}]},"kind":"Explore.covered","scope":{"bounds":{"atMost":2,"except":[{"atMost":2,"field":["tasks"]}]},"exploreDepth":6,"exploreStates":10000,"itemsAtMost":2,"model":"model","waits":[3600000]},"service":"todo","states":[1,1,14,40,138,154,203],"transitions":25592}
 ```
 
 `uncoveredTimes` lists `keptTimes`, because the records keep each reminder's time for later steps to compare.
@@ -93,7 +93,7 @@ So where `explore` finds no run, it prints `Explore.inconclusive`, which judges 
 `explore` writes one trace for each class of output it reaches to `inputs/todo/`:
 
 ```json
-{"file":"todo/add accepted.jsonl","kind":"Explore.reached","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"}}
+{"kind":"Explore.reached","only":"todo/add accepted","service":"todo","steps":1,"target":{"command":"add","tag":"accepted"},"trace":"inputs/todo/add accepted.jsonl"}
 ```
 
 It also writes, for each pair of input kinds, a run that takes the second right after the first, to `inputs/todo/pairs/`, such as `command complete then clock firing reminder.jsonl`.

@@ -53,7 +53,7 @@ gleam run -m tazuna -- prove shop_spec --jobs 4
 The invariants hold in the initial state, such as payments' `no cancelled order keeps its money`:
 
 ```json
-{"assumes":[],"kind":"Prove.notViolated","service":"payments","step":"initial","target":{"rule":"no cancelled order keeps its money","tag":"invariant"}}
+{"kind":"Prove.notViolated","only":"payments/violated/invariant no+cancelled+order+keeps+its+money/initial","service":"payments","target":{"rule":"no cancelled order keeps its money","tag":"invariant"}}
 ```
 
 Every step line reads `Prove.withinBounds`.

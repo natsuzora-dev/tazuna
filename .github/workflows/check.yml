@@ -41,8 +41,10 @@ jobs:
           mkdir "$out"
           gleam run -m tazuna -- check todo_spec >"$out/check.jsonl" || { cat "$out/check.jsonl"; exit 1; }
           gleam run -m tazuna -- test todo_spec >"$out/test.jsonl" || { cat "$out/test.jsonl"; exit 1; }
-          gleam run -m tazuna -- search todo_spec "$RUNNER_TEMP/inputs" >"$out/search.jsonl" || { cat "$out/search.jsonl"; exit 1; }
-          diff -r inputs "$RUNNER_TEMP/inputs" ||
+          # search writes where the README's command does, so the trace paths its lines print are the ones it quotes.
+          mv inputs "$RUNNER_TEMP/inputs"
+          gleam run -m tazuna -- search todo_spec inputs >"$out/search.jsonl" || { cat "$out/search.jsonl"; exit 1; }
+          diff -r "$RUNNER_TEMP/inputs" inputs ||
             { echo "samples/todo/spec/inputs is stale. Run: rm -r inputs && gleam run -m tazuna -- search todo_spec inputs"; exit 1; }
           node ../web/replay.mjs inputs/todo traces
           node ../web/replay.mjs snapshots/todo traces
