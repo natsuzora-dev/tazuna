@@ -642,6 +642,6 @@ pub fn scope() -> tazuna.Scope {
   )
 }
 
-fn new_order(fresh: tazuna.Fresh) -> tazuna.Id {
+fn new_order(fresh: tazuna.Fresh) -> Id {
   tazuna.fresh(fresh, "order")
 }
