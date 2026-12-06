@@ -131,7 +131,7 @@ def ProveKind.explanation : ProveKind → Explanation
     .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
     [req .service, req .target, req .step, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
-    [req .service, req .target, req .step, req .state, req .violated]⟩
+    [req .service, req .target, req .step, req .state, req .rules]⟩
   | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .step]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
@@ -140,8 +140,8 @@ def ProveKind.explanation : ProveKind → Explanation
       onTag .after target stepped, onTag .outcome target stepped, onTag .out target stepped,
       onTag .firstEffect target commute, onTag .secondEffect target commute,
       onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
-      opt .trigger "for a response, unless the only part the step breaks is that a trigger has no deadline in time",
-      req .violated, req .assumes, widenedSlot]⟩
+      opt .trigger "for a response, unless the only part the step breaks is opensLate",
+      onTag .breaks target [Cli.Target.Tag.response.name], onTag .differs target commute, req .assumes, widenedSlot]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound],
     [req .service, req .target, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],

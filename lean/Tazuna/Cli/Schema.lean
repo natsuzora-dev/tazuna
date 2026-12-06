@@ -28,6 +28,15 @@ inductive TraceFileError where
 
 ctor_tags TraceFileError
 
+/-- How the two orders of a commute counterexample differ. -/
+inductive CommuteDiff where
+  /-- In data: the state, the events applied or the own effects left waiting. -/
+  | data
+  /-- Only in kept functions: the orders keep functions written at different sites or capturing different values. -/
+  | keptFunctions
+
+ctor_names CommuteDiff
+
 end Cli
 
 ctor_tags Trace.LineError
@@ -42,6 +51,7 @@ ctor_tags Ir.BehaviorTarget
 ctor_tags Ir.InputKind
 ctor_tags Cli.RequestKind
 ctor_tags Cli.Target
+ctor_tags Ir.ResponseV.Part
 
 /-- When a slot's field is on its object. -/
 inductive Presence where
@@ -290,7 +300,8 @@ def LineField.spec : LineField → FieldSpec
   | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace; late for a response explore broke", .oneOf [.union outcomeArms, .enum [lateTag]]⟩
   | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
-  | .violated => ⟨"the rules broken, each once and in byte order, or what of the response or of the two orders breaks", .list .str⟩
+  | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩
+  | .differs => ⟨"how the two orders differ: data (the state, the events applied or the own effects left waiting) or keptFunctions (only kept functions written at different sites or capturing different values)", .enum Cli.CommuteDiff.ctorNames⟩
   | .firstEffect => ⟨"a commute line's first own effect, as the counterexample holds it", effectShape⟩
   | .secondEffect => ⟨"a commute line's second own effect, as the counterexample holds it", effectShape⟩
   | .firstThenSecond => ⟨"how the first step then the second ends", orderShape⟩

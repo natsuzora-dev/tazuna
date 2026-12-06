@@ -59,13 +59,6 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
     let m := v.machines.get t.machine
     pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf T m.key t.key)])
 
-def brokenAt {v : ServiceV} (s : State v) : FaultTarget → List String
-  | .invariant none _ => broken (v.invariants.fn (s.records, ()))
-  | .invariant (some name) _ => s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-    if m.name = name then insts.1.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))
-    else []
-  | _ => []
-
 inductive LineStep where
   | initial
   | kind (index : Nat) (text : String)
@@ -159,8 +152,7 @@ def initReports (targets : List Target) : List Report :=
     | .fault (.invariant none r) =>
       if broken.contains r then
         let st := (stateWire c.T s).run' {}
-        some ⟨v.name, .initial, .target g, .model [(.state, st.toJson),
-          (.violated, Json.arr ((nameSet broken).map Json.str).toArray)]⟩
+        some ⟨v.name, .initial, .target g, .model [(.state, st.toJson), (.rules, rulesJson broken)]⟩
       else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
 
@@ -189,8 +181,6 @@ def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s)
   pure [(.state, st.toJson), (.input, inp.toJson), (.after, aft),
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)]
 
--- A step that does not reach its invariant check shows no rules broken there.
-set_option linter.tazuna.silentDefault false in
 def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=
   let name := here.text
@@ -198,28 +188,15 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
     let M := modelOf vs
     match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L c.T, q.input.decode M L hc with
     | some s, some x =>
-      let r := step c.T v s x
-      let after := Step.settled c.T s x
       let fields : List (LineField × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
       | none => .ok (.model [])
-      | some g =>
-        let violated := match g, r.outcome with
-          | .invariant .., _ => (after.map fun (a : Acc v) => brokenAt a.state g).getD []
-          | _, .halted (.fault (.ensures _ ns)) => ns
-          | _, .halted (.fault (.invalidEffect _ (.inadmissible (.rules rs)))) => rs
-          | _, _ => []
-        .ok (.model (fields ++ [(.violated, Json.arr ((nameSet violated).map Json.str).toArray)]))
+      | some _ => .ok (.model fields)
     -- Unreachable while the solver answers as SMT-LIB says (`questions_decode`).
     | _, _ => .error s!"a model of {name} does not decode"
 
 def boundReport (service : String) (step : LineStep) : Smt.Answer → Except String Report :=
   reportOf service step .bound fun _ => .ok (.model [])
-
-def _root_.Tazuna.Ir.ResponseV.Part.text : ResponseV.Part → String
-  | .opensLate => "a trigger has no deadline within its time"
-  | .movesLater => "an open deadline goes or moves later without its answer"
-  | .passes => "a clock line passes an open deadline"
 
 def respBoundReport (service : String) (step : LineStep) (g : Target) : Smt.Answer → Except String Report :=
   reportOf service step (.respBound g) fun _ => .ok (.model [])
@@ -246,7 +223,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
       | bs =>
         let shownTrigger := if bs == [.opensLate] then [] else [trigger]
         .ok (.model (fields ++ shownTrigger ++
-          [(.violated, Json.arr (bs.map (Json.str ·.text)).toArray)]))
+          [(.breaks, Json.arr (bs.map (Json.str ·.tag.name)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
 def ownDigest (key : OwnKey) : String :=
@@ -292,13 +269,10 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (LineField.object [(.outcome, Outcome.accepted.json), (.state, st.toJson),
       (.events, .arr (evs.map (·.toJson)).toArray), (.queued, .arr (own.map (·.toJson)).toArray)])
 
-def commuteViolated (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : List String :=
-  let keptOnly := match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
-    | .ok A, .ok C => sameDataUpToSwap a0.state.fresh a0.state.nextId A C
-    | _, _ => false
-  if keptOnly then
-    ["steps do not commute", "the orders keep functions written at different sites or capturing different values"]
-  else ["steps do not commute"]
+def commuteDiff (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : CommuteDiff :=
+  match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
+  | .ok A, .ok C => if sameDataUpToSwap a0.state.fresh a0.state.nextId A C then .keptFunctions else .data
+  | _, _ => .data
 
 def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step : LineStep) :
     Smt.Answer → Except String Report :=
@@ -308,7 +282,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
-      let why := commuteViolated v c.T a0 e1 e2
+      let differs := commuteDiff v c.T a0 e1 e2
       let shown : List (LineField × Json) := (do
         let st ← stateWire c.T s
         let w1 ← effectWire c.T (EffectV.own e1)
@@ -317,7 +291,7 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
         let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
         pure [(.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
           (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
-      .ok (.model (shown ++ [(.violated, Json.arr (why.map Json.str).toArray)]))
+      .ok (.model (shown ++ [(.differs, Json.str differs.ctorName)]))
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {step.text} does not decode"
 
