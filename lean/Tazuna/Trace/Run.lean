@@ -274,7 +274,7 @@ def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
 
 end
 
-def header (service : String) : Wire := .obj [("trace", .num 1), ("service", .str service)]
+def header (service : String) : Wire := .obj [("service", .str service), ("trace", .num 1)]
 
 def headerService? : Wire → Option String
   | .obj kvs => match kvs.lookup "trace", kvs.lookup "service" with

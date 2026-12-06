@@ -135,11 +135,11 @@ theorem encAlts_trees : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → (x
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
     have hlen : keys.length = ws.length := by
       rw [(Alt.keys?_eq.1 hk).2.1, encs_length name fs x ws hws]
-    refine ⟨_, n, rfl, by simp, ?_⟩
-    obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (keys_lookup hk n ws)
+    refine ⟨_, n, rfl, alt_lookup_tag hk n ws hlen, ?_⟩
+    obtain ⟨tes, tls, h1, h2, h3⟩ := fields_trees fs x ws hws _ _ hlen (keys_lookup hk n ws hlen)
     refine ⟨.seq (.atom (.bin n) :: tes), .seq (.atom (.bin n) :: tls), ?_, ?_, ?_⟩
     · simp [valAlts, hk, h1]
-    · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hk, Option.bind_some, List.length_cons,
+    · simp only [wireAlts, ↓reduceIte, Option.bind_eq_bind, hk, Option.bind_some, length_sortKeys, List.length_cons,
         List.length_zip, hlen, Nat.min_self]
       simp [h2]
     · simp only [Tree.map, Tree.maps_eq, List.map_cons]

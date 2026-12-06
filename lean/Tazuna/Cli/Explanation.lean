@@ -123,13 +123,13 @@ def FaultKind.explanation (k : FaultKind) : Explanation Basis :=
       opt .line "from verify"] ++ faultSlots k⟩
 
 def TestKind.explanation : TestKind → Explanation Basis
-  | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
-      `Tazuna.Trace.replayAt_iff],
+  | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
+      `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff],
     [req .service, req .scenario]⟩
-  | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires],
+  | .changed => ⟨docOf% TestKind.changed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print],
     [req .service, req .scenario, req .snapshot, req .line, req .expected, req .actual]⟩
-  | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
-      `Tazuna.Trace.replayAt_iff],
+  | .written => ⟨docOf% TestKind.written, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Trace.Line.parse_print,
+      `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff],
     [req .service, req .scenario, req .snapshot]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
     .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
@@ -255,11 +255,12 @@ def explanation : Kind → Explanation Backing
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [req .service]⟩
   | fault k => k.explanation.lift
   | test k => k.explanation.lift
-  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [req .trace]⟩
+  | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff],
+    [req .trace]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
       onTag .actual [.cause] [windowTag], onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
-  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replayAt_iff],
+  | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff],
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     [req .trace, req .line, narrowed .cause traceInvalidTags,
       ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],

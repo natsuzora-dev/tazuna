@@ -231,8 +231,8 @@ def tagKeys : List String := ["in", "out", "outcome", "cause"]
 def lineRow (l : Trace.Line) : String :=
   match l.toWire with
   | .obj fs =>
-    let tags := fs.filterMap fun
-      | (k, .str v) => if tagKeys.contains k then some s!"`\"{k}\":\"{v}\"`" else none
+    let tags := tagKeys.filterMap fun k => match fs.lookup k with
+      | some (.str v) => some s!"`\"{k}\":\"{v}\"`"
       | _ => none
     let keys := (fs.filter (!tagKeys.contains ·.1)).map fun (k, _) => s!"`{k}`"
     s!"| {", ".intercalate tags} | {", ".intercalate keys} |\n"

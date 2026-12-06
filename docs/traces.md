@@ -51,18 +51,18 @@ A clock line moves time to its `time`, and a clock line with `machine` and `key`
 | Kind | Other keys |
 | --- | --- |
 | `"in":"clock"` | `time` |
-| `"in":"clock"` | `time`, `machine`, `key` |
-| `"in":"request"` | `time`, `id`, `name`, `caller`, `input` |
-| `"in":"answer"` | `time`, `to`, `ok` |
-| `"in":"answer"` | `time`, `to`, `error` |
-| `"in":"event"` | `time`, `name`, `value` |
+| `"in":"clock"` | `key`, `machine`, `time` |
+| `"in":"request"` | `caller`, `id`, `input`, `name`, `time` |
+| `"in":"answer"` | `ok`, `time`, `to` |
+| `"in":"answer"` | `error`, `time`, `to` |
+| `"in":"event"` | `name`, `time`, `value` |
 | `"out":"answer"`, `"outcome":"accepted"` | `time`, `to` |
-| `"out":"answer"`, `"outcome":"answered"` | `time`, `to`, `output` |
-| `"out":"answer"`, `"outcome":"rejected"` | `time`, `to`, `rejection` |
+| `"out":"answer"`, `"outcome":"answered"` | `output`, `time`, `to` |
+| `"out":"answer"`, `"outcome":"rejected"` | `rejection`, `time`, `to` |
 | `"out":"answer"`, `"outcome":"invalid"`, `"cause":"callers"` | `time`, `to` |
-| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"rules"` | `time`, `to`, `rules` |
+| `"out":"answer"`, `"outcome":"invalid"`, `"cause":"rules"` | `rules`, `time`, `to` |
 | `"out":"event"` | `time`, `value` |
-| `"out":"request"` | `time`, `id`, `external`, `name`, `input` |
+| `"out":"request"` | `external`, `id`, `input`, `name`, `time` |
 <!-- gen-dsl: end -->
 
 `verify` reads any other key, or a key that holds another JSON type, as `Trace.invalid`, never as absent.

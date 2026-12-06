@@ -97,6 +97,42 @@ theorem sortKeys_ascend {α : Type} {kvs : List (String × α)} (h : (kvs.map Pr
   simp only [decide_eq_true_eq] at hab
   exact Decidable.byContradiction fun hlt => hn (String.le_antisymm hab (String.not_lt.1 hlt))
 
+@[simp] theorem length_sortKeys {α : Type} (kvs : List (String × α)) : (sortKeys kvs).length = kvs.length :=
+  List.length_mergeSort _
+
+theorem lookup_iff_mem {α : Type} {kvs : List (String × α)} (h : (kvs.map Prod.fst).Nodup) (k : String) (v : α) :
+    kvs.lookup k = some v ↔ (k, v) ∈ kvs := by
+  induction kvs with
+  | nil => simp
+  | cons kv kvs ih =>
+    obtain ⟨k', v'⟩ := kv
+    simp only [List.map_cons, List.nodup_cons] at h
+    simp only [List.lookup_cons, List.mem_cons, Prod.mk.injEq]
+    by_cases hk : k = k'
+    · subst hk
+      simp only [beq_self_eq_true, Option.some.injEq]
+      constructor
+      · rintro rfl; exact .inl ⟨trivial, rfl⟩
+      · rintro (⟨-, rfl⟩ | hm)
+        · rfl
+        · exact absurd (List.mem_map_of_mem (f := Prod.fst) hm) h.1
+    · have : (k == k') = false := by simpa using hk
+      simp only [this, hk, false_and, false_or]; exact ih h.2
+
+/-- Sorting keys that are unique changes no lookup. -/
+theorem lookup_sortKeys {α : Type} {kvs : List (String × α)} (h : (kvs.map Prod.fst).Nodup) (k : String) :
+    (sortKeys kvs).lookup k = kvs.lookup k := by
+  have hp := List.mergeSort_perm kvs fun a b => decide (a.1 ≤ b.1)
+  have hs : ((sortKeys kvs).map Prod.fst).Nodup := (hp.map Prod.fst).nodup_iff.2 h
+  cases e : kvs.lookup k with
+  | some v => exact (lookup_iff_mem hs k v).2 (hp.mem_iff.2 ((lookup_iff_mem h k v).1 e))
+  | none =>
+    cases e' : (sortKeys kvs).lookup k with
+    | none => rfl
+    | some v =>
+      have := (lookup_iff_mem h k v).2 (hp.mem_iff.1 ((lookup_iff_mem hs k v).1 e'))
+      rw [e] at this; cases this
+
 /-! ## Printing -/
 
 def hexDigit (n : Nat) : Char := Nat.digitChar n

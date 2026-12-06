@@ -59,7 +59,7 @@ def encAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option
   | ⟨n, fs, ls⟩ :: _, .inl x => do
     let keys ← Alt.keys? ⟨n, fs, ls⟩
     let ws ← encs fs x
-    pure (.obj (("tag", .str n) :: keys.zip ws))
+    pure (.obj (sortKeys (("tag", .str n) :: keys.zip ws)))
   | _ :: vs, .inr y => encAlts vs y
 end
 
