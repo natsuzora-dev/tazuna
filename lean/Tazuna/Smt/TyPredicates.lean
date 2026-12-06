@@ -151,30 +151,30 @@ theorem eqabless_of_plainss : (vs : List (Alt Ty)) → Ty.embeddabless vs = true
 end
 
 mutual
-def Ty.phFree : Ty → Bool
-  | .fn ps r => Ty.phFrees ps && Ty.phFree r
+def Ty.siteAndHandleFree : Ty → Bool
+  | .fn ps r => Ty.siteAndHandleFrees ps && Ty.siteAndHandleFree r
   | .dsl .closure _ | .dsl .externalQuery _ | .dsl .command _ | .dsl .query _ => false
   | _ => true
-def Ty.phFrees : List Ty → Bool
+def Ty.siteAndHandleFrees : List Ty → Bool
   | [] => true
-  | t :: ts => Ty.phFree t && Ty.phFrees ts
+  | t :: ts => Ty.siteAndHandleFree t && Ty.siteAndHandleFrees ts
 end
 
 mutual
-theorem phFree_of_data : (t : Ty) → t.isData = true → t.phFree = true
+theorem siteAndHandleFree_of_data : (t : Ty) → t.isData = true → t.siteAndHandleFree = true
   | .fn ps r, h => by
     simp only [Ty.isData, Bool.and_eq_true] at h
-    simp [Ty.phFree, phFrees_of_data ps h.1, phFree_of_data r h.2]
+    simp [Ty.siteAndHandleFree, siteAndHandleFrees_of_data ps h.1, siteAndHandleFree_of_data r h.2]
   | .dsl k _, h => by
     obtain rfl : k = .fresh := by simpa [Ty.isData] using h
     rfl
   | .int, _ | .str, _ | .point _, _ | .id, _ | .param _, _ | .list _, _ | .bag _, _ | .tuple _, _ | .adt .., _
   | .table .., _ | .span, _ | .bool, _ => rfl
-theorem phFrees_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.phFrees ts = true
+theorem siteAndHandleFrees_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.siteAndHandleFrees ts = true
   | [], _ => rfl
   | t :: ts, h => by
     simp only [Ty.isDatas, Bool.and_eq_true] at h
-    simp [Ty.phFrees, phFree_of_data t h.1, phFrees_of_data ts h.2]
+    simp [Ty.siteAndHandleFrees, siteAndHandleFree_of_data t h.1, siteAndHandleFrees_of_data ts h.2]
 end
 
 end Tazuna.Ir

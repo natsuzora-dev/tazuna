@@ -256,9 +256,9 @@ section
 variable {L : Layout} {P P' : List AnySite} {ds : List (String × ExternalDeclaredV)} {H H' : List HandleSite}
 
 mutual
-theorem codeOk_free : (t : Ty) → t.phFree = true → (c : Code L t) → (CodeOk L P ds H t c ↔ CodeOk L P' ds H' t c)
+theorem codeOk_free : (t : Ty) → t.siteAndHandleFree = true → (c : Code L t) → (CodeOk L P ds H t c ↔ CodeOk L P' ds H' t c)
   | .fn ps r, h, f => by
-    simp only [Ty.phFree, Bool.and_eq_true] at h
+    simp only [Ty.siteAndHandleFree, Bool.and_eq_true] at h
     simp only [CodeOk]
     constructor
     · intro hf xs hxs ha
@@ -266,21 +266,21 @@ theorem codeOk_free : (t : Ty) → t.phFree = true → (c : Code L t) → (CodeO
     · intro hf xs hxs ha
       exact sound_mono (hf xs ((codesOk_free ps h.1 xs).1 hxs) ha) fun p hp => (codeOk_free r h.2 p.1).2 hp
   | .dsl k a, h, c => by
-    cases k <;> simp only [Ty.phFree, Bool.false_eq_true] at h <;>
+    cases k <;> simp only [Ty.siteAndHandleFree, Bool.false_eq_true] at h <;>
       (try rcases a with _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _ | ⟨_, _⟩⟩⟩⟩⟩) <;> simp [CodeOk, DslOk]
   | .int, _, _ | .str, _, _ | .point _, _, _ | .id, _, _ | .param _, _, _ | .list _, _, _ | .bag _, _, _
   | .tuple _, _, _ | .adt .., _, _ | .table .., _, _ | .span, _, _ | .bool, _, _ => Iff.rfl
-theorem codesOk_free : (ts : List Ty) → Ty.phFrees ts = true → (cs : Codes L ts) →
+theorem codesOk_free : (ts : List Ty) → Ty.siteAndHandleFrees ts = true → (cs : Codes L ts) →
     (CodesOk L P ds H ts cs ↔ CodesOk L P' ds H' ts cs)
   | [], _, () => Iff.rfl
   | t :: ts, h, (c, cs) => by
-    simp only [Ty.phFrees, Bool.and_eq_true] at h
+    simp only [Ty.siteAndHandleFrees, Bool.and_eq_true] at h
     simp only [CodesOk]
     exact and_congr (codeOk_free t h.1 c) (codesOk_free ts h.2 cs)
 end
 
 
-theorem sound_free {t : Ty} (h : t.phFree = true) {x : Except EncodeGap (Code L t × Term .bool)}
+theorem sound_free {t : Ty} (h : t.siteAndHandleFree = true) {x : Except EncodeGap (Code L t × Term .bool)}
     (hx : Sound (fun p => CodeOk L P ds H t p.1) x) : Sound (fun p => CodeOk L P' ds H' t p.1) x :=
   sound_mono hx fun p hp => (codeOk_free t h p.1).1 hp
 
@@ -456,7 +456,7 @@ theorem AnySite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v
     (h : SiteOk c.P v.declared c.program.defs.handles s) {r : AnyClosure} (hr : r ∈ rootFuns v)
     (hT : ∀ u ∈ s.source.body.uses tysC s.source.defs, u ∈ r.2.uses tysC) (hS : ∀ x ∈ s.source.body.uses sitesC s.source.defs, x ∈ r.2.uses sitesC)
     (hH : ∀ x ∈ s.source.body.uses handlesC s.source.defs, x ∈ r.2.uses handlesC) (hW : ∀ x ∈ s.source.body.uses sendsC s.source.defs, x ∈ rootSends r)
-    (hfree : s.t.phFree = true) (σ : Codes (Layout.ofService v bnd) s.1)
+    (hfree : s.t.siteAndHandleFree = true) (σ : Codes (Layout.ofService v bnd) s.1)
     (hσ : CodesOk (Layout.ofService v bnd) (s.source.body.uses sitesC s.source.defs) v.declared
       (s.source.body.uses handlesC s.source.defs) s.1 σ) :
     Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles s.t p.1)
@@ -479,11 +479,11 @@ theorem DataSite.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV 
   exact AnySite.code_ofService c _ (sites_spec c hv _ hs) hr (ExprAt.uses_closed nested_tys hsr)
     (ExprAt.uses_closed nested_sites hsr)
     (ExprAt.uses_closed nested_handles hsr) (fun x hx => List.mem_append_right _ (List.mem_flatMap.2 ⟨⟨Γ, t, s⟩, mem_dataSites.2 hsr, hx⟩))
-    (phFree_of_data _ s.ht) σ ((codesOk_free Γ (phFrees_of_data _ s.hΓ) σ).1 hσ)
+    (siteAndHandleFree_of_data _ s.ht) σ ((codesOk_free Γ (siteAndHandleFrees_of_data _ s.hΓ) σ).1 hσ)
 
 theorem _root_.Tazuna.Ir.Closure.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.records}
     (hv : v ∈ c.spec.services) {t : Ty} (f : Closure t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v)
-    (hfree : t.phFree = true) :
+    (hfree : t.siteAndHandleFree = true) :
     Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService v bnd)) := by
   have h := sites_spec c hv _ hf
@@ -500,6 +500,6 @@ theorem Fun.code_ofService (c : CheckedSpec) {v : ServiceV} {bnd : BoundsV v.rec
     {t : Ty} (f : Fun t) (hf : f.asSite ∈ c.P) (hr : f.any ∈ rootFuns v) :
     Sound (fun p => CodeOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles t p.1)
       (f.code (Layout.ofService v bnd)) :=
-  f.toClosure.code_ofService c hv hf hr (phFree_of_data t f.ht)
+  f.toClosure.code_ofService c hv hf hr (siteAndHandleFree_of_data t f.ht)
 
 end Tazuna.Smt

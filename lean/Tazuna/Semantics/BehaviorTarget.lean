@@ -471,8 +471,8 @@ theorem step_sent (s : State v) (x : Input v) :
     ∃ base ps, base.Sublist s.pending ∧ (step v s x).state.pending = base ++ ps ∧
       (step v s x).out = ps.map Pending.line := by
   have h0 : ∀ s' : State v, Sent s'.pending [] ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
-  refine step_cases (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [base], rfl⟩) (fun a hb => ?_)
-  have hp : (base s x).pending = s.pending := by cases x <;> rfl
+  refine step_cases (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [haltState], rfl⟩) (fun a hb => ?_)
+  have hp : (haltState s x).pending = s.pending := by cases x <;> rfl
   rw [← hp]
   have hc := cascade_inv hb
   cases x with

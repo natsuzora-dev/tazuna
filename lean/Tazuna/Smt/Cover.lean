@@ -712,7 +712,7 @@ theorem reached_kind (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {s :
 def FaultLine (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (g : FaultTarget) (F : Prop) (inp : SymInput L v (shapes v) senv.nT) : Prop :=
   (∃ gs qs, questions L P v senv coded inp = .ok (gs, qs) ∧
-    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true) ∧
+    ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.goalFalse = true) ∧
     BoundLine L P v senv coded F inp
 
 theorem kind_fault (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (g : FaultTarget) (f : Fault)
@@ -724,10 +724,10 @@ theorem kind_fault (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (g : F
   obtain ⟨⟨gs, qs, hqs, htg⟩, a, ha, hor⟩ := hq
   obtain ⟨hc, M, hM, hsel, hS, hxd, hcase, -⟩ := hcov
   simp only [List.append_nil] at hM hsel
-  have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.decided = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
+  have hno : ∀ q ∈ qs, Unsat L q.ask ∨ q.goalFalse = true → ∃ a ∈ q.script.asserts, ¬ Holds M a := fun q hq' hu =>
     hu.elim (fun hu => hu.noModel_at (questions_tys L P v senv hqs q hq') (questions_dts L P v senv hqs q hq')
       (questions_vars L P v senv hqs q hq') M (fun n h => varSorted_of_sorted (hM n h)) hsel)
-      (fun hd => questions_decided L P v senv hqs q hq' hd M)
+      (fun hd => questions_goalFalse L P v senv hqs q hq' hd M)
   obtain ⟨hr, hm, -⟩ := Step.front_fields s x
   rw [← (Step.step_front _ x).1]
   refine question_fault chk senv inp hqs ha hS (Step.front_inv hinv x) (Step.front_supp hsupp x)

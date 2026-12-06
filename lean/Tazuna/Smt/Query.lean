@@ -174,7 +174,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
       | cons n ns =>
-        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done, Step.base]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done, Step.haltState]
       | nil =>
         rw [hb] at hbroken
         have hc2' : Holds M c2 := by
@@ -183,7 +183,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
           simpa using this
         have hres := hq.resolve _ (_, ()) (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) out c2 h8 hc2'
         erw [Ty.up_fn _ _ _ ((v.queries.get i).data).contextArgs ((v.queries.get i).data).output] at hres
-        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.base]
+        simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, Step.Begun.finish_done, Step.haltState]
         exact ⟨trivial, trivial, (rel_sorted _).1 hres⟩
   · have hin' : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = false := by simpa using hin
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by

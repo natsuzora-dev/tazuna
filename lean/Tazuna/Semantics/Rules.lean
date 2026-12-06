@@ -499,12 +499,12 @@ end
 
 end
 
-def Defs.primUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
+def Defs.stepPrimUses (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
   | [], .nil => []
-  | _ :: _, .snoc defs t body => defs.primUses want ++ if t.outsideSteps then [] else body.primUses defs.consts want
+  | _ :: _, .snoc defs t body => defs.stepPrimUses want ++ if t.outsideSteps then [] else body.primUses defs.consts want
 
 def Defs.outsideNames {G : List Ty} (defs : Defs G) : List (Option Str) :=
-  (defs.primUses (· == .outsideId)).map fun
+  (defs.stepPrimUses (· == .outsideId)).map fun
     | .call _ (.lit (.str s) :: _) => some s
     | _ => none
 

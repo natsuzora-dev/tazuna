@@ -83,26 +83,26 @@ theorem sort?_dt {t : Ty} {σ : SmtSort} (hs : L.sort? t = some σ) (hi : t ≠ 
   exact ⟨d, n, hf, rfl⟩
 
 mutual
-theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : SmtSort) →
-    L.sort? t = some σ → Val.InSort dts σ (fixV L t w)
+theorem intoSort_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = true → (w : Val) → (σ : SmtSort) →
+    L.sort? t = some σ → Val.InSort dts σ (intoSort L t w)
   | .int, _, w, σ, hs | .point _, _, w, σ, hs | .span, _, w, σ, hs => by
     simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
-    unfold fixV; split <;> simp [Val.InSort]
+    unfold intoSort; split <;> simp [Val.InSort]
   | .dsl k a, hx, w, σ, hs => by
     simp only [Ty.isData, beq_iff_eq] at hx; subst hx
     simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
-    unfold fixV; split <;> simp [Val.InSort]
+    unfold intoSort; split <;> simp [Val.InSort]
   | .bool, _, w, σ, hs => by
     simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
-    unfold fixV; split <;> simp [Val.InSort]
+    unfold intoSort; split <;> simp [Val.InSort]
   | .str, _, w, σ, hs => by
     simp only [Layout.sort?, Option.some.injEq] at hs; subst hs
-    unfold fixV; split <;> trivial
+    unfold intoSort; split <;> trivial
   | .id, _, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
-    unfold fixV; simp only [hf]
+    unfold intoSort; simp only [hf]
     split
     · exact inSort_ctor hD2 rfl (by simp [Val.InSorts, Val.InSort])
     · exact inSort_ctor hD2 rfl (by simp [Val.InSorts, Val.InSort])
@@ -111,7 +111,7 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd hf
     simp only [Layout.datatype?, Option.some.injEq] at hD1; subst hD1
-    unfold fixV; simp only [hf]
+    unfold intoSort; simp only [hf]
     split
     · split
       · simp_all
@@ -124,11 +124,11 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
     obtain ⟨fss, hfss, rfl⟩ := hD1
-    have hk : ∀ k vals, k < (fs :: rest).length → Val.InSort dts (.dt d) (.ctor d k (fixAlts L (fs :: rest) k vals)) :=
+    have hk : ∀ k vals, k < (fs :: rest).length → Val.InSort dts (.dt d) (.ctor d k (intoSortAlts L (fs :: rest) k vals)) :=
       fun k vals hk => by
-        obtain ⟨ss, hss, hin⟩ := fixAlts_inSorts hd (fs :: rest) hx k hk vals fss hfss
+        obtain ⟨ss, hss, hin⟩ := intoSortAlts_inSorts hd (fs :: rest) hx k hk vals fss hfss
         exact inSort_ctor hD2 hss hin
-    unfold fixV; simp only [hf]
+    unfold intoSort; simp only [hf]
     split
     · split
       · exact hk _ _ (by assumption)
@@ -140,43 +140,43 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.some.injEq] at hD1
     obtain ⟨ss, hss, rfl⟩ := hD1
-    unfold fixV; simp only [hf]
-    exact inSort_ctor hD2 rfl (fixVs_inSorts hd ts (by simpa [Ty.isData] using hx) w.args ss hss)
+    unfold intoSort; simp only [hf]
+    exact inSort_ctor hD2 rfl (intoSorts_inSorts hd ts (by simpa [Ty.isData] using hx) w.args ss hss)
   | .bag t, hx, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [Layout.coll?_of hf hft]
+    unfold intoSort; simp only [Layout.coll?_of hf hft]
     refine inSort_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
     simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hss
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
-    exact ⟨fixV_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
+    exact ⟨intoSort_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .list t, hx, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [Layout.coll?_of hf hft]
+    unfold intoSort; simp only [Layout.coll?_of hf hft]
     refine inSort_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
     simp only [List.mapM_cons, List.mapM_nil, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hss
     obtain ⟨s, hs', _, rfl, rfl⟩ := hss
-    exact ⟨fixV_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
+    exact ⟨intoSort_inSort hd t (by simpa [Ty.isData] using hx) _ s hs', trivial⟩
   | .table k v, hx, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
       simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
         Option.some.injEq] at h
       obtain ⟨s, hs, rfl⟩ := h; exact ⟨s, hs, rfl⟩
-    unfold fixV; simp only [Layout.coll?_of hf hft]
+    unfold intoSort; simp only [Layout.coll?_of hf hft]
     refine inSort_slots (by rw [fixSlots_length]; exact hD) hT fun p hp => ?_
     obtain ⟨zs, hz⟩ := fixSlots_mem hp
     rw [hz]
@@ -184,13 +184,13 @@ theorem fixV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = tru
       Option.some.injEq] at hss
     obtain ⟨sk, hsk, _, ⟨sv, hsv, _, rfl, rfl⟩, rfl⟩ := hss
     simp only [Ty.isData, Bool.and_eq_true] at hx
-    exact ⟨fixV_inSort hd k hx.1 _ sk hsk, fixV_inSort hd v hx.2 _ sv hsv, trivial⟩
+    exact ⟨intoSort_inSort hd k hx.1 _ sk hsk, intoSort_inSort hd v hx.2 _ sv hsv, trivial⟩
   | .fn ps r, _, w, σ, hs | .param _, _, w, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨D, hD1, -⟩ := find_datatype hd hf
     simp [Layout.datatype?] at hD1
-theorem fixVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (vals : List Val) →
-    (ss : List SmtSort) → ts.mapM L.sort? = some ss → Val.InSorts dts ss (fixVs L ts vals)
+theorem intoSorts_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (vals : List Val) →
+    (ss : List SmtSort) → ts.mapM L.sort? = some ss → Val.InSorts dts ss (intoSorts L ts vals)
   | [], _, _, ss, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
   | t :: ts, hx, vals, ss, h => by
@@ -198,10 +198,10 @@ theorem fixVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isD
       Option.some.injEq] at h
     obtain ⟨s, hs, ss', hss, rfl⟩ := h
     simp only [Ty.isDatas, Bool.and_eq_true] at hx
-    exact ⟨fixV_inSort hd t hx.1 _ s hs, fixVs_inSorts hd ts hx.2 _ ss' hss⟩
-theorem fixAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (k : Nat) →
+    exact ⟨intoSort_inSort hd t hx.1 _ s hs, intoSorts_inSorts hd ts hx.2 _ ss' hss⟩
+theorem intoSortAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (k : Nat) →
     k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.fields.mapM L.sort?) = some fss →
-    ∃ ss, fss[k]? = some ss ∧ Val.InSorts dts ss (fixAlts L vs k vals)
+    ∃ ss, fss[k]? = some ss ∧ Val.InSorts dts ss (intoSortAlts L vs k vals)
   | [], _, _, hk, _, _, _ => by simp at hk
   | ⟨_, fs, _⟩ :: vs, hx, k, hk, vals, fss, h => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
@@ -209,11 +209,11 @@ theorem fixAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (Alt Ty)) �
     obtain ⟨ss, hss, fss', hfss, rfl⟩ := h
     simp only [Ty.isDatass, Bool.and_eq_true] at hx
     cases k with
-    | zero => exact ⟨ss, rfl, fixVs_inSorts hd fs hx.1 vals ss hss⟩
-    | succ k => exact fixAlts_inSorts hd vs hx.2 k (by simpa using hk) vals fss' hfss
+    | zero => exact ⟨ss, rfl, intoSorts_inSorts hd fs hx.1 vals ss hss⟩
+    | succ k => exact intoSortAlts_inSorts hd vs hx.2 k (by simpa using hk) vals fss' hfss
 end
 
-theorem fixV_inTypeSort (t : Ty) (w : Val) : InTypeSort L t (fixV L t w) := fun hx _ σ hd hs => fixV_inSort hd t hx w σ hs
+theorem intoSort_inTypeSort (t : Ty) (w : Val) : InTypeSort L t (intoSort L t w) := fun hx _ σ hd hs => intoSort_inSort hd t hx w σ hs
 
 theorem fill_mem {n : Nat} {item : List Val} {zs : List (List Val)} {sv : List (Bool × List Val)}
     (h : fillSlots n item zs = some sv) {p : Bool × List Val} (hp : p ∈ sv) : p.2 ∈ zs ∨ p.2 = item := by
@@ -288,7 +288,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
       obtain ⟨z, hz', hz2⟩ := map_some.1 hy
       rw [← hz2]
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
-    · rw [hz]; exact ⟨fixV_inSort hd t hxt _ s hs', trivial⟩
+    · rw [hz]; exact ⟨intoSort_inSort hd t hxt _ s hs', trivial⟩
   | .list t, hx, xs, w, h, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [t]) hd hf fun D h => by
@@ -308,7 +308,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
       obtain ⟨z, hz', hz2⟩ := map_some.1 hy
       rw [← hz2]
       exact ⟨embedV_inSort hd t hxt y z hz' s hs', trivial⟩
-    · rw [hz]; exact ⟨fixV_inSort hd t hxt _ s hs', trivial⟩
+    · rw [hz]; exact ⟨intoSort_inSort hd t hxt _ s hs', trivial⟩
   | .table k v, hx, x, w, h, σ, hs => by
     obtain ⟨d, n, hf, rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     obtain ⟨dt, m, ss, hft, hss, hD, hT⟩ := coll_dts (item := [k, v]) hd hf fun D h => by
@@ -329,7 +329,7 @@ theorem embedV_inSort (hd : L.datatypes? = some dts) : (t : Ty) → t.isData = t
       obtain ⟨b, hb, he⟩ := map_some.1 he
       rw [← he]
       exact ⟨embedV_inSort hd k hx.1 _ a ha sk hsk, embedV_inSort hd v hx.2 _ b hb sv' hsv', trivial⟩
-    · rw [hz]; exact ⟨fixV_inSort hd k hx.1 _ sk hsk, fixV_inSort hd v hx.2 _ sv' hsv', trivial⟩
+    · rw [hz]; exact ⟨intoSort_inSort hd k hx.1 _ sk hsk, intoSort_inSort hd v hx.2 _ sv' hsv', trivial⟩
   | .fn .., _, _, w, h, _, _ | .param _, _, _, w, h, _, _ => by simp [embedV] at h
 theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.isDatas ts = true → (x : Ty.dens ts) →
     (vals : List Val) → embedVs L ts x = some vals → (ss : List SmtSort) → ts.mapM L.sort? = some ss →
@@ -389,67 +389,67 @@ theorem holds2_fix {α : Type} {E E' : α → List Val → Prop} {f : List Val �
     {ys : List α} {sv : List (Bool × List Val)} (h2 : Holds2 E ys sv) : Holds2 E' ys (sv.map fun p => (p.1, f p.2)) := by
   unfold Holds2 at *; rw [occupied_fix]; exact forall2_map_right _ h h2
 
-theorem fixV_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool × List Val)} (hn : sv.length = n) :
+theorem intoSort_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (Bool × List Val)} (hn : sv.length = n) :
     slotsVal d dt (fixSlots fix n (slotsVal d dt sv).args) = slotsVal d dt (sv.map fun p => (p.1, fix p.2)) := by
   subst hn; simp only [slotsVal, Val.args]; rw [fixSlots_map]
 
--- The fixed items of a slot are read from its first fields, as `fixV` reads them.
+-- The fixed items of a slot are read from its first fields, as `intoSort` reads them.
 set_option linter.tazuna.silentDefault false in
 mutual
-theorem fixV_relData : (t : Ty) → (x : t.den0) → (w : Val) → RelData L t x w → RelData L t x (fixV L t w)
+theorem intoSort_relData : (t : Ty) → (x : t.den0) → (w : Val) → RelData L t x w → RelData L t x (intoSort L t w)
   | .int, _, _, h | .point _, _, _, h | .span, _, _, h => by subst h; rfl
   | .bool, _, _, h => by subst h; rfl
-  | .str, x, _, h => by subst h; simp [fixV, RelData, RelWith]
+  | .str, x, _, h => by subst h; simp [intoSort, RelData, RelWith]
   | .id, x, _, ⟨d, n, hf, h⟩ => by
     subst h
     refine ⟨d, n, hf, ?_⟩
     cases x with
-    | fresh s i => simp [fixV, hf, idVal]
-    | named s => simp [fixV, hf, idVal]
+    | fresh s i => simp [intoSort, hf, idVal]
+    | named s => simp [intoSort, hf, idVal]
   | .adt i a vs, x, w, ⟨d, n, hf, h⟩ => by
-    obtain ⟨k, vals, rfl, -, hk, h'⟩ := fixAlts_relDAlts d 0 vs x w h
+    obtain ⟨k, vals, rfl, -, hk, h'⟩ := intoSortAlts_relDAlts d 0 vs x w h
     refine ⟨d, n, hf, ?_⟩
-    simp only [fixV, hf, Nat.sub_zero] at h' ⊢
+    simp only [intoSort, hf, Nat.sub_zero] at h' ⊢
     simp only [Nat.zero_add] at hk
     simp only [hk, ite_true]; exact h'
-  | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_relDatas ts x vals h⟩
+  | .tuple ts, x, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [intoSort, hf, Val.args], intoSorts_relDatas ts x vals h⟩
   | .bag t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [fixV L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relData t y z hz⟩) h2
+    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [intoSort L t (vs.headD default)])
+        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, intoSort_relData t y z hz⟩) h2
   | .list t, xs, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
       fun p hp => ?_, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
-    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [fixV L t (vs.headD default)])
-        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, fixV_relData t y z hz⟩) h2
+    · exact holds2_fix (E := fun y vs => ∃ z, vs = [z] ∧ RelData L t y z) (f := fun vs => [intoSort L t (vs.headD default)])
+        (fun y vs ⟨z, e, hz⟩ => ⟨_, by subst e; rfl, intoSort_relData t y z hz⟩) h2
   | .table k v, x, _, ⟨d, n, dt, sv, hl, hn, rfl, hw, ys, hys, h2⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]), hl, by simpa using hn, by simp only [fixV, hl]; exact fixV_slots hn,
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L k (p.2.headD default), intoSort L v (p.2.tail.headD default)]), hl, by simpa using hn, by simp only [intoSort, hl]; exact intoSort_slots hn,
       fun p hp => ?_, ys, hys, ?_⟩
     · obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; rfl
     · exact holds2_fix (E := fun e vs => ∃ zk zv, vs = [zk, zv] ∧ RelData L k e.1 zk ∧ RelData L v e.2 zv)
-        (f := fun vs => [fixV L k (vs.headD default), fixV L v (vs.tail.headD default)]) (fun e vs ⟨zk, zv, he, hk, hv⟩ =>
-        ⟨_, _, by subst he; rfl, fixV_relData k e.1 zk hk, fixV_relData v e.2 zv hv⟩) h2
+        (f := fun vs => [intoSort L k (vs.headD default), intoSort L v (vs.tail.headD default)]) (fun e vs ⟨zk, zv, he, hk, hv⟩ =>
+        ⟨_, _, by subst he; rfl, intoSort_relData k e.1 zk hk, intoSort_relData v e.2 zv hv⟩) h2
   | .dsl k a, x, w, h => by
     cases k <;> simp only [RelData, RelWith, RelDsl.base] at h
     subst h; rfl
   | .fn .., _, _, h | .param _, _, _, h => h.elim
-theorem fixVs_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDatas L ts x vals →
-    RelDatas L ts x (fixVs L ts vals)
+theorem intoSorts_relDatas : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (vals : List Val) → RelDatas L ts x vals →
+    RelDatas L ts x (intoSorts L ts vals)
   | [], _, _, h => by cases h; rfl
-  | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, fixV_relData t x w hw, fixVs_relDatas ts xs ws hws⟩
-theorem fixAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
+  | t :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, intoSort_relData t x w hw, intoSorts_relDatas ts xs ws hws⟩
+theorem intoSortAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (w : Val) → RelDataAlts L d j vs x w →
     ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
-      RelDataAlts L d j vs x (.ctor d k (fixAlts L vs (k - j) vals))
+      RelDataAlts L d j vs x (.ctor d k (intoSortAlts L vs (k - j) vals))
   | j, ⟨_, fs, _⟩ :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
     refine ⟨j, vals, rfl, Nat.le_refl j, by simp, ?_⟩
-    simp only [Nat.sub_self, fixAlts]
-    exact ⟨_, rfl, fixVs_relDatas fs x vals h⟩
+    simp only [Nat.sub_self, intoSortAlts]
+    exact ⟨_, rfl, intoSorts_relDatas fs x vals h⟩
   | j, _ :: vs, .inr y, w, h => by
-    obtain ⟨k, vals, rfl, hj, hk, h'⟩ := fixAlts_relDAlts d (j + 1) vs y w h
+    obtain ⟨k, vals, rfl, hj, hk, h'⟩ := intoSortAlts_relDAlts d (j + 1) vs y w h
     refine ⟨k, vals, rfl, by omega, by simp only [List.length_cons]; omega, ?_⟩
     have e : k - j = (k - (j + 1)) + 1 := by omega
     rw [e]; exact h'
@@ -459,59 +459,59 @@ theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {s
     (h : collView d dt n w v = some sv) (hf : ∀ vs, (fix vs).length = w) :
     collView d dt n w (slotsVal d dt (fixSlots fix n v.args)) = some (sv.map fun p => (p.1, fix p.2)) := by
   obtain ⟨rfl, hn, -⟩ := collView_eq h
-  rw [fixV_slots hn, ← hn]
+  rw [intoSort_slots hn, ← hn]
   have := collView_slots (d := d) (dt := dt) (w := w) (sv.map fun p => (p.1, fix p.2)) fun p hp => by
     obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; exact hf _
   simpa using this
 
--- The fixed items of a slot are read from its first fields, as `fixV` reads them.
+-- The fixed items of a slot are read from its first fields, as `intoSort` reads them.
 set_option linter.tazuna.silentDefault false in
 mutual
-theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fixV L t w)
+theorem intoSort_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (intoSort L t w)
   | .int, _, ⟨n, e⟩ | .point _, _, ⟨n, e⟩ | .span, _, ⟨n, e⟩ => by subst e; exact ⟨n, rfl⟩
   | .bool, _, ⟨b, e⟩ => by subst e; exact ⟨b, rfl⟩
   | .str, _, ⟨s, e⟩ => by subst e; exact ⟨s, rfl⟩
   | .id, _, ⟨d, n, hf, h⟩ => by
     refine ⟨d, n, hf, ?_⟩
     rcases h with ⟨m, i, rfl⟩ | ⟨s, rfl⟩
-    · exact .inl ⟨m, i, by simp [fixV, hf]⟩
-    · exact .inr ⟨s, by simp [fixV, hf]⟩
+    · exact .inl ⟨m, i, by simp [intoSort, hf]⟩
+    · exact .inr ⟨s, by simp [intoSort, hf]⟩
   | .adt i a [], w, ⟨d, n, hf, h, e⟩ => by
-    subst e; exact ⟨d, n, hf, rfl, by simp [fixV, hf, fixAlts]⟩
+    subst e; exact ⟨d, n, hf, rfl, by simp [intoSort, hf, intoSortAlts]⟩
   | .adt i a (fs :: rest), w, ⟨d, n, hf, h⟩ => by
-    obtain ⟨k, vals, rfl, -, hk, h'⟩ := fixAlts_sortedAlts d 0 (fs :: rest) w h (by simp)
+    obtain ⟨k, vals, rfl, -, hk, h'⟩ := intoSortAlts_sortedAlts d 0 (fs :: rest) w h (by simp)
     refine ⟨d, n, hf, ?_⟩
     simp only [Nat.zero_add] at hk
-    simp only [fixV, hf, hk, ite_true, Nat.sub_zero] at h' ⊢
+    simp only [intoSort, hf, hk, ite_true, Nat.sub_zero] at h' ⊢
     exact h'
-  | .tuple ts, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [fixV, hf, Val.args], fixVs_sorted ts vals h⟩
+  | .tuple ts, _, ⟨d, n, vals, hf, rfl, h⟩ => ⟨d, n, _, hf, by simp [intoSort, hf, Val.args], intoSorts_sorted ts vals h⟩
   | .bag t, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
-    · simp only [fixV, hl]
-      exact collView_fix (fix := fun zs => [fixV L t (zs.headD default)]) hc (fun _ => rfl)
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
+    · simp only [intoSort, hl]
+      exact collView_fix (fix := fun zs => [intoSort L t (zs.headD default)]) hc (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'
       obtain ⟨-, -, hw⟩ := collView_eq hc
       match hq2 : q.2, hw q hq with
       | [z'], _ =>
         simp only [hq2, List.headD_cons, List.cons.injEq, and_true] at hz
         subst hz
-        exact fixV_sorted t z' (h q hq hb z' hq2)
+        exact intoSort_sorted t z' (h q hq hb z' hq2)
   | .list t, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
-    · simp only [fixV, hl]
-      exact collView_fix (fix := fun zs => [fixV L t (zs.headD default)]) hc (fun _ => rfl)
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L t (p.2.headD default)]), hl, ?_, fun p hp' hb z hz => ?_⟩
+    · simp only [intoSort, hl]
+      exact collView_fix (fix := fun zs => [intoSort L t (zs.headD default)]) hc (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'
       obtain ⟨-, -, hw⟩ := collView_eq hc
       match hq2 : q.2, hw q hq with
       | [z'], _ =>
         simp only [hq2, List.headD_cons, List.cons.injEq, and_true] at hz
         subst hz
-        exact fixV_sorted t z' (h q hq hb z' hq2)
+        exact intoSort_sorted t z' (h q hq hb z' hq2)
   | .table k v, w, ⟨d, n, dt, sv, hl, hc, h⟩ => by
-    refine ⟨d, n, dt, sv.map fun p => (p.1, [fixV L k (p.2.headD default), fixV L v (p.2.tail.headD default)]),
+    refine ⟨d, n, dt, sv.map fun p => (p.1, [intoSort L k (p.2.headD default), intoSort L v (p.2.tail.headD default)]),
       hl, ?_, fun p hp' hb zk zv hz => ?_⟩
-    · simp only [fixV, hl]
-      exact collView_fix (fix := fun zs => [fixV L k (zs.headD default), fixV L v (zs.tail.headD default)]) hc
+    · simp only [intoSort, hl]
+      exact collView_fix (fix := fun zs => [intoSort L k (zs.headD default), intoSort L v (zs.tail.headD default)]) hc
         (fun _ => rfl)
     · obtain ⟨q, hq, rfl⟩ := List.mem_map.1 hp'
       obtain ⟨-, -, hw⟩ := collView_eq hc
@@ -520,28 +520,28 @@ theorem fixV_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (fi
         simp only [hq2, List.headD_cons, List.tail_cons, List.cons.injEq, and_true] at hz
         obtain ⟨rfl, rfl⟩ := hz
         obtain ⟨h1, h2⟩ := h q hq hb zk' zv' hq2
-        exact ⟨fixV_sorted k zk' h1, fixV_sorted v zv' h2⟩
+        exact ⟨intoSort_sorted k zk' h1, intoSort_sorted v zv' h2⟩
   | .dsl k a, w, h => by
     cases k <;> simp only [Sorted] at h
     obtain ⟨n, rfl⟩ := h; exact ⟨n, rfl⟩
   | .fn .., _, h | .param _, _, h => h.elim
-theorem fixVs_sorted : (ts : List Ty) → (vals : List Val) → SortedVs L ts vals → SortedVs L ts (fixVs L ts vals)
+theorem intoSorts_sorted : (ts : List Ty) → (vals : List Val) → SortedVs L ts vals → SortedVs L ts (intoSorts L ts vals)
   | [], [], _ => trivial
-  | t :: ts, w :: ws, ⟨h1, h2⟩ => ⟨fixV_sorted t w h1, fixVs_sorted ts ws h2⟩
+  | t :: ts, w :: ws, ⟨h1, h2⟩ => ⟨intoSort_sorted t w h1, intoSorts_sorted ts ws h2⟩
   | [], _ :: _, h | _ :: _, [], h => h.elim
-theorem fixAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (w : Val) → SortedAlts L d j vs w →
+theorem intoSortAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) → (w : Val) → SortedAlts L d j vs w →
     vs ≠ [] → ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
-      SortedAlts L d j vs (.ctor d k (fixAlts L vs (k - j) vals))
+      SortedAlts L d j vs (.ctor d k (intoSortAlts L vs (k - j) vals))
   | _, [], _, _, h => absurd rfl h
   | j, ⟨_, fs, _⟩ :: vs, _, ⟨k, vals, rfl, h⟩, _ => by
     rcases h with ⟨rfl, h⟩ | ⟨hne, h⟩
     · refine ⟨k, vals, rfl, Nat.le_refl k, by simp, ?_⟩
-      simp only [Nat.sub_self, fixAlts]
-      exact ⟨k, _, rfl, .inl ⟨rfl, fixVs_sorted fs vals h⟩⟩
+      simp only [Nat.sub_self, intoSortAlts]
+      exact ⟨k, _, rfl, .inl ⟨rfl, intoSorts_sorted fs vals h⟩⟩
     · cases vs with
       | nil => exact absurd h.1 (by omega)
       | cons fs' vs' =>
-        obtain ⟨k', vals', e, hj, hk, h'⟩ := fixAlts_sortedAlts d (j + 1) (fs' :: vs') _ h (by simp)
+        obtain ⟨k', vals', e, hj, hk, h'⟩ := intoSortAlts_sortedAlts d (j + 1) (fs' :: vs') _ h (by simp)
         cases e
         refine ⟨k, vals, rfl, by omega, by simp only [List.length_cons] at hk ⊢; omega, ?_⟩
         have e : k - j = (k - (j + 1)) + 1 := by omega

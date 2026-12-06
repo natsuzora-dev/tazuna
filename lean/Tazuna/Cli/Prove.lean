@@ -346,7 +346,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         | none => true
       let asked := if kept.any (·.target.isSome) then kept else kept.filter (·.target.isNone)
       items := items ++ asked.map (fun q =>
-          if q.decided then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
+          if q.goalFalse then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
           else .ask v.name (.ofTarget (q.target.map .fault)) ⟨match q.target with
             | some g => ["target", v.name, (Target.fault g).key, inp.place an]
             | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v (c.checked v sv.mem) L senv sv.callerData step q⟩) ++

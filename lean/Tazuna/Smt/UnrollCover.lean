@@ -39,7 +39,7 @@ def unrollVals (hc : v.caller.isData = true) : Input v → Option (List Val)
   | x => inputVals L hc x
 
 noncomputable def someVal (t : Ty) : Val :=
-  open Classical in if h : ∃ w, Sorted L t w then fixV L t h.choose else .bool false
+  open Classical in if h : ∃ w, Sorted L t w then intoSort L t h.choose else .bool false
 
 /-- The values a kind's constants take in the model of a run whose step takes the input `x`: the input's where the
 kind is the input's and they fit; for another answer kind, the answer's wire id and some value; else some value of each sort. -/
@@ -321,7 +321,7 @@ variable {L : Layout} {v : ServiceV} (hc : v.caller.isData = true)
 def SortedIf (L : Layout) (t : Ty) (w : Val) : Prop := (∃ w', Sorted L t w') → Sorted L t w ∧ InTypeSort L t w
 
 theorem someVal_sorted (t : Ty) : SortedIf L t (someVal L t) := fun h => by
-  simp only [someVal, h, dite_true]; exact ⟨fixV_sorted t _ h.choose_spec, fixV_inTypeSort t _⟩
+  simp only [someVal, h, dite_true]; exact ⟨intoSort_sorted t _ h.choose_spec, intoSort_inTypeSort t _⟩
 
 theorem someVals_sorted : (ts : List Ty) → Forall2 (SortedIf L) ts (ts.map (someVal L))
   | [] => trivial

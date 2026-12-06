@@ -564,8 +564,8 @@ def BegunRen (R : Renaming) : Begun v → Begun v → Prop
   | .cascade a, .cascade a' => ExRen R a a'
   | _, _ => False
 
-theorem base_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
-    StateRen R (base s x) (base s' x') := by
+theorem haltState_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
+    StateRen R (haltState s x) (haltState s' x') := by
   cases hx with
   | command =>
     obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
@@ -668,7 +668,7 @@ theorem begin_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : Sta
 theorem step_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : StateRen R s s') {x x' : Input v}
     (hx : Input.Renaming R x x') : ResultRen R (step v s x) (step v s' x') := by
   have h := begin_ren ho hmo hs hx
-  have hb := base_ren hs hx
+  have hb := haltState_ren hs hx
   simp only [step]
   revert h
   generalize begin s x = b

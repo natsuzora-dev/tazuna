@@ -32,8 +32,8 @@ theorem finishStates_eq (s0 : State v) (a : Except Fault (Acc v)) :
 orders it can run (`cascadeOrders`). -/
 def stepStates (s : State v) (x : Input v) : Result v × List (Acc v) × Nat :=
   match begin s x with
-  | .done h => (⟨base s x, .halted h, [], []⟩, [], 1)
-  | .cascade a => finishStates (base s x) a
+  | .done h => (⟨haltState s x, .halted h, [], []⟩, [], 1)
+  | .cascade a => finishStates (haltState s x) a
 
 theorem stepStates_eq (s : State v) (x : Input v) :
     stepStates s x =

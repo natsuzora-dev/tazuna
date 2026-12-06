@@ -1392,7 +1392,7 @@ theorem serviceGot_ofService :
       simp only [useTys, List.mem_append, List.mem_flatMap]
       exact .inl (.inl (.inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))))
     exact ⟨Closure.code_ofService c hv _ (chk.reach.reactions x hx).site (root_reaction hx)
-      (by simp [Ty.phFree, Ty.phFrees, phFree_of_data _ v.event_data, Ty.reactionContext]),
+      (by simp [Ty.siteAndHandleFree, Ty.siteAndHandleFrees, siteAndHandleFree_of_data _ v.event_data, Ty.reactionContext]),
       ownersOk_ofService v,
       avail_use v (hu _ (by simp)), got_of_avail (avail_use v (hu _ (by simp))) (by simpa [Ty.sorted] using hev)⟩
   · exact ⟨avail_use v (by simp only [useTys, List.mem_append, List.mem_map]; exact .inl (.inl (.inr ⟨_, List.get_mem _ i, rfl⟩))),

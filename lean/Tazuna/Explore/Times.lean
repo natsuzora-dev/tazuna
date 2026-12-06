@@ -6,7 +6,7 @@ def Defs.namedIds {G : List Ty} (defs : Defs G) : List Str :=
   ((defs.outsideNames.filterMap id).mergeSort (·.1 ≤ ·.1)).eraseDups
 
 def Defs.spans {G : List Ty} (defs : Defs G) : List Int :=
-  (((defs.primUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
+  (((defs.stepPrimUses fun p => p.spanUnit.isSome || p == .durationAdd).filterMap fun
     | .call .durationAdd [.span l, .span r] => some (l + r)
     | .call p (.lit (.int n) :: _) => p.spanUnit.map (n * ·)
     | _ => none).mergeSort (· ≤ ·)).eraseDups

@@ -43,7 +43,7 @@ variable {v : ServiceV} {shs : List (PendingShape v.event)} {n : Nat}
 
 def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs n)) : Prop :=
   (k.bound = .unsat → ∀ q ∈ qs, q.target = none → Unsat L q.ask) ∧
-    ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L q.ask ∨ q.decided = true)
+    ∀ q ∈ qs, ∀ g, q.target = some g → ∃ st, (g, st) ∈ k.about ∧ (st = .unsat → Unsat L q.ask ∨ q.goalFalse = true)
 
 end
 
@@ -86,7 +86,7 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
       questions L P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
-      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true := by
+      ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.goalFalse = true := by
   obtain ⟨hsome, -, hall⟩ := faultVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp

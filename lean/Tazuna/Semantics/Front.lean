@@ -100,13 +100,13 @@ theorem step_front (s : State v) (x : Input v) :
         simp only [State.filterPending, hfl, hr, hm, hn, hfr, hni]
       simp only [step, Step.begin, hf, hf', hs]
       split
-      · simp [base]
+      · simp [haltState]
       · split
-        · simp [base]
+        · simp [haltState]
         · simp only [Begun.finish_cascade]; unfold finish ended
           split
-          · simp [base, *]
-          · split <;> simp [base, *]
+          · simp [haltState, *]
+          · split <;> simp [haltState, *]
   | _ => exact ⟨rfl, rfl, rfl, .inl rfl⟩
 
 theorem step_front_state (s : State v) (x : Input v) :

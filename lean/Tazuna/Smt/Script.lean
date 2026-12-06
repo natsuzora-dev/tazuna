@@ -208,7 +208,7 @@ def Answer.named (back : Array Nat) : Answer → Answer
     | none => .failed "the solver named a datatype the script does not declare"
   | a => a
 
-def Answer.decided : Answer → Bool
+def Answer.cacheable : Answer → Bool
   | .sat _ | .satNoLeanValue | .unsat | .solverUnknown .resourceLimit | .solverUnknown .incomplete => true
   | .solverUnknown .other | .failed _ => false
 
@@ -270,7 +270,7 @@ def Answer.parse (text : String) (shows : List Nat) : Answer :=
 #guard match Answer.parse "unknown\n" [] with
   | .failed _ => true
   | _ => false
-#guard !(Answer.failed "Segmentation fault").decided && (Answer.solverUnknown .resourceLimit).decided &&
-  !(Answer.parse "unknown\n(:reason-unknown \"memout\")\n" []).decided
+#guard !(Answer.failed "Segmentation fault").cacheable && (Answer.solverUnknown .resourceLimit).cacheable &&
+  !(Answer.parse "unknown\n(:reason-unknown \"memout\")\n" []).cacheable
 
 end Tazuna.Smt

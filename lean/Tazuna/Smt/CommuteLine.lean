@@ -104,7 +104,7 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
   have hfs : (L.effectFields e)[(L.effectsOf e).length + k]? = some key.fields := by
     rw [Layout.effectFields, List.getElem?_append_right (by simp)]
     simp [hk]
-  refine ⟨.ctor d ((L.effectsOf e).length + k) (fixVs L key.fields vals), ⟨d, n, hf, k, key, _, hk, rfl, ?_⟩,
+  refine ⟨.ctor d ((L.effectsOf e).length + k) (intoSorts L key.fields vals), ⟨d, n, hf, k, key, _, hk, rfl, ?_⟩,
     fun dts σ hd hs => ?_⟩
   · cases key with
     | command e' name c i j a =>
@@ -112,15 +112,15 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
       | query => exact hh.elim
       | command name' c' i' j' value onAnswer =>
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
-        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relData _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDatas _ _ _ hrs⟩
-        simp [fixV, ← h6, hfg, Val.args]
+        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, intoSort_relData _ _ _ hi, dg, ng, _, hfg, ?_, intoSorts_relDatas _ _ _ hrs⟩
+        simp [intoSort, ← h6, hfg, Val.args]
     | query e' name c i o a =>
       cases x with
       | command => exact hh.elim
       | query name' c' i' o' value onAnswer =>
         obtain ⟨h1, h2, rfl, h4, h5, h6, vi, va, rfl, hi, dg, ng, valsg, hfg, rfl, hrs⟩ := hh
-        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, fixV_relData _ _ _ hi, dg, ng, _, hfg, ?_, fixVs_relDatas _ _ _ hrs⟩
-        simp [fixV, ← h6, hfg, Val.args]
+        refine ⟨h1, h2, rfl, h4, h5, h6, _, _, rfl, intoSort_relData _ _ _ hi, dg, ng, _, hfg, ?_, intoSorts_relDatas _ _ _ hrs⟩
+        simp [intoSort, ← h6, hfg, Val.args]
   · obtain ⟨d', n', hf', rfl⟩ := sort?_dt hs (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
     rw [hf] at hf'
     cases hf'
@@ -140,7 +140,7 @@ theorem effFix (hL : SortedLayout L) {e : Ty} {x : OwnEffectV e} {z : Val} (h : 
         exact List.all_eq_true.1 this.symm _ (List.mem_of_getElem? hfs)
       obtain ⟨ss, hss''⟩ := Option.isSome_iff_exists.1 hsome
       have hss' : fss[(L.effectsOf e).length + k]? = some ss := hss.trans hss''
-      exact inSort_ctor hD2 hss' (fixVs_inSorts hd key.fields hdata vals ss hss'')
+      exact inSort_ctor hD2 hss' (intoSorts_inSorts hd key.fields hdata vals ss hss'')
 
 def witVals (ws : Nat → Nat) : List Val := (List.range 6).map fun i => .int (ws i)
 

@@ -112,7 +112,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     ∃ w, VarSorted L t w ∧ ∀ dts' σ, L.datatypes? = some dts' → L.sort? t = some σ → Val.InSort dts' σ w := by
   rcases ht with ht | ⟨e, rfl⟩
   · obtain ⟨w, hw⟩ := sorted_exists hd t hs ht
-    exact ⟨fixV L t w, varSorted_of_sorted (fixV_sorted t w hw), fixV_inTypeSort t w ht⟩
+    exact ⟨intoSort L t w, varSorted_of_sorted (intoSort_sorted t w hw), intoSort_inTypeSort t w ht⟩
   obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
   have hdt := datatype_of_find hd hf
   have hsrt : ∀ σ, L.sort? (.dsl .effect [e]) = some σ → σ = .dt d := fun σ h => by
@@ -131,7 +131,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     have hdata := (effectFields_sorted hL (e := e) (fs := fs) (by rw [hfs]; simp)).2
     have hdatas : Ty.isDatas fs = true := by simpa [Ty.isData] using hdata
     obtain ⟨ws, hws⟩ := sortedVs_exists hd fs hsrts hdatas
-    refine ⟨.ctor d 0 (fixVs L fs ws), ⟨d, n, 0, _, hf, rfl, .inl ⟨fs, by simp [hfs], fixVs_sorted fs ws hws⟩⟩,
+    refine ⟨.ctor d 0 (intoSorts L fs ws), ⟨d, n, 0, _, hf, rfl, .inl ⟨fs, by simp [hfs], intoSorts_sorted fs ws hws⟩⟩,
       fun dts' σ hd' hσ => ?_⟩
     rw [hsrt σ hσ]
     obtain ⟨D, hD1, hD2⟩ := find_datatype hd' hf
@@ -141,7 +141,7 @@ theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hfss
     obtain ⟨ss, hss, _, -, rfl⟩ := hfss
-    exact inSort_ctor hD2 rfl (fixVs_inSorts hd' fs hdatas ws ss hss)
+    exact inSort_ctor hD2 rfl (intoSorts_inSorts hd' fs hdatas ws ss hss)
 
 theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {tys : List Ty} {vars : List SmtSort}
     (hv : tys.mapM L.sort? = some vars) (ht : ∀ t ∈ tys, t.isData = true ∨ ∃ e, t = .dsl .effect [e]) :

@@ -330,7 +330,7 @@ def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Lea
     | [] => none
     | ms => some (k, ms)
 
-def stepFuns (v : ServiceV) : List AnyClosure :=
+def exploreFuns (v : ServiceV) : List AnyClosure :=
   rootFuns { v with responses := [] } ++
     v.responses.flatMap fun (⟨_name, after, then_, _within, _deadline⟩ : ResponseV v.records v.event) =>
       [after.any, then_.any]
@@ -340,7 +340,7 @@ def keptTys (v : ServiceV) : List Ty :=
     if v.responses.isEmpty then [] else [v.event]
 
 def timeUses (v : ServiceV) : List Ir.TimeUse :=
-  TimeUse.ofUses ((stepFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
+  TimeUse.ofUses ((exploreFuns v).flatMap fun r => r.2.uses fun D e => e.primUses D.consts Prim.computesTime) ++
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 

@@ -76,7 +76,7 @@ def Val.args : Val → List Val
   | .ctor _ _ vals => vals
   | _ => []
 
--- A missing slot or field is fixed from any value: `fixV` puts it in its sort whatever it was.
+-- A missing slot or field is fixed from any value: `intoSort` puts it in its sort whatever it was.
 set_option linter.tazuna.silentDefault false in
 def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × List Val)
   | 0, _ => []
@@ -84,10 +84,10 @@ def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × 
     | .ctor _ _ (.bool b :: zs) => (b, fix zs)
     | _ => (false, fix [])) :: fixSlots fix n vals.tail
 
--- A missing slot or field is fixed from any value: `fixV` puts it in its sort whatever it was.
+-- A missing slot or field is fixed from any value: `intoSort` puts it in its sort whatever it was.
 set_option linter.tazuna.silentDefault false in
 mutual
-def fixV : Ty → Val → Val
+def intoSort : Ty → Val → Val
   | .int, w | .point _, w | .dsl .fresh _, w | .span, w => match w with
     | .int n => .int n
     | _ => .int 0
@@ -105,30 +105,30 @@ def fixV : Ty → Val → Val
     | _ => .bool false
   | .adt i a vs, w => match L.find? (.adt i a vs) with
     | some (d, _) => match w with
-      | .ctor _ k vals => if k < vs.length then .ctor d k (fixAlts vs k vals) else .ctor d 0 (fixAlts vs 0 [])
-      | _ => .ctor d 0 (fixAlts vs 0 [])
+      | .ctor _ k vals => if k < vs.length then .ctor d k (intoSortAlts vs k vals) else .ctor d 0 (intoSortAlts vs 0 [])
+      | _ => .ctor d 0 (intoSortAlts vs 0 [])
     | none => w
   | .tuple ts, w => match L.find? (.tuple ts) with
-    | some (d, _) => .ctor d 0 (fixVs ts w.args)
+    | some (d, _) => .ctor d 0 (intoSorts ts w.args)
     | none => w
   | .bag t, w => match L.coll? (.bag t) [t] with
-    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
+    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [intoSort t (zs.headD default)]) n w.args)
     | none => w
   | .list t, w => match L.coll? (.list t) [t] with
-    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [fixV t (zs.headD default)]) n w.args)
+    | some (d, n, dt) => slotsVal d dt (fixSlots (fun zs => [intoSort t (zs.headD default)]) n w.args)
     | none => w
   | .table k v, w => match L.coll? (.table k v) [k, v] with
     | some (d, n, dt) =>
-      slotsVal d dt (fixSlots (fun zs => [fixV k (zs.headD default), fixV v (zs.tail.headD default)]) n w.args)
+      slotsVal d dt (fixSlots (fun zs => [intoSort k (zs.headD default), intoSort v (zs.tail.headD default)]) n w.args)
     | none => w
   | _, w => w
-def fixVs : List Ty → List Val → List Val
+def intoSorts : List Ty → List Val → List Val
   | [], _ => []
-  | t :: ts, vals => fixV t (vals.headD default) :: fixVs ts vals.tail
-def fixAlts : List (Alt Ty) → Nat → List Val → List Val
+  | t :: ts, vals => intoSort t (vals.headD default) :: intoSorts ts vals.tail
+def intoSortAlts : List (Alt Ty) → Nat → List Val → List Val
   | [], _, _ => []
-  | ⟨_, fs, _⟩ :: _, 0, vals => fixVs fs vals
-  | _ :: vs, k + 1, vals => fixAlts vs k vals
+  | ⟨_, fs, _⟩ :: _, 0, vals => intoSorts fs vals
+  | _ :: vs, k + 1, vals => intoSortAlts vs k vals
 end
 
 def fillSlots (n : Nat) (item : List Val) (zs : List (List Val)) : Option (List (Bool × List Val)) :=
@@ -150,16 +150,16 @@ def embedV : (t : Ty) → t.den → Option Val
     | none => none
   | .bag t, xs => match L.coll? (.bag t) [t] with
     | some (d, n, dt) =>
-      ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [fixV L t default])).map (slotsVal d dt)
+      ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [intoSort L t default])).map (slotsVal d dt)
     | none => none
   | .list t, xs => match L.coll? (.list t) [t] with
     | some (d, n, dt) =>
-      ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [fixV L t default])).map (slotsVal d dt)
+      ((xs.mapM fun x => (embedV t x).map ([·])).bind (fillSlots n [intoSort L t default])).map (slotsVal d dt)
     | none => none
   | .table k w, x => match L.coll? (.table k w) [k, w] with
     | some (d, n, dt) =>
       ((x.1.mapM fun e => (embedV k e.1).bind fun a => (embedV w e.2).map fun b => [a, b]).bind
-        (fillSlots n [fixV L k default, fixV L w default])).map (slotsVal d dt)
+        (fillSlots n [intoSort L k default, intoSort L w default])).map (slotsVal d dt)
     | none => none
   | _, _ => none
 def embedVs : (ts : List Ty) → Ty.dens ts → Option (List Val)

@@ -519,7 +519,7 @@ def fire (s : State v) : Option (TimerRef v) → Option (State v × List (Reques
   | none => some (s, [])
   | some t => (fireAt s.records s.now t.machine t.key s.machines).map fun x => ({ s with machines := x.1 }, x.2)
 
-def base (s : State v) : Input v → State v
+def haltState (s : State v) : Input v → State v
   | .command .. => { s with fresh := s.fresh + 1 }
   | _ => s
 
@@ -576,15 +576,15 @@ def Begun.acc : Begun v → Option (Acc v)
 end Step
 
 def step (v : ServiceV) (s : State v) (x : Input v) : Result v :=
-  (Step.begin s x).finish (Step.base s x)
+  (Step.begin s x).finish (Step.haltState s x)
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
 @[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
-    (done : ∀ h, begin s x = .done h → motive ⟨base s x, .halted h, [], []⟩)
-    (cascade : ∀ a, begin s x = .cascade a → motive (finish (base s x) a)) : motive (step v s x) := by
+    (done : ∀ h, begin s x = .done h → motive ⟨haltState s x, .halted h, [], []⟩)
+    (cascade : ∀ a, begin s x = .cascade a → motive (finish (haltState s x) a)) : motive (step v s x) := by
   simp only [step]
   cases hb : begin s x with
   | done h => exact done h hb
@@ -702,7 +702,7 @@ theorem begins_of_cascade {s : State v} {x : Input v} {a : Acc v}
   simp [begins, h, Begun.acc, Except.toOption]
 
 theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
-    step v s x = ⟨base s x, .halted h, [], []⟩ := by
+    step v s x = ⟨haltState s x, .halted h, [], []⟩ := by
   simp only [step, hb, Begun.finish_done]
 
 theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
@@ -716,17 +716,17 @@ theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
     step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
-  | none => simp only [step, begin, hf, Begun.finish_done, base]
-  | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, base]
+  | none => simp only [step, begin, hf, Begun.finish_done, haltState]
+  | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, haltState]
 
 theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
     (h : clockRefusal s time = some why) : step v s (.clock time t) = ⟨s, .halted (.refused why), [], []⟩ := by
-  simp only [step, begin, h, Begun.finish_done, base]
+  simp only [step, begin, h, Begun.finish_done, haltState]
 
 theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
     (hf : fire { s with now := time } t = none) :
     step v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
-  simp only [step, begin, h, hf, Begun.finish_done, base]
+  simp only [step, begin, h, hf, Begun.finish_done, haltState]
 
 theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
     (finish s0 a).outcome = .accepted ∨ ∃ f, (finish s0 a).outcome = .halted (.fault f) := by
@@ -754,7 +754,7 @@ theorem step_quiet {s : State v} {x : Input v} (h : (step v s x).outcome ≠ .ac
 theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s) (hf : P { s with fresh := s.fresh + 1 })
     (hfin : ∀ s0 a, P s0 → begin s x = .cascade a → P (finish s0 a).state) :
     P (step v s x).state := by
-  have hb : P (base s x) := by cases x <;> assumption
+  have hb : P (haltState s x) := by cases x <;> assumption
   exact step_cases (motive := fun r => P r.state) (fun _ _ => hb) (fun a h => hfin _ a hb h)
 
 theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn a eff = .ok b) :

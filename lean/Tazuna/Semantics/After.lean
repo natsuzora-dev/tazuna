@@ -20,7 +20,7 @@ theorem step_of_begins {s : State v} {x : Input v} {a : Acc v} (h : begins s x =
     | ok a' =>
       simp only [hb, Begun.acc, Except.toOption, Option.some.injEq] at h
       subst h
-      exact ⟨base s x, by simp only [step, hb, Begun.finish_cascade]⟩
+      exact ⟨haltState s x, by simp only [step, hb, Begun.finish_cascade]⟩
 
 end Step
 

@@ -157,7 +157,7 @@ def Solver.runKeyed (s : Solver) (dir : System.FilePath) (q : Keyed) : IO Answer
   | .error a => return a
   | .ok out =>
     let a := (Answer.parse out q.shows).named q.names.back
-    if a.decided then
+    if a.cacheable then
       IO.FS.createDirAll dir
       writeWhole answerFile out
     return a
@@ -239,7 +239,7 @@ def Solver.ask (s : Solver) (dir : System.FilePath) (direct : String) (script : 
   let (a, q) ← { s with tally := mine }.runCached dir script
   let t ← mine.get
   s.count t
-  if a.decided then
+  if a.cacheable then
     IO.FS.createDirAll (dir / "direct")
     writeWhole entry (entryText q t)
   return a

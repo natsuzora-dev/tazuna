@@ -1215,8 +1215,8 @@ theorem step_init_clock {t : Int} {k : Option (TimerRef v)}
   cases hfire : fire ({ State.init v with now := t } : State v) k with
   | none => simp [step, begin, hs, hfire, Outcome.taken] at h
   | some p =>
-    simp only [step, begin, base, hs, hfire, Begun.finish_cascade, finish] at h
-    simp only [step, begin, base, hs']
+    simp only [step, begin, haltState, hs, hfire, Begun.finish_cascade, finish] at h
+    simp only [step, begin, haltState, hs']
     erw [hfire]
     simp only [Begun.finish_cascade, finish]
     cases ha : (start { state := p.1 } p.2 >>= settle v.cascadeNat) with
