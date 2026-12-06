@@ -1,6 +1,7 @@
 //// The IR the converter hands to Lean: Gleam's syntax with names resolved and
-//// every node typed. Its JSON contract is the doc comment of
-//// lean/Tazuna/Ir/Surface.lean; `to_json` writes exactly that shape.
+//// the types the source writes, and no type the converter inferred: Lean
+//// infers those itself. `to_json` writes the shape
+//// lean/Tazuna/Ir/Surface.lean reads.
 
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -444,9 +445,9 @@ pub fn to_json(p: Program(Ty)) -> Json {
         list.map(p.constants, fn(c) {
           Object([
             #("name", name_json(c.name)),
-            #("ty", ty_json(option.unwrap(c.annotation, c.value.ty))),
             #("value", expr_json(c.value)),
             #("at", at_json(c.at)),
+            ..optional("annotation", c.annotation, ty_json)
           ])
         }),
       ),
@@ -521,11 +522,7 @@ fn expr_json(e: Expr(Ty)) -> Json {
     IntLit(text) -> [#("op", Str("int")), #("text", Str(text))]
     StrLit(text) -> [#("op", Str("str")), #("text", Str(text))]
     Local(name) -> [#("op", Str("var")), #("name", Str(name))]
-    Ref(name, targs) -> [
-      #("op", Str("ref")),
-      #("name", name_json(name)),
-      #("targs", Object(list.map(targs, fn(t) { #(t.0, ty_json(t.1)) }))),
-    ]
+    Ref(name, _) -> [#("op", Str("ref")), #("name", name_json(name))]
     Ctor(type_, variant, xs) -> [
       #("op", Str("ctor")),
       #("type", name_json(type_)),
@@ -566,7 +563,6 @@ fn expr_json(e: Expr(Ty)) -> Json {
           list.map(params, fn(p) {
             Object([
               #("name", Str(p.name)),
-              #("ty", ty_json(p.ty)),
               ..optional("annotation", p.annotation, annotation_json)
             ])
           }),
@@ -616,7 +612,7 @@ fn expr_json(e: Expr(Ty)) -> Json {
       #("arg", sub(x)),
     ]
   }
-  Object([#("ty", ty_json(e.ty)), #("at", at_json(e.at)), ..fields])
+  Object([#("at", at_json(e.at)), ..fields])
 }
 
 fn arg_json(a: Arg(Ty)) -> Json {
@@ -691,5 +687,5 @@ fn pat_json(p: Pat(Ty)) -> Json {
     ]
     PAs(q, n) -> [#("p", Str("as")), #("pattern", sub(q)), #("name", Str(n))]
   }
-  Object([#("ty", ty_json(p.ty)), #("at", at_json(p.at)), ..fields])
+  Object([#("at", at_json(p.at)), ..fields])
 }

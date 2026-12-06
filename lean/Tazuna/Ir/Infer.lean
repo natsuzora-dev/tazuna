@@ -1,0 +1,602 @@
+import Tazuna.Ir.Resolve
+import Tazuna.Ir.Typed
+import Tazuna.Ir.Unify
+
+/-! Type inference for the converter's IR: Gleam's Hindley-Milner rules, in the order Gleam applies them, so that Lean
+infers every type the converter infers and the IR needs to carry none. Each node is inferred once, left to right,
+binding inference variables as it goes:
+
+- A call's arguments are checked against their parameters in three passes: the plain ones, then lambdas, whose
+  parameter types the plain ones may have fixed, then a `use` callback.
+- A lambda checked against a function type of its arity takes that type's parameter types.
+- `.label` and `.k` need the record's or tuple's type known when they are met.
+- A type variable the function does not declare, and a hole, in an annotation is a fresh inference variable, one per
+  occurrence; an inference variable nothing binds is `Nil`, as nothing inspects a value of it.
+
+What it returns is `Typed`: the body with Gleam's surface forms desugared and each type settled. -/
+
+namespace Tazuna.Ir.Infer
+
+open Surface (SurfaceTy At)
+open Elab (E Failure Placed Sig)
+open Unify (ITy Head Subst)
+
+structure St where
+  next : Nat
+  sub : Subst
+
+abbrev M := StateT St (Except Failure)
+
+def St.empty : St := ⟨0, Subst.empty⟩
+
+def fail {α} (pos : At) (msg : String) : M α := throw ⟨some pos, msg, .converterBug⟩
+
+def liftE {α} (e : E α) : M α := match e with
+  | .ok a => pure a
+  | .error f => throw f
+
+def fresh : M ITy := modifyGet fun st => (.mvar st.next, { st with next := st.next + 1 })
+
+def freshMany : Nat → M (List ITy)
+  | 0 => pure []
+  | n + 1 => return (← fresh) :: (← freshMany n)
+
+def con (n : String) (args : List ITy) : ITy := .app (.con n) args
+def fnT (ps : List ITy) (r : ITy) : ITy := .app .fn (r :: ps)
+def rigid (n : String) : ITy := .app (.var n) []
+def intT : ITy := con "Int" []
+def strT : ITy := con "String" []
+def boolT : ITy := con "Bool" []
+
+def prune (t : ITy) : M ITy := return t.apply (← get).sub.pairs
+
+/-- The type inference settled on: an inference variable nothing bound is `Nil`. -/
+def settled : ITy → SurfaceTy
+  | .mvar _ => .con "Nil" []
+  | .app (.con n) args => .con n (args.attach.map fun ⟨a, _⟩ => settled a)
+  | .app .fn (r :: ps) => .fn (ps.attach.map fun ⟨p, _⟩ => settled p) (settled r)
+  | .app .fn [] => .tuple []
+  | .app .tuple ts => .tuple (ts.attach.map fun ⟨t, _⟩ => settled t)
+  | .app (.var n) _ => .var n
+
+def showSurface : SurfaceTy → String
+  | .con n args => applied n (args.attach.map fun ⟨a, _⟩ => showSurface a)
+  | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨p, _⟩ => showSurface p) ++ ") -> " ++ showSurface r
+  | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨t, _⟩ => showSurface t) ++ ")"
+  | .var n => n
+  | .hole h => h
+
+def shown (t : ITy) : M String := return showSurface (settled (← prune t))
+
+def unifyAt (pos : At) (want got : ITy) : M Unit := do
+  let st ← get
+  match Unify.unify st.sub want got with
+  | some s => set { st with sub := s }
+  | none => fail pos s!"expected {← shown want}, found {← shown got}"
+
+def ofSurface (var : String → M ITy) : SurfaceTy → M ITy
+  | .hole _ => fresh
+  | .var n => var n
+  | .con n args => return con n (← args.attach.mapM fun ⟨a, _⟩ => ofSurface var a)
+  | .fn ps r => return fnT (← ps.attach.mapM fun ⟨p, _⟩ => ofSurface var p) (← ofSurface var r)
+  | .tuple ts => return .app .tuple (← ts.attach.mapM fun ⟨t, _⟩ => ofSurface var t)
+
+/-- A source annotation: a type variable in `rigid` is the function's own; another, and a hole, is fresh. -/
+def annotation (rigidVars : List String) : SurfaceTy → M ITy :=
+  ofSurface fun n => if rigidVars.contains n then pure (rigid n) else fresh
+
+/-- A signature's type with its type variables replaced. -/
+def instantiate (by_ : List (String × ITy)) : SurfaceTy → M ITy :=
+  ofSurface fun n => match by_.lookup n with
+    | some t => pure t
+    | none => pure (rigid n)
+
+/-- A type of the table as Gleam sees it, its parameters replaced by `args`: a kept function is its function type. -/
+def ofTy (T : List TypeDecl) (args : List ITy) (t : Ty) : M ITy :=
+  match t with
+  | .dsl .closure [u] | .dsl .effectClosure [u] => ofTy T args u
+  | t => match _h : t.head with
+    | .named n as => return con n (← as.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
+    | .decl i as => do
+      let d ← liftE (Elab.declAt T i)
+      return con d.name (← as.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
+    | .tuple ts => return .app .tuple (← ts.attach.mapM fun ⟨u, _⟩ => ofTy T args u)
+    | .fn ps r => return fnT (← ps.attach.mapM fun ⟨u, _⟩ => ofTy T args u) (← ofTy T args r)
+    | .param k => match args[k]? with
+      | some a => pure a
+      | none => throw ⟨none, s!"internal: type parameter {k} has no argument", .converterBug⟩
+termination_by sizeOf t
+decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
+
+structure Cx where
+  T : List TypeDecl
+  sigs : List (String × Sig)
+  rigid : List String
+
+abbrev Scope := List (String × ITy)
+abbrev TE := Typed.Expr ITy
+
+/-- A global or built-in by name: its value, its type at fresh type arguments, and its parameter labels. -/
+def globalValue (cx : Cx) (pos : At) (n : String) : M (TE × ITy × Option (List (Option String))) := do
+  if let some p := Prim.byName? n then
+    let targs ← freshMany p.sig.tvars.length
+    return (.mk pos (.global n targs), ← ofTy cx.T targs p.ty, some p.labels)
+  let some sig := cx.sigs.lookup n | fail pos s!"unknown global {n}"
+  let targs ← freshMany sig.tvars.length
+  return (.mk pos (.global n targs), ← instantiate (sig.tvars.zip targs) sig.ty, sig.labels)
+
+/-- A variant at fresh type arguments: the type it builds, and its fields' labels and types. -/
+def variantType (cx : Cx) (pos : At) (type variant : String) : M (ITy × List (Option String × ITy) × TypeDecl) := do
+  let some i := Elab.typeIndex cx.T type | fail pos s!"unknown type {type}"
+  let d ← liftE (Elab.declAt cx.T i)
+  let some v := d.variants.find? (·.name == variant) | fail pos s!"{d.name} has no variant {variant}"
+  let targs ← freshMany d.params.length
+  let fields ← v.fields.mapM fun f => do return (f.label, ← ofTy cx.T targs f.ty)
+  return (con d.name targs, fields, d)
+
+def lookupScope (sc : Scope) (pos : At) (n : String) : M ITy :=
+  match sc.lookup n with
+  | some t => pure t
+  | none => fail pos s!"unbound variable {n}"
+
+mutual
+def inferPat (cx : Cx) (t : ITy) : Surface.Pat → M (Typed.Pat × Scope)
+  | .mk pos node => match node with
+    | .discard _ => pure (.mk pos .discard, [])
+    | .var n => pure (.mk pos (.var n), [(n, t)])
+    | .int text => do unifyAt pos intT t; pure (.mk pos (.int text), [])
+    | .str text => do unifyAt pos strT t; pure (.mk pos (.str text), [])
+    | .as p n => do
+      let (q, bs) ← inferPat cx t p
+      pure (.mk pos (.as q n), bs ++ [(n, t)])
+    | .tuple items => do
+      let ts ← freshMany items.length
+      unifyAt pos (.app .tuple ts) t
+      let (qs, bs) ← inferPats cx pos ts items
+      pure (.mk pos (.tuple qs), bs)
+    | .ctor type variant args spread => do
+      let (ct, fields, _) ← variantType cx pos type variant
+      unifyAt pos ct t
+      let placed := args.attach.map fun x => match x.1 with
+        | .mk p l _ => ({ pos := p, label := l, value := x } : Placed _)
+      let slots ← liftE (Elab.place pos s!"pattern {variant}" (fields.map (·.1)) [] placed [] spread)
+      let (qs, bs) ← inferFields cx pos args (slots.zip fields)
+      pure (.mk pos (.ctor type variant qs), bs)
+termination_by p => (sizeOf p, 0)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def inferPats (cx : Cx) (pos : At) : List ITy → (ps : List Surface.Pat) → M (List Typed.Pat × Scope)
+  | t :: ts, p :: ps => do
+    let (q, bs) ← inferPat cx t p
+    let (qs, bs') ← inferPats cx pos ts ps
+    pure (q :: qs, bs ++ bs')
+  | [], [] => pure ([], [])
+  | _, _ => fail pos "a tuple pattern has a pattern per item"
+termination_by _ ps => (sizeOf ps, 0)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def inferFields (cx : Cx) (pos : At) (args : List Surface.PatArg) :
+    List (Option {a // a ∈ args} × (Option String × ITy)) → M (List Typed.Pat × Scope)
+  | [] => pure ([], [])
+  | (slot, (_, ft)) :: rest => do
+    let (q, bs) ← match slot with
+      | some ⟨.mk _ _ (some p), hp⟩ =>
+        have := List.sizeOf_lt_of_mem hp
+        inferPat cx ft p
+      | some ⟨.mk p l none, _⟩ => match l with
+        | some l => pure (.mk p (.var l), [(l, ft)])
+        | none => pure (.mk p .discard, [])
+      | none => pure (.mk pos .discard, [])
+    let (qs, bs') ← inferFields cx pos args rest
+    pure (q :: qs, bs ++ bs')
+termination_by rest => (sizeOf args, rest.length)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.left; simp_all; omega)
+    | (apply Prod.Lex.right; simp)
+end
+
+theorem sizeOf_at_pos (p : At) : 0 < sizeOf p := by cases p; simp; omega
+
+theorem sizeOf_list_pos {α : Type} [SizeOf α] (l : List α) : 0 < sizeOf l := by
+  cases l
+  · simp
+  · simp; omega
+
+inductive Pass where
+  | plain | lambda | callback
+deriving BEq
+
+/-- The node or block a call's arguments come from, which bounds what inferring them recurses on. -/
+abbrev Parent := Surface.Node ⊕ List Surface.Stmt
+
+/-- What fills one parameter of a call. -/
+inductive Slot (parent : Parent) where
+  | written (e : Surface.Expr) (h : sizeOf e < sizeOf parent)
+  | shorthand (pos : At) (label : String)
+  | piped (e : TE) (t : ITy)
+  | callback (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
+      (h : sizeOf rest + 3 < sizeOf parent)
+
+def Slot.pass {parent : Parent} : Slot parent → Pass
+  | .written (.mk _ (.lam ..)) _ => .lambda
+  | .callback .. => .callback
+  | _ => .plain
+
+inductive Callee where
+  | fn (e : TE) (t : ITy) (what : String) (labels : Option (List (Option String)))
+  | ctor (type variant : String) (pos : At)
+
+def argSlots (parent : Parent) (args : List Surface.Arg) (h : sizeOf args < sizeOf parent) :
+    List (Placed (Slot parent)) :=
+  args.attach.map fun ⟨a, ha⟩ => match a with
+    | .value pos label v => { pos, label, value := .written v (by
+        have := List.sizeOf_lt_of_mem ha; simp at this; omega) }
+    | .shorthand pos label => { pos, label := some label, value := .shorthand pos label }
+
+/-- Where a capture's hole sits: after the last argument before it. -/
+def holePos (pos : At) (before : List Surface.Arg) : At :=
+  match before.getLast? with
+  | some (.value ⟨l, c⟩ ..) | some (.shorthand ⟨l, c⟩ _) => ⟨l, c + 1⟩
+  | none => pos
+
+mutual
+def inferExpr (cx : Cx) (sc : Scope) (hint : Option ITy) : Surface.Expr → M (TE × ITy)
+  | .mk pos node => match node with
+    | .int text => pure (.mk pos (.int text), intT)
+    | .str text => pure (.mk pos (.str text), strT)
+    | .var n => do return (.mk pos (.var n), ← lookupScope sc pos n)
+    | .ref n => do
+      let (x, t, _) ← globalValue cx pos n
+      pure (x, t)
+    | .ctor type variant [] => do
+      let (t, fields, _) ← variantType cx pos type variant
+      if fields.isEmpty then return (.mk pos (.ctor type variant t []), t)
+      let names := fields.mapIdx fun k _ => s!"${k}"
+      let args := names.mapIdx fun k n => (.mk ⟨pos.line, pos.col + k⟩ (.var n) : TE)
+      pure (.mk pos (.lam (names.zip (fields.map (·.2))) (.mk pos (.ctor type variant t args))),
+        fnT (fields.map (·.2)) t)
+    | .ctor type variant (a :: as) =>
+      inferApply cx sc pos (.inl (.ctor type variant (a :: as))) (.ctor type variant pos)
+        (argSlots _ (a :: as) (by simp; omega)) none false
+    | .field record label => do
+      let (rx, rt) ← inferExpr cx sc none record
+      let .app (.con n) targs ← prune rt | fail pos s!"field {label} of {← shown rt}"
+      let some i := Elab.typeIndex cx.T n | fail pos s!"field {label} of {n}"
+      let d ← liftE (Elab.declAt cx.T i)
+      let some (_, ft) := d.accessor label | fail pos s!"{d.name} has no field labelled {label} shared by every variant"
+      return (.mk pos (.field rx label), ← ofTy cx.T targs ft)
+    | .index tuple k => do
+      let (tx, tt) ← inferExpr cx sc none tuple
+      let .app .tuple ts ← prune tt | fail pos s!"index {k} of {← shown tt}"
+      let some t := ts[k]? | fail pos s!"index {k} of a tuple of {ts.length}"
+      pure (.mk pos (.index tx k), t)
+    | .update type variant record fields => do
+      let (t, fieldTys, d) ← variantType cx pos type variant
+      unless d.variants.length == 1 do fail pos s!"record update on {type}, which has several variants"
+      let (rx, rt) ← inferExpr cx sc (some t) record
+      unifyAt record.pos t rt
+      let given ← inferUpdate cx sc pos variant fieldTys fields
+      if let some l := Elab.nodup (given.map (·.1)) then fail pos s!"record update sets {l} twice"
+      pure (.mk pos (.update type variant rx (fieldTys.map fun (l, _) => l.bind fun l => given.lookup l)), t)
+    | .call f args => do
+      let c ← inferCallee cx sc f
+      inferApply cx sc pos (.inl (.call f args)) c (argSlots _ args (by simp; omega)) none false
+    | .capture label f before after => do
+      let c ← match f with
+        | .mk fpos (.ctor type variant []) => pure (Callee.ctor type variant fpos)
+        | f => inferCallee cx sc f
+      let holeTy ← fresh
+      let hp := holePos pos before
+      let parent : Parent := .inl (.capture label f before after)
+      let slots := argSlots parent before (by simp [parent]; omega) ++
+        [{ pos := hp, label, value := .shorthand hp "$" }] ++ argSlots parent after (by simp [parent]; omega)
+      let (call, ct) ← inferApply cx (("$", holeTy) :: sc) pos parent c slots none false
+      pure (.mk pos (.lam [("$", holeTy)] call), fnT [holeTy] ct)
+    | .pipe left right => do
+      let (lx, lt) ← inferExpr cx sc none left
+      let applyTo (x : TE) (t : ITy) : M (TE × ITy) := do
+        let res ← fresh
+        unifyAt pos (fnT [lt] res) t
+        pure (.mk pos (.call x [lx]), res)
+      match right with
+      | .mk rpos (.call f args) =>
+        let c ← inferCallee cx sc f
+        let inserted ← match c with
+          | .fn _ t .. => do
+            let t ← prune t
+            pure (match t with
+              | .app .fn (_ :: ps) => ps.length == args.length + 1
+              | _ => false)
+          | .ctor .. => pure true
+        let slots := argSlots (.inl (.call f args)) args (by simp; omega)
+        if inserted then inferApply cx sc rpos (.inl (.call f args)) c slots (some (lx, lt)) false
+        else
+          let (call, ct) ← inferApply cx sc rpos (.inl (.call f args)) c slots none false
+          applyTo call ct
+      | right =>
+        let (rx, rt) ← inferExpr cx sc none right
+        applyTo rx rt
+    | .lam params ret body => do
+      let hinted ← match hint with
+        | some h => do
+          match ← prune h with
+          | .app .fn (_ :: ps) => pure (if ps.length == params.length then ps.map some else params.map fun _ => none)
+          | _ => pure (params.map fun _ => none)
+        | none => pure (params.map fun _ => none)
+      let ps ← (params.zip hinted).mapM fun (p, h) => match p with
+        | .mk n (some a) => do
+          let t ← annotation cx.rigid a
+          if let some h := h then unifyAt pos h t
+          pure (n, t)
+        | .mk n none => match h with
+          | some h => pure (n, h)
+          | none => return (n, ← fresh)
+      let (bx, bt) ← inferExpr cx (ps ++ sc) none body
+      if let some a := ret then unifyAt pos (← annotation cx.rigid a) bt
+      pure (.mk pos (.lam ps bx), fnT (ps.map (·.2)) bt)
+    | .block stmts => do
+      let (ss, t) ← inferBlock cx sc pos stmts
+      pure (.mk pos (.block ss), t)
+    | .case subjects clauses => do
+      let subs ← inferExprs cx sc subjects
+      let res ← fresh
+      let cs ← inferClauses cx sc pos (subs.map (·.2)) res clauses
+      pure (.mk pos (.case (subs.map (·.1)) res cs), res)
+    | .list items => do
+      let t ← fresh
+      pure (.mk pos (.list t (← checkItems cx sc t items)), con "List" [t])
+    | .tuple items => do
+      let xs ← inferExprs cx sc items
+      pure (.mk pos (.tuple (xs.map (·.1))), .app .tuple (xs.map (·.2)))
+    | .bin op l r => do
+      let both (operand result : ITy) : M (TE × ITy) := do
+        let (lx, lt) ← inferExpr cx sc (some operand) l
+        unifyAt l.pos operand lt
+        let (rx, rt) ← inferExpr cx sc (some operand) r
+        unifyAt r.pos operand rt
+        pure (.mk pos (.bin op lx rx), result)
+      match op with
+      | "&&" | "||" => both boolT boolT
+      | "<" | "<=" | ">" | ">=" => both intT boolT
+      | "+" | "-" | "*" | "/" | "%" => both intT intT
+      | "<>" => both strT strT
+      | "==" | "!=" =>
+        let (lx, lt) ← inferExpr cx sc none l
+        let (rx, rt) ← inferExpr cx sc (some lt) r
+        unifyAt r.pos lt rt
+        pure (.mk pos (.bin op lx rx), boolT)
+      | _ => fail pos s!"unknown operator {op}"
+    | .un op e => do
+      let operand ← match op with
+        | "!" => pure boolT
+        | "-" => pure intT
+        | _ => fail pos s!"unknown operator {op}"
+      let (x, t) ← inferExpr cx sc (some operand) e
+      unifyAt e.pos operand t
+      pure (.mk pos (.un op x), operand)
+termination_by e => (sizeOf e, 3)
+decreasing_by all_goals (apply Prod.Lex.left; have := sizeOf_at_pos pos; simp_all; try omega)
+
+def inferCallee (cx : Cx) (sc : Scope) (f : Surface.Expr) : M Callee :=
+  match f with
+  | .mk pos (.ref n) => do
+    let (x, t, labels) ← globalValue cx pos n
+    pure (.fn x t n labels)
+  | f => do
+    let (x, t) ← inferExpr cx sc none f
+    pure (.fn x t "the function" none)
+termination_by (sizeOf f, 4)
+decreasing_by all_goals (apply Prod.Lex.right; omega)
+
+/-- A call or constructor of `c` with these slots, each placed at its parameter and checked against it in Gleam's three
+passes. -/
+def inferApply (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) (c : Callee) (slots : List (Placed (Slot parent)))
+    (piped : Option (TE × ITy)) (through : Bool) : M (TE × ITy) := do
+  let first : List (Slot parent) := match piped with
+    | some (x, t) => [.piped x t]
+    | none => []
+  let (what, labels, ps, r) ← match c with
+    | .ctor type variant cpos => do
+      if piped.isSome || through then
+        fail cpos s!"{variant} called through a pipe or use: the converter refuses this"
+      let (t, fields, _) ← variantType cx cpos type variant
+      pure (s!"constructor {variant}", fields.map (·.1), fields.map (·.2), t)
+    | .fn _ t what labels => do
+      match ← prune t with
+      | .app .fn (r :: ps) => pure (what, (match labels with
+          | some ls => ls
+          | none => ps.map fun _ => none), ps, r)
+      | t => do
+        let ps ← freshMany (first.length + slots.length)
+        let r ← fresh
+        unifyAt pos (fnT ps r) t
+        pure (what, ps.map fun _ => none, ps, r)
+  let (callbacks, written) := slots.partition fun s => s.value.pass == .callback
+  let placed ← liftE (Elab.place pos what labels first written (callbacks.map (·.value)) false)
+  let pairs := placed.zip ps
+  let check (pass : Pass) (done : List (Option TE)) : M (List (Option TE)) :=
+    (pairs.zip done).mapM fun ((slot, want), prev) => match slot with
+      | some s => if s.pass == pass then return some (← checkSlot cx sc pos parent s want) else pure prev
+      | none => fail pos "an argument is missing"
+  let done ← check .callback (← check .lambda (← check .plain (pairs.map fun _ => none)))
+  let args ← done.mapM fun
+    | some x => pure x
+    | none => fail pos "an argument is missing"
+  match c with
+  | .ctor type variant _ => pure (.mk pos (.ctor type variant r args), r)
+  | .fn x .. => pure (.mk pos (.call x args), r)
+termination_by (sizeOf parent, 2)
+decreasing_by all_goals (apply Prod.Lex.right; omega)
+
+def checkSlot (cx : Cx) (sc : Scope) (pos : At) (parent : Parent) : Slot parent → ITy → M TE
+  | .written e _, want => do
+    let (x, t) ← inferExpr cx sc (some want) e
+    unifyAt e.pos want t
+    pure x
+  | .shorthand p l, want => do
+    unifyAt p want (← lookupScope sc p l)
+    pure (.mk p (.var l))
+  | .piped x t, want => do
+    unifyAt pos want t
+    pure x
+  | .callback p pats rest _, want => useCallback cx sc p pats rest want
+termination_by _ => (sizeOf parent, 1)
+decreasing_by all_goals (apply Prod.Lex.left; assumption)
+
+/-- `use p <- f(..)` and the statements after it: the callback, a lambda whose body is those statements. -/
+def useCallback (cx : Cx) (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy))
+    (rest : List Surface.Stmt) (want : ITy) : M TE := do
+  let (ps, r) ← match ← prune want with
+    | .app .fn (r :: ps) => pure (ps, r)
+    | t => do
+      let ps ← freshMany pats.length
+      let r ← fresh
+      unifyAt pos (fnT ps r) t
+      pure (ps, r)
+  unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
+  let mut params : List (String × ITy) := []
+  let mut lets : List (Typed.Stmt ITy) := []
+  let mut bound : Scope := []
+  for (((p, ann), t), k) in (pats.zip ps).zipIdx do
+    if let some a := ann then unifyAt pos (← annotation cx.rigid a) t
+    let (q, bs) ← inferPat cx t p
+    bound := bound ++ bs
+    match q with
+    | .mk _ (.var n) => params := params ++ [(n, t)]
+    | .mk _ .discard => params := params ++ [("", t)]
+    | q =>
+      let n := s!"use pattern {k}"
+      params := params ++ [(n, t)]
+      lets := lets ++ [.let_ pos q (.mk pos (.var n))]
+  let (ss, t) ← inferBlock cx (bound.reverse ++ sc) pos rest
+  unifyAt pos r t
+  pure (.mk pos (.lam params (.mk pos (.block (lets ++ ss)))))
+termination_by (sizeOf rest + 3, 0)
+decreasing_by all_goals (apply Prod.Lex.left; omega)
+
+def inferBlock (cx : Cx) (sc : Scope) (pos : At) : List Surface.Stmt → M (List (Typed.Stmt ITy) × ITy)
+  | [] => fail pos "empty block"
+  | [.expr e] => do
+    let (x, t) ← inferExpr cx sc none e
+    pure ([.expr x], t)
+  | .expr e :: rest => do
+    let (x, _) ← inferExpr cx sc none e
+    let (ss, t) ← inferBlock cx sc pos rest
+    pure (.expr x :: ss, t)
+  | .let_ p pat ann value :: rest => do
+    let (x, t) ← match ann with
+      | some a => do
+        let at_ ← annotation cx.rigid a
+        let (x, t) ← inferExpr cx sc (some at_) value
+        unifyAt value.pos at_ t
+        pure (x, t)
+      | none => inferExpr cx sc none value
+    let (q, bs) ← inferPat cx t pat
+    if rest.isEmpty then return ([.let_ p q x], t)
+    let (ss, r) ← inferBlock cx (bs.reverse ++ sc) pos rest
+    pure (.let_ p q x :: ss, r)
+  | .use p pats (.mk cpos (.call f args)) :: rest => do
+    let c ← inferCallee cx sc f
+    let parent : Parent := .inr (.use p pats (.mk cpos (.call f args)) :: rest)
+    let cb : Placed (Slot parent) := { pos := p, label := none, value := .callback p pats rest (by
+      have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
+    let (x, t) ← inferApply cx sc cpos parent c (argSlots parent args (by simp [parent]; omega) ++ [cb]) none true
+    pure ([.expr x], t)
+  | .use p pats f :: rest => do
+    let c ← inferCallee cx sc f
+    let parent : Parent := .inr (.use p pats f :: rest)
+    let cb : Placed (Slot parent) := { pos := p, label := none, value := .callback p pats rest (by
+      have := sizeOf_at_pos p; have := sizeOf_list_pos pats; simp [parent]; omega) }
+    let (x, t) ← inferApply cx sc p parent c [cb] none true
+    pure ([.expr x], t)
+termination_by stmts => (sizeOf stmts + 2, 3)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def inferUpdate (cx : Cx) (sc : Scope) (pos : At) (variant : String) (fieldTys : List (Option String × ITy)) :
+    List Surface.Arg → M (List (String × TE))
+  | [] => pure []
+  | a :: as => do
+    let (l, x) ← match a with
+      | .value _ (some l) v => do
+        let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
+        let (x, t) ← inferExpr cx sc (some want) v
+        unifyAt v.pos want t
+        pure (l, x)
+      | .shorthand p l => do
+        let some (_, want) := fieldTys.find? (·.1 == some l) | fail pos s!"{variant} has no field labelled {l}"
+        unifyAt p want (← lookupScope sc p l)
+        pure (l, .mk p (.var l))
+      | .value p none _ => fail p "a record update field needs a label"
+    return (l, x) :: (← inferUpdate cx sc pos variant fieldTys as)
+termination_by as => (sizeOf as, 3)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def inferExprs (cx : Cx) (sc : Scope) : List Surface.Expr → M (List (TE × ITy))
+  | [] => pure []
+  | e :: es => return (← inferExpr cx sc none e) :: (← inferExprs cx sc es)
+termination_by es => (sizeOf es, 3)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def checkItems (cx : Cx) (sc : Scope) (t : ITy) : List Surface.Expr → M (List TE)
+  | [] => pure []
+  | e :: es => do
+    let (x, u) ← inferExpr cx sc (some t) e
+    unifyAt e.pos t u
+    return x :: (← checkItems cx sc t es)
+termination_by es => (sizeOf es, 3)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+
+def inferClauses (cx : Cx) (sc : Scope) (pos : At) (subjects : List ITy) (res : ITy) :
+    List Surface.Clause → M (List (Typed.Clause ITy))
+  | [] => pure []
+  | .mk alts guard body :: rest => do
+    let alts' ← alts.mapM fun alt => do
+      unless alt.length == subjects.length do fail pos "a clause alternative has a pattern per subject"
+      (alt.zip subjects).mapM fun (p, t) => inferPat cx t p
+    let bound : Scope := match alts' with
+      | first :: _ => first.flatMap (·.2)
+      | [] => []
+    let inner := bound.reverse ++ sc
+    let guard' ← match guard with
+      | some g => do
+        let (gx, gt) ← inferExpr cx inner (some boolT) g
+        unifyAt g.pos boolT gt
+        pure (some gx)
+      | none => pure none
+    let (bx, bt) ← inferExpr cx inner (some res) body
+    unifyAt body.pos res bt
+    let c : Typed.Clause ITy := .mk (alts'.map (·.map (·.1))) guard' bx
+    return c :: (← inferClauses cx sc pos subjects res rest)
+termination_by cs => (sizeOf cs, 3)
+decreasing_by all_goals (apply Prod.Lex.left; simp_all; try omega)
+end
+
+/-- A global's body with every node typed, at the global's own type variables. -/
+def settle (e : TE) : M (Typed.Expr SurfaceTy) := do
+  let σ := (← get).sub.pairs
+  return e.map fun t => settled (t.apply σ)
+
+/-- A function's body, its parameters at their written types. -/
+def function (cx : Cx) (params : List (String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr) :
+    E (Typed.Expr SurfaceTy) :=
+  let run : M (Typed.Expr SurfaceTy) := do
+    let sc ← params.mapM fun (n, t) => do return (n, ← ofSurface (fun v => pure (rigid v)) t)
+    let (x, t) ← inferExpr cx sc none body
+    unifyAt body.pos (← ofSurface (fun v => pure (rigid v)) ret) t
+    settle x
+  (run.run' St.empty)
+
+/-- A constant's value, checked against its annotation, or typed by it when the constant has none: then its type must
+leave nothing open. -/
+def constant (cx : Cx) (annotation : Option SurfaceTy) (value : Surface.Expr) : E (Typed.Expr SurfaceTy × SurfaceTy) :=
+  let run : M (Typed.Expr SurfaceTy × SurfaceTy) := do
+    let want ← annotation.mapM (ofSurface fun v => pure (rigid v))
+    let (x, t) ← inferExpr cx [] want value
+    if let some w := want then unifyAt value.pos w t
+    let t ← prune t
+    unless (ITy.metas t).isEmpty do fail value.pos s!"the constant's type {← shown t} leaves a type open"
+    return (← settle x, settled t)
+  (run.run' St.empty)
+
+end Tazuna.Ir.Infer

@@ -1,14 +1,26 @@
 import Tazuna.Ir.Elab
 import Tazuna.Ir.Content
+import Tazuna.Ir.Infer
 
 namespace Tazuna.Ir.Load
 
 open Surface (SurfaceTy At)
 open Elab
 
-inductive Body where
+/-- A global as the IR writes it. -/
+inductive Source where
   | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Surface.Expr)
-  | const (ty : SurfaceTy) (value : Surface.Expr)
+  | const (annotation : Option SurfaceTy) (value : Surface.Expr)
+
+structure Written where
+  name : String
+  pos : At
+  source : Source
+
+/-- A global once inferred: its signature, and its body with every type Lean's. -/
+inductive Body where
+  | fn (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) (body : Typed.Expr SurfaceTy)
+  | const (ty : SurfaceTy) (value : Typed.Expr SurfaceTy)
 
 structure Global where
   name : String
@@ -18,14 +30,14 @@ structure Global where
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
 
-abbrev Ref := String × At × List (String × SurfaceTy)
+abbrev Ref := String × At
 
 mutual
 def refs : Surface.Expr → List Ref
-  | .mk pos _ node => refsNode pos node
+  | .mk pos node => refsNode pos node
 def refsNode (pos : At) : Surface.Node → List Ref
   | .int _ | .str _ | .var _ => []
-  | .ref n targs => [(n, pos, targs)]
+  | .ref n => [(n, pos)]
   | .ctor _ _ as => refsArgs as
   | .field e _ | .index e _ | .un _ e => refs e
   | .update _ _ e fs => refs e ++ refsArgs fs
@@ -53,10 +65,16 @@ def refsClauses : List Surface.Clause → List Ref
   | .mk _ (some g) b :: cs => refs g ++ refs b ++ refsClauses cs
 end
 
-def Global.refs (g : Global) : List Ref :=
-  (match g.body with
+def Written.refs (g : Written) : List Ref :=
+  (match g.source with
     | .fn _ _ b => Load.refs b
-    | .const _ v => Load.refs v).filter fun (n, _, _) => (Prim.byName? n).isNone
+    | .const _ v => Load.refs v).filter fun (n, _) => (Prim.byName? n).isNone
+
+/-- The globals a global's body names, at the types inference gave their type variables. -/
+def Global.refs (g : Global) : List (String × At × List SurfaceTy) :=
+  (match g.body with
+    | .fn _ _ b => b.globals
+    | .const _ v => v.globals).filter fun (n, _, _) => (Prim.byName? n).isNone
 
 structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   G : List Ty
@@ -93,7 +111,7 @@ def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) 
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
 
-/-- `fuel` bounds the chain of globals elaborated one inside another; `findCycle` leaves no global reaching itself, so
+/-- `fuel` bounds the chain of globals elaborated one inside another; `order` leaves no global reaching itself, so
 `c.globals.length` is enough and running out means a loader bug. -/
 def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) : Nat → String → List Ty →
     LoadM T base Unit
@@ -103,16 +121,15 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", .converterBug⟩
     let σ := g.sig.tvars.zip args
     for (n, pos, targs) in g.refs do
-      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
-      let args' ← inGlobal c g.name <| h.sig.tvars.mapM fun v => match targs.lookup v with
-        | some t => match toTy T σ t with | .ok t => pure t | .error e => fail pos e
-        | none => fail pos s!"{n} needs the type argument {v}"
+      let args' ← inGlobal c g.name <| targs.mapM fun t => match toTy T σ t with
+        | .ok t => pure t
+        | .error e => fail pos e
       demand c fuel n args'
     let st ← get
     let owner ← if args.isEmpty then pure name
       else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
     let ⟨t, body⟩ ← (inGlobal c g.name do
-      let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
+      let cx : ElabContext T st.G := { σ, glob := st.glob }
       let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
       match g.body with
       | .fn params ret b =>
@@ -140,23 +157,24 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
         content := (Content.reduce 10000 (Content.inline older raw), st.content) }
     set next
 
-/-- `fuel` bounds the path, which never holds a global twice; `c.globals.length + 1` is enough, so running out means
-a loader bug. -/
-def findCycle (c : LoadContext) : Except LoadError Unit := do
-  discard <| c.globals.foldlM (fun finished g => visit (c.globals.length + 1) [] finished g) []
+/-- The globals, each after every global it names, or the first cycle. `fuel` bounds the path, which never holds a
+global twice; `written.length + 1` is enough, so running out means a loader bug. -/
+def order (fileOf : String → Option String) (written : List Written) : Except LoadError (List Written) := do
+  let finished ← written.foldlM (fun finished g => visit (written.length + 1) [] finished g) []
+  return finished.reverse
 where
-  visit : Nat → List String → List String → Global → Except LoadError (List String)
+  visit : Nat → List String → List Written → Written → Except LoadError (List Written)
   | 0, _, _, g => throw ⟨none, none, s!"internal: {g.name} sits under more globals than the program has", .converterBug⟩
   | fuel + 1, path, finished, g => do
-    if finished.contains g.name then return finished
+    if finished.any (·.name == g.name) then return finished
     let mut finished := finished
-    for (n, pos, _) in g.refs do
+    for (n, pos) in g.refs do
       if n == g.name || path.contains n then
         let cycle := (path.reverse.dropWhile (· != n)) ++ [g.name, n]
-        throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", .converterBug⟩
-      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
+        throw ⟨fileOf g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", .converterBug⟩
+      let some h := written.find? (·.name == n) | throw ⟨fileOf g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
       finished ← visit fuel (g.name :: path) finished h
-    return g.name :: finished
+    return g :: finished
 
 def namedTypes : SurfaceTy → List String
   | .con n args => n :: args.flatMap namedTypes
@@ -217,19 +235,45 @@ def checkAliases (fileOf : String → Option String) (T : List TypeDecl) (aliase
     | .ok _ => pure ()
     | .error e => throw (err e)
 
-def globalsOf (fileOf : String → Option String) (p : Surface.Program) : Except LoadError (List Global) := do
+def writtenOf (fileOf : String → Option String) (p : Surface.Program) : Except LoadError (List Written) := do
   let fns ← p.functions.mapM fun f => do
-    let labels := f.params.map (·.1)
-    if let some l := nodup (labels.filterMap id) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", .converterBug⟩
-    let ty := SurfaceTy.fn (f.params.map (·.2.2)) f.ret
-    pure { name := f.name, pos := f.pos, sig := { tvars := tvarsOf [] ty, labels := some labels, ty },
-           body := .fn f.params f.ret f.body : Global }
+    if let some l := nodup (f.params.filterMap (·.1)) then throw ⟨fileOf f.name, some f.pos, s!"{f.name}: label {l} is declared twice", .converterBug⟩
+    pure { name := f.name, pos := f.pos, source := .fn f.params f.ret f.body : Written }
   let consts ← p.constants.mapM fun c => do
-    unless (tvarsOf [] c.ty).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", .converterBug⟩
-    pure { name := c.name, pos := c.pos, sig := { tvars := [], labels := none, ty := c.ty }, body := .const c.ty c.value }
+    if let some t := c.annotation then
+      unless (tvarsOf [] t).isEmpty do throw ⟨fileOf c.name, some c.pos, s!"{c.name}: a constant's type has type variables", .converterBug⟩
+    pure { name := c.name, pos := c.pos, source := .const c.annotation c.value : Written }
   let all := fns ++ consts
   if let some n := nodup (all.map (·.name)) then throw ⟨none, none, s!"global {n} is defined twice", .converterBug⟩
   return all
+
+def fnSig (params : List (Option String × String × SurfaceTy)) (ret : SurfaceTy) : Sig :=
+  let ty := SurfaceTy.fn (params.map (·.2.2)) ret
+  { tvars := tvarsOf [] ty, labels := some (params.map (·.1)), ty }
+
+/-- Every global inferred, each after the globals it names, so that a constant written without a type has the type
+its value has by the time another global names it. -/
+def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordered : List Written) :
+    Except (List LoadError) (List Global) := do
+  let fnSigs := ordered.filterMap fun g => match g.source with
+    | .fn params ret _ => some (g.name, fnSig params ret)
+    | .const .. => none
+  let fail (g : Written) (f : Failure) : LoadError := ⟨fileOf g.name, f.pos, s!"{g.name}: {f.message}", f.cause⟩
+  let (_, globals, errors) := ordered.foldl (init := (fnSigs, ([] : List Global), ([] : List LoadError)))
+    fun (sigs, globals, errors) g => match g.source with
+      | .fn params ret body =>
+        let sig := fnSig params ret
+        match Infer.function { T, sigs, rigid := sig.tvars } (params.map (·.2)) ret body with
+        | .ok b => (sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .fn params ret b }], errors)
+        | .error f => (sigs, globals, errors ++ [fail g f])
+      | .const annotation value =>
+        match Infer.constant { T, sigs, rigid := [] } annotation value with
+        | .ok (v, ty) =>
+          let sig : Sig := { tvars := [], labels := none, ty }
+          ((g.name, sig) :: sigs, globals ++ [{ name := g.name, pos := g.pos, sig, body := .const ty v }], errors)
+        | .error f => (sigs, globals, errors ++ [fail g f])
+  unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
+  return globals.mergeSort (·.name ≤ ·.name)
 
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
@@ -272,9 +316,10 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let user ← one <| userTypes fileOf p.types p.aliases
   let T := prelude ++ user
   one <| checkAliases fileOf T p.aliases
-  let globals ← one <| globalsOf fileOf p
+  let written ← one <| writtenOf fileOf p
+  let ordered ← one <| order fileOf written
+  let globals ← inferGlobals fileOf T ordered
   let c : LoadContext := { sources := p.sources, globals }
-  one <| findCycle c
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   checkGlobals T c
   return ⟨T, c⟩

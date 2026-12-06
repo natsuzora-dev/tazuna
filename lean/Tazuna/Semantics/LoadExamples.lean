@@ -17,46 +17,45 @@ def varT (n : String) : Json := json% {"var": $(n)}
 def pos (l c : Nat) : Json := json% [$(l), $(c)]
 def arr (xs : List Json) : Json := .arr xs.toArray
 
-def node (op : String) (ty : Json) (l c : Nat) (fields : List (String × Json)) : Json :=
-  Json.mkObj ([("op", Json.str op), ("ty", ty), ("at", pos l c)] ++ fields)
-def int (l c : Nat) (text : String) : Json := node "int" I l c [("text", text)]
-def str (l c : Nat) (text : String) : Json := node "str" S l c [("text", text)]
-def var (l c : Nat) (ty : Json) (n : String) : Json := node "var" ty l c [("name", n)]
-def ref (l c : Nat) (ty : Json) (n : String) (targs : List (String × Json) := []) : Json :=
-  node "ref" ty l c [("name", n), ("targs", Json.mkObj targs)]
+def node (op : String) (l c : Nat) (fields : List (String × Json)) : Json :=
+  Json.mkObj ([("op", Json.str op), ("at", pos l c)] ++ fields)
+def int (l c : Nat) (text : String) : Json := node "int" l c [("text", text)]
+def str (l c : Nat) (text : String) : Json := node "str" l c [("text", text)]
+def var (l c : Nat) (n : String) : Json := node "var" l c [("name", n)]
+def ref (l c : Nat) (n : String) : Json := node "ref" l c [("name", n)]
 def arg (v : Json) : Json := Json.mkObj [("value", v)]
 def larg (label : String) (v : Json) : Json := Json.mkObj [("label", label), ("value", v)]
 def short (label : String) (l c : Nat) : Json := Json.mkObj [("label", label), ("at", pos l c)]
-def call (l c : Nat) (ty f : Json) (args : List Json) : Json := node "call" ty l c [("fn", f), ("args", arr args)]
-def pipe (l c : Nat) (ty a f : Json) : Json := node "pipe" ty l c [("left", a), ("right", f)]
-def bin (l c : Nat) (ty : Json) (op : String) (a b : Json) : Json :=
-  node "bin" ty l c [("operator", op), ("left", a), ("right", b)]
-def ctor (l c : Nat) (ty : Json) (type variant : String) (args : List Json) : Json :=
-  node "ctor" ty l c [("type", type), ("variant", variant), ("args", arr args)]
-def update (l c : Nat) (ty : Json) (type variant : String) (record : Json) (fields : List Json) : Json :=
-  node "update" ty l c [("type", type), ("variant", variant), ("record", record), ("fields", arr fields)]
-def field (l c : Nat) (ty record : Json) (label : String) : Json :=
-  node "field" ty l c [("record", record), ("label", label)]
-def tuple (l c : Nat) (ty : Json) (items : List Json) : Json := node "tuple" ty l c [("items", arr items)]
-def block (l c : Nat) (ty : Json) (stmts : List Json) : Json := node "block" ty l c [("stmts", arr stmts)]
+def call (l c : Nat) (f : Json) (args : List Json) : Json := node "call" l c [("fn", f), ("args", arr args)]
+def pipe (l c : Nat) (a f : Json) : Json := node "pipe" l c [("left", a), ("right", f)]
+def bin (l c : Nat) (op : String) (a b : Json) : Json :=
+  node "bin" l c [("operator", op), ("left", a), ("right", b)]
+def ctor (l c : Nat) (type variant : String) (args : List Json) : Json :=
+  node "ctor" l c [("type", type), ("variant", variant), ("args", arr args)]
+def update (l c : Nat) (type variant : String) (record : Json) (fields : List Json) : Json :=
+  node "update" l c [("type", type), ("variant", variant), ("record", record), ("fields", arr fields)]
+def field (l c : Nat) (record : Json) (label : String) : Json :=
+  node "field" l c [("record", record), ("label", label)]
+def tuple (l c : Nat) (items : List Json) : Json := node "tuple" l c [("items", arr items)]
+def block (l c : Nat) (stmts : List Json) : Json := node "block" l c [("stmts", arr stmts)]
 def sLet (l c : Nat) (p v : Json) : Json := Json.mkObj [("stmt", "let"), ("at", pos l c), ("pattern", p), ("value", v)]
 def sUse (l c : Nat) (ps : List Json) (f : Json) (annotations : List (Option Json) := []) : Json :=
   let pats := ps.zipIdx.map fun (p, k) =>
     Json.mkObj ([("pattern", p)] ++ ((annotations[k]?.join).map ("annotation", ·)).toList)
   Json.mkObj [("stmt", "use"), ("at", pos l c), ("patterns", arr pats), ("call", f)]
 def sExpr (v : Json) : Json := Json.mkObj [("stmt", "expr"), ("value", v)]
-def case (l c : Nat) (ty : Json) (subjects clauses : List Json) : Json :=
-  node "case" ty l c [("subjects", arr subjects), ("clauses", arr clauses)]
+def case (l c : Nat) (subjects clauses : List Json) : Json :=
+  node "case" l c [("subjects", arr subjects), ("clauses", arr clauses)]
 def clause (alts : List (List Json)) (body : Json) (guard : Option Json := none) : Json :=
   Json.mkObj ([("alternatives", arr (alts.map arr)), ("body", body)] ++ (guard.map ("guard", ·)).toList)
 
-def pat (p : String) (ty : Json) (l c : Nat) (fields : List (String × Json)) : Json :=
-  Json.mkObj ([("p", Json.str p), ("ty", ty), ("at", pos l c)] ++ fields)
-def pVar (l c : Nat) (ty : Json) (n : String) : Json := pat "var" ty l c [("name", n)]
-def pDiscard (l c : Nat) (ty : Json) : Json := pat "discard" ty l c [("name", "_")]
-def pTuple (l c : Nat) (ty : Json) (items : List Json) : Json := pat "tuple" ty l c [("items", arr items)]
-def pCtor (l c : Nat) (ty : Json) (type variant : String) (args : List Json) (spread := false) : Json :=
-  pat "ctor" ty l c [("type", type), ("variant", variant), ("args", arr args), ("spread", spread)]
+def pat (p : String) (l c : Nat) (fields : List (String × Json)) : Json :=
+  Json.mkObj ([("p", Json.str p), ("at", pos l c)] ++ fields)
+def pVar (l c : Nat) (n : String) : Json := pat "var" l c [("name", n)]
+def pDiscard (l c : Nat) : Json := pat "discard" l c [("name", "_")]
+def pTuple (l c : Nat) (items : List Json) : Json := pat "tuple" l c [("items", arr items)]
+def pCtor (l c : Nat) (type variant : String) (args : List Json) (spread := false) : Json :=
+  pat "ctor" l c [("type", type), ("variant", variant), ("args", arr args), ("spread", spread)]
 def pArg (p : Json) : Json := Json.mkObj [("pattern", p)]
 def pLabel (label : String) (p : Json) : Json := Json.mkObj [("label", label), ("pattern", p)]
 
@@ -64,8 +63,8 @@ def param (label : Option String) (n : String) (ty : Json) : Json :=
   Json.mkObj ((label.map fun l => ("label", Json.str l)).toList ++ [("name", Json.str n), ("ty", ty)])
 def function (name : String) (params : List Json) (ret body : Json) (l : Nat := 1) : Json :=
   Json.mkObj [("name", name), ("params", arr params), ("ret", ret), ("body", body), ("at", pos l 1)]
-def constant (name : String) (ty value : Json) (l : Nat := 1) : Json :=
-  Json.mkObj [("name", name), ("ty", ty), ("value", value), ("at", pos l 1)]
+def constant (name : String) (annotation : Option Json) (value : Json) (l : Nat := 1) : Json :=
+  Json.mkObj ([("name", Json.str name), ("value", value), ("at", pos l 1)] ++ (annotation.map fun a => ("annotation", a)).toList)
 def typeDecl (name : String) (variants : List (String × List (Option String × Json))) (l : Nat := 1) : Json :=
   Json.mkObj [("name", name), ("params", arr []), ("at", pos l 1), ("variants", arr (variants.map fun (v, fs) =>
     Json.mkObj [("name", v), ("fields", arr (fs.map fun (lab, t) =>
@@ -75,7 +74,7 @@ def alias (name : String) (params : List String) (ty : Json) (l : Nat := 1) : Js
   Json.mkObj [("name", name), ("params", arr (params.map Json.str)), ("ty", ty), ("at", pos l 1)]
 
 def program (types functions constants : List Json) (root : String := "m.main") (aliases : List Json := []) : Json :=
-  Json.mkObj [("tazuna_ir", 2), ("root", root), ("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
+  Json.mkObj [("tazuna_ir", 3), ("root", root), ("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
     ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]
 
 def box : Json := typeDecl "m.Box" [("Box", [(some "left", I), (some "right", S)])]
@@ -87,41 +86,41 @@ def shapeT : Json := named "m.Shape"
 
 /-- `pub fn sub(from a: Int, label b: String) -> Int { a }`: the two parameters have different types, so a call that
 places an argument wrongly does not type-check. -/
-def sub : Json := function "m.sub" [param "from" "a" I, param "label" "b" S] I (var 1 40 I "a")
+def sub : Json := function "m.sub" [param "from" "a" I, param "label" "b" S] I (var 1 40 "a")
 def subT : Json := fnT [I, S] I
-def subRef (l c : Nat) : Json := ref l c subT "m.sub"
+def subRef (l c : Nat) : Json := ref l c "m.sub"
 
 def twice : Json := function "m.twice" [param "f" "f" (fnT [I] I), param "n" "n" I] I
-  (call 2 3 I (var 2 3 (fnT [I] I) "f") [arg (call 2 5 I (var 2 5 (fnT [I] I) "f") [arg (var 2 7 I "n")])]) 2
+  (call 2 3 (var 2 3 "f") [arg (call 2 5 (var 2 5 "f") [arg (var 2 7 "n")])]) 2
 
-def id : Json := function "m.id" [param none "x" (varT "a")] (varT "a") (var 3 20 (varT "a") "x") 3
+def id : Json := function "m.id" [param none "x" (varT "a")] (varT "a") (var 3 20 "x") 3
 
 def wellTypedFns : List Json := [sub, twice, id,
-  function "m.t1" [] I (pipe 10 3 I (int 10 3 "10") (call 10 9 I (subRef 10 9) [larg "label" (str 10 20 "\"x\"")])) 10,
-  function "m.t2" [] I (pipe 11 3 I (str 11 3 "\"x\"") (call 11 10 I (subRef 11 10) [larg "from" (int 11 20 "10")])) 11,
-  function "m.t3" [] I (call 12 3 I (subRef 12 3) [larg "label" (str 12 15 "\"x\""), larg "from" (int 12 25 "1")]) 12,
-  function "m.t4" [param none "label" S] I (call 13 3 I (subRef 13 3) [short "label" 13 7, larg "from" (int 13 20 "1")]) 13,
-  function "m.t5" [] I (block 14 3 I [
-    sUse 14 3 [pVar 14 7 I "y"] (call 14 12 I (ref 14 12 (fnT [fnT [I] I, I] I) "m.twice") [larg "n" (int 14 20 "1")]),
-    sExpr (bin 15 3 I "+" (var 15 3 I "y") (int 15 7 "3"))]) 14,
-  function "m.t7" [param none "s" shapeT] I (case 16 3 I [var 16 8 shapeT "s"] [
-    clause [[pCtor 17 5 shapeT "m.Shape" "Circle" [pLabel "name" (pDiscard 17 18 S), pLabel "r" (pVar 17 24 I "x")]],
-            [pCtor 17 30 shapeT "m.Shape" "Square" [pLabel "r" (pVar 17 40 I "x")] true]]
-      (var 17 60 I "x") (some (bin 17 50 B ">" (var 17 50 I "x") (int 17 54 "0"))),
-    clause [[pCtor 18 5 shapeT "m.Shape" "Circle" [Json.mkObj [("label", "r"), ("at", pos 18 12)]] true]] (var 18 20 I "r"),
-    clause [[pCtor 19 5 shapeT "m.Shape" "Square" [Json.mkObj [("label", "side"), ("at", pos 19 12)]] true]]
-      (var 19 20 I "side")]) 16,
+  function "m.t1" [] I (pipe 10 3 (int 10 3 "10") (call 10 9 (subRef 10 9) [larg "label" (str 10 20 "\"x\"")])) 10,
+  function "m.t2" [] I (pipe 11 3 (str 11 3 "\"x\"") (call 11 10 (subRef 11 10) [larg "from" (int 11 20 "10")])) 11,
+  function "m.t3" [] I (call 12 3 (subRef 12 3) [larg "label" (str 12 15 "\"x\""), larg "from" (int 12 25 "1")]) 12,
+  function "m.t4" [param none "label" S] I (call 13 3 (subRef 13 3) [short "label" 13 7, larg "from" (int 13 20 "1")]) 13,
+  function "m.t5" [] I (block 14 3 [
+    sUse 14 3 [pVar 14 7 "y"] (call 14 12 (ref 14 12 "m.twice") [larg "n" (int 14 20 "1")]),
+    sExpr (bin 15 3 "+" (var 15 3 "y") (int 15 7 "3"))]) 14,
+  function "m.t7" [param none "s" shapeT] I (case 16 3 [var 16 8 "s"] [
+    clause [[pCtor 17 5 "m.Shape" "Circle" [pLabel "name" (pDiscard 17 18), pLabel "r" (pVar 17 24 "x")]],
+            [pCtor 17 30 "m.Shape" "Square" [pLabel "r" (pVar 17 40 "x")] true]]
+      (var 17 60 "x") (some (bin 17 50 ">" (var 17 50 "x") (int 17 54 "0"))),
+    clause [[pCtor 18 5 "m.Shape" "Circle" [Json.mkObj [("label", "r"), ("at", pos 18 12)]] true]] (var 18 20 "r"),
+    clause [[pCtor 19 5 "m.Shape" "Square" [Json.mkObj [("label", "side"), ("at", pos 19 12)]] true]]
+      (var 19 20 "side")]) 16,
   function "m.t8" [param none "b" boxT] boxT
-    (update 20 3 boxT "m.Box" "Box" (var 20 9 boxT "b") [larg "right" (str 20 19 "\"y\"")]) 20,
-  function "m.t9" [param none "s" shapeT] I (block 21 3 I [
-    sLet 21 3 (pTuple 21 7 (tupT [I, S]) [pVar 21 9 I "a", pVar 21 12 S "t"])
-      (tuple 21 17 (tupT [I, S]) [int 21 19 "1", str 21 22 "\"t\""]),
-    sLet 22 3 (pVar 22 7 I "n") (field 22 11 I (var 22 11 shapeT "s") "r"),
-    sExpr (call 23 3 I (ref 23 3 (fnT [I] I) "m.id" [("a", I)])
-      [arg (bin 23 6 I "+" (var 23 6 I "a") (var 23 10 I "n"))])]) 21,
+    (update 20 3 "m.Box" "Box" (var 20 9 "b") [larg "right" (str 20 19 "\"y\"")]) 20,
+  function "m.t9" [param none "s" shapeT] I (block 21 3 [
+    sLet 21 3 (pTuple 21 7 [pVar 21 9 "a", pVar 21 12 "t"])
+      (tuple 21 17 [int 21 19 "1", str 21 22 "\"t\""]),
+    sLet 22 3 (pVar 22 7 "n") (field 22 11 (var 22 11 "s") "r"),
+    sExpr (call 23 3 (ref 23 3 "m.id")
+      [arg (bin 23 6 "+" (var 23 6 "a") (var 23 10 "n"))])]) 21,
   function "m.big" [] I (int 24 3 "1_000_000_000_000_000_000_000") 24]
 
-def table : Json := constant "m.table" (tupT [subT, I]) (tuple 30 15 (tupT [subT, I]) [subRef 30 17, int 30 22 "0"]) 30
+def table : Json := constant "m.table" (some (tupT [subT, I])) (tuple 30 15 [subRef 30 17, int 30 22 "0"]) 30
 
 def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
@@ -154,39 +153,39 @@ def evalInt (body : Json) : Option Int := evalMain .int I body
 def evalStr (body : Json) : Option String := (evalMain .str S body).map Subtype.val
 def evalBool (body : Json) : Option Bool := (evalMain .bool B body).map Ty.toBool
 
-def callFn (name : String) (ty : Json) (args : List Json) : Json := call 40 3 I (ref 40 3 ty name) args
-def circle (r : Json) : Json := ctor 40 10 shapeT "m.Shape" "Circle" [larg "r" r, larg "name" (str 40 20 "\"c\"")]
+def callFn (name : String) (args : List Json) : Json := call 40 3 (ref 40 3 name) args
+def circle (r : Json) : Json := ctor 40 10 "m.Shape" "Circle" [larg "r" r, larg "name" (str 40 20 "\"c\"")]
 def square (side : Json) : Json :=
-  ctor 40 10 shapeT "m.Shape" "Square" [larg "r" (int 40 12 "0"), larg "name" (str 40 20 "\"s\""), larg "side" side]
-def neg (n : Json) : Json := node "un" I 40 9 [("operator", "-"), ("arg", n)]
+  ctor 40 10 "m.Shape" "Square" [larg "r" (int 40 12 "0"), larg "name" (str 40 20 "\"s\""), larg "side" side]
+def neg (n : Json) : Json := node "un" 40 9 [("operator", "-"), ("arg", n)]
 
-#guard evalInt (callFn "m.t1" (fnT [] I) []) == some 10
-#guard evalInt (callFn "m.t5" (fnT [] I) []) == some 7
-#guard evalInt (callFn "m.t7" (fnT [shapeT] I) [arg (circle (int 40 12 "5"))]) == some 5
-#guard evalInt (callFn "m.t7" (fnT [shapeT] I) [arg (circle (neg (int 40 12 "2")))]) == some (-2)
-#guard evalInt (callFn "m.t7" (fnT [shapeT] I) [arg (square (int 40 12 "9"))]) == some 9
-#guard evalInt (callFn "m.t9" (fnT [shapeT] I) [arg (square (int 40 12 "9"))]) == some 1
-#guard evalInt (callFn "m.t9" (fnT [shapeT] I) [arg (circle (int 40 12 "4"))]) == some 5
-#guard evalStr (field 40 3 S (call 40 3 boxT (ref 40 3 (fnT [boxT] boxT) "m.t8")
-    [arg (ctor 40 10 boxT "m.Box" "Box" [larg "left" (int 40 12 "1"), larg "right" (str 40 20 "\"x\"")])]) "right")
+#guard evalInt (callFn "m.t1" []) == some 10
+#guard evalInt (callFn "m.t5" []) == some 7
+#guard evalInt (callFn "m.t7" [arg (circle (int 40 12 "5"))]) == some 5
+#guard evalInt (callFn "m.t7" [arg (circle (neg (int 40 12 "2")))]) == some (-2)
+#guard evalInt (callFn "m.t7" [arg (square (int 40 12 "9"))]) == some 9
+#guard evalInt (callFn "m.t9" [arg (square (int 40 12 "9"))]) == some 1
+#guard evalInt (callFn "m.t9" [arg (circle (int 40 12 "4"))]) == some 5
+#guard evalStr (field 40 3 (call 40 3 (ref 40 3 "m.t8")
+    [arg (ctor 40 10 "m.Box" "Box" [larg "left" (int 40 12 "1"), larg "right" (str 40 20 "\"x\"")])]) "right")
   == some "y"
-#guard evalInt (bin 40 3 I "/" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-3)
-#guard evalInt (bin 40 3 I "%" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-1)
-#guard evalInt (bin 40 3 I "%" (int 40 4 "7") (int 40 8 "0")) == some 0
-#guard evalBool (bin 40 3 B "==" (circle (int 40 12 "4")) (circle (int 40 12 "4")))
+#guard evalInt (bin 40 3 "/" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-3)
+#guard evalInt (bin 40 3 "%" (neg (int 40 4 "7")) (int 40 8 "2")) == some (-1)
+#guard evalInt (bin 40 3 "%" (int 40 4 "7") (int 40 8 "0")) == some 0
+#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (circle (int 40 12 "4")))
   == some true
-#guard evalBool (bin 40 3 B "==" (circle (int 40 12 "4")) (square (int 40 12 "4")))
+#guard evalBool (bin 40 3 "==" (circle (int 40 12 "4")) (square (int 40 12 "4")))
   == some false
-#guard evalInt (field 40 3 I (call 40 3 boxT (ctor 40 3 (fnT [I, S] boxT) "m.Box" "Box" [])
+#guard evalInt (field 40 3 (call 40 3 (ctor 40 3 "m.Box" "Box" [])
     [arg (int 40 8 "7"), arg (str 40 11 "\"a\"")]) "left") == some 7
-def capture (l c : Nat) (ty f : Json) (before after : List Json) (label : Option String := none) : Json :=
-  node "capture" ty l c ([("fn", f), ("before", arr before), ("after", arr after)] ++
+def capture (l c : Nat) (f : Json) (before after : List Json) (label : Option String := none) : Json :=
+  node "capture" l c ([("fn", f), ("before", arr before), ("after", arr after)] ++
     (label.map fun x => ("label", Json.str x)).toList)
-#guard evalInt (call 40 3 I (capture 40 3 (fnT [I] I) (subRef 40 3) [] [arg (str 40 10 "\"x\"")]) [arg (int 40 20 "5")])
+#guard evalInt (call 40 3 (capture 40 3 (subRef 40 3) [] [arg (str 40 10 "\"x\"")]) [arg (int 40 20 "5")])
   == some 5
-#guard evalInt (call 40 3 I (capture 40 3 (fnT [I] I) (subRef 40 3) [larg "label" (str 40 13 "\"x\"")] [] (label := "from"))
+#guard evalInt (call 40 3 (capture 40 3 (subRef 40 3) [larg "label" (str 40 13 "\"x\"")] [] (label := "from"))
     [arg (int 40 30 "6")]) == some 6
-#guard evalStr (field 40 3 S (call 40 3 boxT (capture 40 3 (fnT [I] boxT) (ctor 40 3 (fnT [I, S] boxT) "m.Box" "Box" [])
+#guard evalStr (field 40 3 (call 40 3 (capture 40 3 (ctor 40 3 "m.Box" "Box" [])
     [] [larg "right" (str 40 20 "\"b\"")] (label := "left")) [arg (int 40 30 "1")]) "right") == some "b"
 
 
@@ -194,9 +193,9 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
   program [box, shape] ([sub, twice, id] ++ fns ++ [function "m.main" [] ret body 40]) consts (aliases := aliases)
 
 -- A case no unguarded clause covers is refused: a guard does not count, as in Gleam.
-#guard verdict (.fn [] .int) (withMain I (case 40 3 I [circle (int 40 12 "1")] [
-    clause [[pCtor 41 5 shapeT "m.Shape" "Circle" [] true]] (int 41 20 "1"),
-    clause [[pCtor 42 5 shapeT "m.Shape" "Square" [] true]] (int 42 20 "2") (some (bin 42 30 B ">" (int 42 30 "1") (int 42 34 "0")))]))
+#guard verdict (.fn [] .int) (withMain I (case 40 3 [circle (int 40 12 "1")] [
+    clause [[pCtor 41 5 "m.Shape" "Circle" [] true]] (int 41 20 "1"),
+    clause [[pCtor 42 5 "m.Shape" "Square" [] true]] (int 42 20 "2") (some (bin 42 30 ">" (int 42 30 "1") (int 42 34 "0")))]))
   == "src/m.gleam:40:3: m.main: case is not exhaustive"
 #guard (match loaded rootStr (withMain S (str 40 3 "\"a\\u{1F600}\\n\\\"\"")) with
   | .ok p => @BEq.beq String _ (p.eval ()).1 ("a" ++ String.singleton (Char.ofNat 0x1F600) ++ "\n\"")
@@ -208,44 +207,44 @@ def withMain (ret body : Json) (fns : List Json := []) (consts : List Json := []
   | .ok p => @BEq.beq Int _ (p.eval ()) 0xDEADBEEF
   | .error _ => false)
 
-#guard verdict (.fn [] .int) (withMain I (case 40 3 I [ctor 40 8 boxT "m.Box" "Box" [arg (int 40 12 "1"), arg (str 40 15 "\"s\"")]]
-    [clause [[pCtor 41 5 boxT "m.Box" "Box" [pLabel "right" (pVar 41 16 I "l"), pLabel "left" (pVar 41 25 S "r")]]]
-      (var 41 35 I "l")]))
-  == "src/m.gleam:41:25: m.main: pattern annotated with a type that is not Int"
+#guard verdict (.fn [] .int) (withMain I (case 40 3 [ctor 40 8 "m.Box" "Box" [arg (int 40 12 "1"), arg (str 40 15 "\"s\"")]]
+    [clause [[pCtor 41 5 "m.Box" "Box" [pLabel "right" (pVar 41 16 "l"), pLabel "left" (pVar 41 25 "r")]]]
+      (var 41 35 "l")]))
+  == "src/m.gleam:40:3: m.main: expected Int, found String"
 
-#guard verdict (.fn [] .int) (withMain I (block 40 3 I [
-    sLet 40 3 (pVar 40 7 boxT "b") (ctor 40 11 boxT "m.Box" "Box" [arg (int 40 15 "1"), arg (str 40 18 "\"s\"")]),
-    sExpr (field 41 3 I (update 41 3 boxT "m.Box" "Box" (var 41 9 boxT "b") [larg "left" (str 41 18 "\"y\"")]) "left")]))
+#guard verdict (.fn [] .int) (withMain I (block 40 3 [
+    sLet 40 3 (pVar 40 7 "b") (ctor 40 11 "m.Box" "Box" [arg (int 40 15 "1"), arg (str 40 18 "\"s\"")]),
+    sExpr (field 41 3 (update 41 3 "m.Box" "Box" (var 41 9 "b") [larg "left" (str 41 18 "\"y\"")]) "left")]))
   == "src/m.gleam:41:18: m.main: expected Int, found String"
 
-#guard verdict (.fn [] .int) (withMain I (field 40 3 I (update 40 3 boxT "m.Box" "Box"
-    (ctor 40 9 boxT "m.Box" "Box" [arg (int 40 13 "1"), arg (str 40 16 "\"s\"")]) [larg "middle" (int 40 25 "2")]) "left"))
+#guard verdict (.fn [] .int) (withMain I (field 40 3 (update 40 3 "m.Box" "Box"
+    (ctor 40 9 "m.Box" "Box" [arg (int 40 13 "1"), arg (str 40 16 "\"s\"")]) [larg "middle" (int 40 25 "2")]) "left"))
   == "src/m.gleam:40:3: m.main: Box has no field labelled middle"
 
-#guard verdict (.fn [] .int) (withMain I (pipe 40 3 I (int 40 3 "10")
-    (call 40 9 I (subRef 40 9) [larg "from" (int 40 20 "1")])))
-  == "src/m.gleam:40:3: m.main: expected String, found Int"
+#guard verdict (.fn [] .int) (withMain I (pipe 40 3 (int 40 3 "10")
+    (call 40 9 (subRef 40 9) [larg "from" (int 40 20 "1")])))
+  == "src/m.gleam:40:9: m.main: expected String, found Int"
 
-#guard verdict (.fn [] .int) (withMain I (call 40 3 I (subRef 40 3) [arg (int 40 12 "1"), arg (str 40 7 "\"s\"")]))
+#guard verdict (.fn [] .int) (withMain I (call 40 3 (subRef 40 3) [arg (int 40 12 "1"), arg (str 40 7 "\"s\"")]))
   == "src/m.gleam:40:7: m.main: m.sub: positional arguments are out of source order"
 
-#guard verdict (.fn [] .int) (withMain I (bin 40 3 S "+" (int 40 3 "1") (int 40 7 "2")))
-  == "src/m.gleam:40:3: m.main: annotated String, computed Int"
+#guard verdict (.fn [] .int) (withMain I (bin 40 3 "+" (str 40 3 "\"1\"") (int 40 7 "2")))
+  == "src/m.gleam:40:3: m.main: expected Int, found String"
 
 #guard verdict (.fn [] .int) (withMain I (int 40 3 "0")
-    [function "m.down" [param none "n" I] I (node "index" (fnT [I] I) 50 3
-      [("tuple", ref 50 3 (tupT [fnT [I] I, I]) "m.step"), ("index", 0)]) 50]
-    [constant "m.step" (tupT [fnT [I] I, I])
-      (tuple 51 10 (tupT [fnT [I] I, I]) [ref 51 12 (fnT [I] I) "m.down", int 51 18 "0"]) 51])
+    [function "m.down" [param none "n" I] I (node "index" 50 3
+      [("tuple", ref 50 3 "m.step"), ("index", 0)]) 50]
+    [constant "m.step" none
+      (tuple 51 10 [ref 51 12 "m.down", int 51 18 "0"]) 51])
   == "src/m.gleam:51:12: m.step: m.down depends on itself: m.down -> m.step -> m.down"
 
 #guard verdict rootStr (withMain S (str 40 3 "\"\\u{D800}\"")) == "src/m.gleam:40:3: m.main: not a Gleam String literal: \"\\u{D800}\""
 #guard verdict (.fn [] .int) (withMain I (int 40 3 "1__0")) == "src/m.gleam:40:3: m.main: not a Gleam Int literal: 1__0"
 
-#guard verdict (.fn [] .int) (withMain I (block 40 3 I [
-    sLet 40 3 (pCtor 40 7 shapeT "m.Shape" "Circle" [pArg (pVar 40 14 I "r"), pArg (pDiscard 40 17 S)])
-      (ctor 40 22 shapeT "m.Shape" "Circle" [arg (int 40 29 "1"), arg (str 40 32 "\"c\"")]),
-    sExpr (var 41 3 I "r")]))
+#guard verdict (.fn [] .int) (withMain I (block 40 3 [
+    sLet 40 3 (pCtor 40 7 "m.Shape" "Circle" [pArg (pVar 40 14 "r"), pArg (pDiscard 40 17)])
+      (ctor 40 22 "m.Shape" "Circle" [arg (int 40 29 "1"), arg (str 40 32 "\"c\"")]),
+    sExpr (var 41 3 "r")]))
   == "src/m.gleam:40:3: m.main: let pattern can fail to match"
 
 def aliases : List Json :=
@@ -253,9 +252,9 @@ def aliases : List Json :=
    alias "m.Two" ["a"] (tupT [varT "a", varT "a"]) 1, alias "m.Count" [] I 2]
 #guard verdict (.fn [] .int) (program [typeDecl "m.Tally" [("Tally", [(some "n", named "m.Count")])]]
     [function "m.pair" [param none "n" (named "m.Count")] (named "m.Counts")
-      (tuple 5 3 (named "m.Counts") [var 5 5 (named "m.Count") "n", var 5 8 I "n"]) 5,
+      (tuple 5 3 [var 5 5 "n", var 5 8 "n"]) 5,
      function "m.main" [] (named "m.Count")
-      (field 6 3 I (ctor 6 3 (named "m.Tally") "m.Tally" "Tally" [larg "n" (int 6 12 "1")]) "n") 6] []
+      (field 6 3 (ctor 6 3 "m.Tally" "Tally" [larg "n" (int 6 12 "1")]) "n") 6] []
     (aliases := aliases))
   == "accepted"
 #guard verdict (.fn [] .int) (withMain I (int 40 3 "1")
@@ -278,24 +277,24 @@ def aliases : List Json :=
     typeDecl "m.B" [("Leaf", []), ("Node", [(none, named "m.A")])] 2] [function "m.main" [] I (int 40 3 "1") 40] [])
   == "src/m.gleam:1:1: m.A: refers to itself: m.A -> m.B -> m.A"
 
-def useTwice (ann : Json) : Json := block 40 3 I [
-  sUse 40 3 [pVar 40 7 I "y"] (call 40 17 I (ref 40 17 (fnT [fnT [I] I, I] I) "m.twice") [larg "n" (int 40 25 "1")])
+def useTwice (ann : Json) : Json := block 40 3 [
+  sUse 40 3 [pVar 40 7 "y"] (call 40 17 (ref 40 17 "m.twice") [larg "n" (int 40 25 "1")])
     [some ann],
-  sExpr (var 41 3 I "y")]
+  sExpr (var 41 3 "y")]
 #guard verdict (.fn [] .int) (withMain I (useTwice I)) == "accepted"
 #guard verdict (.fn [] .int) (withMain I (useTwice S))
-  == "src/m.gleam:40:3: m.main: use pattern annotated with a type that is not Int"
+  == "src/m.gleam:40:3: m.main: expected String, found Int"
 
-#guard verdict (.fn [] (.tuple [.int, .str])) (withMain (tupT [I, S]) (block 40 3 (tupT [I, S]) [
-    sLet 40 3 (pTuple 40 7 (tupT [I, S]) [pVar 40 9 I "a", pDiscard 40 12 S])
-      (tuple 40 17 (tupT [I, S]) [int 40 19 "7", str 40 22 "\"s\""])]))
+#guard verdict (.fn [] (.tuple [.int, .str])) (withMain (tupT [I, S]) (block 40 3 [
+    sLet 40 3 (pTuple 40 7 [pVar 40 9 "a", pDiscard 40 12])
+      (tuple 40 17 [int 40 19 "7", str 40 22 "\"s\""])]))
   == "accepted"
-#guard (match loaded (.fn [] .int) (withMain I (block 40 3 I [sLet 40 3 (pVar 40 7 I "x") (int 40 11 "7")])) with
+#guard (match loaded (.fn [] .int) (withMain I (block 40 3 [sLet 40 3 (pVar 40 7 "x") (int 40 11 "7")])) with
   | .ok p => @BEq.beq Int _ (p.eval ()) 7
   | .error _ => false)
-#guard verdict (.fn [] .int) (withMain I (block 40 3 I [
-    sLet 40 3 (pCtor 40 7 shapeT "m.Shape" "Circle" [pArg (pVar 40 14 I "r"), pArg (pDiscard 40 17 S)])
-      (ctor 40 22 shapeT "m.Shape" "Circle" [arg (int 40 29 "1"), arg (str 40 32 "\"c\"")])]))
+#guard verdict (.fn [] .int) (withMain shapeT (block 40 3 [
+    sLet 40 3 (pCtor 40 7 "m.Shape" "Circle" [pArg (pVar 40 14 "r"), pArg (pDiscard 40 17)])
+      (ctor 40 22 "m.Shape" "Circle" [arg (int 40 29 "1"), arg (str 40 32 "\"c\"")])]))
   == "src/m.gleam:40:3: m.main: let pattern can fail to match"
 
 #guard verdict (Ty.fn [] Ty.spec) (withMain I (int 40 3 "1")) == "src/m.gleam:40:1: root m.main has type fn() -> Int; it must be fn() -> tazuna.Spec"
