@@ -183,9 +183,9 @@ theorem putFrom_exact {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d d
         simp only [RelWiths] at e3; subst e3
         have hx0 : x0.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key ((Term.sel dp 0 0 x0 : Term (L.sort k)).denote M) := by
-          rw [sel_ctorT 0 (hx0.trans ev)]; exact hzk
+          rw [sel_ctorT 0 (hx0.trans ev) rfl]; exact hzk
         have hv' : RelV L w val ((Term.sel dp 0 1 x0 : Term (L.sort w)).denote M) := by
-          rw [sel_ctorT 1 (hx0.trans ev)]; exact hzv
+          rw [sel_ctorT 1 (hx0.trans ev) rfl]; exact hzv
         have hput := put_exact hk hS hp hh key val _ (.sel dp 0 1 x0) hk'
         have hite : Holds M (.ite f (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 tt) ↔
             Holds M (putSlots eq S (.sel dp 0 0 x0) (.sel dp 0 1 x0)).2 := by
@@ -847,8 +847,9 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
       refine (rel_ofSorted? ((need_ok.1 h2)) _).2 ?_
       obtain ⟨vals, ev, hv⟩ := relAlts_view d 0 vs _ _ hr
       have hlt := (Alts.view (e.eval D g ρ)).1.isLt
-      rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) 0 (vs.length - 1) (by omega) (by omega)]
-      exact relVs_field _ _ hv k _
+      obtain ⟨w, hw, hrel⟩ := relVs_field _ _ hv k _
+      rw [fieldT_denote d k _ _ vals (by simpa [Found.view, Term.denote_cast, Term.denote_cast] using ev) hw 0 (vs.length - 1) (by omega) (by omega)]
+      exact hrel
     · cases h
   | @ExprAt.index _ _ _ ts e k, σ, ρ, hσ, s, c, h => by
     simp only [encode] at h
@@ -861,8 +862,10 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
     obtain ⟨d', n', vals, hf', ev, hv⟩ := he.1 hc
     obtain rfl := find_det hf hf'
     refine (rel_ofSorted? ((need_ok.1 h3)) _).2 ?_
-    simp only [Found.view, Term.denote, ev, and_self, ite_true, Term.denote_cast]
-    exact relVs_get _ _ hv k
+    simp only [Found.view, Term.denote, ev, Term.denote_cast]
+    obtain ⟨w, hw, hrel⟩ := relVs_get _ _ hv k
+    obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw
+    rw [Model.sel_self _ hl]; exact hrel
   | @ExprAt.update _ _ _ i args fs e p, σ, ρ, hσ, s, c, h => by
     simp only [encode] at h
     obtain ⟨⟨x, c1⟩, h1, h⟩ := bind_ok.1 h

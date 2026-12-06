@@ -228,8 +228,6 @@ theorem fault_query {shs : List (PendingShape v.event)} (name : String) (o : Own
   · rfl
   · cases brokenIn M o.rules <;> rfl
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem ownKind_encode {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     (a : Step.Acc v)
@@ -252,8 +250,9 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P v)
       match ko.fault? M with
       | some f => Step.runOwn a x = .error f
       | none => AccRel M L shs a st.done st.fresh q0 (Step.runOwn a x)) := by
-  have hsel : ∀ {s : SmtSort} i, (Term.sel (s := s) senv.dE ((L.effectsOf v.event).length + j) i eff).denote M = vals[i]?.getD default :=
-    fun i => sel_ctorT i heff
+  have hsel : ∀ {s : SmtSort} i {w}, vals[i]? = some w →
+      (Term.sel (s := s) senv.dE ((L.effectsOf v.event).length + j) i eff).denote M = w :=
+    fun i _ hw => sel_ctorT i heff hw
   unfold encodeOwnKind at henc
   obtain ⟨sh, hsh, henc⟩ := bind_ok.1 henc
   replace hsh := need_ok.1 hsh
@@ -299,13 +298,13 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P v)
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
-      rw [hsel]; exact relData_up _ _ _ _ hvi
+      rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownCommand_encode chk hshs hshp a x Step.own value hcc ((commandCode_exact hcc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) hks' senv hrec hnow hfresh hn hq hms hsc hsi hoe
     simp only [cast_eq]
@@ -379,13 +378,13 @@ theorem ownKind_encode {P : List AnySite} (chk : Checked P v)
     obtain ⟨d', n', vals', hd', rfl, hrds⟩ := hva
     obtain rfl := find_det hd' (senv.own hk (by simp [OwnKey.stepTys, hsΓ])).h
     have hσ' : Rels M L _ (Ty.up _ s.hΓ oenv) (tupleCodes _ _ s.hΓ s.hF (Term.sel senv.dE ((L.effectsOf v.event).length + j) 1 eff) 0) :=
-      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
+      tupleCodes_rels _ _ _ [] vals' _ (by rw [hsel 1 rfl]; rfl) (relDatas_up _ s.hΓ oenv vals' hrds)
     have hks' : callerTerms L hd.origin x.callers = some ks := need_ok.1 hks
     have hsc := ownOriginT_rel hd.origin senv.origin (M := M)
     have hsi : RelV L x.input (Ty.up _ hd.input value)
         ((Term.sel (s := L.sort x.input) senv.dE ((L.effectsOf v.event).length + j) 0 eff).denote M) := by
       show RelV _ _ _ ((Term.sel senv.dE _ 0 eff).denote M)
-      rw [hsel]; exact relData_up _ _ _ _ hvi
+      rw [hsel 0 rfl]; exact relData_up _ _ _ _ hvi
     have E := ownQuery_encode chk hshs hshp a x Step.own value hqc ((queryCode_exact hqc).2 hfit) happ hca s oenv hσ'
       (notFn_of_holdsFns s.hF) (chk.outputs x hmem) hks' senv
       hrec hnow hfresh hn hq hms hsc hsi hoe

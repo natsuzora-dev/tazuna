@@ -282,30 +282,20 @@ def selItems (d k : Nat) (x : Term (.dt d)) : (ts : List Ty) → Nat → SlotIte
   | [], _ => ()
   | _ :: ts, j => (.sel d k j x, selItems d k x ts (j + 1))
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem selItems_denotes (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
-    (hx : x.denote M = .ctor d k vals) : (ts : List Ty) → (j : Nat) →
-    SlotItems.denotes M (selItems (L := L) d k x ts j) = (List.range ts.length).map fun i => vals[j + i]?.getD default
-  | [], _ => rfl
-  | _ :: ts, j => by
+    (hx : x.denote M = .ctor d k vals) : (ts : List Ty) → (j : Nat) → j + ts.length = vals.length →
+    SlotItems.denotes M (selItems (L := L) d k x ts j) = vals.drop j
+  | [], j, hl => by simp only [SlotItems.denotes]; exact (List.drop_eq_nil_of_le (by simp at hl; omega)).symm
+  | _ :: ts, j, hl => by
+    have hj : j < vals.length := by simp at hl; omega
     show (Term.sel d k j x).denote M :: SlotItems.denotes M (selItems (L := L) d k x ts (j + 1)) = _
-    rw [sel_ctorT j hx, selItems_denotes M hx ts (j + 1), List.length_cons, List.range_succ_eq_map, List.map_cons,
-      List.map_map, Nat.add_zero]
-    congr 1
-    apply List.map_congr_left
-    intro i _
-    simp only [Function.comp]
-    congr 2
-    omega
+    rw [sel_ctorT j hx (List.getElem?_eq_getElem hj), selItems_denotes M hx ts (j + 1) (by simp at hl; omega),
+      List.drop_eq_getElem_cons hj]
 
 theorem selItems_denotes_all (M : Model) {d k : Nat} {x : Term (.dt d)} {vals : List Val}
     (hx : x.denote M = .ctor d k vals) {ts : List Ty} (hl : ts.length = vals.length) :
     SlotItems.denotes M (selItems (L := L) d k x ts 0) = vals := by
-  rw [selItems_denotes M hx, hl]
-  apply List.ext_getElem (by simp)
-  intro i h1 h2
-  simp [h2]
+  rw [selItems_denotes M hx ts 0 (by omega), List.drop_zero]
 
 def DslCoding.sorted? {s : SmtSort} : (c : DslCoding) → c.Code s → Option (Term s)
   | .term, x => some x

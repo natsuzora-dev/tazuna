@@ -255,7 +255,7 @@ theorem wf_iff : (t : Ty) → (x : Term (L.sort t)) → (c : Term .bool) → ato
     simp only [atomsT, AtomCheck.wf, hf, Option.map_some, Option.some.injEq] at h; subst h
     simp only [Holds]
     rcases hw with ⟨m, i, hm⟩ | ⟨s, hs⟩
-    · simp only [Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true, List.getElem?_cons_zero, Option.getD_some]
+    · simp only [Term.denote, hm, Val.toBool, Val.toInt, decodeV, hf, decodeId, beq_self_eq_true]
       by_cases h0 : 0 ≤ m <;> simp [h0, Layout.dtOf_eq hf] <;> rfl
     · simp [Term.denote, hs, Val.toBool, decodeV, hf, decodeId]; rfl
   | .bool, x, c, h, ⟨b, hb⟩ => by

@@ -356,7 +356,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
   have hsel (i : Nat) (w : Val) (hw : [v0, v1, v2, v3][i]? = some w) {s : SmtSort} :
       (Term.sel (s := s) de k i (Found.view ⟨de, nP, h2⟩ teT)).denote M = w := by
     rw [Nat.zero_add] at hzv'
-    rw [sel_ctorT (d := de) (x := Found.view ⟨de, nP, h2⟩ teT) _ ((Found.denote_view M ⟨de, nP, h2⟩ teT _).trans (hte.trans hzv')), hw]; rfl
+    rw [sel_ctorT (d := de) (x := Found.view ⟨de, nP, h2⟩ teT) _ ((Found.denote_view M ⟨de, nP, h2⟩ teT _).trans (hte.trans hzv')) hw]
   have hd0 : (Ty.tuple sh.ks).isData = true := sh.hks
   have hdata := sh.hfields
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at hdata

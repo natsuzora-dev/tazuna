@@ -106,26 +106,19 @@ def slotsVal (d dt : Nat) (sv : List (Bool × List Val)) : Val := .ctor d 0 (sv.
 section
 variable {M : Model} {ss : List SmtSort}
 
-set_option linter.tazuna.silentDefault false in
-theorem sel_ctorT {s : SmtSort} {d k : Nat} {x : Term (.dt d)} {vs : List Val} (j : Nat) (h : x.denote M = .ctor d k vs) :
-    (Term.sel (s := s) d k j x).denote M = vs[j]?.getD default := by
-  simp [Term.denote, h]
+theorem sel_ctorT {s : SmtSort} {d k : Nat} {x : Term (.dt d)} {vs : List Val} {w : Val} (j : Nat)
+    (h : x.denote M = .ctor d k vs) (hj : vs[j]? = some w) : (Term.sel (s := s) d k j x).denote M = w := by
+  obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hj
+  simp [Term.denote, Model.sel, h, hl]
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem SlotItems.sels_denotes {dt k : Nat} {x : Term (.dt dt)} {vals : List Val} (hx : x.denote M = .ctor dt k vals) :
-    (ss : List SmtSort) → (j : Nat) →
-    SlotItems.denotes M (SlotItems.sels dt k x ss j) = (List.range ss.length).map fun i => vals[i + j]?.getD default
-  | [], _ => rfl
-  | s :: ss, j => by
-    rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
-    simp only [SlotItems.sels, SlotItems.denotes, sel_ctorT j hx, Nat.zero_add, SlotItems.sels_denotes hx ss (j + 1)]
-    congr 1
-    apply List.map_congr_left
-    intro i _
-    simp only [Function.comp]
-    congr 2
-    omega
+    (ss : List SmtSort) → (j : Nat) → j + ss.length = vals.length →
+    SlotItems.denotes M (SlotItems.sels dt k x ss j) = vals.drop j
+  | [], j, hl => by simp only [SlotItems.denotes]; exact (List.drop_eq_nil_of_le (by simp at hl; omega)).symm
+  | s :: ss, j, hl => by
+    have hj : j < vals.length := by simp at hl; omega
+    simp only [SlotItems.sels, SlotItems.denotes, sel_ctorT j hx (List.getElem?_eq_getElem hj),
+      SlotItems.sels_denotes hx ss (j + 1) (by simp at hl; omega), List.drop_eq_getElem_cons hj]
 
 theorem slotsDen_length : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv → S.length = sv.length
   | [], [], _ => rfl
@@ -148,14 +141,10 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : Term (.dt d)) (sv : Li
       intro hw' hi
       rw [List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map]
       have h0 : (Term.sel (s := .dt dt) d 0 (k + 0) s).denote M = .ctor dt 0 (.bool p.1 :: p.2) := hi 0 (by simp)
-      refine ⟨show (Term.sel (s := .bool) dt 0 0 (Term.sel d 0 (k + 0) s)).denote M = _ by rw [sel_ctorT 0 h0]; rfl, ?_, ?_⟩
+      refine ⟨show (Term.sel (s := .bool) dt 0 0 (Term.sel d 0 (k + 0) s)).denote M = _ from sel_ctorT 0 h0 rfl, ?_, ?_⟩
       · show SlotItems.denotes M (SlotItems.sels dt 0 (Term.sel d 0 (k + 0) s) ss 1) = _
-        rw [SlotItems.sels_denotes h0]
-        have hl := hw' p (by simp)
-        apply List.ext_getElem (by simp [hl])
-        intro j h1 h2
-        simp only [List.getElem_map, List.getElem_range]
-        simp [h2]
+        rw [SlotItems.sels_denotes h0 ss 1 (by simp [hw' p (by simp)]; omega)]
+        rfl
       · have e : ((fun i => slotAt d dt ss s (k + i)) ∘ Nat.succ) = fun i => slotAt d dt ss s (k + 1 + i) := by
           funext i; simp only [Function.comp]; congr 1; omega
         rw [e]
@@ -163,7 +152,7 @@ theorem slotsOf_den (d dt : Nat) (ss : List SmtSort) (s : Term (.dt d)) (sv : Li
           have := hi (i + 1) (by simp; omega)
           rw [show k + 1 + i = k + (i + 1) by omega]
           simpa using this)
-  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, hs, slotsVal, h])
+  have := key s.share 0 sv hw (fun i h => by simp [Term.denote, Model.sel, hs, slotsVal, h])
   simpa [slotsOf, slotAt] using this
 
 theorem denotes_slots (dt : Nat) : {S : List (Slot ss)} → {sv : List (Bool × List Val)} → SlotsDen M S sv →

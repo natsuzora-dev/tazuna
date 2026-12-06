@@ -64,6 +64,23 @@ structure Model where
   defs : Nat → Val
   funs : Nat → List Int → Int
 
+/-- The value a selector gives: the field of a value built by its constructor, and the model's choice otherwise, as
+SMT-LIB 2.6 leaves a selector applied to another constructor (Definition 8 and Remark 11). -/
+def Model.sel (M : Model) (d k j : Nat) (v : Val) : Val :=
+  match v with
+  | .ctor d' k' vs => if h : d' = d ∧ k' = k ∧ j < vs.length then vs[j] else M.selOther d k j v
+  | _ => M.selOther d k j v
+
+theorem Model.sel_self (M : Model) {d k j : Nat} {vs : List Val} (h : j < vs.length) :
+    M.sel d k j (.ctor d k vs) = vs[j] := by
+  simp [Model.sel, h]
+
+@[simp] theorem Model.sel_ctor (M : Model) {d k j : Nat} {vs : List Val} :
+    M.sel d k j (.ctor d k vs) = vs[j]?.elim (M.selOther d k j (.ctor d k vs)) id := by
+  by_cases h : j < vs.length
+  · simp [Model.sel, h]
+  · simp [Model.sel, h]
+
 mutual
 def Val.InSort (dts : List Datatype) : SmtSort → Val → Prop
   | .int, .int _ | .bool, .bool _ => True
@@ -114,8 +131,6 @@ inductive STerm where
   | app (f : Nat) (args : List STerm)
 deriving Repr, Inhabited
 
--- As `Term.denote`.
-set_option linter.tazuna.silentDefault false in
 mutual
 def STerm.denote (M : Model) : STerm → Val
   | .var n => M.vars n
@@ -147,9 +162,7 @@ def STerm.denote (M : Model) : STerm → Val
   | .is d k a => .bool (match a.denote M with
     | .ctor d' k' _ => d' == d && k' == k
     | _ => false)
-  | .sel d k j a => match a.denote M with
-    | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
-    | v => M.selOther d k j v
+  | .sel d k j a => M.sel d k j (a.denote M)
   | .ref i => M.defs i
   | .app f args => .int (M.funs f ((STerm.denotes M args).map Val.toInt))
 def STerm.denotes (M : Model) : List STerm → List Val
@@ -205,8 +218,6 @@ end
 
 namespace Term
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 mutual
 def denote (M : Model) {s : SmtSort} : Term s → Val
   | .var n => M.vars n
@@ -238,9 +249,7 @@ def denote (M : Model) {s : SmtSort} : Term s → Val
   | .is d k a => .bool (match a.denote M with
     | .ctor d' k' _ => d' == d && k' == k
     | _ => false)
-  | .sel d k j a => match a.denote M with
-    | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
-    | v => M.selOther d k j v
+  | .sel d k j a => M.sel d k j (a.denote M)
   | .shared _ t => t.denote M
   | .app f args => .int (M.funs f.num ((args.denotes M).map Val.toInt))
 def denotes (M : Model) : List (Σ s, Term s) → List Val
@@ -558,9 +567,6 @@ abbrev EvalCache.Ok (M : Model) (c : EvalCache) : Prop := SharedMap.Ok (fun t w 
 
 namespace Term
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value, as
--- in `Term.denote`.
-set_option linter.tazuna.silentDefault false in
 mutual
 def evalC (M : Model) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
   | .shared h t, c => match c.find? h t with
@@ -574,10 +580,7 @@ def evalC (M : Model) {s : SmtSort} : Term s → EvalCache → Val × EvalCache
   | .len a, c => let (x, c) := a.evalC M c; (.int x.toStr.1.length, c)
   | .is d k a, c => let (x, c) := a.evalC M c
     (.bool (match x with | .ctor d' k' _ => d' == d && k' == k | _ => false), c)
-  | .sel d k j a, c => let (x, c) := a.evalC M c
-    (match x with
-      | .ctor d' k' vs => if d' = d ∧ k' = k then vs[j]?.getD default else M.selOther d k j (.ctor d' k' vs)
-      | v => M.selOther d k j v, c)
+  | .sel d k j a, c => let (x, c) := a.evalC M c; (M.sel d k j x, c)
   | .and a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (x.toBool && y.toBool), c)
   | .or a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (x.toBool || y.toBool), c)
   | .eq a b, c => let (x, c) := a.evalC M c; let (y, c) := b.evalC M c; (.bool (x == y), c)

@@ -44,15 +44,9 @@ theorem codeOf_inj {S : List String} {s t : String} (h : codeOf S s = codeOf S t
 theorem val_beq_iff {a b : Val} : Val.beq a b = true ↔ a = b :=
   ⟨Val.eq_of_beq a b, fun h => h ▸ Val.beq_refl a⟩
 
--- `Term.denote`'s default for a missing field.
-set_option linter.tazuna.silentDefault false in
-def selOf (M : Model) (e k j : Nat) : Val → Val
-  | .ctor e' k' vs => if e' = e ∧ k' = k then vs[j]?.getD default else M.selOther e k j (.ctor e' k' vs)
-  | v => M.selOther e k j v
-
 theorem denote_sel (M : Model) {s : SmtSort} (e k j : Nat) (a : Term (.dt e)) :
-    (Term.sel (s := s) e k j a).denote M = selOf M e k j (a.denote M) := by
-  simp only [Term.denote]; cases a.denote M <;> rfl
+    (Term.sel (s := s) e k j a).denote M = M.sel e k j (a.denote M) := by
+  simp only [Term.denote]
 
 abbrev SCodeCache.Ok (dts : List Datatype) (vars : List SmtSort) (lit : String → Option Nat) (c : SCodeCache) : Prop :=
   SharedMap.Ok (fun t r => ∀ x, r = some x → (t.2.scode dts vars lit).map (⟨t.1, ·⟩) = some x) c
@@ -188,10 +182,6 @@ variable (dts : List Datatype) (c : String → Int)
 
 def wrapS (v : Val) : Val := .ctor 0 0 [v]
 
-def padOf : SmtSort → Val
-  | .str => wrapS default
-  | _ => default
-
 mutual
 def scodeV : SmtSort → Val → Val
   | .str, .str s => .int (c s.1)
@@ -199,8 +189,7 @@ def scodeV : SmtSort → Val → Val
   | .str, .bool b => wrapS (.bool b)
   | .str, .ctor e k vs => wrapS (.ctor e k vs)
   | .dt _, .ctor e k vs => match fieldsOf dts e k with
-    | some fs => if vs.length = fs.length then .ctor e k (scodeVs fs vs)
-      else .ctor e k (scodeVs fs vs ++ (fs.drop vs.length).map padOf ++ [.int vs.length])
+    | some fs => .ctor e k (scodeVs fs vs)
     | none => .ctor e k vs
   | .dt _, .int n => .int n
   | .dt _, .bool b => .bool b
@@ -222,22 +211,13 @@ theorem scodeV_int (v : Val) : scodeV dts c .int v = v := by cases v <;> rfl
 theorem scodeV_bool (v : Val) : scodeV dts c .bool v = v := by cases v <;> rfl
 theorem scodeV_dt (i i' : Nat) (v : Val) : scodeV dts c (.dt i) v = scodeV dts c (.dt i') v := by cases v <;> rfl
 
-theorem padOf_eq (s : SmtSort) : padOf s = scodeV dts c s default := by cases s <;> rfl
-
 theorem scodeVs_length : (fs : List SmtSort) → (vs : List Val) → (scodeVs dts c fs vs).length = vs.length
   | _ :: fs, _ :: vs => by simp [scodeVs, scodeVs_length fs vs]
   | [], vs => by cases vs <;> rfl
   | _ :: _, [] => rfl
 
 theorem scodeV_ctor_tags (i e k : Nat) (vs : List Val) : ∃ ws, scodeV dts c (.dt i) (.ctor e k vs) = .ctor e k ws := by
-  simp only [scodeV]; split
-  · split <;> exact ⟨_, rfl⟩
-  · exact ⟨_, rfl⟩
-
-theorem append_last {xs ys : List Val} {a b : Val} (h : xs ++ [a] = ys ++ [b]) : xs = ys ∧ a = b := by
-  have hl : xs.length = ys.length := by have := congrArg List.length h; simp at this; omega
-  have := List.append_inj h hl
-  exact ⟨this.1, by simpa using this.2⟩
+  simp only [scodeV]; split <;> exact ⟨_, rfl⟩
 
 mutual
 theorem scodeV_inj (hc : ∀ s t, c s = c t → s = t) : (s : SmtSort) → (a b : Val) → scodeV dts c s a = scodeV dts c s b → a = b
@@ -252,19 +232,8 @@ theorem scodeV_inj (hc : ∀ s t, c s = c t → s = t) : (s : SmtSort) → (a b 
     obtain ⟨rfl, rfl⟩ := hek
     simp only [scodeV] at h
     split at h
-    · rename_i fs _
-      have la := scodeVs_length (dts := dts) (c := c) fs as
-      have lb := scodeVs_length (dts := dts) (c := c) fs bs
-      by_cases ha : as.length = fs.length <;> by_cases hb : bs.length = fs.length <;>
-        simp only [ha, hb, ite_true, ite_false, Val.ctor.injEq, true_and] at h
-      · rw [scodeVs_inj hc fs as bs h]
-      · have := congrArg List.length h; simp [la, lb] at this; omega
-      · have := congrArg List.length h; simp [la, lb] at this; omega
-      · obtain ⟨h1, h2⟩ := append_last h
-        have hn : as.length = bs.length := by simp only [Val.int.injEq] at h2; omega
-        rw [hn] at h1
-        have h3 := List.append_inj h1 (by simp [la, lb, hn])
-        rw [scodeVs_inj hc fs as bs h3.1]
+    · simp only [Val.ctor.injEq, true_and] at h
+      rw [scodeVs_inj hc _ as bs h]
     · simpa using h
   | .dt i, .ctor e k as, .int _, h | .dt i, .ctor e k as, .bool _, h | .dt i, .ctor e k as, .str _, h => by
     obtain ⟨xs, hx⟩ := scodeV_ctor_tags (dts := dts) (c := c) i e k as
@@ -322,15 +291,16 @@ variable (dts : List Datatype) (vars : List SmtSort) (litAt : Nat → Option Str
 noncomputable def uncodeD (w : Val) : Val := by
   classical exact if h : ∃ v, scodeV dts (codeOf S) (.dt 0) v = w then Classical.choose h else w
 
--- A selector of a field no datatype has is never read: the variant selects only fields of its sorts.
-set_option linter.tazuna.silentDefault false in
 noncomputable def scodedModel (M : Model) : Model where
   vars n := match vars[n]? with
     | some s => scodeV dts (codeOf S) s (M.vars n)
     | none => .int ((litAt n).elim 0 (codeOf S))
   divZero := M.divZero
   modZero := M.modZero
-  selOther e k j w := scodeV dts (codeOf S) ((fieldSort? dts e k j).getD .int) (M.selOther e k j (uncodeD dts S w))
+  -- M's choice, coded at the field's sort. A field no datatype declares has no sort to code at, so it keeps M's value.
+  selOther e k j w := match fieldSort? dts e k j with
+    | some f => scodeV dts (codeOf S) f (M.selOther e k j (uncodeD dts S w))
+    | none => M.selOther e k j (uncodeD dts S w)
   defs _ := .int 0
   funs f xs := match f, xs with
     | 0, [x, y] => codeOf S (decOf S x ++ decOf S y)
@@ -357,56 +327,56 @@ theorem uncodeD_scodeV (i : Nat) (v : Val) : uncodeD dts S (scodeV dts (codeOf S
 theorem scodeV_str_toInt (h0 : "" ∈ S) (v : Val) : (scodeV dts (codeOf S) .str v).toInt = codeOf S v.toStr.1 := by
   cases v <;> simp [scodeV, wrapS, Val.toInt, Val.toStr, codeOf_empty h0]
 
--- `Term.denote`'s default for a missing field.
-set_option linter.tazuna.silentDefault false in
-theorem scodeVs_getD : (fs : List SmtSort) → (vs : List Val) → (j : Nat) → (f : SmtSort) → fs[j]? = some f → j < vs.length →
-    (scodeVs dts (codeOf S) fs vs)[j]?.getD default = scodeV dts (codeOf S) f (vs[j]?.getD default)
-  | _ :: _, _ :: _, 0, f, hf, _ => by simp at hf; subst hf; rfl
-  | _ :: fs, _ :: vs, j + 1, f, hf, hj => by
+theorem scodeVs_getElem? : (fs : List SmtSort) → (vs : List Val) → (j : Nat) → (f : SmtSort) → fs[j]? = some f →
+    (scodeVs dts (codeOf S) fs vs)[j]? = vs[j]?.map (scodeV dts (codeOf S) f)
+  | _ :: _, _ :: _, 0, f, hf => by simp at hf; subst hf; rfl
+  | _ :: fs, _ :: vs, j + 1, f, hf => by
     simp only [scodeVs, List.getElem?_cons_succ]
-    exact scodeVs_getD fs vs j f (by simpa using hf) (by simpa using hj)
-  | [], _, _, _, hf, _ => by simp at hf
-  | _ :: _, [], _, _, _, hj => by simp at hj
+    exact scodeVs_getElem? fs vs j f (by simpa using hf)
+  | [], _, _, _, hf => by simp at hf
+  | _ :: _, [], _, _, _ => rfl
 
--- `Term.denote`'s default for a missing field.
-set_option linter.tazuna.silentDefault false in
-theorem selOf_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
-    selOf (scodedModel dts vars litAt S M) e k j (scodeV dts (codeOf S) (.dt e) v) =
-      scodeV dts (codeOf S) f (selOf M e k j v) := by
-  have other : ∀ w, selOf M e k j w = M.selOther e k j w →
-      selOf (scodedModel dts vars litAt S M) e k j (scodeV dts (codeOf S) (.dt e) w) =
-        (scodedModel dts vars litAt S M).selOther e k j (scodeV dts (codeOf S) (.dt e) w) →
-      selOf (scodedModel dts vars litAt S M) e k j (scodeV dts (codeOf S) (.dt e) w) =
-        scodeV dts (codeOf S) f (selOf M e k j w) := by
-    intro w h1 h2; rw [h2, h1]; simp only [scodedModel, hf, Option.getD_some, uncodeD_scodeV]
+theorem sel_scodeV {e k j : Nat} {f : SmtSort} (hf : fieldSort? dts e k j = some f) (v : Val) :
+    (scodedModel dts vars litAt S M).sel e k j (scodeV dts (codeOf S) (.dt e) v) =
+      scodeV dts (codeOf S) f (M.sel e k j v) := by
+  have other : ∀ w, (scodedModel dts vars litAt S M).selOther e k j (scodeV dts (codeOf S) (.dt e) w) =
+      scodeV dts (codeOf S) f (M.selOther e k j w) := by
+    intro w; simp only [scodedModel, hf, uncodeD_scodeV]
   cases v with
   | ctor e' k' vs =>
+    obtain ⟨ws, hw⟩ := scodeV_ctor_tags (dts := dts) (c := codeOf S) e e' k' vs
     by_cases hm : e' = e ∧ k' = k
     · obtain ⟨rfl, rfl⟩ := hm
-      have hfs : ∃ fs, fieldsOf dts e' k' = some fs ∧ fs[j]? = some f := by
-        unfold fieldSort? at hf
-        obtain ⟨fs, h1, h2⟩ := Option.bind_eq_some_iff.1 hf
-        exact ⟨fs, h1, h2⟩
-      obtain ⟨fs, hfs, hj⟩ := hfs
-      have hjf : j < fs.length := (List.getElem?_eq_some_iff.1 hj).1
-      simp only [scodeV, hfs]
-      by_cases hl : vs.length = fs.length
-      · simp only [hl, ite_true, selOf, and_self]
-        exact scodeVs_getD fs vs j f hj (by omega)
-      · simp only [hl, ite_false, selOf, and_self]
-        by_cases hjv : j < vs.length
-        · rw [List.append_assoc, List.getElem?_append_left (by rw [scodeVs_length]; exact hjv)]
-          exact scodeVs_getD fs vs j f hj hjv
-        · have hlen := scodeVs_length (dts := dts) (c := codeOf S) fs vs
-          rw [List.append_assoc, List.getElem?_append_right (by omega), List.getElem?_append_left (by simp; omega)]
-          simp only [List.getElem?_map, List.getElem?_drop, hlen, Nat.add_sub_cancel' (Nat.le_of_not_lt hjv), hj, Option.map_some, Option.getD_some, List.getElem?_eq_none (Nat.le_of_not_lt hjv), Option.getD_none]
-          exact padOf_eq f
-    · apply other
-      · simp only [selOf, hm, ite_false]
-      · obtain ⟨ws, hw⟩ := scodeV_ctor_tags (dts := dts) (c := codeOf S) e e' k' vs
-        rw [hw]; simp only [selOf, hm, ite_false]
-  | _ =>
-    apply other <;> rfl
+      obtain ⟨fs, hfs, hj⟩ := Option.bind_eq_some_iff.1 hf
+      have hfs' : fieldsOf dts e' k' = some fs := hfs
+      have hws : scodeV dts (codeOf S) (.dt e') (.ctor e' k' vs) = .ctor e' k' (scodeVs dts (codeOf S) fs vs) := by
+        simp only [scodeV, hfs']
+      have hlen := scodeVs_length (dts := dts) (c := codeOf S) fs vs
+      have hget := scodeVs_getElem? (dts := dts) (S := S) fs vs j f hj
+      by_cases hjv : j < vs.length
+      · have hjv' : j < (scodeVs dts (codeOf S) fs vs).length := by omega
+        rw [hws]
+        simp only [Model.sel, hjv, hjv', and_self, dite_true]
+        rw [List.getElem?_eq_getElem hjv', List.getElem?_eq_getElem hjv] at hget
+        simpa using hget
+      · have hjv' : ¬ j < (scodeVs dts (codeOf S) fs vs).length := by omega
+        have h1 : M.sel e' k' j (.ctor e' k' vs) = M.selOther e' k' j (.ctor e' k' vs) := by
+          simp only [Model.sel, hjv, and_false, dite_false]
+        have h2 : (scodedModel dts vars litAt S M).sel e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) =
+            (scodedModel dts vars litAt S M).selOther e' k' j (.ctor e' k' (scodeVs dts (codeOf S) fs vs)) := by
+          simp only [Model.sel, hjv', and_false, dite_false]
+        rw [hws, h2, ← hws, h1]; exact other _
+    · have h1 : M.sel e k j (.ctor e' k' vs) = M.selOther e k j (.ctor e' k' vs) := by
+        simp only [Model.sel]; split
+        · rename_i h; exact absurd ⟨h.1, h.2.1⟩ hm
+        · rfl
+      have h2 : (scodedModel dts vars litAt S M).sel e k j (.ctor e' k' ws) =
+          (scodedModel dts vars litAt S M).selOther e k j (.ctor e' k' ws) := by
+        simp only [Model.sel]; split
+        · rename_i h; exact absurd ⟨h.1, h.2.1⟩ hm
+        · rfl
+      rw [hw, h2, ← hw, h1]; exact other _
+  | _ => exact other _
 
 theorem scodeV_is (e e' k : Nat) (v : Val) :
     (match scodeV dts (codeOf S) (.dt e') v with | .ctor d' k' _ => d' == e && k' == k | _ => false) =
@@ -501,12 +471,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
       cases h
       simp only [Term.sltStrs] at hs
       have hd := scodes_denote h0 hlit args ys hys hs
-      have hl : (args.map (·.2.denote M)).length = (ys.map (·.1)).length := by
-        have := congrArg List.length hd
-        rw [scodeVs_length] at this
-        simp only [List.length_map] at this ⊢
-        omega
-      simp only [Term.denote, Term.denotes_eq_map, List.map_map, Function.comp_def, hd, scodeV, hf, hl, ite_true]
+      simp only [Term.denote, Term.denotes_eq_map, List.map_map, Function.comp_def, hd, scodeV, hf]
     · cases h
   | .is e k a, x, h, hs => by
     simp only [Term.scode, Option.map_eq_some_iff] at h
@@ -520,7 +485,7 @@ theorem scode_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]
     · rename_i hf
       cases h
       rw [denote_sel, denote_sel, scode_denote h0 hlit a a' ha hs]
-      exact selOf_scodeV hf _
+      exact sel_scodeV hf _
     · cases h
 theorem scodes_denote (h0 : "" ∈ S) (hlit : ∀ x i, lit x = some i → vars[i]? = none ∧ litAt i = some x) :
     (ts : List (Σ s, Term s)) → (ys : List (Σ s : SmtSort, Term s.code)) → Term.scodes dts vars lit ts = some ys →
@@ -556,11 +521,6 @@ theorem fieldSort_code (e k j : Nat) :
   | none => rfl
   | some fs => simp [List.getElem?_map]
 
-theorem inSorts_length : (fs : List SmtSort) → (vs : List Val) → Val.InSorts dts fs vs → vs.length = fs.length
-  | [], [], _ => rfl
-  | _ :: fs, _ :: vs, h => by simp [inSorts_length fs vs h.2]
-  | [], _ :: _, h | _ :: _, [], h => nomatch h
-
 mutual
 theorem scodeV_inSort : (s : SmtSort) → (v : Val) → Val.InSort dts s v →
     Val.InSort (dts.map Datatype.code) s.code (scodeV dts c s v)
@@ -568,8 +528,7 @@ theorem scodeV_inSort : (s : SmtSort) → (v : Val) → Val.InSort dts s v →
   | .dt i, .ctor e k vs, h => by
     obtain ⟨rfl, fs, hfs, hvs⟩ := h
     have hfs' : fieldsOf dts e k = some fs := hfs
-    have hl := inSorts_length fs vs hvs
-    simp only [scodeV, hfs', hl, ite_true, SmtSort.code]
+    simp only [scodeV, hfs', SmtSort.code]
     refine ⟨rfl, fs.map SmtSort.code, ?_, scodeVs_inSorts fs vs hvs⟩
     show fieldsOf _ e k = _
     rw [fieldsOf_code, hfs']; rfl
@@ -618,7 +577,7 @@ theorem selectorSorted_scoded {M : Model} (hM : SelectorSorted dts M) :
   obtain ⟨f, hf', rfl⟩ := Option.map_eq_some_iff.1 hf
   obtain ⟨w, hw⟩ := hinh
   obtain ⟨w', hw'⟩ := inSort_uncode f w hw
-  simp only [scodedModel, hf', Option.getD_some]
+  simp only [scodedModel, hf']
   exact scodeV_inSort f _ (hM e k j f _ hf' ⟨w', hw'⟩)
 
 end

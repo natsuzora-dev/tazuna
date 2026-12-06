@@ -51,40 +51,38 @@ theorem relVs_length : {ts : List Ty} → (y : Ty.dens ts) → (vals : List Val)
   | [], _, _, h => by simp only [RelVs, RelWiths] at h; simp [h]
   | _ :: _, (_, _), _, ⟨_, _, e, _, h⟩ => by subst e; simp [relVs_length _ _ h]
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem relVs_field : {ts : List Ty} → {t : Ty} → (y : Ty.dens ts) → (vals : List Val) → RelVs L ts y vals →
-    (k : Nat) → (h : ts[k]? = some t) → RelV L t (Dens.field y k h) (vals[k]?.getD default)
+    (k : Nat) → (h : ts[k]? = some t) → ∃ w, vals[k]? = some w ∧ RelV L t (Dens.field y k h) w
   | [], _, _, _, _, _, h => nomatch h
   | _ :: _, _, (_, _), _, ⟨v, _, e, h1, _⟩, 0, h => by
     simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h e; exact h1
+    subst h e; exact ⟨v, rfl, h1⟩
   | _ :: _, _, (_, _), _, ⟨_, _, e, _, h2⟩, k + 1, h => by
-    subst e; exact relVs_field _ _ h2 k (by simpa using h)
+    subst e
+    obtain ⟨w, hw, hr⟩ := relVs_field _ _ h2 k (by simpa using h)
+    exact ⟨w, by simpa using hw, hr⟩
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem relVs_get : {ts : List Ty} → (y : Ty.dens ts) → (vals : List Val) → RelVs L ts y vals →
-    (k : Fin ts.length) → RelV L (ts.get k) (Dens.get y k) (vals[k.val]?.getD default)
-  | _ :: _, (_, _), _, ⟨_, _, e, h1, _⟩, ⟨0, _⟩ => by subst e; exact h1
+    (k : Fin ts.length) → ∃ w, vals[k.val]? = some w ∧ RelV L (ts.get k) (Dens.get y k) w
+  | _ :: _, (_, _), _, ⟨v, _, e, h1, _⟩, ⟨0, _⟩ => by subst e; exact ⟨v, rfl, h1⟩
   | _ :: _, (_, _), _, ⟨_, _, e, _, h2⟩, ⟨k + 1, hk⟩ => by
-    subst e; exact relVs_get _ _ h2 ⟨k, Nat.lt_of_succ_lt_succ hk⟩
+    subst e
+    obtain ⟨w, hw, hr⟩ := relVs_get _ _ h2 ⟨k, Nat.lt_of_succ_lt_succ hk⟩
+    exact ⟨w, by simpa using hw, hr⟩
 
--- SMT-LIB leaves a selector on a field its constructor lacks to the model, and the default stands for that value.
-set_option linter.tazuna.silentDefault false in
 theorem fieldT_denote {s : SmtSort} (d j : Nat) (x : Term (.dt d)) (i : Nat) (vals : List Val)
-    (hx : x.denote M = .ctor d i vals) :
-    (k n : Nat) → k ≤ i → i ≤ k + n → (fieldT (s := s) d j x k n).denote M = vals[j]?.getD default
+    (hx : x.denote M = .ctor d i vals) {w : Val} (hw : vals[j]? = some w) :
+    (k n : Nat) → k ≤ i → i ≤ k + n → (fieldT (s := s) d j x k n).denote M = w
   | k, 0, h1, h2 => by
     have : i = k := by omega
-    subst this; simp [fieldT, Term.denote, hx]
+    subst this; exact sel_ctorT j hx hw
   | k, n + 1, h1, h2 => by
     simp only [fieldT, Term.denote, hx, Val.toBool]
     by_cases hk : i = k
-    · subst hk; simp
+    · subst hk; obtain ⟨hl, rfl⟩ := List.getElem?_eq_some_iff.1 hw; simp [Model.sel, hl]
     · have : (i == k) = false := by simpa using hk
       simp only [BEq.rfl, Bool.true_and, this, Bool.false_eq_true, ite_false]
-      exact fieldT_denote d j x i vals hx (k + 1) n (by omega) (by omega)
+      exact fieldT_denote d j x i vals hx hw (k + 1) n (by omega) (by omega)
 
 theorem adtCtor_rel {i : Nat} {args : List Ty} {vs : List (Alt Ty)} (v : Fin vs.length) (fs : List (Σ s, Term s))
     (t : Code L (.adt i args vs)) (h : adtCtor L i args vs v.val fs = .ok t) (y : Ty.dens (vs.get v).fields)
@@ -680,9 +678,9 @@ theorem putFrom_rel {k w : Ty} {eq : EqT (L.sort k)} (hk : EqOk M L k eq) (d dt 
         simp only [RelWiths] at e3; subst e3
         have hx0 : x0.denote M = z := by simpa [Term.denotes] using hxs
         have hk' : RelV L k key ((Term.sel dp 0 0 x0 : Term (L.sort k)).denote M) := by
-          rw [sel_ctorT 0 (hx0.trans ev)]; exact hzk
+          rw [sel_ctorT 0 (hx0.trans ev) rfl]; exact hzk
         have hv' : RelV L w val ((Term.sel dp 0 1 x0 : Term (L.sort w)).denote M) := by
-          rw [sel_ctorT 1 (hx0.trans ev)]; exact hzv
+          rw [sel_ctorT 1 (hx0.trans ev) rfl]; exact hzv
         obtain ⟨sv1, ys1, hS1, hl1, hw1, hp1, hh1⟩ := put_den hk hS hw hp hh key val _ _ hk' hv' hc1'
         have hI := iteSlots_den hf hS1 hS hl1
         simp only [ite_true] at hI
@@ -907,8 +905,8 @@ theorem fieldsEqT_den (d k : Nat) : (ts : List Ty) → {fs : EqFns L ts} → Eqs
   | t :: ts, (f, fs), ⟨hf, hfs⟩, j, (x, xs), (y, ys), a, b, pa, pb, _, _, ha, hb, hpa, hpb, hx, hy => by
     obtain ⟨v, va, rfl, hx, hxs⟩ := hx
     obtain ⟨w, vb, rfl, hy, hys⟩ := hy
-    have sa : (Term.sel (s := L.sort t) d k j a).denote M = v := by simp [Term.denote, ha, ← hpa]
-    have sb : (Term.sel (s := L.sort t) d k j b).denote M = w := by simp [Term.denote, hb, ← hpb]
+    have sa : (Term.sel (s := L.sort t) d k j a).denote M = v := by simp [Term.denote, Model.sel, ha, ← hpa]
+    have sb : (Term.sel (s := L.sort t) d k j b).denote M = w := by simp [Term.denote, Model.sel, hb, ← hpb]
     have e := fieldsEqT_den d k ts hfs (j + 1) xs ys a b (pa ++ [v]) (pb ++ [w]) va vb (by simpa using ha)
       (by simpa using hb) (by simp [hpa]) (by simp [hpb]) hxs hys
     have hfe := hf x y _ _ (sa ▸ hx) (sb ▸ hy)

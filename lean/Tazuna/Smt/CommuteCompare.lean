@@ -182,8 +182,10 @@ theorem Term.denote_vars (M : Model) {f : Nat → Val} {k : Nat} (hf : ∀ n < k
     (t : Term s) → t.varBound ≤ k → t.denote { M with vars := f } = t.denote M
   | .var n, h => by simp only [Term.varBound] at h; simp [Term.denote, hf n h]
   | .int _, _ | .str _, _ | .bool _, _ => rfl
-  | .shared _ a, h | .not a, h | .len a, h | .is _ _ a, h | .sel _ _ _ a, h => by
+  | .shared _ a, h | .not a, h | .len a, h | .is _ _ a, h => by
     simp only [Term.varBound] at h; simp only [Term.denote, Term.denote_vars M hf a h]
+  | .sel _ _ _ a, h => by
+    simp only [Term.varBound] at h; simp only [Term.denote, Term.denote_vars M hf a h]; rfl
   | .and a b, h | .or a b, h | .eq a b, h | .lt a b, h | .le a b, h | .add a b, h | .sub a b, h | .mul a b, h
   | .div a b, h | .mod a b, h | .cat a b, h | .slt a b, h => by
     simp only [Term.varBound, Nat.max_le] at h

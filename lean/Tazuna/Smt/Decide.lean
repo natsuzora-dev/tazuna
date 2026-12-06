@@ -325,7 +325,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
       have hok' : (Term.is d 0 r).denote M = .bool true := by simp [Term.denote, hsh, hw]
       have hevs : Smt.Rel M L (.list v.event) (Ty.up _ x.data.events events) (Term.sel d 0 0 r) := by
         show RelV _ _ _ ((Term.sel d 0 0 r).denote M)
-        rw [sel_ctorT 0 (hsh.trans hw)]; exact hev
+        rw [sel_ctorT 0 (hsh.trans hw) rfl]; exact hev
       obtain ⟨sv, hS, -, -, hh⟩ := list_view hevs senv.events.h
       erw [Ty.up_list _ _ v.event_data] at hh
       have hS' := gate_true hok' hS

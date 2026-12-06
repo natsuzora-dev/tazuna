@@ -221,7 +221,8 @@ theorem shared_agrees (ts : List (Σ s, Term s)) (M : Model) (hs : (Term.extract
 mutual
 @[simp] theorem Term.denote_defs (M : Model) (f : Nat → Val) {s : SmtSort} :
     (t : Term s) → t.denote { M with defs := f } = t.denote M
-  | .shared _ a | .not a | .len a | .is _ _ a | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
+  | .shared _ a | .not a | .len a | .is _ _ a => by simp only [Term.denote, Term.denote_defs M f a]
+  | .sel _ _ _ a => by simp only [Term.denote, Term.denote_defs M f a]; rfl
   | .and a b | .or a b | .eq a b | .lt a b | .le a b | .add a b | .sub a b | .mul a b | .div a b | .mod a b
   | .cat a b | .slt a b => by simp only [Term.denote, Term.denote_defs M f a, Term.denote_defs M f b]
   | .ite c a b => by simp only [Term.denote, Term.denote_defs M f c, Term.denote_defs M f a, Term.denote_defs M f b]

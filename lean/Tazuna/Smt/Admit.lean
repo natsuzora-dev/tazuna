@@ -578,7 +578,7 @@ theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = s
         simp only [termsBroken, Step.broken] at ih
         simp only [termsBroken, Term.denote, Step.broken, List.map_cons, List.filterMap_cons]
         rw [ih]
-        simp only [hf, hy0, hv, hn, hb, and_self, ite_true, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some, Val.toBool, Val.toStr, Bool.not_true]
+        simp only [hf, hy0, hv, hn, hb, Model.sel_ctor, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.elim_some, id_eq, Val.toBool, Val.toStr, Bool.not_true]
         cases bb <;> rfl
   | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
 
