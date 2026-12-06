@@ -76,8 +76,8 @@ def LineStep.field : LineStep → List (LineField × Json)
   | .initial | .commute .. => []
 
 def lineKey (service : String) (target : Target) : Option LineStep → String
-  | some step => s!"{service}/{target.text}/{step.text}"
-  | none => s!"{service}/{target.text}"
+  | some step => s!"{targetKey service target}/{step.text}"
+  | none => targetKey service target
 
 def Options.keeps (o : Options) (service : String) (target : Target) (step : Option LineStep) : Bool :=
   match o.only with
@@ -295,10 +295,10 @@ def commuteItems (L : Layout) (only : Target → Option LineStep → Bool) (g : 
   match built with
   | .error r => .ok (gapItems c v L step (.commute g) r)
   | .ok (bq, tq) => .ok (if only g (some step) then
-      [.ask v.name (.commuteBounds g) ⟨["bound", v.name, g.text, place], bq.script,
+      [.ask v.name (.commuteBounds g) ⟨["bound", v.name, g.key, place], bq.script,
           boundReport v.name step (.commuteBounds g)⟩,
         if targetUnsat then .ready ⟨v.name, step, .commute g, .unsat⟩
-        else .ask v.name (.commute g) ⟨["target", v.name, g.text, place], tq.script, report⟩]
+        else .ask v.name (.commute g) ⟨["target", v.name, g.key, place], tq.script, report⟩]
     else [.skipped v.name step g])
 
 -- The bound question has no target, and its name says so.
@@ -333,9 +333,9 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         if only g (some step) then
           match Sound.get (respQuestions L senv resp inp a) (respQuestions_ofService c sv.mem hr senv inp a) with
           | .ok ⟨(bq, tq), _⟩ =>
-            items := items ++ [.ask v.name (.responseBounds g) ⟨["bound", v.name, g.text, inp.place an], bq.script,
+            items := items ++ [.ask v.name (.responseBounds g) ⟨["bound", v.name, g.key, inp.place an], bq.script,
                 boundReport v.name step (.responseBounds g)⟩,
-              .ask v.name (.target g) ⟨["response", v.name, g.text, inp.place an], tq.script,
+              .ask v.name (.target g) ⟨["response", v.name, g.key, inp.place an], tq.script,
                 respReport c v (c.checked v sv.mem) L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ gapItems c v L step (.target g) r
         else items := items ++ [.skipped v.name step g]
@@ -353,7 +353,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       items := items ++ asked.map (fun q =>
           if q.decided then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
           else .ask v.name (.ofTarget (q.target.map .fault)) ⟨match q.target with
-            | some g => ["target", v.name, g.text, inp.place an]
+            | some g => ["target", v.name, (Target.fault g).key, inp.place an]
             | none => ["bound", v.name, "", inp.place an], q.script, answerReport c v (c.checked v sv.mem) L senv sv.callerData step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name step)
@@ -363,7 +363,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × Bool) := []
   let pairText (ks : Fin owns.length × Fin owns.length) : String :=
-    (ownName info owns owns[ks.1]).text ++ " and " ++ (ownName info owns owns[ks.2]).text
+    ownPairKey (ownName info owns owns[ks.1]) (ownName info owns owns[ks.2])
   for ((k1, k2), place) in ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx do
     let key1 := owns[k1]
     let key2 := owns[k2]
@@ -372,7 +372,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     let g := Target.commute (ownName info owns key1) (ownName info owns key2)
     ownPairs := ownPairs ++ [(ownName info owns key1, ownName info owns key2, key1, key2)]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
-    let step := LineStep.commute place ((ownName info owns key1).text ++ " and " ++ (ownName info owns key2).text)
+    let step := LineStep.commute place (ownPairKey (ownName info owns key1) (ownName info owns key2))
     let ask := L.commuteAsk c.P v senv k1 k2
     places := places ++ [(g, decide (ask = .none))]
     if ask = .none then
@@ -417,9 +417,9 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (LineField × Json))
   | ⟨s, .initial, .target g, .unsat⟩ =>
-    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g])
+    some (.prove .notViolated, (.service, Json.str s) :: aimed s g .initial)
   | ⟨s, step, .target g, .unsat⟩ | ⟨s, step, .commute g, .unsat⟩ =>
-    let common := [(.service, Json.str s), targetField spec s g] ++ step.field ++ [assumes g] ++
+    let common := (.service, Json.str s) :: aimed s g step ++ step.field ++ [assumes g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
@@ -432,15 +432,17 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
   | ⟨_, _, .responseBounds _, .model _⟩ | ⟨_, _, .commuteBounds _, .unsat⟩ | ⟨_, _, .commuteBounds _, .model _⟩ =>
     none
   | ⟨s, .initial, .target g, .model fields⟩ =>
-    some (.prove .violated, [(.service, Json.str s), targetField spec s g] ++ fields)
+    some (.prove .violated, (.service, Json.str s) :: aimed s g .initial ++ fields)
   | ⟨s, step, .target g, .model fields⟩ | ⟨s, step, .commute g, .model fields⟩ =>
-    some (.prove .unproved, [(.service, Json.str s), targetField spec s g] ++ step.field ++ fields ++
+    some (.prove .unproved, (.service, Json.str s) :: aimed s g step ++ step.field ++ fields ++
       [assumes g] ++ widenedField g)
   | ⟨s, step, q, .undecided k fields⟩ =>
     some (k, m.undecided k ([(.service, Json.str s), (.stage, Json.str Stage.prove.ctorName),
-      (.question, Json.str q.ctorName)] ++ (q.target?.map (targetField spec s)).toList ++
+      (.question, Json.str q.ctorName)] ++ (q.target?.toList.flatMap (aimed s · step)) ++
       step.field ++ fields ++ q.target?.toList.flatMap widenedField))
 where
+  aimed (s : String) (g : Target) (step : LineStep) : List (LineField × Json) :=
+    [targetField spec s g, (.only, Json.str (lineKey s g (some step)))]
   widenedField : Target → List (LineField × Json)
     | g@(.commute ..) =>
       [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
@@ -526,7 +528,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         | n :: _ => s!", such as {n}"
         | [] => ""
       printLine (.usage .arguments) [(.message, Json.str s!"--only {kept} keeps no target, so the run would judge \
-        nothing: a target reads as <service>/<target>{such}")]
+        nothing: a key reads as <service>/<target>, as a line's only field prints it{such}")]
       return none
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
   let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]
@@ -538,7 +540,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     for it in sc.shows do
       let mut asks := []
       for (step, q) in it.asks do
-        let name := ["shows", s, it.target.text, step]
+        let name := ["shows", s, (Target.behavior it.target).key, step]
         if names.contains name then return ← stop s!"two questions are named {name}"
         names := names.insert name
         asks := asks ++ [(name, q)]
@@ -699,7 +701,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
     let some (_, sc, _, reach, boundOpen) := judged.find? (·.1 == s)
       | return ← stop s!"service {s} has dead questions and no scope"
     if isDead && !boundOpen then
-      let fields := [(.service, Json.str s), targetField c.spec s (.behavior g),
+      let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior g) ++ [
         assumesField (Step.Assumption.ofRuns.map .run ++ sc.firing)]
       match reach false with
       | none =>

@@ -504,8 +504,21 @@ def Target.traceWords : Target → List Char × List (List Char)
   | .pair a b => ("pairs/".toList, pairWords a b)
   | .commute a b => ("violated/".toList, breakWords (.commute a b))
 
+/-- A target's words under the directory its kind of target shares (violated/, pairs/ or none). -/
+def Target.keyChars (t : Target) : List Char := t.traceWords.1 ++ joinWords t.traceWords.2
+
+/-- A target's key: the service and the target's words, the name of its trace file without `.jsonl`. `--only` keeps
+the lines whose key it starts, and a line names its target by it. -/
+def targetKey (service : String) (t : Target) : String := String.ofList (escName service ++ '/' :: t.keyChars)
+
+/-- A target's words, as `targetKey` writes them after the service. -/
+def Target.key (t : Target) : String := String.ofList t.keyChars
+
+/-- The words of a commute pair, as its target's key writes them after `commute`. -/
+def ownPairKey (a b : OwnName) : String := String.ofList (joinWords (a.words ++ "and".toList :: b.words))
+
 def traceFile (service : String) (t : Target) : String :=
-  String.ofList (escName service ++ '/' :: t.traceWords.1 ++ joinWords t.traceWords.2 ++ ".jsonl".toList)
+  String.ofList (escName service ++ '/' :: t.keyChars ++ ".jsonl".toList)
 
 theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} → (∀ w ∈ ws, c ∉ w) → c ∉ joinWords ws
   | [], _ => by simp [joinWords]
@@ -515,7 +528,7 @@ theorem not_mem_joinWords {c : Char} (hc : c ≠ ' ') : {ws : List (List Char)} 
     exact ⟨h w (by simp), fun h' => hc h', not_mem_joinWords hc fun u hu => h u (.tail _ hu)⟩
 
 theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = traceFile s' t') : s = s' ∧ t = t' := by
-  unfold traceFile at h
+  unfold traceFile Target.keyChars at h
   rcases hw : t.traceWords with ⟨d, ws⟩
   rcases hw' : t'.traceWords with ⟨d', ws'⟩
   rw [hw, hw'] at h
@@ -611,5 +624,8 @@ theorem traceFile_inj {s s' : String} {t t' : Target} (h : traceFile s t = trace
 #guard traceFile "s" (.behavior (.accepted "event")) == "s/%65vent accepted.jsonl"
 #guard traceFile "s" (.behavior (.request "a.b" "c")) == "s/request a%2Eb.c.jsonl"
 #guard traceFile "s" (.behavior (.event (some "é"))) == "s/event %C3%A9.jsonl"
+
+#guard targetKey "counter" (.fault (.invariant none "under 50")) ++ ".jsonl" ==
+  traceFile "counter" (.fault (.invariant none "under 50"))
 
 end Tazuna.Cli

@@ -246,32 +246,6 @@ theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     · cases h
   · split at h <;> cases h
 
-def _root_.Tazuna.Ir.FaultTarget.text : FaultTarget → String
-  | .invariant none r => "invariant " ++ r
-  | .invariant (some m) r => m ++ " invariant " ++ r
-  | .ensures c r => c ++ " ensures " ++ r
-  | .cascade => "cascade bound"
-  | .effect c => "effect " ++ c ++ " accepted"
-
-def _root_.Tazuna.Ir.BehaviorTarget.text : BehaviorTarget → String
-  | .accepted c => c ++ " accepted"
-  | .rejected c (some k) => c ++ " rejected " ++ k
-  | .rejected c none => c ++ " rejected"
-  | .invalidCaller q => q ++ " invalid (not in callers)"
-  | .invalid q r => q ++ " invalid " ++ r
-  | .answered q => q ++ " answered"
-  | .event (some k) => "event " ++ k
-  | .event none => "event"
-  | .request x n => "request " ++ x ++ "." ++ n
-
-def OwnName.text (o : OwnName) : String :=
-  let word := match o.kind with
-    | .command => "command"
-    | .query => "query"
-  match o.digest with
-  | none => s!"own {word} {o.name} {o.label}"
-  | some d => s!"own {word} {o.name} {o.label} ~{d}"
-
 def variantField : Option String → List (LineField × Json)
   | some k => [(.variant, .str k)]
   | none => []
@@ -331,17 +305,14 @@ def targetField (spec : SpecV) (s : String) (t : Target) : LineField × Json :=
       | none => t.json
     | _ => t.json)
 
+/-- A target-level line's target and its key, which `--only` keeps the line by. -/
+def targetFields (spec : SpecV) (s : String) (t : Target) : List (LineField × Json) :=
+  [targetField spec s t, (.only, Json.str (targetKey s t))]
+
 /-- A path as a line prints it: its components joined by `/`, so a line names a file alike on every platform
 (`System.FilePath` joins and walks with `\` on Windows). -/
 def linePath (p : System.FilePath) : String :=
   "/".intercalate p.components
-
-def Target.text : Target → String
-  | .fault g => g.text
-  | .response n => "response " ++ n
-  | .behavior g => g.text
-  | .commute a b => a.text ++ " and " ++ b.text ++ " commute"
-  | .pair a b => a.text ++ " then " ++ b.text
 
 section
 variable (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget)

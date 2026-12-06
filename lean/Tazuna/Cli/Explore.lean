@@ -214,13 +214,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       | .fault g => some g
       | _ => none
     if let some a := found.faults.findSome? fun (f, _) => f.atoms.find? fun a => !faultTargets.contains a then
-      return ← stop s!"service {v.name}: explore found a run that breaks {(Target.fault a).text}, which no target names"
+      return ← stop s!"service {v.name}: explore found a run that breaks {(Target.fault a).key}, which no target names"
     let cov := found.coverage
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
     let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
       (.coverage, LineField.object (exploreCoverage c.T v tries cov (timeUses v)))]
-    let common (t : Target) := [(.service, Json.str v.name), targetField c.spec v.name t]
+    let common (t : Target) := (.service, Json.str v.name) :: targetFields c.spec v.name t
     let chk := c.checked v sv.mem
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
     printLine (.explore .covered) ([(.service, Json.str v.name)] ++ scope ++ [
@@ -231,7 +231,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       let first := firstCheck
       firstCheck := firstCheck + (placesOf pr).length
       let file := traceFile v.name t
-      let pre := s!"service {v.name}, {t.text}: "
+      let pre := s!"service {v.name}, {t.key}: "
       let row? : Except String Row := match t, objects with
         | .behavior g, _ => do
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do

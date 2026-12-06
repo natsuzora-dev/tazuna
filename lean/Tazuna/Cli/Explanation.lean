@@ -36,7 +36,7 @@ def steppedQuestions : List String := ["bounds", "target", "responseBounds"]
 
 def undecidedSlots : List Slot :=
   [req .service, req .stage, req .question, onTag .target [.question] targetQuestions,
-    onTag .steps [.stage] [Cli.Stage.search.ctorName], widenedSlot]
+    onTag .only [.question] targetQuestions, onTag .steps [.stage] [Cli.Stage.search.ctorName], widenedSlot]
 
 def InternalKind.explanation : InternalKind → Explanation
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict,
@@ -135,17 +135,17 @@ where
 
 def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
-    [req .service, req .target, stepSlot, req .assumes]⟩
+    [req .service, req .target, req .only, stepSlot, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
     .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
-    [req .service, req .target, stepSlot, req .assumes, req .scope, widenedSlot]⟩
+    [req .service, req .target, req .only, stepSlot, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
-    [req .service, req .target, req .state, req .rules]⟩
-  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target]⟩
+    [req .service, req .target, req .only, req .state, req .rules]⟩
+  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .only]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
       `Tazuna.Ir.commute_violates],
-    [req .service, req .target, stepSlot, req .state, onTag .input target stepped,
+    [req .service, req .target, req .only, stepSlot, req .state, onTag .input target stepped,
       ⟨.after, .when [([.outcome, .tag], [Ir.Outcome.Tag.accepted.name]),
         ([.outcome, .fault], [FaultKind.invariant.name])], none⟩, onTag .outcome target stepped, onTag .out target stepped,
       onTag .firstEffect target commute, onTag .secondEffect target commute,
@@ -153,9 +153,9 @@ def ProveKind.explanation : ProveKind → Explanation
       opt .trigger "for a response, unless the only part the step breaks is opensLate",
       onTag .breaks target [Cli.Target.Tag.response.name], onTag .differs target commute, req .assumes, widenedSlot]⟩
   | .unreachable => ⟨docOf% ProveKind.unreachable, .theorems [`Tazuna.Smt.unshown_sound],
-    [req .service, req .target, req .assumes]⟩
+    [req .service, req .target, req .only, req .assumes]⟩
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
-    [req .service, req .target, req .assumes, req .scope]⟩
+    [req .service, req .target, req .only, req .assumes, req .scope]⟩
 where
   initEvaluated : Backing := .definitional
     "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts"
@@ -166,33 +166,33 @@ where
 def SearchKind.explanation : SearchKind → Explanation
   | .reached => ⟨docOf% SearchKind.reached,
     .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
-    [req .service, req .target, req .trace, req .steps]⟩
+    [req .service, req .target, req .only, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% SearchKind.unreached, .theorems [`Tazuna.Smt.reachCert_sound],
-    [req .service, req .target, req .scope, req .assumes]⟩
+    [req .service, req .target, req .only, req .scope, req .assumes]⟩
   | .violated => ⟨docOf% SearchKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.traceFile_inj],
-    [req .service, req .target, req .trace, req .steps, req .outcome]⟩
+    [req .service, req .target, req .only, req .trace, req .steps, req .outcome]⟩
   | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.breakCert_sound],
-    [req .service, req .target, req .scope, req .assumes]⟩
+    [req .service, req .target, req .only, req .scope, req .assumes]⟩
 
 def ExploreKind.explanation : ExploreKind → Explanation
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
-    `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .trace, req .steps]⟩
+    `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .only, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.times_cover,
-    `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
+    `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
     `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
-    [req .service, req .target, req .trace, req .steps,
+    [req .service, req .target, req .only, req .trace, req .steps,
       onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
       `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
-    [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
+    [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
-    [req .service, req .target, req .trace, req .steps]⟩
+    [req .service, req .target, req .only, req .trace, req .steps]⟩
   | .pairUnreached => ⟨docOf% ExploreKind.pairUnreached, .theorems [`Tazuna.Explore.explore_pairs_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover],
-    [req .service, req .target, req .scope, req .coverage, req .assumes]⟩
-  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .scope, req .coverage]⟩
+    [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
+  | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .only, req .scope, req .coverage]⟩
   | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .coverage, req .states, req .transitions]⟩
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
@@ -254,7 +254,7 @@ def explanation : Kind → Explanation
     [narrowed .cause (Smt.RunStop.Cause.Tag.all.map (·.name)), req .targets]⟩
   | targetFinal => ⟨docOf% Kind.targetFinal, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
       `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
-      [req .service, req .target, req .verdict]⟩
+      [req .service, req .target, req .only, req .verdict]⟩
 
 #guard all.all fun k => (Shape.slotProblems k.explanation.slots).isEmpty
 

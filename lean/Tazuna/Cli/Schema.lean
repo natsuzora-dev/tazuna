@@ -291,6 +291,7 @@ def LineField.spec : LineField → FieldSpec
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request), commute (two own kinds) or pair (two input kinds)", targetShape⟩
+  | .only => ⟨"the key --only keeps the line by: <service>/<target>, the line's trace file name without .jsonl (names escaped, words joined by spaces), and on a prove line about one input kind, the initial state or a commute pair, /<step>, where step is the input kind's words, initial or the pair's words", .str⟩
   | .tag => ⟨"which arm of its object: it names the object's other fields", .str⟩
   | .rule => ⟨"a rule's name", .str⟩
   | .machine => ⟨"a machine's name", .str⟩
@@ -388,7 +389,7 @@ def LineField.spec : LineField → FieldSpec
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
   | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
-  | .targets => ⟨"the targets the run left unfinished", .list (.obj [req .service, req .target])⟩
+  | .targets => ⟨"the targets the run left unfinished", .list (.obj [req .service, req .target, req .only])⟩
   | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum kindNames⟩
 
 namespace Shape

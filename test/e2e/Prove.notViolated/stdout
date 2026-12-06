@@ -1,7 +1,7 @@
-{"kind":"Prove.notViolated","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"name":"add","tag":"command"},"target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"name":"add","tag":"command"},"target":{"tag":"cascade"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"tag":"clock"},"target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
-{"kind":"Target.final","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
-{"kind":"Target.final","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}
+{"kind":"Prove.notViolated","only":"counter/violated/invariant not+negative/initial","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/invariant not+negative/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/command add","service":"counter","step":{"name":"add","tag":"command"},"target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/invariant not+negative/clock","service":"counter","step":{"tag":"clock"},"target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","only":"counter/violated/cascade bound/clock","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
+{"kind":"Target.final","only":"counter/violated/invariant not+negative","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}
+{"kind":"Target.final","only":"counter/violated/cascade bound","service":"counter","target":{"tag":"cascade"},"verdict":"Prove.proved"}

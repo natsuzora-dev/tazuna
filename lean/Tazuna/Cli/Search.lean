@@ -226,7 +226,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
-        return (← searchDepths solver cache sv g.text ds (reachCube L c.T c.P v sv.senv g) (fun _ => false)
+        return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.T c.P v sv.senv g) (fun _ => false)
           (reachTrace c.T v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
@@ -243,7 +243,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
             if a || goal.isFalse then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs
-                [(["break", v.name, g.text, e.inp.place (answerStep info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
+                [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
             match t with
@@ -255,7 +255,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       let (j, r) ← Job.of do
         match ← asks with
         | .error m => pure (.error m)
-        | .ok asks => return (← searchDepths solver cache sv g.text ds (breakCube L c.T c.P v sv.senv g)
+        | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.T c.P v sv.senv g)
             (breakDead g asks) (breakTrace c.T v g (c.checked v sv.mem))).map .brk
       searches := searches.push j
       let file := traceFile v.name (.fault g)
@@ -265,14 +265,14 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let mut unfinished : Array (String × Target) := #[]
   let mut verdicts : Array (String × Target × Kind) := #[]
   for job in jobs do
-    let common := [(.service, Json.str job.service), targetField c.spec job.service job.target]
+    let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
     let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
     let res ← match ← job.result.get with
       | none =>
         if cut then
           unfinished := unfinished.push (job.service, job.target)
           continue
-        return ← stop s!"service {job.service}, {job.target.text}: its search never ran"
+        return ← stop s!"service {job.service}, {job.target.key}: its search never ran"
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
     match res with

@@ -118,7 +118,7 @@ grep -q '"kind":"Search.unsettled"' "$work/unsettled-one/out.jsonl" || fail "bud
 # --only: a run prints some of the full run's lines, each the same apart from `assumes` (an invariant --only leaves
 # out is not proved in that run, so it is assumed), and search writes the full run's files.
 run all e2e/Prove.proved/src prove m
-run only e2e/Prove.proved/src prove m --only "counter/add ensures"
+run only e2e/Prove.proved/src prove m --only "counter/violated/ensures add"
 strip() { sed 's/"assumes":\[[^]]*\],\{0,1\}//' "$work/$1/out.jsonl" >"$work/$1/stripped"; }
 strip all
 strip only
