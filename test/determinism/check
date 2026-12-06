@@ -185,7 +185,7 @@ for pair in "tie tie-listed" "sources sources-swapped"; do
   [ "$(scripts "$1")" = "$(scripts "$2")" ] || fail "listing two kinds in the other order ($2) changed a script"
 done
 for owner in east west; do
-  grep -q "\"step\":\"event $owner.ping\"" "$work/sources/out.jsonl" || fail "the sources case printed no line for $owner's ping"
+  grep -q "\"step\":{\"name\":\"ping\",\"source\":\"$owner\",\"tag\":\"event\"}" "$work/sources/out.jsonl" || fail "the sources case printed no line for $owner's ping"
 done
 # A value set is of one owner's source, told by its event type, so each owner's ping takes its own (sources-values).
 run sources-values sources-values explore m written
