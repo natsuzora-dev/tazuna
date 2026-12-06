@@ -13,23 +13,27 @@ def RunStop.Cause.name : RunStop.Cause → String
   | timeout => "timeout"
   | safetyNet => "safetyNet"
 
+/-- What stops a run: `cause` holds the first reason, and the deadline's timer writes `.timeout` there when it
+passes. -/
 structure RunStop where
-  deadline : Option Nat
+  timer : Option (Task (Except IO.Error Unit))
   cause : IO.Ref (Option RunStop.Cause)
-
-def RunStop.new (deadline : Option Nat) : IO RunStop := return { deadline, cause := ← IO.mkRef none }
 
 def RunStop.halt (s : RunStop) (c : RunStop.Cause) : IO Unit := s.cause.modify (·.or (some c))
 
+def RunStop.new (deadline : Option Nat) : IO RunStop := do
+  let cause ← IO.mkRef none
+  let timer ← deadline.mapM fun d => IO.asTask (prio := .dedicated) do
+    IO.sleep (d - (← IO.monoMsNow)).toUInt32
+    cause.modify (·.or (some .timeout))
+  return { timer, cause }
+
 def RunStop.deadlinePassed (s : RunStop) : IO Bool := do
-  match s.deadline with
-  | some d => return d ≤ (← IO.monoMsNow)
+  match s.timer with
+  | some t => IO.hasFinished t
   | none => return false
 
-def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := do
-  if let some c ← s.cause.get then return some c
-  if ← s.deadlinePassed then return some .timeout
-  return none
+def RunStop.stoppedBy (s : RunStop) : IO (Option RunStop.Cause) := s.cause.get
 
 def RunStop.stopped (s : RunStop) : IO Bool := return (← s.stoppedBy).isSome
 

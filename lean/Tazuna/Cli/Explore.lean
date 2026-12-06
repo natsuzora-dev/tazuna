@@ -199,15 +199,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     -- started, and the deadline's timer then never won.
     let task := Task.spawn (prio := .dedicated) fun _ =>
       bfs v sv.b.written tries sc.exploreDepthNat sc.exploreStatesNat checks
-    let ended : BfsEnd v ← match runStop.deadline with
+    let ended : BfsEnd v ← match runStop.timer with
       | none => pure (.found (← IO.wait task))
-      | some d =>
-        let timer ← IO.asTask (prio := .dedicated) (IO.sleep (d - (← IO.monoMsNow)).toUInt32)
+      | some timer =>
         IO.ofExcept (← IO.waitAny [task.map (.ok ∘ BfsEnd.found), timer.map (·.map fun _ => BfsEnd.deadline)])
     let found ← match ended with
       | .found f => pure f
       | .deadline =>
-        runStop.halt .timeout
         unfinished := cutOff
         continue
     let faultTargets := proveds.filterMap fun pr => match pr.target with

@@ -16,7 +16,7 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
         (.targets, Json.arr (unfinished.eraseDups.map fun (s, t) =>
           LineField.object ((.service, Json.str s) :: targetFields spec s t)).toArray)]
     | none => internal "the run left targets unfinished, but nothing stopped it"
-  if runStop.deadline.isSome || !unfinished.isEmpty then
+  if runStop.timer.isSome || !unfinished.isEmpty then
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).worst.code.toUInt8
 
