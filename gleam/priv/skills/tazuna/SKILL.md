@@ -44,7 +44,7 @@ Run the next command only when the one before it exits 0 or 2.
 6. `gleam run -m tazuna -- verify <root> <traces-dir>` once an implementation has replayed the inputs and written its own traces.
 
 `explore` and `search` run the stages before them, so run only the last one you need.
-`--only <prefix>` reruns some targets while you fix one. Run once without it before you stop.
+`--only <prefix>` reruns some targets while you fix one: a line's `only` is the prefix that keeps it. Run once without it before you stop.
 [Three stages answer one question per target](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#three-stages-answer-one-question-per-target) says which stage ends which target.
 
 ## Act on each line
@@ -61,7 +61,7 @@ Then act by its group:
 - `Prove.violated`, `Explore.violated`, `Search.violated`: a run from the initial state breaks the target. `explore` and `search` write that run under `<traces-dir>/<service>/violated/`. Add it as a scenario, then fix the behavior.
 - `Prove.unproved`: a step breaks the target from a state that holds every invariant, and the state may be one no run reaches. Decide which, as [A counterexample is a decision about the spec](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/concepts.md#a-counterexample-is-a-decision-about-the-spec) says, then run `explore` to look for the run.
 - `Prove.withinBounds` and the other lines that exit 0: done. Their `scope` says which bounds the verdict speaks of.
-- `Explore.inconclusive`: judges nothing. Its `scope` lists `uncoveredTimes`, and the target's verdict is what another stage says of it.
+- `Explore.inconclusive`: judges nothing. Its `coverage` lists `uncoveredTimes`, and the target's verdict is what another stage says of it.
 - `Undecided.*`: no verdict. Report its reason. Change the spec only where the spec is wrong, never only to make a line decided.
 - `Verify.differs`, `Trace.invalid`: the implementation's trace differs from the spec. Decide which side is wrong, and fix that one.
 - `Budget.over`, `Run.unfinished`: the run spent more than the model allows, or ran out of time. Narrow the scope or raise the limit, and say which in your reply.
@@ -70,12 +70,12 @@ Then act by its group:
 ## Read what a verdict assumes
 
 A verdict holds only under its `assumes`.
-Each entry has a `kind` and a `checkedBy`:
+Each entry has a `tag` and a `checkedBy`:
 
 - `verify`: the verdict holds for an implementation only where `verify` passes on its traces. So run `verify` on the inputs `explore` wrote.
 - `semantics`: tazuna's own semantics discharges it, and another line judges it.
 
-[The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every kind.
+[The assumptions a line prints](https://github.com/natsuzora-dev/tazuna/blob/v0.7.0/docs/guarantees.md#the-assumptions-a-line-prints) lists every tag.
 
 ## Never do these
 

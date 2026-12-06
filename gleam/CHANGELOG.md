@@ -37,15 +37,16 @@ Before 1.0, a minor version may break the DSL.
 #### Output
 
 - Every command prints JSON lines, one finding per line, each with a `kind`, and exits with the code of its worst line: 0 ok, 1 violation, 2 undecided, 3 usage, 4 internal, 5 unfinished.
-- `explain <kind>` prints what a kind of line means, its exit code, and in `backedBy` the Lean theorems it rests on.
+- `explain <kind>` prints what a kind of line means, its exit code, each field a line of it can carry with its shape and when it is present, and in `basis` what backs it: under `backedBy`, the Lean theorems it rests on.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.
-- Each entry of `assumes` is an object with its `kind`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
+- Each line that names a target prints `only`, the `--only` prefix that keeps it.
+- Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
 
 ### Known limits
 
 - Each service is checked alone. A subscribed event may hold any value of its source's type, and no line checks what one service publishes against what another expects.
-- `explore` covers the times one step can tell apart. A service that keeps an instant from one step to a later one lists it under the scope's `uncoveredTimes`, and `explore` then prints `Explore.inconclusive` where it finds no run.
+- `explore` covers the times one step can tell apart. A service that keeps an instant from one step to a later one lists it under the `coverage`'s `uncoveredTimes`, and `explore` then prints `Explore.inconclusive` where it finds no run.
 - `explore` reads a field's boundaries only from a comparison of the field with a literal. List other values in `tazuna.values`.
 - `verify` makes at most 100,000 tries to bind a trace's names to the spec's ids, and no model sets the number.
 - The full list, with what is planned for each, is in the Limits section of `docs/guarantees.md`.

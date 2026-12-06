@@ -59,7 +59,7 @@ What decides a step's outcome is the core: the records, the rules, the time and 
 Lean runs the core and the solver encodes it exactly, so a verdict about it is neither sampled nor approximate.
 
 Everything that arrives from outside the service is the boundary: an external's answer, an event of a subscribed source, and the input of a request.
-tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its scope line prints.
+tazuna takes each as any value of its type: `prove` and `search` range over every value, and `explore` over the values its lines' `coverage` prints.
 That over-approximates the outside, because a verdict then covers values the outside never sends, and it needs no model of the outside that the spec did not write.
 So a success holds of every outside a real system can have, and a violation may rest on a value no real outside sends. Such a violation is a decision about the spec, like a `Prove.unproved` line: handle the value, or narrow the type that carries it.
 Every assumption a verdict rests on beyond the spec and its scope is printed in its `assumes`, so a reader sees the whole of what a verdict claims.
