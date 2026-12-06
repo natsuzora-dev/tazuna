@@ -80,9 +80,9 @@ elab "#check_tazuna_csimp" : command => do
   let reach (g : Name) : NameSet := Id.run do
     let mut seen : NameSet := {}
     let mut todo := [g]
-    while !todo.isEmpty do
-      let n := todo.head!
-      todo := todo.tail!
+    repeat
+      let n :: rest := todo | break
+      todo := rest
       if seen.contains n || !(`Tazuna).isPrefixOf (privateToUserName n) then continue
       seen := seen.insert n
       todo := (calls n).toList ++ todo
@@ -97,8 +97,8 @@ elab "#check_tazuna_csimp" : command => do
     m.insert e.fromDeclName (block ++ (reach e.toDeclName).toList)
   let mut checked := 0
   let mut early := #[]
-  for i in [:env.header.moduleNames.size] do
-    unless (`Tazuna).isPrefixOf env.header.moduleNames[i]! do continue
+  for hi : i in [:env.header.moduleNames.size] do
+    unless (`Tazuna).isPrefixOf env.header.moduleNames[i] do continue
     for d in IR.declMapExt.getModuleEntries env i do
       checked := checked + 1
       for c in IR.collectUsedDecls env [d] do
@@ -181,7 +181,7 @@ elab "#check_tazuna_reach" : command => do
   let notRoots := backing.eraseDups.filter (!roots.contains ·)
   unless notRoots.isEmpty do throwError "explain names theorems that are no roots: {notRoots}"
   let misplaced := backing.eraseDups.filter fun n =>
-    match n.components, (env.getModuleIdxFor? n).map (env.header.moduleNames[·.toNat]!.components) with
+    match n.components, (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?) |>.map (·.components) with
     | `Tazuna :: ns :: _, some (`Tazuna :: d :: _ :: _) =>
       !(d == ns || (ns == `Ir && d == `Semantics))
     | _, _ => true
@@ -194,9 +194,9 @@ elab "#check_tazuna_reach" : command => do
   let mut used : NameSet := {}
   let mut usedByOther : NameSet := {}
   let mut todo := roots
-  while !todo.isEmpty do
-    let n := todo.head!
-    todo := todo.tail!
+  repeat
+    let n :: rest := todo | break
+    todo := rest
     if used.contains n then continue
     used := used.insert n
     let some ci := env.find? n | throwError "{n} is missing"

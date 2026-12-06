@@ -137,9 +137,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         (List (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List (List (PickKind s.v)))) := do
       let mut chunk := []
       let mut todo := todo
-      while chunk.length < cubeChunk && !todo.isEmpty do
-        let ps := todo.head!
-        todo := todo.tail
+      while chunk.length < cubeChunk do
+        let ps :: rest := todo | break
+        todo := rest
         match ← prepare ps with
         | .error e => return .error e
         | .ok none => pure ()

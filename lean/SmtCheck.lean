@@ -62,10 +62,23 @@ def tableAnyV (t : E (.table .int .str)) (v : Str) : E Ty.bool :=
     (.cons t (.cons (.lam (.bin (.eq rfl) (.var (.there .here)) (.str v))) .nil))
 def tableSize (t : E (.table .int .str)) : E .int := .call (.prim .tableSize [.int, .str] rfl) (.cons t .nil)
 
+theorem vDigits (n : Nat) : inDomain s!"v{n}" = true := by
+  simp only [inDomain, List.all_eq_true, decide_eq_true_eq]
+  intro c hc
+  rw [String.toList_append] at hc
+  rcases List.mem_append.1 hc with h | h
+  · rw [show (toString "v").toList = ['v'] from rfl, List.mem_singleton] at h
+    subst h; decide
+  · have hd := Nat.isDigit_of_mem_toDigits (c := c) (b := 10) (n := n) (by decide) (by decide)
+      (by simpa [toString, Nat.repr] using h)
+    simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at hd
+    have : c.toNat ≤ '9'.toNat := hd.2
+    unfold maxChar; simp at this ⊢; omega
+
 def inserts : Nat → E (.table .int .str)
   | 0 => .call (.prim .tableNew [.int, .str] rfl) .nil
   | n + 1 => .call (.prim .tableInsert [.int, .str] rfl)
-    (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str (Str.of? s!"v{n}").get!) .nil)))
+    (.cons (inserts n) (.cons (.int (n % 3)) (.cons (.str ⟨s!"v{n}", vDigits n⟩) .nil)))
 def doubling : Nat → (Γ : List Ty) → Expr [] Γ .int
   | 0, _ => .int 1
   | n + 1, Γ => .let_ (doubling n Γ) (.bin .add (.var .here) (.var .here))
@@ -255,10 +268,10 @@ def rowDatatypes : List Datatype :=
 
 def tenT : Term (.dt 2) := .ctor 2 0 ((List.range 10).map fun i => ⟨.int, .int (i + 1 : Nat)⟩)
 
-def topStr : Str := (Str.of? (String.singleton (Char.ofNat 0x2FFFF))).get!
+def topStr : Str := ⟨String.singleton (Char.ofNat 0x2FFFF), by decide⟩
 
 def termRows : List (String × Σ s, Term s) :=
-  let A (n : Int) (s : String) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str (Str.of? s).get!⟩]
+  let A (n : Int) (s : Str) : Term (.dt 0) := .ctor 0 0 [⟨.int, .int n⟩, ⟨.str, .str s⟩]
   [ ("a negative literal", ⟨.int, .int (-3)⟩),
     ("add, sub, mul", ⟨.int, .mul (.sub (.int 2) (.int 9)) (.add (.int (-3)) (.int 1))⟩),
     ("div of a negative is Euclidean", ⟨.int, .div (.int (-7)) (.int 2)⟩),
@@ -274,10 +287,10 @@ def termRows : List (String × Σ s, Term s) :=
     ("str.< orders code points", ⟨.bool, .and (.slt (.str (str! "\uFFFF")) (.str (str! "😀")))
       (.and (.slt (.str (str! "ab")) (.str (str! "abc"))) (.not (.slt (.str (str! "b")) (.str (str! "a")))))⟩),
     ("eq on strings and on datatypes", ⟨.bool, .and (.not (.eq (.str (str! "a")) (.str (str! "b"))))
-      (.and (.eq (A 1 "x") (A 1 "x")) (.not (.eq (A 1 "x") (A 1 "y"))))⟩),
-    ("a field of a nested constructor, negative", ⟨.dt 1, .ctor 1 0 [⟨_, A (-3) "x"⟩]⟩),
+      (.and (.eq (A 1 (str! "x")) (A 1 (str! "x"))) (.not (.eq (A 1 (str! "x")) (A 1 (str! "y")))))⟩),
+    ("a field of a nested constructor, negative", ⟨.dt 1, .ctor 1 0 [⟨_, A (-3) (str! "x")⟩]⟩),
     ("a constructor without fields", ⟨.dt 0, .ctor 0 1 []⟩),
-    ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 "x")) (.int 0) (.sel 0 0 0 (A 4 "x"))⟩),
+    ("is and sel", ⟨.int, .ite (.is 0 1 (A 4 (str! "x"))) (.int 0) (.sel 0 0 0 (A 4 (str! "x")))⟩),
     ("a datatype numbered apart from its index", ⟨.dt 3, .ctor 3 0 [⟨_, tenT⟩, ⟨_, tenT⟩]⟩),
     ("a shared term", ⟨.int, .add (Term.add (.int 20) (.int 1)).share (Term.add (.int 20) (.int 1)).share⟩),
     ("an uninterpreted function", ⟨.int, .add (Term.app .len (.cons (.int 1) .nil)) (.int 1)⟩) ]

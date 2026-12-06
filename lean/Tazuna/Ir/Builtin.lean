@@ -86,7 +86,8 @@ def Ty.head : Ty → TyHead
   | .named n args => (opaqueTy? n args).any fun u => (Ty.same u t).isSome
   | _ => false
 
-def shortName (n : String) : String := (n.splitOn ".").getLast!
+/-- The part of a qualified name after its last dot, or the whole name. -/
+def shortName (n : String) : String := String.ofList (n.toList.reverse.takeWhile (· != '.')).reverse
 
 def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
