@@ -10,8 +10,8 @@ def Bind.binding (b : Bind) : Binding := ⟨b.ids.name, b.wires.name⟩
 abbrev Bind.name (b : Bind) : Key → Name := b.binding.name
 
 inductive Unread where
-  | unlisted (what name : String)
-  | notType (what name : String)
+  | unlisted (what : HandleKind) (name : String)
+  | notType (part : LinePart) (name : String)
   | wideString (s : String)
   | unshownId (name : String)
   | time (time now : Int)
@@ -70,13 +70,13 @@ def Wire.freshNamesKvs : List (String × Wire) → List String
   | (_, w) :: kvs => w.freshNames ++ Wire.freshNamesKvs kvs
 end
 
-def unreadable (b : Bind) (t : Ty) (w : Wire) (what name : String) : NoInput :=
+def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) : NoInput :=
   match w.strs.find? (!inDomain ·) with
   | some s => .unread (.wideString s)
   | none =>
     match (dec T (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
     | true, some s => .unread (.unshownId s)
-    | _, _ => .unread (.notType what name)
+    | _, _ => .unread (.notType part name)
 
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
   | some _, .ok w => (dec T b.ids.keyOf o w).map fun x => .inl (x, ())
@@ -87,21 +87,21 @@ def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Op
 def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String)
   | .clock t none => .ok (.clock t none, none)
   | .clock t (some (name, w)) => do
-    let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted "machine" name)
+    let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted .machine name)
     match dec T b.ids.keyOf (v.machines.get k).key w with
     | some x => .ok (.clock t (some ⟨k, x⟩), none)
-    | none => .error (unreadable T b (v.machines.get k).key w "key" name)
+    | none => .error (unreadable T b (v.machines.get k).key w .key name)
   | .request t id name c i => do
     if t != s.now then throw (.unread (.time t s.now))
-    let caller ← (dec T b.ids.keyOf v.caller c).elim (.error (unreadable T b v.caller c "caller" name)) .ok
+    let caller ← (dec T b.ids.keyOf v.caller c).elim (.error (unreadable T b v.caller c .caller name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
     | some k, _ => match dec T b.ids.keyOf (v.commands.get k).input i with
       | some x => .ok (.command k caller x, some id)
-      | none => .error (unreadable T b (v.commands.get k).input i "input" name)
+      | none => .error (unreadable T b (v.commands.get k).input i .input name)
     | none, some k => match dec T b.ids.keyOf (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id)
-      | none => .error (unreadable T b (v.queries.get k).input i "input" name)
-    | none, none => .error (.unread <| .unlisted "request" name)
+      | none => .error (unreadable T b (v.queries.get k).input i .input name)
+    | none, none => .error (.unread <| .unlisted .request name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
     let some id := b.wires.keyOf to | throw (.refused .unmatched)
@@ -114,13 +114,13 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
         let t := match p.request.rejection, res with
           | some j, .error _ => j
           | _, _ => p.request.output
-        .error (unreadable T b t (match res with | .ok w | .error w => w) "answer" (p.external ++ "." ++ p.request.name))
+        .error (unreadable T b t (match res with | .ok w | .error w => w) .answer (p.external ++ "." ++ p.request.name))
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
-    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted "source" name)
+    let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .source name)
     match dec T b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
-    | none => .error (unreadable T b (v.subscriptions.get k).event w "event" name)
+    | none => .error (unreadable T b (v.subscriptions.get k).event w .event name)
   | _ => .error (.unread .outLine)
 
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)

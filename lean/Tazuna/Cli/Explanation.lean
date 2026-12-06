@@ -117,7 +117,7 @@ def TestKind.explanation : TestKind → Explanation
   | .badStep => ⟨docOf% TestKind.badStep,
     .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
     [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
-      onTag .what [.cause] named, onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
+      ⟨.what, .when [([.cause], named)], some (([.command, .query, .machine, .source] : List Trace.HandleKind).map (·.ctorName))⟩, onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
       onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
       onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name],
       onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
@@ -219,7 +219,9 @@ def explanation : Kind → Explanation
   | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.replayAt_iff],
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     [req .trace, req .line, narrowed .cause traceInvalidTags,
-      onTag .what [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
+      ⟨.what, .when [([.cause], [Trace.Unread.Tag.unlisted.name])],
+        some (([.machine, .request, .source] : List Trace.HandleKind).map (·.ctorName))⟩,
+      onTag .part [.cause] [Trace.Unread.Tag.notType.name],
       onTag .handle [.cause] [Trace.Unread.Tag.unlisted.name, Trace.Unread.Tag.notType.name],
       onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
       onTag .time [.cause] [Trace.Unread.Tag.time.name], onTag .now [.cause] [Trace.Unread.Tag.time.name],

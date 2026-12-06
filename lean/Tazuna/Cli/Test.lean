@@ -7,7 +7,8 @@ open Tazuna.Ir Tazuna.Trace
 
 def _root_.Tazuna.Trace.Unread.fields (u : Unread) : List (LineField × Json) :=
   (.cause, Json.str u.tag.name) :: match u with
-    | .unlisted what name | .notType what name => [(.what, Json.str what), (.handle, Json.str name)]
+    | .unlisted what name => [(.what, Json.str what.ctorName), (.handle, Json.str name)]
+    | .notType part name => [(.part, Json.str part.ctorName), (.handle, Json.str name)]
     | .wideString str => [(.string, Json.str str)]
     | .unshownId name => [(.fresh, Json.str name)]
     | .time t now => [(.time, Json.num t), (.now, Json.num now)]
@@ -27,7 +28,7 @@ def TraceFileError.fields : TraceFileError → List (LineField × Json)
 def _root_.Tazuna.Trace.BadStep.fields : BadStep → List (LineField × Json)
   | .refused w => w.fields
   | w => (.cause, Json.str w.tag.name) :: match w with
-    | .unlisted what name | .otherType what name => [(.what, Json.str what), (.handle, Json.str name)]
+    | .unlisted what name | .otherType what name => [(.what, Json.str what.ctorName), (.handle, Json.str name)]
     | .pendingMatches name n => [(.handle, Json.str name), (.count, Json.num n)]
     | .negativeWait ms => [(.ms, Json.num ms)]
     | .refused _ | .unshownId => []

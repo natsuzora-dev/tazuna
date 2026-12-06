@@ -259,7 +259,8 @@ def LineField.spec : LineField → FieldSpec
   | .fresh => ⟨"the name of a fresh id, {\"fresh\": name}, that the line holds and no out line before it showed", .str⟩
   | .time => ⟨"the time the line names", .int⟩
   | .now => ⟨"the time the trace's clock lines brought", .int⟩
-  | .what => ⟨"the kind of handle a step or line names: command, query, machine or source", .str⟩
+  | .what => ⟨"the kind of handle a step or line names that the service does not list or gives another type: command, query, machine, source (an event's) or request (a request line's command or query)", .enum Trace.HandleKind.ctorNames⟩
+  | .part => ⟨"the part of the trace line that does not read as its type: key (a clock line's machine key), caller or input (a request line's), answer (an answer line's value) or event (an event line's value)", .enum Trace.LinePart.ctorNames⟩
   | .handle => ⟨"the name the step or line gives the handle", .str⟩
   | .count => ⟨"how many pending requests an answer step matches", .int⟩
   | .ms => ⟨"the time a wait step waits, in milliseconds", .int⟩

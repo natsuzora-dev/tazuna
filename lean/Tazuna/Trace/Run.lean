@@ -83,9 +83,35 @@ def Bind.answerWire (ns : Bind) (T : List TypeDecl) (o : Ty) (ho : o.encodes T =
   | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc T (hj j rfl) x; (ns, .error w)
   | none, _, x => let (ns, w) := ns.enc T ho x; (ns, .ok w)
 
+/-- The kind of handle a scenario step or a trace line names. -/
+inductive HandleKind where
+  | command
+  | query
+  | machine
+  | source
+  /-- A command or query of the service, as a trace's request line names it. -/
+  | request
+
+ctor_names HandleKind
+
+/-- The part of a trace line that holds a value of a type. -/
+inductive LinePart where
+  /-- A clock line's machine key. -/
+  | key
+  /-- A request line's caller. -/
+  | caller
+  /-- A request line's input. -/
+  | input
+  /-- An answer line's value. -/
+  | answer
+  /-- An event line's value. -/
+  | event
+
+ctor_names LinePart
+
 inductive BadStep where
-  | unlisted (what name : String)
-  | otherType (what name : String)
+  | unlisted (what : HandleKind) (name : String)
+  | otherType (what : HandleKind) (name : String)
   | pendingMatches (name : String) (count : Nat)
   | negativeWait (ms : Int)
   | refused (why : NotEnabled)
@@ -183,17 +209,17 @@ def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Opti
 
 def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)
   | .command x caller input _ => do
-    let some i := finIdx v.commands fun c => c.name == x.name | throw (.unlisted "command" x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType "command" x.name)
+    let some i := finIdx v.commands fun c => c.name == x.name | throw (.unlisted .command x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.commands.get i).input | throw (.otherType .command x.name)
     pure (.command i caller (h ▸ input))
   | .query x caller input => do
-    let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted "query" x.name)
-    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType "query" x.name)
+    let some i := finIdx v.queries fun q => q.name == x.name | throw (.unlisted .query x.name)
+    let some ⟨h⟩ := Ty.same x.input (v.queries.get i).input | throw (.otherType .query x.name)
     pure (.query i caller (h ▸ input))
   | .wait ms => if ms < 0 then throw (.negativeWait ms) else pure (.clock (s.now + ms) none)
   | .timer m x => do
-    let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted "machine" m.name)
-    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType "machine" m.name)
+    let some j := finIdx v.machines fun m' => m'.name == m.name | throw (.unlisted .machine m.name)
+    let some ⟨h⟩ := Ty.same m.key (v.machines.get j).key | throw (.otherType .machine m.name)
     pure (.clock s.now (some ⟨j, h ▸ x⟩))
   | .answer name input output rejection snd w => do
     let same (a b : Ty) := (Ty.same a b).isSome
@@ -207,8 +233,8 @@ def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadSte
     pure (.answer p.id w)
   | .event name ⟨ty, x⟩ => do
     let some i := finIdx v.subscriptions fun sub => sub.name == name && (Ty.same ty sub.event).isSome
-      | throw (.unlisted "source" name)
-    let some ⟨h⟩ := Ty.same ty (v.subscriptions.get i).event | throw (.unlisted "source" name)
+      | throw (.unlisted .source name)
+    let some ⟨h⟩ := Ty.same ty (v.subscriptions.get i).event | throw (.unlisted .source name)
     pure (.event i (h ▸ x))
 
 inductive ScenarioStop where
