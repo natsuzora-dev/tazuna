@@ -85,12 +85,12 @@ def STerm.renames (f : Nat → Nat) : List STerm → List STerm
 end
 
 mutual
-def Val.rename (f : Nat → Nat) : Val → Val
-  | .ctor d k args => .ctor (f d) k (Val.renames f args)
-  | v => v
-def Val.renames (f : Nat → Nat) : List Val → List Val
-  | [] => []
-  | v :: vs => v.rename f :: Val.renames f vs
+def Val.named (back : Array Nat) : Val → Option Val
+  | .ctor d k args => do pure (.ctor (← back[d]?) k (← Val.nameds back args))
+  | v => some v
+def Val.nameds (back : Array Nat) : List Val → Option (List Val)
+  | [] => some []
+  | v :: vs => do pure ((← v.named back) :: (← Val.nameds back vs))
 end
 
 def DatatypeNames.linesFrom (nm : DatatypeNames) (dts : List Datatype) (k : Nat) : List String :=
@@ -202,10 +202,10 @@ inductive Answer where
   | failed (output : String)
 deriving Repr
 
--- The solver names only the datatypes the script declares, so the default is never read.
-set_option linter.tazuna.silentDefault false in
 def Answer.named (back : Array Nat) : Answer → Answer
-  | .sat vs => .sat (vs.map fun (n, v) => (n, v.rename fun l => back[l]?.getD l))
+  | .sat vs => match vs.mapM fun (n, v) => (v.named back).map (n, ·) with
+    | some vs => .sat vs
+    | none => .failed "the solver named a datatype the script does not declare"
   | a => a
 
 def Answer.decided : Answer → Bool
