@@ -40,6 +40,7 @@ import Tazuna.Smt.StepNoGap
 import Tazuna.Smt.Solver
 import Tazuna.Trace.Line
 import Tazuna.Trace.WireThm
+import Tazuna.Wire.Thm
 import Tazuna.Trace.Examples
 import Tazuna.Version
 
@@ -170,7 +171,8 @@ elab "#check_tazuna_reach" : command => do
     ``Tazuna.Smt.breakCert_sound,
     ``Tazuna.Smt.resp_line_within, ``Tazuna.Smt.resp_line_proved,
     ``Tazuna.Smt.responseVerdict_within, ``Tazuna.Smt.responseVerdict_proved,
-    ``Tazuna.Ir.wireTys_wire] ++
+    ``Tazuna.Ir.wireTys_wire,
+    ``Tazuna.Trace.Wire.parse_reprint, ``Tazuna.Trace.Wire.print_inj] ++
     -- Every tazuna `csimp` lemma: compiled code runs its fast side, so the theorems about the slow side are about what
     -- runs only through it.
     ((Compiler.CSimp.ext.getState env).map.fold (init := []) fun acc _ e =>

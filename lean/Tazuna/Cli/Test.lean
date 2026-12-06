@@ -96,7 +96,7 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
   | .error (.badStep k w) =>
     printLine (.test .badStep) (at_ ++ [(.scenarioStep, Json.num k)] ++ w.fields)
   | .ok tr =>
-    let lines := tr.wires.map Wire.text
+    let lines := tr.wires.map Wire.print
     let dir : System.FilePath := "snapshots" / v.name
     let path := dir / (sc.name ++ ".jsonl")
     if update then
@@ -157,7 +157,7 @@ def verify (root dir path : String) : CliM Unit := do
         match replayAt v lines with
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
-          let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray
+          let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.print)).toArray
           printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str windowTag), (.expected, texts expected),
             (.actual, texts actual)]
         | .refused n w =>
