@@ -423,22 +423,82 @@ def narrowTo : Option (List String) → List String → List String
   | some ts, _ => ts
   | none, tags => tags
 
--- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
-set_option linter.tazuna.partialDef false in
+/-- The fields an object of the shape names itself, not those their own shapes name. -/
+def slotFields : Shape → List LineField
+  | .obj slots => slots.map (·.field)
+  | .union arms => .tag :: arms.flatMap fun (_, slots) => slots.map (·.field)
+  | .list s => slotFields s
+  | .str | .int | .wire | .schema | .enum _ => []
+
+end Shape
+
+/-- How deeply a field's shape nests the shapes of other fields: one more than the deepest field it names. -/
+def LineField.rankWithin : Nat → LineField → Nat
+  | 0, _ => 0
+  | n + 1, f => ((LineField.spec f).shape.slotFields.map (rankWithin n)).foldl max 0 + 1
+
+/-- A field's rank: no chain of fields through the table is longer than the fields, so their count is fuel enough. -/
+def LineField.rank (f : LineField) : Nat := rankWithin LineField.all.length f
+
+set_option maxRecDepth 100000 in
+/-- The table is acyclic: a field's shape names only fields of lower rank. -/
+theorem LineField.rank_lt {f g : LineField} (h : g ∈ (LineField.spec f).shape.slotFields) : g.rank < f.rank :=
+  all f (LineField.mem_all f) g h
+where
+  all : ∀ f ∈ LineField.all, ∀ g ∈ (LineField.spec f).shape.slotFields, g.rank < f.rank := by decide
+
+namespace Shape
+
+/-- Every field the shape names itself ranks below `n`, so a walk into their shapes recurses on less. -/
+def Under (n : Nat) (s : Shape) : Prop := ∀ g ∈ s.slotFields, g.rank < n
+
+theorem lt_succ_sum {ks : List Nat} {k : Nat} (h : k ∈ ks) : k < ks.sum + 1 := by
+  induction ks with
+  | nil => simp at h
+  | cons x ks ih =>
+    simp only [List.sum_cons]
+    rcases List.mem_cons.1 h with rfl | h
+    · omega
+    · have := ih h; omega
+
+/-- A rank every field the shape names lies below. -/
+def bound (s : Shape) : { n // s.Under n } :=
+  ⟨(s.slotFields.map LineField.rank).sum + 1, fun _ hg => lt_succ_sum (List.mem_map_of_mem hg)⟩
+
+theorem under_spec (f : LineField) : (LineField.spec f).shape.Under f.rank := fun _ h => LineField.rank_lt h
+
+theorem under_obj {n : Nat} {slots : List Slot} {s : Slot} (h : (Shape.obj slots).Under n) (hs : s ∈ slots) :
+    s.field.rank < n :=
+  h _ (List.mem_map_of_mem hs)
+
+theorem under_arm {n : Nat} {arms : List (String × List Slot)} {t : String} {slots : List Slot}
+    (h : (Shape.union arms).Under n) (ha : (t, slots) ∈ arms) : (Shape.obj slots).Under n := fun g hg =>
+  h g (List.mem_cons_of_mem _ (List.mem_flatMap.2 ⟨(t, slots), ha, hg⟩))
+
+theorem mem_of_lookup {arms : List (String × List Slot)} {t : String} {slots : List Slot}
+    (h : arms.lookup t = some slots) : (t, slots) ∈ arms := by
+  induction arms with
+  | nil => simp at h
+  | cons a arms ih =>
+    obtain ⟨k, v⟩ := a
+    simp only [List.lookup] at h
+    split at h
+    · rename_i hk; cases h; simp at hk; subst hk; simp
+    · exact List.mem_cons_of_mem _ (ih h)
+
 /-- The tags at the end of `path` from an object of `slots`: an enumeration's, narrowed where the slot narrows it, or
 a union's arms for its `tag`. -/
-partial def tagsAt (slots : List Slot) : List LineField → Option (List String)
+def tagsAt (slots : List Slot) : List LineField → Option (List String)
   | [] => none
   | f :: rest => do
     let s ← slots.find? (·.field == f)
-    let rec go : Shape → Option (List String)
-      | .enum tags => if rest.isEmpty then some (narrowTo s.narrow tags) else none
-      | .obj inner => tagsAt inner rest
-      | .union arms =>
-        if rest == [.tag] then some (arms.map (·.1))
-        else (arms.findSome? fun (_, inner) => tagsAt inner rest)
-      | .list _ | .str | .int | .wire | .schema => none
-    go (LineField.spec f).shape
+    match (LineField.spec f).shape with
+    | .enum tags => if rest.isEmpty then some (narrowTo s.narrow tags) else none
+    | .obj inner => tagsAt inner rest
+    | .union arms =>
+      if rest == [.tag] then some (arms.map (·.1))
+      else (arms.attach.findSome? fun ⟨(_, inner), _⟩ => tagsAt inner rest)
+    | .list _ | .str | .int | .wire | .schema => none
 
 /-- What is wrong with a list of slots: a field twice, or a condition whose path reaches no tag or names a tag the
 field there does not take. -/
@@ -455,24 +515,39 @@ def slotProblems (slots : List Slot) : List String :=
     | .forKinds [] => [s!"{s.field.toKey} is present on no kind"]
     | _ => []
 
--- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
-set_option linter.tazuna.partialDef false in
-partial def problems : Shape → List String
-  | .obj slots => slotProblems slots ++ slots.flatMap fun s => problems (LineField.spec s.field).shape
-  | .union arms =>
+def problemsUnder (n : Nat) : (s : Shape) → s.Under n → List String
+  | .obj slots, h => slotProblems slots ++ slots.attach.flatMap fun ⟨s, hs⟩ =>
+    have := under_obj h hs
+    problemsUnder s.field.rank (LineField.spec s.field).shape (under_spec s.field)
+  | .union arms, _ =>
     (if (arms.map (·.1)).eraseDups.length != arms.length then ["a union names an arm twice"] else []) ++
       arms.flatMap fun (_, slots) => slotProblems (Slot.req .tag :: slots)
-  | .list s => problems s
-  | .str | .int | .wire | .schema | .enum _ => []
+  | .list s, h => problemsUnder n s h
+  | .str, _ | .int, _ | .wire, _ | .schema, _ | .enum _, _ => []
+termination_by s => (n, sizeOf s)
+decreasing_by
+  · exact Prod.Lex.left _ _ this
+  · exact Prod.Lex.right _ (by simp)
 
--- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
-set_option linter.tazuna.partialDef false in
+def problems (s : Shape) : List String := problemsUnder s.bound.1 s s.bound.2
+
+def fieldsUnder (n : Nat) : (s : Shape) → s.Under n → List LineField
+  | .obj slots, h => slots.attach.flatMap fun ⟨s, hs⟩ =>
+    have := under_obj h hs
+    s.field :: fieldsUnder s.field.rank (LineField.spec s.field).shape (under_spec s.field)
+  | .union arms, h => .tag :: arms.attach.flatMap fun ⟨(t, slots), ha⟩ =>
+    have : sizeOf slots < sizeOf arms := by have := List.sizeOf_lt_of_mem ha; simp at this; omega
+    fieldsUnder n (.obj slots) (under_arm h ha)
+  | .list s, h => fieldsUnder n s h
+  | .str, _ | .int, _ | .wire, _ | .schema, _ | .enum _, _ => []
+termination_by s => (n, sizeOf s)
+decreasing_by
+  · exact Prod.Lex.left _ _ this
+  · exact Prod.Lex.right _ (by simp; omega)
+  · exact Prod.Lex.right _ (by simp)
+
 /-- Every field an object of the shape can carry, nested ones included. -/
-partial def fields : Shape → List LineField
-  | .obj slots => slots.flatMap fun s => s.field :: fields (LineField.spec s.field).shape
-  | .union arms => .tag :: arms.flatMap fun (_, slots) => fields (.obj slots)
-  | .list s => fields s
-  | .str | .int | .wire | .schema | .enum _ => []
+def fields (s : Shape) : List LineField := fieldsUnder s.bound.1 s s.bound.2
 
 end Shape
 
@@ -490,43 +565,58 @@ def Presence.holds (kind : Kind) (j : Json) : Presence → Option Bool
   | .forKinds ks => some (ks.any (·.name == kind.name))
   | .optional _ => none
 
--- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
-set_option linter.tazuna.partialDef false in
 mutual
 
 /-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/
-partial def Shape.check (kind : Kind) (at_ : String) (narrow : Option (List String)) : Shape → Json → List String
-  | .str, .str _ | .wire, _ | .schema, .obj _ => []
-  | .int, .num n => if n.exponent == 0 then [] else [s!"{at_} holds {n}, no integer"]
-  | .enum tags, .str t =>
+def Shape.checkUnder (kind : Kind) (at_ : String) (narrow : Option (List String)) (n : Nat) :
+    (s : Shape) → s.Under n → Json → List String
+  | .str, _, .str _ | .wire, _, _ | .schema, _, .obj _ => []
+  | .int, _, .num v => if v.exponent == 0 then [] else [s!"{at_} holds {v}, no integer"]
+  | .enum tags, _, .str t =>
     let ts := Shape.narrowTo narrow tags
     if ts.contains t then [] else [s!"{at_} holds {t}, none of {ts}"]
-  | .list s, .arr xs => xs.toList.zipIdx.flatMap fun (x, i) => Shape.check kind s!"{at_}[{i}]" none s x
-  | .obj slots, j@(.obj _) => checkSlots kind s!"{at_}." [] slots j
-  | .union arms, j@(.obj _) => match j.getObjValAs? String LineField.tag.toKey with
-    | .ok t => match arms.lookup t with
-      | some slots => checkSlots kind s!"{at_}." [LineField.tag.toKey] slots j
+  | .list s, h, .arr xs => xs.toList.zipIdx.flatMap fun (x, i) => Shape.checkUnder kind s!"{at_}[{i}]" none n s h x
+  | .obj slots, h, j@(.obj _) => checkSlotsUnder kind s!"{at_}." [] n slots h j
+  | .union arms, h, j@(.obj _) => match j.getObjValAs? String LineField.tag.toKey with
+    | .ok t => match hl : arms.lookup t with
+      | some slots =>
+        have ha := Shape.mem_of_lookup hl
+        have : sizeOf slots < sizeOf arms := by have := List.sizeOf_lt_of_mem ha; simp at this; omega
+        checkSlotsUnder kind s!"{at_}." [LineField.tag.toKey] n slots (Shape.under_arm h ha) j
       | none => [s!"{at_} has the tag {t}, none of {arms.map (·.1)}"]
     | .error _ => [s!"{at_} has no tag"]
-  | _, j => [s!"{at_} holds {j.compress}, not of its shape"]
+  | _, _, j => [s!"{at_} holds {j.compress}, not of its shape"]
+termination_by s => (n, sizeOf s)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.right; simp; omega)
+    | (apply Prod.Lex.right; simp)
 
 /-- What is wrong with the object `j` on a line of `kind` as an object of `slots`, whose keys `known` need no slot. -/
-partial def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Json) :
-    List String :=
+def checkSlotsUnder (kind : Kind) (at_ : String) (known : List String) (n : Nat) (slots : List Slot)
+    (h : (Shape.obj slots).Under n) (j : Json) : List String :=
   let keys : List String := match j.getObj? with
     | .ok kvs => kvs.keys
     | .error _ => []
   let unknown := (keys.filter fun k => !known.contains k && !slots.any (·.field.toKey == k)).map
     (s!"{at_}{·} is no field of it")
-  unknown ++ slots.flatMap fun s =>
+  unknown ++ slots.attach.flatMap fun ⟨s, hs⟩ =>
+    have := Shape.under_obj h hs
     let key := s.field.toKey
+    let check (v : Json) := Shape.checkUnder kind s!"{at_}{key}" s.narrow s.field.rank (LineField.spec s.field).shape
+      (Shape.under_spec s.field) v
     match j.getObjVal? key, s.presence.holds kind j with
-    | .ok v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++
-      Shape.check kind s!"{at_}{key}" s.narrow (LineField.spec s.field).shape v
-    | .ok v, _ => Shape.check kind s!"{at_}{key}" s.narrow (LineField.spec s.field).shape v
+    | .ok v, some false => [s!"{at_}{key} is present where its kind leaves it out"] ++ check v
+    | .ok v, _ => check v
     | .error _, some true => [s!"{at_}{key} is missing"]
     | .error _, _ => []
+termination_by (n, sizeOf slots)
+decreasing_by all_goals exact Prod.Lex.left _ _ this
 
 end
+
+def checkSlots (kind : Kind) (at_ : String) (known : List String) (slots : List Slot) (j : Json) : List String :=
+  let b := (Shape.obj slots).bound
+  checkSlotsUnder kind at_ known b.1 slots b.2 j
 
 end Tazuna

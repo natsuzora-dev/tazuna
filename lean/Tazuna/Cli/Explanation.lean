@@ -322,26 +322,40 @@ where
   cond (path : List LineField) (tags : List String) : Json :=
     Json.mkObj [("when", Json.str (".".intercalate (path.map (·.toKey)))), ("is", Json.arr (tags.map Json.str).toArray)]
 
--- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
-set_option linter.tazuna.partialDef false in
 mutual
 
-partial def _root_.Tazuna.Shape.json (narrow : Option (List String)) : Shape → Json
-  | .str => Json.str "string"
-  | .int => Json.str "integer"
-  | .wire => Json.str "wire"
-  | .schema => Json.str "schema"
-  | .enum tags => Json.mkObj [("enum", Json.arr ((Shape.narrowTo narrow tags).map Json.str).toArray)]
-  | .list s => Json.mkObj [("list", Shape.json none s)]
-  | .obj slots => Json.mkObj [("object", slotsJson slots)]
-  | .union arms => Json.mkObj [("union", Json.mkObj (arms.map fun (t, slots) => (t, slotsJson slots)))]
+def _root_.Tazuna.Shape.jsonUnder (narrow : Option (List String)) (n : Nat) : (s : Shape) → s.Under n → Json
+  | .str, _ => Json.str "string"
+  | .int, _ => Json.str "integer"
+  | .wire, _ => Json.str "wire"
+  | .schema, _ => Json.str "schema"
+  | .enum tags, _ => Json.mkObj [("enum", Json.arr ((Shape.narrowTo narrow tags).map Json.str).toArray)]
+  | .list s, h => Json.mkObj [("list", Shape.jsonUnder none n s h)]
+  | .obj slots, h => Json.mkObj [("object", slotsJsonUnder n slots h)]
+  | .union arms, h => Json.mkObj [("union", Json.mkObj (arms.attach.map fun ⟨(t, slots), ha⟩ =>
+    have : sizeOf slots < sizeOf arms := by have := List.sizeOf_lt_of_mem ha; simp at this; omega
+    (t, slotsJsonUnder n slots (Shape.under_arm h ha))))]
+termination_by s => (n, sizeOf s)
+decreasing_by
+  all_goals first
+    | (apply Prod.Lex.right; simp; omega)
+    | (apply Prod.Lex.right; simp)
 
 /-- Each slot's field by its key, with what it holds, its shape and its presence. -/
-partial def slotsJson (slots : List Slot) : Json :=
-  Json.mkObj (slots.map fun s => (s.field.toKey, Json.mkObj [("holds", Json.str (LineField.spec s.field).holds),
-    ("shape", Shape.json s.narrow (LineField.spec s.field).shape), ("presence", s.presence.json)]))
+def slotsJsonUnder (n : Nat) (slots : List Slot) (h : (Shape.obj slots).Under n) : Json :=
+  Json.mkObj (slots.attach.map fun ⟨s, hs⟩ =>
+    have := Shape.under_obj h hs
+    (s.field.toKey, Json.mkObj [("holds", Json.str (LineField.spec s.field).holds),
+      ("shape", Shape.jsonUnder s.narrow s.field.rank (LineField.spec s.field).shape (Shape.under_spec s.field)),
+      ("presence", s.presence.json)]))
+termination_by (n, sizeOf slots)
+decreasing_by all_goals exact Prod.Lex.left _ _ this
 
 end
+
+def slotsJson (slots : List Slot) : Json :=
+  let b := (Shape.obj slots).bound
+  slotsJsonUnder b.1 slots b.2
 
 def explainFields (k : Kind) : List (LineField × Json) :=
   let e := k.explanation
