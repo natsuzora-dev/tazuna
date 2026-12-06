@@ -71,10 +71,10 @@ structure Sig where
   labels : Option (List (Option String))
   ty : SurfaceTy
 
-partial def tvarsOf (acc : List String) : SurfaceTy → List String
+def tvarsOf (acc : List String) : SurfaceTy → List String
   | .var n => if acc.contains n then acc else acc ++ [n]
-  | .con _ args | .tuple args => args.foldl tvarsOf acc
-  | .fn ps r => tvarsOf (ps.foldl tvarsOf acc) r
+  | .con _ args | .tuple args => args.attach.foldl (fun acc ⟨a, _⟩ => tvarsOf acc a) acc
+  | .fn ps r => tvarsOf (ps.attach.foldl (fun acc ⟨p, _⟩ => tvarsOf acc p) acc) r
   | .hole _ => acc
 
 def builtinName (n : String) : Bool := n == "Int" || n == "String" || n == "List"
@@ -92,50 +92,60 @@ def declAt (i : Nat) : E TypeDecl :=
   | some d => pure d
   | none => throw ⟨none, s!"internal: type index {i} is past the type table", .converterBug⟩
 
-partial def showTy : Ty → E String
-  | .dsl .closure [t] | .dsl .effectClosure [t] => showTy t
-  | t => match t.head with
-    | .named n args => return applied n (← args.mapM showTy)
-    | .decl i args => return applied (← declAt T i).name (← args.mapM showTy)
-    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.mapM showTy) ++ ")"
-    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.mapM showTy) ++ ") -> " ++ (← showTy r)
+def showTy (t : Ty) : E String :=
+  match t with
+  | .dsl .closure [u] | .dsl .effectClosure [u] => showTy u
+  | t => match _h : t.head with
+    | .named n args => return applied n (← args.attach.mapM fun ⟨u, _⟩ => showTy u)
+    | .decl i args => return applied (← declAt T i).name (← args.attach.mapM fun ⟨u, _⟩ => showTy u)
+    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => showTy u) ++ ")"
+    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => showTy u) ++ ") -> " ++ (← showTy r)
     | .param k => pure s!"param{k}"
+termination_by sizeOf t
+decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
-partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
+def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
   | .con "String" [] => pure .str
   | .con "List" [t] => return .list (← toTy σ t)
   | .con n args => do
-    if let some t := opaqueTy? n (← args.mapM (toTy σ)) then return t
+    let args ← args.attach.mapM fun ⟨a, _⟩ => toTy σ a
+    if let some t := opaqueTy? n args then return t
     let some i := typeIndex T n | throw s!"unknown type {n}"
     let some d := T[i]? | throw s!"unknown type {n}"
     if builtinName n || d.params.length != args.length then
       throw s!"type {n} takes {d.params.length} arguments, given {args.length}"
-    let args ← args.mapM (toTy σ)
     return if i == PreludeTy.bool.index then .bool else .adt i args (d.alts args)
-  | .fn ps r => return .fn (← ps.mapM (toTy σ)) (← toTy σ r)
-  | .tuple ts => return .tuple (← ts.mapM (toTy σ))
+  | .fn ps r => do
+    let ps ← ps.attach.mapM fun ⟨p, _⟩ => toTy σ p
+    return .fn ps (← toTy σ r)
+  | .tuple ts => return .tuple (← ts.attach.mapM fun ⟨t, _⟩ => toTy σ t)
   | .var n => match σ.lookup n with
     | some t => pure t
     | none => throw s!"unbound type variable {n}"
   | .hole h => throw s!"a node's type has a hole {h}"
 
-partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Bool
+def annotationFits (σ : List (String × Ty)) (a : SurfaceTy) (t : Ty) : Bool :=
+  match a, t with
   | .hole _, _ => true
   | a, .dsl .closure [t] | a, .dsl .effectClosure [t] => annotationFits σ a t
   | .var n, t => match σ.lookup n with
     | some u => (Ty.same u t).isSome
     | none => true
   | .con n args, t =>
-    let fits (ts : List Ty) := args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+    let fits (ts : List Ty) := args.length == ts.length && (args.attach.zip ts).all fun (⟨a, _⟩, t) => annotationFits σ a t
     match t.head with
     | .named m ts => n == m && fits ts
     | .decl i ts => typeIndex T n == some i && fits ts
     | .tuple _ | .fn .. | .param _ => false
   | .fn ps r, .fn qs u =>
-    ps.length == qs.length && (ps.zip qs).all (fun (a, t) => annotationFits σ a t) && annotationFits σ r u
-  | .tuple as, .tuple ts => as.length == ts.length && (as.zip ts).all fun (a, t) => annotationFits σ a t
+    ps.length == qs.length && (ps.attach.zip qs).all (fun (⟨a, _⟩, t) => annotationFits σ a t) && annotationFits σ r u
+  | .tuple as, .tuple ts => as.length == ts.length && (as.attach.zip ts).all fun (⟨a, _⟩, t) => annotationFits σ a t
   | _, _ => false
+termination_by (sizeOf a, sizeOf t)
+decreasing_by all_goals first
+  | (apply Prod.Lex.left; simp_all; first | omega | (have := List.sizeOf_lt_of_mem ‹_›; omega))
+  | (apply Prod.Lex.right; simp; omega)
 
 end
 
@@ -218,6 +228,8 @@ def variantIndex (pos : At) (d : TypeDecl) (vs : List (Alt Ty)) (name : String) 
     | none => fail pos "internal: variant index"
   | none => fail pos s!"{d.name} has no variant {name}"
 
+-- Open (L2): recursion on patterns `place` reorders; no measure states that it passes on only the given ones.
+set_option linter.tazuna.partialDef false in
 mutual
 partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ))
   | .mk pos ann node => do
@@ -289,7 +301,7 @@ def irrefutable {t : Ty} {Δ : List Ty} (pos : At) (p : Pat t Δ) : E (PLift (Ex
   | none => fail pos "let pattern can fail to match"
 
 mutual
-partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → List Nat
+def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → List Nat
   | .var v => if d ≤ v.idx then [v.idx - d] else []
   | .int _ | .str _ | .bool _ | .global _ | .prim .. => []
   | .ctor _ es | .tuple es => usesEs d es
@@ -302,17 +314,17 @@ partial def usesE {G Γ : List Ty} {t : Ty} (d : Nat) : ExprAt At G Γ t → Lis
   | .list items => usesI d items
   | .bin _ l r => usesE d l ++ usesE d r
   | .close _ env _ _ _ _ | .closeEffect _ env _ _ _ _ _ => usesEs d env
-partial def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt At G Γ ts → List Nat
+def usesEs {G Γ : List Ty} {ts : List Ty} (d : Nat) : ExprsAt At G Γ ts → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesEs d es
-partial def usesI {G Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt At G Γ t → List Nat
+def usesI {G Γ : List Ty} {t : Ty} (d : Nat) : ItemsAt At G Γ t → List Nat
   | .nil => []
   | .cons e es => usesE d e ++ usesI d es
-partial def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt At G Γ ts → List Nat
+def usesP {G Γ : List Ty} {ts : List Ty} (d : Nat) : PatchAt At G Γ ts → List Nat
   | .nil => []
   | .keep rest => usesP d rest
   | .set e rest => usesE d e ++ usesP d rest
-partial def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt At G Γ t r sh ne → List Nat
+def usesC {G Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} (d : Nat) : ClausesAt At G Γ t r sh ne → List Nat
   | .nil => []
   | @ClausesAt.cons _ _ _ _ _ _ _ Δ _ body rest => usesE (d + Δ.length) body ++ usesC d rest
   | @ClausesAt.guarded _ _ _ _ _ _ _ Δ _ g body rest => usesE (d + Δ.length) g ++ usesE (d + Δ.length) body ++ usesC d rest
@@ -362,16 +374,25 @@ def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : ExprAt At G Γ got) : 
   | some ⟨h⟩ => pure (h ▸ e)
   | none => do fail pos s!"expected {← showTy T want}, found {← showTy T got}"
 
-partial def gleamTy : Ty → Ty
+def gleamTy : Ty → Ty
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy t
   | .list t => .list (gleamTy t)
-  | .tuple ts => .tuple (ts.map gleamTy)
-  | .fn ps r => .fn (ps.map gleamTy) (gleamTy r)
-  | .adt i args vs => .adt i (args.map gleamTy) (vs.map fun a => { a with fields := a.fields.map gleamTy })
+  | .tuple ts => .tuple (ts.attach.map fun ⟨t, _⟩ => gleamTy t)
+  | .fn ps r => .fn (ps.attach.map fun ⟨p, _⟩ => gleamTy p) (gleamTy r)
+  | .adt i args vs => .adt i (args.attach.map fun ⟨t, _⟩ => gleamTy t)
+      (vs.attach.map fun ⟨a, _ha⟩ => { a with fields := a.fields.attach.map fun ⟨f, _hf⟩ => gleamTy f })
   | .bag t => .bag (gleamTy t)
   | .table k v => .table (gleamTy k) (gleamTy v)
-  | .dsl k args => .dsl k (args.map gleamTy)
+  | .dsl k args => .dsl k (args.attach.map fun ⟨t, _⟩ => gleamTy t)
   | t => t
+termination_by t => sizeOf t
+decreasing_by all_goals first
+  | (have h1 := List.sizeOf_lt_of_mem _hf; have h2 := List.sizeOf_lt_of_mem _ha
+     have h3 : sizeOf a.fields < sizeOf a := by cases a; simp only [Alt.mk.sizeOf_spec]; omega
+     simp only [Ty.adt.sizeOf_spec]; omega)
+  | (simp; done)
+  | (simp; omega)
+  | (simp_all; have := List.sizeOf_lt_of_mem ‹_›; omega)
 
 def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × ExprAt At G Γ t) : E ((t : Ty) × ExprAt At G Γ t) := do
   if let .hole _ := ann then return r
@@ -455,6 +476,8 @@ def elabRef (sc : Scope) (pos : At) (n : String) (targs : List (String × Surfac
   let some ⟨t, v⟩ := cx.glob n args | fail pos s!"internal: {n} is not elaborated"
   return (⟨t, .global v⟩, sig.labels)
 
+-- Open (L2): recursion on expressions `place`, pipes and `use` rewrite; no measure states it yet.
+set_option linter.tazuna.partialDef false in
 mutual
 partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G (ctx sc) t)
   | .mk pos ann node => do

@@ -53,14 +53,15 @@ def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
 /-- The IR at `path` as JSON, when it reads and its root module is `root`; otherwise none, and the line is printed.
 It is read as a trace line is (`Trace.Wire.parse`): an object that names a key twice, which Lean's own parser reads as
 its last value, and a number with a fraction or an exponent are refused, as the converter writes neither. -/
-def readIr (root path : String) : CliM (Option Json) := do
+def readIr (root path : String) : CliM (Option Trace.Wire) := do
   let text ← IO.FS.readFile path
-  let result : Except Ir.Elab.LoadError Json := match Trace.Wire.parse text with
-    | .ok w => let j := w.toJson; match j.getObjValAs? String "root" with
-      | .ok r =>
-        if r == root ++ ".spec" then .ok j
+  let result : Except Ir.Elab.LoadError Trace.Wire := match Trace.Wire.parse text with
+    | .ok w => match Ir.Surface.field? w "root" with
+      | some (.str r) =>
+        if r == root ++ ".spec" then .ok w
         else .error ⟨none, none, s!"the IR's root is {r}, but the launcher was asked for {root}", .converterBug⟩
-      | .error e => .error ⟨none, none, s!"no root: {e}", .converterBug⟩
+      | some _ => .error ⟨none, none, "no root: String expected", .converterBug⟩
+      | none => .error ⟨none, none, "no root: property not found: root", .converterBug⟩
     | .error e => .error ⟨none, none, s!"not JSON: {e}", .converterBug⟩
   match result with
   | .ok j => return some j
@@ -129,7 +130,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
     internal "loading named two kept functions by one site"
     return none
 
-def loadSpecOf (j : Json) : CliM (Option Ir.CheckedSpec) := do
+def loadSpecOf (j : Trace.Wire) : CliM (Option Ir.CheckedSpec) := do
   match Ir.Load.load j with
   | .error es =>
     es.forM invalidIr
@@ -154,7 +155,7 @@ def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.che
     Ir.BoundsV v.records :=
   (cm.scope v hv).boundsOf v
 
-def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
+def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
   | .error es =>
     es.forM invalidIr

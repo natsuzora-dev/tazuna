@@ -322,6 +322,8 @@ where
   cond (path : List LineField) (tags : List String) : Json :=
     Json.mkObj [("when", Json.str (".".intercalate (path.map (·.toKey)))), ("is", Json.arr (tags.map Json.str).toArray)]
 
+-- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
+set_option linter.tazuna.partialDef false in
 mutual
 
 partial def _root_.Tazuna.Shape.json (narrow : Option (List String)) : Shape → Json

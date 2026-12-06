@@ -127,7 +127,10 @@ def wellTyped : Json := program [box, shape]
   (wellTypedFns ++ [function "m.main" [] S (str 25 3 "\"a\\u{1F600}\\n\\\"\"") 25]) [table]
 
 def loaded (rootTy : Ty) (j : Json) : Except (List Elab.LoadError) (Program rootTy) := do
-  Load.loadRoot rootTy (← Load.one (Load.read j))
+  let w ← match Trace.Wire.parse j.compress with
+    | .ok w => pure w
+    | .error e => throw [⟨none, none, e, .converterBug⟩]
+  Load.loadRoot rootTy (← Load.one (Load.read w))
 
 -- Message text: an error without a file prints `?`.
 set_option linter.tazuna.silentDefault false in

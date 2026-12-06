@@ -438,7 +438,7 @@ def Node.key (n : Node v) : ErlangTerm :=
     .list (n.shown.map (Ty.canonBy σ δ .id)),
     .list (n.watch.map fun trs => .list (trs.map fun (ev, t) => .tuple [Ty.canonBy σ δ v.event ev, .int (t + δ)]))]
 
-partial def ErlangTerm.hash : ErlangTerm → UInt64
+def ErlangTerm.hash : ErlangTerm → UInt64
   | .int n => mixHash 1 (Hashable.hash n)
   | .atom s => mixHash 2 (Hashable.hash s)
   | .bin s => mixHash 3 (Hashable.hash s)
@@ -450,7 +450,8 @@ instance : Hashable ErlangTerm := ⟨ErlangTerm.hash⟩
 
 structure Hit (v : ServiceV) where
   depth : Nat
-  node : Nat
+  /-- The inputs reaching the node the input was taken at, last first. -/
+  path : List (Input v)
   input : Input v
 
 inductive Stopped where
@@ -471,24 +472,18 @@ structure Coverage where
   transitions : Nat
 
 structure Found (v : ServiceV) where
-  nodes : Array (Node v × Nat × Option (Input v))
   classes : List (BehaviorTarget × Hit v)
   faults : List (Fault × Hit v)
   responses : List (Nat × Hit v)
   commutes : List (Nat × Hit v)
-  pairs : Std.HashMap (InputKind × InputKind) (Nat × Input v)
+  pairs : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v)
   coverage : Coverage
 
-partial def Found.path (f : Found v) (i : Nat) : List (Input v) :=
-  match f.nodes[i]? with
-  | some (_, p, some x) => f.path p ++ [x]
-  | _ => []
+def Hit.run (h : Hit v) : List (Input v) := h.path.reverse ++ [h.input]
 
-def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++ [h.input]
-
-def Found.pairRun (w : Written) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
+def Found.pairRun (w : Written) (sc : Tries) (b : InputKind) (path : List (Input v)) (x : Input v) :
     Except String (List (Input v) × Input v × Input v) := do
-  let ys := f.path i
+  let ys := path.reverse
   let some m := (ys ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v)
     | throw "the run explore found faults or leaves a written bound"
   let moves := (inputsOf sc m).filter fun y => inputKind v m.state y == some b &&
@@ -504,7 +499,7 @@ abbrev Hits (κ : Type) (v : ServiceV) := Array (κ × Hit v)
 def Hits.has {κ : Type} [BEq κ] (hs : Hits κ v) (c : κ) : Bool := hs.any (·.1 == c)
 
 structure BfsState (v : ServiceV) where
-  nodes : Array (Node v × Nat × Option (Input v))
+  nodes : Array (Node v × List (Input v))
   seen : Std.HashSet ErlangTerm
   classes : Hits BehaviorTarget v
   faults : Hits Fault v
@@ -512,18 +507,18 @@ structure BfsState (v : ServiceV) where
   commutes : Hits Nat v
   full : Bool
   transitions : Nat
-  pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × Input v))
+  pairIn : Std.HashMap ErlangTerm (List (InputKind × Nat × List (Input v) × Input v))
   pairOut : Std.HashMap ErlangTerm (List InputKind)
 
 def addHit {κ : Type} [BEq κ] (hit : Hit v) (hs : Hits κ v) (c : κ) : Hits κ v :=
   if hs.has c then hs else hs.push (c, hit)
 
-def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
-    Option (Node v × ErlangTerm) → Array (Node v × Nat × Option (Input v)) × Std.HashSet ErlangTerm × Bool
+def keep (cap : Nat) (ps : List (Input v)) (x : Input v) (st : BfsState v) :
+    Option (Node v × ErlangTerm) → Array (Node v × List (Input v)) × Std.HashSet ErlangTerm × Bool
   | some (n', key) =>
     if st.full || st.seen.contains key then (st.nodes, st.seen, st.full)
     else if st.nodes.size ≥ cap then (st.nodes, st.seen, true)
-    else (st.nodes.push (n', i, some x), st.seen.insert key, false)
+    else (st.nodes.push (n', x :: ps), st.seen.insert key, false)
   | none => (st.nodes, st.seen, st.full)
 
 -- A key with no entry in a pair map has seen no kind yet.
@@ -531,13 +526,14 @@ set_option linter.tazuna.silentDefault false in
 /-- The kinds a pair map records at a node's key. -/
 def kindsAt {κ α : Type} [BEq κ] [Hashable κ] (m : Std.HashMap κ (List α)) (key : κ) : List α := m.getD key []
 
-def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
+def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (ps : List (Input v)) (n : Node v)
+    (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
   let mc := moveChecked w checks n x
   let mv := mc.1
-  let hit : Hit v := ⟨k + 1, i, x⟩
+  let hit : Hit v := ⟨k + 1, ps, x⟩
   let next := mv.next.map fun n' => (n', n'.key)
-  let kept := keep cap i x st next
+  let kept := keep cap ps x st next
   let kind := inputKind v n.state x
   { nodes := kept.1, seen := kept.2.1, classes := (classes v x mv.result).foldl (addHit hit) st.classes,
     faults := match mv.result.outcome with
@@ -549,7 +545,7 @@ def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat)
     pairIn := match kind, mv.result.outcome, next with
       | some a, .accepted, some (_, key) =>
         let es := kindsAt st.pairIn key
-        if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, x)])
+        if es.any (·.1 == a) || key == nk then st.pairIn else st.pairIn.insert key (es ++ [(a, i, ps, x)])
       | _, _, _ => st.pairIn
     pairOut := match kind with
       | some b =>
@@ -559,9 +555,9 @@ def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat)
 
 def level (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
-    | some (n, _, _) =>
+    | some (n, ps) =>
       let nk := n.key
-      (inputsOf sc n).foldl (visit w checks cap k i n nk) st
+      (inputsOf sc n).foldl (visit w checks cap k i ps n nk) st
     | none => st) st
 
 structure Levels (v : ServiceV) where
@@ -584,14 +580,14 @@ termination_by depth - k
 
 def BfsState.init (v : ServiceV) (w : Written) : BfsState v :=
   let within := w.state (State.init v)
-  { nodes := if within then #[(Node.init v, 0, none)] else #[],
+  { nodes := if within then #[(Node.init v, [])] else #[],
     seen := if within then ({} : Std.HashSet ErlangTerm).insert (Node.init v).key else {}, classes := #[],
     faults := #[], responses := #[], commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
-def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × Input v) :=
+def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × List (Input v) × Input v) :=
   (List.range st.nodes.size).foldl (fun acc j => match st.nodes[j]? with
-    | some (n, _, _) =>
+    | some (n, _) =>
       let nk := n.key
       (kindsAt st.pairIn nk).foldl (fun acc (a, i, x) => (kindsAt st.pairOut nk).foldl (fun acc b => match acc.get? (a, b) with
         | some (i', _) => if i' ≤ i then acc else acc.insert (a, b) (i, x)
@@ -602,8 +598,7 @@ def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : Li
     Found v :=
   let st0 := BfsState.init v w
   let ⟨st, sizes, covered, stopped⟩ := levels w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
-  { nodes := st.nodes
-    classes := st.classes.toList
+  { classes := st.classes.toList
     faults := st.faults.toList
     responses := st.responses.toList.mergeSort fun a b => a.1 ≤ b.1
     commutes := st.commutes.toList.mergeSort fun a b => a.1 ≤ b.1

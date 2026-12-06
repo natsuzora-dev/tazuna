@@ -82,6 +82,27 @@ def Ty.head : Ty → TyHead
   | .fn ps r => .fn ps r
   | .param k => .param k
 
+/-- The types a head is written with. -/
+def TyHead.parts : TyHead → List Ty
+  | .named _ args | .decl _ args | .tuple args => args
+  | .fn ps r => r :: ps
+  | .param _ => []
+
+theorem Ty.sizeOf_head (t : Ty) : ∀ u ∈ t.head.parts, sizeOf u < sizeOf t := by
+  intro u hu
+  match t with
+  | .point .day | .point .ms | .int | .str | .bool | .span | .id | .param _ =>
+    simp [Ty.head, TyHead.parts] at hu
+  | .list a | .bag a => simp [Ty.head, TyHead.parts] at hu; subst hu; simp
+  | .table k v => simp [Ty.head, TyHead.parts] at hu; rcases hu with rfl | rfl <;> simp <;> omega
+  | .tuple ts | .adt _ ts _ | .dsl _ ts =>
+    simp only [Ty.head, TyHead.parts] at hu; have := List.sizeOf_lt_of_mem hu; simp; omega
+  | .fn ps r =>
+    simp only [Ty.head, TyHead.parts, List.mem_cons] at hu
+    rcases hu with rfl | hu
+    · simp; omega
+    · have := List.sizeOf_lt_of_mem hu; simp; omega
+
 #guard [Ty.bag .int, .table .int .str, .point .day, .point .ms, .span, .id].all fun t => match t.head with
   | .named n args => (opaqueTy? n args).any fun u => (Ty.same u t).isSome
   | _ => false
@@ -109,12 +130,14 @@ def PreludeTy.doc : PreludeTy → Option String
 
 /-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
 rejects either. -/
-partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
-  match t.head with
-  | .tuple ts => .tuple (ts.map Ty.surface)
-  | .fn ps r => .fn (ps.map Ty.surface) (Ty.surface r)
-  | .named n args => .con n (args.map Ty.surface)
+def Ty.surface (t : Ty) : Surface.SurfaceTy :=
+  match _h : t.head with
+  | .tuple ts => .tuple (ts.attach.map fun ⟨u, _⟩ => Ty.surface u)
+  | .fn ps r => .fn (ps.attach.map fun ⟨u, _⟩ => Ty.surface u) (Ty.surface r)
+  | .named n args => .con n (args.attach.map fun ⟨u, _⟩ => Ty.surface u)
   | .decl .. | .param _ => .hole (reprStr t)
+termination_by sizeOf t
+decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
@@ -632,13 +655,15 @@ def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim
 
-partial def Ty.writable (n : Nat) (t : Ty) : Bool :=
-  match t.head with
-  | .decl i args => i < prelude.length && args.all (Ty.writable n)
-  | .tuple ts => ts.all (Ty.writable n)
-  | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
+def Ty.writable (n : Nat) (t : Ty) : Bool :=
+  match _h : t.head with
+  | .decl i args => i < prelude.length && args.attach.all fun ⟨u, _⟩ => Ty.writable n u
+  | .tuple ts => ts.attach.all fun ⟨u, _⟩ => Ty.writable n u
+  | .fn ps r => (ps.attach.all fun ⟨u, _⟩ => Ty.writable n u) && Ty.writable n r
   | .param k => k < n
-  | .named _ args => args.all (Ty.writable n)
+  | .named _ args => args.attach.all fun ⟨u, _⟩ => Ty.writable n u
+termination_by sizeOf t
+decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 #guard Prim.all.all fun p =>
   (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length)

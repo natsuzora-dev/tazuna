@@ -233,27 +233,27 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       let row? : Except String Row := match t, objects with
         | .behavior g, _ => do
           let met ← ((found.classes.find? (g == ·.1)).map (·.2)).mapM fun h => do
-            pure (← foundRun pre (reachTrace v g chk (found.hitPath h)), h.depth, [])
+            pure (← foundRun pre (reachTrace v g chk h.run), h.depth, [])
           pure ⟨met, ⟨.reached, by decide⟩, ⟨.unreached, by decide⟩, Assumption.ofRuns.map .run⟩
         | .fault g, _ => do
           let met ← ((found.faults.find? (g.covers ·.1)).map (·.2)).mapM fun h => do
-            let (tr, f) ← foundRun pre (breakTrace v g chk (found.hitPath h))
+            let (tr, f) ← foundRun pre (breakTrace v g chk h.run)
             pure (tr, h.depth, [(.outcome, (Halt.fault f).json)])
           pure ⟨met, ⟨.violated, by decide⟩, ⟨.notViolated, by decide⟩, Assumption.ofBreaks.map .run⟩
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let met ← (found.responses.lookup j).mapM fun h => do
-            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [])
+            pure (← foundRun pre (responseTrace chk resp h.run), h.depth, [])
           pure ⟨met, ⟨.violated, by decide⟩, ⟨.notViolated, by decide⟩, Assumption.ofRuns.map .run⟩
         | .pair a b, _ => do
-          let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
-            let (ys, x, y) ← (found.pairRun sv.b.written tries b i x).mapError (pre ++ ·)
+          let met ← (found.pairs.get? (a, b)).mapM fun (_, path, x) => do
+            let (ys, x, y) ← (Found.pairRun sv.b.written tries b path x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
           pure ⟨met, ⟨.pairReached, by decide⟩, ⟨.pairUnreached, by decide⟩, Assumption.ofRuns.map .run⟩
         | .commute .., ps => do
           let hit := (ps.zipIdx first).findSome? fun ((k1, k2), cix) => (found.commutes.lookup cix).map (k1, k2, ·)
           let met ← hit.mapM
-            fun (k1, k2, h) => do pure (← foundRun pre (commuteTrace chk k1 k2 (found.path h.node) h.input), h.depth, [])
+            fun (k1, k2, h) => do pure (← foundRun pre (commuteTrace chk k1 k2 h.path.reverse h.input), h.depth, [])
           pure ⟨met, ⟨.violated, by decide⟩, ⟨.notViolated, by decide⟩, Assumption.ofRuns.map .run⟩
       let row ← match row? with
         | .ok r => pure r

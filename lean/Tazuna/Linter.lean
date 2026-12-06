@@ -1,3 +1,4 @@
+import Tazuna.Linter.PartialDef
 import Tazuna.Linter.SilentDefault
 import Tazuna.Linter.WholeWrite
 

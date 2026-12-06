@@ -7,7 +7,7 @@ theorem withModel_spec (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G}
     (m : Var G (.fn [] (.dsl .model []))) : ((withModel p pre m).eval ()).1 = p.eval () :=
   congrFun (Var.get_liftPre pre p.root) ()
 
-theorem loadModel_spec {j : Lean.Json} {name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
+theorem loadModel_spec {j : Trace.Wire} {name : String} {r : Program (.fn [] Ty.spec) × Program modelRoot}
     (h : loadModel j name = .ok r) : load j = .ok r.1 ∧ (r.2.eval ()).1 = r.1.eval () := by
   simp only [loadModel, bind, Except.bind] at h
   cases hs : loadSpec j with

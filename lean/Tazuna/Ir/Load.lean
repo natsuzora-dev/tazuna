@@ -233,14 +233,14 @@ def globalsOf (fileOf : String → Option String) (p : Surface.Program) : Except
 
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
-def read (j : Lean.Json) : Except LoadError Surface.Program :=
+def read (j : Trace.Wire) : Except LoadError Surface.Program :=
   match Surface.readProgram (builtinAliases.map (·.1)) j with
   | .ok p => pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }
   | .error e => throw ⟨none, e.pos, match e.global with | some g => s!"{g}: {e.message}" | none => e.message, .converterBug⟩
 
-def models (j : Lean.Json) : Except LoadError (List String) := do
+def models (j : Trace.Wire) : Except LoadError (List String) := do
   let p ← read j
   let module := moduleOf p.root
   return p.functions.filterMap fun f =>
@@ -307,14 +307,14 @@ structure SpecLoad where
 def SpecLoad.program (s : SpecLoad) : Program (.fn [] Ty.spec) :=
   { types := s.pr.T, globals := s.st.G, defs := s.st.defs, root := s.root }
 
-def loadSpec (j : Lean.Json) : Except (List LoadError) SpecLoad := do
+def loadSpec (j : Trace.Wire) : Except (List LoadError) SpecLoad := do
   let p ← one <| read j
   let module := moduleOf p.root
   let pr ← prepare p (module ++ ".spec")
   let ⟨st, v⟩ ← one <| elabRoot pr LoadState.empty (module ++ ".spec") _
   return ⟨pr, st, v, module⟩
 
-def load (j : Lean.Json) : Except (List LoadError) (Program (.fn [] Ty.spec)) := (loadSpec j).map (·.program)
+def load (j : Trace.Wire) : Except (List LoadError) (Program (.fn [] Ty.spec)) := (loadSpec j).map (·.program)
 
 abbrev modelRoot : Ty := .fn [] (.tuple [Ty.spec, .dsl .model []])
 
@@ -326,7 +326,7 @@ def withModel (p : Program (.fn [] Ty.spec)) {G : List Ty} {d : Defs G} (pre : D
   { types := p.types, globals := modelRoot :: G, defs := .snoc d modelRoot (pairBody (p.root.liftPre pre) m),
     root := .here }
 
-def loadModel (j : Lean.Json) (name : String) :
+def loadModel (j : Trace.Wire) (name : String) :
     Except (List LoadError) (Program (.fn [] Ty.spec) × Program modelRoot) := do
   let s ← loadSpec j
   let st0 : LoadState s.pr.T s.st.defs := { G := s.st.G, defs := s.st.defs, pre := .refl, done := s.st.done, content := s.st.content }

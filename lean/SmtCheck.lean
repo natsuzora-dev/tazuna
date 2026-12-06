@@ -243,6 +243,8 @@ def overflows : List (String × (t : Ty) × E t) :=
 
 ctor_names Term
 
+-- Developer tool: the solver check counts term kinds in test scripts; no verdict reads it.
+set_option linter.tazuna.partialDef false in
 mutual
 partial def kindsIn {s : SmtSort} (t : Term s) : List String :=
   t.ctorName :: match t with

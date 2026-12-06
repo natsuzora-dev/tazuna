@@ -161,7 +161,6 @@ Everything between them is proved or checked.
 - Gleam, as the language a spec is written in. The launcher runs `gleam build` on the spec's package before it reads the spec, so every spec tazuna converts passes Gleam's own checks, such as its types and an exhaustive `case`, and Lean elaborates the IR with its own types.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine.
-- Lean's JSON printer and parser stand between wire values and a trace's text. A date crosses as its day number, so no calendar stands there.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache keys each answer by the SHA-256 of its script and of the Z3 build, so a cached answer is trusted the same way.

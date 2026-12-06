@@ -43,6 +43,8 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
+-- Developer tool: generates the DSL's Gleam source at build time; no verdict reads it.
+set_option linter.tazuna.partialDef false in
 /-- A type as Gleam writes it. Fails on a type `Ty.writable` rejects: a declaration past the prelude or a parameter
 past `tvars`. -/
 partial def gleamTy (tvars : List String) (t : Ty) : Except String String :=
@@ -59,6 +61,8 @@ partial def gleamTy (tvars : List String) (t : Ty) : Except String String :=
       | some v => pure v
       | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
 
+-- Developer tool: generates the DSL's Gleam source at build time; no verdict reads it.
+set_option linter.tazuna.partialDef false in
 partial def surfaceTy : Surface.SurfaceTy → String
   | .con n args => shortName n ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
   | .tuple ts => "#(" ++ ", ".intercalate (ts.map surfaceTy) ++ ")"

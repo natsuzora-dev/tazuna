@@ -423,6 +423,8 @@ def narrowTo : Option (List String) → List String → List String
   | some ts, _ => ts
   | none, tags => tags
 
+-- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
+set_option linter.tazuna.partialDef false in
 /-- The tags at the end of `path` from an object of `slots`: an enumeration's, narrowed where the slot narrows it, or
 a union's arms for its `tag`. -/
 partial def tagsAt (slots : List Slot) : List LineField → Option (List String)
@@ -453,6 +455,8 @@ def slotProblems (slots : List Slot) : List String :=
     | .forKinds [] => [s!"{s.field.toKey} is present on no kind"]
     | _ => []
 
+-- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
+set_option linter.tazuna.partialDef false in
 partial def problems : Shape → List String
   | .obj slots => slotProblems slots ++ slots.flatMap fun s => problems (LineField.spec s.field).shape
   | .union arms =>
@@ -461,6 +465,8 @@ partial def problems : Shape → List String
   | .list s => problems s
   | .str | .int | .wire | .schema | .enum _ => []
 
+-- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
+set_option linter.tazuna.partialDef false in
 /-- Every field an object of the shape can carry, nested ones included. -/
 partial def fields : Shape → List LineField
   | .obj slots => slots.flatMap fun s => s.field :: fields (LineField.spec s.field).shape
@@ -484,6 +490,8 @@ def Presence.holds (kind : Kind) (j : Json) : Presence → Option Bool
   | .forKinds ks => some (ks.any (·.name == kind.name))
   | .optional _ => none
 
+-- Open (L2): recursion through the LineField.spec table, whose acyclicity no type states yet.
+set_option linter.tazuna.partialDef false in
 mutual
 
 /-- What is wrong with `j` as a value of `shape` on a line of `kind`, at `at_`. -/

@@ -108,14 +108,15 @@ private def named (b : String) (scope : List Nat) (i : Nat) : Option String := t
 end
 
 /-- The text of a type, or none where `name` finds no declared type. -/
-partial def tyText (name : Nat → Option String) (t : Ty) : Option String :=
-  let texts (ts : List Ty) := ts.mapM (tyText name)
-  match t.head with
-  | .decl i args => return applied (← name i) (← texts args)
-  | .named n args => return applied (shortName n) (← texts args)
-  | .tuple ts => return s!"#({", ".intercalate (← texts ts)})"
-  | .fn ps r => return s!"fn({", ".intercalate (← texts ps)}) -> {← tyText name r}"
+def tyText (name : Nat → Option String) (t : Ty) : Option String :=
+  match _h : t.head with
+  | .decl i args => return applied (← name i) (← args.attach.mapM fun ⟨u, _⟩ => tyText name u)
+  | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => tyText name u)
+  | .tuple ts => return s!"#({", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => tyText name u)})"
+  | .fn ps r => return s!"fn({", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => tyText name u)}) -> {← tyText name r}"
   | .param k => pure s!"t{k}"
+termination_by sizeOf t
+decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
   | .function t => return s!"a value of {← tyText name t} is a function where a term is needed"
