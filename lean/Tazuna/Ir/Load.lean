@@ -48,7 +48,7 @@ structure LoadState (T : List TypeDecl) {G0 : List Ty} (base : Defs G0) where
   defs : Defs G
   pre : Defs.Prefix base defs
   done : List ((String × List Ty) × Nat × Ty)
-  content : Array Content.ContentTerm
+  content : GlobalTable (Content.ContentTerm Empty) G
 
 def LoadState.glob {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (st : LoadState T base) (n : String) (args : List Ty) : Option ((t : Ty) × Var st.G t) :=
   match st.done.find? fun ((m, a), _) => m == n && (Ty.sames a args).isSome with
@@ -105,14 +105,15 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
   let raw := Content.ofExpr T id body
-  let infos := (Content.collect raw).map (Content.info st.content)
+  let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
+  let infos := (Content.collect raw).map (Content.info older)
   let body ← body.mapSitesM fun s => match infos.lookup s with
     | some i => pure { s with digest := i.digest, label := i.label }
     | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
   let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
       done := ((name, args), st.G.length, t) :: st.done,
-      content := st.content.push (Content.reduce 10000 (Content.inline st.content raw)) }
+      content := (Content.reduce 10000 (Content.inline older raw), st.content) }
   set next
 
 partial def findCycle (c : LoadContext) : Except LoadError Unit := do
@@ -224,7 +225,7 @@ structure Prepared where
 
 def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.mapError ([·])
 
-def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := #[] }
+def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := () }
 
 def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prepared := do
   let fileOf (g : String) := p.sources.lookup (moduleOf g)

@@ -26,12 +26,13 @@ inductive Head where
   | clause (pat : String)
   | guarded (pat : String)
 
-inductive ContentTerm where
+/-- A global's content refers to an older global by an `R`; inlined content has `R := Empty`, as it refers to none. -/
+inductive ContentTerm (R : Type) where
   | var (i : Nat)
-  | node (head : Head) (kids : List ContentTerm)
-  | bind (n : Nat) (body : ContentTerm)
-  | close (site : SiteName) (caps : String) (env : List ContentTerm) (body : ContentTerm)
-  | gref (k : Nat)
+  | node (head : Head) (kids : List (ContentTerm R))
+  | bind (n : Nat) (body : ContentTerm R)
+  | close (site : SiteName) (caps : String) (env : List (ContentTerm R)) (body : ContentTerm R)
+  | gref (r : R)
 deriving Inhabited
 
 partial def _root_.Tazuna.Ir.Ty.unindexed : Ty → Ty
@@ -84,12 +85,12 @@ variable (T : List TypeDecl) {G : List Ty} {L : Type} (key : L → SiteName)
 -- A variant the table does not declare shows by its index, as only a loaded program's types reach here.
 set_option linter.tazuna.silentDefault false in
 mutual
-def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm
+def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .int n => .node (.int n) []
   | .str s => .node (.str s.1) []
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
-  | .global v => .gref (G.length - 1 - v.idx)
+  | .global v => .gref ⟨_, v⟩
   | @ExprAt.ctor _ _ _ i _ vs v es =>
     let name := ((T[i]?.bind (·.variants[v.val]?)).map (·.name)).getD (toString v.val)
     .node (.ctor name) (ofExprs es)
@@ -110,17 +111,17 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm
     .close (key site) s!"close{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
   | @ExprAt.closeEffect _ _ _ Γ' _ _ site env _ _ _ _ body =>
     .close (key site) s!"closeEffect{String.join (Γ'.map (" " ++ tyText ·))}" (ofExprs env) (ofExpr body)
-def ofExprs {Γ ts : List Ty} : ExprsAt L G Γ ts → List ContentTerm
+def ofExprs {Γ ts : List Ty} : ExprsAt L G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
   | .cons e es => ofExpr e :: ofExprs es
-def ofItems {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → List ContentTerm
+def ofItems {Γ : List Ty} {t : Ty} : ItemsAt L G Γ t → List (ContentTerm (AnyVar G))
   | .nil => []
   | .cons e es => ofExpr e :: ofItems es
-def ofPatch {Γ ts : List Ty} : PatchAt L G Γ ts → List ContentTerm
+def ofPatch {Γ ts : List Ty} : PatchAt L G Γ ts → List (ContentTerm (AnyVar G))
   | .nil => []
   | .keep rest => .node .keep [] :: ofPatch rest
   | .set e rest => .node .set [ofExpr e] :: ofPatch rest
-def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → List ContentTerm
+def ofClauses {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : ClausesAt L G Γ t r sh ne → List (ContentTerm (AnyVar G))
   | .nil => []
   | @ClausesAt.cons _ _ _ _ _ _ _ Δ p body rest =>
     .node (.clause (Canonical.pat p "")) [.bind Δ.length (ofExpr body)] :: ofClauses rest
@@ -131,14 +132,13 @@ end
 
 end
 
-partial def shift (d c : Nat) : ContentTerm → ContentTerm
+partial def shift (d c : Nat) : ContentTerm Empty → ContentTerm Empty
   | .var i => .var (if i < c then i else i + d)
   | .node h kids => .node h (kids.map (shift d c))
   | .bind n body => .bind n (shift d (c + n) body)
   | .close s caps env body => .close s caps (env.map (shift d c)) body
-  | .gref k => .gref k
 
-partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentTerm
+partial def inst (args : Array (ContentTerm Empty)) (c : Nat) : ContentTerm Empty → ContentTerm Empty
   | .var i =>
     if i < c then .var i
     else if h : i - c < args.size then shift c 0 args[i - c]
@@ -146,9 +146,8 @@ partial def inst (args : Array ContentTerm) (c : Nat) : ContentTerm → ContentT
   | .node h kids => .node h (kids.map (inst args c))
   | .bind n body => .bind n (inst args (c + n) body)
   | .close s caps env body => .close s caps (env.map (inst args c)) body
-  | .gref k => .gref k
 
-partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
+partial def reduce (fuel : Nat) : ContentTerm Empty → ContentTerm Empty
   | .node .call (f :: args) =>
     let args := args.map (reduce fuel)
     match reduce fuel f with
@@ -161,16 +160,14 @@ partial def reduce (fuel : Nat) : ContentTerm → ContentTerm
   | .close s caps env body => .close s caps (env.map (reduce fuel)) (reduce fuel body)
   | t => t
 
--- A definition reads only older ones, which `inlined` has already put in `defs`.
-set_option linter.tazuna.silentDefault false in
-partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
-  | .gref k => defs[k]?.getD (.gref k)
+partial def inline {R : Type} (defs : R → ContentTerm Empty) : ContentTerm R → ContentTerm Empty
+  | .gref r => defs r
   | .node h kids => .node h (kids.map (inline defs))
   | .bind n body => .bind n (inline defs body)
   | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
   | .var i => .var i
 
-partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
+partial def renumber (c : Nat) : ContentTerm Empty → StateM (List Nat) (ContentTerm Empty)
   | .var i => do
     if i < c then return .var i
     let seen ← get
@@ -180,17 +177,15 @@ partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
   | .node h kids => return .node h (← kids.mapM (renumber c))
   | .bind n body => return .bind n (← renumber (c + n) body)
   | .close s caps env body => return .close s caps (← env.mapM (renumber c)) body
-  | .gref k => return .gref k
 
-partial def text : ContentTerm → String → String
+partial def text : ContentTerm Empty → String → String
   | .var i, out => out ++ s!"v{i} "
   | .node h kids, out => kids.foldl (fun o k => text k o) (out ++ s!"n{h.tag.length}:{h.tag} {kids.length} ")
   | .bind n body, out => text body (out ++ s!"b{n} ")
   | .close _ caps env body, out =>
     text body (env.foldl (fun o k => text k o) (out ++ s!"c{caps.length}:{caps} {env.length} "))
-  | .gref k, out => out ++ s!"g{k} "
 
-partial def literals : ContentTerm → List String
+partial def literals : ContentTerm Empty → List String
   | .node (.ctor name) [] => [name]
   | .node (.ctor _) kids | .node .tuple kids => kids.flatMap literals
   | .node (.int n) _ => [toString n]
@@ -202,7 +197,7 @@ structure Info where
   label : String
   digest : String
 
-partial def collect : ContentTerm → List (SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm))
+partial def collect {R : Type} : ContentTerm R → List (SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)))
   | .node .call (.node (.prim p _) [] :: kids) =>
     let here := if awaitsAnswer p then
       match kids with
@@ -216,7 +211,8 @@ partial def collect : ContentTerm → List (SiteName × String × ContentTerm ×
   | .close s caps env body => (s, caps, body, none) :: (env.flatMap collect ++ collect body)
   | _ => []
 
-def info (full : Array ContentTerm) : SiteName × String × ContentTerm × Option (ContentTerm × List ContentTerm) → SiteName × Info
+def info {R : Type} (full : R → ContentTerm Empty) :
+    SiteName × String × ContentTerm R × Option (ContentTerm R × List (ContentTerm R)) → SiteName × Info
   | (s, caps, body, send) =>
     let body := reduce 10000 (inline full body)
     match send with
