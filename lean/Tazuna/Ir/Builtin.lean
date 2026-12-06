@@ -56,21 +56,21 @@ def OpaqueType.qualified (o : OpaqueType) : String := o.module.name ++ "." ++ o.
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
   (opaqueTypes.find? (·.qualified == name)).bind (·.make args)
 
-/-- What a type is written as: a name with arguments, or a tuple, function or type parameter, which have none. -/
+/-- What a type is written as: a name with arguments, a declared type by its index in the type table, or a tuple,
+function or type parameter, which have none. -/
 inductive TyHead where
   | named (name : String) (args : List Ty)
+  | decl (i : Nat) (args : List Ty)
   | tuple (ts : List Ty)
   | fn (ps : List Ty) (r : Ty)
   | param (k : Nat)
 
--- Message text: a type index past the table prints as `type<i>`.
-set_option linter.tazuna.silentDefault false in
-def Ty.head (T : List TypeDecl) : Ty → TyHead
+def Ty.head : Ty → TyHead
   | .int => .named "Int" []
   | .str => .named "String" []
   | .bool => .named PreludeTy.bool.decl.name []
   | .list t => .named "List" [t]
-  | .adt i args _ => .named ((T[i]?.map (·.name)).getD s!"type{i}") args
+  | .adt i args _ => .decl i args
   | .dsl k args => .named (DslModule.tazuna.name ++ "." ++ k.name) args
   | .bag a => .named Opaque.bag.type.qualified [a]
   | .table k v => .named Opaque.table.type.qualified [k, v]
@@ -82,7 +82,7 @@ def Ty.head (T : List TypeDecl) : Ty → TyHead
   | .fn ps r => .fn ps r
   | .param k => .param k
 
-#guard [Ty.bag .int, .table .int .str, .point .day, .point .ms, .span, .id].all fun t => match t.head [] with
+#guard [Ty.bag .int, .table .int .str, .point .day, .point .ms, .span, .id].all fun t => match t.head with
   | .named n args => (opaqueTy? n args).any fun u => (Ty.same u t).isSome
   | _ => false
 
@@ -104,12 +104,14 @@ def PreludeTy.doc : PreludeTy → Option String
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
   | .bool | .nil | .result | .option | .next | .pickError => none
 
+/-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
+rejects either. -/
 partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
-  match t.head prelude with
+  match t.head with
   | .tuple ts => .tuple (ts.map Ty.surface)
   | .fn ps r => .fn (ps.map Ty.surface) (Ty.surface r)
   | .named n args => .con n (args.map Ty.surface)
-  | .param _ => .hole (reprStr t)
+  | .decl .. | .param _ => .hole (reprStr t)
 
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
@@ -598,13 +600,13 @@ def byName? (name : String) : Option Prim := all.find? (·.global == name)
 
 end Prim
 
-partial def Ty.writable (n : Nat) : Ty → Bool
-  | .adt i args _ => i < prelude.length && args.all (Ty.writable n)
-  | t => match t.head prelude with
-    | .tuple ts => ts.all (Ty.writable n)
-    | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
-    | .param k => k < n
-    | .named _ args => args.all (Ty.writable n)
+partial def Ty.writable (n : Nat) (t : Ty) : Bool :=
+  match t.head with
+  | .decl i args => i < prelude.length && args.all (Ty.writable n)
+  | .tuple ts => ts.all (Ty.writable n)
+  | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
+  | .param k => k < n
+  | .named _ args => args.all (Ty.writable n)
 
 #guard Prim.all.all fun p =>
   (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length) &&

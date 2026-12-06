@@ -76,46 +76,50 @@ def abbrevDigest (d : String) (others : List String) : String :=
     |>.getD d.length
   String.ofList (d.toList.take n)
 
-def _root_.Tazuna.Smt.Layout.declared (L : Layout) : List Nat :=
-  L.types.filterMap fun (t, _) => match t with
-    | .adt i .. => some i
-    | _ => none
-
--- A type the table does not declare shows by its index.
-set_option linter.tazuna.silentDefault false in
-def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : String :=
-  let name (j : Nat) : String := shortName ((T[j]?.map (·.name)).getD s!"type{j}")
-  let digest (j : Nat) : String := ((T[j]?.map fun d => Sha256.hex (Content.declText d).toUTF8)).getD ""
+def typeName (T : List TypeDecl) (scope : List (Fin T.length)) (i : Fin T.length) : String :=
+  let name (j : Fin T.length) : String := shortName T[j].name
+  let digest (j : Fin T.length) : String := Sha256.hex (Content.declText T[j]).toUTF8
   let others := ((scope.filter fun j => j != i && name j == name i).map digest).filter (· != digest i)
   if others.isEmpty then name i else s!"{name i}~{abbrevDigest (digest i) others}"
 
+def typeIdx? (T : List TypeDecl) (i : Nat) : Option (Fin T.length) := if h : i < T.length then some ⟨i, h⟩ else none
+
+/-- The layout's types the table declares: the pending entry's type has an index past the table, and no name. -/
+def _root_.Tazuna.Smt.Layout.declared (T : List TypeDecl) (L : Layout) : List (Fin T.length) :=
+  L.types.filterMap fun (t, _) => match t with
+    | .adt i .. => typeIdx? T i
+    | _ => none
+
 section
 private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", [], [⟨ctor, [⟨none, .int⟩]⟩]⟩
+private def events (b : String) : List TypeDecl := [eventOf "a" "Added", eventOf "b" b]
+private def named (b : String) (scope : List (Fin 2)) (i : Fin 2) : String := typeName (events b) scope i
 
-#guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0] 0 == "Event"
-#guard (typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0).startsWith "Event~"
-#guard typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 0 !=
-  typeName [eventOf "a" "Added", eventOf "b" "Removed"] [0, 1] 1
-#guard typeName [eventOf "a" "Added", eventOf "b" "Added"] [0, 1] 0 == "Event"
+#guard named "Removed" [0] 0 == "Event"
+#guard (named "Removed" [0, 1] 0).startsWith "Event~"
+#guard named "Removed" [0, 1] 0 != named "Removed" [0, 1] 1
+#guard named "Added" [0, 1] 0 == "Event"
 end
 
-partial def tyText (name : Nat → String) : Ty → String
-  | .adt i args _ => applied (name i) (args.map (tyText name))
-  | t => match t.head [] with
-    | .named n args => applied (shortName n) (args.map (tyText name))
-    | .tuple ts => s!"#({", ".intercalate (ts.map (tyText name))})"
-    | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText name))}) -> {tyText name r}"
-    | .param k => s!"t{k}"
+/-- The text of a type, or none where it holds a type index past the table. -/
+partial def tyText (T : List TypeDecl) (name : Fin T.length → String) (t : Ty) : Option String :=
+  let texts (ts : List Ty) := ts.mapM (tyText T name)
+  match t.head with
+  | .decl i args => return applied (name (← typeIdx? T i)) (← texts args)
+  | .named n args => return applied (shortName n) (← texts args)
+  | .tuple ts => return s!"#({", ".intercalate (← texts ts)})"
+  | .fn ps r => return s!"fn({", ".intercalate (← texts ps)}) -> {← tyText T name r}"
+  | .param k => pure s!"t{k}"
 
-def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable → String
-  | .function t => s!"a value of {tyText name t} is a function where a term is needed"
-  | .equality t => s!"== on {tyText name t} has no term"
-  | .dynamicName => "a handle, command or query named by a value that is no literal"
-  | .builtin n => s!"the built-in {n} has no terms"
-  | .effectClosure => "a kept function returns effects"
-  | .unsortable t => s!"a value of {tyText name t} holds a type variable or a structure value"
-  | .slots t => s!"a value the spec writes of {tyText name t} holds more items than its bounds give"
-  | .tableKey t => s!"a value of {tyText name t} holds a table whose key is no plain value"
+def _root_.Tazuna.Smt.Unencodable.text (T : List TypeDecl) (name : Fin T.length → String) : Unencodable → Option String
+  | .function t => return s!"a value of {← tyText T name t} is a function where a term is needed"
+  | .equality t => return s!"== on {← tyText T name t} has no term"
+  | .dynamicName => pure "a handle, command or query named by a value that is no literal"
+  | .builtin n => pure s!"the built-in {n} has no terms"
+  | .effectClosure => pure "a kept function returns effects"
+  | .unsortable t => return s!"a value of {← tyText T name t} holds a type variable or a structure value"
+  | .slots t => return s!"a value the spec writes of {← tyText T name t} holds more items than its bounds give"
+  | .tableKey t => return s!"a value of {← tyText T name t} holds a table whose key is no plain value"
 
 def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
   [(.bounds, LineField.object [(.atMost, Lean.toJson b.atMostNat), (.except, Json.arr (b.except.map fun c =>
@@ -127,7 +131,9 @@ def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (Lis
   if left || !fits then some scope else none
 
 def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (LineField × Json) :=
-  (.undecided .unencodable, [(.gap, Json.str (l.text (typeName T L.declared)))])
+  match l.text T (typeName T (L.declared T)) with
+  | some gap => (.undecided .unencodable, [(.gap, Json.str gap)])
+  | none => (.internal .engine, [(.message, Json.str "a layout gap names a type index past the type table")])
 
 structure Options where
   model : Option String := none

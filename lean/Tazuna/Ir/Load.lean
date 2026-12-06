@@ -80,7 +80,8 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
       | none => fail pos s!"{n} needs the type argument {v}"
     demand c n args'
   let st ← get
-  let owner := if args.isEmpty then name else s!"{name}({", ".intercalate (args.map (showTy T))})"
+  let owner ← if args.isEmpty then pure name
+    else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
   let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
   let ⟨t, body⟩ ← (inGlobal c g.name do
     let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
@@ -252,8 +253,10 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
   let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", .converterBug⟩
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
-  | none => throw ⟨pr.c.file root.name, some root.pos,
-      s!"root {root.name} has type {showTy pr.T t}; it must be {showTy pr.T rootTy}", .converterBug⟩
+  | none =>
+    let shown := do pure (← showTy pr.T t, ← showTy pr.T rootTy)
+    let (got, want) ← shown.mapError fun f => ⟨pr.c.file root.name, f.pos, f.message, f.cause⟩
+    throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} has type {got}; it must be {want}", .converterBug⟩
 
 def loadRoot (rootTy : Ty) (p : Surface.Program) : Except (List LoadError) (Program rootTy) := do
   let pr ← prepare p p.root

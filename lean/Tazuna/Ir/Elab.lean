@@ -86,13 +86,20 @@ variable (T : List TypeDecl)
 
 def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 
-partial def showTy : Ty → String
+/-- The loader builds every type index from the table, so an index past it is a loader bug, reported as one. -/
+def declAt (i : Nat) : E TypeDecl :=
+  match T[i]? with
+  | some d => pure d
+  | none => throw ⟨none, s!"internal: type index {i} is past the type table", .converterBug⟩
+
+partial def showTy : Ty → E String
   | .dsl .closure [t] | .dsl .effectClosure [t] => showTy t
-  | t => match t.head T with
-    | .named n args => applied n (args.map showTy)
-    | .tuple ts => "#(" ++ ", ".intercalate (ts.map showTy) ++ ")"
-    | .fn ps r => "fn(" ++ ", ".intercalate (ps.map showTy) ++ ") -> " ++ showTy r
-    | .param k => s!"param{k}"
+  | t => match t.head with
+    | .named n args => return applied n (← args.mapM showTy)
+    | .decl i args => return applied (← declAt T i).name (← args.mapM showTy)
+    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.mapM showTy) ++ ")"
+    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.mapM showTy) ++ ") -> " ++ (← showTy r)
+    | .param k => pure s!"param{k}"
 
 partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
@@ -119,8 +126,11 @@ partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Boo
   | .var n, t => match σ.lookup n with
     | some u => (Ty.same u t).isSome
     | none => true
-  | .con n args, t => match t.head T with
-    | .named m ts => n == m && args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+  | .con n args, t =>
+    let fits (ts : List Ty) := args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+    match t.head with
+    | .named m ts => n == m && fits ts
+    | .decl i ts => typeIndex T n == some i && fits ts
     | .tuple _ | .fn .. | .param _ => false
   | .fn ps r, .fn qs u =>
     ps.length == qs.length && (ps.zip qs).all (fun (a, t) => annotationFits σ a t) && annotationFits σ r u
@@ -179,10 +189,10 @@ def place {α} (pos : At) (what : String) (labels : List (Option String)) (first
 def castPat {Δ : List Ty} (pos : At) (u t : Ty) (p : Pat u Δ) : E (Pat t Δ) :=
   match Ty.same u t with
   | some ⟨h⟩ => pure (h ▸ p)
-  | none => fail pos s!"pattern for {showTy T u} on {showTy T t}"
+  | none => do fail pos s!"pattern for {← showTy T u} on {← showTy T t}"
 
-def checkPatTy (pos : At) (ann : SurfaceTy) (t : Ty) : E Unit :=
-  if annotationFits T σ ann t then pure () else fail pos s!"pattern annotated with a type that is not {showTy T t}"
+def checkPatTy (pos : At) (ann : SurfaceTy) (t : Ty) : E Unit := do
+  unless annotationFits T σ ann t do fail pos s!"pattern annotated with a type that is not {← showTy T t}"
 
 def lookupDecl (pos : At) (name : String) : E ((i : Nat) × (d : TypeDecl) × PLift (T[i]? = some d)) := do
   let some i := typeIndex T name | fail pos s!"unknown type {name}"
@@ -209,19 +219,19 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
       let some n := Literal.parseInt text | fail pos s!"not a Gleam Int literal: {text}"
       match Ty.same .int t with
       | some ⟨h⟩ => pure ⟨[], h ▸ .int n⟩
-      | none => fail pos s!"Int pattern on {showTy T t}"
+      | none => fail pos s!"Int pattern on {← showTy T t}"
     | .str text =>
       let s ← strLit pos text
       match Ty.same .str t with
       | some ⟨h⟩ => pure ⟨[], h ▸ .str s⟩
-      | none => fail pos s!"String pattern on {showTy T t}"
+      | none => fail pos s!"String pattern on {← showTy T t}"
     | .tuple items =>
       match t with
       | .tuple ts =>
-        unless ts.length == items.length do fail pos s!"tuple pattern of {items.length} on {showTy T (.tuple ts)}"
+        unless ts.length == items.length do fail pos s!"tuple pattern of {items.length} on {← showTy T (.tuple ts)}"
         let ⟨Δ, ps⟩ ← elabPats ts items
         pure ⟨Δ, ← castPat T pos (.tuple ts) t (.tuple ps)⟩
-      | t => fail pos s!"tuple pattern on {showTy T t}"
+      | t => fail pos s!"tuple pattern on {← showTy T t}"
     | .ctor type variant args spread =>
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       match t with
@@ -230,7 +240,7 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
       let (v, _) ← variantIndex pos d Ty.boolAlts variant
       pure ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       | .adt j targs vs =>
-      unless i == j do fail pos s!"{type}.{variant} pattern on {showTy T t}"
+      unless i == j do fail pos s!"{type}.{variant} pattern on {← showTy T t}"
       let (v, labels) ← variantIndex pos d vs variant
       let placed := args.map fun | .mk p l pat => ({ pos := p, label := l, value := pat } : Placed _)
       let slots ← place pos s!"pattern {variant}" labels [] placed [] spread
@@ -240,7 +250,7 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
         | _ => .mk pos (.hole "_") (.discard "_")
       let ⟨Δ, ps⟩ ← elabPats (vs.get v).fields pats
       pure ⟨Δ, ← castPat T pos (.adt j targs vs) t (.ctor v ps)⟩
-      | t => fail pos s!"{type}.{variant} pattern on {showTy T t}"
+      | t => fail pos s!"{type}.{variant} pattern on {← showTy T t}"
     | .as p n =>
       let ⟨Δ, p'⟩ ← elabPat t p
       let p'' ← castList (F := Pat t) pos (Pat.as p')
@@ -333,7 +343,7 @@ def coerce {Γ : List Ty} (pos : At) (want got : Ty) (e : ExprAt At G Γ got) : 
   let _ := cx
   match Ty.same got want with
   | some ⟨h⟩ => pure (h ▸ e)
-  | none => fail pos s!"expected {showTy T want}, found {showTy T got}"
+  | none => do fail pos s!"expected {← showTy T want}, found {← showTy T got}"
 
 partial def gleamTy : Ty → Ty
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy t
@@ -351,7 +361,7 @@ def annotated {Γ : List Ty} (pos : At) (ann : SurfaceTy) (r : (t : Ty) × ExprA
   let want ← toTyAt cx pos ann
   match Ty.same (gleamTy r.1) want with
   | some _ => pure r
-  | none => fail pos s!"annotated {showTy T want}, computed {showTy T r.1}"
+  | none => fail pos s!"annotated {← showTy T want}, computed {← showTy T r.1}"
 
 def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ a) (b : Ty) (r : ExprAt At G Γ b) :
     E ((c : Ty) × ExprAt At G Γ c) := do
@@ -370,7 +380,7 @@ def elabBin {Γ : List Ty} (pos : At) (op : String) (a : Ty) (l : ExprAt At G Γ
     if h : a.comparable = true then
       let r ← coerce cx pos a b r
       return ⟨.bool, ExprAt.bin (if op == "==" then .eq h else .ne h) l r⟩
-    else refuse .incomparable pos s!"`{op}` on {showTy T a}, which holds functions: Gleam compares functions by \
+    else refuse .incomparable pos s!"`{op}` on {← showTy T a}, which holds functions: Gleam compares functions by \
       reference, which means nothing in a spec"
   | _ => fail pos s!"unknown operator {op}"
 
@@ -422,12 +432,12 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
         let args ← typeArgs cx pos n p.sig.tvars targs
         if h : p.ok args = true then pure ⟨_, .prim p args h⟩
         else
-          let named := (p.sig.tvars.zip args).map fun (v, t) => s!"{v} = {showTy T t}"
+          let named ← (p.sig.tvars.zip args).mapM fun (v, t) => do pure s!"{v} = {← showTy T t}"
           if let some k := p.sig.needsEq.find? fun k => !(args[k]?.map Ty.comparable).getD false then
             refuse .incomparable pos s!"{n} compares values of its type {(p.sig.tvars[k]?).getD "?"}, here \
-              {(args[k]?.map (showTy T)).getD "?"}, which holds functions"
+              {← (args[k]?.mapM (showTy T)).map (·.getD "?")}, which holds functions"
           else if let some t := args.find? (!·.isData) then
-            refuse .structureValue pos s!"{n} keeps its values as data, but {showTy T t} holds a structure value, \
+            refuse .structureValue pos s!"{n} keeps its values as data, but {← showTy T t} holds a structure value, \
               which has no constant ({", ".intercalate named})"
           else fail pos s!"{n} takes {p.sig.tvars.length} type arguments, given {args.length}"
       else
@@ -445,25 +455,25 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
       elabExpr sc (etaCapture pos ann p r label f before after)
     | .field record label =>
       let ⟨rt, re⟩ ← elabExpr sc record
-      let .adt i targs vs := rt | fail pos s!"field {label} of {showTy T rt}"
+      let .adt i targs vs := rt | fail pos s!"field {label} of {← showTy T rt}"
       let re ← coerce cx pos (.adt i targs vs) rt re
       let some d := T[i]? | fail pos "internal: type index"
       let some (k, ft) := d.accessor label
         | fail pos s!"{d.name} has no field labelled {label} shared by every variant"
       let ft := ft.inst targs
-      let some ⟨hk⟩ := Ty.fieldAt k ft vs | fail pos s!"internal: field {label} of {showTy T rt}"
+      let some ⟨hk⟩ := Ty.fieldAt k ft vs | fail pos s!"internal: field {label} of {← showTy T rt}"
       pure ⟨ft, .field label k hk re⟩
     | .index tuple k =>
       let ⟨tt, te⟩ ← elabExpr sc tuple
-      let .tuple ts := tt | fail pos s!"index {k} of {showTy T tt}"
+      let .tuple ts := tt | fail pos s!"index {k} of {← showTy T tt}"
       let te ← coerce cx pos (.tuple ts) tt te
       if hk : k < ts.length then pure ⟨ts.get ⟨k, hk⟩, .index te ⟨k, hk⟩⟩
       else fail pos s!"index {k} of a tuple of {ts.length}"
     | .update type variant record fields =>
       let ⟨i, d, _⟩ ← lookupDecl T pos type
       let ⟨rt, re⟩ ← elabExpr sc record
-      let .adt j targs vs := rt | fail pos s!"record update of {showTy T rt}"
-      unless i == j do fail pos s!"{variant} update of {showTy T rt}"
+      let .adt j targs vs := rt | fail pos s!"record update of {← showTy T rt}"
+      unless i == j do fail pos s!"{variant} update of {← showTy T rt}"
       let (_, labels) ← variantIndex pos d vs variant
       let [fs] := vs | fail pos s!"record update on {type}, which has several variants"
       let given ← fields.mapM fun
@@ -494,11 +504,11 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
       for (p, t) in params.zip tys do
         let .mk n _ a := p
         if let some a := a then
-          unless annotationFits T cx.σ a t do fail pos s!"parameter {n} annotated with a type that is not {showTy T t}"
+          unless annotationFits T cx.σ a t do fail pos s!"parameter {n} annotated with a type that is not {← showTy T t}"
       let pl : Scope := (params.map fun | .mk n _ _ => n).zip tys
       let ⟨bt, be⟩ ← elabExpr (pl ++ sc) body
       if let some a := ret then
-        unless annotationFits T cx.σ a bt do fail pos s!"return annotated with a type that is not {showTy T bt}"
+        unless annotationFits T cx.σ a bt do fail pos s!"return annotated with a type that is not {← showTy T bt}"
       let be ← castList (F := fun Γ => ExprAt At G Γ bt) pos be (b := tys ++ ctx sc)
       pure ⟨.fn tys bt, .lam be⟩
     | .block stmts => elabBlock sc pos stmts
@@ -525,7 +535,7 @@ partial def elabExpr (sc : Scope) : Surface.Expr → E ((t : Ty) × ExprAt At G 
         pure ⟨want, .case (.tuple ses) cs hc⟩
     | .list items =>
       let want ← toTyAt cx pos ann
-      let .list t := want | fail pos s!"list annotated {showTy T want}"
+      let .list t := want | fail pos s!"list annotated {← showTy T want}"
       pure ⟨.list t, .list (← elabItems sc t items)⟩
     | .tuple items =>
       let ⟨ts, es⟩ ← elabExprs sc items
@@ -550,8 +560,8 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
     unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} annotated Bool"
     let (v, _) ← variantIndex pos d Ty.boolAlts variant
     return ⟨.bool, .bool (v.val == 0)⟩
-  let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {showTy T want}"
-  unless i == j do fail pos s!"{type}.{variant} annotated {showTy T want}"
+  let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {← showTy T want}"
+  unless i == j do fail pos s!"{type}.{variant} annotated {← showTy T want}"
   let (v, labels) ← variantIndex pos d vs variant
   if args.isEmpty && !labels.isEmpty then
     fail pos s!"{variant} used as a function value"
@@ -562,7 +572,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
 partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Surface.Arg)
     (first last : List Slot) : E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
-  let .fn ps r := ft | fail pos s!"call of {showTy T ft}"
+  let .fn ps r := ft | fail pos s!"call of {← showTy T ft}"
   let fe ← coerce cx pos (.fn ps r) ft fe
   let labels := match f with
     | .mk _ _ (.ref n _) => match Prim.byName? n with
@@ -576,7 +586,7 @@ partial def elabCall (sc : Scope) (pos : At) (f : Surface.Expr) (args : List Sur
 partial def applyTo (sc : Scope) (pos : At) (f : Surface.Expr) (arg : Slot) :
     E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨ft, fe⟩ ← elabExpr sc f
-  let .fn [p] r := ft | fail pos s!"pipe into {showTy T ft}, which does not take one argument"
+  let .fn [p] r := ft | fail pos s!"pipe into {← showTy T ft}, which does not take one argument"
   let fe ← coerce cx pos (.fn [p] r) ft fe
   pure ⟨r, .call fe (.cons (← elabSlot sc p arg) .nil)⟩
 
@@ -588,7 +598,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
       let ⟨u0, x⟩ ← elabExpr sc e
       coerce cx e.pos u u0 x
     | .callback pos pats rest => do
-      let .fn ps ret := u | fail pos s!"use callback where {showTy T u} is expected"
+      let .fn ps ret := u | fail pos s!"use callback where {← showTy T u} is expected"
       coerce cx pos u (.fn ps ret) (← elabUse sc pos pats rest ps ret)
   let used := usesE 0 (← source sc)
   let bs := sc.zipIdx.filter fun (_, i) => used.contains i
@@ -606,7 +616,7 @@ partial def elabKept {r : Ty} (sc : Scope) (u : Ty) (pos : At) (src : Slot)
   else if hΓ : (Ty.tuple (ctx sc')).isData = true then close pos env hΓ (by simpa using hF) body
   else
     let (n, t) := (sc'.find? (!·.2.isData)).getD ("", .int)
-    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {showTy T t}, a structure \
+    refuse .keptCapture pos s!"a function the spec keeps captures `{n}`, which holds a {← showTy T t}, a structure \
       value Lean cannot keep as data: capture only the data the function reads"
 
 partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option SurfaceTy)) (rest : List Surface.Stmt)
@@ -614,7 +624,7 @@ partial def elabUse (sc : Scope) (pos : At) (pats : List (Surface.Pat × Option 
   unless ps.length == pats.length do fail pos s!"use binds {pats.length} values; the callback takes {ps.length}"
   for ((_, ann), t) in pats.zip ps do
     if let some a := ann then
-      unless annotationFits T cx.σ a t do fail pos s!"use pattern annotated with a type that is not {showTy T t}"
+      unless annotationFits T cx.σ a t do fail pos s!"use pattern annotated with a type that is not {← showTy T t}"
   let named := pats.mapIdx fun k (p, _) => match p with
     | .mk _ _ (.var n) => (n, none)
     | .mk _ _ (.discard _) => ("", none)
@@ -633,15 +643,15 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (ExprAt At G (ctx sc
   if let .dsl .closure [u] := t then
     let k ← elabKept sc u pos src fun site env hΓ hF body =>
       if ht : u.isData = true then pure (.close site env hΓ hF ht body)
-      else refuse .structureValue pos s!"a function the spec keeps has the type {showTy T u}, which holds a \
+      else do refuse .structureValue pos s!"a function the spec keeps has the type {← showTy T u}, which holds a \
         structure value, and a structure value has no constant"
     return ← coerce cx pos t (.dsl .closure [u]) k
   if let .dsl .effectClosure [.fn ps r] := t then
     let k ← elabKept sc (.fn ps r) pos src fun site env hΓ hF body =>
       if hps : (Ty.tuple ps).isData = true then
         if hr : r.isData = false then pure (.closeEffect site env hΓ hF hps hr body)
-        else fail pos s!"internal: a kept function returning effects returns {showTy T r}, which is data"
-      else refuse .structureValue pos s!"a function the spec keeps takes {showTy T (.tuple ps)}, which holds a \
+        else do fail pos s!"internal: a kept function returning effects returns {← showTy T r}, which is data"
+      else do refuse .structureValue pos s!"a function the spec keeps takes {← showTy T (.tuple ps)}, which holds a \
         structure value, and a structure value has no constant"
     return ← coerce cx pos t (.dsl .effectClosure [.fn ps r]) k
   match src with
@@ -649,7 +659,7 @@ partial def elabSlot (sc : Scope) (t : Ty) (src : Slot) : E (ExprAt At G (ctx sc
     let ⟨u, x⟩ ← elabExpr sc e
     coerce cx e.pos t u x
   | .callback pos pats rest =>
-    let .fn ps r := t | fail pos s!"use callback where {showTy T t} is expected"
+    let .fn ps r := t | fail pos s!"use callback where {← showTy T t} is expected"
     coerce cx pos t (.fn ps r) (← elabUse sc pos pats rest ps r)
 
 partial def elabSlots (sc : Scope) (pos : At) :
@@ -686,7 +696,7 @@ partial def elabLetValue (sc : Scope) (pos : At) (ann : Option SurfaceTy) (value
     E ((t : Ty) × ExprAt At G (ctx sc) t) := do
   let ⟨t, x⟩ ← elabExpr sc value
   if let some a := ann then
-    unless annotationFits T cx.σ a t do fail pos s!"let annotated with a type that is not {showTy T t}"
+    unless annotationFits T cx.σ a t do fail pos s!"let annotated with a type that is not {← showTy T t}"
   pure ⟨t, x⟩
 
 partial def elabBlock (sc : Scope) (pos : At) : List Surface.Stmt → E ((t : Ty) × ExprAt At G (ctx sc) t)
@@ -742,7 +752,7 @@ partial def elabClauses (sc : Scope) (pos : At) (st r : Ty)
         pure ⟨_, _, .guarded p ge be rest.2.2⟩
     let bound ← alts.mapM fun alt => do
       let ⟨Δ, _⟩ ← pat alt
-      pure (((Δ.filter (·.1 != "")).map fun (n, t) => (n, showTy T t)).mergeSort fun a b => a.1 ≤ b.1)
+      pure ((← (Δ.filter (·.1 != "")).mapM fun (n, t) => do pure (n, ← showTy T t)).mergeSort fun a b => a.1 ≤ b.1)
     if let b :: bs := bound then
       unless bs.all (· == b) do fail pos "alternatives bind different variables"
     else fail pos "a clause has no pattern"
