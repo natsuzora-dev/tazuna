@@ -242,7 +242,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
           let met ← (found.responses.lookup j).mapM fun h => do
-            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [(.outcome, Json.str lateTag)])
+            pure (← foundRun pre (responseTrace chk resp (found.hitPath h)), h.depth, [])
           pure ⟨met, .violated, .notViolated, Assumption.ofRuns.map .run⟩
         | .pair a b, _ => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do

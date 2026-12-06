@@ -160,8 +160,6 @@ def outcomeArms : List (String × List Slot) :=
     | .accepted => [(Outcome.Tag.accepted.name, [])]
     | .halted => Halt.Tag.all.map fun h => (h.name, haltSlots h)
 
-def lateTag : String := "late"
-
 def ruleShape : Shape := .obj [req .rule, opt .machine "for an invariant of a machine's instances"]
 
 def variantSlot : Slot := opt .variant "for a kind of one variant of the input's type"
@@ -297,7 +295,7 @@ def LineField.spec : LineField → FieldSpec
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"an input's value, as wire values: the step's, or an effect's", .wire⟩
   | .after => ⟨"the state the step reaches before its invariant check, null where the step does not reach it", .wire⟩
-  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace; late for a response explore broke", .oneOf [.union outcomeArms, .enum [lateTag]]⟩
+  | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace", .union outcomeArms⟩
   | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
   | .breaks => ⟨"each part of the response the step breaks: opensLate (a trigger has no deadline within its time), movesLater (an open deadline goes or moves later without its answer) or passes (a clock line passes an open deadline)", .list (.enum (Ir.ResponseV.Part.Tag.all.map (·.name)))⟩

@@ -172,7 +172,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
     `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .trace, req .steps,
-      onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name])]⟩
+      onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
     .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
       `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
