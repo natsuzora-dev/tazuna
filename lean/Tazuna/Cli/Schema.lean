@@ -285,7 +285,7 @@ def LineField.spec : LineField → FieldSpec
   | .assumes => ⟨"what the verdict assumes, each with checkedBy, who checks that it holds: verify (verify replaying the implementation's traces) or semantics (the spec's own semantics, judged on tazuna's other lines). Tags: idsShownBeforeUse (ids the service made are used only after an out line showed them; outside ids are unrestricted), stepsTaken (no step of the run faults or is refused), stepsBeforeLastTaken (no step before the last faults or is refused), timerLate (machine fires each timer at most lateBy milliseconds after its deadline), timerUnbounded (machine fires each timer at or after its deadline, however late) and invariantTaken (an invariant, rule, of the service or of machine, taken as holding before the step, which the run did not prove). Sorted in that order, then by machine and rule", .list assumedShape⟩
   | .checkedBy => ⟨"who checks that an assumption holds", .enum Cli.CheckedBy.ctorNames⟩
   | .lateBy => ⟨"the most milliseconds a machine fires a timer after its deadline", .int⟩
-  | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type", .list ownShape⟩
+  | .widened => ⟨"a commute line's own kinds that stand for any handle or site of their type, none where both are exact", .list ownShape⟩
   | .scope => ⟨"the model the verdict rests on and the values of it the verdict reads, as the model writes them", scopeShape⟩
   | .coverage => ⟨"what explore covered of the scope: its depth, why it stopped, what its inputs tried and left untried, and the time uses it does not cover", coverageShape⟩
   | .model => ⟨"the model's name", .str⟩

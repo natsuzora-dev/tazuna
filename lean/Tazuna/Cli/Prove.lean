@@ -457,8 +457,10 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
       step.field ++ fields ++ q.target?.toList.flatMap widenedField))
 where
-  widenedField (g : Target) : List (LineField × Json) :=
-    (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
+  widenedField : Target → List (LineField × Json)
+    | g@(.commute ..) =>
+      [(.widened, Json.arr (((widened.find? (·.1 == g)).toList.flatMap (·.2)).map (·.json)).toArray)]
+    | _ => []
   assumes (g : Target) : LineField × Json :=
     assumesField <| match g with
       | .commute .. => Step.Assumption.ofSteps.map .run

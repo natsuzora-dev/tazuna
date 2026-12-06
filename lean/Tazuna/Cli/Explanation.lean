@@ -25,7 +25,7 @@ open Slot
 
 def position : List Slot := [opt .line "where the error has a position", opt .col "where the error has a position"]
 
-def widenedSlot : Slot := opt .widened "on a commute line, where an own kind stands for any handle or site of its type"
+def widenedSlot : Slot := onTag .widened [.target, .tag] [Cli.Target.Tag.commute.name]
 
 def stepSlot : Slot := onTag .step [.target, .tag] (Cli.targetTags.filter (· != Cli.Target.Tag.commute.name))
 
