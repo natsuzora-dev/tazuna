@@ -9,7 +9,7 @@ open Lean (Json)
 fields share a key, and `LineField.spec` gives each one meaning and one shape. -/
 inductive LineField where
   | message | file | line | col | service | scenario | scenarioStep | step | trace | snapshot
-  | target | tag | rule | machine | command | query | request | external | name | variant | source | response | within
+  | target | tag | rule | machine | command | query | request | external | requester | name | variant | source | response | within
   | payload | digest | firstOwn | secondOwn | firstInput | secondInput
   | cause | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count | ms
   | assumes | checkedBy | lateBy | widened

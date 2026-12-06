@@ -76,9 +76,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
-  let undecided (step : Option String) (r : Unencodable) : Except String (SearchResult α) :=
+  let undecided (step : Option InputStep) (r : Unencodable) : Except String (SearchResult α) :=
     let (kind, fields) := gapLine c.T s.L r
-    .ok (.undecided kind (step.toList.map ((.step, Json.str ·)) ++ fields))
+    .ok (.undecided kind (step.toList.map ((.step, ·.json)) ++ fields))
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
@@ -163,7 +163,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
   match gap with
-  | some (inp, r) => return undecided (some (inp.text (answerName (Content.sites c.T c.program.defs) (shapes s.v)))) r
+  | some (inp, r) => return undecided (some (inp.step (answerStep (Content.sites c.T c.program.defs) (shapes s.v)))) r
   | none =>
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
@@ -173,7 +173,7 @@ end
 def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
-    (an : Fin (shapes v).length → String) (xs : List (KindAsk L T P v senv coded)) : IO (Except String
+    (an : Fin (shapes v).length → InputStep) (xs : List (KindAsk L T P v senv coded)) : IO (Except String
     (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs
@@ -222,7 +222,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.T c.P v sv.senv sv.coded with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerName info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
@@ -243,7 +243,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
             if a || goal.isFalse then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs
-                [(["break", v.name, g.text, e.inp.place (answerName info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
+                [(["break", v.name, g.text, e.inp.place (answerStep info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
             match t with

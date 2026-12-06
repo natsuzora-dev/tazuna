@@ -1,2 +1,2 @@
-{"kind":"Prove.violated","rules":[{"rule":"under 50"}],"service":"counter","state":{"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[],"records":{"tag":"Records","total":60}},"step":"initial","target":{"rule":"under 50","tag":"invariant"}}
+{"kind":"Prove.violated","rules":[{"rule":"under 50"}],"service":"counter","state":{"fresh":0,"machines":{},"nextId":0,"now":0,"pending":[],"records":{"tag":"Records","total":60}},"target":{"rule":"under 50","tag":"invariant"}}
 {"kind":"Target.final","service":"counter","target":{"rule":"under 50","tag":"invariant"},"verdict":"Prove.violated"}

@@ -53,19 +53,19 @@ def requesterText : {ks : List Ty} → RequesterShape ks → String
   | _, .machine m _ => m
   | _, .reaction r => r
 
-def _root_.Tazuna.Smt.SymInput.text {L : Layout} (an : Fin shs.length → String) : SymInput L v shs n → String
-  | .command i .. => "command " ++ (v.commands.get i).name
-  | .query i .. => "query " ++ (v.queries.get i).name
+def _root_.Tazuna.Smt.SymInput.step {L : Layout} (an : Fin shs.length → InputStep) : SymInput L v shs n → InputStep
+  | .command i .. => .command (v.commands.get i).name
+  | .query i .. => .query (v.queries.get i).name
   | .answer k .. => an k
-  | .unmatched .. => "unmatched answer"
-  | .event i _ => (InputKind.event (v.subscriptions.get i).source (v.subscriptions.get i).name none).text
-  | .clock _ none => "clock"
-  | .clock _ (some ⟨j, _⟩) => "clock firing " ++ (v.machines.get j).name
+  | .unmatched .. => .unmatched
+  | .event i _ => .event (v.subscriptions.get i).source (v.subscriptions.get i).name
+  | .clock _ none => .clock none
+  | .clock _ (some ⟨j, _⟩) => .clock (some (v.machines.get j).name)
 
-def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → String) (inp : SymInput L v shs n) : String :=
+def _root_.Tazuna.Smt.SymInput.place {L : Layout} (an : Fin shs.length → InputStep) (inp : SymInput L v shs n) : String :=
   match inp with
-  | .answer k j .. => s!"{inp.text an} {(k : Nat)} {(j : Nat)}"
-  | _ => inp.text an
+  | .answer k j .. => s!"{(inp.step an).text} {(k : Nat)} {(j : Nat)}"
+  | _ => (inp.step an).text
 
 end
 
@@ -303,6 +303,16 @@ def _root_.Tazuna.Ir.InputKind.json (k : InputKind) : Json :=
 def OwnName.json (o : OwnName) : Json :=
   LineField.object ([(.tag, .str o.kind.tag.name), (.name, .str o.name), (.payload, .str o.label)] ++
     (o.digest.map ((.digest, Json.str ·))).toList)
+
+def InputStep.json : InputStep → Json
+  | .command n => LineField.object [(.tag, .str InputStep.Tag.command.name), (.name, .str n)]
+  | .query n => LineField.object [(.tag, .str InputStep.Tag.query.name), (.name, .str n)]
+  | .answer x n r p d => LineField.object ([(.tag, .str InputStep.Tag.answer.name), (.external, .str x), (.name, .str n),
+    (.requester, .str r), (.payload, .str p)] ++ (d.map ((.digest, Json.str ·))).toList)
+  | .unmatched => LineField.object [(.tag, .str InputStep.Tag.unmatched.name)]
+  | .event o n => LineField.object ([(.tag, .str InputStep.Tag.event.name)] ++ (o.map ((.source, Json.str ·))).toList ++
+    [(.name, .str n)])
+  | .clock m => LineField.object ([(.tag, .str InputStep.Tag.clock.name)] ++ (m.map ((.machine, Json.str ·))).toList)
 
 def Target.json : Target → Json
   | .fault g => g.json

@@ -1,5 +1,5 @@
-{"kind":"Prove.notViolated","service":"watcher","step":"initial","target":{"rule":"in step","tag":"invariant"}}
-{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":"command see"}
-{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":"clock"}
+{"kind":"Prove.notViolated","service":"watcher","target":{"rule":"in step","tag":"invariant"}}
+{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":{"name":"see","tag":"command"}}
+{"gap":"a value of fn(Int) -> Int is a function where a term is needed","kind":"Undecided.unencodable","service":"watcher","step":{"tag":"clock"}}
 {"kind":"Target.final","service":"watcher","target":{"rule":"in step","tag":"invariant"},"verdict":"Undecided.unencodable"}
 {"kind":"Target.final","service":"watcher","target":{"tag":"cascade"},"verdict":"Undecided.unencodable"}

@@ -24,6 +24,31 @@ inductive Target where
   | pair (first second : InputKind)
 deriving DecidableEq, Repr
 
+/-- The input kind a prove question is about: prove asks per command, query, answer shape, event source and clock line,
+not per variant. -/
+inductive InputStep where
+  | command (name : String)
+  | query (name : String)
+  /-- An answer to the external's request `name`, sent by the requester (a machine or reaction) with the payload's
+  literal parts, and the start of its send site's digest where another answer kind agrees on all of those. -/
+  | answer (external name requester payload : String) (digest : Option String)
+  /-- An answer that matches no pending request. -/
+  | unmatched
+  | event (source : Option String) (name : String)
+  | clock (machine : Option String)
+deriving DecidableEq, Repr
+
+/-- The words `--only` matches a step by. -/
+def InputStep.text : InputStep → String
+  | .command n => "command " ++ n
+  | .query n => "query " ++ n
+  | .answer x n r p none => s!"answer {x}.{n} to {r} {p}"
+  | .answer x n r p (some d) => s!"answer {x}.{n} to {r} {p} ~{d}"
+  | .unmatched => "unmatched answer"
+  | .event o n => (InputKind.event o n none).text
+  | .clock none => "clock"
+  | .clock (some m) => "clock firing " ++ m
+
 def plainByte (n : Nat) : Bool :=
   let c := Char.ofNat n
   n < 128 && (c.isAlphanum || c == '_' || c == '-')

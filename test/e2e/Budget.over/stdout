@@ -1,9 +1,9 @@
-{"kind":"Prove.notViolated","service":"counter","step":"initial","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"command":"add","rule":"grows","tag":"ensures"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"command add","target":{"tag":"cascade"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"clock","target":{"rule":"not negative","tag":"invariant"}}
-{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":"clock","target":{"tag":"cascade"}}
+{"kind":"Prove.notViolated","service":"counter","target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"name":"add","tag":"command"},"target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"name":"add","tag":"command"},"target":{"command":"add","rule":"grows","tag":"ensures"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"name":"add","tag":"command"},"target":{"tag":"cascade"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"tag":"clock"},"target":{"rule":"not negative","tag":"invariant"}}
+{"assumes":[{"checkedBy":"verify","tag":"idsShownBeforeUse"}],"kind":"Prove.proved","service":"counter","step":{"tag":"clock"},"target":{"tag":"cascade"}}
 {"budget":1,"kind":"Budget.over","measure":"questions","model":"model","spent":11}
 {"budget":0,"kind":"Budget.within","measure":"undecided","model":"model","spent":0}
 {"kind":"Target.final","service":"counter","target":{"rule":"not negative","tag":"invariant"},"verdict":"Prove.proved"}

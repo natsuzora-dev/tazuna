@@ -51,6 +51,7 @@ ctor_tags Ir.BehaviorTarget
 ctor_tags Ir.InputKind
 ctor_tags Cli.RequestKind
 ctor_tags Cli.Target
+ctor_tags Cli.InputStep
 ctor_tags Ir.ResponseV.Part
 
 /-- When a slot's field is on its object. -/
@@ -170,15 +171,25 @@ where
     | .event => [opt .source "where the service or an external lists the event's source", req .name, variantSlot]
     | .clock => [opt .machine "for a clock line that fires a machine's timer"]
 
+def stepShape : Shape := .union (Cli.InputStep.Tag.all.map fun t => (t.name, slots t))
+where
+  slots : Cli.InputStep.Tag → List Slot
+    | .command | .query => [req .name]
+    | .answer => [req .external, req .name, req .requester, req .payload,
+      opt .digest "where another answer kind has the same external, name, requester and payload"]
+    | .unmatched => []
+    | .event => [opt .source "where the service or an external lists the event's source", req .name]
+    | .clock => [opt .machine "for a clock line that fires a machine's timer"]
+
 def ownShape : Shape := .union (Cli.RequestKind.Tag.all.map fun t => (t.name,
   [req .name, req .payload, opt .digest "where a kind of other content has its name and payload"]))
 
-def targetShape : Shape := .union (Cli.Target.Tag.all.flatMap fun
+def targetArms : List (String × List Slot) := Cli.Target.Tag.all.flatMap fun
   | .fault => FaultTarget.Tag.all.map fun t => (t.name, fault t)
   | .response => [(Cli.Target.Tag.response.name, [req .response, req .within])]
   | .behavior => BehaviorTarget.Tag.all.map fun t => (t.name, behavior t)
   | .commute => [(Cli.Target.Tag.commute.name, [req .firstOwn, req .secondOwn])]
-  | .pair => [(Cli.Target.Tag.pair.name, [req .firstInput, req .secondInput])])
+  | .pair => [(Cli.Target.Tag.pair.name, [req .firstInput, req .secondInput])]
 where
   fault : FaultTarget.Tag → List Slot
     | .invariant => [opt .machine "for an invariant of a machine's instances", req .rule]
@@ -193,6 +204,11 @@ where
     | .answered => [req .query]
     | .event => [opt .variant "for an event of one variant"]
     | .request => [req .external, req .name]
+
+def targetShape : Shape := .union targetArms
+
+/-- Every tag of a target. -/
+def Cli.targetTags : List String := targetArms.map (·.1)
 
 def assumedShape : Shape := .union (Cli.Assumed.Tag.all.flatMap fun
   | .run => Step.Assumption.Tag.all.map fun t => (t.name, [req .checkedBy])
@@ -229,7 +245,7 @@ def LineField.spec : LineField → FieldSpec
   | .service => ⟨"the service", .str⟩
   | .scenario => ⟨"the scenario", .str⟩
   | .scenarioStep => ⟨"the scenario's step, from 1", .int⟩
-  | .step => ⟨"the input kind the question is about", .str⟩
+  | .step => ⟨"the input kind the question is about: a command or query, an answer to an external's request from a requester, an answer that matches no pending request, an event of a source, or a clock line, which may fire a machine's timer", stepShape⟩
   | .trace => ⟨"the trace file, as a path from the working directory: the one verify read, or the one explore or search wrote under the directory given", .str⟩
   | .snapshot => ⟨"the snapshot file", .str⟩
   | .target => ⟨"the target, as tag and fields: a fault target (invariant, ensures, cascade, effect), a response (within: its time limit in milliseconds), a behavior target (accepted, rejected, invalidCaller, invalid, answered, event, request), commute (two own kinds) or pair (two input kinds)", targetShape⟩
@@ -240,13 +256,14 @@ def LineField.spec : LineField → FieldSpec
   | .query => ⟨"a query's name", .str⟩
   | .request => ⟨"the name of a request: a command or query of the service, or an external's", .str⟩
   | .external => ⟨"an external's name", .str⟩
+  | .requester => ⟨"the machine or reaction whose send made the request an answer answers", .str⟩
   | .name => ⟨"a handle's name: a command, a query, an external's request or a source's event", .str⟩
   | .variant => ⟨"a variant's name", .str⟩
   | .source => ⟨"the service or external that lists an event's source", .str⟩
   | .response => ⟨"a response's name", .str⟩
   | .within => ⟨"a response's time limit, in milliseconds", .int⟩
-  | .payload => ⟨"the literal parts of the payload an own kind's send writes, or (_)", .str⟩
-  | .digest => ⟨"the start of a digest of an own kind's site, which tells two kinds of one name and payload apart", .str⟩
+  | .payload => ⟨"the literal parts of the payload the kind's send writes, or (_)", .str⟩
+  | .digest => ⟨"the start of a digest of the kind's send site, which tells apart two kinds its other fields do not", .str⟩
   | .firstOwn => ⟨"a commute target's first own kind", ownShape⟩
   | .secondOwn => ⟨"a commute target's second own kind", ownShape⟩
   | .firstInput => ⟨"a pair target's first input kind", inputKindShape⟩

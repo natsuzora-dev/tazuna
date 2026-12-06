@@ -27,6 +27,11 @@ def position : List Slot := [opt .line "where the error has a position", opt .co
 
 def widenedSlot : Slot := opt .widened "on a commute line, where an own kind stands for any handle or site of its type"
 
+def stepSlot : Slot := onTag .step [.target, .tag] (Cli.targetTags.filter (· != Cli.Target.Tag.commute.name))
+
+def undecidedStep : Slot :=
+  opt .step "for prove, except on a commute question, and for search where one input kind's step has the gap"
+
 def questionTarget : Slot := opt .target "absent for a question about the bounds, which no target names"
 
 def InternalKind.explanation : InternalKind → Explanation
@@ -126,17 +131,17 @@ where
 
 def ProveKind.explanation : ProveKind → Explanation
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
-    [req .service, req .target, req .step, req .assumes]⟩
+    [req .service, req .target, stepSlot, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
     .theorems [`Tazuna.Smt.line_within, `Tazuna.Smt.run_lines, `Tazuna.Smt.resp_line_within],
-    [req .service, req .target, req .step, req .assumes, req .scope, widenedSlot]⟩
+    [req .service, req .target, stepSlot, req .assumes, req .scope, widenedSlot]⟩
   | .violated => ⟨docOf% ProveKind.violated, initEvaluated,
-    [req .service, req .target, req .step, req .state, req .rules]⟩
-  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target, req .step]⟩
+    [req .service, req .target, req .state, req .rules]⟩
+  | .notViolated => ⟨docOf% ProveKind.notViolated, initEvaluated, [req .service, req .target]⟩
   | .unproved => ⟨docOf% ProveKind.unproved,
     .theorems [`Tazuna.Smt.cti_sound, `Tazuna.Ir.step_settled, `Tazuna.Smt.resp_cti, `Tazuna.Smt.commute_cti,
       `Tazuna.Ir.commute_violates],
-    [req .service, req .target, req .step, req .state, onTag .input target stepped,
+    [req .service, req .target, stepSlot, req .state, onTag .input target stepped,
       onTag .after target stepped, onTag .outcome target stepped, onTag .out target stepped,
       onTag .firstEffect target commute, onTag .secondEffect target commute,
       onTag .firstThenSecond target commute, onTag .secondThenFirst target commute,
@@ -187,10 +192,10 @@ def ExploreKind.explanation : ExploreKind → Explanation
 
 def UndecidedKind.explanation : UndecidedKind → Explanation
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
-    [req .service, questionTarget, opt .step "for prove, and for search where one input kind's step has the gap",
+    [req .service, questionTarget, undecidedStep,
       opt .depth "for search", narrowed .cause (Smt.Unknown.Tag.all.map (·.name)), req .scope, widenedSlot]⟩
   | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
-    [req .service, questionTarget, opt .step "for prove, and for search where one input kind's step has the gap",
+    [req .service, questionTarget, undecidedStep,
       req .gap, widenedSlot]⟩
   | .tryLimit => ⟨s!"{docOf% UndecidedKind.tryLimit} The most tries verify makes is a fixed number: {Trace.tryLimit}.",
     .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line]⟩

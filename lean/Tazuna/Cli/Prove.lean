@@ -61,12 +61,19 @@ def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
 
 inductive LineStep where
   | initial
-  | kind (index : Nat) (text : String)
+  | kind (index : Nat) (step : InputStep)
   | commute (place : Nat) (text : String)
 
 def LineStep.text : LineStep → String
   | .initial => "initial"
-  | .kind _ t | .commute _ t => t
+  | .kind _ s => s.text
+  | .commute _ t => t
+
+/-- The step a line prints: only an input kind's, since a commute's restates its target and the initial state's its
+kind. -/
+def LineStep.field : LineStep → List (LineField × Json)
+  | .kind _ s => [(.step, s.json)]
+  | .initial | .commute .. => []
 
 def lineKey (service : String) (target : Target) : Option LineStep → String
   | some step => s!"{service}/{target.text}/{step.text}"
@@ -245,13 +252,14 @@ def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key :
 
 -- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
 set_option linter.tazuna.silentDefault false in
-def answerName (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
-    String :=
-  let base (sh : PendingShape e) : String :=
-    s!"answer {sh.external}.{sh.name} to {requesterText sh.requester} {((info.lookup sh.onAnswer.site.toSiteName).map (·.label)).getD "(_)"}"
+def answerStep (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+    InputStep :=
+  let base (sh : PendingShape e) : String × String × String × String :=
+    (sh.external, sh.name, requesterText sh.requester, ((info.lookup sh.onAnswer.site.toSiteName).map (·.label)).getD "(_)")
   let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
-  if others.isEmpty then base shs[k] else s!"{base shs[k]} ~{abbrevDigest (dig shs[k]) others}"
+  let (x, n, r, p) := base shs[k]
+  .answer x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
 def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf T r.input r.value)])
@@ -323,14 +331,14 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut gapKinds : List Nat := []
   let rules := ruleNamesOf v
   let info := Content.sites c.T c.program.defs
-  let an := answerName info (shapes v)
+  let an := answerStep info (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
-    let step := LineStep.kind k (inp.text an)
+    let step := LineStep.kind k (inp.step an)
     let asked := Sound.get (stepAsk L c.T c.P v senv sv.coded inp) (stepAsk_ofService sv.mem c.T senv inp
     (proveInputs_sub hinp))
     shows := match shows, asked with
@@ -427,9 +435,9 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
     (respLeft : Target → Bool) (widened : List (Target × List OwnName)) (firing : List Assumed) :
     Report → Option (Kind × List (LineField × Json))
   | ⟨s, .initial, .target g, .unsat⟩ =>
-    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text)])
+    some (.prove .notViolated, [(.service, Json.str s), targetField spec s g])
   | ⟨s, step, .target g, .unsat⟩ =>
-    let common := [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text), assumes g] ++
+    let common := [(.service, Json.str s), targetField spec s g] ++ step.field ++ [assumes g] ++
       widenedField g
     let bounds := match g with
       | .commute .. => some whole
@@ -441,14 +449,13 @@ def lineOf (spec : SpecV) (m : RunModel) (unproved : List Target) (past : LineSt
   | ⟨_, _, .bound, .unsat⟩ | ⟨_, _, .bound, .model _⟩ | ⟨_, _, .respBound _, .unsat⟩ | ⟨_, _, .respBound _, .model _⟩ =>
     none
   | ⟨s, .initial, .target g, .model fields⟩ =>
-    some (.prove .violated, [(.service, Json.str s), targetField spec s g, (.step, Json.str LineStep.initial.text)] ++
-      fields)
+    some (.prove .violated, [(.service, Json.str s), targetField spec s g] ++ fields)
   | ⟨s, step, .target g, .model fields⟩ =>
-    some (.prove .unproved, [(.service, Json.str s), targetField spec s g, (.step, Json.str step.text)] ++ fields ++
+    some (.prove .unproved, [(.service, Json.str s), targetField spec s g] ++ step.field ++ fields ++
       [assumes g] ++ widenedField g)
   | ⟨s, step, q, .undecided k fields⟩ =>
     some (k, m.undecided k ([(.service, Json.str s)] ++ (q.target?.map (targetField spec s)).toList ++
-      [(.step, Json.str step.text)] ++ fields ++ q.target?.toList.flatMap widenedField))
+      step.field ++ fields ++ q.target?.toList.flatMap widenedField))
 where
   widenedField (g : Target) : List (LineField × Json) :=
     (widened.find? (·.1 == g)).toList.map fun (_, ws) => (.widened, Json.arr (ws.map (·.json)).toArray)
