@@ -68,54 +68,58 @@ def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : Strin
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.cause⟩
 
-partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (name : String) (args : List Ty) :
-    LoadM T base Unit := do
-  if ((← get).glob name args).isSome then return
-  let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", .converterBug⟩
-  let σ := g.sig.tvars.zip args
-  for (n, pos, targs) in g.refs do
-    let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
-    let args' ← inGlobal c g.name <| h.sig.tvars.mapM fun v => match targs.lookup v with
-      | some t => match toTy T σ t with | .ok t => pure t | .error e => fail pos e
-      | none => fail pos s!"{n} needs the type argument {v}"
-    demand c n args'
-  let st ← get
-  let owner ← if args.isEmpty then pure name
-    else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
-  let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
-  let ⟨t, body⟩ ← (inGlobal c g.name do
-    let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
-    let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
-    match g.body with
-    | .fn params ret b =>
-      let tys ← params.mapM fun (_, _, s) => ty s
-      let rt ← ty ret
-      let pl : Scope := (params.map (·.2.1)).zip tys
-      let ⟨bt, be⟩ ← elabExpr cx pl b
-      let be ← coerce cx b.pos rt bt be
-      let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
-      pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
-    | .const s v =>
-      let want ← ty s
-      let ⟨vt, ve⟩ ← elabExpr cx [] v
-      pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
-  let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
-    modify (·.push (key p)); pure p) |>.run #[])).2
-  let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
-  let body : ExprAt SiteName st.G [] t := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
-    let i ← modifyGet fun i => (i, i + 1)
-    pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
-  let raw := Content.ofExpr T id body
-  let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
-  let infos := (Content.collect raw).map (Content.info older)
-  let body ← body.mapSitesM fun s => match infos.lookup s with
-    | some i => pure { s with digest := i.digest, label := i.label }
-    | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
-  let next : LoadState T base :=
-    { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
-      done := ((name, args), st.G.length, t) :: st.done,
-      content := (Content.reduce 10000 (Content.inline older raw), st.content) }
-  set next
+/-- `fuel` bounds the chain of globals elaborated one inside another; `findCycle` leaves no global reaching itself, so
+`c.globals.length` is enough and running out means a loader bug. -/
+def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) : Nat → String → List Ty →
+    LoadM T base Unit
+  | 0, name, _ => throw ⟨none, none, s!"internal: {name} sits under more globals than the program has", .converterBug⟩
+  | fuel + 1, name, args => do
+    if ((← get).glob name args).isSome then return
+    let some g := c.globals.find? (·.name == name) | throw ⟨none, none, s!"internal: unknown global {name}", .converterBug⟩
+    let σ := g.sig.tvars.zip args
+    for (n, pos, targs) in g.refs do
+      let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
+      let args' ← inGlobal c g.name <| h.sig.tvars.mapM fun v => match targs.lookup v with
+        | some t => match toTy T σ t with | .ok t => pure t | .error e => fail pos e
+        | none => fail pos s!"{n} needs the type argument {v}"
+      demand c fuel n args'
+    let st ← get
+    let owner ← if args.isEmpty then pure name
+      else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
+    let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
+    let ⟨t, body⟩ ← (inGlobal c g.name do
+      let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
+      let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
+      match g.body with
+      | .fn params ret b =>
+        let tys ← params.mapM fun (_, _, s) => ty s
+        let rt ← ty ret
+        let pl : Scope := (params.map (·.2.1)).zip tys
+        let ⟨bt, be⟩ ← elabExpr cx pl b
+        let be ← coerce cx b.pos rt bt be
+        let be ← castList (F := fun Γ => ExprAt At st.G Γ rt) g.pos be (b := tys ++ [])
+        pure (⟨.fn tys rt, .lam be⟩ : (t : Ty) × ExprAt At st.G [] t)
+      | .const s v =>
+        let want ← ty s
+        let ⟨vt, ve⟩ ← elabExpr cx [] v
+        pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
+    let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
+      modify (·.push (key p)); pure p) |>.run #[])).2
+    let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
+    let body : ExprAt SiteName st.G [] t := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
+      let i ← modifyGet fun i => (i, i + 1)
+      pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
+    let raw := Content.ofExpr T id body
+    let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
+    let infos := (Content.collect raw).map (Content.info older)
+    let body ← body.mapSitesM fun s => match infos.lookup s with
+      | some i => pure { s with digest := i.digest, label := i.label }
+      | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
+    let next : LoadState T base :=
+      { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,
+        done := ((name, args), st.G.length, t) :: st.done,
+        content := (Content.reduce 10000 (Content.inline older raw), st.content) }
+    set next
 
 partial def findCycle (c : LoadContext) : Except LoadError Unit := do
   let rec visit (path : List String) (finished : List String) (g : Global) : Except LoadError (List String) := do
@@ -238,7 +242,7 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   one <| findCycle c
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
   let (_, errors) := globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>
-    match (demand c g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : LoadM T Defs.nil Unit).run st with
+    match (demand c globals.length g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : LoadM T Defs.nil Unit).run st with
     | .ok ((), st') => (st', errors)
     | .error e => (st, if errors.any e.same then errors else errors ++ [e])
   unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
@@ -249,7 +253,7 @@ def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.
   let some root := pr.c.globals.find? (·.name == name) | throw ⟨none, none, s!"root {name} is not defined", .converterBug⟩
   unless root.sig.tvars.isEmpty && root.sig.labels.isSome do
     throw ⟨pr.c.file root.name, some root.pos, s!"root {root.name} must be a function without type variables", .converterBug⟩
-  let ((), st) ← (demand pr.c name [] : LoadM pr.T base Unit).run st
+  let ((), st) ← (demand pr.c pr.c.globals.length name [] : LoadM pr.T base Unit).run st
   let some ⟨t, v⟩ := st.glob name [] | throw ⟨none, none, "internal: root not elaborated", .converterBug⟩
   match Ty.same t rootTy with
   | some ⟨h⟩ => pure ⟨st, h ▸ v⟩
