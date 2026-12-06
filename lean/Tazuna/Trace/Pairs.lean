@@ -59,13 +59,35 @@ def undN (y : Tree Name) : List Name := y.leaves.filter (und ∘ bn)
 
 abbrev Cons := List (List Key × List Name)
 
+/-- The item of a one-item list. -/
+def one? {α : Type} : List α → Option α
+  | [a] => some a
+  | _ => none
+
+theorem one?_eq {α : Type} {l : List α} {a : α} : one? l = some a ↔ l = [a] := by
+  constructor
+  · intro h; unfold one? at h; split at h <;> simp_all
+  · rintro rfl; rfl
+
+theorem mapM_one? {α γ : Type} {f : α → List γ} : {l : List α} → {ks : List γ} → l.mapM (one? ∘ f) = some ks →
+    l.map (one? ∘ f) = ks.map some ∧ ∀ x ∈ l, ∃ k, f x = [k]
+  | [], ks, h => by cases h; simp
+  | x :: l, ks, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨k, hk, ks', hks', rfl⟩ := h
+    obtain ⟨hm, hl⟩ := mapM_one? hks'
+    refine ⟨by simpa [hm] using hk, fun y hy => ?_⟩
+    rcases List.mem_cons.1 hy with rfl | hy
+    · simp only [Function.comp, one?] at hk; split at hk <;> simp_all
+    · exact hl y hy
+
 def classPairs (xin : List (Tree Key)) (yin : List (Tree Name)) : Option Cons :=
-  let ks := xin.flatMap (undK bk und)
-  let ns := yin.flatMap (undN bn und)
   if xin.all fun x => (undK bk und x).isEmpty then some []
-  else if xin.all (fun x => (undK bk und x).length == 1) && yin.all (fun y => (undN bn und y).length == 1) &&
-      decide ks.Nodup && decide ns.Nodup && ks.length == ns.length then some [(ks, ns)]
-  else none
+  else do
+    let ks ← xin.mapM (one? ∘ undK bk und)
+    let ns ← yin.mapM (one? ∘ undN bn und)
+    if decide ks.Nodup && decide ns.Nodup && ks.length == ns.length then some [(ks, ns)] else none
 
 mutual
 def pairs : Tree Key → Tree Name → Option Cons
@@ -123,15 +145,12 @@ theorem undN_perm (hR : Resp bk bn und β okK okN) {x : Tree Key} {y : Tree Name
     (h : Tree.Same (x.map β) y) : ((undK bk und x).map β).Perm (undN bn und y) := by
   rw [← undN_map hR hx]; exact h.leaves.filter _
 
--- Inside the proof each list has one item, so its head is that item.
-set_option linter.tazuna.silentDefault false in
 theorem classPairs_iff (hR : Resp bk bn und β okK okN) {xin : List (Tree Key)} {yin : List (Tree Name)} {cs : Cons}
     (hxl : ∀ x ∈ xin, ∀ k ∈ x.leaves, okK k) (hyl : ∀ y ∈ yin, ∀ s ∈ y.leaves, okN s)
     (hsk : ∀ x ∈ xin, ∀ y ∈ yin, Tree.Same (x.map bk) (y.map bn)) (hlen : xin.length = yin.length)
     (h : classPairs bk bn und xin yin = some cs) :
     Multi (fun x y => Tree.Same (x.map β) y) xin yin ↔ ∀ c ∈ cs, (c.1.map β).Perm c.2 := by
   unfold classPairs at h
-  simp only at h
   split at h
   · rename_i hnone
     cases h
@@ -143,43 +162,42 @@ theorem classPairs_iff (hR : Resp bk bn und β okK okN) {xin : List (Tree Key)} 
       simp only [List.isEmpty_iff, undK, List.filter_eq_nil_iff, Function.comp] at this
       simpa using this a ha
     exact hR.dec a b (hxl x hx a ha) (hyl y hy b hb) hab hu
-  · split at h
-    · rename_i _ hall
-      cases h
-      simp only [Bool.and_eq_true, List.all_eq_true, beq_iff_eq, decide_eq_true_eq] at hall
-      obtain ⟨⟨⟨⟨hx1, hy1⟩, -⟩, -⟩, -⟩ := hall
-      have one : ∀ {α : Type} [Inhabited α] {l : List α}, l.length = 1 → l = [l.headD default] :=
-        fun {_} _ {l} hl => by
-          match l, hl with
-          | [a], _ => rfl
-      have fl : ∀ {α γ : Type} [Inhabited γ] {f : α → List γ} (l : List α), (∀ x ∈ l, (f x).length = 1) →
-          l.flatMap f = l.map fun x => (f x).headD default := fun {_ _} _ {f} l hl => by
-        induction l with
-        | nil => rfl
-        | cons x l ih =>
-          rw [List.flatMap_cons, List.map_cons, one (hl x (by simp)), ih fun y hy => hl y (by simp [hy])]
-          simp
-      have hxs := fl (f := undK bk und) xin hx1
-      have hys := fl (f := undN bn und) yin hy1
+  · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨ks, hks, ns, hns, h⟩ := h
+    split at h
+    · cases h
+      obtain ⟨hxm, hx1⟩ := mapM_one? hks
+      obtain ⟨hym, hy1⟩ := mapM_one? hns
       simp only [List.mem_singleton, forall_eq]
-      rw [hxs, hys, List.map_map]
+      have key : (ks.map β).Perm ns ↔
+          (xin.map (Option.map β ∘ (one? ∘ undK bk und))).Perm (yin.map (one? ∘ undN bn und)) := by
+        rw [← List.map_map, hxm, hym, List.map_map, show Option.map β ∘ some = some ∘ β from rfl, ← List.map_map]
+        constructor
+        · intro hp; exact hp.map some
+        · intro hp; simpa using hp.filterMap id
+      rw [key]
       constructor
       · intro hm
         refine perm_map_of_multi (Multi.imp_mem (fun x hx y hy hxy => ?_) hm)
         have hp := undN_perm hR (hxl x hx) hxy
-        rw [one (hx1 x hx), one (hy1 y hy), List.map_singleton] at hp
-        simpa using List.perm_singleton.1 hp
+        obtain ⟨a, ha⟩ := hx1 x hx
+        obtain ⟨b, hb⟩ := hy1 y hy
+        rw [ha, hb, List.map_singleton] at hp
+        simpa [ha, hb, one?] using List.perm_singleton.1 hp
       · intro hp
         refine Multi.imp_mem (fun x hx y hy hxy => ?_) (multi_of_perm_map xin yin hp)
+        obtain ⟨a', ha1⟩ := hx1 x hx
+        obtain ⟨b', hb1⟩ := hy1 y hy
+        simp only [Function.comp, ha1, hb1, one?, Option.map_some, Option.some.injEq] at hxy
         refine Tree.same_of_skel bk bn β x y (hsk x hx y hy) fun a ha b hb hab => ?_
         cases hu : und (bk a)
         · exact hR.dec a b (hxl x hx a ha) (hyl y hy b hb) hab hu
         · have ha' : a ∈ undK bk und x := List.mem_filter.2 ⟨ha, by simpa using hu⟩
           have hb' : b ∈ undN bn und y := List.mem_filter.2 ⟨hb, by simpa [← hab] using hu⟩
-          rw [one (hx1 x hx), List.mem_singleton] at ha'
-          rw [one (hy1 y hy), List.mem_singleton] at hb'
+          rw [ha1, List.mem_singleton] at ha'
+          rw [hb1, List.mem_singleton] at hb'
           subst ha' hb'
-          simpa using hxy
+          exact hxy
     · cases h
 
 
@@ -391,19 +409,26 @@ theorem pairsClass_ok (x : Tree Key) : (xin : List (Tree Key)) → (yin : List (
       obtain ⟨a, b, d, e, f⟩ := pairs_ok x _ cs h c hc
       exact ⟨fun k hk => by simp [Tree.leavess, a hk], fun s hs => by simp [Tree.leavess, b hs], d, e, f⟩
     · unfold classPairs at h
-      simp only at h
       split at h
       · cases h; simp
-      · split at h
+      · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+        obtain ⟨ks, hks, ns, hns, h⟩ := h
+        split at h
         · rename_i hall
           cases h
           simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hall
+          have hxm := (mapM_one? hks).1
+          have hym := (mapM_one? hns).1
           simp only [List.mem_singleton, forall_eq]
-          refine ⟨fun k hk => ?_, fun s hs => ?_, hall.1.1.2, hall.1.2, hall.2⟩
-          · obtain ⟨a, ha, hk⟩ := List.mem_flatMap.1 hk
-            rw [Tree.leavess_eq]; exact List.mem_flatMap.2 ⟨a, ha, (List.mem_filter.1 hk).1⟩
-          · obtain ⟨a, ha, hs⟩ := List.mem_flatMap.1 hs
-            rw [Tree.leavess_eq]; exact List.mem_flatMap.2 ⟨a, ha, (List.mem_filter.1 hs).1⟩
+          refine ⟨fun k hk => ?_, fun s hs => ?_, hall.1.1, hall.1.2, hall.2⟩
+          · obtain ⟨a, ha, hak⟩ := List.mem_map.1 (hxm ▸ List.mem_map_of_mem hk : some k ∈ _)
+            have := one?_eq.1 hak
+            rw [Tree.leavess_eq]
+            exact List.mem_flatMap.2 ⟨a, ha, (List.mem_filter.1 (by simp [this] : k ∈ undK bk und a)).1⟩
+          · obtain ⟨a, ha, has⟩ := List.mem_map.1 (hym ▸ List.mem_map_of_mem hs : some s ∈ _)
+            have := one?_eq.1 has
+            rw [Tree.leavess_eq]
+            exact List.mem_flatMap.2 ⟨a, ha, (List.mem_filter.1 (by simp [this] : s ∈ undN bn und a)).1⟩
         · cases h
 termination_by sizeOf x + 1
 end
