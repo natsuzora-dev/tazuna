@@ -122,15 +122,15 @@ theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
   | [], _ :: _, _, _, h, _, _, _ | _ :: _, [], _, _, h, _, _, _ => h.elim
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
-theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
+theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered = true)
     {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
     (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {x : Term (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstanceChecks} {cond : Term .bool}
-    (henc : encodeInstInvariants L T R m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
+    (henc : encodeInstInvariants L R m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
     instBroken M checks =
-      (instancesOf T m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ())) := by
+      (instancesOf m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ())) := by
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨order, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -145,9 +145,9 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
       RelV L m.key (Ty.up _ m.key_data i.key) (c.key.denote M) ∧
       brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ())))
     (fun c y ⟨hk, hb⟩ => ⟨by simp only [inst, instOf]; rw [Ty.up_down]; exact hk, hb⟩) hQ
-  have hsort := forall2_mergeSort (le := keyLEIn M order) (le' := keyLE T m) hQ' (by
+  have hsort := forall2_mergeSort (le := keyLEIn M order) (le' := keyLE m) hQ' (by
     intro a b i j ⟨ha, _⟩ ⟨hb, _⟩
-    have ho := ordOf_rel L T m.key a.key b.key order (need_ok.1 h4) m.key_data i.key j.key ha hb
+    have ho := ordOf_rel L m.key a.key b.key order (need_ok.1 h4) m.key_data i.key j.key ha hb
     simp only [keyLEIn, keyLE, ho.2, Val.toBool])
   unfold instBroken
   rw [forall2_flatMap (fun c i h => h.2) hsort]
@@ -157,22 +157,22 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered T = true)
     erw [Ty.up_table m.key m.state m.table_data m.key_data m.state_data tbl, List.map_map] at this
     refine this.trans (List.Perm.of_eq (List.map_congr_left fun q _ => ?_))
     simp [inst, Ty.down_up]
-  have trans : ∀ a b c : Step.Instance m, keyLE T m a b = true → keyLE T m b c = true → keyLE T m a c = true :=
-    fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp T m.key) h1 h2
-  have total : ∀ a b : Step.Instance m, (keyLE T m a b || keyLE T m b a) = true := by
+  have trans : ∀ a b c : Step.Instance m, keyLE m a b = true → keyLE m b c = true → keyLE m a c = true :=
+    fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp m.key) h1 h2
+  have total : ∀ a b : Step.Instance m, (keyLE m a b || keyLE m b a) = true := by
     intro a b
     simp only [keyLE]
-    rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key) (a := a.key) (b := b.key)]
-    cases Ty.cmp T m.key b.key a.key <;> rfl
-  refine List.Perm.eq_of_pairwise (le := fun a b => keyLE T m a b = true) ?_
+    rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp m.key) (a := a.key) (b := b.key)]
+    cases Ty.cmp m.key b.key a.key <;> rfl
+  refine List.Perm.eq_of_pairwise (le := fun a b => keyLE m a b = true) ?_
     (List.pairwise_mergeSort trans total _) (List.pairwise_mergeSort trans total _)
     ((List.mergeSort_perm _ _).trans (hperm.trans (List.mergeSort_perm _ _).symm))
   intro a b ha hb hab hba
   unfold instancesOf at hb
-  have heq : Ty.cmp T m.key a.key b.key = .eq := Std.OrientedCmp.isLE_antisymm (cmp := Ty.cmp T m.key) hab hba
+  have heq : Ty.cmp m.key a.key b.key = .eq := Std.OrientedCmp.isLE_antisymm (cmp := Ty.cmp m.key) hab hba
   exact eq_of_keysUnique _ (fun (k, x) => instOf m k x) Step.Instance.key (fun _ => rfl) tbl.1 tbl.2
     (hperm.mem_iff.1 ((List.mergeSort_perm _ _).mem_iff.1 ha)) ((List.mergeSort_perm _ _).mem_iff.1 hb)
-    ((Ty.cmp_eq_iff T hko _ _).1 heq)
+    ((Ty.cmp_eq_iff hko _ _).1 heq)
 
 end
 

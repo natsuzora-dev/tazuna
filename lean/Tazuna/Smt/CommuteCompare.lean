@@ -477,7 +477,7 @@ theorem rel0_of_eqFn {t : Ty} (hd : t.isData = true) (hc : t.comparable = true) 
   exact Ty.rel0_deq_right hc (Ty.rel0_refl t hc x) he
 
 theorem insts_of_table {r e : Ty} {m : MachineV r e} {R : ValRen} {t t' : m.table.den0} (h : Ty.rel0 R m.table t t') :
-    Step.Instances.Rel R (instancesIn T m t) (instancesIn T m t') := by
+    Step.Instances.Rel R (instancesIn m t) (instancesIn m t') := by
   have hm : Multi (Step.Instance.Rel R) (t.1.map fun (k, x) => instOf m k x) (t'.1.map fun (k, x) => instOf m k x) :=
     Multi.map (fun _ _ hab => ⟨hab.1, hab.2⟩) h
   exact (hm.perm_left (List.mergeSort_perm _ _).symm).perm_right (List.mergeSort_perm _ _).symm

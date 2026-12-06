@@ -132,11 +132,11 @@ inductive CommuteOrders where
   | secondFaultsInBoth
   | bothFault
 
-def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : CommuteOrders :=
-  match Step.runOwn T a0 e1 with
+def commuteOrders (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : CommuteOrders :=
+  match Step.runOwn a0 e1 with
   | .error _ => .firstFaults
   | .ok b =>
-    match Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2, Step.runOwn T b e2, Step.canonOther T a0 e1 e2 with
+    match Step.runOwn (a0.withFresh (a0.state.fresh + 1)) e2, Step.runOwn b e2, Step.canonOther a0 e1 e2 with
     | .error _, .error _, _ => .secondFaultsInBoth
     | .error _, .ok _, _ => .disabled
     | .ok _, .error _, .error _ => .bothFault
@@ -144,7 +144,7 @@ def commuteOrders (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.ev
     | .ok _, .error _, .ok _ => .faultsInOneOrder
     | .ok _, .ok A, .ok C =>
       let n0 := a0.state.nextId
-      let asD := match Step.runOwn T a0 e2 >>= (Step.runOwn T · e1) with
+      let asD := match Step.runOwn a0 e2 >>= (Step.runOwn · e1) with
         | .ok D => orderTerm id n0 D == orderTerm id n0 A
         | .error _ => false
       if sameUpToSwap a0.state.fresh n0 A C || asD then .sameAsAsked else .differ
@@ -306,22 +306,22 @@ theorem same_meets {A C : Acc v} (h : Same f n0 A C) (hf : A.state.fresh = f + 2
 
 end Complete
 
-theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
+theorem swap_meets (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.state.fresh a0)
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) {c1 D C : Acc v}
-    (h1 : runOwn T a0 e2 = .ok c1) (h2 : runOwn T c1 e1 = .ok D) (hC : canonOther T a0 e1 e2 = .ok C) :
+    (h1 : runOwn a0 e2 = .ok c1) (h2 : runOwn c1 e1 = .ok D) (hC : canonOther a0 e1 e2 = .ok C) :
     orderTerm id a0.state.nextId D = orderTerm (swapFn a0.state.fresh) a0.state.nextId C := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
   have hA := (ha _ (PartialBijection.swap_fixes f)).1
   have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
-  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0)
+  have hl := runOwn_rel hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0)
     (a' := a0.withFresh (f + 1)) (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
-  have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T h1, hf]
+  have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh h1, hf]
   rcases hl with ⟨h1', -⟩ | ⟨b, c', R', hb1, hc1, hc, hb, -, -, hn, hl1, hw1⟩
   · rw [h1] at h1'; exact h1'.elim
   rw [h1] at hb1; cases hb1
   have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
-  have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
+  have hl2 := runOwn_rel hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
   have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
   rw [← hb1] at hl2
   simp only [canonOther, hf, hc1, bind, Except.bind] at hC
@@ -332,7 +332,7 @@ theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : B
   simp only [pure, Except.pure, Except.ok.injEq] at hC
   subst hC
   simp only [Acc.withFresh] at hn hn' hl1 hl2 hw1 hw2
-  have hfD : D.state.fresh = f + 2 := by rw [runOwn_fresh T h2, hfr1]
+  have hfD : D.state.fresh = f + 2 := by rw [runOwn_fresh h2, hfr1]
   have hrel := (hd.withFresh D.state.fresh (f + 2)).mapWire
     (σ := wireSwap a0.state.nextId c'.state.nextId d'.state.nextId) wireSwap_inj fun _ => wireSwap_lt
   have hw : ∀ i < a0.state.nextId,
@@ -346,17 +346,17 @@ theorem swap_meets (T : List TypeDecl) (hv : v.Equivariant) {a0 : Acc v} (ha : B
   rfl
 
 
-theorem commute_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffectV v.event}
-    (hr : (commuteOrders T a0 e1 e2).violated = true) : ¬ Step.Commutes T a0 e1 e2 := by
+theorem commute_violates {a0 : Step.Acc v} {e1 e2 : OwnEffectV v.event}
+    (hr : (commuteOrders a0 e1 e2).violated = true) : ¬ Step.Commutes a0 e1 e2 := by
   intro hc
   unfold commuteOrders at hr
-  cases h1 : Step.runOwn T a0 e1 with
+  cases h1 : Step.runOwn a0 e1 with
   | error _ => rw [h1] at hr; simp [CommuteOrders.violated] at hr
   | ok b =>
     rw [h1] at hr
     obtain ⟨hc1, hc2⟩ := hc b h1
-    cases h2 : Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 <;>
-      cases h3 : Step.runOwn T b e2 <;> cases h4 : Step.canonOther T a0 e1 e2 <;>
+    cases h2 : Step.runOwn (a0.withFresh (a0.state.fresh + 1)) e2 <;>
+      cases h3 : Step.runOwn b e2 <;> cases h4 : Step.canonOther a0 e1 e2 <;>
       simp only [h2, h3, h4] at hr hc1 hc2
     all_goals first
       | exact (hc2 _ rfl).elim
@@ -368,7 +368,7 @@ theorem commute_violates (T : List TypeDecl) {a0 : Step.Acc v} {e1 e2 : OwnEffec
     have hs : Same a0.state.fresh a0.state.nextId A C :=
       (hc1 c rfl).elim id fun h => h.1.elim
     have hf : A.state.fresh = a0.state.fresh + 2 := by
-      rw [runOwn_fresh T h3, runOwn_fresh T h1]
+      rw [runOwn_fresh h3, runOwn_fresh h1]
     simp [same_meets hs hf, CommuteOrders.violated] at hr
 
 end Tazuna.Ir

@@ -226,7 +226,7 @@ its step from `S` holds with a well-formed input within the written bounds of va
 stays within the bounds and meets `goal`, and the state its step leaves; or the gap of its encoding. -/
 def unrollKind (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (sel : Term .int)
     (inp : SymInput L v (shapes v) senv.nT) : Except (SymInput L v (shapes v) senv.nT × EncodeGap) (KindPart L v senv.nT) :=
-  match encodeStep L T P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
+  match encodeStep L P v senv S inp, inp.validT L S.fresh, need (lacksDatas inp.dataTys) (inp.wf L) with
   | .ok t, .ok valid, .ok wf =>
     let picks := selectsT sel ⟨inp, t⟩
     .ok ⟨⟨inp, t⟩, picks,
@@ -246,7 +246,7 @@ def unrollOne (goal : StepGoal L v senv.nT) (S : SymState L v (shapes v)) (shown
     (p : Option (PickKind v)) : StepPart L v senv.nT :=
   let sel : Term .int := .var b
   let (inps, e) := placeKinds (unrollKinds v (shapes v) senv.nT (i != 0)) (b + 1)
-  let rs := (inps.filter fun inp => p.all (· == inp.kind)).map fun inp => unrollKind L T P v senv goal S shown sel inp
+  let rs := (inps.filter fun inp => p.all (· == inp.kind)).map fun inp => unrollKind L P v senv goal S shown sel inp
   let oks := rs.filterMap fun | .ok x => some x | .error _ => none
   let gaps := rs.filterMap fun | .error x => some x | .ok _ => none
   let S' := (oks.foldr (fun x r => SymState.ite x.picks x.after r) S).share
@@ -261,7 +261,7 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
     List (Option (PickKind v)) → UnrollPart L v senv.nT
   | [] => ⟨[], [], [], [], S⟩
   | p :: fs =>
-    let o := unrollOne L T P v senv .taken S shown i b p
+    let o := unrollOne L P v senv .taken S shown i b p
     let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
@@ -272,13 +272,13 @@ def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
   pure ⟨dts, [], [], [], [], [], S0⟩
 
 def extendBase (B : UnrollBase L v senv.nT) (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
-  let r := unrollSteps L T P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
+  let r := unrollSteps L P v senv B.last (B.steps.flatMap (·.shows)) B.steps.length B.tys.length fs
   let vars ← r.tys.mapM fun ty => need (lacks ty) (L.sort? ty)
   pure ⟨B.datatypes, B.tys ++ r.tys, B.vars ++ vars, B.asserts ++ r.asserts, B.steps ++ r.steps, B.gaps ++ r.gaps,
     r.last⟩
 
 def unrollBase (fs : List (Option (PickKind v))) : Except EncodeGap (UnrollBase L v senv.nT) := do
-  extendBase L T P v senv (← initBase L v senv) fs
+  extendBase L P v senv (← initBase L v senv) fs
 
 theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B) :
     initState L v = some B.last ∧ L.datatypes? = some B.datatypes ∧ B.tys = [] ∧ B.vars = [] ∧ B.asserts = [] ∧
@@ -289,7 +289,7 @@ theorem initBase_ok {B : UnrollBase L v senv.nT} (hB : initBase L v senv = .ok B
   cases pure_ok.1 hB
   exact ⟨need_ok.1 hS0, need_ok.1 hdts, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     B.tys.mapM L.sort? = some B.vars := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -299,7 +299,7 @@ theorem unrollBase_vars {fs : List (Option (PickKind v))} {B : UnrollBase L v se
   cases pure_ok.1 hB
   simpa [ht, hv] using mapM_need hvars
 
-theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L T P v senv fs = .ok B) :
+theorem unrollBase_dts {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT} (hB : unrollBase L P v senv fs = .ok B) :
     L.datatypes? = some B.datatypes := by
   simp only [unrollBase] at hB
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB

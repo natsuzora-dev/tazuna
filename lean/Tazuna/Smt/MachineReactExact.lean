@@ -101,7 +101,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
     {me : MachineEnv L m} {o : ReactOut L m} {cond : Term .bool} {hrT : r.termCoded = true} {heT : e.termCoded = true}
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond)) :
     Holds M cond ↔ m.instances.appFits L.count (recs, ()) ∧
-      allFit (m.instances.fn (recs, ())) (keyFits L.count m (instancesOf T m tbl) recs tnow ev) := by
+      allFit (m.instances.fn (recs, ())) (keyFits L.count m (instancesOf m tbl) recs tnow ev) := by
   have hkd := m.key_data
   have hcodes := hrc
   obtain ⟨⟨ic, c1⟩, g1, hrc'⟩ := bind_ok.1 hcodes
@@ -147,7 +147,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
   have hlen : (slotsOf (L.dtOf (.bag m.key)) me.instances.dt me.instances.n [L.sort m.key] bag).length ≤ firsts.length := by
     rw [firstSlots_length (L := L) m.key _ [] _ firsts h11]; exact Nat.le_refl _
   have hF := forall2_zip_left hlen (mapM_ok _ _ _ h12)
-  rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf T m tbl) recs tnow ev (Ty.down _ hkd y)) _ ?_ hSB
+  rw [allT_slots_exact (P := fun y => keyFits L.count m (instancesOf m tbl) recs tnow ev (Ty.down _ hkd y)) _ ?_ hSB
     hyB hF]
   · rw [Ty.up_bag _ hbagT hkd] at hpB
     constructor
@@ -164,7 +164,7 @@ theorem react_exact (m : MachineV r e) (hpl : m.key.plain = true) {rc : ReactCod
       rw [hX]; simp [holds_ite, hf, Val.toBool, holds_tt]
     · obtain ⟨zk, hzk, hzr⟩ := hey
       have hzr' : RelV L m.key (Ty.up _ hkd (Ty.down _ hkd y)) zk := by rw [Ty.up_down]; exact hzr
-      exact (react_at (T := T) m hpl _ hon recs tnow ev hrec hnow hevc tbl hS hp hh me.next
+      exact (react_at m hpl _ hon recs tnow ev hrec hnow hevc tbl hS hp hh me.next
         (initial_rel m (need_ok.1 h9)) me.stateDefault.term (effect_codeRel m g4 hc4) (nil_rel h3') hf hzk
         (Ty.down _ hkd y) hzr' hg).2 hx
 

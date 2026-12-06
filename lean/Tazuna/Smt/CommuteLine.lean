@@ -149,14 +149,14 @@ theorem coverModel_prefix {base : List Val} (rest : List Val) {n : Nat} (h : n <
   rw [coverModel_vars (L := L) (w := base[n]) (by rw [List.getElem?_append_left h, List.getElem?_eq_getElem h]),
     coverModel_vars (List.getElem?_eq_getElem h)]
 
-theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s)
+theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s)
     {x1 x2 : OwnEffectV v.event}
     (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z) (he2 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x2) z) :
     ∃ (M0 : Model) (Mw : Nat → (Nat → Nat) → Model), (∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w)) ∧
       (∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n) ∧
       (∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n)) ∧
       (∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws)) ∧
-      (∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L T = some s) ∧
+      (∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L = some s) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M0.vars (commuteVar v)) ∧
       RelV L (.dsl .effect [v.event]) (EffectV.own x2) (M0.vars (commuteVar v + 1)) := by
   obtain ⟨⟨pv, hpv, hsome⟩, -⟩ := hW
@@ -253,7 +253,7 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
     rw [Nat.zero_add, hbase w ws j (by simp [base]; omega)]
     exact coverModel_vars (by rw [List.getElem?_append_left hj, List.getElem?_eq_getElem hj])
   refine ⟨coverModel L base, Mw, hfam, fun w ws n h => hbase w ws n (hbl ▸ h), fun w ws n hn => ?_, fun w ws => ?_,
-    fun w ws => decode_embedState 0 T s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals (hst w ws),
+    fun w ws => decode_embedState 0 s pv hpv (fun sm h => (hkeys sm h).2.1) vals hvals (hst w ws),
     by rw [hv1]; exact hz1, by rw [hv2]; exact hz2⟩
   · by_cases hlt : n < commuteVar v + 2
     · have h' : n < (commuteTys v).length := by simp [hpl, commuteVar, stateWidth] at hlt ⊢; omega
@@ -283,8 +283,8 @@ theorem commute_model (hL : SortedLayout L) {s : State v} (hkeys : Step.KeysOk T
 theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event}
-    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (CommuteFits L.count T a0 x1 x2) p)
-    (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
+    (hall : ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded (CommuteFits L.count a0 x1 x2) p)
+    (hkeys : Step.KeysOk a0.state) (hW : Within L (shapes v) a0.state)
     (hsupp : Step.StateBelowCounter a0.state) (hqk : Step.QueueOk P a0)
     (hsa : Step.BelowCounter a0) (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2) (he1 : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x1) z)
@@ -293,7 +293,7 @@ theorem commutes_at {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant
     (hco : coQueued P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site x2.site = true)
     (hp1 : x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site)) :
-    Step.Commutes T a0 x1 x2 := by
+    Step.Commutes a0 x1 x2 := by
   obtain ⟨M0, Mw, hfam, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW he1 he2
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl

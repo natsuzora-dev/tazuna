@@ -65,7 +65,7 @@ theorem instantLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (R.point .ms) (in
 variable (T : List TypeDecl)
 
 mutual
-theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (leavesIn idLeaf t x)
+theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf t x).Perm (leavesIn idLeaf t x)
   | .list t, xs => by
     simp only [Ir.idsOf, leavesIn]
     exact perm_flatMap_congr xs fun a _ => idsOf_perm t a
@@ -80,19 +80,19 @@ theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf T t x).Perm (leaves
   | .adt _ _ vs, x => idsOfAlts_perm vs x
   | .id, _ => .refl _
   | .int, _ | .str, _ | .point _, _ | .fn .., _ | .param _, _ | .dsl .., _ | .span, _ | .bool, _ => .refl _
-theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs T ts x).Perm (leavessIn idLeaf ts x)
+theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (Ir.idsOfs ts x).Perm (leavessIn idLeaf ts x)
   | [], () => .refl _
   | t :: ts, (x, xs) => (idsOf_perm t x).append (idsOfs_perm ts xs)
 theorem idsOfAlts_perm : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (Ir.idsOfAlts T vs x).Perm (leavesAltsIn idLeaf vs x)
+    (Ir.idsOfAlts vs x).Perm (leavesAltsIn idLeaf vs x)
   | [], x => nomatch x
   | ⟨_, fs, _⟩ :: _, .inl x => idsOfs_perm fs x
   | _ :: vs, .inr y => idsOfAlts_perm vs y
 end
 
 theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
-    Multi (IdV.Rel R) (Ir.idsOf T t x) (Ir.idsOf T t y) :=
-  ((leavesIn_rel idLeaf_rel _ _ _ h).perm_left (idsOf_perm T t x).symm).perm_right (idsOf_perm T t y).symm
+    Multi (IdV.Rel R) (Ir.idsOf t x) (Ir.idsOf t y) :=
+  ((leavesIn_rel idLeaf_rel _ _ _ h).perm_left (idsOf_perm t x).symm).perm_right (idsOf_perm t y).symm
 
 end Ids
 
@@ -416,7 +416,7 @@ theorem sortInts_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l
   have h1 := eraseDups_sort_rel hz
   rwa [int_sort_perm_eq hp] at h1
 
-theorem held_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) :
+theorem held_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) :
     Multi (R.ctr.point .ms) a.held b.held := by
   unfold Node.held
   simp only
@@ -441,11 +441,11 @@ theorem around_rel {P : ValRen} {l l' : List Int} (h : Multi (P.point .ms) l l')
     (fun x y hxy => Multi.of_forall2
       ⟨by simpa [Int.sub_eq_add_neg] using point_add hxy (-1), hxy, point_add hxy 1, trivial⟩) h)
 
-theorem times_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
+theorem times_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.times sc) (b.times sc) :=
   around_rel (spread_rel _ (Multi.cons h.state.2.2.2.1 (held_rel ho h)))
 
-theorem clockTimes_rel (ho : Ordered T v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
+theorem clockTimes_rel (ho : Ordered v) (sc : Tries) {a b : Node v} (h : NodeRen R a b) :
     Forall2 (R.ctr.point .ms) (a.clockTimes sc) (b.clockTimes sc) := by
   have hnow := h.state.2.2.2.1
   unfold Node.clockTimes
@@ -488,13 +488,13 @@ theorem dueAt_ren {r e : Ty} {R : ValRen} {m : MachineV r e} (hm : m.Equivariant
     obtain ⟨b1, b2⟩ := b
     exact decide_eq_decide.2 (ValRen.point_ms_iff hab.1 hnow).2.1
 
-theorem clockLines_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
+theorem clockLines_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {t t' : Int} (ht : R.ctr.point .ms t t') :
     Forall2 (Input.Renaming R) (clockLines a t) (clockLines b t') := by
   refine ⟨.clock ht .none, forall2_flatMap_same _ fun j _ => forall2_map2 (fun i i' hi => .clock ht (.some j hi.1))
     (forall2_filter (fun i i' hi => dueAt_ren (ho.equi.machines _ (List.get_mem _ _)) h.state.1 ht hi)
       (machinesGet_ren h.state.2.1 j))⟩
 
-theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v)
+theorem inputsOf_rel {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered v)
     (hmo : R.ctr.Mono) (sc : Tries) {a b : Node v} (ha : PendingInv P a.state) (h : NodeRen R a b) :
     Forall2 (Input.Renaming R) (inputsOf sc a) (inputsOf sc b) := by
   have hw : ∀ t ∈ v.wireTys, t.comparable = true := fun t ht => (Trace.wire_ordered chk ht).2
@@ -675,7 +675,7 @@ theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result
 
 abbrev TrigRel (R : ValRen) (a b : v.event.den0 × Int) : Prop := Ty.rel0 R v.event a.1 b.1 ∧ R.point .ms a.2 b.2
 
-theorem watchStep_rel (ho : Ordered T v) {resp : ResponseV v.records v.event} (hresp : resp ∈ v.responses)
+theorem watchStep_rel (ho : Ordered v) {resp : ResponseV v.records v.event} (hresp : resp ∈ v.responses)
     {m m' : Moment v.event} (ht : R.ctr.point .ms m.time m'.time) (hev : Forall2 (Ty.rel0 R.ctr v.event) m.events m'.events)
     {trs trs' : List (v.event.den0 × Int)} (htrs : Forall2 (TrigRel R.ctr) trs trs') :
     (watchStep resp m trs).1 = (watchStep resp m' trs').1 ∧
@@ -708,7 +708,7 @@ theorem zipIdx_filter_eq {α β : Type} {r : (Bool × α) → (Bool × β) → P
     split <;> simp only [List.map_cons, zipIdx_filter_eq h1 (k + 1) h]
   | [], _ :: _, _, h | _ :: _, [], _, h => h.elim
 
-theorem watchNext_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
+theorem watchNext_rel (ho : Ordered v) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
     (hr : ResultRen R r r') :
     (watchNext a r).1 = (watchNext b r').1 ∧ WatchRel R.ctr (watchNext a r).2 (watchNext b r').2 := by
   unfold watchNext
@@ -725,52 +725,52 @@ theorem watchNext_rel (ho : Ordered T v) {a b : Node v} (h : NodeRen R a b) {r r
   exact ⟨zipIdx_filter_eq (fun _ _ h => h.1) 0 hsteps, forall2_map2 (fun _ _ h => h.2) hsteps⟩
 
 theorem shownIds_rel {r r' : Result v} (hr : ResultRen R r r') :
-    Multi (IdV.Rel R.ctr) (r.shownIds T) (r'.shownIds T) := by
+    Multi (IdV.Rel R.ctr) (r.shownIds) (r'.shownIds) := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   unfold Result.shownIds
-  refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel T h) (Multi.of_forall2 hev)))
+  refine Multi.append (Multi.append ?_ (Multi.flatMap (fun _ _ h => idsOf_rel h) (Multi.of_forall2 hev)))
     (Multi.flatMap (fun o o' h => ?_) (Multi.of_forall2 hout))
   · revert ho
     rcases r.outcome with _ | (_ | _ | _ | _ | _) <;>
       rcases r'.outcome with _ | (_ | _ | _ | _ | _) <;> intro ho <;> cases ho <;> first | exact Multi.nil | skip
-    all_goals (rename_i hw; exact idsOf_rel T hw)
+    all_goals (rename_i hw; exact idsOf_rel hw)
   · obtain ⟨-, -, -, hw⟩ := h
     revert hw
     generalize o.input = w
     generalize o'.input = w'
     intro hw
-    cases hw with | mk h => exact idsOf_rel T h
+    cases hw with | mk h => exact idsOf_rel h
 
 theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r' : Result v}
-    (hr : ResultRen R r r') : Forall2 (IdV.Rel R.ctr) (shownNext T a r) (shownNext T b r') :=
+    (hr : ResultRen R r r') : Forall2 (IdV.Rel R.ctr) (shownNext a r) (shownNext b r') :=
   sortIds_rel hmo (Multi.filter (fun _ _ hxy => contains_rel (stateLeaves_rel idLeaf_rel hr.1) hxy)
     ((Multi.of_forall2 h.shown).append (Multi.filter (fun x y hxy => by
       rcases hxy with ⟨s, rfl, rfl⟩ | ⟨c, c', i, -, rfl, rfl⟩ <;> rfl) (shownIds_rel hr))))
 
-theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
+theorem move_rel (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
-    classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
-      (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
-      (move T w a x).broken = (move T w b x').broken ∧ Option.Rel (NodeRen R) (move T w a x).next (move T w b x').next ∧
-      ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
+    classes T v x (move w a x).result = classes T v x' (move w b x').result ∧
+      (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
+      (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next ∧
+      ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
-      (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
-      (move T w a x).result.outcome.taken = (move T w b x').result.outcome.taken := by
+      (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
+      (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
   have hw := watchNext_rel ho h hr
   have hro := hr.2.1
   refine ⟨classes_rel hx hr, fun f => ?_, hw.1, ?_, ?_, inputKind_rel h.state hx,
     commuteBreak_ren ho hmo h.state hx, ?_⟩
-  · show (step T v a.state x).outcome = .halted (.fault f) ↔ (step T v b.state x').outcome = .halted (.fault f)
+  · show (step v a.state x).outcome = .halted (.fault f) ↔ (step v b.state x').outcome = .halted (.fault f)
     revert hro
-    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
-      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
+    rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       simp
   · unfold move moveOf
     simp only
     revert hro hr hw
-    generalize step T v a.state x = ra
-    generalize step T v b.state x' = rb
+    generalize step v a.state x = ra
+    generalize step v b.state x' = rb
     intro hr hw hro
     obtain ⟨st, oc, evs, out⟩ := ra
     obtain ⟨st', oc', evs', out'⟩ := rb
@@ -780,15 +780,15 @@ theorem move_rel (w : Written) (ho : Ordered T v) (hmo : R.ctr.Mono) {a b : Node
       first | exact .none | (simp [Outcome.Renaming, Halt.Renaming] at hro; done) |
       (dsimp only; rw [Written.state_ren w hr.1]; cases w.state st' <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
         first | exact .none | exact .some ⟨hr.1, shownNext_rel hmo h hr, hw.2⟩)
-  · show (step T v a.state x).outcome = .accepted ↔ (step T v b.state x').outcome = .accepted
+  · show (step v a.state x).outcome = .accepted ↔ (step v b.state x').outcome = .accepted
     revert hro
-    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
-      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
+    rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       simp
-  · show (step T v a.state x).outcome.taken = (step T v b.state x').outcome.taken
+  · show (step v a.state x).outcome.taken = (step v b.state x').outcome.taken
     revert hro
-    rcases (step T v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
-      rcases (step T v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
+    rcases (step v a.state x).outcome with _ | (_ | _ | _ | _ | _) <;>
+      rcases (step v b.state x').outcome with _ | (_ | _ | _ | _ | _) <;> intro hro <;> cases hro <;>
       rfl
 
 theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, r a b → s a b) :
@@ -796,15 +796,15 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
   | _, _, .none => .none
   | _, _, .some hab => .some (h _ _ hab)
 
-theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered T v) (w : Written)
+theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
-    ∃ x' ∈ inputsOf sc b, classes T v x (move T w a x).result = classes T v x' (move T w b x').result ∧
-      (∀ f, (move T w a x).result.outcome = .halted (.fault f) ↔ (move T w b x').result.outcome = .halted (.fault f)) ∧
-      (move T w a x).broken = (move T w b x').broken ∧ Option.Rel Link (move T w a x).next (move T w b x').next ∧
-      ((move T w a x).result.outcome = .accepted ↔ (move T w b x').result.outcome = .accepted) ∧
+    ∃ x' ∈ inputsOf sc b, classes T v x (move w a x).result = classes T v x' (move w b x').result ∧
+      (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
+      (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧
+      ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
       inputKind T v a.state x = inputKind T v b.state x' ∧
-      (∀ k1 k2, (commuteBreak T a.state x k1 k2).isSome = (commuteBreak T b.state x' k1 k2).isSome) ∧
-      (move T w a x).result.outcome.taken = (move T w b x').result.outcome.taken := by
+      (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
+      (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   obtain ⟨R, hmo, h⟩ := hl
   obtain ⟨x', hx', hxx⟩ := forall2_mem_left (inputsOf_rel chk ho hmo sc ha h) x hx
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := move_rel w ho hmo h hxx

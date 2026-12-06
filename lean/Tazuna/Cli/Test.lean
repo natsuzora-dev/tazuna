@@ -43,13 +43,13 @@ variable (T) in
 def firstUnshown : List IdV → State v → List (Input v) → Nat → Option Nat
   | _, _, [], _ => none
   | seen, s, x :: xs, k =>
-    if (x.ids T).all (fun
+    if (x.ids).all (fun
       | .named _ => true
-      | i => seen.contains i) then firstUnshown (seen ++ (step T v s x).writtenIds T x) (step T v s x).state xs (k + 1)
+      | i => seen.contains i) then firstUnshown (seen ++ (step v s x).writtenIds x) (step v s x).state xs (k + 1)
     else some k
 
 theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs : List (Input v)) → (k : Nat) →
-    firstUnshown T seen s xs k = none → knownRun T seen s xs = true
+    firstUnshown seen s xs k = none → knownRun seen s xs = true
   | _, _, [], _, _ => rfl
   | seen, s, x :: xs, k, h => by
     unfold firstUnshown at h
@@ -65,8 +65,8 @@ theorem knownRun_of_firstUnshown : (seen : List IdV) → (s : State v) → (xs :
 
 def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.event v.caller)) :
     Except ScenarioStop TraceFile := do
-  let ⟨xs, hnf⟩ ← scenarioInputs T v steps
-  match firstUnshown T [] (State.init v) xs 1 with
+  let ⟨xs, hnf⟩ ← scenarioInputs v steps
+  match firstUnshown [] (State.init v) xs 1 with
   | some k => throw (.badStep k .unshownId)
   | none => pure (traceOf chk xs hnf)
 

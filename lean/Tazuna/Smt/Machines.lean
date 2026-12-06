@@ -83,7 +83,7 @@ def encodeInstInvariants (R : RulesLayout L) (m : MachineV r e) (me : MachineEnv
     Except EncodeGap (InstanceChecks × Term .bool) := do
   let checks ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
     (instCheckAt L R m inv records now)
-  let order ← need (lacks m.key) (ordOf? L T m.key)
+  let order ← need (lacks m.key) (ordOf? L m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
 
 variable {L} in

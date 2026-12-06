@@ -341,11 +341,11 @@ theorem recordsT_iff (w : Written) : (t : Ty) → (x : Term (L.sort t)) → (y :
   | .point _, x, y, h | .span, x, y, h | .bool, x, y, h | .id, x, y, h | .dsl .., x, y, h | .fn .., x, y, h
   | .param _, x, y, h => capT_iff w.atMost _ x y h
 
-theorem instancesOf_all {r e : Ty} {T : List TypeDecl} (m : MachineV r e) (tbl : m.table.den0)
+theorem instancesOf_all {r e : Ty} (m : MachineV r e) (tbl : m.table.den0)
     (Q : m.key.den0 → m.state.den0 → Bool) :
-    (instancesOf T m tbl).length = tbl.1.length ∧
-      ((instancesOf T m tbl).all (fun i => Q i.key i.state) = true ↔ ∀ e ∈ tbl.1, Q e.1 e.2 = true) := by
-  have hp := List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE T m)
+    (instancesOf m tbl).length = tbl.1.length ∧
+      ((instancesOf m tbl).all (fun i => Q i.key i.state) = true ↔ ∀ e ∈ tbl.1, Q e.1 e.2 = true) := by
+  have hp := List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)
   refine ⟨by simp [instancesOf, hp.length_eq], ?_⟩
   rw [instancesOf, List.all_eq_true]
   constructor
@@ -355,9 +355,9 @@ theorem instancesOf_all {r e : Ty} {T : List TypeDecl} (m : MachineV r e) (tbl :
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 (hp.mem_iff.1 hi)
     exact h e he
 
-theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
+theorem instancesT_iff (w : Written) {v : ServiceV} : (ms : List (MachineV v.records v.event)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L T ms xs sms →
+    MachinesRel M L ms xs sms →
     (Holds M (instancesT L w ms xs) ↔ w.instances ms sms = true)
   | [], .nil, .nil, _ => by simp [instancesT, Written.instances, holds_tt]
   | m :: ms, .cons x xs, .cons insts sms, ⟨⟨tbl, hrel, hi⟩, hrest⟩ => by
@@ -368,7 +368,7 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     subst e
     have hS := slotsOf_den (L.dtOf (.table m.key m.state)) dt [L.sort m.key, L.sort m.state] x sv hv hw
     rw [hl] at hS
-    obtain ⟨hlen, hall⟩ := instancesOf_all (T := T) m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
+    obtain ⟨hlen, hall⟩ := instancesOf_all m tbl fun a b => Ty.atMost w.atMost m.key a && Ty.atMost w.atMost m.state b
     simp only [instancesT]
     simp only [MachineV.table, hc, Written.instances, holds_andT, Bool.and_eq_true, instancesIn_val]
     rw [holds_slotsCapT (P := fun e => (Ty.atMost w.atMost m.key e.1 && Ty.atMost w.atMost m.state e.2) = true)
@@ -380,13 +380,13 @@ theorem instancesT_iff {T : List TypeDecl} (w : Written) {v : ServiceV} : (ms : 
     exact and_congr_left fun _ => and_congr_right fun _ => ⟨fun h e he => h e (hp.mem_iff.2 he),
       fun h e he => h e (hp.mem_iff.1 he)⟩
 
-theorem boundsT_iff {T : List TypeDecl} {v : ServiceV} {records : Term (L.sort v.records)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
-    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L T v.machines tables sms) :
+theorem boundsT_iff {v : ServiceV} {records : Term (L.sort v.records)} {tables : PerMachine (fun m => Term (L.sort m.table)) v.machines} {r : v.records.den0} {sms : Step.Machines v.machines}
+    (hr : RelV L v.records (Ty.up _ v.records_data r) (records.denote M)) (hm : MachinesRel M L v.machines tables sms) :
     Holds M (boundsT L records tables) ↔ (L.written.records v.records r && L.written.instances v.machines sms) = true := by
   rw [boundsT, holds_andT, Bool.and_eq_true, recordsT_iff _ _ _ _ (relV_up _ v.records_data r _ hr),
     instancesT_iff _ _ _ _ hm]
 
-theorem boundsT_state {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) :
+theorem boundsT_state {v : ServiceV} {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) :
     Holds M (boundsT L S.records S.machines) ↔ L.written.state s = true :=
   boundsT_iff hS.records hS.machines
 

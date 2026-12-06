@@ -245,7 +245,7 @@ theorem instance_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.
   exact ⟨Ty.self_of_below (PartialBijection.below_fixes N) _ hk h1, Ty.self_of_below (PartialBijection.below_fixes N) _ hs h2⟩
 
 theorem table_self {m : MachineV r e} (hk : m.key.comparable = true) (hs : m.state.comparable = true)
-    (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn T m tbl) (instancesIn T m tbl)) :
+    (tbl : m.table.den0) (h : Step.Instances.Rel (PartialBijection.below N) (instancesIn m tbl) (instancesIn m tbl)) :
     Ty.rel0 (PartialBijection.below N) m.table tbl tbl := by
   have hi := (multi_self_iff (fun _ _ h => instance_self hk hs h)).1 h
   refine Multi.of_forall2 (forall2_refl_of fun e he => ?_)
@@ -257,7 +257,7 @@ include hn
 
 theorem machines_names : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     Step.Machines.Rel (PartialBijection.below N) sms sms → {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c
   | [], _, .nil, .nil, _, _, c, h => by
     simp only [atomsMachinesT, Option.some.injEq] at h
@@ -277,8 +277,8 @@ theorem machines_names : (ms : List (MachineV v.records v.event)) →
 
 end
 
-theorem stateBelowCounter_names {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {shs : List (PendingShape v.event)}
-    {S : SymState L v shs} {s : State v} (hS : StateRel M L T shs S s) (hs : Step.StateBelowCounter s)
+theorem stateBelowCounter_names {M : Model} {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)}
+    {S : SymState L v shs} {s : State v} (hS : StateRel M L shs S s) (hs : Step.StateBelowCounter s)
     (hrc : v.records.comparable = true)
     (hms : ∀ m ∈ v.machines, m.key.comparable = true ∧ m.state.comparable = true)
     {c : Term .bool} (h : namesStateT L S = some c) : Holds M c := by

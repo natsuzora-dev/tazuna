@@ -158,9 +158,9 @@ theorem sorts_inhabited (hL : SortedLayout L) (hd : L.datatypes? = some dts) {ty
     simp only [h, dite_true]
     exact (hw n h).choose_spec.2 dts' σ hd' hσ
 
-theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+theorem questions_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
     {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {r}
-    (hq : questions L T P v senv coded inp = .ok r) (hc : v.caller.isData = true)
+    (hq : questions L P v senv coded inp = .ok r) (hc : v.caller.isData = true)
     (hin : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
     SortsInhabited L (stateTys v (shapes v) ++ inp.tys) := by
   simp only [questions] at hq
@@ -173,9 +173,9 @@ theorem questions_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnyS
   · exact stateTys_data v t ht
   · exact stepInputs_data hc hin t ht
 
-theorem commute_sorts (hL : SortedLayout L) {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
+theorem commute_sorts (hL : SortedLayout L) {P : List AnySite} {v : ServiceV}
     {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript}
-    (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
+    (hq : commuteQuestions L P v senv coded k1 k2 = .ok (bq, tq)) : ∀ q ∈ [bq, tq], SortsInhabited L q.tys := by
   simp only [commuteQuestions] at hq
   iterate 6 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
   obtain ⟨vars, hvars, hq⟩ := bind_ok.1 hq

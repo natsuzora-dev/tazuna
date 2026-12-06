@@ -30,7 +30,7 @@ theorem pendingOf_reach {P : List AnySite} (hv : v.Reach P) : (shs : List (Pendi
 
 variable {M : Model} {L : Layout} {T : List TypeDecl} {coded : StateCoded L v}
 
-theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) :
+theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) :
     Step.PendingInv P s := by
   obtain ⟨tbl, -, htbl⟩ := (decode_state hS).pending
   refine ⟨fun p hp => ?_, fun p hp => ?_⟩
@@ -42,11 +42,11 @@ theorem decode_inv {P : List AnySite} (hv : v.Reach P) {s : State v} (hS : (SymS
     exact ⟨x, congrArg (fun n => pendingOf (shapes v) n x) (pendingOf_id (shapes v) id x)⟩
 
 theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
-    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L T P v senv coded inp = .ok a) {goal : Term .bool}
+    {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind} (ha : stepAsk L P v senv coded inp = .ok a) {goal : Term .bool}
     (hM : ∀ c ∈ (a.ask goal).script.asserts, Holds M c)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
-    Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L T (shapes v) s x (step T v s x) := by
+    Step.PendingInv P s ∧ Step.invariants s = [] ∧ Holds M goal ∧ a.t.out.Rel M L (shapes v) s x (step v s x) := by
   have ok := stepAsk_ok ha
   obtain ⟨_, _, -, -, hcx⟩ := ok.context
   have hA := fun c (h : c ∈ a.base.context ++ [a.side, a.held, a.t.cond, goal]) =>
@@ -62,12 +62,12 @@ theorem ask_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L 
 
 theorem cti_sound {P : List AnySite} (chk : Checked P T v) (senv : ServiceEnv L v (shapes v))
     (inp : SymInput L v (shapes v) senv.nT) {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
-    (hq : questions L T P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)
+    (hq : questions L P v senv coded inp = .ok (gs, qs)) {q : Question L v (shapes v) senv.nT} (hmem : q ∈ qs)
     {g : FaultTarget} (hg : q.target = some g) (hM : ∀ a ∈ q.script.asserts, Holds M a)
-    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
+    {s : State v} (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
     {hc : v.caller.isData = true} {x : Input v} (hx : inp.decode M L hc = some x) :
     Step.PendingInv P s ∧ Step.invariants s = [] ∧
-      ∀ t, encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok t → t.out.Rel M L T (shapes v) s x (step T v s x) := by
+      ∀ t, encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok t → t.out.Rel M L (shapes v) s x (step v s x) := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq

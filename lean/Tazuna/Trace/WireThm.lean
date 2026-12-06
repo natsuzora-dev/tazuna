@@ -63,8 +63,8 @@ attribute [local instance] lexOrd
 -- A type index past the table has no variants, so no tag matches.
 set_option linter.tazuna.silentDefault false in
 mutual
-theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire) → enc T name t x = some w →
-    ∃ y, dec T lookup t w = some y ∧ Ty.erl T t y = Ty.erl T t x
+theorem dec_enc : (t : Ty) → t.ordered = true → (x : t.den0) → (w : Wire) → enc T name t x = some w →
+    ∃ y, dec T lookup t w = some y ∧ Ty.erl t y = Ty.erl t x
   | .int, _, x, w, h | .span, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
   | .bool, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, rfl, rfl⟩
   | .str, _, x, w, h => by simp only [enc, Option.some.injEq] at h; subst h; exact ⟨x, Str.of?_val x, rfl⟩
@@ -105,7 +105,7 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
     simp only [Ty.ordered, Bool.and_eq_true] at ho
     rw [enc, Option.map_eq_some_iff] at h
     obtain ⟨ws, hws, rfl⟩ := h
-    let P : k.den0 × v.den0 → ErlangTerm × ErlangTerm := fun e => (Ty.erl T k e.1, Ty.erl T v e.2)
+    let P : k.den0 × v.den0 → ErlangTerm × ErlangTerm := fun e => (Ty.erl k e.1, Ty.erl v e.2)
     obtain ⟨ps, hps, he⟩ := mapM_rel (e := P) (g := fun
         | .arr [a, b] => do pure (← dec T lookup k a, ← dec T lookup v b)
         | _ => none) (by
@@ -117,10 +117,10 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
       exact ⟨(a', b'), by simp [ha', hb'], by simp [P, ea, eb]⟩) _ ws hws
     have hperm : (ps.map P).Perm (x.1.map P) := he ▸ (List.mergeSort_perm x.1 _).map P
     have hu : KeysUnique (Ty.semWith Dsl.base k).2 ps := by
-      rw [keysUnique_iff (Ty.erl_iff T k ho.1)]
-      have hx := (keysUnique_iff (Ty.erl_iff T k ho.1) x.1).1 x.2
-      have e2 : (ps.map fun e => Ty.erl T k e.1) = (ps.map P).map (·.1) := by simp [P]
-      have e3 : (x.1.map fun e => Ty.erl T k e.1) = (x.1.map P).map (·.1) := by simp [P]
+      rw [keysUnique_iff (Ty.erl_iff k ho.1)]
+      have hx := (keysUnique_iff (Ty.erl_iff k ho.1) x.1).1 x.2
+      have e2 : (ps.map fun e => Ty.erl k e.1) = (ps.map P).map (·.1) := by simp [P]
+      have e3 : (x.1.map fun e => Ty.erl k e.1) = (x.1.map P).map (·.1) := by simp [P]
       rw [e2]; rw [e3] at hx
       exact hx.perm (hperm.map _).symm
     refine ⟨⟨ps, hu⟩, ?_, ?_⟩
@@ -151,8 +151,8 @@ theorem dec_enc : (t : Ty) → t.ordered T = true → (x : t.den0) → (w : Wire
   | .fn .., _, _, _, h => by simp [enc] at h
   | .param _, _, _, _, h => by simp [enc] at h
   | .dsl .., _, _, _, h => by simp [enc] at h
-theorem decs_encs : (ts : List Ty) → Ty.ordereds T ts = true → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
-    encs T name ts x = some ws → ∃ y, decs T lookup ts ws = some y ∧ Ty.erls T ts y = Ty.erls T ts x
+theorem decs_encs : (ts : List Ty) → Ty.ordereds ts = true → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
+    encs T name ts x = some ws → ∃ y, decs T lookup ts ws = some y ∧ Ty.erls ts y = Ty.erls ts x
   | [], _, (), ws, h => by simp only [encs, Option.some.injEq] at h; subst h; exact ⟨(), rfl, rfl⟩
   | t :: ts, ho, (x, xs), ws, h => by
     simp only [Ty.ordereds, Bool.and_eq_true] at ho
@@ -161,10 +161,10 @@ theorem decs_encs : (ts : List Ty) → Ty.ordereds T ts = true → (x : (Ty.sems
     obtain ⟨y, hy, e⟩ := dec_enc t ho.1 x w hw
     obtain ⟨ys, hys, es⟩ := decs_encs ts ho.2 xs ws' hws'
     exact ⟨(y, ys), by simp [decs, hy, hys], by simp [Ty.erls, e, es]⟩
-theorem decFields_encs : (fs : List Ty) → Ty.ordereds T fs = true → (x : (Ty.semsWith Dsl.base fs).1) →
+theorem decFields_encs : (fs : List Ty) → Ty.ordereds fs = true → (x : (Ty.semsWith Dsl.base fs).1) →
     (ws : List Wire) → encs T name fs x = some ws → ∀ (keys : List String) (kvs : List (String × Wire)),
     keys.length = ws.length → (∀ k w, (k, w) ∈ keys.zip ws → kvs.lookup k = some w) →
-    ∃ y, decFields T lookup kvs fs keys = some y ∧ Ty.erls T fs y = Ty.erls T fs x
+    ∃ y, decFields T lookup kvs fs keys = some y ∧ Ty.erls fs y = Ty.erls fs x
   | [], _, (), ws, h, keys, kvs, hlen, _ => by
     simp only [encs, Option.some.injEq] at h; subst h
     cases keys with
@@ -184,10 +184,10 @@ theorem decFields_encs : (fs : List Ty) → Ty.ordereds T fs = true → (x : (Ty
       obtain ⟨y, hy, e⟩ := dec_enc f ho.1 x w hw
       obtain ⟨ys, hys, es⟩ := decFields_encs fs ho.2 xs ws' hws' keys kvs hlen hrest
       exact ⟨(y, ys), by simp [decFields, hhead, hy, hys], by simp [Ty.erls, e, es]⟩
-theorem decAlts_encAlts : (vs : List (Alt Ty)) → (decl : List Variant) → (j : Nat) → Ty.orderedss T vs = true →
+theorem decAlts_encAlts : (vs : List (Alt Ty)) → (decl : List Variant) → (j : Nat) → Ty.orderedss vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts T name decl j vs x = some w →
     ∃ kvs tag k, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ decl.findIdx? (·.name == tag) = some k ∧
-      j ≤ k ∧ ∃ y, decAlts T lookup decl kvs k j vs = some y ∧ Ty.erlAlts T decl j vs y = Ty.erlAlts T decl j vs x
+      j ≤ k ∧ ∃ y, decAlts T lookup decl kvs k j vs = some y ∧ Ty.erlAlts vs y = Ty.erlAlts vs x
   | [], _, _, _, x, _, _ => nomatch x
   | ⟨_, fs, _⟩ :: _, decl, j, ho, .inl x, w, h => by
     simp only [Ty.orderedss, Bool.and_eq_true] at ho
@@ -229,7 +229,7 @@ theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
 
 mutual
 theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
-    (∀ a b, IdV.fresh a b ∈ idsOf T t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
+    (∀ a b, IdV.fresh a b ∈ idsOf t x → (name (.fresh a b)).isSome) → (enc T name t x).isSome
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => rfl
   | .id, _, .fresh a b, h => by simpa [enc] using h a b (List.mem_singleton_self _)
   | .id, _, .named _, _ => rfl
@@ -263,7 +263,7 @@ theorem enc_isSome : (t : Ty) → t.encodes T = true → (x : t.den0) →
     simp [ha, hb]
   | .fn .., he, _, _ | .param _, he, _, _ | .dsl .., he, _, _ => by simp [Ty.encodes] at he
 theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.semsWith Dsl.base ts).1) →
-    (∀ a b, IdV.fresh a b ∈ idsOfs T ts x → (name (.fresh a b)).isSome) → (encs T name ts x).isSome
+    (∀ a b, IdV.fresh a b ∈ idsOfs ts x → (name (.fresh a b)).isSome) → (encs T name ts x).isSome
   | [], _, (), _ => rfl
   | t :: ts, he, (x, xs), h => by
     simp only [Ty.encodess, Bool.and_eq_true] at he
@@ -274,7 +274,7 @@ theorem encs_isSome : (ts : List Ty) → Ty.encodess T ts = true → (x : (Ty.se
     simp [encs, hw, hws]
 theorem encAlts_isSome : (vs : List (Alt Ty)) → (decl : List Variant) → (k : Nat) →
     Ty.encodesAlts T decl k vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
-    (∀ a b, IdV.fresh a b ∈ idsOfAlts T vs x → (name (.fresh a b)).isSome) →
+    (∀ a b, IdV.fresh a b ∈ idsOfAlts vs x → (name (.fresh a b)).isSome) →
     (encAlts T name decl k vs x).isSome
   | [], _, _, _, x, _ => nomatch x
   | ⟨_, fs, _⟩ :: _, decl, k, he, .inl x, h => by

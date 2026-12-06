@@ -90,12 +90,12 @@ def enc : (t : Ty) → t.den0 → Option Wire
   | .bool, b => some (.bool b)
   | .str, s => some (.str s.1)
   | .list t, xs => (xs.mapM (enc t)).map .arr
-  | .bag t, xs => ((Ty.sortBy T t xs).mapM (enc t)).map .arr
+  | .bag t, xs => ((Ty.sortBy t xs).mapM (enc t)).map .arr
   | .tuple ts, x => (encs ts x).map .arr
   | .adt i _ vs, x =>
     if i = 0 then none else if i = 1 then encNil vs x
     else encAlts (variantsAt T i) 0 vs x
-  | .table k v, x => ((Ty.sortKeys T k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
+  | .table k v, x => ((Ty.sortKeys k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point _, n => some (.num n)
   | .id, .fresh a b => (name (.fresh a b)).map freshWire
   | .id, .named s => some (.str s.1)

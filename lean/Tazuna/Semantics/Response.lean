@@ -98,80 +98,80 @@ def ResponseV.Part.waiting : ResponseV.Part → Bool
   | .movesLater | .passes => true
 
 def ResponseV.broken (s : State v) (x : Input v) (tr : v.event.den0) : ResponseV.Part → Bool
-  | .opensLate => (step T v s x).events.any fun ev => resp.opens ev && !resp.answers ev (step T v s x).moment &&
-      match resp.deadlineAt (step T v s x).state.records ev with
-      | some d => decide (d > (step T v s x).state.now + (resp.withinNat : Int))
+  | .opensLate => (step v s x).events.any fun ev => resp.opens ev && !resp.answers ev (step v s x).moment &&
+      match resp.deadlineAt (step v s x).state.records ev with
+      | some d => decide (d > (step v s x).state.now + (resp.withinNat : Int))
       | none => true
   | .movesLater => match resp.deadlineAt s.records tr with
-      | some d => !resp.answers tr (step T v s x).moment &&
-        match resp.deadlineAt (step T v s x).state.records tr with
+      | some d => !resp.answers tr (step v s x).moment &&
+        match resp.deadlineAt (step v s x).state.records tr with
         | some d' => decide (d' > d)
         | none => true
       | none => false
   | .passes => match resp.deadlineAt s.records tr with
-      | some d => !decide (Step.Stays s.now (step T v s x).state.now d)
+      | some d => !decide (Step.Stays s.now (step v s x).state.now d)
       | none => false
 
 def ResponseV.breaks (s : State v) (x : Input v) (tr : v.event.den0) : List ResponseV.Part :=
-  [.opensLate, .movesLater, .passes].filter (resp.broken T s x tr)
+  [.opensLate, .movesLater, .passes].filter (resp.broken s x tr)
 
-theorem ResponseV.breaks_quiet {s : State v} {x : Input v} (tr : v.event.den0) (he : (step T v s x).events = [])
-    (hr : (step T v s x).state.records = s.records) (hn : (step T v s x).state.now = s.now) :
-    resp.breaks T s x tr = [] := by
+theorem ResponseV.breaks_quiet {s : State v} {x : Input v} (tr : v.event.den0) (he : (step v s x).events = [])
+    (hr : (step v s x).state.records = s.records) (hn : (step v s x).state.now = s.now) :
+    resp.breaks s x tr = [] := by
   simp only [ResponseV.breaks, List.filter_eq_nil_iff, List.mem_cons, List.not_mem_nil, or_false]
   rintro p (rfl | rfl | rfl)
   · simp [ResponseV.broken, he]
   all_goals simp only [ResponseV.broken, hr, hn]; split <;> simp
 
 structure ResponseV.Keeps (s : State v) (x : Input v) : Prop where
-  events : ∀ ev ∈ (step T v s x).events, G ev
-  breaks : ∀ tr, G tr → ∀ p ∈ resp.breaks T s x tr, p.waiting = true ∧ ¬ F s.records
-  fits : F s.records ∨ (step T v s x).events ≠ [] → F (step T v s x).state.records
+  events : ∀ ev ∈ (step v s x).events, G ev
+  breaks : ∀ tr, G tr → ∀ p ∈ resp.breaks s x tr, p.waiting = true ∧ ¬ F s.records
+  fits : F s.records ∨ (step v s x).events ≠ [] → F (step v s x).state.records
 
 variable {T resp F G} in
-theorem ResponseV.Keeps.unbroken {s : State v} {x : Input v} (hk : resp.Keeps T F G s x) {tr : v.event.den0}
-    (hG : G tr) (hF : F s.records) (p : ResponseV.Part) : resp.broken T s x tr p = false := by
-  cases h : resp.broken T s x tr p
+theorem ResponseV.Keeps.unbroken {s : State v} {x : Input v} (hk : resp.Keeps F G s x) {tr : v.event.den0}
+    (hG : G tr) (hF : F s.records) (p : ResponseV.Part) : resp.broken s x tr p = false := by
+  cases h : resp.broken s x tr p
   · rfl
   · exact absurd hF (hk.breaks tr hG p (by simp [ResponseV.breaks, h]; cases p <;> simp)).2
 
 variable {T resp F G} in
-theorem ResponseV.Keeps.opens {s : State v} {x : Input v} (hk : resp.Keeps T F G s x) {ev : v.event.den0}
-    (hev : ev ∈ (step T v s x).events) : resp.broken T s x ev .opensLate = false := by
-  cases h : resp.broken T s x ev .opensLate
+theorem ResponseV.Keeps.opens {s : State v} {x : Input v} (hk : resp.Keeps F G s x) {ev : v.event.den0}
+    (hev : ev ∈ (step v s x).events) : resp.broken s x ev .opensLate = false := by
+  cases h : resp.broken s x ev .opensLate
   · rfl
   · cases (hk.breaks ev (hk.events ev hev) .opensLate (by simp [ResponseV.breaks, h])).1
 
 theorem moments_cons (s : State v) (x : Input v) (xs : List (Input v)) :
-    (run T v s (x :: xs)).2.map Result.moment =
-      (step T v s x).moment :: (run T v (step T v s x).state xs).2.map Result.moment := rfl
+    (run v s (x :: xs)).2.map Result.moment =
+      (step v s x).moment :: (run v (step v s x).state xs).2.map Result.moment := rfl
 
 theorem late_false (tr : v.event.den0) (hG : G tr) (t0 : Int) : (xs : List (Input v)) → (s : State v) →
-    Step.EachStep T (resp.Keeps T F G) s xs → F s.records → ∀ d, resp.deadlineAt s.records tr = some d →
+    Step.EachStep (resp.Keeps F G) s xs → F s.records → ∀ d, resp.deadlineAt s.records tr = some d →
     d ≤ t0 + (resp.withinNat : Int) → s.now ≤ t0 + (resp.withinNat : Int) →
-    resp.late tr t0 ((run T v s xs).2.map Result.moment) = false
+    resp.late tr t0 ((run v s xs).2.map Result.moment) = false
   | [], _, _, _, _, _, _, _ => rfl
   | x :: xs, s, ⟨hk, hks⟩, hF, d, hd, hdt, hst => by
     rw [moments_cons]
     have hpass := hk.unbroken hG hF .passes
     simp only [ResponseV.broken, hd, Bool.not_eq_false', decide_eq_true_eq] at hpass
-    have htime : (step T v s x).state.now ≤ t0 + (resp.withinNat : Int) := by
+    have htime : (step v s x).state.now ≤ t0 + (resp.withinNat : Int) := by
       rcases hpass with h | h <;> omega
     simp only [ResponseV.late, Result.moment, Bool.or_eq_false_iff]
     refine ⟨by simp; omega, ?_⟩
-    cases ha : resp.answers tr (step T v s x).moment with
+    cases ha : resp.answers tr (step v s x).moment with
     | true => simp [Result.moment] at ha ⊢; simp [ha]
     | false =>
       have hmv := hk.unbroken hG hF .movesLater
       simp only [ResponseV.broken, hd, ha, Bool.not_false, Bool.true_and] at hmv
-      obtain ⟨d', hd', hle⟩ : ∃ d', resp.deadlineAt (step T v s x).state.records tr = some d' ∧ d' ≤ d := by
+      obtain ⟨d', hd', hle⟩ : ∃ d', resp.deadlineAt (step v s x).state.records tr = some d' ∧ d' ≤ d := by
         revert hmv
-        cases resp.deadlineAt (step T v s x).state.records tr <;> simp
+        cases resp.deadlineAt (step v s x).state.records tr <;> simp
       have := late_false tr hG t0 xs _ hks (hk.fits (.inl hF)) d' hd' (by omega) htime
       simp [Result.moment] at ha ⊢; simp [this]
 
-theorem not_violated : (xs : List (Input v)) → (s : State v) → Step.EachStep T (resp.Keeps T F G) s xs →
-    ¬ resp.Violated ((run T v s xs).2.map Result.moment)
+theorem not_violated : (xs : List (Input v)) → (s : State v) → Step.EachStep (resp.Keeps F G) s xs →
+    ¬ resp.Violated ((run v s xs).2.map Result.moment)
   | [], _, _ => by rw [← resp.violated_iff]; simp [run, ResponseV.violated]
   | x :: xs, s, ⟨hk, hks⟩ => by
     rw [← resp.violated_iff, moments_cons]
@@ -181,18 +181,18 @@ theorem not_violated : (xs : List (Input v)) → (s : State v) → Step.EachStep
     have hG := hk.events ev hev
     have hop' := List.any_eq_false.1 (hk.opens hev) ev hev
     simp only [hop, han, Bool.not_false, Bool.true_and] at hop'
-    obtain ⟨d, hd, hle⟩ : ∃ d, resp.deadlineAt (step T v s x).state.records ev = some d ∧
-        d ≤ (step T v s x).state.now + (resp.withinNat : Int) := by
+    obtain ⟨d, hd, hle⟩ : ∃ d, resp.deadlineAt (step v s x).state.records ev = some d ∧
+        d ≤ (step v s x).state.now + (resp.withinNat : Int) := by
       revert hop'
-      cases resp.deadlineAt (step T v s x).state.records ev <;> simp
+      cases resp.deadlineAt (step v s x).state.records ev <;> simp
     have hF := hk.fits (.inr (List.ne_nil_of_mem hev))
-    have := late_false T resp F G ev hG (step T v s x).state.now xs _ hks hF d hd hle (by omega)
+    have := late_false resp F G ev hG (step v s x).state.now xs _ hks hF d hd hle (by omega)
     simp [Result.moment, this]
 
 end
 
-def ResponseV.violatedBy {v : ServiceV} (T : List TypeDecl) (resp : ResponseV v.records v.event) (s : State v)
+def ResponseV.violatedBy {v : ServiceV} (resp : ResponseV v.records v.event) (s : State v)
     (xs : List (Input v)) : Bool :=
-  resp.violated ((run T v s xs).2.map Result.moment)
+  resp.violated ((run v s xs).2.map Result.moment)
 
 end Tazuna.Ir

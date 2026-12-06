@@ -217,30 +217,30 @@ theorem liveJ_site {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P
   · cases hl
 
 theorem liveJ_run (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a)
-    (o : OwnEffectV v.event) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn T a o = .ok a') : inp.LiveJ P a' := by
+    (o : OwnEffectV v.event) (ho : o ∈ a.own) {a' : Step.Acc v} (h : Step.runOwn a o = .ok a') : inp.LiveJ P a' := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  exact Step.liveOk_runOwn T (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) a (ha i ns hi hns) o ((ha i ns hi hns).1.own o ho) h
 
 theorem liveJ_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.LiveJ P a) {j : Nat}
-    (hj : j < a.own.length) {a' : Step.Acc v} (h : Step.runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') :
+    (hj : j < a.own.length) {a' : Step.Acc v} (h : Step.runOwn { a with own := a.own.eraseIdx j } a.own[j] = .ok a') :
     inp.LiveJ P a' := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
-  exact Step.liveOk_runOwn T (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  exact Step.liveOk_runOwn (eventDecl_some hi).1 hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun _ h => h) _ ((ha i ns hi hns).sub fun _ => List.mem_of_mem_eraseIdx) _
     ((ha i ns hi hns).1.own _ (List.getElem_mem hj)) h
 
 theorem liveJ_apply (hv : v.Reach P) {inp : SymInput L v shs n} (s : State v) (evs : List v.event.den0)
     (hok : ∀ i ns, eventDecl v = some i → inp.evs P i = some ns →
       ∀ ev ∈ evs, ∀ h : v.event.isData = true, Ok i (· ∈ ns) v.event (Ty.up _ h ev))
-    {a : Step.Acc v} (h : Step.applyEvents T { state := s } evs = .ok a) : inp.LiveJ P a := by
+    {a : Step.Acc v} (h : Step.applyEvents { state := s } evs = .ok a) : inp.LiveJ P a := by
   intro i ns hi hns
   obtain ⟨hq, hc⟩ := evs_quiet hns
   have hUser := (eventDecl_some hi).1
-  exact ⟨Step.applyEvents_ok T hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s) h,
-    Step.applyEvents_live T hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
+  exact ⟨Step.applyEvents_ok hUser hq hc evs (hok i ns hi hns) _ (Step.accOk_start false s) h,
+    Step.applyEvents_live hUser hq hc hv (fun k => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩) (fun _ h => h) evs
       (hok i ns hi hns) _ (fun _ h => by cases h) h⟩
 
 theorem liveJ_clock (hv : v.Reach P) {time : Term .int} {tm : Option ((j : Fin v.machines.length) × Term (L.sort (v.machines.get j).key))} (s : State v) (t : Option (TimerRef v))
@@ -256,9 +256,9 @@ theorem liveJ_clock (hv : v.Reach P) {time : Term .int} {tm : Option ((j : Fin v
 theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L.sort _)} {si : Term (L.sort _)} (s : State v)
     (caller : (Ty.origin v.caller).den0) (input : (v.commands.get k).input.den0) {evs : List v.event.den0}
     (hdec : (v.commands.get k).decide.fn (Step.ctx s s.records caller input, ()) = .inl (evs, ()))
-    {a : Step.Acc v} (h : Step.applyEvents T { state := { s with fresh := s.fresh + 1 } } evs = .ok a) :
+    {a : Step.Acc v} (h : Step.applyEvents { state := { s with fresh := s.fresh + 1 } } evs = .ok a) :
     (SymInput.command (shs := shs) (slots := n) k sc si).LiveJ P a := by
-  refine liveJ_apply T hv _ evs (fun i ns hi hns => ?_) h
+  refine liveJ_apply hv _ evs (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
   split at hns
   · rename_i hqb
@@ -278,9 +278,9 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L
 
 theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
+    (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).LiveJ P a := by
-  refine liveJ_apply T hv _ _ (fun i ns hi hns => ?_) h
+  refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   simp only [SymInput.evs] at hns
   split at hns
   · rename_i hqb
@@ -301,8 +301,8 @@ theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term
 theorem liveJ_onAnswer (hv : v.Reach P) {inp : SymInput L v shs n} {t : Ty}
     (hevs : ∀ i ns, inp.evs P i = some ns → answerEvs P v i t = some ns)
     (f : Fun (.fn [t] (.list v.event))) (hf : f.asSite ∈ P) (s : State v) (value : t.den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } (f.fn (value, ())) = .ok a) : inp.LiveJ P a := by
-  refine liveJ_apply T hv _ _ (fun i ns hi hns => ?_) h
+    (h : Step.applyEvents { state := s } (f.fn (value, ())) = .ok a) : inp.LiveJ P a := by
+  refine liveJ_apply hv _ _ (fun i ns hi hns => ?_) h
   obtain ⟨-, -, ht, hs⟩ := answerEvs_some (hevs i ns hns)
   obtain ⟨hΓ, hev⟩ := hs _ (mem_sitesOf_self hf)
   have hps : (Ty.tuple [t]).isData = true := by
@@ -314,9 +314,9 @@ theorem liveJ_answer (hv : v.Reach P) {k : Fin shs.length} {j : Fin n} {toT : Te
     (hin : shs[k].onAnswer.any ∈ P) (s : State v)
     (value : (answerTy shs[k].output shs[k].rejection).den0)
     (env : (Ty.tuple shs[k].answerΓ).den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = .ok a) :
+    (h : Step.applyEvents { state := s } ((shs[k].onAnswer.fn env).fn (value, ())) = .ok a) :
     (SymInput.answer k j toT valT).LiveJ P a :=
-  liveJ_onAnswer T hv (fun _ _ h => by simpa [SymInput.evs] using h) (shs[k].onAnswer.fn env) hin s value h
+  liveJ_onAnswer hv (fun _ _ h => by simpa [SymInput.evs] using h) (shs[k].onAnswer.fn env) hin s value h
 
 
 theorem cascEvs_some {i : Nat} {cs : List Nat} (h : cascEvs P v i = some cs) :
@@ -354,7 +354,7 @@ theorem ownSites_some {inp : SymInput L v shs n} {c : KindOwnSites} (h : inp.own
 
 theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)
     (value : (v.subscriptions.get k).event.den0) {a : Step.Acc v}
-    (h : Step.applyEvents T { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
+    (h : Step.applyEvents { state := s } [(v.subscriptions.get k).wrap.fn (value, ())] = .ok a) :
     (SymInput.event (shs := shs) (slots := n) k sv).KeepsQueue P a := by
   intro c hc
   obtain ⟨i, cs, hi, hcs, hcasc, he⟩ := ownSites_some hc
@@ -366,7 +366,7 @@ theorem keepsQueue_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv :
   obtain ⟨casc, entry⟩ := c
   simp only at hcasc hentry
   subst hcasc hentry
-  refine Step.event_queueOwnSites T hUser hq hv (okV := (· ∈ (v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i))
+  refine Step.event_queueOwnSites hUser hq hv (okV := (· ∈ (v.subscriptions.get k).wrap.evs i ++ v.cascadeEvs i))
     (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     (fun m hm z hz => List.mem_map.2 ⟨z, by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inl ⟨m, hm, hz⟩, rfl⟩) s _ ?_ h
@@ -393,7 +393,7 @@ theorem keepsQueue_clock {time : Term .int} {tm : Option ((j : Fin v.machines.le
 
 theorem keepsQueue_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Acc v} (ha : inp.KeepsQueue P a)
     (hqk : Step.QueueOk P a) {j : Nat} (hj : j < a.own.length) {a' : Step.Acc v}
-    (h : Step.runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : inp.KeepsQueue P a' := by
+    (h : Step.runOwn { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : inp.KeepsQueue P a' := by
   intro c hc
   have hac := ha c hc
   obtain ⟨i, cs, hi, hcs, hcasc, -⟩ := ownSites_some hc
@@ -402,7 +402,7 @@ theorem keepsQueue_pick (hv : v.Reach P) {inp : SymInput L v shs n} {a : Step.Ac
   simp only at hcasc
   subst hcasc
   have hUser := (eventDecl_some hi).1
-  exact Step.queueOwnSites_pick T hUser hq hv (okV := (· ∈ cs)) (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
+  exact Step.queueOwnSites_pick hUser hq hv (okV := (· ∈ cs)) (fun _ => ⟨List.elem_eq_true_of_mem, List.mem_of_elem_eq_true⟩)
     hcas (fun z hz => List.mem_map.2 ⟨z, hz, rfl⟩) hac hj
     (Step.effectOk_of_answer hUser hans (hqk _ (List.getElem_mem hj))) h
 

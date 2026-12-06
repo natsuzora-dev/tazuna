@@ -34,7 +34,7 @@ def encodeEvents (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
     let (r', ca) ← apply (rc, Code.ofSorted v.event ev senv.tys.event, ())
     let rt := Term.share (Code.sorted v.records r' senv.tys.records)
     let (outs, cm) ← encodeMachines L senv.tys.records senv.tys.event v.machines senv.machines xs rt now ev
-    let (news, nT, oS, qT) ← encodeStarts L T shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
+    let (news, nT, oS, qT) ← encodeStarts L shs v.declared senv.toStepEnv v.machines senv.machines (outs.map (·.starts)) n q
     let (rnews, nR, rown, qR, cr) ← encodeReactions L shs v.declared senv.toStepEnv senv.tys.event v.reactions rt now ev
       nT qT
     let (o, c) ← encodeEvents v shs senv apply now S (Term.share (.ite f rt records))
@@ -143,14 +143,14 @@ theorem ownRel_gate_false {f : Term .bool} (hf : f.denote M = .bool false) {S : 
 
 theorem machinesRel_pick {v : ServiceV} {f : Term .bool} {b : Bool} (hf : f.denote M = .bool b) :
     (ms : List (MachineV v.records v.event)) → (as xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
-    (sms : Step.Machines ms) → MachinesRel M L T ms (if b then as else xs) sms →
-    MachinesRel M L T ms (PerMachine.zipWith (fun a x => Term.share (.ite f a x)) as xs) sms
+    (sms : Step.Machines ms) → MachinesRel M L ms (if b then as else xs) sms →
+    MachinesRel M L ms (PerMachine.zipWith (fun a x => Term.share (.ite f a x)) as xs) sms
   | [], .nil, .nil, .nil, _ => trivial
   | m :: ms, .cons a as, .cons x xs, .cons insts sms, h => by
     have hd : (Term.share (.ite f a x)).denote M = (if b then a else x).denote M := by
       cases b <;> simp [Term.denote, hf, Val.toBool]
     have h' : (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) ((if b then a else x).denote M) ∧
-        insts = instancesIn T m tbl) ∧ MachinesRel M L T ms (if b then as else xs) sms := by
+        insts = instancesIn m tbl) ∧ MachinesRel M L ms (if b then as else xs) sms := by
       cases b <;> exact h
     obtain ⟨⟨tbl, htbl, hsm⟩, hrest⟩ := h'
     exact ⟨⟨tbl, hd ▸ htbl, hsm⟩, machinesRel_pick hf ms as xs sms hrest⟩
@@ -169,7 +169,7 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {v : ServiceV}
 theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {now : Term .int} :
     (S : List (Slot [L.sort v.event])) → {records : Term (L.sort v.records)} → {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → {n q : Term .int} →
-    {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
+    {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L v shs senv apply now S records xs n q = .ok (o, c) →
     o.events = S
   | [], _, _, _, _, _, _, h => by
     simp only [encodeEvents, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
@@ -184,14 +184,14 @@ theorem encodeEvents_events {v : ServiceV} {shs : List (PendingShape v.event)} {
     cases pure_ok.1 h
     rw [encodeEvents_events S h8]
 
-def eventsFit (S : Ty → Nat) (T : List TypeDecl) : State v → List v.event.den0 → Prop
+def eventsFit (S : Ty → Nat) : State v → List v.event.den0 → Prop
   | _, [] => True
   | s, ev :: evs =>
     (v.apply.appFits S (.inl (s.records, s.now, ()), ev, ()) ∧
       (∀ sm ∈ s.machines.toSigma, machineFits S sm (v.apply.fn (.inl (s.records, s.now, ()), ev, ())) s.now ev) ∧
       ∀ x ∈ v.reactions, (x.react.fits S).1 ∧
         x.react.appFits S (.inl (v.apply.fn (.inl (s.records, s.now, ()), ev, ()), s.now, ()), ev, ())) ∧
-    eventsFit S T (Step.react T s ev).1 evs
+    eventsFit S (Step.react s ev).1 evs
 
 theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (PendingShape v.event)}
     (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -201,16 +201,16 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (evs : List v.event.den0) → Holds2 (EBag L v.event) (evs.map (Ty.up _ v.event_data)) sv →
     (s : State v) → now.denote M = .int s.now →
     {records : Term (L.sort v.records)} → RelV L v.records (Ty.up _ v.records_data s.records) (records.denote M) →
-    {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → MachinesRel M L T v.machines xs s.machines → {n q : Term .int} →
-    {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L T v shs senv apply now S records xs n q = .ok (o, c) →
-    (Holds M c ↔ eventsFit L.count T s evs) ∧
+    {xs : PerMachine (fun m => Term (L.sort m.table)) v.machines} → MachinesRel M L v.machines xs s.machines → {n q : Term .int} →
+    {o : EventsOut L v shs} → {c : Term .bool} → encodeEvents L v shs senv apply now S records xs n q = .ok (o, c) →
+    (Holds M c ↔ eventsFit L.count s evs) ∧
     (∀ {n0 q0 : Nat}, n.denote M = .int n0 → q.denote M = .int q0 → Holds M c →
-      RelV L v.records (Ty.up _ v.records_data (Step.reactAll T s evs).1.records) (o.records.denote M) ∧
-      MachinesRel M L T v.machines o.tables (Step.reactAll T s evs).1.machines ∧
-      o.nextId.denote M = .int ((n0 + (Step.reqsOf (Step.reactAll T s evs).2).length : Nat) : Int) ∧
-      NewsRel M L shs v.declared o.news (Step.reqsOf (Step.reactAll T s evs).2) n0 ∧
-      o.queued.denote M = .int ((q0 + (Step.queuedOf (Step.reactAll T s evs).2).length : Nat) : Int) ∧
-      OwnRel M L o.owns (Step.queuedOf (Step.reactAll T s evs).2) q0)
+      RelV L v.records (Ty.up _ v.records_data (Step.reactAll s evs).1.records) (o.records.denote M) ∧
+      MachinesRel M L v.machines o.tables (Step.reactAll s evs).1.machines ∧
+      o.nextId.denote M = .int ((n0 + (Step.reqsOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
+      NewsRel M L shs v.declared o.news (Step.reqsOf (Step.reactAll s evs).2) n0 ∧
+      o.queued.denote M = .int ((q0 + (Step.queuedOf (Step.reactAll s evs).2).length : Nat) : Int) ∧
+      OwnRel M L o.owns (Step.queuedOf (Step.reactAll s evs).2) q0)
   | [], [], _, evs, hev, s, _, records, hrec, xs, hms, n, q, o, c, henc => by
     cases evs with
     | cons _ _ => exact hev.elim
@@ -251,7 +251,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
             ((Term.share (.ite f rtT.share recordsT)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
-        have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
+        have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
         rw [holds_ite_tt (b := false) (by simp [hf, Val.toBool])]
         simp only [Bool.false_eq_true, false_implies, true_and]
@@ -281,23 +281,23 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
           have e2 : ∀ hca : Holds M ca, (Holds M cm ↔ ∀ sm ∈ s.machines.toSigma, machineFits L.count sm recs' s.now ev) :=
-            fun hca => (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
+            fun hca => (machines_encode recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines outs hms
               hor h5).1
           have e3 : ∀ hca : Holds M ca, (Holds M cr ↔ ∀ x ∈ v.reactions, (x.react.fits L.count).1 ∧
               x.react.appFits L.count (.inl (recs', s.now, ()), ev, ())) :=
             fun hca => (reactions_encode chk.sites hshs senv.toStepEnv recs' s.now ev v.records_data v.event_data
               (hrt hca) hnow hevT v.reactions chk.reactions (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).1
-          have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count T (Step.react T s ev).1 evs) :=
+          have e4 : ∀ (hca : Holds M ca) (hcm : Holds M cm), (Holds M c' ↔ eventsFit L.count (Step.react s ev).1 evs) :=
             fun hca hcm => by
-              have hrel := (machines_encode (T := T) recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
+              have hrel := (machines_encode recs' s.now ev (hrt hca) hnow hevT v.machines senv.machines xs s.machines
                 outs hms hor h5).2 hcm
               have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
                   ((Term.share (.ite f rtT.share recordsT)).denote M) := by
                 simpa [Term.denote, hf, Val.toBool] using hrt hca
-              have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
+              have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs _
                 (by simpa using hrel)
-              have hre := react_eq (T := T) s ev
-              exact (events_encode chk hshs hshp hap hca0 senv S sv hS evs hrest (Step.react T s ev).1 hnow
+              have hre := react_eq s ev
+              exact (events_encode chk hshs hshp hap hca0 senv S sv hS evs hrest (Step.react s ev).1 hnow
                 (by rw [hre]; exact hrec') (by rw [hre]; exact hms') h8).1
           rw [holds_andT, holds_andT]
           constructor
@@ -316,7 +316,7 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hrec' : RelV L v.records (Ty.up _ v.records_data s.records)
             ((Term.share (.ite f rtT.share recordsT)).denote M) := by
           simpa [Term.denote, hf, Val.toBool] using hrec
-        have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs s.machines
+        have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs s.machines
           (by simpa using hms)
         have hn' : (Term.share (.ite f nR nI)).denote M = .int n0 := by simpa [Term.denote, hf, Val.toBool] using hn
         have hq' : (Term.share (.ite f qR qI)).denote M = .int q0 := by simpa [Term.denote, hf, Val.toBool] using hq
@@ -344,55 +344,55 @@ theorem events_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           erw [up_app2 hcd v.event_data v.records_data v.apply.ht] at hr'
           have hrt : RelV L v.records (Ty.up _ v.records_data recs') (rtT.share.denote M) := by
             rw [Term.denote_share]; exact (rel_sorted? h4 _).1 hr'
-          have hrel := (machines_encode (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
+          have hrel := (machines_encode recs' s.now ev hrt hnow hevT v.machines senv.machines xs s.machines outs hms
             (fun m hm => (chk.keys m hm).1) h5).2 hcm
-          obtain ⟨effss, hstarts, hfls⟩ := machines_starts (T := T) recs' s.now ev hrt hnow hevT v.machines senv.machines xs
+          obtain ⟨effss, hstarts, hfls⟩ := machines_starts recs' s.now ev hrt hnow hevT v.machines senv.machines xs
             s.machines outs hms chk.keys h5 hcm
           have hreach : ∀ x ∈ effss.toList.flatten, x.2.Reach P := by
             intro x hx
             rw [hfls] at hx
             obtain ⟨effs, he, hx⟩ := List.mem_flatten.1 hx
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-            exact Step.machineStep_reach T recs' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx
+            exact Step.machineStep_reach recs' s.now ev sm.1 sm.2 (chk.machines _ (PerMachine.fst_mem hsm)) x hx
           have hshaped : ∀ x ∈ effss.toList.flatten, ShapedFrom shs v.declared x.1 x.2 := by
             intro x hx
             rw [hfls] at hx
             obtain ⟨effs, he, hx⟩ := List.mem_flatten.1 hx
             obtain ⟨sm, hsm, rfl⟩ := List.mem_map.1 he
-            exact hshp x (Step.machineStep_from T recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
+            exact hshp x (Step.machineStep_from recs' s.now ev sm.1 sm.2 (PerMachine.fst_mem hsm) x hx)
           obtain ⟨hnT, hnews1, hqT, hown1⟩ := starts_rel chk.sites hshs senv.toStepEnv v.machines senv.machines _ _ hstarts hreach hshaped hn hq
             h6
           rw [hfls] at hnT hnews1 hqT hown1
-          have hnews1' : NewsRel M L shs v.declared news (Step.reqsOf (startedBy T s recs' ev)) n0 := hnews1
-          have hown1' : OwnRel M L oS (Step.queuedOf (startedBy T s recs' ev)) q0 := hown1
+          have hnews1' : NewsRel M L shs v.declared news (Step.reqsOf (startedBy s recs' ev)) n0 := hnews1
+          have hown1' : OwnRel M L oS (Step.queuedOf (startedBy s recs' ev)) q0 := hown1
           obtain ⟨hnR, hnews2, hqR, hown2⟩ := (reactions_encode chk.sites hshs senv.toStepEnv recs' s.now ev
             v.records_data v.event_data hrt hnow hevT v.reactions chk.reactions
             (fun x hx eff he => hshp _ (Step.reaction_from hx he)) h7).2 hnT hqT hcr
           have hrec' : RelV L v.records (Ty.up _ v.records_data recs')
               ((Term.share (.ite f rtT.share recordsT)).denote M) := by
             simpa [Term.denote, hf, Val.toBool] using hrt
-          have hms' := machinesRel_pick (T := T) hf v.machines (outs.map (·.table)) xs _
+          have hms' := machinesRel_pick hf v.machines (outs.map (·.table)) xs _
             (by simpa using hrel)
-          have e1 : (Step.reqsOf (startedBy T s recs' ev)).length =
-              (Step.reqsOf (s.machines.toSigma.map fun sm => (Step.machineStep T recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
-          have e2 : (Step.queuedOf (startedBy T s recs' ev)).length =
-              (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep T recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
+          have e1 : (Step.reqsOf (startedBy s recs' ev)).length =
+              (Step.reqsOf (s.machines.toSigma.map fun sm => (Step.machineStep recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
+          have e2 : (Step.queuedOf (startedBy s recs' ev)).length =
+              (Step.queuedOf (s.machines.toSigma.map fun sm => (Step.machineStep recs' s.now ev sm.1 sm.2).2).flatten).length := rfl
           have e3 : reactedBy s recs' ev = reactionEffects v.reactions ev recs' s.now := rfl
           have hn' : (Term.share (.ite f nR nI)).denote M =
-              .int ((n0 + (Step.reqsOf (startedBy T s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
+              .int ((n0 + (Step.reqsOf (startedBy s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
             simp only [Term.denote_share, Term.denote, hf, Val.toBool, ite_true, hnR, (hfl _ _).1, List.length_append, e3]
             congr 2
             omega
           have hq' : (Term.share (.ite f qR qI)).denote M =
-              .int ((q0 + (Step.queuedOf (startedBy T s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
+              .int ((q0 + (Step.queuedOf (startedBy s recs' ev ++ reactedBy s recs' ev)).length : Nat) : Int) := by
             simp only [Term.denote_share, Term.denote, hf, Val.toBool, ite_true, hqR, (hfl _ _).2, List.length_append, e3]
             congr 2
             omega
-          have hre := react_eq (T := T) s ev
+          have hre := react_eq s ev
           obtain ⟨r1, r2, r3, r4, r5, r6⟩ := (events_encode chk hshs hshp hap hca0 senv S sv hS evs
-            hrest (Step.react T s ev).1 hnow (by rw [hre]; exact hrec') (by rw [hre]; exact hms')
+            hrest (Step.react s ev).1 hnow (by rw [hre]; exact hrec') (by rw [hre]; exact hms')
             h8).2 hn' hq' hc2
-          have hlen : (Step.react T s ev).2 = startedBy T s recs' ev ++ reactedBy s recs' ev := by rw [hre]
+          have hlen : (Step.react s ev).2 = startedBy s recs' ev ++ reactedBy s recs' ev := by rw [hre]
           simp only [Step.reactAll]
           rw [(hfl _ _).1, (hfl _ _).2]
           refine ⟨r1, r2, ?_, ?_, ?_, ?_⟩

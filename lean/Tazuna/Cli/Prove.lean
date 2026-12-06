@@ -27,7 +27,7 @@ abbrev Show := StateM Bind
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 set_option linter.tazuna.silentDefault false in
 def wireOf (T : List TypeDecl) (t : Ty) (x : t.den0) : Show Wire := do
-  let ns := (← get).bind (idsOf T t x)
+  let ns := (← get).bind (idsOf t x)
   set ns
   pure ((Trace.enc T ns.idName t x).getD .null)
 
@@ -161,10 +161,10 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
 
 def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
-  let r := step c.T v s x
+  let r := step v s x
   let st ← stateWire c.T s
   let inp ← inputWire c.T x
-  let aft ← match Step.settled c.T s x with
+  let aft ← match Step.settled s x with
     | some a => do pure [(LineField.after, (← stateWire c.T a.state).toJson)]
     | none => pure []
   let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
@@ -177,7 +177,7 @@ def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (
   let name := here.text
   reportOf v.name here (.ofTarget (q.target.map .fault)) fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L c.T, q.input.decode M L hc with
+    match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, q.input.decode M L hc with
     | some s, some x =>
       let fields : List (LineField × Json) := (stepFields c v chk s (decode_inv chk.reach hS) x).run' {}
       match q.target with
@@ -196,7 +196,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
   let g := Target.response resp.name
   reportOf v.name here (.target g) fun vs =>
     let M := modelOf vs
-    match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L c.T, inp.decode M L hc,
+    match hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, inp.decode M L hc,
         decodeV L v.event (M.vars (trigVar inp)) with
     | some s, some x, some tr =>
       let tr := Ty.down _ v.event_data tr
@@ -205,7 +205,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
         let trw ← wireOf c.T v.event tr
         pure (fields, (.trigger, trw.toJson))
       let (fields, trigger) : List (LineField × Json) × (LineField × Json) := shown.run' {}
-      match resp.breaks c.T s x tr with
+      match resp.breaks s x tr with
       -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
       | [] => .error s!"a model of {name} breaks no part of the response"
       | bs =>
@@ -254,8 +254,8 @@ def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show
     pure (LineField.object [(.outcome, Outcome.accepted.json), (.state, st.toJson),
       (.events, .arr (evs.map (·.toJson)).toArray), (.queued, .arr (own.map (·.toJson)).toArray)])
 
-def commuteDiff (T : List TypeDecl) (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : CommuteDiff :=
-  match runOwn T a0 e1 >>= (runOwn T · e2), canonOther T a0 e1 e2 with
+def commuteDiff (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : CommuteDiff :=
+  match runOwn a0 e1 >>= (runOwn · e2), canonOther a0 e1 e2 with
   | .ok A, .ok C => if sameDataUpToSwap a0.state.fresh a0.state.nextId A C then .keptFunctions else .data
   | _, _ => .data
 
@@ -263,17 +263,17 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
     Smt.Answer → Except String Report :=
   reportOf v.name step (.commute g) fun vs =>
     let M := modelOf vs
-    match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L c.T, decodeOwn L c.P v k1 (M.vars (commuteVar v)),
+    match (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L, decodeOwn L c.P v k1 (M.vars (commuteVar v)),
         decodeOwn L c.P v k2 (M.vars (commuteVar v + 1)) with
     | some s, some e1, some e2 =>
       let a0 : Acc v := { state := s }
-      let differs := commuteDiff v c.T a0 e1 e2
+      let differs := commuteDiff v a0 e1 e2
       let shown : List (LineField × Json) := (do
         let st ← stateWire c.T s
         let w1 ← effectWire c.T (EffectV.own e1)
         let w2 ← effectWire c.T (EffectV.own e2)
-        let o1 ← orderWire c.T (runOwn c.T a0 e1 >>= fun b => runOwn c.T b e2)
-        let o2 ← orderWire c.T (canonOther c.T a0 e1 e2)
+        let o1 ← orderWire c.T (runOwn a0 e1 >>= fun b => runOwn b e2)
+        let o2 ← orderWire c.T (canonOther a0 e1 e2)
         pure [(.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
           (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
       .ok (.model (shown ++ [(.differs, Json.str differs.ctorName)]))
@@ -316,7 +316,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     if initHolds then some (goals.map (·, [])) else none
   for (⟨inp, hinp⟩, k) in (proveInputs v (shapes v) senv.nT b).attach.zipIdx do
     let step := LineStep.kind k (inp.step an)
-    let asked := Sound.get (stepAsk L c.T c.P v senv sv.coded inp) (stepAsk_ofService sv.mem c.T senv inp
+    let asked := Sound.get (stepAsk L c.P v senv sv.coded inp) (stepAsk_ofService sv.mem senv inp
     (proveInputs_sub hinp))
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
@@ -334,7 +334,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
                 respReport c v (c.checked v sv.mem) L senv sv.callerData resp step inp⟩]
           | .error r => items := items ++ gapItems c v L step (.target g) r
         else items := items ++ [.skipped v.name step g]
-    match Sound.get (questions L c.T c.P v senv sv.coded inp) (questions_ofService sv.mem c.T senv inp (proveInputs_sub hinp)) with
+    match Sound.get (questions L c.P v senv sv.coded inp) (questions_ofService sv.mem senv inp (proveInputs_sub hinp)) with
     | .error r =>
       gapKinds := gapKinds ++ [k]
       items := items ++ gapItems c v L step .bounds r
@@ -375,7 +375,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
         else .skipped v.name step g]
       continue
     items := items ++ (← commuteItems c v L only g step s!"own {k1} {k2}"
-        ((Sound.get (commuteQuestions L c.T c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem c.T senv k1 k2)).map (·.1))
+        ((Sound.get (commuteQuestions L c.P v senv sv.coded k1 k2) (commuteQuestions_ofService sv.mem senv k1 k2)).map (·.1))
         (commuteReport c v L k1 k2 g step) (targetUnsat := ask = .bound))
   let commutes : List Aimed := (ownPairs.map fun (a, b, _) => (a, b)).eraseDups.map fun (a, b) =>
     ⟨.commute a b, ownPairs.filterMap fun (a', b', k) => if a' == a && b' == b then some k else none⟩

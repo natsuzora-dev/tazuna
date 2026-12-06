@@ -62,8 +62,8 @@ def encodeEvent (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) 
     (fin : ServiceCode L v) {i : Fin v.subscriptions.length} (w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event))
     (S : SymState L v shs) (value : Term (L.sort (v.subscriptions.get i).event)) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let (et, cw) ← encodeWrap senv.tys w value
-  let (o, c) ← encodeEvents L T v shs senv fin.apply S.now [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
-  let ⟨fo, cf⟩ ← encodeFinish L T P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
+  let (o, c) ← encodeEvents L v shs senv fin.apply S.now [(.bool true, et, ())] S.records S.machines S.nextId (.int 0)
+  let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now S.fresh S.pending o
   pure ⟨fo, andT cw (andT c cf)⟩
 
 end
@@ -77,21 +77,21 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (value : (v.subscriptions.get i).event.den0) {fin : ServiceCode L v}
     (hfin : ServiceCode.of L v = .ok fin) (hcf0 : Holds M fin.fits)
     {w : Code L (Ty.fn [(v.subscriptions.get i).event] v.event)} {cw0 : Term .bool} (hw : (v.subscriptions.get i).wrap.code L = .ok (w, cw0))
-    (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L T shs S s) {sv : Term (L.sort _)}
+    (hcw0 : Holds M cw0) {S : SymState L v shs} (hR : StateRel M L shs S s) {sv : Term (L.sort _)}
     (hsv : RelV L _ (Ty.up _ ((v.eventData i)).value value) (sv.denote M))
     (senv : ServiceEnv L v shs)
     {o : FinishOut L v shs} {c : Term .bool}
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b')
-    (hJ : ∀ a1, Step.applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a1 → J a1)
-    (henc : encodeEvent L T P live v shs senv fin w S sv = .ok ⟨o, c⟩)
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b')
+    (hJ : ∀ a1, Step.applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a1 → J a1)
+    (henc : encodeEvent L P live v shs senv fin w S sv = .ok ⟨o, c⟩)
     (hcx : SitesFit L P v) :
     let ev := (v.subscriptions.get i).wrap.fn (value, ())
-    (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count T s [ev] ∧
-      finishFits L.count L.written T shs (Step.applyEvents T { state := s } [ev])) ∧
-    (Holds M c → Finished M L T shs o s { state := s } (step T v s (.event i value))) ∧
-    (Holds M c → ∀ a, Step.applyEvents T { state := s } [ev] = .ok a → QueueCoded L a) := by
+    (Holds M c ↔ (v.subscriptions.get i).wrap.appFits L.count (value, ()) ∧ eventsFit L.count s [ev] ∧
+      finishFits L.count L.written shs (Step.applyEvents { state := s } [ev])) ∧
+    (Holds M c → Finished M L shs o s { state := s } (step v s (.event i value))) ∧
+    (Holds M c → ∀ a, Step.applyEvents { state := s } [ev] = .ok a → QueueCoded L a) := by
   intro ev
   obtain ⟨apply, c1, inv, c3⟩ := fin
   obtain ⟨g1, g3⟩ := ServiceCode.of_ok hfin
@@ -103,7 +103,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
   have ew := wrap_encode i value hw hcw0 hsv hwr
   have hevT : Holds M cw → Forall2 (fun ev y => ∃ z, y = [z] ∧ RelV L v.event (Ty.up _ v.event_data ev) z) [ev]
       (occupied [(true, [et.denote M])]) := fun hcw => ⟨⟨_, rfl, ew.2 hcw⟩, trivial⟩
-  have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count T s [ev]) := fun hcw =>
+  have e2 : ∀ hcw : Holds M cw, (Holds M ce' ↔ eventsFit L.count s [ev]) := fun hcw =>
     (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>

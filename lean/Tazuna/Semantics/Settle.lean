@@ -38,15 +38,15 @@ theorem start_own (xs : List (OwnEffectV v.event)) (effs : List (Requester × Ef
     · simp [Except.map, Acc.ownFront]
   | own => simp [Except.map, Acc.ownFront]
 
-theorem applyEvents_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (events : List v.event.den0) (a : Acc v) :
-    applyEvents T (a.ownFront xs) events = (applyEvents T a events).map (Acc.ownFront xs) := by
+theorem applyEvents_own (xs : List (OwnEffectV v.event)) (events : List v.event.den0) (a : Acc v) :
+    applyEvents (a.ownFront xs) events = (applyEvents a events).map (Acc.ownFront xs) := by
   unfold applyEvents
   refine foldlM_map_comm _ (Acc.ownFront xs) (fun a ev => ?_) events a
-  exact start_own xs (react T a.state ev).2 { a with state := (react T a.state ev).1, events := a.events ++ [ev] }
+  exact start_own xs (react a.state ev).2 { a with state := (react a.state ev).1, events := a.events ++ [ev] }
 
-theorem execCommand_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc v)
+theorem execCommand_own (xs : List (OwnEffectV v.event)) (a : Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0) :
-    execCommand T (a.ownFront xs) x caller input = (execCommand T a x caller input).map (Ran.map (Acc.ownFront xs)) := by
+    execCommand (a.ownFront xs) x caller input = (execCommand a x caller input).map (Ran.map (Acc.ownFront xs)) := by
   unfold execCommand
   rw [show ctx (a.ownFront xs).state (a.ownFront xs).state.records caller input =
     ctx a.state a.state.records caller input from rfl]
@@ -56,36 +56,36 @@ theorem execCommand_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a 
     split
     · rw [show ({ a.ownFront xs with state := { (a.ownFront xs).state with fresh := (a.ownFront xs).state.fresh + 1 } }
           : Acc v) = Acc.ownFront xs { a with state := { a.state with fresh := a.state.fresh + 1 } } from rfl]
-      erw [applyEvents_own T xs]
+      erw [applyEvents_own xs]
       refine map_bind_comm _ _ _ _ _ fun a1 => ?_
       rw [show (Acc.ownFront xs a1).state.records = a1.state.records from rfl]
       split <;> rfl
     · rfl
 
-theorem runCommand_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc v)
+theorem runCommand_own (xs : List (OwnEffectV v.event)) (a : Acc v)
     (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) :
-    runCommand T (a.ownFront xs) x caller input onAnswer =
-      (runCommand T a x caller input onAnswer).map (Acc.ownFront xs) := by
+    runCommand (a.ownFront xs) x caller input onAnswer =
+      (runCommand a x caller input onAnswer).map (Acc.ownFront xs) := by
   unfold runCommand
   rw [execCommand_own]
   refine map_bind_comm _ _ _ _ _ fun r => ?_
   cases r with
   | invalid => rfl
-  | accepted a1 => exact applyEvents_own T xs _ a1
-  | rejected a1 j => exact applyEvents_own T xs _ a1
+  | accepted a1 => exact applyEvents_own xs _ a1
+  | rejected a1 j => exact applyEvents_own xs _ a1
 
-theorem runQuery_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc v) (x : QueryV v.records v.caller)
+theorem runQuery_own (xs : List (OwnEffectV v.event)) (a : Acc v) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) :
-    runQuery T (a.ownFront xs) x caller input onAnswer = (runQuery T a x caller input onAnswer).map (Acc.ownFront xs) := by
+    runQuery (a.ownFront xs) x caller input onAnswer = (runQuery a x caller input onAnswer).map (Acc.ownFront xs) := by
   unfold runQuery
   rw [show execQuery (a.ownFront xs).state x caller input = execQuery a.state x caller input from rfl]
   split
   · rfl
-  · exact applyEvents_own T xs _ { a with state := { a.state with fresh := a.state.fresh + 1 } }
+  · exact applyEvents_own xs _ { a with state := { a.state with fresh := a.state.fresh + 1 } }
 
-theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc v) (eff : OwnEffectV v.event) :
-    runOwn T (a.ownFront xs) eff = (runOwn T a eff).map (Acc.ownFront xs) := by
+theorem runOwn_own (xs : List (OwnEffectV v.event)) (a : Acc v) (eff : OwnEffectV v.event) :
+    runOwn (a.ownFront xs) eff = (runOwn a eff).map (Acc.ownFront xs) := by
   cases eff with
   | command name c i j value onAnswer =>
     unfold runOwn
@@ -100,7 +100,7 @@ theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc
       | some x =>
         obtain ⟨hc⟩ := hc
         obtain ⟨x, -, hi, hj⟩ := x
-        exact runCommand_own T xs a x _ _ _
+        exact runCommand_own xs a x _ _ _
   | query name c i o value onAnswer =>
     unfold runOwn
     dsimp only
@@ -114,7 +114,7 @@ theorem runOwn_own (T : List TypeDecl) (xs : List (OwnEffectV v.event)) (a : Acc
       | some x =>
         obtain ⟨hc⟩ := hc
         obtain ⟨x, -, hi, ho⟩ := x
-        exact runQuery_own T xs a x _ _ _
+        exact runQuery_own xs a x _ _ _
 
 variable (T : List TypeDecl)
 
@@ -122,10 +122,10 @@ def settleFrom : Nat → Nat → Acc v → Except Fault (Acc v)
   | fuel, k, a => match a.own[k]?, fuel with
     | none, _ => .ok a
     | some _, 0 => .error .cascadeLimit
-    | some eff, f + 1 => do settleFrom f (k + 1) (← runOwn T a eff)
+    | some eff, f + 1 => do settleFrom f (k + 1) (← runOwn a eff)
 
 theorem settle_from : (fuel k : Nat) → (a : Acc v) →
-    settle T fuel { a with own := a.own.drop k } = (settleFrom T fuel k a).map fun a => { a with own := [] }
+    settle fuel { a with own := a.own.drop k } = (settleFrom fuel k a).map fun a => { a with own := [] }
   | fuel, k, a => by
     rw [settle_eq]
     unfold settleFrom
@@ -147,7 +147,7 @@ theorem settle_from : (fuel k : Nat) → (a : Acc v) →
         have h2 : a = Acc.ownFront a.own { a with own := [] } := by simp [Acc.ownFront]
         rw [h1, runOwn_own]
         conv => rhs; rw [h2, runOwn_own]
-        cases runOwn T { a with own := [] } eff with
+        cases runOwn { a with own := [] } eff with
         | error e => rfl
         | ok c =>
           simp only [Except.map, bind, Except.bind]
@@ -157,8 +157,8 @@ theorem settle_from : (fuel k : Nat) → (a : Acc v) →
           exact ih
 
 theorem settle_eq_from (fuel : Nat) (a : Acc v) :
-    settle T fuel a = (settleFrom T fuel 0 a).map fun a => { a with own := [] } := by
-  simpa using settle_from T fuel 0 a
+    settle fuel a = (settleFrom fuel 0 a).map fun a => { a with own := [] } := by
+  simpa using settle_from fuel 0 a
 
 end Step
 

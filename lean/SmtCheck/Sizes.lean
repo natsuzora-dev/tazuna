@@ -9,9 +9,9 @@ def reshared (depth : Nat) : Script :=
   let (a, b) := (List.range depth).foldl (fun p _ => level p) (base, base)
   { datatypes := [⟨[[.int, .int], [.str]]⟩], vars := [.str], asserts := [.and a b] }
 
-def unroll (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
+def unroll (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v)) (d : Nat)
     (goal : List (UnrollStep L v senv.nT) → Except EncodeGap (Term .bool)) : Except EncodeGap TypedScript := do
-  let B ← unrollBase L T P v senv (List.replicate d none)
+  let B ← unrollBase L P v senv (List.replicate d none)
   pure (B.withGoal (← goal B.steps))
 
 def nodes (s : Script) : Except String Nat := do
@@ -22,7 +22,7 @@ def unrolledSum (d : Nat) : Except String Script := do
   let v := StepExamples.svc
   let L := svcLayout v 3
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
-  let u ← (unroll L prelude (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
+  let u ← (unroll L (reachSites v) v senv d fun _ => pure tt).mapError fun r => s!"no unrolling: {repr r}"
   pure u.script
 
 def sizeRows : List (String × (Nat → Except String Script)) :=

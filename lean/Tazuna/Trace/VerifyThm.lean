@@ -792,7 +792,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
 
 theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, es)) :
-    ∃ x a, r = step T v s x ∧ es = expects v x a r := by
+    ∃ x a, r = step v s x ∧ es = expects v x a r := by
   unfold stepIn at h
   split at h
   · cases h
@@ -804,7 +804,7 @@ theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
     · cases h
     · cases h; exact ⟨input, answerTo, rfl, rfl⟩
 
-variable {T v} {I : State v → Prop} (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x))
+variable {T v} {I : State v → Prop} (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x))
 include hI
 
 -- One mutual block proves the theorems together; `windowFrom_sound` passes the invariant on without using it.
@@ -970,7 +970,7 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
       exact tryAll_complete (a := ⟨β.str k, hnm⟩) hsub _ (List.mem_attach _ _) fuel
 
 theorem readFrom_complete {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s : State v} {b : Bind}
+    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b : Bind}
     {lines : List (Nat × Line)} (h : Reads T v s b lines) :
     I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom T v fuel s C lines).1.settled = true := by
   induction h with
@@ -1052,7 +1052,7 @@ theorem readFrom_complete {I : State v → Prop}
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 theorem readFrom_iff_of {I : State v → Prop}
-    (hI : ∀ s x, I s → I (step T v s x).state ∧ OutReadable v (step T v s x)) {s0 : State v} (h0 : I s0)
+    (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
     (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryLimit s0 {} lines).1 ≠ .tryLimit k) :
     (readFrom T v tryLimit s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
   have hok : Candidates.Ok {} := ⟨⟨by simp [SpaceCandidates.keys], by simp [SpaceCandidates.names], by simp⟩,

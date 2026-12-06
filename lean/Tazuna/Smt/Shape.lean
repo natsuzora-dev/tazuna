@@ -52,11 +52,11 @@ theorem deq_iff (m : MachineV r e) (hpl : m.key.plain = true) (a b : m.key.den) 
   rw [deq_down m, Ty.beq_plain _ hpl]
   exact ⟨fun h => by rw [← Ty.up_down _ m.key_data a, h, Ty.up_down], fun h => h ▸ rfl⟩
 
-theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.key.ordered T = true)
+theorem keys_of_erls (m : MachineV r e) (hor : m.key.orderable = true) (ho : m.key.ordered = true)
     {l : List (Step.Instance m)} {ks : List m.key.den0}
-    (h : l.map (fun i => Ty.erl T m.key i.key) = ks.map (Ty.erl T m.key)) : l.map (·.key) = ks := by
-  have hinj : Function.Injective (Ty.erl T m.key) := fun a b hab =>
-    (Ty.beq_plain _ (Ty.plain_of_orderable _ hor) a b).1 ((Ty.erl_iff T m.key ho a b).2 hab)
+    (h : l.map (fun i => Ty.erl m.key i.key) = ks.map (Ty.erl m.key)) : l.map (·.key) = ks := by
+  have hinj : Function.Injective (Ty.erl m.key) := fun a b hab =>
+    (Ty.beq_plain _ (Ty.plain_of_orderable _ hor) a b).1 ((Ty.erl_iff m.key ho a b).2 hab)
   induction l generalizing ks with
   | nil => cases ks <;> simp_all
   | cons i l ih =>
@@ -157,7 +157,7 @@ theorem inTable_holds (m : MachineV r e) {hkT : m.key.termCoded = true} {So : Li
 theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (tbl : m.table.den0) {x : Term (L.sort m.table)}
     (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
-    (hk : (instancesOf T m tbl).map (·.key) = m.keysAt T recs) {c : Term .bool} {hrT : r.termCoded = true}
+    (hk : (instancesOf m tbl).map (·.key) = m.keysAt recs) {c : Term .bool} {hrT : r.termCoded = true}
     {hkT : m.key.termCoded = true} (henc : shapeT L hrT m hkT x records = .ok c) :
     Holds M c := by
   have hpl := Ty.plain_of_orderable _ hor
@@ -196,7 +196,7 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
     erw [map_down_up m.key hkd] at this
     exact this
   have hkeys : ∀ k, k ∈ (ys.map (instOfD m)).map (·.key) ↔ k ∈ ysB.map (Ty.down _ hkd) := fun k => by
-    rw [((instancesOf_perm (T := T) m tbl hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
+    rw [((instancesOf_perm m tbl hp).map (fun i : Step.Instance m => i.key)).mem_iff, hk, MachineV.keysAt, Ty.sortBy,
       (List.mergeSort_perm _ _).mem_iff, hb.mem_iff]
     exact mem_dedupBy (Ty.beq_plain _ hpl) _ k
   rw [holds_allT]
@@ -218,8 +218,8 @@ theorem shape_holds (m : MachineV r e) (hor : m.key.orderable = true) (recs : r.
 theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term (L.sort v.records)}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) :
     (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) →
-    MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
-    (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl T sm.1.key i.key) = (sm.1.keysAt T recs).map (Ty.erl T sm.1.key)) →
+    MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
+    (∀ sm ∈ sms.toSigma, sm.2.1.map (fun i => Ty.erl sm.1.key i.key) = (sm.1.keysAt recs).map (Ty.erl sm.1.key)) →
     {c : Term .bool} → {hrT : v.records.termCoded = true} → {hkT : ∀ m ∈ ms, m.key.termCoded = true} →
     shapesT L hrT ms hkT xs records = .ok c → Holds M c
   | [], .nil, .nil, _, _, _, c, _, _, h => by
@@ -232,7 +232,7 @@ theorem shapes_holds {v : ServiceV} (recs : v.records.den0) {records : Term (L.s
     have hm := hk m (List.mem_cons_self ..)
     rw [holds_andT]
     refine ⟨shape_holds m hm.1 recs hrec tbl htbl
-      (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesIn T m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
+      (keys_of_erls m hm.1 hm.2 (hsh ⟨m, instancesIn m tbl⟩ (by simp [PerMachine.toSigma_cons]))) h1,
       shapes_holds recs hrec ms xs sms hrest (fun m' h' => hk m' (List.mem_cons_of_mem _ h'))
         (fun sm h' => hsh sm (by simp [PerMachine.toSigma_cons, h'])) h2⟩
 

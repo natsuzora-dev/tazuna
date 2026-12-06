@@ -28,7 +28,7 @@ def encodeSettle (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV)
   | f + 1, k, S, t => do
     let qa := queueAt dflt S k
     let act := Term.share (.and (.not t.fault) qa.1)
-    let ⟨o, c⟩ ← encodeOwnStep L T P live v shs senv apply t.done.records now t.fresh t.done.nextId t.done.queued qa.2
+    let ⟨o, c⟩ ← encodeOwnStep L P live v shs senv apply t.done.records now t.fresh t.done.nextId t.done.queued qa.2
       t.done.tables
     let t1 := pickTerms act o.terms ⟨t.fault, { t.done with news := [], owns := [], events := [] }, t.fresh⟩
     let ⟨rest, c'⟩ ← encodeSettle P live v shs senv apply dflt now f (k + 1) (S ++ t1.done.owns) t1
@@ -47,7 +47,7 @@ theorem newsRel_nil {e : Ty} {shs : List (PendingShape e)} {ds : List (String ×
     NewsRel M L shs ds [] [] n0 :=
   ⟨[], [], trivial, by simp, by simp [Holds2, occupied, Forall2], [], by simp, trivial⟩
 
-theorem settleFrom_none (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom T fuel k a = .ok a := by
+theorem settleFrom_none (fuel k : Nat) (a : Step.Acc v) (h : a.own[k]? = none) : Step.settleFrom fuel k a = .ok a := by
   unfold Step.settleFrom; rw [h]
 
 theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool} {o : OwnStepOut L v shs} {steps : List (Term .bool × OwnStepOut L v shs)} {over : Term .bool}
@@ -58,7 +58,7 @@ theorem settle_fault_skip {shs : List (PendingShape v.event)} {act : Term .bool}
 theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
-    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     o.terms.fault.denote M = .bool true
   | 0, _, _, _, htf, _, _, henc => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
@@ -77,16 +77,16 @@ theorem settle_fault_stays {P : List AnySite} {shs : List (PendingShape v.event)
     have h3 := settle_fault_stays f (k + 1) _ _ h1 h2
     exact h3
 
-def settleFits (S : Ty → Nat) (T : List TypeDecl) : Nat → Nat → Step.Acc v → Prop
+def settleFits (S : Ty → Nat) : Nat → Nat → Step.Acc v → Prop
   | 0, _, _ => True
   | f + 1, k, a => match a.own[k]? with
     | none => True
-    | some eff => ownFits S T a.state eff ∧ ∀ a', Step.runOwn T a eff = .ok a' → settleFits S T f (k + 1) a'
+    | some eff => ownFits S a.state eff ∧ ∀ a', Step.runOwn a eff = .ok a' → settleFits S f (k + 1) a'
 
 theorem settle_cond_fault {P : List AnySite} {shs : List (PendingShape v.event)} {senv : ServiceEnv L v shs}
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → t.fault.denote M = .bool true →
-    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     Holds M c
   | 0, _, _, _, _, _, _, henc => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
@@ -110,20 +110,20 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (hca : Holds M ca)
     (senv : ServiceEnv L v shs) {dflt : Term (L.sort (.dsl .effect [v.event]))} {now : Term .int} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') :
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') :
     (fuel k : Nat) → (S : List (OwnSlot L v.event)) → (t : StepTerms L v shs) → (a : Step.Acc v) → Step.PendingInv P a.state →
     Step.QueueOk P a → J a → OwnRel M L S a.own 0 → now.denote M = .int a.state.now → t.fault.denote M = .bool false →
     RelV L v.records (Ty.up _ v.records_data a.state.records) (t.done.records.denote M) →
-    MachinesRel M L T v.machines t.done.tables a.state.machines →
+    MachinesRel M L v.machines t.done.tables a.state.machines →
     t.fresh.denote M = .int (Int.ofNat a.state.fresh) → t.done.nextId.denote M = .int (Int.ofNat a.state.nextId) →
     t.done.queued.denote M = .int ((a.own.length : Nat) : Int) →
-    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L T P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
+    {o : SettleOut L v shs} → {c : Term .bool} → encodeSettle L P live v shs senv apply dflt now fuel k S t = .ok ⟨o, c⟩ →
     (fuel ≠ 0 → ∀ key ∈ L.ownsOf v.event, ownCodesFit L.count (ownShape v P key)) →
-    (Holds M c ↔ settleFits L.count T fuel k a) ∧
+    (Holds M c ↔ settleFits L.count fuel k a) ∧
     (Holds M c → o.faultT.denote M = .bool (o.fault? M).isSome ∧
       match o.fault? M with
-      | some f => Step.settleFrom T fuel k a = .error f
-      | none => AccRel M L T shs a o.terms.done o.terms.fresh a.own.length (Step.settleFrom T fuel k a))
+      | some f => Step.settleFrom fuel k a = .error f
+      | none => AccRel M L shs a o.terms.done o.terms.fresh a.own.length (Step.settleFrom fuel k a))
   | 0, k, S, t, a, _, _, _, hS, _, htf, hrec, hms, hfr, hn, hq, o, c, henc, _ => by
     simp only [encodeSettle, pure, Except.pure, Except.ok.injEq] at henc
     obtain ⟨rfl, rfl⟩ := henc
@@ -170,7 +170,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         rw [hite, e1]
         have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
-        have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn T a a.own[k] = .ok a' → settleFits L.count T f (k + 1) a') := by
+        have tail : Holds M c1 → (Holds M c2 ↔ ∀ a', Step.runOwn a a.own[k] = .ok a' → settleFits L.count f (k + 1) a') := by
           intro hc1
           obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq
             hms a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).2 hc1
@@ -186,8 +186,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
             obtain ⟨a1, hrun0⟩ := hA1.ok
             obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
             rw [(settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
-              (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
-              (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
+              (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
+              (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
               (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
               (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
               (by rw [r5, hown1, List.length_append]) h2 hcx2).1]
@@ -222,7 +222,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           (by simp only [pickTerms]; rw [hpick]; exact hn)
           (by simp only [pickTerms]; rw [hpick]; exact hq)
           h2 hcx2).1
-        have hf2 : settleFits L.count T f (k + 1) a := by
+        have hf2 : settleFits L.count f (k + 1) a := by
           cases f with
           | zero => trivial
           | succ f => simp only [settleFits, hnone1]
@@ -239,8 +239,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hreach := hqok _ (List.getElem_mem hlt)
         obtain ⟨hfault, hrun⟩ := (ownStep_encode chk hshs hshp a happ hca senv hrec hnow hfr hn hq
           hms a.own[k] (hk.2 hlt) hreach (hJl a hJ _ (List.getElem_mem hlt)) h1 hcx1).2 hc1
-        have hsem : Step.settleFrom T (f + 1) k a = (Step.runOwn T a a.own[k]) >>= Step.settleFrom T f (k + 1) := by
-          exact Step.settleFrom.eq_3 T k a a.own[k] f (List.getElem?_eq_getElem hlt)
+        have hsem : Step.settleFrom (f + 1) k a = (Step.runOwn a a.own[k]) >>= Step.settleFrom f (k + 1) := by
+          exact Step.settleFrom.eq_3 k a a.own[k] f (List.getElem?_eq_getElem hlt)
         rw [hsem]
         have hpick : ∀ {σ : SmtSort} (x y : Term σ), (Term.share (.ite act x y)).denote M =
             x.denote M := fun x y => by simp [Term.denote, hact', toBool_bool]
@@ -249,7 +249,7 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         | some f' =>
           intro hrun
           have hft : (o1.terms.fault.denote M).toBool = true := by rw [hfault, hof]; rfl
-          have hst := settle_fault_stays (L := L) (T := T) (M := M) f (k + 1) _ _
+          have hst := settle_fault_stays (L := L) (M := M) f (k + 1) _ _
             (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) h2
           refine ⟨?_, ?_⟩
           · simp [SettleOut.faultT, SettleOut.fault?, Term.denote, hact', toBool_bool, hft, hof, hst]
@@ -262,8 +262,8 @@ theorem settle_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
           obtain ⟨a1, hrun0⟩ := hA1.ok
           obtain ⟨r1, r2, r3, r4, rnow, os0, hown1, r5, r6⟩ := (hrun0 ▸ hA1).ends
           obtain ⟨IHF, IH⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr f (k + 1) _ _ _
-            (Step.runOwn_inv T chk.sites chk.reach a hinv _ hrun0)
-            (Step.runOwn_queue T chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
+            (Step.runOwn_inv chk.sites chk.reach a hinv _ hrun0)
+            (Step.runOwn_queue chk.sites chk.reach a hinv hqok _ hrun0) (hJr a _ a1 hJ (List.getElem_mem hlt) hrun0)
             (by rw [hown1]; exact ownRel_append hS (by simpa using r6)) (by rw [rnow]; exact hnow)
             (by simp only [pickTerms]; rw [hpick, hfault, hof]; rfl) r1 r2 r3 r4
             (by rw [r5, hown1, List.length_append]) h2 hcx2).2 hc2

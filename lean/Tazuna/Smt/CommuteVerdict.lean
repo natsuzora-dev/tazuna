@@ -43,24 +43,24 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
   {coded : StateCoded L v}
 
-def PairStatus.Reads (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV)
+def PairStatus.Reads (L : Layout) (P : List AnySite) (v : ServiceV)
     (senv : ServiceEnv L v (shapes v)) (coded : StateCoded L v)
     (p : OwnPlace L v.event × OwnPlace L v.event) : PairStatus → Prop
   | .unasked => L.commuteAsk P v senv p.1 p.2 = .none
-  | .asked _ t => t = .unsat → ∃ bq tq, commuteQuestions L T P v senv coded p.1 p.2 = .ok (bq, tq) ∧
+  | .asked _ t => t = .unsat → ∃ bq tq, commuteQuestions L P v senv coded p.1 p.2 = .ok (bq, tq) ∧
       (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true)
 
-def PairsRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def PairsRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)) : Prop :=
-  ∀ p ∈ L.commutePlaces v.event, ∃ st, (p, st) ∈ ps ∧ st.Reads L T P v senv coded p
+  ∀ p ∈ L.commutePlaces v.event, ∃ st, (p, st) ∈ ps ∧ st.Reads L P v senv coded p
 
 theorem commuteVerdict_lines {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L T P v senv coded ps)
-    (hr : StatusesRead L T P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L P v senv coded ps)
+    (hr : StatusesRead L P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
     {F : Prop} (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L P v p.1 p.2 ∧ F) :
-    (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a) ∧
-      ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded F p := by
+    (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a) ∧
+      ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded F p := by
   unfold commuteVerdict at h
   split at h
   · cases h
@@ -102,27 +102,27 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} (hinit : Step.invariants (Step.State.init v) = [])
     {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.T c.P v senv coded ps)
-    (hr : StatusesRead L c.T c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.P v senv coded ps)
+    (hr : StatusesRead L c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
     (·.2)) = .withinBounds)
-    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds c.T (Step.State.init v) xs) {x : Input v}
-    (hx : x.Valid (run c.T v (Step.State.init v) xs).1) (hW : Within L (shapes v) (run c.T v (Step.State.init v) xs).1)
+    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds (Step.State.init v) xs) {x : Input v}
+    (hx : x.Valid (run v (Step.State.init v) xs).1) (hW : Within L (shapes v) (run v (Step.State.init v) xs).1)
     (hvals : (inputVals L (c.checked v hv).callerData x).isSome) (hxb : L.written.input x = true)
-    (hstep : StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x)
-    {a : Step.Acc v} (ha : Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a)
-    (hcodes : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L c.P v p.1 p.2) (hcasc : CascadeFits L c.T a)
-    (hfit : ∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) :
-    ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
-      Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a) := by
-  obtain ⟨hasks, hpairs⟩ := commuteVerdict_lines hp hr h (F := CascadeFits L c.T a) fun p hpl => ⟨hcodes p hpl, hcasc⟩
+    (hstep : StepFits L c.P v (run v (Step.State.init v) xs).1 x)
+    {a : Step.Acc v} (ha : Step.begins (run v (Step.State.init v) xs).1 x = some a)
+    (hcodes : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L c.P v p.1 p.2) (hcasc : CascadeFits L a)
+    (hfit : ∀ b, Diamond.Reach (Step.ownSys v) a b → Within L (shapes v) b.state) :
+    ∀ fuel {r}, Diamond.Runs (Step.ownSys v) fuel a r →
+      Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle fuel a) := by
+  obtain ⟨hasks, hpairs⟩ := commuteVerdict_lines hp hr h (F := CascadeFits L a) fun p hpl => ⟨hcodes p hpl, hcasc⟩
   have hsteps : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      BoundLine L c.T c.P v senv coded (StepFits L c.T c.P v (run c.T v
+      BoundLine L c.P v senv coded (StepFits L c.P v (run v
         (Step.State.init v) xs).1 x) inp := fun inp hinp =>
     let ⟨a', ha'⟩ := hasks inp hinp
     ⟨a', ha', .inr hstep⟩
-  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
+  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv
-    hs (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
+    hs (Tazuna.Ir.run_invariants _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
     hpairs hfit
 
 end

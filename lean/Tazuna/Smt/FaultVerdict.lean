@@ -47,10 +47,10 @@ def KindStatus.Reads (L : Layout) (k : KindStatus) (qs : List (Question L v shs 
 
 end
 
-def StatusesRead (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def StatusesRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)) : Prop :=
   ks.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧
-    ∀ p ∈ ks, ∀ k, p.2 = some k → ∃ gs qs, questions L T P v senv coded p.1 = .ok (gs, qs) ∧ k.Reads L qs
+    ∀ p ∈ ks, ∀ k, p.2 = some k → ∃ gs qs, questions L P v senv coded p.1 = .ok (gs, qs) ∧ k.Reads L qs
 
 section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
@@ -82,10 +82,10 @@ theorem faultVerdict_open {g : FaultTarget} {fits : Bool} {ks : List (Option Kin
     | skipped => exact absurd rfl (hskip _ hst)
 
 theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ k gs qs, (inp, some k) ∈ ks ∧
-      questions L T P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
+      questions L P v senv coded inp = .ok (gs, qs) ∧ k.Reads L qs ∧
       ∀ q ∈ qs, (∃ g', q.target = some g' ∧ g' = g) → Unsat L q.ask ∨ q.decided = true := by
   obtain ⟨hsome, -, hall⟩ := faultVerdict_open h
   intro inp hinp
@@ -102,10 +102,10 @@ theorem faultVerdict_lines {g : FaultTarget} {fits : Bool}
       List.mem_map.2 ⟨(g', st), List.mem_filter.2 ⟨hst, by simp [hm]⟩, rfl⟩⟩
 
 theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L T P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hr : StatusesRead L P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved) :
     fits = true ∧ ∀ inp ∈ proveInputs v (shapes v) senv.nT
-    (stateWidth v), FaultLine L T P v senv coded g False inp := by
+    (stateWidth v), FaultLine L P v senv coded g False inp := by
   have hb : fits = true ∧ (ks.map (·.2)).all (fun k => k.any (·.bound == .unsat)) = true := by
     unfold faultVerdict at h
     simp only at h
@@ -128,25 +128,25 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
 
 theorem faultVerdict_proved (chk : Checked P T v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)}
-    (hr : StatusesRead L T P v senv coded ks) (h : faultVerdict g (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
+    (hr : StatusesRead L P v senv coded ks) (h : faultVerdict g (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
+    (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
     (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
+    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨hfits, hq⟩ := faultVerdict_proved_lines hr h
   simp only [Bool.and_eq_true] at hfits
   exact proved_sound chk he senv g f hf hinit hfits.2 hfits.1 hq is hvalid hib x hxb
 
 theorem faultVerdict_within (chk : Checked P T v) (he : v.Equivariant)
     {g : FaultTarget} {fits : Bool} {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)}
-    (hr : StatusesRead L T P v senv coded ks)
+    (hr : StatusesRead L P v senv coded ks)
     (h : faultVerdict g fits (ks.map (·.2)) = .proved ∨ faultVerdict g fits (ks.map (·.2)) = .withinBounds) (f : Fault)
     (hf : g.covers f = true) (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) is) (x : Input v)
-    (hfit : StepFits L T P v (run T v (Step.State.init v) is).1 x)
-    (hs : Within L (shapes v) (run T v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
+    (hvalid : Step.ValidRun (Step.State.init v) is) (x : Input v)
+    (hfit : StepFits L P v (run v (Step.State.init v) is).1 x)
+    (hs : Within L (shapes v) (run v (Step.State.init v) is).1) (hx : (inputVals L chk.callerData x).isSome)
     (hxb : L.written.input x = true) :
-    (step T v (run T v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
+    (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   refine fault_sound chk he senv (coded := coded) g f hf hinit is hvalid x (fun inp hinp => ?_) hs hx hxb
   obtain ⟨_, gs, qs, -, hq, -, htg⟩ := faultVerdict_lines hr h inp hinp
   obtain ⟨a, ha, -⟩ := questions_bound hq

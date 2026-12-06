@@ -20,23 +20,23 @@ section
 variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
 
 theorem unrollSteps_length (S : SymState L v (shapes v)) (shown : List (Term .bool × Term (L.sort .id))) (i b : Nat) :
-    (fs : List (Option (PickKind v))) → (unrollSteps L T P v senv S shown i b fs).steps.length = fs.length
+    (fs : List (Option (PickKind v))) → (unrollSteps L P v senv S shown i b fs).steps.length = fs.length
   | [] => rfl
   | f :: fs => by simp only [unrollSteps, List.length_cons, unrollSteps_length]
 
 theorem unrollOne_tys (goal goal' : StepGoal L v senv.nT) (S S' : SymState L v (shapes v)) (shown shown' : List (Term .bool × Term (L.sort .id)))
     (i b : Nat) (f f' : Option (PickKind v)) :
-    (unrollOne L T P v senv goal S shown i b f).tys = (unrollOne L T P v senv goal' S' shown' i b f').tys ∧
-      (unrollOne L T P v senv goal S shown i b f).next = (unrollOne L T P v senv goal' S' shown' i b f').next :=
+    (unrollOne L P v senv goal S shown i b f).tys = (unrollOne L P v senv goal' S' shown' i b f').tys ∧
+      (unrollOne L P v senv goal S shown i b f).next = (unrollOne L P v senv goal' S' shown' i b f').next :=
   ⟨rfl, rfl⟩
 
 theorem unrollSteps_tys : (fs fs' : List (Option (PickKind v))) → fs.length = fs'.length → (S S' : SymState L v (shapes v)) →
     (shown shown' : List (Term .bool × Term (L.sort .id))) → (i b : Nat) →
-    (unrollSteps L T P v senv S shown i b fs).tys = (unrollSteps L T P v senv S' shown' i b fs').tys
+    (unrollSteps L P v senv S shown i b fs).tys = (unrollSteps L P v senv S' shown' i b fs').tys
   | [], [], _, _, _, _, _, _, _ => rfl
   | [], _ :: _, h, _, _, _, _, _, _ | _ :: _, [], h, _, _, _, _, _, _ => by simp at h
   | f :: fs, f' :: fs', h, S, S', shown, shown', i, b => by
-    have ht := unrollOne_tys (T := T) (P := P) (senv := senv) .taken .taken S S' shown shown' i b f f'
+    have ht := unrollOne_tys (P := P) (senv := senv) .taken .taken S S' shown shown' i b f f'
     simp only [unrollSteps]
     rw [ht.1, ht.2]
     congr 1
@@ -46,15 +46,15 @@ def _root_.Tazuna.Smt.UnrollPart.append {v : ServiceV} {n : Nat} (r r' : UnrollP
   ⟨r.tys ++ r'.tys, r.asserts ++ r'.asserts, r.steps ++ r'.steps, r.gaps ++ r'.gaps, r'.last⟩
 
 theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : SymState L v (shapes v)) → (shown : List (Term .bool × Term (L.sort .id))) →
-    (i b : Nat) → unrollSteps L T P v senv S shown i b (fs1 ++ fs2) =
-      (unrollSteps L T P v senv S shown i b fs1).append
-        (unrollSteps L T P v senv (unrollSteps L T P v senv S shown i b fs1).last
-          (shown ++ (unrollSteps L T P v senv S shown i b fs1).steps.flatMap (·.shows)) (i + fs1.length)
-          (b + (unrollSteps L T P v senv S shown i b fs1).tys.length) fs2)
+    (i b : Nat) → unrollSteps L P v senv S shown i b (fs1 ++ fs2) =
+      (unrollSteps L P v senv S shown i b fs1).append
+        (unrollSteps L P v senv (unrollSteps L P v senv S shown i b fs1).last
+          (shown ++ (unrollSteps L P v senv S shown i b fs1).steps.flatMap (·.shows)) (i + fs1.length)
+          (b + (unrollSteps L P v senv S shown i b fs1).tys.length) fs2)
   | [], fs2, S, shown, i, b => by simp [unrollSteps, UnrollPart.append]
   | f :: fs1, fs2, S, shown, i, b => by
-    have hn := unrollOne_next (T := T) (P := P) senv S shown i b f
-    rcases h1 : unrollOne L T P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
+    have hn := unrollOne_next (P := P) senv S shown i b f
+    rcases h1 : unrollOne L P v senv .taken S shown i b f with ⟨tys, asserts, st, gaps, b'⟩
     rw [h1] at hn
     simp only at hn
     subst hn
@@ -63,7 +63,7 @@ theorem unrollSteps_append : (fs1 fs2 : List (Option (PickKind v))) → (S : Sym
       List.length_cons, List.length_append, Nat.add_assoc, Nat.add_comm 1]
 
 theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B) (hB' : unrollBase L T P v senv fs' = .ok B')
+    (hB : unrollBase L P v senv fs = .ok B) (hB' : unrollBase L P v senv fs' = .ok B')
     (hl : fs.length = fs'.length) : B.tys = B'.tys := by
   simp only [unrollBase] at hB hB'
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
@@ -78,8 +78,8 @@ theorem unrollBase_tys {fs fs' : List (Option (PickKind v))} {B B' : UnrollBase 
   rw [unrollSteps_tys fs fs' hl B0.last B0.last _ _ _ _]
 
 theorem extendBase_ok {fs1 fs2 : List (Option (PickKind v))} {B B' : UnrollBase L v senv.nT}
-    (hB : unrollBase L T P v senv fs1 = .ok B) (hB' : extendBase L T P v senv B fs2 = .ok B') :
-    unrollBase L T P v senv (fs1 ++ fs2) = .ok B' := by
+    (hB : unrollBase L P v senv fs1 = .ok B) (hB' : extendBase L P v senv B fs2 = .ok B') :
+    unrollBase L P v senv (fs1 ++ fs2) = .ok B' := by
   simp only [unrollBase] at hB ⊢
   obtain ⟨B0, h0, hB⟩ := bind_ok.1 hB
   refine bind_ok.2 ⟨B0, h0, ?_⟩
@@ -100,7 +100,7 @@ section
 variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem eachStep_last {p : State v → Input v → Prop} {x : Input v} : (ys : List (Input v)) → (s : State v) →
-    Step.EachStep T p s (ys ++ [x]) → Step.EachStep T p s ys ∧ p (run T v s ys).1 x
+    Step.EachStep p s (ys ++ [x]) → Step.EachStep p s ys ∧ p (run v s ys).1 x
   | [], _, h => ⟨trivial, by simpa [run] using h.1⟩
   | _ :: ys, _, ⟨h1, h2⟩ => by
     have ih := eachStep_last ys _ h2
@@ -111,10 +111,10 @@ theorem inputVals_isSome {hc : v.caller.isData = true} {x : Input v} (h : (unrol
   cases x <;> first | rfl | exact h
 
 theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
+    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     {s : State v} (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = [])
-    (hkeys : Step.KeysOk T s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
-    (hxb : L.written.input x = true) (hfit : StepFits L T P v s x) : Within L (shapes v) (step T v s x).state := by
+    (hkeys : Step.KeysOk s) (hW : Within L (shapes v) s) {x : Input v} (hx : (inputVals L chk.callerData x).isSome)
+    (hxb : L.written.input x = true) (hfit : StepFits L P v s x) : Within L (shapes v) (step v s x).state := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, hc, M, hM, hsel, hS, hxd, hcase, -⟩ | h
   · simp only [List.append_nil] at hM hsel
@@ -126,22 +126,22 @@ theorem within_fits (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) {co
 
 theorem within_runIn (chk : Checked P T v) (he : v.Equivariant) (senv : ServiceEnv L v (shapes v))
     {coded : StateCoded L v}
-    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L T P v senv coded inp = .ok a)
+    (hasks : ∀ inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a)
     (hinit : Step.invariants (Step.State.init v) = []) (h0 : initFits L v = true) (ys : List (Input v))
-    (hvalid : Step.ValidRun T (Step.State.init v) ys) (hin : RunIn L T P v chk.callerData (Step.State.init v) ys) :
-    Within L (shapes v) (run T v (Step.State.init v) ys).1 := by
-  have hord : ∀ m ∈ v.machines, m.key.ordered T = true := fun m hm => (chk.keys m hm).2
+    (hvalid : Step.ValidRun (Step.State.init v) ys) (hin : RunIn L P v chk.callerData (Step.State.init v) ys) :
+    Within L (shapes v) (run v (Step.State.init v) ys).1 := by
+  have hord : ∀ m ∈ v.machines, m.key.ordered = true := fun m hm => (chk.keys m hm).2
   suffices h : ∀ (xs : List (Input v)) (s : State v), Step.PendingInv P s → Step.StateBelowCounter s →
-      Step.invariants s = [] → Step.KeysOk T s → Step.ValidRun T s xs → RunIn L T P v chk.callerData s xs →
-      Within L (shapes v) s → Within L (shapes v) (run T v s xs).1 from
-    h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys T hord chk.idle) hvalid hin (within_init h0)
+      Step.invariants s = [] → Step.KeysOk s → Step.ValidRun s xs → RunIn L P v chk.callerData s xs →
+      Within L (shapes v) s → Within L (shapes v) (run v s xs).1 from
+    h ys _ Step.init_inv (Step.init_supp he) hinit (Step.init_keys hord chk.idle) hvalid hin (within_init h0)
   intro xs
   induction xs with
   | nil => intro s _ _ _ _ _ _ hW; exact hW
   | cons x xs ih =>
     intro s hinv hsupp hheld hkeys ⟨hx, hxs⟩ ⟨⟨hvals, hfit⟩, hins⟩ hW
-    exact ih _ (step_inv T chk.sites chk.reach s hinv x) (Step.step_supp T he hsupp x hx) (step_invariants T s x hheld)
-      (step_keys T s hkeys x) hxs hins
+    exact ih _ (step_inv chk.sites chk.reach s hinv x) (Step.step_supp he hsupp x hx) (step_invariants s x hheld)
+      (step_keys s hkeys x) hxs hins
       (within_fits chk senv hasks hinv hsupp hheld hkeys hW (inputVals_isSome hvals) hfit.1 hfit.2)
 
 theorem SymInput.kind_of_decode {shs : List (PendingShape v.event)} {n : Nat} {M : Model}
@@ -166,13 +166,13 @@ inductive Cover (v : ServiceV) (d : Nat) (Leaf : List (PickKind v) → Prop) (De
   | split {ps : List (PickKind v)} : ps.length < d → (∀ k, Cover v d Leaf Dead (k :: ps)) → Cover v d Leaf Dead ps
 
 def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) (ps : List (PickKind v)) : Prop :=
-  (∃ Bj Bd B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    unrollBase L T P v senv (List.replicate d none) = .ok Bd ∧
-    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
+  (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
+    extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
       (cubeGoal Bj B (searchGoal L T g B.steps)).isFalse = true)) ∨
-  ∃ Bj B, unrollBase L T P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
-    extendBase L T P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
+  ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
+    extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
     ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
 
 abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
@@ -199,13 +199,13 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
-    (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
-    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
+    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
   suffices h : ∀ ps, CubesCover (T := T) (P := P) senv g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps →
-      ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) from
+      ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
@@ -213,14 +213,14 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
     rcases hl with ⟨Bj, Bd, B, hBj, hBd, hB, hnr, hno⟩ | ⟨Bj, B, hBj, hB, hnr, hrule⟩
     case inr =>
       intro hx hhit
-      have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
+      have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
       obtain ⟨M, -, -, hrun, -⟩ := runs_covered chk senv hL hBc hnr (picksFit_cube hxl hx)
-        (runFits_of _ _ _ _ _ _ _ hin has)
+        (runFits_of _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
-      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv T chk.sites chk.reach _ Step.init_inv ys) hhit
+      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
     intro hx
-    have hBc : unrollBase L T P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
+    have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
     refine searchGoal_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
     have htys : Bd.tys = B.tys := unrollBase_tys hBd hBc (by simp [cubeFilters, hp])
     have hBa : B.asserts = Bj.asserts ++ B.asserts.drop Bj.asserts.length := by
@@ -232,7 +232,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
-          (unrollBase_dts L T P v senv hBd) (unrollBase_vars L T P v senv hBd) M hM hS
+          (unrollBase_dts L P v senv hBd) (unrollBase_vars L P v senv hBd) M hM hS
         exact hna (hh a (by simpa [cubeAsk, cubePrefix, TypedScript.script] using ha))
       · intro hh
         exact Term.not_holds_of_isFalse _ hf (hh _ (by simp))
@@ -255,22 +255,22 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
 
 
 theorem eachStep_prefix {p : State v → Input v → Prop} : (ys zs : List (Input v)) → (s : State v) →
-    Step.EachStep T p s (ys ++ zs) → Step.EachStep T p s ys
+    Step.EachStep p s (ys ++ zs) → Step.EachStep p s ys
   | [], _, _, _ => trivial
   | _ :: ys, zs, _, ⟨h1, h2⟩ => ⟨h1, eachStep_prefix ys zs _ h2⟩
 
 theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s : State v) →
-    Step.ShownRun T seen s (ys ++ zs) → Step.ShownRun T seen s ys
+    Step.ShownRun seen s (ys ++ zs) → Step.ShownRun seen s ys
   | [], _, _, _, _ => trivial
   | _ :: ys, zs, _, _, ⟨h1, h2⟩ => ⟨h1, shownRun_prefix ys zs _ _ h2⟩
 
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
     (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
-    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L T P v chk.callerData (Step.State.init v) xs)
-    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) xs)
+    {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)
+    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
-    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
   subst he
   have e : ys ++ x :: zs = (ys ++ [x]) ++ zs := by simp
   rw [e] at hin has hlen

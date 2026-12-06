@@ -120,10 +120,10 @@ def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → Stri
 -- An outcome no out line shows holds no id.
 set_option linter.tazuna.silentDefault false in
 def Expect.held : Expect v → List Key
-  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf T t x)
+  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => freshKeys (idsOf t x)
   | .answered _ _ => []
-  | .applied ev => freshKeys (idsOf T v.event ev)
-  | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf T t i)
+  | .applied ev => freshKeys (idsOf v.event ev)
+  | .sent id _ _ ⟨t, i⟩ => .wire id :: freshKeys (idsOf t i)
 
 def Inadmissible.trees {κ : Type} : Inadmissible → List (Tree κ)
   | .callers => [.atom (.atom "callers")]

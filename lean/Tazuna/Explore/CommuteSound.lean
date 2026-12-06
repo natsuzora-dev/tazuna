@@ -219,16 +219,16 @@ theorem ReadOk.withFresh {base : List (Pending v.event)} {outs : List OutLine} {
 
 theorem ReadOk.run (chk : Checked P T v) (hv : v.Equivariant) {base : List (Pending v.event)} {outs : List OutLine}
     {n0 : Nat} {a b : Acc v} (h : ReadOk P base outs n0 a) {e : OwnEffectV v.event}
-    (he : OwnEffectV.Rel ValRen.refl e e) (hb : runOwn T a e = .ok b) : ReadOk P base outs n0 b := by
+    (he : OwnEffectV.Rel ValRen.refl e e) (hb : runOwn a e = .ok b) : ReadOk P base outs n0 b := by
   obtain ⟨W, hW, ha⟩ := h.self
-  rcases runOwn_rel T hv ha rfl he with ⟨h1, -⟩ | ⟨b1, b2, ⟨c, W'⟩, h1, h2, hc, hr, -, -, -, hl, hx⟩
+  rcases runOwn_rel hv ha rfl he with ⟨h1, -⟩ | ⟨b1, b2, ⟨c, W'⟩, h1, h2, hc, hr, -, -, -, hl, hx⟩
   · rw [hb] at h1; exact h1.elim
   · rw [hb] at h1 h2
     cases h1; cases h2
     obtain rfl : c = ValRen.refl := hc
     exact ⟨⟨W', fun i hi => hx (by have := h.next; omega) (by have := h.next; omega) (hW i hi), hr⟩,
-      runOwn_inv T chk.sites chk.reach a h.inv e hb, runOwn_queue T chk.sites chk.reach a h.inv h.queue e hb,
-      runOwn_sent T a e h.sent b hb, by have := h.next; omega⟩
+      runOwn_inv chk.sites chk.reach a h.inv e hb, runOwn_queue chk.sites chk.reach a h.inv h.queue e hb,
+      runOwn_sent a e h.sent b hb, by have := h.next; omega⟩
 
 theorem orderTerm_read (chk : Checked P T v) {n0 f0 : Nat} {base : List (Pending v.event)} {outs : List OutLine}
     (hb : ∀ p ∈ base, p.id < n0) (houts : Multi (OutLine.Rel ⟨ValRen.refl, PartialBijection.refl⟩) outs outs)
@@ -297,7 +297,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
     (hi : PendingInv P a0.state) (hq : QueueOk P a0) {e1 e2 : OwnEffectV v.event}
     (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2)
-    (h : (commuteOrders T a0 e1 e2).violated = false) : Commutes T a0 e1 e2 := by
+    (h : (commuteOrders a0 e1 e2).violated = false) : Commutes a0 e1 e2 := by
   have hfix : ∀ n, PartialBijection.refl.Fixes n := fun _ _ _ => rfl
   have hS0 := (ha _ (hfix _)).1
   have h0 : ReadOk P a0.state.pending a0.out a0.state.nextId a0 :=
@@ -307,29 +307,29 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
   intro b hb
   unfold commuteOrders at h
   simp only [hb] at h
-  cases h2 : runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 with
+  cases h2 : runOwn (a0.withFresh (a0.state.fresh + 1)) e2 with
   | error =>
-    cases h3 : runOwn T b e2 with
+    cases h3 : runOwn b e2 with
     | error => exact ⟨fun c hc => (by cases hc), fun _ _ => trivial⟩
     | ok => simp [h2, h3, CommuteOrders.violated] at h
   | ok c =>
     refine ⟨fun c' _ => ?_, fun f hf => (by cases hf)⟩
-    cases h3 : runOwn T b e2 with
+    cases h3 : runOwn b e2 with
     | error =>
-      cases h4 : canonOther T a0 e1 e2 with
+      cases h4 : canonOther a0 e1 e2 with
       | error => exact .inr ⟨trivial, trivial⟩
       | ok => simp [h2, h3, h4, CommuteOrders.violated] at h
     | ok A =>
-      cases h4 : canonOther T a0 e1 e2 with
+      cases h4 : canonOther a0 e1 e2 with
       | error => simp [h2, h3, h4, CommuteOrders.violated] at h
       | ok C =>
         refine .inl (show Same a0.state.fresh a0.state.nextId A C from ?_)
-        obtain ⟨hl, hac⟩ := actual_canon T hv ha he1 he2
+        obtain ⟨hl, hac⟩ := actual_canon hv ha he1 he2
         rcases hl with ⟨-, hf⟩ | ⟨c1, -, -, hc1, -⟩
         · rw [h2] at hf; exact hf.elim
         have hagr := hac c1 hc1
         rw [h4] at hagr
-        cases hD : runOwn T c1 e1 with
+        cases hD : runOwn c1 e1 with
         | error =>
           rw [hD] at hagr
           rcases hagr with hl | ⟨-, hf⟩
@@ -356,7 +356,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
         rcases hcond with (e | e) | e
         ·
           simp only [canonOther, h2, bind, Except.bind] at h4
-          cases hd : runOwn T (c.withFresh a0.state.fresh) e1 with
+          cases hd : runOwn (c.withFresh a0.state.fresh) e1 with
           | error => rw [hd] at h4; cases h4
           | ok d =>
           rw [hd] at h4
@@ -372,7 +372,7 @@ theorem commuteOrders_sound (chk : Checked P T v) (hv : v.Equivariant) {a0 : Acc
           refine .trans (.base (orderTerm_read chk a0.state.pending_lt hS0.2.2.1 a0.out_lt hA hd'' e.symm)) (.base ⟨PartialBijection.refl, _,
             hself.mapWire wireSwap_inj fun _ => wireSwap_lt, rfl, rfl, hd''.next, fun _ _ => rfl,
             fun i hi => ⟨i, hW i hi, (hfixw i hi).symm⟩⟩)
-        · exact viaD ((swap_meets T hv ha he1 he2 hc1 hD h4).trans e)
+        · exact viaD ((swap_meets hv ha he1 he2 hc1 hD h4).trans e)
         · exact viaD e
 
 end Core

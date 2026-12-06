@@ -408,12 +408,12 @@ theorem sameUpToSwap_ren {a0 a0' A A' C C' : Acc v} (ha : AccRen R a0 a0') (hA :
   simp only [Bool.or_eq_true, beq_iff_eq]
   rw [orderTerm_iff ha hA hC (.inl ⟨rfl, rfl⟩), orderTerm_iff ha hA hC (.inr ⟨rfl, rfl⟩)]
 
-variable (ho : Step.Ordered T v) (hmo : R.ctr.Mono)
+variable (ho : Step.Ordered v) (hmo : R.ctr.Mono)
 include ho hmo
 
 theorem canonOther_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : OwnEffectV v.event}
     (h1 : OwnEffectV.Rel R.ctr e1 e1') (h2 : OwnEffectV.Rel R.ctr e2 e2') :
-    ExRen R (canonOther T a0 e1 e2) (canonOther T a0' e1' e2') := by
+    ExRen R (canonOther a0 e1 e2) (canonOther a0' e1' e2') := by
   have hf := ha.1.2.2.2.2.1
   unfold canonOther
   refine (runOwn_ren ho hmo (withFresh_ren ha (from_succ hf)) h2).bind fun c c' hc => ?_
@@ -424,13 +424,13 @@ theorem canonOther_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : 
 
 theorem commuteOrders_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2' : OwnEffectV v.event}
     (h1 : OwnEffectV.Rel R.ctr e1 e1') (h2 : OwnEffectV.Rel R.ctr e2 e2') :
-    commuteOrders T a0 e1 e2 = commuteOrders T a0' e1' e2' := by
+    commuteOrders a0 e1 e2 = commuteOrders a0' e1' e2' := by
   have hf := ha.1.2.2.2.2.1
   unfold commuteOrders
   have r1 := runOwn_ren ho hmo ha h1
   revert r1
-  generalize runOwn T a0 e1 = x1
-  generalize runOwn T a0' e1' = x1'
+  generalize runOwn a0 e1 = x1
+  generalize runOwn a0' e1' = x1'
   intro r1
   match x1, x1', r1 with
   | .error _, .error _, _ => rfl
@@ -448,14 +448,14 @@ theorem commuteOrders_ren {a0 a0' : Acc v} (ha : AccRen R a0 a0') {e1 e1' e2 e2'
       exact orderTerm_iff ha hA hD (.inl ⟨rfl, rfl⟩)
     have r5 := (runOwn_ren ho hmo ha h2).bind fun c c' hc => runOwn_ren ho hmo hc h1
     revert r2 r3 r4 r5
-    generalize runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = x2
-    generalize runOwn T (a0'.withFresh (a0'.state.fresh + 1)) e2' = x2'
-    generalize runOwn T b e2 = x3
-    generalize runOwn T b' e2' = x3'
-    generalize canonOther T a0 e1 e2 = x4
-    generalize canonOther T a0' e1' e2' = x4'
-    generalize runOwn T a0 e2 >>= (runOwn T · e1) = x5
-    generalize runOwn T a0' e2' >>= (runOwn T · e1') = x5'
+    generalize runOwn (a0.withFresh (a0.state.fresh + 1)) e2 = x2
+    generalize runOwn (a0'.withFresh (a0'.state.fresh + 1)) e2' = x2'
+    generalize runOwn b e2 = x3
+    generalize runOwn b' e2' = x3'
+    generalize canonOther a0 e1 e2 = x4
+    generalize canonOther a0' e1' e2' = x4'
+    generalize runOwn a0 e2 >>= (runOwn · e1) = x5
+    generalize runOwn a0' e2' >>= (runOwn · e1') = x5'
     intro r2 r3 r4 r5
     match x2, x2', r2, x3, x3', r3, x4, x4', r4, x5, x5', r5 with
     | .error _, .error _, _, .error _, .error _, _, _, _, _, _, _, _ => rfl

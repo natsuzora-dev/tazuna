@@ -62,7 +62,7 @@ theorem beq_symm_plain {t : Ty} (h : t.plain = true) (a b : t.den0) :
 theorem lookup_eq (m : MachineV r e) (hpl : m.key.plain = true) (tbl : m.table.den0)
     {ys : List (m.key.den × m.state.den)} (hp : ys.Perm (Ty.up _ m.table_data tbl).1) (k : m.key.den0) :
     ys.find? (fun y => Ty.deq m.key y.1 (Ty.up _ m.key_data k)) =
-      ((instancesOf T m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key)).map fun i =>
+      ((instancesOf m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key)).map fun i =>
         (Ty.up _ m.key_data i.key, Ty.up _ m.state_data i.state) := by
   let U : m.key.den0 × m.state.den0 → m.key.den × m.state.den :=
     fun p => (Ty.up _ m.key_data p.1, Ty.up _ m.state_data p.2)
@@ -83,7 +83,7 @@ theorem lookup_eq (m : MachineV r e) (hpl : m.key.plain = true) (tbl : m.table.d
     simp only [U, hbeq] at h1 h2
     rw [huniq a0 ha0 b0 hb0 h1 h2]), List.find?_map]
   unfold instancesOf
-  have hms := List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE T m)
+  have hms := List.mergeSort_perm (tbl.1.map fun (k, x) => instOf m k x) (keyLE m)
   rw [find?_perm_unique hms (fun a ha b hb h1 h2 => by
     obtain ⟨a0, ha0, rfl⟩ := List.mem_map.1 (hms.mem_iff.1 ha)
     obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 (hms.mem_iff.1 hb)
@@ -324,10 +324,10 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     (hg : reactAt L m hkT rc N So init dflt nilT records now evc ((f, kt, ()), first) = .ok ((sl, fx), cj)) :
     (Holds M cj → ∃ et, sl = ⟨first, kt, et⟩ ∧ kt.denote M = zk ∧
       RelV L m.state
-        (Ty.up _ m.state_data (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) (et.denote M) ∧
-      (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.key = k ∧
-      RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf T m tbl) recs tnow ev k) (fx.denote M)) ∧
-    (ReactExact (M := M) (L := L) m rc → (Holds M cj ↔ keyFits L.count m (instancesOf T m tbl) recs tnow ev k)) := by
+        (Ty.up _ m.state_data (Step.reactKey m (instancesOf m tbl) recs tnow ev k).1.state) (et.denote M) ∧
+      (Step.reactKey m (instancesOf m tbl) recs tnow ev k).1.key = k ∧
+      RelV L (.list (.dsl .effect [e])) (startedOf m (instancesOf m tbl) recs tnow ev k) (fx.denote M)) ∧
+    (ReactExact (M := M) (L := L) m rc → (Holds M cj ↔ keyFits L.count m (instancesOf m tbl) recs tnow ev k)) := by
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨hits, h2, hg⟩ := bind_ok.1 hg
   obtain ⟨octxT, h3, hg⟩ := bind_ok.1 hg
@@ -345,7 +345,7 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     exact (rel_ofSorted _).2 hkr
   obtain ⟨hfound, hpick⟩ := lookup_slots m hkc dflt So sv hits ys hS (mapM_ok _ _ _ h2) hh
   rw [hfn, hold'] at *
-  have hlook := lookup_eq (T := T) m hpl tbl hp k
+  have hlook := lookup_eq m hpl tbl hp k
   rw [any_find?, hlook] at hfound
   have hcj : Holds M (Term.ite f (andT (.ite found c1 tt)
       (.ite (Term.or (.not found) (.is N.d 1 ot)) c3 tt)) tt) ↔
@@ -353,13 +353,13 @@ theorem react_at (m : MachineV r e) (hpl : m.key.plain = true) (rc : ReactCode L
     simp [holds_ite, hf, Val.toBool]
   rw [hcj, holds_andT]
   unfold keyFits
-  cases hfind : (instancesOf T m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
+  cases hfind : (instancesOf m tbl).find? (fun i => (Ty.semWith Dsl.base m.key).2 k i.key) with
   | none =>
     rw [hfind] at hfound
     have hfd : found.denote M = .bool false := hfound
-    have hreact : Step.reactKey m (instancesOf T m tbl) recs tnow ev k = Step.enter m recs tnow k m.initial := by
+    have hreact : Step.reactKey m (instancesOf m tbl) recs tnow ev k = Step.enter m recs tnow k m.initial := by
       unfold Step.reactKey; rw [hfind]
-    have hstarted : startedOf m (instancesOf T m tbl) recs tnow ev k =
+    have hstarted : startedOf m (instancesOf m tbl) recs tnow ev k =
         m.effect.apply (.inl (recs, k, m.initial, tnow, ()), ()) := by
       unfold startedOf; rw [hfind]
     rw [hreact, hstarted]
@@ -541,9 +541,9 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
     ∃ svN svX E, SlotsDen M ((outs.map (·.1.1)).map InstanceSlot.slot) svN ∧ svN.length = SB.length ∧ (∀ p ∈ svN, p.2.length = 2) ∧
       dedupBy (Ty.semWith Dsl.base m.key).2 ((ysP ++ ysB).map (Ty.down _ m.key_data)) =
         dedupBy (Ty.semWith Dsl.base m.key).2 (ysP.map (Ty.down _ m.key_data)) ++ E ∧
-      Holds2 (ETab L m.key m.state) (E.map (entryUp m (instancesOf T m tbl) recs tnow ev)) svN ∧
+      Holds2 (ETab L m.key m.state) (E.map (entryUp m (instancesOf m tbl) recs tnow ev)) svN ∧
       SlotsDen M ((outs.map fun ((sl, x), _) => (⟨sl.flag, sl.key, x⟩ : StartSlot L m)).map StartSlot.slot) svX ∧
-      Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX
+      Holds2 (EStart (L := L) m (instancesOf m tbl) recs tnow ev) E svX
   | [], [], ysB, prevS, svP, ysP, firsts, outs, _, hyB, _, _, hfs, ho, _ => by
     cases ysB with
     | cons _ _ => exact hyB.elim
@@ -620,7 +620,7 @@ theorem assemble (m : MachineV r e) (hpl : m.key.plain = true) {hkT : m.key.term
         · simpa [Holds2, occupied] using hhN
       | false =>
         have hk : RelV L m.key (Ty.up _ m.key_data (Ty.down _ m.key_data y)) z := by rw [Ty.up_down]; exact hyz
-        obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := (react_at (T := T) m hpl rc hon recs tnow ev hrec hnow hev tbl hS
+        obtain ⟨et', hsl, hkt, het, -, hfxr⟩ := (react_at m hpl rc hon recs tnow ev hrec hnow hev tbl hS
           hp hh N hinit dflt hfx hnil hf (by simp [hxs]) _ hk ho1).1
           (hc ((⟨Term.share (.and f (allT (eqs.map .not))), kt, et⟩, fx), cj) (by simp))
         simp only [InstanceSlot.mk.injEq, true_and] at hsl
@@ -652,10 +652,10 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     (henc : encodeReact L hrT heT m me rc x records now evT = .ok (o, cond))
     (hc : Holds M cond) :
     (∃ tbl', RelV L m.table (Ty.up _ m.table_data tbl') (o.table.denote M) ∧
-      instancesIn T m tbl' = (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1) ∧
+      instancesIn m tbl' = (Step.machineStep recs tnow ev m (instancesIn m tbl)).1) ∧
     ∃ svX E, SlotsDen M (o.starts.map StartSlot.slot) svX ∧
-      Holds2 (EStart (L := L) m (instancesOf T m tbl) recs tnow ev) E svX ∧
-      E.Perm (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
+      Holds2 (EStart (L := L) m (instancesOf m tbl) recs tnow ev) E svX ∧
+      E.Perm (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))) := by
   have hpl := Ty.plain_of_orderable _ hor
   have hkd := m.key_data
   obtain ⟨⟨ic, c1⟩, g1, hrc⟩ := bind_ok.1 hrc
@@ -694,27 +694,27 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have htbl' : Smt.Rel M L (.table m.key m.state) (Ty.up _ m.table_data tbl) x := htbl
   obtain ⟨sv, ys, hS, -, -, hp, hh⟩ := table_view htbl' me.table.h
   erw [← instSlotsOf_slot] at hS
-  obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble (T := T) m hpl _ hon recs tnow ev hrec hnow hevc
+  obtain ⟨svN, svX, E, hN, hlN, hwN, hE, hhN, hX, hhX⟩ := assemble m hpl _ hon recs tnow ev hrec hnow hevc
     tbl hS hp hh me.next (initial_rel m (need_ok.1 h9)) me.stateDefault.term hfx (nil_rel h3') _ svB ysB [] [] [] hSB hyB
     trivial trivial h11
     (mapM_ok _ _ _ h12) (fun o ho => (holds_allT _).1 hcs o.2 (List.mem_map.2 ⟨o, ho, rfl⟩))
   simp only [List.nil_append, List.map_nil] at hE
   rw [show dedupBy (Ty.semWith Dsl.base m.key).2 [] = [] from rfl, List.nil_append] at hE
-  let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
-  let O := keys.map fun k => (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1
-  let S := (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).1
+  let keys := Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
+  let O := keys.map fun k => (Step.reactKey m (instancesOf m tbl) recs tnow ev k).1
+  let S := (Step.machineStep recs tnow ev m (instancesIn m tbl)).1
   have hO : S.1 = O := by
     simp [S, Step.machineStep, O, keys, List.map_map, instancesIn]
-  have hentries : instEntries m O = keys.map fun k => (k, (Step.reactKey m (instancesOf T m tbl) recs tnow ev k).1.state) := by
+  have hentries : instEntries m O = keys.map fun k => (k, (Step.reactKey m (instancesOf m tbl) recs tnow ev k).1.state) := by
     simp only [instEntries, O, List.map_map]
     exact List.map_congr_left fun k _ => by simp [Function.comp_apply]
-  have hsorted : O.Pairwise fun a b => keyLE T m a b = true := by
-    have trans : ∀ a b c : m.key.den0, (Ty.cmp T m.key a b).isLE = true → (Ty.cmp T m.key b c).isLE = true →
-        (Ty.cmp T m.key a c).isLE = true := fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp T m.key) h1 h2
-    have total : ∀ a b : m.key.den0, ((Ty.cmp T m.key a b).isLE || (Ty.cmp T m.key b a).isLE) = true := by
+  have hsorted : O.Pairwise fun a b => keyLE m a b = true := by
+    have trans : ∀ a b c : m.key.den0, (Ty.cmp m.key a b).isLE = true → (Ty.cmp m.key b c).isLE = true →
+        (Ty.cmp m.key a c).isLE = true := fun _ _ _ h1 h2 => Std.TransCmp.isLE_trans (cmp := Ty.cmp m.key) h1 h2
+    have total : ∀ a b : m.key.den0, ((Ty.cmp m.key a b).isLE || (Ty.cmp m.key b a).isLE) = true := by
       intro a b
-      rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key) (a := a) (b := b)]
-      cases Ty.cmp T m.key b a <;> rfl
+      rw [Std.OrientedCmp.eq_swap (cmp := Ty.cmp m.key) (a := a) (b := b)]
+      cases Ty.cmp m.key b a <;> rfl
     have := List.pairwise_mergeSort trans total (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))
     simp only [O, List.pairwise_map, keyLE, Step.reactKey_fst_key]
     exact this
@@ -726,8 +726,8 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
   have hEp : E.Perm keys := by
     rw [← hE]
     exact (dedupBy_perm (Ty.beq_plain _ hpl) hb).trans
-      (List.mergeSort_perm _ (fun a b => (Ty.cmp T m.key a b).isLE)).symm
-  refine ⟨⟨m.tableOf S, ?_, instancesOf_entries T m S (hO ▸ hsorted)⟩, svX, E,
+      (List.mergeSort_perm _ (fun a b => (Ty.cmp m.key a b).isLE)).symm
+  refine ⟨⟨m.tableOf S, ?_, instancesOf_entries m S (hO ▸ hsorted)⟩, svX, E,
     by simpa [List.map_map, Function.comp_def, StartSlot.slot] using hX, hhX, hEp⟩
   obtain ⟨hf1, m1, hft1⟩ := collD_ok me.table.h
   have hpad := slotsDen_replicate (M := M) (ss := [L.sort m.key, L.sort m.state]) false
@@ -739,7 +739,7 @@ theorem react_step (m : MachineV r e) (hor : m.key.orderable = true) {rc : React
     svN ++ List.replicate (me.table.n - me.instances.n) (false, [me.keyDefault.term.denote M, me.stateDefault.term.denote M]),
     Layout.coll?_of hf1 hft1, ?_,
     (by rw [← collD_dtOf me.table.h]; dsimp only; refine slotsTerm_den _ me.table.dt ?_; rw [List.map_append, List.map_replicate]; exact slotsDen_append hN hpad), ?_,
-    E.map (entryUp m (instancesOf T m tbl) recs tnow ev), ?_, ?_⟩
+    E.map (entryUp m (instancesOf m tbl) recs tnow ev), ?_, ?_⟩
   · simp only [List.length_append, List.length_replicate, hlN, hlS]; omega
   · intro p hp
     rcases List.mem_append.1 hp with hp | hp

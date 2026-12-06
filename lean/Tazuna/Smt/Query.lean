@@ -120,7 +120,7 @@ def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.record
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) {qe : QueryEnv L (v.queries.get i)} {cq : Term .bool}
     (hqe : QueryEnv.of L _ = .ok (qe, cq)) (hcq : Holds M cq) {shs : List (PendingShape v.event)} {S : SymState L v shs}
-    (hR : StateRel M L T shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
+    (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
     {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {R : RulesLayout L} {O : Found L (Ty.origin v.caller)}
@@ -128,8 +128,8 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
     (henc : encodeQuery L R O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller input) ∧
-    (Holds M cond → (step T v s (.query i caller input)).state = s ∧
-      o.Rel M L ((v.queries.get i).data).output (step T v s (.query i caller input)).outcome) := by
+    (Holds M cond → (step v s (.query i caller input)).state = s ∧
+      o.Rel M L ((v.queries.get i).data).output (step v s (.query i caller input)).outcome) := by
   obtain ⟨qc, ks⟩ := qe
   obtain ⟨hqc, hks⟩ := QueryEnv.of_ok hqe
   have hq := QueryCode.rel_of hqc hcq
@@ -169,7 +169,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       by_cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) = []
       · rw [decide_eq_true hb]; simpa using e2.2 (p2 hb)
       · rw [decide_eq_false hb]; simpa using holds_tt (M := M)
-    · refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done T s i caller input; rw [hs], ?_⟩
+    · refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done s i caller input; rw [hs], ?_⟩
       simp only [step, Step.begin, Step.execQuery, Step.admit, hin, ite_true]
       have hbroken := hbr hc1
       cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
@@ -189,7 +189,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) := by
       rw [holds_ite, hok]; simp only [Val.toBool, hin', Bool.false_eq_true, ite_false]; exact holds_tt
     refine ⟨⟨fun _ h => absurd h hin, fun _ => hite⟩, fun _ => ?_⟩
-    refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done T s i caller input; rw [hs], ?_⟩
+    refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done s i caller input; rw [hs], ?_⟩
     simp only [step, Step.begin, Step.execQuery, Step.admit, hin', Bool.false_eq_true, ite_false]
     simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin', Val.toBool]
     rfl

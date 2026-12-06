@@ -69,7 +69,7 @@ def idOrd (d : Nat) (x y : Term (.dt d)) : Term .bool × Term .bool :=
 def boolIs (k : Nat) (x : Term .bool) : Term .bool := if k = 0 then x else .not x
 
 section
-variable (L : Layout) (T : List TypeDecl)
+variable (L : Layout)
 
 mutual
 def ordOf? : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool)
@@ -81,7 +81,7 @@ def ordOf? : (t : Ty) → Option (Term (L.sort t) → Term (L.sort t) → Term .
   | .adt i a [fs] => (L.find? (.adt i a [fs])).bind fun _ => ordFields? (L.dtOf (.adt i a [fs])) fs.fields 0
   | .adt i a vs =>
     if vs.all (·.fields.isEmpty) then (L.find? (.adt i a vs)).map fun _ =>
-      enumOrd (Term.is (L.dtOf (.adt i a vs))) ((List.range vs.length).map (atomAt (variantsAt T i)))
+      enumOrd (Term.is (L.dtOf (.adt i a vs))) (vs.map (atomName ·.name))
     else none
   | _ => none
 def ordFields? (d : Nat) : List Ty → Nat → Option (Term (.dt d) → Term (.dt d) → Term .bool × Term .bool)
@@ -155,10 +155,10 @@ theorem enumOrd_den {s : SmtSort} {isK : Nat → Term s → Term .bool} {x y : T
     refine ⟨trivial, ?_⟩
     exact congrArg Val.bool (decide_eq_decide.2 ⟨fun h' => h'.elim id (fun e => absurd (rank_inj mx my e) h), .inl⟩)
 
-theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (Alt Ty)) →
+theorem enum_rel (L : Layout) (d i : Nat) (a : List Ty) : (k0 : Nat) → (vs : List (Alt Ty)) →
     vs.all (·.fields.isEmpty) = true → (x : (Ty.semAltsWith Dsl.base vs).1) → (h : (Ty.adt i a vs).isData = true) →
     (v : Val) → RelAlts L d k0 vs (Ty.up (.adt i a vs) h x) v →
-    ∃ k < vs.length, v = .ctor d (k0 + k) [] ∧ Ty.erlAlts T decl k0 vs x = .atom (atomAt decl (k0 + k))
+    ∃ k, ∃ hk : k < vs.length, v = .ctor d (k0 + k) [] ∧ Ty.erlAlts vs x = .atom (atomName vs[k].name)
   | _, [], _, x, _, _, _ => nomatch x
   | k0, ⟨_, [], _⟩ :: vs, he, .inl u, h, v, hv => by
     have e := Ty.up_inl i a [] vs h rfl u
@@ -169,15 +169,15 @@ theorem enum_rel (L : Layout) (T : List TypeDecl) (decl : List Variant) (d i : N
   | k0, ⟨_, [], _⟩ :: vs, he, .inr y, h, v, hv => by
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData, Ty.isDatass, Ty.isDatas] using h
     rw [Ty.up_inr i a [] vs h hvs] at hv
-    obtain ⟨k, hk, rfl, he'⟩ := enum_rel L T decl d i a (k0 + 1) vs (by simpa using he) y hvs v hv
+    obtain ⟨k, hk, rfl, he'⟩ := enum_rel L d i a (k0 + 1) vs (by simpa using he) y hvs v hv
     exact ⟨k + 1, by simp; omega, by rw [show k0 + (k + 1) = k0 + 1 + k by omega], by
-      simp only [Ty.erlAlts]; rw [he', show k0 + (k + 1) = k0 + 1 + k by omega]⟩
+      simp only [Ty.erlAlts]; rw [he']; rfl⟩
   | _, ⟨_, _ :: _, _⟩ :: _, he, _, _, _, _ => by simp at he
 
-theorem erls_length (T : List TypeDecl) : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) →
-    (Ty.erls T ts x).length = ts.length
+theorem erls_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) →
+    (Ty.erls ts x).length = ts.length
   | [], () => rfl
-  | _ :: ts, (_, xs) => by simp [Ty.erls, erls_length T ts xs]
+  | _ :: ts, (_, xs) => by simp [Ty.erls, erls_length ts xs]
 
 theorem val_str_beq (a b : Str) : (Val.str a == Val.str b) = decide (a.1 = b.1) := by
   show Val.beq _ _ = _
@@ -200,8 +200,8 @@ theorem erl_compare (a b : ErlangTerm) : compare a b = ErlangTerm.cmp a b := rfl
 theorem string_compare_self (s : String) : compare s s = .eq := by
   simp only [compare, String.compare, compareOfLessAndEq]; simp
 
-theorem id_ord (T : List TypeDecl) {d : Nat} {x y : Term (.dt d)} (a b : IdV) (ha : x.denote M = idVal d a)
-    (hb : y.denote M = idVal d b) : OrdDen M (idOrd d x y) (Ty.cmp T .id a b) := by
+theorem id_ord {d : Nat} {x y : Term (.dt d)} (a b : IdV) (ha : x.denote M = idVal d a)
+    (hb : y.denote M = idVal d b) : OrdDen M (idOrd d x y) (Ty.cmp .id a b) := by
   cases a with
   | fresh s i =>
     cases b with
@@ -221,10 +221,10 @@ theorem id_ord (T : List TypeDecl) {d : Nat} {x y : Term (.dt d)} (a b : IdV) (h
       simp [Val.toBool, Val.toStr, Term.denote, ff, erl_compare, val_str_beq, ErlangTerm.cmp_bin, ErlangTerm.cmp_bin_tuple, (string_cmp _ _).1, (string_cmp _ _).2]
 
 mutual
-theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L.sort t)) →
+theorem ordOf_rel (L : Layout) : (t : Ty) → (x y : Term (L.sort t)) →
     (f : Term (L.sort t) → Term (L.sort t) → Term .bool × Term .bool) →
-    ordOf? L T t = some f → (ht : t.isData = true) → (a b : t.den0) →
-    RelV L t (Ty.up t ht a) (x.denote M) → RelV L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp T t a b)
+    ordOf? L t = some f → (ht : t.isData = true) → (a b : t.den0) →
+    RelV L t (Ty.up t ht a) (x.denote M) → RelV L t (Ty.up t ht b) (y.denote M) → OrdDen M (f x y) (Ty.cmp t a b)
   | .int, x, y, p, h, _, a, b, ha, hb | .span, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
     change x.denote M = .int a at ha; change y.denote M = .int b at hb
@@ -243,18 +243,18 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
     rw [hf] at hf'; cases hf'
     simp only [ordOf?, hf, Option.map_some, Option.some.injEq] at h; subst h
     rw [← Layout.dtOf_eq hf] at ha hb
-    exact id_ord T a b ha hb
+    exact id_ord a b ha hb
   | .tuple ts, x, y, p, h, ht, a, b, ha, hb => by
     obtain ⟨d, n, xv, hf, hxv, ha⟩ := ha
     obtain ⟨d', n', yv, hf', hyv, hb⟩ := hb
     rw [hf] at hf'; cases hf'
     simp only [ordOf?, hf, Option.bind_some] at h
     rw [← Layout.dtOf_eq hf] at hxv hyv
-    have hfo := ordFields_rel L T _ ts x y 0 p h ht a b xv yv ha hb
+    have hfo := ordFields_rel L _ ts x y 0 p h ht a b xv yv ha hb
       (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hxv]; simp [hi])
       (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hyv]; simp [hi])
-    show OrdDen M (p x y) (ErlangTerm.cmp (.tuple (Ty.erls T ts a)) (.tuple (Ty.erls T ts b)))
-    rw [ErlangTerm.cmp_tuple, ite_eq_left_of_eq_true _ _ (eq_true ((erls_length T ts a).trans (erls_length T ts b).symm))]
+    show OrdDen M (p x y) (ErlangTerm.cmp (.tuple (Ty.erls ts a)) (.tuple (Ty.erls ts b)))
+    rw [ErlangTerm.cmp_tuple, ite_eq_left_of_eq_true _ _ (eq_true ((erls_length ts a).trans (erls_length ts b).symm))]
     exact hfo
   | .bool, x, y, p, h, _, a, b, ha, hb => by
     simp only [ordOf?, Option.some.injEq] at h; subst h
@@ -283,7 +283,7 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
     obtain ⟨xv, hxv, ha⟩ := ha
     obtain ⟨yv, hyv, hb⟩ := hb
     rw [← Layout.dtOf_eq hf] at hxv hyv
-    have hfo := ordFields_rel L T _ fs x y 0 p h hfs a b xv yv ha hb
+    have hfo := ordFields_rel L _ fs x y 0 p h hfs a b xv yv ha hb
       (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hxv]; simp [hi])
       (fun i hi => by intro s; rw [Nat.zero_add, sel_ctorT i hyv]; simp [hi])
     cases fs with
@@ -291,7 +291,7 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
       show OrdDen M (p x y) (ErlangTerm.cmp (.atom _) (.atom _))
       rw [ErlangTerm.cmp_atom, string_compare_self]; exact hfo
     | cons f fs =>
-      show OrdDen M (p x y) (ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls T (f :: fs) a)) (.tuple (.atom _ :: Ty.erls T (f :: fs) b)))
+      show OrdDen M (p x y) (ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls (f :: fs) a)) (.tuple (.atom _ :: Ty.erls (f :: fs) b)))
       rw [ErlangTerm.cmp_tuple, ite_eq_left_of_eq_true _ _ (eq_true (by simp only [List.length_cons]; rw [erls_length, erls_length]))]
       simp only [ErlangTerm.cmps, ErlangTerm.cmp_atom, string_compare_self, Ordering.then]; exact hfo
   | .adt _ _ [], _, _, _, _, _, a, _, _, _ => nomatch a
@@ -304,11 +304,10 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
       rw [hf] at hf'; cases hf'
       simp only [hf, Option.map_some, Option.some.injEq] at h; subst h
       rw [← Layout.dtOf_eq hf] at ha hb
-      obtain ⟨kx, hkx, hxv, ex⟩ := enum_rel L T (variantsAt T i) _ i args 0 _ he a ht _ ha
-      obtain ⟨ky, hky, hyv, ey⟩ := enum_rel L T (variantsAt T i) _ i args 0 _ he b ht _ hb
-      simp only [Nat.zero_add] at hxv hyv ex ey
-      have hlen : ((List.range (f1 :: f2 :: vs).length).map (atomAt (variantsAt T i))).length =
-          (f1 :: f2 :: vs).length := by simp
+      obtain ⟨kx, hkx, hxv, ex⟩ := enum_rel L _ i args 0 _ he a ht _ ha
+      obtain ⟨ky, hky, hyv, ey⟩ := enum_rel L _ i args 0 _ he b ht _ hb
+      simp only [Nat.zero_add] at hxv hyv
+      have hlen : ((f1 :: f2 :: vs).map (atomName ·.name)).length = (f1 :: f2 :: vs).length := by simp
       have hisx : ∀ k, (Term.is (L.dtOf (.adt i args (f1 :: f2 :: vs))) k x).denote M = .bool (k == kx) := fun k => by
         simp only [Term.denote, hxv, beq_self_eq_true, Bool.true_and]
         exact congrArg Val.bool (Bool.eq_iff_iff.2 (by simp only [beq_iff_eq]; exact eq_comm))
@@ -316,22 +315,22 @@ theorem ordOf_rel (L : Layout) (T : List TypeDecl) : (t : Ty) → (x y : Term (L
         simp only [Term.denote, hyv, beq_self_eq_true, Bool.true_and]
         exact congrArg Val.bool (Bool.eq_iff_iff.2 (by simp only [beq_iff_eq]; exact eq_comm))
       have := enumOrd_den (isK := Term.is (L.dtOf (.adt i args (f1 :: f2 :: vs)))) (x := x) (y := y)
-        ((List.range (f1 :: f2 :: vs).length).map (atomAt (variantsAt T i)))
+        ((f1 :: f2 :: vs).map (atomName ·.name))
         (by rw [hlen]; exact hkx) (by rw [hlen]; exact hky) (fun k _ => hisx k) (fun k _ => hisy k)
-      simp only [List.getElem_map, List.getElem_range] at this
-      show OrdDen M _ (ErlangTerm.cmp (Ty.erlAlts T (variantsAt T i) 0 _ a) (Ty.erlAlts T (variantsAt T i) 0 _ b))
+      simp only [List.getElem_map] at this
+      show OrdDen M _ (ErlangTerm.cmp (Ty.erlAlts _ a) (Ty.erlAlts _ b))
       rw [ex, ey, ErlangTerm.cmp_atom]; exact this
     · cases h
   | .list _, _, _, _, h, _, _, _, _, _ | .bag _, _, _, _, h, _, _, _, _, _ | .table .., _, _, _, h, _, _, _, _, _
   | .fn .., _, _, _, h, _, _, _, _, _ | .param _, _, _, _, h, _, _, _, _, _ | .dsl .., _, _, _, h, _, _, _, _, _ => by
     simp [ordOf?] at h
-theorem ordFields_rel (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty) → (x y : Term (.dt d)) → (j : Nat) →
-    (f : Term (.dt d) → Term (.dt d) → Term .bool × Term .bool) → ordFields? L T d ts j = some f →
+theorem ordFields_rel (L : Layout) (d : Nat) : (ts : List Ty) → (x y : Term (.dt d)) → (j : Nat) →
+    (f : Term (.dt d) → Term (.dt d) → Term .bool × Term .bool) → ordFields? L d ts j = some f →
     (hts : (Ty.tuple ts).isData = true) →
     (a b : (Ty.tuple ts).den0) → (xv yv : List Val) → RelVs L ts (Ty.up _ hts a) xv → RelVs L ts (Ty.up _ hts b) yv →
     (∀ i (hi : i < xv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) x).denote M = xv[i]) →
     (∀ i (hi : i < yv.length) {s : SmtSort}, (Term.sel (s := s) d 0 (j + i) y).denote M = yv[i]) →
-    OrdDen M (f x y) (ErlangTerm.cmps (Ty.erls T ts a) (Ty.erls T ts b))
+    OrdDen M (f x y) (ErlangTerm.cmps (Ty.erls ts a) (Ty.erls ts b))
   | [], _, _, _, p, h, _, _, _, _, _, _, _, _, _ => by
     simp only [ordFields?, Option.some.injEq] at h; subst h
     exact ⟨rfl, rfl⟩
@@ -347,8 +346,8 @@ theorem ordFields_rel (L : Layout) (T : List TypeDecl) (d : Nat) : (ts : List Ty
     cases h
     have e0 := @hx 0 (by simp); have f0 := @hy 0 (by simp)
     simp only [Nat.add_zero, List.getElem_cons_zero] at e0 f0
-    have r1 := ordOf_rel L T t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by rw [e0]; exact hav) (by rw [f0]; exact hbw)
-    have r2 := ordFields_rel L T d ts x y (j + 1) p2 h2 hts' as bs vs ws has hbs
+    have r1 := ordOf_rel L t (.sel d 0 j x) (.sel d 0 j y) p1 h1 ht a b (by rw [e0]; exact hav) (by rw [f0]; exact hbw)
+    have r2 := ordFields_rel L d ts x y (j + 1) p2 h2 hts' as bs vs ws has hbs
       (fun i hi => by intro s; have := @hx (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
       (fun i hi => by intro s; have := @hy (i + 1) (by simp; omega); simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
     exact lexT_den r1 r2

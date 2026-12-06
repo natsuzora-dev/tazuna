@@ -32,12 +32,12 @@ theorem _root_.Tazuna.Ir.ServiceV.wire_of_line {v : ServiceV} {what : String} {t
 /-- Whether every wire type has a wire form for each of its values (`Ty.encodes`) and the canonical order with `==`
 as its equality, so a value written reads back as the same value. -/
 def _root_.Tazuna.Ir.ServiceV.wireOk (T : List TypeDecl) (v : ServiceV) : Bool :=
-  v.wireTys.all fun t => t.encodes T && t.ordered T && t.comparable
+  v.wireTys.all fun t => t.encodes T && t.ordered && t.comparable
 
 structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop where
   sites : SitesUnique P
   reach : v.Reach P
-  keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered T = true
+  keys : ∀ m ∈ v.machines, m.key.orderable = true ∧ m.key.ordered = true
   outputs : ∀ x ∈ v.queries, x.output.isFn = false
   stored : v.records.wire = true ∧ ∀ m ∈ v.machines, m.state.wire = true
   sends : ∀ h ∈ v.sentHandles, v.lists h = true
@@ -148,7 +148,7 @@ theorem spec_nil (h : SpecV.illegal T s handles P sent = []) {r : SpecFindings �
   nil_of_rules (nil_of_eraseDups h) hr
 
 theorem service_nil (h : SpecV.illegal T s handles P sent = []) {v : ServiceV} (hv : v ∈ s.services)
-    {r : ServiceFindings → List Finding} (hr : r ∈ ServiceFindings.rules) : r (v.findings T) = [] :=
+    {r : ServiceFindings → List Finding} (hr : r ∈ ServiceFindings.rules) : r v.findings = [] :=
   nil_of_rules (List.flatMap_eq_nil_iff.1 (spec_nil h (r := SpecFindings.perService) (by simp [SpecFindings.rules])) v hv) hr
 
 theorem external_nil (h : SpecV.illegal T s handles P sent = []) {x : ExternalV} (hx : x ∈ s.externals)

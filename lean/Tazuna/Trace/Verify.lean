@@ -133,7 +133,7 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
   | .error (.refused w) => .error (.refused n w)
   | .error (.unread m) => .error (.invalid n m)
   | .ok (input, answerTo) =>
-    let r := step T v s input
+    let r := step v s input
     match r.outcome with
     | .halted (.fault f) => .error (.fault n f)
     | .halted (.refused w) => .error (.refused n w)
@@ -199,7 +199,7 @@ def indexIn {α : Type} [DecidableEq α] (a : α) : List α → Nat
 -- A key the binding leaves unbound gets a placeholder name.
 set_option linter.tazuna.silentDefault false in
 def Expect.texts (now : Int) (b : Bind) (es : List (Expect v)) : List Wire :=
-  let held := (es.flatMap (Expect.held T v)).eraseDups
+  let held := (es.flatMap (Expect.held v)).eraseDups
   let freeIds := held.filterMap fun | .id x => if (b.ids.lookup x).isSome then none else some x | .wire _ => none
   let freeWires := held.filterMap fun | .wire n => if (b.wires.lookup n).isSome then none else some n | .id _ => none
   let idName (x : IdV) := (b.ids.lookup x).getD s!"?id{indexIn x freeIds + 1}"

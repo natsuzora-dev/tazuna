@@ -222,27 +222,27 @@ theorem reacted_unique {r e : Ty} (m : MachineV r e) (insts : List (Instance m))
   simpa only [KeysUnique, instEntries, List.map_map, List.pairwise_map, Function.comp_def, reactKey_fst_key] using h
 
 theorem sortBy_dedup_unique (t : Ty) (xs : List t.den0) :
-    (Ty.sortBy T t (dedupBy (Ty.semWith Dsl.base t).2 xs)).Pairwise fun a b =>
+    (Ty.sortBy t (dedupBy (Ty.semWith Dsl.base t).2 xs)).Pairwise fun a b =>
       (Ty.semWith Dsl.base t).2 a b = false ∧ (Ty.semWith Dsl.base t).2 b a = false :=
   (dedupBy_unique _ xs).perm (List.mergeSort_perm _ _).symm fun h => ⟨h.2, h.1⟩
 
 def machineStep {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) (m : MachineV r e) (insts : Instances m) :
     Instances m × List (Requester × EffectV e) :=
-  let keys := Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
+  let keys := Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (records, ())))
   let rs := keys.map (reactKey m insts.1 records now ev)
-  (⟨rs.map (·.1), reacted_unique m insts.1 records now ev (sortBy_dedup_unique T m.key _)⟩, rs.flatMap (·.2))
+  (⟨rs.map (·.1), reacted_unique m insts.1 records now ev (sortBy_dedup_unique m.key _)⟩, rs.flatMap (·.2))
 
 def reactMachines {r e : Ty} (records : r.den0) (now : Int) (ev : e.den0) :
     {ms : List (MachineV r e)} → Machines ms → Machines ms × List (Requester × EffectV e)
   | _, .nil => (.nil, [])
   | _, .cons insts rest =>
-    let x := machineStep T records now ev _ insts
+    let x := machineStep records now ev _ insts
     let y := reactMachines records now ev rest
     (.cons x.1 y.1, x.2 ++ y.2)
 
 def react (s : State v) (ev : v.event.den0) : State v × List (Requester × EffectV v.event) :=
   let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-  let x := reactMachines T records s.now ev s.machines
+  let x := reactMachines records s.now ev s.machines
   let effs := x.2 ++ v.reactions.flatMap fun x => (x.effectsAt ev records s.now).map (.reaction x.name, ·)
   ({ s with records, machines := x.1 }, effs)
 
@@ -308,7 +308,7 @@ def start (a : Acc v) (effs : List (Requester × EffectV v.event)) : Except Faul
 
 def applyEvents (a : Acc v) (events : List v.event.den0) : Except Fault (Acc v) :=
   events.foldlM (fun a ev =>
-    let r := react T a.state ev
+    let r := react a.state ev
     start { a with state := r.1, events := a.events ++ [ev] } r.2) a
 
 def outside {c : Ty} (x : c.den0) : (Ty.origin c).den0 := .inl (x, ())
@@ -348,7 +348,7 @@ def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : 
     let a := { a with state := { a.state with fresh := a.state.fresh + 1 } }
     match x.decide.fn (cx, ()) with
     | .inl (events, ()) => do
-      let a ← applyEvents T a events
+      let a ← applyEvents a events
       match broken (x.ensures.fn (cx, a.state.records, ())) with
       | n :: ns => .error (.ensures x.name (n :: ns))
       | [] => .ok (.accepted a)
@@ -363,16 +363,16 @@ def execQuery (s : State v) (x : QueryV v.records v.caller) (caller : (Ty.origin
 def runCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : (Ty.origin v.caller).den0)
     (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Except Fault (Acc v) := do
-  match ← execCommand T a x caller input with
+  match ← execCommand a x caller input with
   | .invalid w => .error (.invalidEffect x.name (.inadmissible w))
-  | .accepted a => applyEvents T a (onAnswer.fn (okNil, ()))
-  | .rejected a j => applyEvents T a (onAnswer.fn (.inr (.inl (j, ())), ()))
+  | .accepted a => applyEvents a (onAnswer.fn (okNil, ()))
+  | .rejected a j => applyEvents a (onAnswer.fn (.inr (.inl (j, ())), ()))
 
 def runQuery (a : Acc v) (x : QueryV v.records v.caller) (caller : (Ty.origin v.caller).den0) (input : x.input.den0)
     (onAnswer : Fun (Ty.fn [x.output] (.list v.event))) : Except Fault (Acc v) :=
   match execQuery a.state x caller input with
   | .error w => .error (.invalidEffect x.name (.inadmissible w))
-  | .ok o => applyEvents T { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ()))
+  | .ok o => applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } (onAnswer.fn (o, ()))
 
 def ownCommand (name : String) (i j : Ty) :
     Option ((x : CommandV v.records v.event v.caller) ×' (x ∈ v.commands ∧ i = x.input ∧ j = x.rejection)) :=
@@ -393,31 +393,31 @@ def ownQuery (name : String) (i o : Ty) :
 def runOwn (a : Acc v) : OwnEffectV v.event → Except Fault (Acc v)
   | .command name c i j value onAnswer =>
     match Ty.same c v.caller, ownCommand (v := v) name i j with
-    | some _, some ⟨x, _, hi, hj⟩ => runCommand T a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
+    | some _, some ⟨x, _, hi, hj⟩ => runCommand a x own (cast (congrArg Ty.den0 hi) value) (hj ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
   | .query name c i o value onAnswer =>
     match Ty.same c v.caller, ownQuery (v := v) name i o with
-    | some _, some ⟨x, _, hi, ho⟩ => runQuery T a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
+    | some _, some ⟨x, _, hi, ho⟩ => runQuery a x own (cast (congrArg Ty.den0 hi) value) (ho ▸ onAnswer)
     | _, _ => .error (.invalidEffect name .unlisted)
 
 def ownSys (v : ServiceV) : Diamond.StepSystem (Acc v) Fault where
   len a := a.own.length
-  pick a i := runOwn T { a with own := a.own.eraseIdx i } a.own[i]
+  pick a i := runOwn { a with own := a.own.eraseIdx i } a.own[i]
   limit := .cascadeLimit
 
-def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (ownSys T v) fuel a
+def settle (fuel : Nat) (a : Acc v) : Except Fault (Acc v) := Diamond.first (ownSys v) fuel a
 
 theorem settle_agrees {I : Nat → Acc v → Prop} {E : Acc v → Acc v → Prop} (hE : Equivalence E)
-    (hS : Diamond.Simulates (ownSys T v) E) (hD : ∀ n, Diamond.Commutes (ownSys T v) (I (n + 1)) E)
-    (hI : ∀ n a i b, I (n + 1) a → (ownSys T v).pick a i = .ok b → I n b) (fuel : Nat) (a : Acc v) (ha : I fuel a)
+    (hS : Diamond.Simulates (ownSys v) E) (hD : ∀ n, Diamond.Commutes (ownSys v) (I (n + 1)) E)
+    (hI : ∀ n a i b, I (n + 1) a → (ownSys v).pick a i = .ok b → I n b) (fuel : Nat) (a : Acc v) (ha : I fuel a)
     {r : Except Fault (Acc v)}
-    (hr : Diamond.Runs (ownSys T v) fuel a r) : Diamond.Agree E r (settle T fuel a) :=
+    (hr : Diamond.Runs (ownSys v) fuel a r) : Diamond.Agree E r (settle fuel a) :=
   Diamond.runs_agree hE hS hD hI fuel a ha hr (Diamond.runs_first _ fuel a)
 
-theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel with
+theorem settle_eq (fuel : Nat) (a : Acc v) : settle fuel a = match a.own, fuel with
     | [], _ => .ok a
     | _ :: _, 0 => .error .cascadeLimit
-    | eff :: rest, f + 1 => runOwn T { a with own := rest } eff >>= settle T f := by
+    | eff :: rest, f + 1 => runOwn { a with own := rest } eff >>= settle f := by
   obtain ⟨st, evs, out, hout, own⟩ := a
   unfold settle
   rw [Diamond.first]
@@ -429,11 +429,11 @@ theorem settle_eq (fuel : Nat) (a : Acc v) : settle T fuel a = match a.own, fuel
     | succ f =>
       simp only [ownSys, List.length_cons, Nat.add_one_ne_zero, ↓reduceDIte, Fin.getElem_fin, List.getElem_cons_zero,
         List.eraseIdx_cons_zero, bind, Except.bind]
-      cases runOwn T { state := st, events := evs, out := out, out_lt := hout, own := rest } eff <;> rfl
+      cases runOwn { state := st, events := evs, out := out, out_lt := hout, own := rest } eff <;> rfl
 
 theorem settle_keeps (P : Acc v → Prop)
-    (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn T { a with own := rest } eff = .ok b → P b) :
-    (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle T fuel a = .ok b → P b
+    (h : ∀ a eff rest, a.own = eff :: rest → P a → ∀ b, runOwn { a with own := rest } eff = .ok b → P b) :
+    (fuel : Nat) → (a : Acc v) → P a → ∀ b, settle fuel a = .ok b → P b
   | fuel, a, ha, b, hb => by
     rw [settle_eq] at hb
     match hown : a.own, fuel, hb with
@@ -452,7 +452,7 @@ def ended (s0 : State v) : Except Fault (Acc v) → Result v
     | b :: bs => ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
     | [] => ⟨a.state, .accepted, a.events, a.out⟩
 
-def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle T v.cascadeNat)
+def finish (s0 : State v) (a : Except Fault (Acc v)) : Result v := ended s0 (a >>= settle v.cascadeNat)
 
 def fireKey {r e : Ty} (m : MachineV r e) (records : r.den0) (now : Int) (k : m.key.den0) :
     List (Instance m) → Option (List (Instance m) × List (Requester × EffectV e))
@@ -530,7 +530,7 @@ inductive Begun (v : ServiceV) where
 def begin (s : State v) : Input v → Begun v
   | .command i caller input =>
     let c := v.commands.get i
-    match execCommand T { state := s } c (outside caller) input with
+    match execCommand { state := s } c (outside caller) input with
     | .ok (.invalid w) => .done (.invalid w)
     | .ok (.rejected _ j) => .done (.rejected ⟨c.rejection, j⟩)
     | .error f => .done (.fault f)
@@ -549,8 +549,8 @@ def begin (s : State v) : Input v → Begun v
         | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
         | [] =>
           let s' := s.filterPending (·.id != to)
-          .cascade (applyEvents T { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
-  | .event i value => .cascade (applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
+          .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
+  | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
     | some why => .done (.refused why)
@@ -561,13 +561,13 @@ def begin (s : State v) : Input v → Begun v
 
 def Begun.finish (s0 : State v) : Begun v → Result v
   | .done h => ⟨s0, .halted h, [], []⟩
-  | .cascade a => Step.finish T s0 a
+  | .cascade a => Step.finish s0 a
 
-@[simp] theorem Begun.finish_done (s0 : State v) (h : Halt) : (Begun.done h).finish T s0 = ⟨s0, .halted h, [], []⟩ :=
+@[simp] theorem Begun.finish_done (s0 : State v) (h : Halt) : (Begun.done h).finish s0 = ⟨s0, .halted h, [], []⟩ :=
   rfl
 
 @[simp] theorem Begun.finish_cascade (s0 : State v) (a : Except Fault (Acc v)) :
-    (Begun.cascade a).finish T s0 = Step.finish T s0 a := rfl
+    (Begun.cascade a).finish s0 = Step.finish s0 a := rfl
 
 def Begun.acc : Begun v → Option (Acc v)
   | .done _ => none
@@ -575,29 +575,29 @@ def Begun.acc : Begun v → Option (Acc v)
 
 end Step
 
-def step (T : List TypeDecl) (v : ServiceV) (s : State v) (x : Input v) : Result v :=
-  (Step.begin T s x).finish T (Step.base s x)
+def step (v : ServiceV) (s : State v) (x : Input v) : Result v :=
+  (Step.begin s x).finish (Step.base s x)
 
 namespace Step
 
 variable (T : List TypeDecl) {v : ServiceV}
 
 @[elab_as_elim] theorem step_cases {motive : Result v → Prop} {s : State v} {x : Input v}
-    (done : ∀ h, begin T s x = .done h → motive ⟨base s x, .halted h, [], []⟩)
-    (cascade : ∀ a, begin T s x = .cascade a → motive (finish T (base s x) a)) : motive (step T v s x) := by
+    (done : ∀ h, begin s x = .done h → motive ⟨base s x, .halted h, [], []⟩)
+    (cascade : ∀ a, begin s x = .cascade a → motive (finish (base s x) a)) : motive (step v s x) := by
   simp only [step]
-  cases hb : begin T s x with
+  cases hb : begin s x with
   | done h => exact done h hb
   | cascade a => exact cascade a hb
 
-theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin T s x = .done h) :
+theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
     match x with
     | .command i caller input =>
         (∃ w, h = .invalid w ∧
-          execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid w)) ∨
+          execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid w)) ∨
         (∃ b j, h = .rejected ⟨(v.commands.get i).rejection, j⟩ ∧
-          execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.rejected b j)) ∨
-        ∃ f, h = .fault f ∧ execCommand T { state := s } (v.commands.get i) (outside caller) input = .error f
+          execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.rejected b j)) ∨
+        ∃ f, h = .fault f ∧ execCommand { state := s } (v.commands.get i) (outside caller) input = .error f
     | .query i caller input =>
         (∃ w, h = .invalid w ∧ execQuery s (v.queries.get i) (outside caller) input = .error w) ∨
         ∃ o, h = .answered ⟨(v.queries.get i).output, o⟩ ∧
@@ -648,18 +648,18 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin T s x = .don
 
 def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
   | .command i caller input, a => ∃ b, a = .ok b ∧
-      execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b)
+      execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b)
   | .query .., _ => False
   | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
       s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
-      applyEvents T { state := s.filterPending (·.id != to) }
+      applyEvents { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
-  | .event i value, a => applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
+  | .event i value, a => applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
   | .clock time t, a => ∃ s' effs, clockRefusal s time = none ∧ fire { s with now := time } t = some (s', effs) ∧
       start { state := s' } effs = a
 
 theorem cascade_inv {s : State v} {x : Input v} {a : Except Fault (Acc v)}
-    (h : begin T s x = .cascade a) : Starts T s x a := by
+    (h : begin s x = .cascade a) : Starts s x a := by
   cases x with
   | command i caller input =>
     simp only [begin] at h
@@ -687,49 +687,49 @@ theorem cascade_inv {s : State v} {x : Input v} {a : Except Fault (Acc v)}
       · cases h
       · cases h; rename_i s' effs hf; exact ⟨s', effs, hcr, hf, rfl⟩
 
-abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin T s x).acc
+abbrev begins (s : State v) (x : Input v) : Option (Acc v) := (begin s x).acc
 
-theorem begins_inv {s : State v} {x : Input v} {a : Acc v} (h : begins T s x = some a) : Starts T s x (.ok a) := by
+theorem begins_inv {s : State v} {x : Input v} {a : Acc v} (h : begins s x = some a) : Starts s x (.ok a) := by
   simp only [begins] at h
-  cases hb : begin T s x with
+  cases hb : begin s x with
   | done _ => simp [hb, Begun.acc] at h
   | cascade e =>
     obtain rfl : e = .ok a := by cases e <;> simp_all [Begun.acc, Except.toOption]
-    exact cascade_inv T hb
+    exact cascade_inv hb
 
 theorem begins_of_cascade {s : State v} {x : Input v} {a : Acc v}
-    (h : begin T s x = .cascade (.ok a)) : begins T s x = some a := by
+    (h : begin s x = .cascade (.ok a)) : begins s x = some a := by
   simp [begins, h, Begun.acc, Except.toOption]
 
-theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin T s x = .done h) :
-    step T v s x = ⟨base s x, .halted h, [], []⟩ := by
+theorem step_done {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done h) :
+    step v s x = ⟨base s x, .halted h, [], []⟩ := by
   simp only [step, hb, Begun.finish_done]
 
 theorem query_done (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
-    (input : (v.queries.get i).input.den0) : ∃ h, begin T s (.query i caller input) = .done h ∧
-      step T v s (.query i caller input) = ⟨s, .halted h, [], []⟩ := by
-  have : ∃ h, begin T s (.query i caller input) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
+    (input : (v.queries.get i).input.den0) : ∃ h, begin s (.query i caller input) = .done h ∧
+      step v s (.query i caller input) = ⟨s, .halted h, [], []⟩ := by
+  have : ∃ h, begin s (.query i caller input) = .done h := by simp only [begin]; split <;> exact ⟨_, rfl⟩
   obtain ⟨h, hb⟩ := this
-  exact ⟨h, hb, step_done T hb⟩
+  exact ⟨h, hb, step_done hb⟩
 
 theorem step_unmatched {s : State v} {to : Nat} {t : Ty} {value : t.den0}
     (h : ∀ p, s.pending.find? (·.id == to) = some p → Ty.same t (answerTy p.request.output p.request.rejection) = none) :
-    step T v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
+    step v s (.answer to ⟨t, value⟩) = ⟨s, .halted (.refused .unmatched), [], []⟩ := by
   cases hf : s.pending.find? (·.id == to) with
   | none => simp only [step, begin, hf, Begun.finish_done, base]
   | some p => simp only [step, begin, hf, h p hf, Begun.finish_done, base]
 
 theorem step_clockRefused {s : State v} {time : Int} {t : Option (TimerRef v)} {why : NotEnabled}
-    (h : clockRefusal s time = some why) : step T v s (.clock time t) = ⟨s, .halted (.refused why), [], []⟩ := by
+    (h : clockRefusal s time = some why) : step v s (.clock time t) = ⟨s, .halted (.refused why), [], []⟩ := by
   simp only [step, begin, h, Begun.finish_done, base]
 
 theorem step_timerNotDue {s : State v} {time : Int} {t : Option (TimerRef v)} (h : clockRefusal s time = none)
     (hf : fire { s with now := time } t = none) :
-    step T v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
+    step v s (.clock time t) = ⟨s, .halted (.refused .timerNotDue), [], []⟩ := by
   simp only [step, begin, h, hf, Begun.finish_done, base]
 
 theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
-    (finish T s0 a).outcome = .accepted ∨ ∃ f, (finish T s0 a).outcome = .halted (.fault f) := by
+    (finish s0 a).outcome = .accepted ∨ ∃ f, (finish s0 a).outcome = .halted (.fault f) := by
   unfold finish ended
   split
   · exact .inr ⟨_, rfl⟩
@@ -737,8 +737,8 @@ theorem finish_outcome (s0 : State v) (a : Except Fault (Acc v)) :
     · exact .inr ⟨_, rfl⟩
     · exact .inl rfl
 
-theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish T s0 a).outcome ≠ .accepted) :
-    (finish T s0 a).events = [] ∧ (finish T s0 a).out = [] := by
+theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish s0 a).outcome ≠ .accepted) :
+    (finish s0 a).events = [] ∧ (finish s0 a).out = [] := by
   unfold finish ended at h ⊢
   split
   · exact ⟨rfl, rfl⟩
@@ -746,22 +746,22 @@ theorem finish_quiet (s0 : State v) (a : Except Fault (Acc v)) (h : (finish T s0
     · exact ⟨rfl, rfl⟩
     · rename_i hs _ hi; simp [hs, hi] at h
 
-theorem step_quiet {s : State v} {x : Input v} (h : (step T v s x).outcome ≠ .accepted) :
-    (step T v s x).events = [] ∧ (step T v s x).out = [] := by
+theorem step_quiet {s : State v} {x : Input v} (h : (step v s x).outcome ≠ .accepted) :
+    (step v s x).events = [] ∧ (step v s x).out = [] := by
   revert h
-  exact step_cases T (fun _ _ _ => ⟨rfl, rfl⟩) (fun a _ h => finish_quiet T _ a h)
+  exact step_cases (fun _ _ _ => ⟨rfl, rfl⟩) (fun a _ h => finish_quiet _ a h)
 
 theorem step_keeps (P : State v → Prop) {s : State v} {x : Input v} (hs : P s) (hf : P { s with fresh := s.fresh + 1 })
-    (hfin : ∀ s0 a, P s0 → begin T s x = .cascade a → P (finish T s0 a).state) :
-    P (step T v s x).state := by
+    (hfin : ∀ s0 a, P s0 → begin s x = .cascade a → P (finish s0 a).state) :
+    P (step v s x).state := by
   have hb : P (base s x) := by cases x <;> assumption
-  exact step_cases (motive := fun r => P r.state) T (fun _ _ => hb) (fun a h => hfin _ a hb h)
+  exact step_cases (motive := fun r => P r.state) (fun _ _ => hb) (fun a h => hfin _ a hb h)
 
-theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn T a eff = .ok b) :
+theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn a eff = .ok b) :
     (∃ x ∈ v.commands, ∃ name value onAnswer, eff = .command name v.caller x.input x.rejection value onAnswer ∧
-      runCommand T a x own value onAnswer = .ok b) ∨
+      runCommand a x own value onAnswer = .ok b) ∨
     ∃ x ∈ v.queries, ∃ name value onAnswer, eff = .query name v.caller x.input x.output value onAnswer ∧
-      runQuery T a x own value onAnswer = .ok b := by
+      runQuery a x own value onAnswer = .ok b := by
   cases eff with
   | command name c i j value onAnswer =>
     revert h
@@ -798,11 +798,11 @@ theorem runOwn_cases {a b : Acc v} {eff : OwnEffectV v.event} (h : runOwn T a ef
 
 end Step
 
-def run (T : List TypeDecl) (v : ServiceV) : State v → List (Input v) → State v × List (Result v)
+def run (v : ServiceV) : State v → List (Input v) → State v × List (Result v)
   | s, [] => (s, [])
   | s, i :: is =>
-    let r := step T v s i
-    let (s', rest) := run T v r.state is
+    let r := step v s i
+    let (s', rest) := run v r.state is
     (s', r :: rest)
 
 end Tazuna.Ir

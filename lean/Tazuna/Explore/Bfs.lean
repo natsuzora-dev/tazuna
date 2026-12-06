@@ -402,38 +402,38 @@ def watchNext (n : Node v) (r : Result v) : List Nat × List (List (v.event.den0
   ((steps.zipIdx.filter (·.1.1)).map (·.2), steps.map (·.2))
 
 def shownNext (n : Node v) (r : Result v) : List IdV :=
-  sortIds ((n.shown ++ (r.shownIds T).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
+  sortIds ((n.shown ++ (r.shownIds).filter (!IdV.isNamed ·)).filter (stateLeaves idLeaf r.state).contains)
 
 def moveOf (n : Node v) (r : Result v) : Move v :=
   let wn := watchNext n r
   ⟨r, wn.1, match r.outcome with
     | .halted (.fault _) => none
-    | _ => if w.state r.state then some ⟨r.state, shownNext T n r, wn.2⟩ else none⟩
+    | _ => if w.state r.state then some ⟨r.state, shownNext n r, wn.2⟩ else none⟩
 
-def move (n : Node v) (x : Input v) : Move v := moveOf T w n (step T v n.state x)
+def move (n : Node v) (x : Input v) : Move v := moveOf w n (step v n.state x)
 
 def moveChecked (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) : Move v × List Nat × Nat :=
   match checks with
-  | [] => (move T w n x, [], 1)
+  | [] => (move w n x, [], 1)
   | _ :: _ =>
-    let r := Step.stepStates T n.state x
-    (moveOf T w n r.1, (match r.1.outcome with
-      | .accepted => breaksIn T checks r.2.1
+    let r := Step.stepStates n.state x
+    (moveOf w n r.1, (match r.1.outcome with
+      | .accepted => breaksIn checks r.2.1
       | _ => []), r.2.2)
 
-theorem moveOf_result (n : Node v) (r : Result v) : (moveOf T w n r).result = r := rfl
+theorem moveOf_result (n : Node v) (r : Result v) : (moveOf w n r).result = r := rfl
 
 theorem moveChecked_eq (checks : List (Ir.OwnKey × Ir.OwnKey)) (n : Node v) (x : Input v) :
-    moveChecked T w checks n x = (move T w n x, (match checks, (move T w n x).result.outcome with
-      | _ :: _, .accepted => commuteBreaks T checks n.state x
+    moveChecked w checks n x = (move w n x, (match checks, (move w n x).result.outcome with
+      | _ :: _, .accepted => commuteBreaks checks n.state x
       | _, _ => []), match checks with
       | [] => 1
-      | _ :: _ => Step.cascadeOrders T n.state x) := by
+      | _ :: _ => Step.cascadeOrders n.state x) := by
   cases checks with
   | nil => rfl
   | cons =>
     simp only [moveChecked, Step.stepStates_eq, move, commuteBreaks, moveOf_result]
-    cases (step T v n.state x).outcome <;> rfl
+    cases (step v n.state x).outcome <;> rfl
 
 end
 
@@ -510,11 +510,11 @@ def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++
 def Found.pairRun (T : List TypeDecl) (w : Written) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
     Except String (List (Input v) × Input v × Input v) := do
   let ys := f.path i
-  let some m := (ys ++ [x]).foldlM (fun n z => (move T w n z).next) (Node.init v)
+  let some m := (ys ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v)
     | throw "the run explore found faults or leaves a written bound"
   let moves := (inputsOf sc m).filter fun y => inputKind T v m.state y == some b &&
-    (move T w m y).result.outcome.taken
-  let changes (y : Input v) : Bool := match (move T w m y).next with
+    (move w m y).result.outcome.taken
+  let changes (y : Input v) : Bool := match (move w m y).next with
     | some n' => n'.key != m.key
     | none => true
   let some y := (moves.find? changes).or moves.head? | throw "explore found no second step"
@@ -551,7 +551,7 @@ def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
 set_option linter.tazuna.silentDefault false in
 def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
-  let mc := moveChecked T w checks n x
+  let mc := moveChecked w checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
   let next := mv.next.map fun n' => (n', n'.key)

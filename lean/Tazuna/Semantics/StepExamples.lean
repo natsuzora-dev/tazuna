@@ -119,8 +119,8 @@ def svc : ServiceV :=
 
 def s0 : State svc := State.init svc
 def cmd (caller amount : Int) : Input svc := .command ⟨0, by decide⟩ caller amount
-def summary (s : State svc) (i : Input svc) : String := (step prelude svc s i).outcome.summary
-def after (s : State svc) (is : List (Input svc)) : State svc := (run prelude svc s is).1
+def summary (s : State svc) (i : Input svc) : String := (step svc s i).outcome.summary
+def after (s : State svc) (is : List (Input svc)) : State svc := (run svc s is).1
 def wait (t : Int) : Input svc := .clock t none
 def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int)⟩)
 
@@ -129,18 +129,18 @@ def ring (t : Int) : Input svc := .clock t (some ⟨⟨0, by decide⟩, (0 : Int
 #guard summary s0 (cmd 1 0) == "rejected"
 #guard summary s0 (cmd 1 5) == "accepted"
 #guard summary s0 (cmd 1 60) == "fault invariant [under 50]"
-#guard I (step prelude svc s0 (cmd 1 60)).state.records == 0
+#guard I (step svc s0 (cmd 1 60)).state.records == 0
 #guard summary (after s0 [cmd 1 5]) (.query ⟨0, by decide⟩ (1 : Int) (0 : Int)) == "answered"
 #guard I (after s0 [.event ⟨0, by decide⟩ (7 : Int)]).records == 7
 #guard let s := after s0 [cmd 1 5]; s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).isSome) == [[false]]
 #guard let s := after s0 [cmd 1 5, cmd 1 1]
   s.machines.toSigma.map (·.2.1.map fun i => (timerOf s.records i).map (·.1)) == [[some 10]]
 #guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 9) == "refused timerNotDue"
-#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
-#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) (ring 12)).out.map (·.name) == ["ping"]
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (wait 10)).out.length == 0
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1, wait 12]) (ring 12)).out.map (·.name) == ["ping"]
 #guard summary (after s0 [cmd 1 5, cmd 1 1]) (wait 13) == "refused timerLate"
 #guard summary (after s0 [cmd 1 5, cmd 1 1]) (ring 13) == "refused timerLate"
-#guard (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10)).out.map (·.name) == ["ping"]
+#guard (step svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10)).out.map (·.name) == ["ping"]
 #guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (ring 10) == "refused timerNotDue"
 #guard summary (after s0 [wait 5]) (wait 4) == "refused clockBackwards"
 #guard summary (after s0 [cmd 1 5, cmd 1 1, ring 10]) (.answer 0 ⟨Ty.result .int .str, .inl ((0 : Int), ())⟩) ==
@@ -158,10 +158,10 @@ def again : ReactionV .int .int :=
          (iteE (is 3) (.list (.cons (sendE 500) .nil)) (.list .nil))))) }
 def loop : ServiceV := { svc with reactions := [again] }
 def ev (x : Int) : Input loop := .event ⟨0, by decide⟩ x
-#guard I (step prelude loop (State.init loop) (ev 7)).state.records == 9
-#guard ((step prelude loop (State.init loop) (ev 7)).events.map I) == [7, 2]
-#guard (step prelude loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
-#guard (step prelude loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
+#guard I (step loop (State.init loop) (ev 7)).state.records == 9
+#guard ((step loop (State.init loop) (ev 7)).events.map I) == [7, 2]
+#guard (step loop (State.init loop) (ev 3)).outcome.summary == "fault invalidEffect add rules [small]"
+#guard (step loop (State.init loop) (ev 1)).outcome.summary == "fault cascadeLimit"
 def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
   ⟨vs.map fun v => { v with subscriptions := [], declared := xs.flatMap fun x => x.declarations.map (x.name, ·) }, xs, by simp,
     by simp⟩
@@ -171,7 +171,7 @@ def specOf (vs : List ServiceV) (xs : List ExternalV) : SpecV :=
 -- A test helper: a run with no step prints empty.
 set_option linter.tazuna.silentDefault false in
 def last (v : ServiceV) (is : List (Input v)) : String :=
-  (((run prelude v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
+  (((run v (State.init v) is).2.getLast?).map (·.outcome.summary)).getD ""
 #guard (pingE (Γ := [])).handles.map (fun h => (h.kind, h.name)) == [(.externalCommand, some "ping")]
 #guard ((SpecV.illegal prelude (specOf [svc] [⟨"mail", [.externalCommand "ping" .str .int .str]⟩]) (pingE (Γ := [])).handles [] fun _ => []) |>.filter
   (·.kind == .unknownHandle)).isEmpty
@@ -210,7 +210,7 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] 
   v.subscriptions.map (·.source)) == [[some "clock"]]
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩]).services.map fun v => v.subscriptions.map (·.source)) == [[none]]
 #guard ((SpecV.illegal prelude (specWith [⟨"text", [.source "moved" .str]⟩]) [] [] fun _ => []) |>.filter (·.kind == .unknownSource)).length == 1
-#guard (run prelude svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
+#guard (run svc s0 [cmd 1 5, cmd 2 5, wait 3]).2.length == 3
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .int, .int] rfl)
@@ -230,7 +230,7 @@ def keyed : ServiceV :=
     declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.list .nil))))] }
 def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.input with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Result keyed :=
-  step prelude keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))
+  step keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))
 #guard asked (tick (State.init keyed) [3, 1, 2]) == [(0, 1), (1, 2), (2, 3)]
 #guard asked (tick (State.init keyed) [2, 1, 3]) == asked (tick (State.init keyed) [3, 1, 2])
 #guard asked (tick (tick (State.init keyed) [3]).state [1, 3]) == [(1, 1), (2, 3)]

@@ -11,12 +11,12 @@ variable {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 def responseTrace (chk : Ir.Checked P T v) (resp : ResponseV v.records v.event) (xs : List (Input v)) :
     Except String TraceFile :=
-  if ResponseV.violatedBy T resp (State.init v) xs then foundTrace chk xs
+  if ResponseV.violatedBy resp (State.init v) xs then foundTrace chk xs
   else .error "does not violate the response"
 
 theorem response_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {resp : ResponseV v.records v.event}
     {xs : List (Input v)} {tr : TraceFile} (h : responseTrace chk resp xs = .ok tr) :
-    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run T v (State.init v) xs).2.map Result.moment) := by
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
   unfold responseTrace at h
   split at h
   · rename_i hvi
@@ -30,18 +30,18 @@ def _root_.Tazuna.Ir.Outcome.isAccepted : Outcome → Bool
 def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (x y : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x, y])
-  let s := (run T v (State.init v) ys).1
-  let r := step T v s x
-  if TakenRun T (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
+  let s := (run v (State.init v) ys).1
+  let r := step v s x
+  if TakenRun (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
       inputKind T v r.state y = some b then .ok tr
   else .error "does not take the pair's kinds in a row"
 
 theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
-    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x, y]) ∧
-      inputKind T v (run T v (State.init v) ys).1 x = some a ∧
-      (step T v (run T v (State.init v) ys).1 x).outcome.isAccepted = true ∧
-      inputKind T v (step T v (run T v (State.init v) ys).1 x).state y = some b := by
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x, y]) ∧
+      inputKind T v (run v (State.init v) ys).1 x = some a ∧
+      (step v (run v (State.init v) ys).1 x).outcome.isAccepted = true ∧
+      inputKind T v (step v (run v (State.init v) ys).1 x).state y = some b := by
   simp only [pairTrace, bind, Except.bind] at h
   split at h
   · cases h
@@ -55,16 +55,16 @@ theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKin
 def commuteTrace (chk : Ir.Checked P T v) (k1 k2 : Ir.OwnKey) (ys : List (Input v)) (x : Input v) :
     Except String TraceFile := do
   let tr ← foundTrace chk (ys ++ [x])
-  if TakenRun T (State.init v) (ys ++ [x]) ∧ (commuteBreak T (run T v (State.init v) ys).1 x k1 k2).isSome then .ok tr
+  if TakenRun (State.init v) (ys ++ [x]) ∧ (commuteBreak (run v (State.init v) ys).1 x k1 k2).isSome then .ok tr
   else .error "breaks no commute target of these kinds"
 
 theorem commute_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {k1 k2 : Ir.OwnKey} {ys : List (Input v)}
     {x : Input v} {tr : TraceFile} (h : commuteTrace chk k1 k2 ys x = .ok tr) :
-    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun T (State.init v) (ys ++ [x]) ∧
-      ∃ a, begins T (run T v (State.init v) ys).1 x = some a ∧ ∃ b, Diamond.Within (ownSys T v) v.cascadeNat a b ∧ ∃ i j,
+    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x]) ∧
+      ∃ a, begins (run v (State.init v) ys).1 x = some a ∧ ∃ b, Diamond.Within (ownSys v) v.cascadeNat a b ∧ ∃ i j,
         ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
           ownKindOf k2 b.own[j] = true ∧
-          (Ir.commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
+          (Ir.commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
   simp only [commuteTrace, bind, Except.bind] at h
   split at h
   · cases h

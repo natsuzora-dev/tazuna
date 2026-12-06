@@ -579,7 +579,7 @@ theorem reactions_ownSites (ev : v.event.den0) (hev : ∀ h : v.event.isData = t
 
 theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
     (s : State v) (ev : v.event.den0) (hev : ∀ h : v.event.isData = true, Ok i okV v.event (Ty.up _ h ev))
-    {a : Acc v} (h : applyEvents T { state := s } [ev] = .ok a) :
+    {a : Acc v} (h : applyEvents { state := s } [ev] = .ok a) :
     QueueOwnSites C (reactionsOwnSites i ok v.reactions) a := by
   simp only [applyEvents, List.foldlM_cons, List.foldlM_nil, bind, Except.bind] at h
   split at h
@@ -589,8 +589,8 @@ theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s 
     subst h
     rw [QueueOwnSites, start_own_eq _ _ h1, List.nil_append]
     let records := v.apply.fn (.inl (s.records, s.now, ()), ev, ())
-    have hm := mem_reactMachines_effs T records s.now ev s.machines
-    have hmach : ∀ x ∈ (reactMachines T records s.now ev s.machines).2, ∀ o, x.2.own? = some o → o.site ∈ C := by
+    have hm := mem_reactMachines_effs records s.now ev s.machines
+    have hmach : ∀ x ∈ (reactMachines records s.now ev s.machines).2, ∀ o, x.2.own? = some o → o.site ∈ C := by
       intro x hx o ho
       obtain ⟨sm, hsm, h⟩ := hm x hx
       simp only [machineStep, List.mem_flatMap, List.mem_map] at h
@@ -611,7 +611,7 @@ theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s 
         · intro h; cases h
       · exact key _ _ fun _ _ hen hs => (MachineV.enters_some hen).2.1 hs
     have hre := reactions_ownSites hi hq hv hok ev hev records s.now v.reactions (fun _ h => h)
-    have hsplit : (react T s ev).2 = (reactMachines T records s.now ev s.machines).2 ++
+    have hsplit : (react s ev).2 = (reactMachines records s.now ev s.machines).2 ++
         v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (.reaction y.name, ·) := rfl
     have hl : (v.reactions.flatMap fun y => (y.effectsAt ev records s.now).map (Requester.reaction y.name, ·)).map
         (·.2) = v.reactions.flatMap fun y => y.effectsAt ev records s.now := by
@@ -680,16 +680,16 @@ set_option linter.unusedSectionVars false
 theorem queueOwnSites_pick (hc : ∀ k ∈ v.cascadeEvs i, okV k) {C : List SiteId} {c : OwnSites}
     (hC : ∀ s ∈ v.liveSites i ok false, s.source.site ∈ C) {a : Acc v} (ha : QueueOwnSites C c a) {j : Nat}
     (hj : j < a.own.length) (he : EffectOk i okV (EffectV.own a.own[j])) {a' : Acc v}
-    (h : runOwn T { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueOwnSites C c a' := by
+    (h : runOwn { a with own := a.own.eraseIdx j } a.own[j] = .ok a') : QueueOwnSites C c a' := by
   have hfr : ({ a with own := a.own.eraseIdx j } : Acc v) = Acc.ownFront (a.own.eraseIdx j) { a with own := [] } := by
     simp [Acc.ownFront]
   rw [hfr, runOwn_own] at h
-  cases hb : runOwn T { a with own := [] } a.own[j] with
+  cases hb : runOwn { a with own := [] } a.own[j] with
   | error => simp [hb, Except.map] at h
   | ok b =>
     simp only [hb, Except.map, Except.ok.injEq] at h
     subst h
-    have hq' := runOwn_live T hi hq hc hv hok (clock := false) (P' := v.liveSites i ok false) (fun _ h => h)
+    have hq' := runOwn_live hi hq hc hv hok (clock := false) (P' := v.liveSites i ok false) (fun _ h => h)
       { a with own := [] } (fun _ h => by cases h) _ he hb
     have hin : ∀ o ∈ b.own, o.site ∈ C := fun o ho => by
       obtain ⟨z, hz, hzs⟩ := List.mem_map.1 (OwnEffectV.site_of_reach (hq' o ho))

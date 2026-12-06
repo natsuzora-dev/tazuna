@@ -94,8 +94,8 @@ abbrev sentList (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α 
 
 theorem machineStep_effects (m : MachineV r e) (hpl : m.key.plain = true) (insts : Step.Instances m)
     (recs : r.den0) (tnow : Int) (ev : e.den0) :
-    (Step.machineStep T recs tnow ev m insts).2 =
-      (Ty.sortBy T m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))).flatMap
+    (Step.machineStep recs tnow ev m insts).2 =
+      (Ty.sortBy m.key (dedupBy (Ty.semWith Dsl.base m.key).2 (m.instances.fn (recs, ())))).flatMap
         fun k => (startedOf m insts.1 recs tnow ev k).map (.machine m.name ⟨m.key, k⟩, ·) := by
   simp only [Step.machineStep, List.flatMap_map]
   congr 1; funext k; rw [reactKey_effects m hpl]
@@ -134,13 +134,13 @@ theorem count_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : �
 
 theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α → List (EffectV e))
     (W : α → Nat) (cnt : StartSlot L m → Term .int)
-    {ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool} (hord : ordOf? L T m.key = some ord)
+    {ord : Term (L.sort m.key) → Term (L.sort m.key) → Term .bool × Term .bool} (hord : ordOf? L m.key = some ord)
     {key0 : Term (L.sort m.key)} {k0 : m.key.den0} (hk0 : RelV L m.key (Ty.up _ m.key_data k0) (key0.denote M)) :
     (ws : List (StartSlot L m)) → (sv : List (Bool × List Val)) → (E : List α) →
     SlotsDen M (ws.map StartSlot.slot) sv → Holds2 (EList (L := L) m κ F) E sv →
     (∀ w ∈ ws, CountOk M L m κ F W w (cnt w)) →
     (sumT (ws.map fun w => .ite (ord w.key key0).1 (cnt w) (.int 0))).denote M =
-      .int ((E.map fun b => if Ty.cmp T m.key (κ b) k0 = .lt then W b else 0).sum)
+      .int ((E.map fun b => if Ty.cmp m.key (κ b) k0 = .lt then W b else 0).sum)
   | [], [], E, _, hE, _ => by
     cases E with
     | nil => rfl
@@ -163,13 +163,13 @@ theorem rank_sum (m : MachineV r e) {α : Type} (κ : α → m.key.den0) (F : α
         have hca := (hc w List.mem_cons_self).2 a hf hw
         obtain ⟨zk, z, hz, hk, -⟩ := hw
         simp only [List.cons.injEq, and_true] at hz
-        have hlt := ordOf_rel (M := M) L T m.key w.key key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
+        have hlt := ordOf_rel (M := M) L m.key w.key key0 ord hord m.key_data (κ a) k0 (hz.1 ▸ hk) hk0
         rw [List.map_cons, sumT]
         simp only [Term.denote, ih]
         simp only [hlt.1, hca, Val.toBool, Val.toInt]
-        by_cases hc : Ty.cmp T m.key (κ a) k0 = .lt
+        by_cases hc : Ty.cmp m.key (κ a) k0 = .lt
         · simp [hc]
-        · have : (Ty.cmp T m.key (κ a) k0 == .lt) = false := by simpa using hc
+        · have : (Ty.cmp m.key (κ a) k0 == .lt) = false := by simpa using hc
           simp [this, hc]
   | [], _ :: _, _, h, _, _ | _ :: _, [], _, h, _, _ => h.elim
 

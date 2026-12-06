@@ -568,7 +568,7 @@ def ServiceV.lineTypes (v : ServiceV) : List (String × Ty) :=
     v.commands.flatMap (fun c => [(c.name ++ " input", c.input), (c.name ++ " rejection", c.rejection)]) ++
     v.queries.flatMap (fun q => [(q.name ++ " input", q.input), (q.name ++ " output", q.output)])
 
-def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
+def ServiceV.findings (v : ServiceV) : ServiceFindings :=
   let requests := v.commands.map (·.name) ++ v.queries.map (·.name)
   let inits := v.machines.filterMap fun m => if (m.instances.fn (v.initial, ())).isEmpty then none else
     some (Finding.of .initialInstances s!"{v.name}.{m.name}: instances gives keys at the initial records, but no instance runs before the first event; make the initial records give none")
@@ -595,7 +595,7 @@ def ServiceV.findings (T : List TypeDecl) (v : ServiceV) : ServiceFindings :=
     else some (Finding.of .unknownSource s!"{v.name} subscribes to the source {sub.name}, which no service or external declares with its event type")
   let rejections := v.commands.filterMap fun c => if c.rejection.rejectable then none else
     some (Finding.of .rejection s!"{v.name}.{c.name}: the rejection type is no custom type, Nil or Never")
-  let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered T then none else
+  let keys := v.machines.filterMap fun m => if m.key.orderable && m.key.ordered then none else
     some (Finding.of .machineKey s!"{v.name}.{m.name}: the instance key type has no canonical order the solver can compare; use Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these")
   let minimums := Least.findings v.leasts
   let scenarioNames := (duplicates (v.scenarios.map (·.name))).map fun n =>
@@ -686,7 +686,7 @@ def SpecV.findings (T : List TypeDecl) (s : SpecV) (handles : List HandleSite) (
     match (entries.take k).find? fun (o', key') => o' != o && key.same key' with
     | some (o', _) => some (Finding.of .owner s!"{o'} and {o} both declare the {key.kind.text} {key.name}")
     | none => none)
-  let perService := s.services.flatMap fun v => (v.findings T).all
+  let perService := s.services.flatMap fun v => v.findings.all
   let perExternal := s.externals.flatMap (·.findings.all)
   let unknownHandles := handles.filterMap fun h => match h.name with
     | none => some (Finding.of .handleName s!"one {h.kind.text} handle's name is no string literal; write it as one, so check can see which request it names")

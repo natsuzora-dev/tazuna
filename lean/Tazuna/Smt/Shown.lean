@@ -235,7 +235,7 @@ section
 variable (T : List TypeDecl)
 
 mutual
-theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf T t x ↔ i ∈ idsV t (Ty.up t h x))
+theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i, (i ∈ Ir.idsOf t x ↔ i ∈ idsV t (Ty.up t h x))
   | .int, _, _, _ | .str, _, _, _ | .point _, _, _, _ | .id, _, _, _ | .param _, _, _, _ | .span, _, _, _ | .bool, _, _, _ => Iff.rfl
   | .list t, h, xs, i => by
     have ht : t.isData = true := h
@@ -257,7 +257,7 @@ theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i
   | .adt k a vs, h, x, i => idsOfAlts_up k a vs h x i
   | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Ir.idsOf, idsV]
 theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x : (Ty.tuple ts).den0) →
-    ∀ i, (i ∈ Ir.idsOfs T ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
+    ∀ i, (i ∈ Ir.idsOfs ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
   | [], _, (), _ => by simp [Ir.idsOfs, idsVs]
   | t :: ts, h, x, i => by
     have ht : t.isData = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -267,7 +267,7 @@ theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x 
     simp only [Ir.idsOfs, idsVs, List.mem_append]
     exact or_congr (idsOf_up t ht a i) (idsOfs_up ts hts b i)
 theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isData = true) →
-    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts T vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
+    (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
   | [], _, x, _ => nomatch x
   | ⟨_, fs, _⟩ :: vs, h, .inl x, i => by
     have hfs : (Ty.tuple fs).isData = true := (Bool.and_eq_true _ _ ▸ h).1
@@ -280,8 +280,8 @@ theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty
 end
 
 theorem idsOf_down {t : Ty} (h : t.isData = true) (x : t.den) (i : IdV) :
-    i ∈ Ir.idsOf T t (Ty.down t h x) ↔ i ∈ idsV t x := by
-  rw [idsOf_up T t h, Ty.up_down]
+    i ∈ Ir.idsOf t (Ty.down t h x) ↔ i ∈ idsV t x := by
+  rw [idsOf_up t h, Ty.up_down]
 
 end
 

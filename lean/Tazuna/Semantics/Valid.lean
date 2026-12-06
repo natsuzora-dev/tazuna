@@ -42,7 +42,7 @@ theorem RequestV.Rel.onAnswer_self {R : ValRen} {e : Ty} {x : RequestV e} (h : R
 theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) {c : (Ty.origin v.caller).den0} {i : x.input.den0}
     (hc : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (Ty.origin v.caller) c c) (hi : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P x.input i i)
-    {a : Acc v} (h : execCommand T { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
+    {a : Acc v} (h : execCommand { state := s } x c i = .ok (.accepted a)) : BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
   have hdec : ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
       Ty.rel0 P (Ty.result (.list v.event) x.rejection) (x.decide.fn (ctx s s.records c i, ()))
@@ -64,7 +64,7 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter
     match d, hdec with
     | .inl (evs, ()), hdec =>
       simp only [bind, Except.bind] at h
-      cases h3 : applyEvents T ({ state := { s with fresh := s.fresh + 1 } } : Acc v) evs with
+      cases h3 : applyEvents ({ state := { s with fresh := s.fresh + 1 } } : Acc v) evs with
       | error e => simp [h3] at h
       | ok a3 =>
         simp only [h3] at h
@@ -74,15 +74,15 @@ theorem command_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter
           have hevs : ∀ ev ∈ (show List v.event.den0 from evs), ∀ P : PartialBijection, P.Fixes (s.fresh + 1) →
               Ty.rel0 P v.event ev ev :=
             fun ev hev P hP => forall2_self (hdec P hP).1 ev hev
-          have hfr : a.state.fresh = s.fresh + 1 := applyEvents_fresh T _ _ h3
-          rw [BelowCounter, hfr]; exact applyEvents_self T hv _ evs _ ha1 hevs a h3
+          have hfr : a.state.fresh = s.fresh + 1 := applyEvents_fresh _ _ h3
+          rw [BelowCounter, hfr]; exact applyEvents_self hv _ evs _ ha1 hevs a h3
     | .inr (.inl (j, ())), _ => cases h
 
 theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     {p : Pending v.event} (hp : p ∈ s.pending) (to : Nat) {t : Ty} {value : t.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P t value value)
     (h : t = answerTy p.request.output p.request.rejection) {a : Acc v}
-    (happ : applyEvents T { state := s.filterPending (·.id != to) }
+    (happ : applyEvents { state := s.filterPending (·.id != to) }
       (p.request.onAnswer.fn (h ▸ value, ())) = .ok a) : BelowCounter a := by
   subst h
   let s' : State v := s.filterPending (·.id != to)
@@ -93,21 +93,21 @@ theorem answer_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter 
       Ty.rel0 P v.event ev ev := fun ev hev P hP =>
     forall2_self ((RequestV.Rel.onAnswer_self ((hs P hP).2.2 p hp).2.2.2).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩)
       ev hev
-  have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
-  rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
+  have hfr : a.state.fresh = s.fresh := applyEvents_fresh _ _ happ
+  rw [BelowCounter, hfr]; exact applyEvents_self hv _ _ _ ha0 hevs a happ
 
 theorem event_begin (hv : v.Equivariant) {s : State v} (hs : StateBelowCounter s)
     (i : Fin v.subscriptions.length) {value : (v.subscriptions.get i).event.den0}
     (hval : ∀ P : PartialBijection, P.Fixes s.fresh → Ty.rel0 P (v.subscriptions.get i).event value value) {a : Acc v}
-    (happ : applyEvents T { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a) :
+    (happ : applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = .ok a) :
     BelowCounter a := by
   have ha0 : Below Acc.Self s.fresh ({ state := s } : Acc v) := fun P hP => (hs P hP).acc
   have hevs : ∀ ev ∈ [(v.subscriptions.get i).wrap.fn (value, ())], ∀ P : PartialBijection, P.Fixes s.fresh →
       Ty.rel0 P v.event ev ev := fun ev hev P hP => by
     rw [List.mem_singleton] at hev; subst hev
     exact ((hv.self P).subscriptions _ (List.get_mem _ _)).fn (value, ()) (value, ()) ⟨hval P hP, trivial⟩
-  have hfr : a.state.fresh = s.fresh := applyEvents_fresh T _ _ happ
-  rw [BelowCounter, hfr]; exact applyEvents_self T hv _ _ _ ha0 hevs a happ
+  have hfr : a.state.fresh = s.fresh := applyEvents_fresh _ _ happ
+  rw [BelowCounter, hfr]; exact applyEvents_self hv _ _ _ ha0 hevs a happ
 
 section Fire
 variable {r e : Ty} {n : Nat}
@@ -228,7 +228,7 @@ theorem clock_begin (hv : v.Equivariant) {s : State v}
     (fun x hx => he x hx P hP) h
 
 theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateBelowCounter s0) (x : Except Fault (Acc v))
-    (hx : ∀ a, x = .ok a → BelowCounter a) : StateBelowCounter (finish T s0 x).state := by
+    (hx : ∀ a, x = .ok a → BelowCounter a) : StateBelowCounter (finish s0 x).state := by
   unfold finish ended
   split
   · exact hs0
@@ -238,12 +238,12 @@ theorem finish_supp (hv : v.Equivariant) {s0 : State v} (hs0 : StateBelowCounter
     · cases x with
       | error e => cases hb
       | ok a =>
-        refine fun P hP => (settle_keeps T BelowCounter (fun a e rest hown ha a1 h1 => ownSys_preserved T hv a ⟨0, by simp [ownSys, hown]⟩ a1 ha
+        refine fun P hP => (settle_keeps BelowCounter (fun a e rest hown ha a1 h1 => ownSys_preserved hv a ⟨0, by simp [ownSys, hown]⟩ a1 ha
           (by simp only [ownSys, hown, Fin.getElem_fin, List.getElem_cons_zero, List.eraseIdx_cons_zero]; exact h1))
           _ a (hx a rfl) b hb P hP).state
 
 theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
-    ∃ why, step T v s x = ⟨s, .halted (.refused why), [], []⟩ := by
+    ∃ why, step v s x = ⟨s, .halted (.refused why), [], []⟩ := by
   cases x with
   | clock time t =>
     simp only [timelyAt] at h
@@ -253,7 +253,7 @@ theorem step_untimely {s : State v} {x : Input v} (h : timelyAt s x = false) :
       · exact ⟨_, rfl⟩
       · simp [h]
     obtain ⟨why, hw⟩ := this
-    exact ⟨why, step_clockRefused T hw⟩
+    exact ⟨why, step_clockRefused hw⟩
   | _ => simp [timelyAt] at h
 
 theorem machines_empty (P : ValRen) : (ms : List (MachineV v.records v.event)) →
@@ -267,18 +267,18 @@ theorem init_supp (hv : v.Equivariant) : StateBelowCounter (State.init v) :=
 
 theorem begins_supp (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) {x : Input v} (hx : x.Valid s) {a : Acc v}
-    (h : begins T s x = some a) : BelowCounter a := by
-  have hi := begins_inv T h
+    (h : begins s x = some a) : BelowCounter a := by
+  have hi := begins_inv h
   cases x with
   | command i caller input =>
     obtain ⟨_, ⟨⟩, hi⟩ := hi
-    exact command_begin T hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
+    exact command_begin hv hs (List.get_mem _ _) (fun P hP => rel0_outside (hx P hP).1) (fun P hP => (hx P hP).2) hi
   | query => exact hi.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, hp, -, happ⟩ := hi
-    exact answer_begin T hv hs (List.mem_of_find?_eq_some hp) to hx e happ
-  | event i value => exact event_begin T hv hs i hx hi
+    exact answer_begin hv hs (List.mem_of_find?_eq_some hp) to hx e happ
+  | event i value => exact event_begin hv hs i hx hi
   | clock time t =>
     obtain ⟨s', effs, -, hf, h⟩ := hi
     exact clock_begin hv hs time hf h
@@ -286,9 +286,9 @@ theorem begins_supp (hv : v.Equivariant) {s : State v}
 
 theorem step_supp (hv : v.Equivariant) {s : State v}
     (hs : StateBelowCounter s) (x : Input v) (hx : x.Valid s) :
-    StateBelowCounter (step T v s x).state :=
-  step_keeps T StateBelowCounter hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
-    finish_supp T hv h0 a fun _ ha => begins_supp T hv hs hx (begins_of_cascade T (ha ▸ hbg))
+    StateBelowCounter (step v s x).state :=
+  step_keeps StateBelowCounter hs (hs.sub rfl rfl (fun _ h => h) (Nat.le_succ _)) fun _ a h0 hbg =>
+    finish_supp hv h0 a fun _ ha => begins_supp hv hs hx (begins_of_cascade (ha ▸ hbg))
 end Step
 
 end Tazuna.Ir

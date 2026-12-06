@@ -384,13 +384,13 @@ theorem start_sent {base : List (Pending v.event)} {outs : List OutLine} :
     | own => simp only [bind, Except.bind] at hs; refine start_sent effs _ ?_ b hs; exact h
 
 theorem applyEvents_sent {base : List (Pending v.event)} {outs : List OutLine} : (evs : List v.event.den0) →
-    (a : Acc v) → Sent base outs a → ∀ b, applyEvents T a evs = .ok b → Sent base outs b
+    (a : Acc v) → Sent base outs a → ∀ b, applyEvents a evs = .ok b → Sent base outs b
   | [], a, h, b, hs => by
     simp only [applyEvents, List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at hs; exact hs ▸ h
   | ev :: evs, a, h, b, hs => by
     unfold applyEvents at hs
     rw [List.foldlM_cons] at hs
-    cases h1 : start { a with state := (react T a.state ev).1, events := a.events ++ [ev] } (react T a.state ev).2 with
+    cases h1 : start { a with state := (react a.state ev).1, events := a.events ++ [ev] } (react a.state ev).2 with
     | error e => simp [h1, bind, Except.bind] at hs
     | ok a1 =>
       simp only [h1, bind, Except.bind] at hs
@@ -399,8 +399,8 @@ theorem applyEvents_sent {base : List (Pending v.event)} {outs : List OutLine} :
 
 theorem execCommand_sent {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (x : CommandV v.records v.event v.caller)
     (c : (Ty.origin v.caller).den0) (i : x.input.den0) (h : Sent base outs a) :
-    (∀ b, execCommand T a x c i = .ok (.accepted b) → Sent base outs b) ∧
-    (∀ b j, execCommand T a x c i = .ok (.rejected b j) → Sent base outs b) := by
+    (∀ b, execCommand a x c i = .ok (.accepted b) → Sent base outs b) ∧
+    (∀ b j, execCommand a x c i = .ok (.rejected b j) → Sent base outs b) := by
   have ha : Sent base outs ({ a with state := { a.state with fresh := a.state.fresh + 1 } } : Acc v) := h
   unfold execCommand
   cases had : admit x.callers x.accepts c i with
@@ -411,7 +411,7 @@ theorem execCommand_sent {base : List (Pending v.event)} {outs : List OutLine} (
     match d with
     | .inl (evs, ()) =>
       simp only [bind, Except.bind]
-      cases h3 : applyEvents T { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
+      cases h3 : applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
       | error e => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
       | ok a3 =>
         cases hen : broken (x.ensures.fn (ctx a.state a.state.records c i, a3.state.records, ())) with
@@ -419,12 +419,12 @@ theorem execCommand_sent {base : List (Pending v.event)} {outs : List OutLine} (
         | nil =>
           refine ⟨fun b hb => ?_, fun b j hb => by simp [hen] at hb⟩
           simp only [hen, Except.ok.injEq, Ran.accepted.injEq] at hb
-          exact hb ▸ applyEvents_sent T _ _ ha _ h3
+          exact hb ▸ applyEvents_sent _ _ ha _ h3
     | .inr (.inl (j, ())) => exact ⟨fun _ hb => (by cases hb), fun b j hb => (by cases hb; exact ha)⟩
 
 theorem runCommand_sent {base : List (Pending v.event)} {outs : List OutLine} {a b : Acc v} {x : CommandV v.records v.event v.caller}
     {c : (Ty.origin v.caller).den0} {i : x.input.den0} {f : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))}
-    (h : Sent base outs a) (hb : runCommand T a x c i f = .ok b) : Sent base outs b := by
+    (h : Sent base outs a) (hb : runCommand a x c i f = .ok b) : Sent base outs b := by
   unfold runCommand at hb
   simp only [bind, Except.bind] at hb
   split at hb
@@ -432,25 +432,25 @@ theorem runCommand_sent {base : List (Pending v.event)} {outs : List OutLine} {a
   · rename_i r hr
     cases r with
     | invalid => cases hb
-    | accepted a1 => exact applyEvents_sent T _ _ ((execCommand_sent T a _ _ _ h).1 a1 hr) b hb
-    | rejected a1 j => exact applyEvents_sent T _ _ ((execCommand_sent T a _ _ _ h).2 a1 j hr) b hb
+    | accepted a1 => exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).1 a1 hr) b hb
+    | rejected a1 j => exact applyEvents_sent _ _ ((execCommand_sent a _ _ _ h).2 a1 j hr) b hb
 
 theorem runOwn_sent {base : List (Pending v.event)} {outs : List OutLine} (a : Acc v) (e : OwnEffectV v.event)
-    (h : Sent base outs a) : ∀ b, runOwn T a e = .ok b → Sent base outs b := by
+    (h : Sent base outs a) : ∀ b, runOwn a e = .ok b → Sent base outs b := by
   intro b hb
-  replace hb := runOwn_cases T hb
+  replace hb := runOwn_cases hb
   rcases hb with ⟨x, _, _, _, _, rfl, hb⟩ | ⟨x, _, _, _, _, rfl, hb⟩
-  · exact runCommand_sent T h hb
+  · exact runCommand_sent h hb
   · unfold runQuery at hb
     split at hb
     · cases hb
-    · refine applyEvents_sent T _ _ ?_ b hb
+    · refine applyEvents_sent _ _ ?_ b hb
       exact h
 
 theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pending v.event)}
     (h0 : base.Sublist s0.pending) (hr : ∀ a, r = .ok a → Sent base [] a) :
-    ∃ base' ps, base'.Sublist s0.pending ∧ (finish T s0 r).state.pending = base' ++ ps ∧
-      (finish T s0 r).out = ps.map Pending.line := by
+    ∃ base' ps, base'.Sublist s0.pending ∧ (finish s0 r).state.pending = base' ++ ps ∧
+      (finish s0 r).out = ps.map Pending.line := by
   unfold finish ended
   split
   · exact ⟨_, [], .refl _, by simp, rfl⟩
@@ -461,42 +461,42 @@ theorem finish_sent (s0 : State v) (r : Except Fault (Acc v)) {base : List (Pend
       | error => simp [bind, Except.bind] at h
       | ok a0 =>
         simp only [bind, Except.bind] at h
-        obtain ⟨ps, h1, h2⟩ := settle_keeps T (Sent base [])
-          (fun a e rest _ h b hb => runOwn_sent T { a with own := rest } e h b hb) _ a0 (hr a0 rfl) a h
+        obtain ⟨ps, h1, h2⟩ := settle_keeps (Sent base [])
+          (fun a e rest _ h b hb => runOwn_sent { a with own := rest } e h b hb) _ a0 (hr a0 rfl) a h
         exact ⟨base, ps, h0, h1, h2⟩
 
 theorem fire_pending (s : State v) (t : Option (TimerRef v)) : ∀ s' effs, fire s t = some (s', effs) →
     s'.pending = s.pending := fun _ _ h => by rw [fire_state h]
 
 theorem step_sent (s : State v) (x : Input v) :
-    ∃ base ps, base.Sublist s.pending ∧ (step T v s x).state.pending = base ++ ps ∧
-      (step T v s x).out = ps.map Pending.line := by
+    ∃ base ps, base.Sublist s.pending ∧ (step v s x).state.pending = base ++ ps ∧
+      (step v s x).out = ps.map Pending.line := by
   have h0 : ∀ s' : State v, Sent s'.pending [] ({ state := s' } : Acc v) := fun s' => ⟨[], by simp, rfl⟩
-  refine step_cases T (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [base], rfl⟩) (fun a hb => ?_)
+  refine step_cases (fun _ _ => ⟨_, [], .refl _, by cases x <;> simp [base], rfl⟩) (fun a hb => ?_)
   have hp : (base s x).pending = s.pending := by cases x <;> rfl
   rw [← hp]
-  have hc := cascade_inv T hb
+  have hc := cascade_inv hb
   cases x with
   | command i caller input =>
     obtain ⟨b, rfl, he⟩ := hc
-    exact finish_sent T _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b' hb' => by
-      obtain rfl := Except.ok.inj hb'; exact (execCommand_sent T _ _ _ _ (h0 s)).1 b he
+    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b' hb' => by
+      obtain rfl := Except.ok.inj hb'; exact (execCommand_sent _ _ _ _ (h0 s)).1 b he
   | query => exact hc.elim
   | answer to w =>
     obtain ⟨t, value⟩ := w
     obtain ⟨p, e, -, -, rfl⟩ := hc
-    exact finish_sent T _ _ (by rw [hp]; exact List.filter_sublist) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    exact finish_sent _ _ (by rw [hp]; exact List.filter_sublist) fun b hb => applyEvents_sent _ _ (h0 _) b hb
   | event i value =>
     obtain rfl := hc
-    exact finish_sent T _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb => applyEvents_sent T _ _ (h0 _) b hb
+    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb => applyEvents_sent _ _ (h0 _) b hb
   | clock time t =>
     obtain ⟨s', effs, -, hf, rfl⟩ := hc
-    exact finish_sent T _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb =>
+    exact finish_sent _ _ (base := s.pending) (by rw [hp]; exact .refl _) fun b hb =>
       start_sent _ _ (by have := h0 s'; rwa [fire_pending _ _ s' effs hf] at this) b hb
 
 theorem step_outsWait (s : State v) (x : Input v) :
-    ∀ l ∈ (step T v s x).out, ∃ p ∈ (step T v s x).state.pending, l = p.line := by
-  obtain ⟨_base, ps, _, hp, ho⟩ := step_sent T s x
+    ∀ l ∈ (step v s x).out, ∃ p ∈ (step v s x).state.pending, l = p.line := by
+  obtain ⟨_base, ps, _, hp, ho⟩ := step_sent s x
   intro l hl
   rw [ho] at hl
   obtain ⟨p, hpm, rfl⟩ := List.mem_map.1 hl
@@ -516,7 +516,7 @@ section
 variable {T : List TypeDecl} {v : ServiceV}
 
 theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {i : x.input.den0} {w : Inadmissible} (h : execCommand T a x c i = .ok (.invalid w)) :
+    {i : x.input.den0} {w : Inadmissible} (h : execCommand a x c i = .ok (.invalid w)) :
     admit x.callers x.accepts c i = some w := by
   unfold execCommand at h
   cases had : admit x.callers x.accepts c i with
@@ -527,13 +527,13 @@ theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller
     match d with
     | .inl (evs, ()) =>
       simp only [bind, Except.bind] at h
-      cases h3 : applyEvents T { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
+      cases h3 : applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
       | error e => simp [h3] at h
       | ok a3 => simp only [h3] at h; split at h <;> cases h
     | .inr (.inl (j, ())) => cases h
 
 theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
-    {i : x.input.den0} {j : x.rejection.den0} (h : execCommand T a x c i = .ok (.rejected b j)) :
+    {i : x.input.den0} {j : x.rejection.den0} (h : execCommand a x c i = .ok (.rejected b j)) :
     ∃ cx, x.decide.fn (cx, ()) = .inr (.inl (j, ())) := by
   unfold execCommand at h
   cases had : admit x.callers x.accepts c i with
@@ -545,33 +545,33 @@ theorem execCommand_rejected {a b : Acc v} {x : CommandV v.records v.event v.cal
     match d with
     | .inl (evs, ()) =>
       simp only [bind, Except.bind] at h
-      cases h3 : applyEvents T { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
+      cases h3 : applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
       | error e => simp [h3] at h
       | ok a3 => simp only [h3] at h; split at h <;> cases h
     | .inr (.inl (j', ())) => cases h; rfl
 
 theorem step_command_outcome (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0) :
-    (∀ w, (step T v s (.command i caller input)).outcome = .halted (.invalid w) →
+    (∀ w, (step v s (.command i caller input)).outcome = .halted (.invalid w) →
       admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some w) ∧
-    (∀ w, (step T v s (.command i caller input)).outcome = .halted (.rejected w) →
+    (∀ w, (step v s (.command i caller input)).outcome = .halted (.rejected w) →
       ∃ cx j, w = ⟨(v.commands.get i).rejection, j⟩ ∧
         (v.commands.get i).decide.fn (cx, ()) = .inr (.inl (j, ()))) := by
-  refine step_cases T (fun h hb => ?_) (fun a _ => ?_)
-  · obtain ⟨w, rfl, he⟩ | ⟨b, j, rfl, he⟩ | ⟨f, rfl, -⟩ := done_inv T hb
+  refine step_cases (fun h hb => ?_) (fun a _ => ?_)
+  · obtain ⟨w, rfl, he⟩ | ⟨b, j, rfl, he⟩ | ⟨f, rfl, -⟩ := done_inv hb
     · exact ⟨fun _ h => by cases h; exact execCommand_invalid he, nofun⟩
     · obtain ⟨cx, hd⟩ := execCommand_rejected he
       exact ⟨nofun, fun _ h => by cases h; exact ⟨cx, j, rfl, hd⟩⟩
     · exact ⟨nofun, nofun⟩
-  · rcases finish_outcome T _ a with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
+  · rcases finish_outcome _ a with h | ⟨f, h⟩ <;> rw [h] <;> exact ⟨nofun, nofun⟩
 
 theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0) (w : Inadmissible)
-    (h : (step T v s (.query i caller input)).outcome = .halted (.invalid w)) :
+    (h : (step v s (.query i caller input)).outcome = .halted (.invalid w)) :
     admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some w := by
-  obtain ⟨hl, hb, hs⟩ := query_done T s i caller input
+  obtain ⟨hl, hb, hs⟩ := query_done s i caller input
   rw [hs] at h
-  obtain ⟨w', rfl, he⟩ | ⟨o, rfl, -⟩ := done_inv T hb <;> cases h
+  obtain ⟨w', rfl, he⟩ | ⟨o, rfl, -⟩ := done_inv hb <;> cases h
   unfold execQuery at he
   split at he
   · cases he; rename_i had; exact had
@@ -600,19 +600,19 @@ theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts
 
 theorem step_command_admitted (s : State v) (i : Fin v.commands.length) (caller : v.caller.den0)
     (input : (v.commands.get i).input.den0)
-    (h : ∀ w, (step T v s (.command i caller input)).outcome ≠ .halted (.invalid w)) :
+    (h : ∀ w, (step v s (.command i caller input)).outcome ≠ .halted (.invalid w)) :
     (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
   · have had : admit (v.commands.get i).callers (v.commands.get i).accepts (outside caller) input = some .callers := by
       unfold admit; rw [hany]; rfl
-    have hex : execCommand T { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid .callers) := by
+    have hex : execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.invalid .callers) := by
       unfold execCommand; rw [had]
     exact absurd (by simp only [step, Step.begin, Step.Begun.finish_done, hex]) (h .callers)
   · rfl
 
 theorem step_query_admitted (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
     (input : (v.queries.get i).input.den0)
-    (h : ∀ w, (step T v s (.query i caller input)).outcome ≠ .halted (.invalid w)) :
+    (h : ∀ w, (step v s (.query i caller input)).outcome ≠ .halted (.invalid w)) :
     (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller)) = true := by
   cases hany : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (outside caller))
   · have had : admit (v.queries.get i).callers (v.queries.get i).accepts (outside caller) input = some .callers := by
@@ -651,23 +651,23 @@ def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
 
 theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
-    (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step T v s x), c ∈ targets T v rules := by
+    (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step v s x), c ∈ targets T v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
   · cases x with
     | command i caller input =>
-      obtain ⟨hinv, hrej⟩ := step_command_outcome (T := T) s i caller input
+      obtain ⟨hinv, hrej⟩ := step_command_outcome s i caller input
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
           BehaviorTarget.accepted (v.commands.get i).name ::
             (rejectionsOf T (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
           invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
-      have hout : (∀ w, (step T v s (.command i caller input)).outcome ≠ .halted (.invalid w)) →
+      have hout : (∀ w, (step v s (.command i caller input)).outcome ≠ .halted (.invalid w)) →
           hasOutside (v.commands.get i).callers = true :=
-        fun h => hasOutside_of_any (step_command_admitted (T := T) s i caller input h)
-      cases ho : (step T v s (.command i caller input)).outcome with
+        fun h => hasOutside_of_any (step_command_admitted s i caller input h)
+      cases ho : (step v s (.command i caller input)).outcome with
       | accepted =>
         rw [ho] at hc
         simp only [answerClasses, List.mem_singleton] at hc
@@ -706,7 +706,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
           g ∈ targets T v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
-      cases ho : (step T v s (.query i caller input)).outcome with
+      cases ho : (step v s (.query i caller input)).outcome with
       | accepted => rw [ho] at hc; simp [answerClasses] at hc
       | halted h =>
         cases h with
@@ -715,12 +715,12 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
           simp only [answerClasses, List.mem_singleton] at hc
           subst hc
           have hO := hasOutside_of_any
-            (step_query_admitted (T := T) s i caller input fun w h => by rw [ho] at h; cases h)
+            (step_query_admitted s i caller input fun w h => by rw [ho] at h; cases h)
           refine inQ _ (List.mem_append_left _ ?_)
           simp only [hO, ↓reduceIte]; exact List.mem_cons_self
         | invalid w =>
           rw [ho] at hc
-          have had := step_query_outcome (T := T) s i caller input w ho
+          have had := step_query_outcome s i caller input w ho
           cases w with
           | callers =>
             simp only [answerClasses, List.mem_singleton] at hc
@@ -734,8 +734,8 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
         | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
   · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩))
-  · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait T s x o ho
-    obtain ⟨y, hy⟩ := (step_inv T hP hv s hs x).shaped p hp
+  · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
+    obtain ⟨y, hy⟩ := (step_inv hP hv s hs x).shaped p hp
     obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y
     rw [hy] at hx hn
     have hl : BehaviorTarget.request sh.external sh.name = .request p.line.external p.line.name := by

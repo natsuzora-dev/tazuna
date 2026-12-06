@@ -25,27 +25,27 @@ def breakIn (bs : List (Acc v)) (k1 k2 : OwnKey) : Option (Acc v × Nat × Nat) 
       match b.own[i]?, b.own[j]? with
       | some e1, some e2 =>
         if i ≠ j ∧ ownKindOf k1 e1 = true ∧ ownKindOf k2 e2 = true ∧
-            (commuteOrders T { b with own := dropTwo b.own i j } e1 e2).violated = true then some (b, i, j)
+            (commuteOrders { b with own := dropTwo b.own i j } e1 e2).violated = true then some (b, i, j)
         else none
       | _, _ => none
 
 def commuteBreak (s : State v) (x : Input v) (k1 k2 : OwnKey) : Option (Acc v × Nat × Nat) :=
-  (begins T s x).bind fun a => breakIn T (cascadeStates T v.cascadeNat a) k1 k2
+  (begins s x).bind fun a => breakIn (cascadeStates v.cascadeNat a) k1 k2
 
 def breaksIn (checks : List (OwnKey × OwnKey)) (bs : List (Acc v)) : List Nat :=
-  (checks.zipIdx.filter fun (ks, _) => (breakIn T bs ks.1 ks.2).isSome).map (·.2)
+  (checks.zipIdx.filter fun (ks, _) => (breakIn bs ks.1 ks.2).isSome).map (·.2)
 
 def commuteBreaks (checks : List (OwnKey × OwnKey)) (s : State v) (x : Input v) : List Nat :=
-  breaksIn T checks ((begins T s x).elim [] (cascadeStates T v.cascadeNat))
+  breaksIn checks ((begins s x).elim [] (cascadeStates v.cascadeNat))
 
 variable {T}
 
 theorem mem_commuteBreaks {checks : List (OwnKey × OwnKey)} {s : State v} {x : Input v} {c : Nat} {k1 k2 : OwnKey}
-    (hc : checks[c]? = some (k1, k2)) (h : (commuteBreak T s x k1 k2).isSome = true) :
-    c ∈ commuteBreaks T checks s x := by
+    (hc : checks[c]? = some (k1, k2)) (h : (commuteBreak s x k1 k2).isSome = true) :
+    c ∈ commuteBreaks checks s x := by
   unfold commuteBreak at h
   unfold commuteBreaks breaksIn
-  cases hb : begins T s x with
+  cases hb : begins s x with
   | none => simp [hb] at h
   | some a =>
     simp only [hb, Option.bind_some] at h
@@ -55,11 +55,11 @@ theorem mem_commuteBreaks {checks : List (OwnKey × OwnKey)} {s : State v} {x : 
     exact ⟨c, by rw [List.getElem?_zipIdx, hc]; simp⟩
 
 theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc v} {i j : Nat}
-    (h : commuteBreak T s x k1 k2 = some (b, i, j)) :
-    ∃ a, begins T s x = some a ∧ Diamond.Within (ownSys T v) v.cascadeNat a b ∧
+    (h : commuteBreak s x k1 k2 = some (b, i, j)) :
+    ∃ a, begins s x = some a ∧ Diamond.Within (ownSys v) v.cascadeNat a b ∧
       ∃ (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j ∧ ownKindOf k1 b.own[i] = true ∧
         ownKindOf k2 b.own[j] = true ∧
-        (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
+        (commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true := by
   unfold commuteBreak at h
   obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.1 h
   obtain ⟨b', hb', h⟩ := List.exists_of_findSome?_eq_some h
@@ -77,11 +77,11 @@ theorem commuteBreak_sound {s : State v} {x : Input v} {k1 k2 : OwnKey} {b : Acc
     · cases h
   · cases h
 
-theorem commuteBreak_of {s : State v} {x : Input v} {k1 k2 : OwnKey} {a b : Acc v} (ha : begins T s x = some a)
-    (hb : Diamond.Within (ownSys T v) v.cascadeNat a b) {i j : Nat} (hi : i < b.own.length) (hj : j < b.own.length)
+theorem commuteBreak_of {s : State v} {x : Input v} {k1 k2 : OwnKey} {a b : Acc v} (ha : begins s x = some a)
+    (hb : Diamond.Within (ownSys v) v.cascadeNat a b) {i j : Nat} (hi : i < b.own.length) (hj : j < b.own.length)
     (hij : i ≠ j) (h1 : ownKindOf k1 b.own[i] = true) (h2 : ownKindOf k2 b.own[j] = true)
-    (hc : (commuteOrders T { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true) :
-    (commuteBreak T s x k1 k2).isSome = true := by
+    (hc : (commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true) :
+    (commuteBreak s x k1 k2).isSome = true := by
   unfold commuteBreak breakIn
   rw [ha, Option.bind_some, List.findSome?_isSome_iff]
   refine ⟨b, (Diamond.mem_reachRun _ _ _).2 hb, ?_⟩
@@ -129,11 +129,11 @@ theorem ownKindOf_rel {e : Ty} {k : OwnKey} {a b : OwnEffectV e} (h : OwnEffectV
   | command n c i j hv hf => obtain ⟨_, rfl, _⟩ := hf; cases k <;> rfl
   | query n c i o hv hf => obtain ⟨_, rfl, _⟩ := hf; cases k <;> rfl
 
-variable (ho : Step.Ordered T v) (hmo : R.ctr.Mono)
+variable (ho : Step.Ordered v) (hmo : R.ctr.Mono)
 include ho hmo
 
 theorem breakIn_ren {bs bs' : List (Acc v)} (h : Forall2 (AccRen R) bs bs') (k1 k2 : OwnKey) :
-    (breakIn T bs k1 k2).map (·.2) = (breakIn T bs' k1 k2).map (·.2) := by
+    (breakIn bs k1 k2).map (·.2) = (breakIn bs' k1 k2).map (·.2) := by
   unfold breakIn
   refine findSome?_forall2 (fun b b' hb => ?_) h
   have hown := hb.2.2.2
@@ -159,12 +159,12 @@ theorem breakIn_ren {bs bs' : List (Acc v)} (h : Forall2 (AccRen R) bs bs') (k1 
       split <;> rfl
 
 theorem commuteBreak_ren {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x')
-    (k1 k2 : OwnKey) : (commuteBreak T s x k1 k2).isSome = (commuteBreak T s' x' k1 k2).isSome := by
+    (k1 k2 : OwnKey) : (commuteBreak s x k1 k2).isSome = (commuteBreak s' x' k1 k2).isSome := by
   unfold commuteBreak
   have hb := begins_ren ho hmo hs hx
   revert hb
-  generalize begins T s x = a
-  generalize begins T s' x' = a'
+  generalize begins s x = a
+  generalize begins s' x' = a'
   intro hb
   cases hb with
   | none => rfl

@@ -276,7 +276,7 @@ theorem stateContext_ok (coded : StateCoded L v) :
 
 theorem stateContext_holds {M : Model} {T : List TypeDecl} {P : List AnySite}
     (chk : Checked P T v) (coded : StateCoded L v) {s : State v}
-    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s) (hsupp : Step.StateBelowCounter s) :
+    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s) (hsupp : Step.StateBelowCounter s) :
     Holds M (stateContext coded).wf ∧ Holds M (stateContext coded).below ∧ Holds M (stateContext coded).names := by
   obtain ⟨hwf, hb, hn⟩ := stateContext_ok coded
   have hR := decode_state hS
@@ -297,12 +297,12 @@ structure StepAsk (v : ServiceV) (k : StepKind) where
 def stepAsk (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) : Except EncodeGap
     (StepAsk L v inp.stepKind) := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
-  let t ← encodeStep L T P v senv S inp
+  let t ← encodeStep L P v senv S inp
   let ctx := stateContext coded
   let iwf ← need (lacksDatas inp.dataTys) (inp.wf L)
   let shape ← shapesT L senv.tys.records v.machines senv.tys.keys S.machines S.records
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records t.service.invariants S.records
-  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines S.machines S.records S.now
+  let (checks, ck) ← encodeInstChecks L senv.rules v.machines senv.machines S.machines S.records S.now
   let held := andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT))
   let side := andT t.codes (andT t.sites (andT t.service.invariantsFits (andT ci ck)))
   let tys := stateTys v (shapes v) ++ inp.tys
@@ -331,9 +331,9 @@ theorem mapM_need {α : Type} {w : Ty → EncodeGap} {f : Ty → Option α} : {t
     cases pure_ok.1 h
     simp [need_ok.1 hx, mapM_need hys]
 
-structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+structure StepAskOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) (a : StepAsk L v inp.stepKind) : Prop where
-  step : encodeStep L T P v senv (SymState.vars (L := L) 0) inp = .ok a.t
+  step : encodeStep L P v senv (SymState.vars (L := L) 0) inp = .ok a.t
   tys : a.base.tys = stateTys v (shapes v) ++ inp.tys
   dts : L.datatypes? = some a.base.datatypes
   vars : a.base.tys.mapM L.sort? = some a.base.vars
@@ -346,13 +346,13 @@ structure StepAskOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : Ser
   invariants : ∃ rules ci checks ck,
     encodeInvariants L senv.rules senv.tys.records a.t.service.invariants (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records =
       .ok (rules, ci) ∧
-    encodeInstChecks L T senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records
+    encodeInstChecks L senv.rules v.machines senv.machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).machines (SymState.vars (L := L) (v := v) (shs := shapes v) 0).records
       (SymState.vars (L := L) (v := v) (shs := shapes v) 0).now = .ok (checks, ck) ∧
     a.held = andT (allT (rules.map (·.2))) (allT (checks.toList.map instHoldT)) ∧
     a.side = andT a.t.codes (andT a.t.sites (andT a.t.service.invariantsFits (andT ci ck)))
 
 theorem stepAsk_ok {inp : SymInput L v (shapes v) senv.nT} {a : StepAsk L v inp.stepKind}
-    (ha : stepAsk L T P v senv coded inp = .ok a) : StepAskOk L T P v senv coded inp a := by
+    (ha : stepAsk L P v senv coded inp = .ok a) : StepAskOk L P v senv coded inp a := by
   simp only [stepAsk] at ha
   obtain ⟨t, ht, ha⟩ := bind_ok.1 ha
   obtain ⟨iwf, hiwf, ha⟩ := bind_ok.1 ha
@@ -378,14 +378,14 @@ def StepAsk.ask {w : ServiceV} {k : StepKind} (a : StepAsk L w k) (goal : Term .
 
 def questions (coded : StateCoded L v) (inp : SymInput L v (shapes v) senv.nT) :
     Except EncodeGap (List FaultTarget × List (Question L v (shapes v) senv.nT)) := do
-  let a ← stepAsk L T P v senv coded inp
+  let a ← stepAsk L P v senv coded inp
   let cmd := inp.command?
   let targets := dedupBy (· == ·) (a.t.out.targets cmd)
   pure (targets, ⟨inp, none, a.bound, false⟩ :: targets.map fun g =>
     ⟨inp, some g, a.ask (a.t.out.breaks cmd g), (a.t.out.breaks cmd g).isFalse⟩)
 
 theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
+    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.decided = true → ∀ M, ∃ a ∈ q.script.asserts, ¬ Holds M a := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -400,7 +400,7 @@ theorem questions_decided {coded : StateCoded L v} {inp : SymInput L v (shapes v
     exact .inr (by simp)
 
 theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
-    (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
+    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, L.datatypes? = some q.ask.datatypes := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
   cases pure_ok.1 hq
@@ -411,7 +411,7 @@ theorem questions_dts {coded : StateCoded L v} {inp : SymInput L v (shapes v) se
   · exact (stepAsk_ok ha).dts
 
 theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget}
-    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L T P v senv coded inp = .ok (gs, qs)) :
+    {qs : List (Question L v (shapes v) senv.nT)} (hq : questions L P v senv coded inp = .ok (gs, qs)) :
     ∀ q ∈ qs, q.ask.tys.mapM L.sort? = some q.ask.vars := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq
@@ -423,7 +423,7 @@ theorem questions_vars {coded : StateCoded L v} {inp : SymInput L v (shapes v) s
   · exact (stepAsk_ok ha).vars
 
 theorem questions_tys {coded : StateCoded L v} {inp : SymInput L v (shapes v) senv.nT} {gs : List FaultTarget} {qs : List (Question L v (shapes v) senv.nT)}
-    (hq : questions L T P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v
+    (hq : questions L P v senv coded inp = .ok (gs, qs)) : ∀ q ∈ qs, q.ask.tys = stateTys v
     (shapes v) ++ inp.tys := by
   simp only [questions] at hq
   obtain ⟨a, ha, hq⟩ := bind_ok.1 hq

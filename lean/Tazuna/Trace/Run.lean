@@ -70,11 +70,11 @@ theorem Bind.bind_named {ns : Bind} : (xs : List IdV) → ∀ a b, IdV.fresh a b
     · exact Bind.bind_named (ns := ns.bindOne x) xs a b h
 
 def Bind.enc (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) : Bind × Wire :=
-  let ns := ns.bind (idsOf T t x)
+  let ns := ns.bind (idsOf t x)
   (ns, (Trace.enc T ns.idName t x).get (enc_isSome T ns.idName t he x (Bind.bind_named _)))
 
 theorem Bind.enc_wire (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
-    (ns.enc T he x).1 = ns.bind (idsOf T t x) ∧ Trace.enc T (ns.enc T he x).1.idName t x = some (ns.enc T he x).2 :=
+    (ns.enc T he x).1 = ns.bind (idsOf t x) ∧ Trace.enc T (ns.enc T he x).1.idName t x = some (ns.enc T he x).2 :=
   ⟨rfl, (Option.some_get _).symm⟩
 
 def Bind.answerWire (ns : Bind) (T : List TypeDecl) (o : Ty) (ho : o.encodes T = true) :
@@ -166,9 +166,9 @@ def _root_.Tazuna.Ir.Input.shownEvents {v : ServiceV} (x : Input v) (evs : List 
 
 def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result v) : List IdV :=
   (match r.outcome with
-    | .halted (.answered ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf T t y
-    | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf T v.event) ++
-    r.out.flatMap fun o => Ir.idsOf T o.input.1 o.input.2
+    | .halted (.answered ⟨t, y⟩) | .halted (.rejected ⟨t, y⟩) => Ir.idsOf t y
+    | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
+    r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
 
 def eventLine (t : Int) (he : v.event.encodes T = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
   let (ns, w) := ns.enc T he ev
@@ -202,8 +202,8 @@ structure Run where
   lines : List Line := []
 
 def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String)
-    (hr : (step T v run.state input).Writes T answerTo) : Run v :=
-  let r := step T v run.state input
+    (hr : (step v run.state input).Writes T answerTo) : Run v :=
+  let r := step v run.state input
   let o := outLines T v run.names input answerTo r hr
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
@@ -246,11 +246,11 @@ instance : Inhabited ScenarioStop := ⟨.badStep 0 (.negativeWait 0)⟩
 /-- A continuation is a function the spec wrote,
 so nothing bounds how deep it nests and the evaluation is `partial`. -/
 partial def scenarioFrom (s : State v) (k : Nat) :
-    List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun T s r.1 }
+    List (StepV v.records v.event v.caller) → Except ScenarioStop { r : List (Input v) × Nat // TakenRun s r.1 }
   | [] => pure ⟨([], k), trivial⟩
   | st :: rest => do
     let x ← (stepInput v s st).mapError (.badStep (k + 1))
-    let r := step T v s x
+    let r := step v s x
     match hr : r.outcome with
     | .halted (.fault f) => throw (.fault (k + 1) f)
     | .halted (.refused w) => throw (.badStep (k + 1) (.refused w))
@@ -259,9 +259,9 @@ partial def scenarioFrom (s : State v) (k : Nat) :
       let ⟨(ys, k1), hys⟩ ← match st with
         | .command _ _ _ next => scenarioFrom r.state (k + 1) (next s.fresh)
         | _ => pure ⟨([], k + 1), trivial⟩
-      let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run T v r.state ys).1 k1 rest
-      have append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun T s xs → TakenRun T (run T v s xs).1 ys →
-          TakenRun T s (xs ++ ys) := by
+      let ⟨(zs, k2), hzs⟩ ← scenarioFrom (run v r.state ys).1 k1 rest
+      have append : ∀ (s : State v) (xs ys : List (Input v)), TakenRun s xs → TakenRun (run v s xs).1 ys →
+          TakenRun s (xs ++ ys) := by
         intro s xs
         induction xs generalizing s with
         | nil => intro ys _ h; exact h
@@ -269,8 +269,8 @@ partial def scenarioFrom (s : State v) (k : Nat) :
       pure ⟨(x :: (ys ++ zs), k2), ⟨hx, append _ ys zs hys hzs⟩⟩
 
 def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
-    Except ScenarioStop { xs : List (Input v) // TakenRun T (State.init v) xs } :=
-  (scenarioFrom T v (State.init v) 0 steps).map fun ⟨(xs, _), h⟩ => ⟨xs, h⟩
+    Except ScenarioStop { xs : List (Input v) // TakenRun (State.init v) xs } :=
+  (scenarioFrom v (State.init v) 0 steps).map fun ⟨(xs, _), h⟩ => ⟨xs, h⟩
 
 end
 

@@ -8,14 +8,14 @@ section
 variable {L : Layout} {M : Model} {T : List TypeDecl} {v : ServiceV}
 
 theorem commute_queued {P : List AnySite} (chk : Checked P T v)
-    (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
+    (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state)
     {t1 t2 : Term (.dt senv.dE)} {x1 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M))
     (hreach1 : x1.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
-    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
-    (hfit : ownFits L.count T a0.state x1) :
-    ∀ b, Step.runOwn T a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
+    {o : CommuteOut} {w : Nat} (henc : encodeCommute L P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes)
+    (hfit : ownFits L.count a0.state x1) :
+    ∀ b, Step.runOwn a0 x1 = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, h1, -, -, -, -, -, hq1, -, hrc⟩ := commuteSteps_ok hr
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, _, _, _, _, _, codes⟩ := r
@@ -49,12 +49,12 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
-    {a0 : Step.Acc v} (hkeys : Step.KeysOk T a0.state) (hW : Within L (shapes v) a0.state)
+    {a0 : Step.Acc v} (hkeys : Step.KeysOk a0.state) (hW : Within L (shapes v) a0.state)
     (hinv : Step.PendingInv P a0.state) (hsupp : Step.StateBelowCounter a0.state) (hqk : Step.QueueOk P a0)
     {x : OwnEffectV v.event} (hx : ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own x) z)
     (hreach : x.Reach P) (hbx : OwnEffectV.Rel (PartialBijection.below a0.state.fresh) x x)
-    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (ownFits L.count T a0.state x) p) :
-    ∀ b, Step.runOwn T a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded (ownFits L.count a0.state x) p) :
+    ∀ b, Step.runOwn a0 x = .ok b → ∃ os, b.own = a0.own ++ os ∧ ∀ y ∈ os, ∃ z, RelV L (.dsl .effect [v.event]) (EffectV.own y) z := by
   obtain ⟨M0, Mw, -, hbase, hM, hsel, hS, hx1, hx2⟩ := commute_model hL hkeys hW hx hx
   obtain ⟨p, hp, ht1, ht2⟩ := commute_kinds senv hx1 hx2
   obtain ⟨_, -, h1⟩ := own_key hx1 ht1 rfl
@@ -80,7 +80,7 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     simpa only [Holds, Term.denote, hbase _ (show commuteVar v + 1 < commuteVar v + 2 by omega), Term.denotes_eq_map] using ht2
   obtain ⟨o, ho, hb, -⟩ := commute_unfold chk hL senv hq hM hsel hS hsupp hW.2 hbx hbx hx1 hx2 ht1 ht2 hreach hreach
   have hR := decode_state hS
-  have hfit : Holds M o.codes ∧ ownFits L.count T a0.state x := hor.elim
+  have hfit : Holds M o.codes ∧ ownFits L.count a0.state x := hor.elim
     (fun h => ⟨(hb h).1, ((commute_fits chk senv hR hinv hqk hx1 hx2 hreach hreach ht1 ht2 ho (hb h).1).1
       (hb h).2).1⟩)
     fun ⟨hpc, hof⟩ => ⟨(commute_codes ho).2 hpc, hof⟩
@@ -88,11 +88,11 @@ theorem queued_at {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
 
 theorem coded_step {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
-    {a : Step.Acc v} (hkeys : Step.KeysOk T a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)
+    {a : Step.Acc v} (hkeys : Step.KeysOk a.state) (hW : Within L (shapes v) a.state) (hinv : Step.PendingInv P a.state)
     (hsupp : Step.BelowCounter a) (hqk : Step.QueueOk P a)
     (hc : QueueCoded L a) {i : Nat} (hi : i < a.own.length)
-    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L T P v senv coded (ownFits L.count T a.state a.own[i]) p)
-    {d : Step.Acc v} (hd : Step.runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok d) : QueueCoded L d := by
+    (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteOk L P v senv coded (ownFits L.count a.state a.own[i]) p)
+    {d : Step.Acc v} (hd : Step.runOwn { a with own := a.own.eraseIdx i } a.own[i] = .ok d) : QueueCoded L d := by
   have hmem : a.own[i] ∈ a.own := List.getElem_mem hi
   have hq' : Step.QueueOk P { a with own := a.own.eraseIdx i } := fun x hx => hqk x (List.mem_of_mem_eraseIdx hx)
   have hs : Step.StateBelowCounter a.state := fun P hP => (hsupp P hP).state

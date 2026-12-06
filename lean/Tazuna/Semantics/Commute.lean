@@ -85,16 +85,16 @@ theorem Acc.Rel.mapWire {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') {σ :
 /-- `e2` then `e1` with each effect's names as they are when `e1` runs first: `e2` takes the counter after `e1`'s, and
 the wire ids `e1` sends come first, then `e2`'s. -/
 def canonOther (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Except Fault (Acc v) := do
-  let c ← runOwn T (a0.withFresh (a0.state.fresh + 1)) e2
-  let d ← runOwn T (c.withFresh a0.state.fresh) e1
+  let c ← runOwn (a0.withFresh (a0.state.fresh + 1)) e2
+  let d ← runOwn (c.withFresh a0.state.fresh) e1
   pure ((d.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c.state.nextId d.state.nextId)
     wireSwap_inj fun _ => wireSwap_lt)
 
 def Commutes (a0 : Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
-  ∀ b, runOwn T a0 e1 = .ok b →
-    (∀ c, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
-      Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T b e2) (canonOther T a0 e1 e2)) ∧
-    (∀ f, runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .error f → Diamond.Faults (runOwn T b e2))
+  ∀ b, runOwn a0 e1 = .ok b →
+    (∀ c, runOwn (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
+      Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn b e2) (canonOther a0 e1 e2)) ∧
+    (∀ f, runOwn (a0.withFresh (a0.state.fresh + 1)) e2 = .error f → Diamond.Faults (runOwn b e2))
 
 theorem Acc.Rel.withFresh {R : Renaming} {a a' : Acc v} (h : Acc.Rel R a a') (k k' : Nat) :
     Acc.Rel R (a.withFresh k) (a'.withFresh k') := h
@@ -103,33 +103,33 @@ theorem actual_canon (hv : v.Equivariant) {a0 : Acc v} (ha : Below Acc.Self a0.s
     {e1 e2 : OwnEffectV v.event} (he1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e1)
     (he2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh e2) :
     Lifted ⟨PartialBijection.swap a0.state.fresh, PartialBijection.refl⟩ a0
-        (a0.withFresh (a0.state.fresh + 1)) (runOwn T a0 e2) (runOwn T (a0.withFresh (a0.state.fresh + 1)) e2) ∧
-      ∀ c1, runOwn T a0 e2 = .ok c1 →
-        Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn T c1 e1) (canonOther T a0 e1 e2) := by
+        (a0.withFresh (a0.state.fresh + 1)) (runOwn a0 e2) (runOwn (a0.withFresh (a0.state.fresh + 1)) e2) ∧
+      ∀ c1, runOwn a0 e2 = .ok c1 →
+        Diamond.Agree (Same a0.state.fresh a0.state.nextId) (runOwn c1 e1) (canonOther a0 e1 e2) := by
   generalize hf : a0.state.fresh = f at ha he1 he2 ⊢
   have hA := (ha _ (PartialBijection.swap_fixes f)).1
   have hctr : (PartialBijection.swap f).rel f (f + 1) := by show _ = _; simp [swapFn]
-  have hl := runOwn_rel T hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
+  have hl := runOwn_rel hv (R := ⟨PartialBijection.swap f, PartialBijection.refl⟩) (a := a0) (a' := a0.withFresh (f + 1))
     (hA.withFresh f (f + 1)) (by rw [hf]; exact hctr) (he2 _ (PartialBijection.swap_fixes f))
   refine ⟨hl, fun c1 hc1 => ?_⟩
-  have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh T hc1, hf]
+  have hfr1 : c1.state.fresh = f + 1 := by rw [runOwn_fresh hc1, hf]
   rcases hl with ⟨h1, -⟩ | ⟨b, c', R', h1, h2, hc, hb, -, -, hn, hl1, hw1⟩
   · rw [hc1] at h1; exact h1.elim
   · rw [hc1] at h1; cases h1
-    have hfr' : c'.state.fresh = f + 2 := runOwn_fresh T h2
+    have hfr' : c'.state.fresh = f + 2 := runOwn_fresh h2
     have hctr2 : R'.ctr.rel (f + 1) f := by rw [hc]; show _ = _; simp [swapFn]
-    have hl2 := runOwn_rel T hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
+    have hl2 := runOwn_rel hv (hb.withFresh (f + 1) f) hctr2 (by rw [hc]; exact he1 _ (PartialBijection.swap_fixes f))
     simp only [canonOther, hf, h2, bind, Except.bind]
     have hb1 : c1 = c1.withFresh (f + 1) := by rw [← hfr1]; rfl
     rw [← hb1] at hl2
     rcases hl2 with ⟨h3, h4⟩ | ⟨d, d', ⟨c'', W''⟩, h3, h4, hc', hd, -, -, hn', hl2, hw2⟩
     · refine .inr ⟨h3, ?_⟩
       revert h4
-      cases runOwn T (c'.withFresh f) e1 <;> intro h4
+      cases runOwn (c'.withFresh f) e1 <;> intro h4
       · trivial
       · exact h4.elim
     · rw [h3, h4]
-      have hfd : d.state.fresh = f + 2 := by rw [runOwn_fresh T h3, hfr1]
+      have hfd : d.state.fresh = f + 2 := by rw [runOwn_fresh h3, hfr1]
       simp only [Acc.withFresh] at hn hn' hl1 hl2 hw1 hw2
       obtain rfl : c'' = PartialBijection.swap f := hc'.trans hc
       refine .inl (.base ⟨_, _, (hd.withFresh d.state.fresh (f + 2)).mapWire wireSwap_inj fun _ => wireSwap_lt,
@@ -182,25 +182,25 @@ theorem mem_dropTwo {α : Type} {l : List α} {i j : Nat} {x : α} (h : x ∈ dr
   List.mem_of_mem_eraseIdx (List.mem_of_mem_eraseIdx h)
 
 theorem runOwn_frame (a : Acc v) (xs : List (OwnEffectV v.event)) (e : OwnEffectV v.event) :
-    runOwn T { a with own := xs } e = (runOwn T { a with own := [] } e).map (Acc.ownFront xs) := by
-  have h := runOwn_own T xs { a with own := [] } e
+    runOwn { a with own := xs } e = (runOwn { a with own := [] } e).map (Acc.ownFront xs) := by
+  have h := runOwn_own xs { a with own := [] } e
   simp only [Acc.ownFront, List.append_nil] at h
   exact h
 
 theorem runOwn_frame_error {a : Acc v} {xs ys : List (OwnEffectV v.event)} {e : OwnEffectV v.event} {f : Fault}
-    (h : runOwn T { a with own := xs } e = .error f) : runOwn T { a with own := ys } e = .error f := by
+    (h : runOwn { a with own := xs } e = .error f) : runOwn { a with own := ys } e = .error f := by
   rw [runOwn_frame] at h ⊢
-  cases h0 : runOwn T { a with own := [] } e with
+  cases h0 : runOwn { a with own := [] } e with
   | error f' => rw [h0] at h; cases h; rfl
   | ok _ => rw [h0] at h; cases h
 
 theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own.length) (hij : i ≠ j) {b : Acc v}
-    (hb : (ownSys T v).pick a ⟨i, hi⟩ = .ok b) : ∃ A1, ∃ hk : afterErase i j < (ownSys T v).len b,
-      runOwn T { a with own := dropTwo a.own i j } a.own[i] = .ok A1 ∧
-      (ownSys T v).pick b ⟨afterErase i j, hk⟩ = runOwn T A1 a.own[j] := by
+    (hb : (ownSys v).pick a ⟨i, hi⟩ = .ok b) : ∃ A1, ∃ hk : afterErase i j < (ownSys v).len b,
+      runOwn { a with own := dropTwo a.own i j } a.own[i] = .ok A1 ∧
+      (ownSys v).pick b ⟨afterErase i j, hk⟩ = runOwn A1 a.own[j] := by
   simp only [ownSys, Fin.getElem_fin] at hb
   rw [runOwn_frame] at hb
-  cases h0 : runOwn T { a with own := [] } a.own[i] with
+  cases h0 : runOwn { a with own := [] } a.own[i] with
   | error f => rw [h0] at hb; cases hb
   | ok b0 =>
     rw [h0] at hb
@@ -209,7 +209,7 @@ theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own
     have hk : afterErase i j < (a.own.eraseIdx i ++ b0.own).length := by rw [List.length_append]; omega
     refine ⟨b0.ownFront (dropTwo a.own i j), hk, ?_, ?_⟩
     · rw [runOwn_frame]
-      show (runOwn T { a with own := [] } a.own[i]).map _ = _
+      show (runOwn { a with own := [] } a.own[i]).map _ = _
       rw [h0]; rfl
     · have hget : (a.own.eraseIdx i ++ b0.own)[afterErase i j] = a.own[j] := by
         rw [List.getElem_append_left hlt, getElem_afterErase hi hj hij]
@@ -217,41 +217,41 @@ theorem pick_two (a : Acc v) {i j : Nat} (hi : i < a.own.length) (hj : j < a.own
       rfl
 
 theorem runOwn_nextId (hv : v.Equivariant) {a : Acc v} (ha : BelowCounter a) {i : Nat}
-    (hi : i < a.own.length) {b : Acc v} (hb : runOwn T { a with own := a.own.eraseIdx i } a.own[i] = .ok b) :
+    (hi : i < a.own.length) {b : Acc v} (hb : runOwn { a with own := a.own.eraseIdx i } a.own[i] = .ok b) :
     a.state.nextId ≤ b.state.nextId := by
   have hA := ha PartialBijection.refl fun _ _ => rfl
-  have hl := runOwn_rel T hv (hA.sub_own (xs := a.own.eraseIdx i) fun x hx => List.mem_of_mem_eraseIdx hx).1 rfl
+  have hl := runOwn_rel hv (hA.sub_own (xs := a.own.eraseIdx i) fun x hx => List.mem_of_mem_eraseIdx hx).1 rfl
     (hA.2.2 _ (List.getElem_mem hi))
   rw [hb] at hl
   rcases hl with ⟨h, -⟩ | ⟨_, _, _, h1, -, -, -, -, -, -, hl, -⟩
   · exact h.elim
   · cases h1; exact hl
 
-theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserved (ownSys T v)
+theorem suppFrom_preserved (hv : v.Equivariant) (f0 n0 : Nat) : Diamond.Preserved (ownSys v)
     fun a => BelowCounter a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId := by
   intro a ⟨i, hi⟩ b ⟨ha, hf, hn⟩ hb
-  refine ⟨ownSys_preserved T hv a _ b ha hb, ?_, ?_⟩
+  refine ⟨ownSys_preserved hv a _ b ha hb, ?_, ?_⟩
   · simp only [ownSys, Fin.getElem_fin] at hb
-    have := runOwn_fresh T hb
+    have := runOwn_fresh hb
     simp only at this; omega
   · simp only [ownSys, Fin.getElem_fin] at hb
-    have := runOwn_nextId T hv ha hi hb
+    have := runOwn_nextId hv ha hi hb
     omega
 
 theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
     (hP : ∀ a : Acc v, BelowCounter a → J a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
-      i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
-    Diamond.Commutes (ownSys T v)
+      i ≠ j → Commutes { a with own := dropTwo a.own i j } a.own[i] a.own[j]) (f0 n0 : Nat) :
+    Diamond.Commutes (ownSys v)
       (fun a => (BelowCounter a ∧ f0 ≤ a.state.fresh ∧ n0 ≤ a.state.nextId) ∧ J a) (Same f0 n0) := by
   intro a ⟨⟨ha, hf0, hn0⟩, hJ⟩ ⟨i, hi⟩ ⟨j, hj⟩ hij b hb
   have hij : i ≠ j := fun h => hij (Fin.ext h)
-  obtain ⟨A1, hk, hA1, hpb⟩ := pick_two T a hi hj hij hb
+  obtain ⟨A1, hk, hA1, hpb⟩ := pick_two a hi hj hij hb
   have hp := hP a ha hJ i j hi hj hij A1 hA1
-  obtain ⟨hl, hac⟩ := actual_canon T hv (a0 := { a with own := dropTwo a.own i j })
+  obtain ⟨hl, hac⟩ := actual_canon hv (a0 := { a with own := dropTwo a.own i j })
     (fun P hP => (ha P hP).sub_own fun x hx => mem_dropTwo hx)
     (fun P hP => (ha P hP).2.2 _ (List.getElem_mem hi)) (fun P hP => (ha P hP).2.2 _ (List.getElem_mem hj))
   refine ⟨fun c hc => ?_, fun e he => ?_⟩
-  · obtain ⟨C1, hk', hC1, hpc⟩ := pick_two T a hj hi (Ne.symm hij) hc
+  · obtain ⟨C1, hk', hC1, hpc⟩ := pick_two a hj hi (Ne.symm hij) hc
     rw [dropTwo_comm _ (Ne.symm hij)] at hC1
     refine ⟨⟨_, hk⟩, ⟨_, hk'⟩, ?_⟩
     rw [hpb, hpc]
@@ -262,25 +262,25 @@ theorem cascade_commutes (hv : v.Equivariant) {J : Acc v → Prop}
   · refine ⟨⟨_, hk⟩, ?_⟩
     rw [hpb]
     simp only [ownSys, Fin.getElem_fin] at he
-    have h0 : runOwn T { a with own := dropTwo a.own i j } a.own[j] = .error e := runOwn_frame_error T he
+    have h0 : runOwn { a with own := dropTwo a.own i j } a.own[j] = .error e := runOwn_frame_error he
     rcases hl with ⟨-, h2⟩ | ⟨_, _, _, h1, -⟩
     · revert h2
-      cases hf : runOwn T (Acc.withFresh { a with own := dropTwo a.own i j } (a.state.fresh + 1)) a.own[j] with
+      cases hf : runOwn (Acc.withFresh { a with own := dropTwo a.own i j } (a.state.fresh + 1)) a.own[j] with
       | error f => intro _; exact hp.2 f hf
       | ok _ => intro h2; exact h2.elim
     · rw [h0] at h1; cases h1
 
 theorem cascade_agrees (hv : v.Equivariant) {J : Nat → Acc v → Prop}
-    (hJ : ∀ n a i b, J (n + 1) a → (ownSys T v).pick a i = .ok b → J n b)
+    (hJ : ∀ n a i b, J (n + 1) a → (ownSys v).pick a i = .ok b → J n b)
     (hP : ∀ n (a : Acc v), BelowCounter a → J (n + 1) a → ∀ i j (hi : i < a.own.length) (hj : j < a.own.length),
-      i ≠ j → Commutes T { a with own := dropTwo a.own i j } a.own[i] a.own[j])
+      i ≠ j → Commutes { a with own := dropTwo a.own i j } a.own[i] a.own[j])
     (fuel : Nat) (a : Acc v) (ha : BelowCounter a) (haJ : J fuel a) {r : Except Fault (Acc v)}
-    (hr : Diamond.Runs (ownSys T v) fuel a r) :
-    Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle T fuel a) :=
-  settle_agrees T (I := fun n b => (BelowCounter b ∧ a.state.fresh ≤ b.state.fresh ∧ a.state.nextId ≤ b.state.nextId) ∧
-      J n b) Diamond.EqvGen.equiv (ownSys_simulates T hv _ _)
-    (fun n => cascade_commutes T hv (hP n) a.state.fresh a.state.nextId)
-    (fun n b i c hb hc => ⟨suppFrom_preserved T hv _ _ b i c hb.1 hc, hJ n b i c hb.2 hc⟩) fuel a
+    (hr : Diamond.Runs (ownSys v) fuel a r) :
+    Diamond.Agree (Same a.state.fresh a.state.nextId) r (settle fuel a) :=
+  settle_agrees (I := fun n b => (BelowCounter b ∧ a.state.fresh ≤ b.state.fresh ∧ a.state.nextId ≤ b.state.nextId) ∧
+      J n b) Diamond.EqvGen.equiv (ownSys_simulates hv _ _)
+    (fun n => cascade_commutes hv (hP n) a.state.fresh a.state.nextId)
+    (fun n b i c hb hc => ⟨suppFrom_preserved hv _ _ b i c hb.1 hc, hJ n b i c hb.2 hc⟩) fuel a
     ⟨⟨ha, Nat.le_refl _, Nat.le_refl _⟩, haJ⟩ hr
 
 end Step

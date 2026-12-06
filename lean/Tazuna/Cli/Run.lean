@@ -222,11 +222,11 @@ def allUnsat (solver : Solver) (cache : System.FilePath) (inputs : List String) 
 
 def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     (chk : Ir.Checked P T v) (xs : List (Input v)) : Except String TraceFile :=
-  if hnf : TakenRun T (State.init v) xs then
-    if knownRun T [] (State.init v) xs then .ok (traceOf chk xs hnf)
+  if hnf : TakenRun (State.init v) xs then
+    if knownRun [] (State.init v) xs then .ok (traceOf chk xs hnf)
     else .error "carries an id no earlier out line showed"
   else
-    match (run T v (State.init v) xs).2.zipIdx.find? (!·.1.outcome.taken) with
+    match (run v (State.init v) xs).2.zipIdx.find? (!·.1.outcome.taken) with
     | some (r, k) => .error s!"{r.outcome.summary} at step {k + 1}"
     | none => .error "does not take every step"
 
@@ -320,7 +320,7 @@ run in Lean. A written trace rests on this replay (`reach_trace`), not on the so
 where z3 picks its own values. -/
 def lastHits (xs : List (Input v)) : Bool :=
   match xs.getLast? with
-  | some x => (classes T v x (step T v (run T v (State.init v) xs.dropLast).1 x)).contains g
+  | some x => (classes T v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
 def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
@@ -331,7 +331,7 @@ def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
     Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
-      ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step T v (run T v (State.init v) ys).1 x) := by
+      ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step v (run v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
   · cases h
@@ -359,9 +359,9 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
   | some x =>
-    if hnf : TakenRun T (State.init v) xs.dropLast then
+    if hnf : TakenRun (State.init v) xs.dropLast then
       let w := runOf chk { state := State.init v } init_inv xs.dropLast hnf
-      match ho : (step T v w.state x).outcome with
+      match ho : (step v w.state x).outcome with
       | .halted (.fault f) =>
         if g.covers f then
           let lines := w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]
@@ -377,8 +377,8 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
 
 theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g chk xs = .ok (tr, f)) :
-    ∃ ys x, xs = ys ++ [x] ∧ TakenRun T (State.init v) ys ∧
-      (step T v (run T v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
+    ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
+      (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
       ∃ f', replayAt T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h

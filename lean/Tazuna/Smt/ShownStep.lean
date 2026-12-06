@@ -61,8 +61,8 @@ theorem writes_one {ds : List (String × ExternalDeclaredV)} {x : (Requester × 
   cases h2'
   rfl
 
-abbrev linesIds (T : List TypeDecl) (ps : List (Step.Pending e)) : List IdV :=
-  ps.flatMap fun p => Ir.idsOf T p.request.input p.request.value
+abbrev linesIds (ps : List (Step.Pending e)) : List IdV :=
+  ps.flatMap fun p => Ir.idsOf p.request.input p.request.value
 
 theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)).isData = true)
     (hb : b.isData = true) (x : Ty.dens (a :: b :: rest)) : (Ty.down _ h x).2.1 = Ty.down b hb x.2.1 := by
@@ -76,20 +76,20 @@ theorem down_snd_fst {a b : Ty} {rest : List Ty} (h : (Ty.tuple (a :: b :: rest)
   exact (Ty.down_up b hb _).symm.trans (congrArg (Ty.down b hb) h1.symm)
 
 theorem pending_ids {sh : PendingShape e} (id : Nat) (fx : Ty.dens sh.fields) (i : IdV) :
-    i ∈ Ir.idsOf T (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
+    i ∈ Ir.idsOf (sh.pending id fx).request.input (sh.pending id fx).request.value ↔ i ∈ idsV sh.input fx.2.1 := by
   have hr : (Ty.tuple sh.toRequestShape.fields).isData = true := sh.hfields
   have hin : sh.input.isData = true := by
     simp only [RequestShape.fields, Ty.isData, Ty.isDatas, Bool.and_eq_true] at hr; exact hr.1
-  show i ∈ Ir.idsOf T sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
+  show i ∈ Ir.idsOf sh.input (Ty.down (.tuple (.tuple sh.ks :: sh.input :: [.tuple sh.ensuresΓ,
     .tuple sh.answerΓ])) sh.hdata fx).2.1 ↔ _
   rw [down_snd_fst sh.hdata hin fx]
-  exact idsOf_down T hin _ i
+  exact idsOf_down hin _ i
 
 theorem entryIds_exact {d' : Nat} {entry : Term (.dt d')} (id : Nat) :
     (shs : List (PendingShape e)) → (k0 : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) →
     RelAlts L d' k0 (shs.map PendingShape.alt) x (entry.denote M) →
     IdsExact M L (entryIds L d' entry shs k0)
-      (Ir.idsOf T (pendingOf shs id x).request.input (pendingOf shs id x).request.value)
+      (Ir.idsOf (pendingOf shs id x).request.input (pendingOf shs id x).request.value)
   | sh :: shs, k0, .inl fx, ⟨vals, hx, hvs⟩ => by
     obtain ⟨w0, ws0, h0, -, hws⟩ := hvs
     obtain ⟨w1, ws1, h1, hw1, -⟩ := hws
@@ -118,10 +118,10 @@ where
 theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalDeclaredV)}
     {news : List (PendingSlot L shs)} {effs : List (Requester × EffectV e)} {n0 : Nat} {written : List (Step.Pending e)}
     (hn : NewsRel M L shs ds news effs n0) (hw : Forall2 (Step.Writes ds) (effs.zipIdx n0) written) :
-    IdsExact M L (newsIdsT L shs news) (linesIds T written) := by
+    IdsExact M L (newsIdsT L shs news) (linesIds written) := by
   obtain ⟨sv, zs, hS, -, hh, xs, hp, hq⟩ := hn
   let f := fun z : (Ty.dsl .fresh []).den × (pendingEntry shs).den =>
-    Ir.idsOf T (pendingOf shs z.1 z.2).request.input (pendingOf shs z.1 z.2).request.value
+    Ir.idsOf (pendingOf shs z.1 z.2).request.input (pendingOf shs z.1 z.2).request.value
   have hex : IdsExact M L (newsIdsT L shs news) (zs.flatMap f) := by
     unfold newsIdsT
     split
@@ -151,7 +151,7 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
         | o :: os, ⟨⟨zk, zv, _, _, dP, nP, hf', _⟩, _⟩ => exact absurd (hf.symm.trans hf') (by simp)
   refine hex.congr fun i => ?_
   have hu : ∀ (x : (Requester × EffectV e) × Nat) (p p' : Step.Pending e), Step.Writes ds x p → Step.Writes ds x p' →
-      (i ∈ Ir.idsOf T p.request.input p.request.value ↔ i ∈ Ir.idsOf T p'.request.input p'.request.value) :=
+      (i ∈ Ir.idsOf p.request.input p.request.value ↔ i ∈ Ir.idsOf p'.request.input p'.request.value) :=
     fun x p p' h h' => by rw [writes_one h h']
   rw [mem_flatMap_of_forall2 (R := fun x z => Step.Writes ds x (pendingOf shs z.1 z.2))
       (fun x z z' h h' => hu x _ _ h h') (forall2_imp (fun _ _ h => h.2) hq),
@@ -167,19 +167,19 @@ theorem news_exact {shs : List (PendingShape e)} {ds : List (String × ExternalD
 
 theorem events_exact {v : ServiceV} {S : List (Slot [L.sort v.event])} {evs : List v.event.den0}
     (h : EventsRel M L S evs) :
-    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) (evs.flatMap (Ir.idsOf T v.event)) := by
+    IdsExact M L (S.flatMap fun sl => guardIds sl.1 (idsT L v.event sl.2.1)) (evs.flatMap (Ir.idsOf v.event)) := by
   obtain ⟨sv, hS, hh⟩ := h
   refine (slots_ids (g := fun xs : SlotItems [L.sort v.event] => idsT L v.event xs.1) (f := idsV v.event)
     (fun xs y ⟨z, hz, hyz⟩ => by
       obtain ⟨x0, ⟨⟩⟩ := xs
       have hx0 : x0.denote M = z := by simpa [SlotItems.denotes, Term.denotes] using hz
       exact ids_exact v.event x0 (hx0 ▸ hyz)) S sv hS _ hh).congr fun i => ?_
-  exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up T v.event v.event_data y i) evs).symm
+  exact (mem_flatMap_map (Ty.up v.event v.event_data) (fun y => idsOf_up v.event v.event_data y i) evs).symm
 
 theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
-    {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L T shs fo s0 a r)
+    {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v} {r : Result v} (hF : Finished M L shs fo s0 a r)
     (hnf : ∀ f, r.outcome ≠ .halted (.fault f)) (ha : a.events = []) (ho : a.out = []) :
-    IdsExact M L (fo.shownT L shs) (r.shownIds T) := by
+    IdsExact M L (fo.shownT L shs) (r.shownIds) := by
   obtain ⟨-, hF⟩ := hF
   split at hF
   · subst hF; exact absurd rfl (hnf _)
@@ -188,14 +188,14 @@ theorem finish_exact {v : ServiceV} {shs : List (PendingShape v.event)}
     · obtain ⟨e, hE⟩ := hF
       obtain ⟨effs, hn, hw⟩ := hE.news
       rw [hE.result]
-      refine ((events_exact (T := T) hE.events).append (news_exact (T := T) hn hw)).congr fun i => ?_
+      refine ((events_exact hE.events).append (news_exact hn hw)).congr fun i => ?_
       simp [Result.shownIds, EndVals.result, ha, ho, List.flatMap_map, Step.Pending.line]
 
 theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {o : StepOut L v (shapes v) inp.stepKind} {x : Input v} {s : State v}
-    (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L T (shapes v) s x (step T v s x))
-    (hnf : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
-    IdsExact M L (o.shownT L inp) ((step T v s x).shownIds T) := by
+    (hdec : inp.decode M L hc = some x) (hrel : o.Rel M L (shapes v) s x (step v s x))
+    (hnf : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
+    IdsExact M L (o.shownT L inp) ((step v s x).shownIds) := by
   have neg := fun (g : Term .bool) (h : ¬ Holds M g) (ps : List (Term .bool × Term (L.sort .id))) => IdsExact.guard_neg (M := M) (L := L) h ps
   cases inp with
   | command i ci ii =>
@@ -206,7 +206,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [StepOut.Rel, CommandOut.Rel] at hrel
     rename_i co
     simp only [StepOut.shownT]
-    generalize hr : step T v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).input_data xi)) = r at hrel hnf
+    generalize hr : step v s (.command i (Ty.down _ hc c) (Ty.down _ (v.commands.get i).input_data xi)) = r at hrel hnf
     split at hrel
     · rename_i hco
       split at hrel
@@ -232,13 +232,13 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         · rename_i hok
           obtain ⟨-, j, hout, hj⟩ := hrel
           have hq : r.events = [] ∧ r.out = [] := by
-            rw [← hr]; exact Step.step_quiet T (by rw [hr, hout]; nofun)
+            rw [← hr]; exact Step.step_quiet (by rw [hr, hout]; nofun)
           have hg : Holds M (andT (co.admitted) (.not co.decided.ok)) :=
             (holds_andT _ _).2 ⟨hadm, (holds_not _).2 (by simpa [Holds] using hok)⟩
           refine (((ids_exact _ _ hj).guard hg).append
             (neg _ (fun h => hok ((holds_andT _ _).1 ((holds_andT _ _).1 h).2).1) _)).congr fun i => ?_
           simp only [Result.shownIds, hout, hq.1, hq.2, List.flatMap_nil, List.append_nil]
-          exact (idsOf_up T _ _ j i).symm
+          exact (idsOf_up _ _ j i).symm
     · subst hrel
       have hadm : ¬ Holds M (co.admitted) := fun h => by
         rename_i hco; exact hco ((holds_andT _ _).1 h).1
@@ -252,11 +252,11 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
     simp only [StepOut.Rel] at hrel
     rename_i qo
     simp only [StepOut.shownT]
-    obtain ⟨_, -, hqs⟩ := Step.query_done T s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi)
+    obtain ⟨_, -, hqs⟩ := Step.query_done s i (Ty.down _ hc c) (Ty.down _ (v.queries.get i).input_data xi)
     have hq1 := congrArg Result.events hqs
     have hq2 := congrArg Result.out hqs
     obtain ⟨-, hrel⟩ := hrel
-    generalize hout : (step T v s _).outcome = out at hrel
+    generalize hout : (step v s _).outcome = out at hrel
     cases out with
     | accepted => simp [QueryOut.Rel] at hrel
     | halted out =>
@@ -283,7 +283,7 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
         simp only [Result.shownIds]
         rw [hout, hq1, hq2]
         simp only [List.flatMap_nil, List.append_nil]
-        exact (idsOf_up T _ _ y i).symm
+        exact (idsOf_up _ _ y i).symm
       | _ => simp [QueryOut.Rel] at hrel
   | answer k j to value =>
     simp only [SymInput.decode, decodeAnswer] at hdec

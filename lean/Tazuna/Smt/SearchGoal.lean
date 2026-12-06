@@ -188,7 +188,7 @@ theorem hits_request {e n : String} {x : Input v} {r : Result v} :
     exact ⟨_, .inr ⟨o, ho, rfl⟩, rfl⟩
 
 theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     r.outcome = .accepted := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -199,11 +199,11 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
 
 theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits T v g x (step T v s x)) :
+    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits T v g x (step v s x)) :
     Holds M (answerHitT L T g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
-  generalize step T v s x = r at hrel hno hcm
+  generalize step v s x = r at hrel hno hcm
   cases inp with
   | command i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
@@ -345,10 +345,10 @@ theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.
   exact variantT_holds _ _ ev hr
 
 theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
+    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
     {fo : FinishOut L v (shapes v)} (hfo : out.finish? = some fo) (hre : Holds M out.reached) : ∃ s0 a, a.events = [] ∧ a.out = [] ∧
-      Finished M L T (shapes v) fo s0 a (step T v s x) := by
-  generalize step T v s x = r at hrel
+      Finished M L (shapes v) fo s0 a (step v s x) := by
+  generalize step v s x = r at hrel
   cases inp with
   | command i sc si =>
     obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
@@ -401,20 +401,20 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       exact ⟨_, _, rfl, rfl, hrel⟩
 
 theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind}
-    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) :
+    {s : State v} {x : Input v} (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) :
     (∀ fo, out.finish? = some fo → Holds M out.reached → ∃ s0 a, a.events = [] ∧ a.out = [] ∧
-      Finished M L T (shapes v) fo s0 a (step T v s x)) ∧
-    ((step T v s x).events ≠ [] ∨ (step T v s x).out ≠ [] →
+      Finished M L (shapes v) fo s0 a (step v s x)) ∧
+    ((step v s x).events ≠ [] ∨ (step v s x).out ≠ [] →
       ∃ fo, out.finish? = some fo ∧ Holds M out.reached) := by
   refine ⟨fun fo hfo hre => rel_finished hx hrel hfo hre, fun hne => ?_⟩
-  · have hacc : (step T v s x).outcome = .accepted := by
+  · have hacc : (step v s x).outcome = .accepted := by
       apply Classical.byContradiction; intro hna
-      have := Step.step_quiet T hna
+      have := Step.step_quiet hna
       rcases hne with h | h
       · exact h this.1
       · exact h this.2
-    generalize step T v s x = r at hrel hno hacc
+    generalize step v s x = r at hrel hno hacc
     cases inp with
     | command i sc si =>
       obtain ⟨caller, input, rfl, -, -⟩ := decode_command hx
@@ -475,7 +475,7 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sha
         · subst hrel; cases hacc
 
 theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ evs, r.events = a.events ++ evs ∧ EventsRel M L fo.events evs := by
   obtain ⟨-, hm⟩ := hf
   split at hm
@@ -486,7 +486,7 @@ theorem finished_events {shs : List (PendingShape v.event)} {fo : FinishOut L v 
       exact ⟨e.events, by rw [h.result]; rfl, h.events⟩
 
 theorem finished_out {shs : List (PendingShape v.event)} {fo : FinishOut L v shs} {s0 : State v} {a : Step.Acc v}
-    {r : Result v} (hf : Finished M L T shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
+    {r : Result v} (hf : Finished M L shs fo s0 a r) (hno : ∀ f, r.outcome ≠ .halted (.fault f)) :
     ∃ ps effs, r.out = a.out ++ ps.map Step.Pending.line ∧ NewsRel M L shs v.declared fo.news effs a.state.nextId ∧
       Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) ps := by
   obtain ⟨-, hm⟩ := hf
@@ -536,8 +536,8 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
 
 theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
-    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L T (shapes v) s x (step T v s x))
-    (hno : ∀ f, (step T v s x).outcome ≠ .halted (.fault f)) (hhit : Hits T v g x (step T v s x)) :
+    (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : Hits T v g x (step v s x)) :
     Holds M (kindHitT L T g inp out) := by
   cases g with
   | event V =>
@@ -567,7 +567,7 @@ variable {L : Layout} {T : List TypeDecl} {v : ServiceV} {P : List AnySite}
 
 theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : Input v) :
     (ys : List (Input v)) → (s : State v) → (sts : List (UnrollStep L v n)) →
-    UnrollRun L T M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L T M hc st (run T v s ys).1 x
+    UnrollRun L M hc s sts (ys ++ [x]) → ∃ st, sts.getLast? = some st ∧ StepAt L M hc st (run v s ys).1 x
   | [], _, [st], ⟨_, hat, _⟩ => ⟨st, rfl, hat⟩
   | [], _, _ :: _ :: _, ⟨_, _, h⟩ => h.elim
   | [], _, [], h => h.elim
@@ -581,15 +581,15 @@ theorem unrollRun_last {M : Model} {hc : v.caller.isData = true} {n : Nat} (x : 
 
 theorem searchGoal_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
-    (hB : unrollBase L T P v senv fs = .ok B) (hnr : B.gaps = [])
+    (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
       ∃ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
-    (hin : RunIn L T P v chk.callerData (Step.State.init v) (ys ++ [x]))
-    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds T (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v g x (step T v (run T v (Step.State.init v) ys).1 x) := by
+    (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
+    (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
+    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
   intro hhit
-  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hnr hpk (runFits_of _ _ _ _ _ _ _ hin has)
+  obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hnr hpk (runFits_of _ _ _ _ _ _ hin has)
   obtain ⟨a, ha, hna⟩ := hun M hM hsel
   refine hna (((B.holds_withGoal _).2 ⟨hA, ?_⟩) a ha)
   obtain ⟨st, hlast, ⟨k, hk, hdec, hrel⟩, hno, -⟩ := unrollRun_last x ys _ _ hrun

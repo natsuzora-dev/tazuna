@@ -95,10 +95,10 @@ def unpair : ErlangTerm → ErlangTerm × ErlangTerm
   | _ => (.atom "", .atom "")
 
 theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
-    (h : ErlangTerm.sort ((instancesOf T m t).map (instTerm _root_.id)) =
-      ErlangTerm.sort ((instancesOf T m t').map (instTerm _root_.id))) : Ty.canon m.table t = Ty.canon m.table t' := by
+    (h : ErlangTerm.sort ((instancesOf m t).map (instTerm _root_.id)) =
+      ErlangTerm.sort ((instancesOf m t').map (instTerm _root_.id))) : Ty.canon m.table t = Ty.canon m.table t' := by
   have hp := ((ErlangTerm.sort_eq_iff _ _).1 h).map unpair
-  have hi : ∀ (u : m.table.den0), (((instancesOf T m u).map (instTerm _root_.id)).map unpair).Perm
+  have hi : ∀ (u : m.table.den0), (((instancesOf m u).map (instTerm _root_.id)).map unpair).Perm
       (u.1.map fun e => (Ty.canon m.key e.1, Ty.canon m.state e.2)) := fun u => by
     rw [List.map_map]
     refine ((List.mergeSort_perm _ _).map _).trans ?_
@@ -110,8 +110,8 @@ theorem table_canon {r e : Ty} {m : MachineV r e} {t t' : m.table.den0}
 
 theorem tables_holds : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
-    MachinesRel M L T ms ys sb → {c : Term .bool} → tablesEqT L ms xs ys = .ok c →
+    {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L ms xs sa →
+    MachinesRel M L ms ys sb → {c : Term .bool} → tablesEqT L ms xs ys = .ok c →
     machinesTerm _root_.id sa = machinesTerm _root_.id sb → Holds M c
   | [], _, .nil, .nil, .nil, .nil, _, _, _, h, _ => by cases pure_ok.1 h; exact holds_tt
   | m :: ms, hc, .cons x xs, .cons y ys, .cons ia sa, .cons ib sb, ⟨⟨ta, hta, hia⟩, ha⟩, ⟨⟨tb, htb, hib⟩, hb⟩, c, h,
@@ -432,7 +432,7 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 theorem sameT_holds {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v} {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
-    (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
+    (hA : AccRel M L (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term .bool}
@@ -600,7 +600,7 @@ include hn
 
 theorem machines_below : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L T ms xs sms →
+    (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → MachinesRel M L ms xs sms →
     {c : Term .bool} → atomsMachinesT L (.names n) ms xs = some c → Holds M c →
     ∀ {Q : PartialBijection}, Q.Fixes N → Step.Machines.Rel Q sms sms
   | [], _, .nil, .nil, _, _, _, _, _, _ => trivial
@@ -613,7 +613,7 @@ theorem machines_below : (ms : List (MachineV v.records v.event)) →
       simp only [MachineV.table, Ty.comparable, Bool.and_eq_true]
       exact ⟨hm.1, hm.2⟩
     subst hi
-    exact ⟨insts_of_table (T := T) (Ty.self_of_below hQ _ htc ((names_rel0 hn htc h1 ht).1 hh.1)),
+    exact ⟨insts_of_table (Ty.self_of_below hQ _ htc ((names_rel0 hn htc h1 ht).1 hh.1)),
       machines_below ms (fun m' hm' => hc m' (List.mem_cons_of_mem _ hm')) xs sms hr h2 hh.2 hQ⟩
 
 end
@@ -630,13 +630,13 @@ theorem ctor_of_is {M : Model} {d k : Nat} {t : Term (.dt d)} (h : Holds M (.is 
 theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services) {bnd : BoundsV v.records}
     (senv : ServiceEnv (Layout.ofService v bnd) v (shapes v)) {coded : StateCoded (Layout.ofService v bnd) v}
     {k1 k2 : OwnPlace (Layout.ofService v bnd) v.event}
-    {bq tq : TypedScript} (hq : commuteQuestions (Layout.ofService v bnd) c.T c.P v senv coded k1 k2 = .ok (bq, tq))
+    {bq tq : TypedScript} (hq : commuteQuestions (Layout.ofService v bnd) c.P v senv coded k1 k2 = .ok (bq, tq))
     {M : Model} (hM : ∀ a ∈ tq.script.asserts, Holds M a) {s : State v}
-    (hS : (SymState.vars (L := Layout.ofService v bnd) (v := v) (shs := shapes v) 0).decode M (Layout.ofService v bnd) c.T = some s)
+    (hS : (SymState.vars (L := Layout.ofService v bnd) (v := v) (shs := shapes v) 0).decode M (Layout.ofService v bnd) = some s)
     {x1 x2 : OwnEffectV v.event}
     (hd1 : decodeOwn (Layout.ofService v bnd) c.P v k1 (M.vars (commuteVar v)) = some x1)
     (hd2 : decodeOwn (Layout.ofService v bnd) c.P v k2 (M.vars (commuteVar v + 1)) = some x2) :
-    (commuteOrders c.T ({ state := s } : Step.Acc v) x1 x2).violated = true := by
+    (commuteOrders ({ state := s } : Step.Acc v) x1 x2).violated = true := by
   have chk := c.checked v hv
   have hev := c.equivariant v hv
   have hnd := ownsOf_nodup v bnd v.event
@@ -724,17 +724,17 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   obtain ⟨hfa1, hrest⟩ := hviol
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
   obtain ⟨b, hb⟩ := hA1.ok
-  have hA1b : AccRel M L c.T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
+  have hA1b : AccRel M L (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
   have hc2' : Holds M c2 := by
     rw [holds_ite] at hc2
     simpa [Holds, show (a1.fault.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
   have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq
     hbm (eff := .var (commuteVar v + 1)) x2 hreach2 (show Term.denote M (Term.var (s := .dt senv.dE) (commuteVar v + 1)) = Val.ctor senv.dE (L.ownCtor v.event k2) vals2 from he2) hk2 h2 hy2
-  have hqb := Step.runOwn_queue c.T chk.sites chk.reach a0 hinv hqk x1 hb
-  have hinvb := Step.runOwn_inv c.T chk.sites chk.reach a0 hinv x1 hb
-  have hfb := Step.runOwn_fresh c.T hb
-  show (commuteOrders c.T a0 x1 x2).violated = true
+  have hqb := Step.runOwn_queue chk.sites chk.reach a0 hinv hqk x1 hb
+  have hinvb := Step.runOwn_inv chk.sites chk.reach a0 hinv x1 hb
+  have hfb := Step.runOwn_fresh hb
+  show (commuteOrders a0 x1 x2).violated = true
   unfold commuteOrders
   rw [hb]
   dsimp only
@@ -746,7 +746,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     rfl
   have hC1 := acc_of_encode eC1.2 hc3 hnb1
   obtain ⟨c', hc'⟩ := hC1.ok
-  have hC1c : AccRel M L c.T (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c') := hc' ▸ hC1
+  have hC1c : AccRel M L (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c') := hc' ▸ hC1
   obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
   have hff : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).fresh.denote M = .int (Int.ofNat (c'.withFresh a0.state.fresh).state.fresh) := by
     simp only [Step.Acc.withFresh]; rw [hR.fresh]
@@ -758,20 +758,20 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     simpa [Holds, show (b1.fault.denote M).toBool = false by simpa [Holds] using hnb1] using hc4
   simp only [holds_not, holds_allT, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, not_or, not_and] at hnagree
   obtain ⟨hnboth, hnrest⟩ := hnagree
-  have hcanon : ¬ Holds M b2.fault → ∃ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr ∧
-      AccRel M L c.T (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) := fun hb2 => by
+  have hcanon : ¬ Holds M b2.fault → ∃ Cr, Step.runOwn (c'.withFresh a0.state.fresh) x1 = .ok Cr ∧
+      AccRel M L (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) := fun hb2 => by
     have hC2 := acc_of_encode eC2.2 hc4' hb2
     obtain ⟨Cr, hCr⟩ := hC2.ok
-    have hj := AccRel.bind (g := fun c'' => Step.runOwn c.T (c''.withFresh a0.state.fresh) x1) hC1
+    have hj := AccRel.bind (g := fun c'' => Step.runOwn (c''.withFresh a0.state.fresh) x1) hC1
       fun c'' os hr hown hrec hms hfr hn hq hO => by
         rw [hc'] at hr; cases hr
         obtain rfl : os = osc := List.append_cancel_left (hown.symm.trans hcown)
         exact AccRel.of_fresh hC2
     rw [hc'] at hj
     exact ⟨Cr, hCr, AccRel.of_fresh (k := a0.state.fresh + 1)
-      (show AccRel M L c.T (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
+      (show AccRel M L (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
         unfold EventsOut.join; simpa [bind, Except.bind, hCr] using hj)⟩
-  have hCan : ∀ Cr, Step.runOwn c.T (c'.withFresh a0.state.fresh) x1 = .ok Cr → Step.canonOther c.T a0 x1 x2 =
+  have hCan : ∀ Cr, Step.runOwn (c'.withFresh a0.state.fresh) x1 = .ok Cr → Step.canonOther a0 x1 x2 =
       .ok ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)
         wireSwap_inj fun _ => wireSwap_lt) :=
     fun Cr hCr => by
@@ -791,7 +791,7 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
   by_cases hb2 : Holds M b2.fault
   ·
     obtain ⟨g4, hg4⟩ := (fault_iff_of_encode eC2.2 hc4').1 hb2
-    have hCe : Step.canonOther c.T a0 x1 x2 = .error g4 := by
+    have hCe : Step.canonOther a0 x1 x2 = .error g4 := by
       unfold Step.canonOther
       rw [hc']
       simp only [bind, Except.bind]
@@ -800,25 +800,25 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     rfl
   obtain ⟨Cr, hCr, hCacc⟩ := hcanon hb2
   obtain ⟨hsC, hsD⟩ := hnrest ha2
-  have hAacc : AccRel M L c.T (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) := by
-    have hj := AccRel.bind (g := fun b' => Step.runOwn c.T b' x2) hA1 fun b' os hr hown hrec hms hfr hn hq hO => by
+  have hAacc : AccRel M L (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) := by
+    have hj := AccRel.bind (g := fun b' => Step.runOwn b' x2) hA1 fun b' os hr hown hrec hms hfr hn hq hO => by
       rw [hb] at hr; cases hr
       obtain rfl : os = osb := List.append_cancel_left (hown.symm.trans hbown)
       exact acc_of_encode eA2.2 hc2' ha2
     rw [hb] at hj
     unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj
-  have hqA := Step.runOwn_queue c.T chk.sites chk.reach b hinvb hqb x2 hA
-  have hqc := Step.runOwn_queue c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc'
+  have hqA := Step.runOwn_queue chk.sites chk.reach b hinvb hqb x2 hA
+  have hqc := Step.runOwn_queue chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc'
   have hinvc : Step.PendingInv c.P (c'.withFresh a0.state.fresh).state :=
-    (Step.runOwn_inv c.T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc').congr rfl
-  have hqCr := Step.runOwn_queue c.T chk.sites chk.reach (c'.withFresh a0.state.fresh) hinvc hqc x1 hCr
-  have hnoD : ∀ d D, Step.runOwn c.T a0 x2 = .ok d → Step.runOwn c.T d x1 = .ok D →
+    (Step.runOwn_inv chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc').congr rfl
+  have hqCr := Step.runOwn_queue chk.sites chk.reach (c'.withFresh a0.state.fresh) hinvc hqc x1 hCr
+  have hnoD : ∀ d D, Step.runOwn a0 x2 = .ok d → Step.runOwn d x1 = .ok D →
       orderTerm _root_.id a0.state.nextId D ≠ orderTerm _root_.id a0.state.nextId A := by
     intro d D hd hD heq
     have hfd1 : ¬ Holds M d1.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eD1.2 hc5).1 h
       rw [hd] at hg; cases hg
-    have hD1d : AccRel M L c.T (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ acc_of_encode eD1.2 hc5 hfd1
+    have hD1d : AccRel M L (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ acc_of_encode eD1.2 hc5 hfd1
     obtain ⟨hdr, hdm, hdf, hdn, hdnow, osd, hdown, hdq, -⟩ := hD1d.ends
     have eD2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hnowOf hdnow) hdf hdn
       hdq hdm (eff := .var (commuteVar v)) x1 hreach1 he1 hk1 h6 hy1
@@ -828,17 +828,17 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
     have hfd2 : ¬ Holds M d2.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eD2.2 hc6').1 h
       rw [hD] at hg; cases hg
-    have hj := AccRel.bind (g := fun d' => Step.runOwn c.T d' x1) (acc_of_encode eD1.2 hc5 hfd1)
+    have hj := AccRel.bind (g := fun d' => Step.runOwn d' x1) (acc_of_encode eD1.2 hc5 hfd1)
       fun d' os hr hown hrec hms hfr hn hq hO => by
         rw [hd] at hr; cases hr
         obtain rfl : os = osd := List.append_cancel_left (hown.symm.trans hdown)
         exact acc_of_encode eD2.2 hc6' hfd2
     rw [hd] at hj
-    have hDacc : AccRel M L c.T (shapes v) a0 (d1.done.join d2.done) d2.fresh 0 (.ok D) := by
+    have hDacc : AccRel M L (shapes v) a0 (d1.done.join d2.done) d2.fresh 0 (.ok D) := by
       unfold EventsOut.join; simpa [bind, Except.bind, hD] using hj
-    have hqd := Step.runOwn_queue c.T chk.sites chk.reach a0 hinv hqk x2 hd
-    have hinvd := Step.runOwn_inv c.T chk.sites chk.reach a0 hinv x2 hd
-    have hqD := Step.runOwn_queue c.T chk.sites chk.reach d hinvd hqd x1 hD
+    have hqd := Step.runOwn_queue chk.sites chk.reach a0 hinv hqk x2 hd
+    have hinvd := Step.runOwn_inv chk.sites chk.reach a0 hinv x2 hd
+    have hqD := Step.runOwn_queue chk.sites chk.reach d hinvd hqd x1 hD
     exact hsD hc5 hc6' hfd1 hfd2 (sameT_holds chk hAacc hDacc heqE heqN heqO hsameD (k := D.state.fresh) heq.symm hnd hqA hqD)
   rw [hc', hA, hCan Cr hCr]
   have hsC' : orderTerm _root_.id a0.state.nextId
@@ -852,19 +852,19 @@ theorem commute_cti {c : CheckedSpec} {v : ServiceV} (hv : v ∈ c.spec.services
       ((Cr.withFresh (a0.state.fresh + 2)).mapWire (wireSwap a0.state.nextId c'.state.nextId Cr.state.nextId)
         wireSwap_inj fun _ => wireSwap_lt) ≠
       orderTerm _root_.id a0.state.nextId A := fun heq => by
-    obtain ⟨hl, hag⟩ := Step.actual_canon c.T hev hsa hb1 hb2'
+    obtain ⟨hl, hag⟩ := Step.actual_canon hev hsa hb1 hb2'
     rcases hl with ⟨-, hf⟩ | ⟨d, -, -, hd, -⟩
     · rw [hc'] at hf; exact hf.elim
     rcases hag d hd with h | ⟨-, hf⟩
-    · cases hD : Step.runOwn c.T d x1 with
+    · cases hD : Step.runOwn d x1 with
       | error => rw [hD, hCan Cr hCr] at h; exact h.elim
-      | ok D => exact hnoD d D hd hD ((swap_meets c.T hev hsa hb1 hb2' hd hD (hCan Cr hCr)).trans heq)
+      | ok D => exact hnoD d D hd hD ((swap_meets hev hsa hb1 hb2' hd hD (hCan Cr hCr)).trans heq)
     · rw [hCan Cr hCr] at hf; exact hf.elim
   simp only [sameUpToSwap, List.any_cons, List.any_nil, Bool.or_false, beq_eq_false_iff_ne.2 hsC', beq_eq_false_iff_ne.2 hsw, Bool.false_or]
-  cases hd : Step.runOwn c.T a0 x2 with
+  cases hd : Step.runOwn a0 x2 with
   | error => rfl
   | ok d =>
-    cases hD : Step.runOwn c.T d x1 with
+    cases hD : Step.runOwn d x1 with
     | error => simp only [bind, Except.bind, hD]; rfl
     | ok D => simp only [bind, Except.bind, hD, beq_eq_false_iff_ne.2 (hnoD d D hd hD)]; rfl
 

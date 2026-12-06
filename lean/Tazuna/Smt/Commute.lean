@@ -90,7 +90,7 @@ structure CommuteSteps (L : Layout) (v : ServiceV) (shs : List (PendingShape v.e
 
 def commuteStep (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (now : Term .int)
     (t : StepTerms L v (shapes v)) (eff : Term (.dt senv.dE)) (k : OwnPlace L v.event) : Except EncodeGap (Encoded (OwnKindStep L v (shapes v))) :=
-  encodeOwnKind L T P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
+  encodeOwnKind L P v (shapes v) senv (L.effectsOf v.event).length apply t.done.records now t.fresh t.done.nextId
     t.done.queued eff t.done.tables k (L.ownsOf v.event)[k] (List.getElem_mem k.2)
 
 def commuteStart (S : SymState L v (shapes v)) (fresh : Term .int) : StepTerms L v (shapes v) :=
@@ -98,7 +98,7 @@ def commuteStart (S : SymState L v (shapes v)) (fresh : Term .int) : StepTerms L
 
 def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : Term (.dt senv.dE)) (k1 k2 : OwnPlace L v.event) : Except EncodeGap (CommuteSteps L v (shapes v)) := do
   let (apply, ca) ← v.apply.code L
-  let step := commuteStep L T P v senv apply S.now
+  let step := commuteStep L P v senv apply S.now
   let a1 ← step (commuteStart L v S S.fresh) e1 k1
   let a2 ← step a1.out.terms e2 k2
   let b1 ← step (commuteStart L v S (.add S.fresh (.int 1))) e2 k2
@@ -109,7 +109,7 @@ def commuteSteps (S : SymState L v (shapes v)) (e1 e2 : Term (.dt senv.dE)) (k1 
 
 def encodeCommute (S : SymState L v (shapes v)) (e1 e2 : Term (.dt senv.dE)) (k1 k2 : OwnPlace L v.event) (base : Nat) :
     Except EncodeGap CommuteOut := do
-  let r ← commuteSteps L T P v senv S e1 e2 k1 k2
+  let r ← commuteSteps L P v senv S e1 e2 k1 k2
   let a1 := r.a1.out.terms
   let a2 := r.a2.out.terms
   let b1 := r.b1.out.terms
@@ -160,7 +160,7 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
   let n := commuteVar v
-  let o ← encodeCommute L T P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
+  let o ← encodeCommute L P v senv S (.var n) (.var (n + 1)) k1 k2 (n + 2)
   let ctx := stateContext coded
   let tests := [Term.is senv.dE (L.ownCtor v.event k1) (.var n), .is senv.dE (L.ownCtor v.event k2) (.var (n + 1))]
   let w1 ← need (lacksDatas (L.ownsOf v.event)[k1].fields) (ownAtoms L v.event senv.dE .wf k1 (.var n))
@@ -273,14 +273,14 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV} {coded : StateCoded L v}
 
 theorem commuteSteps_ok {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {e1 e2 : Term (.dt senv.dE)} {k1 k2 : OwnPlace L v.event} {r : CommuteSteps L v (shapes v)}
-    (h : commuteSteps L T P v senv S e1 e2 k1 k2 = .ok r) :
+    (h : commuteSteps L P v senv S e1 e2 k1 k2 = .ok r) :
     ∃ apply ca x1 x2, v.apply.code L = .ok (apply, ca) ∧
-      commuteStep L T P v senv apply S.now (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
-      commuteStep L T P v senv apply S.now r.a1.out.terms e2 k2 = .ok r.a2 ∧
-      commuteStep L T P v senv apply S.now (commuteStart L v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
-      commuteStep L T P v senv apply S.now { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
-      commuteStep L T P v senv apply S.now (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
-      commuteStep L T P v senv apply S.now r.d1.out.terms e1 k1 = .ok r.d2 ∧
+      commuteStep L P v senv apply S.now (commuteStart L v S S.fresh) e1 k1 = .ok r.a1 ∧
+      commuteStep L P v senv apply S.now r.a1.out.terms e2 k2 = .ok r.a2 ∧
+      commuteStep L P v senv apply S.now (commuteStart L v S (.add S.fresh (.int 1))) e2 k2 = .ok r.b1 ∧
+      commuteStep L P v senv apply S.now { r.b1.out.terms with fresh := S.fresh } e1 k1 = .ok r.b2 ∧
+      commuteStep L P v senv apply S.now (commuteStart L v S S.fresh) e2 k2 = .ok r.d1 ∧
+      commuteStep L P v senv apply S.now r.d1.out.terms e1 k1 = .ok r.d2 ∧
       ownCodesT L P v (L.ownsOf v.event)[k1] = .ok x1 ∧ ownCodesT L P v (L.ownsOf v.event)[k2] = .ok x2 ∧
       r.codes = allT [ca, x1, x2] := by
   obtain ⟨⟨apply, ca⟩, happ, h⟩ := bind_ok.1 h
@@ -441,8 +441,8 @@ theorem own_key {x : OwnEffectV v.event} {senv : ServiceEnv L v (shapes v)} {z :
 
 theorem machines_of_eq : (ms : List (MachineV v.records v.event)) →
     (∀ m ∈ ms, m.key.comparable = true ∧ m.state.comparable = true) →
-    {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L T ms xs sa →
-    MachinesRel M L T ms ys sb → {c : Term .bool} → tablesEqT L ms xs ys = .ok c → Holds M c →
+    {xs ys : PerMachine (fun m => Term (L.sort m.table)) ms} → {sa sb : Step.Machines ms} → MachinesRel M L ms xs sa →
+    MachinesRel M L ms ys sb → {c : Term .bool} → tablesEqT L ms xs ys = .ok c → Holds M c →
     Step.Machines.Rel ValRen.refl sa sb
   | [], _, .nil, .nil, .nil, .nil, _, _, _, _, _ => trivial
   | m :: ms, hc, .cons x xs, .cons y ys, .cons ia sa, .cons ib sb, ⟨⟨ta, hta, hia⟩, ha⟩, ⟨⟨tb, htb, hib⟩, hb⟩, c, h,
@@ -478,7 +478,7 @@ theorem WitnessesOk.right {M : Model} {w : Nat} {B C : List ComparedBag} (h : Wi
 
 theorem rel_of_runs {P : List AnySite} (chk : Checked P T v) {a0 A X : Step.Acc v}
     (h0 : Step.Acc.Rel ⟨ValRen.refl, PartialBijection.refl⟩ a0 a0) {oA oX : EventsOut L v (shapes v)} {fA fX : Term .int}
-    (hA : AccRel M L T (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L T (shapes v) a0 oX fX 0 (.ok X))
+    (hA : AccRel M L (shapes v) a0 oA fA 0 (.ok A)) (hX : AccRel M L (shapes v) a0 oX fX 0 (.ok X))
     {w : Nat} {eqE : EqT (L.sort v.event)} {eqN : EqT (L.sort (pendingEntry (shapes v)))}
     {eqO : EqT (L.sort (.dsl .effect [v.event]))} (heqE : eqFn L v.event = .ok eqE)
     (heqN : eqFn L (pendingEntry (shapes v)) = .ok eqN) (heqO : ownEqT L v.event = .ok eqO) {c : Term .bool}
@@ -532,9 +532,9 @@ theorem fault_iff_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v}
     {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term .bool} {q0 : Nat}
     (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
-      | some f => Step.runOwn T a x = .error f
-      | none => AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x))
-    (hc : Holds M c) : Holds M st.fault ↔ ∃ g, Step.runOwn T a x = .error g := by
+      | some f => Step.runOwn a x = .error f
+      | none => AccRel M L shs a st.done st.fresh q0 (Step.runOwn a x))
+    (hc : Holds M c) : Holds M st.fault ↔ ∃ g, Step.runOwn a x = .error g := by
   obtain ⟨h1, h2⟩ := he hc
   revert h2
   cases hk : ko.fault? M with
@@ -550,9 +550,9 @@ theorem acc_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : 
     {ko : OwnKindOut L v shs} {st : StepTerms L v shs} {c : Term .bool} {q0 : Nat}
     (he : Holds M c → st.fault.denote M = .bool (ko.fault? M).isSome ∧
       match ko.fault? M with
-      | some f => Step.runOwn T a x = .error f
-      | none => AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x))
-    (hc : Holds M c) (hf : ¬ Holds M st.fault) : AccRel M L T shs a st.done st.fresh q0 (Step.runOwn T a x) := by
+      | some f => Step.runOwn a x = .error f
+      | none => AccRel M L shs a st.done st.fresh q0 (Step.runOwn a x))
+    (hc : Holds M c) (hf : ¬ Holds M st.fault) : AccRel M L shs a st.done st.fresh q0 (Step.runOwn a x) := by
   obtain ⟨h1, h2⟩ := he hc
   revert h2
   cases hk : ko.fault? M with
@@ -561,7 +561,7 @@ theorem acc_of_encode {shs : List (PendingShape v.event)} {a : Step.Acc v} {x : 
 
 theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (senv : ServiceEnv L v (shapes v))
-    {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state) (hinv : Step.PendingInv P a0.state)
+    {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state) (hinv : Step.PendingInv P a0.state)
     (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0) {t1 t2 : Term (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
     (hb2 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x2)
@@ -569,10 +569,10 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
-    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o)
+    {o : CommuteOut} {w : Nat} (henc : encodeCommute L P v senv S t1 t2 k1 k2 w = .ok o)
     (hcodes : Holds M o.codes) (hcond : Holds M o.cond) (hviol : ¬ Holds M o.viol) (hw : WitnessesOk M o.w o.bags) :
-    Step.Commutes T a0 x1 x2 := by
-  have hac := (Step.actual_canon T hv hsa hb1 hb2).2
+    Step.Commutes a0 x1 x2 := by
+  have hac := (Step.actual_canon hv hsa hb1 hb2).2
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
@@ -611,25 +611,25 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     rw [holds_ite] at hc2
     simpa [Holds, show (a1.fault.denote M).toBool = false by simpa [Holds] using hfa1] using hc2
   have hA1 := acc_of_encode eA1.2 hc1 hfa1
-  have hA1b : AccRel M L T (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
+  have hA1b : AccRel M L (shapes v) a0 a1.done a1.fresh 0 (.ok b) := hb ▸ hA1
   obtain ⟨hbr, hbm, hbf, hbn, hbnow, osb, hbown, hbq, -⟩ := hA1b.ends
   have eA2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hnowOf hbnow) hbf hbn hbq hbm x2 hreach2 he2 hk2 h2 hy2
-  have hqb := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x1 hb
-  have hinvb := Step.runOwn_inv T chk.sites chk.reach a0 hinv x1 hb
-  have hfb := Step.runOwn_fresh T hb
+  have hqb := Step.runOwn_queue chk.sites chk.reach a0 hinv hqk x1 hb
+  have hinvb := Step.runOwn_inv chk.sites chk.reach a0 hinv x1 hb
+  have hfb := Step.runOwn_fresh hb
   have hv1 : ¬ Holds M _ := fun h => hviol ((holds_and _ _).2 ⟨(holds_not _).2 hfa1, h⟩)
-  have runA : ¬ Holds M a2.fault → ∃ A, Step.runOwn T b x2 = .ok A ∧
-      AccRel M L T (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) ∧ Step.QueueOk P A ∧
+  have runA : ¬ Holds M a2.fault → ∃ A, Step.runOwn b x2 = .ok A ∧
+      AccRel M L (shapes v) a0 (a1.done.join a2.done) a2.fresh 0 (.ok A) ∧ Step.QueueOk P A ∧
       A.state.fresh = a0.state.fresh + 2 := fun hfa2 => by
     have hA2 := acc_of_encode eA2.2 hc2' hfa2
     obtain ⟨A, hA⟩ := hA2.ok
-    have hj := AccRel.bind (g := fun b' => Step.runOwn T b' x2) hA1 fun b' os hr hown hrec hms hfr hn hq hO => by
+    have hj := AccRel.bind (g := fun b' => Step.runOwn b' x2) hA1 fun b' os hr hown hrec hms hfr hn hq hO => by
       rw [hb] at hr; cases hr
       obtain rfl : os = osb := List.append_cancel_left (hown.symm.trans hbown)
       exact hA2
     rw [hb] at hj
-    refine ⟨A, hA, by unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj, Step.runOwn_queue T chk.sites chk.reach b hinvb hqb x2 hA, ?_⟩
-    rw [Step.runOwn_fresh T hA, hfb]
+    refine ⟨A, hA, by unfold EventsOut.join; simpa [bind, Except.bind, hA] using hj, Step.runOwn_queue chk.sites chk.reach b hinvb hqb x2 hA, ?_⟩
+    rw [Step.runOwn_fresh hA, hfb]
   refine ⟨fun c hc => ?_, fun g hg => ?_⟩
   · have hfb1 : ¬ Holds M b1.fault := fun h => by
       obtain ⟨g, hg⟩ := (fault_iff_of_encode eC1.2 hc3).1 h
@@ -641,7 +641,7 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       rw [holds_ite] at hc4
       simpa [Holds, show (b1.fault.denote M).toBool = false by simpa [Holds] using hfb1] using hc4
     have hC1 := acc_of_encode eC1.2 hc3 hfb1
-    have hC1c : AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c) := hc ▸ hC1
+    have hC1c : AccRel M L (shapes v) (a0.withFresh (a0.state.fresh + 1)) b1.done b1.fresh 0 (.ok c) := hc ▸ hC1
     obtain ⟨hcr, hcm, -, hcn, hcnow, osc, hcown, hcq, -⟩ := hC1c.ends
     have hff : S.fresh.denote M = .int (Int.ofNat (c.withFresh a0.state.fresh).state.fresh) := by
       simp only [Step.Acc.withFresh]; rw [hR.fresh]
@@ -659,20 +659,20 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       obtain ⟨A, hA, hAacc, hqA, hfA⟩ := runA ha2
       have hC2 := acc_of_encode eC2.2 hc4' hb2
       obtain ⟨Cr, hCr⟩ := hC2.ok
-      have hj := AccRel.bind (g := fun c' => Step.runOwn T (c'.withFresh a0.state.fresh) x1) hC1
+      have hj := AccRel.bind (g := fun c' => Step.runOwn (c'.withFresh a0.state.fresh) x1) hC1
         fun c' os hr hown hrec hms hfr hn hq hO => by
           rw [hc] at hr; cases hr
           obtain rfl : os = osc := List.append_cancel_left (hown.symm.trans hcown)
           exact AccRel.of_fresh hC2
       rw [hc] at hj
-      have hCacc : AccRel M L T (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) :=
+      have hCacc : AccRel M L (shapes v) a0 (b1.done.join b2.done) b2.fresh 0 (.ok Cr) :=
         AccRel.of_fresh (k := a0.state.fresh + 1)
-          (show AccRel M L T (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
+          (show AccRel M L (shapes v) (a0.withFresh (a0.state.fresh + 1)) (b1.done.join b2.done) b2.fresh 0 (.ok Cr) by
             unfold EventsOut.join; simpa [bind, Except.bind, hCr] using hj)
-      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
       have hinvc : Step.PendingInv P (c.withFresh a0.state.fresh).state :=
-        (Step.runOwn_inv T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc).congr rfl
-      have hqCr := Step.runOwn_queue T chk.sites chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
+        (Step.runOwn_inv chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) x2 hc).congr rfl
+      have hqCr := Step.runOwn_queue chk.sites chk.reach (c.withFresh a0.state.fresh) hinvc hqc x1 hCr
       obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hCacc heqE heqN heqO hsameC hsC hw.left hqA hqCr
       have hlt : ∀ i < Cr.state.nextId, wireSwap a0.state.nextId c.state.nextId Cr.state.nextId i < Cr.state.nextId :=
         fun _ h => wireSwap_lt h
@@ -691,24 +691,24 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
       have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h5 hy2
       have hD1 := acc_of_encode eD1.2 hc5 hfd1
       obtain ⟨d, hd⟩ := hD1.ok
-      have hD1d : AccRel M L T (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ hD1
+      have hD1d : AccRel M L (shapes v) a0 d1.done d1.fresh 0 (.ok d) := hd ▸ hD1
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, osd, hdown, hdq, -⟩ := hD1d.ends
       have eD2 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hnowOf hdnow) hdf hdn hdq hdm x1 hreach1 he1 hk1 h6 hy1
       have hD2 := acc_of_encode eD2.2 hc6 hfd2
       obtain ⟨D, hD⟩ := hD2.ok
-      have hj := AccRel.bind (g := fun d' => Step.runOwn T d' x1) hD1 fun d' os hr hown hrec hms hfr hn hq hO => by
+      have hj := AccRel.bind (g := fun d' => Step.runOwn d' x1) hD1 fun d' os hr hown hrec hms hfr hn hq hO => by
         rw [hd] at hr; cases hr
         obtain rfl : os = osd := List.append_cancel_left (hown.symm.trans hdown)
         exact hD2
       rw [hd] at hj
-      have hDacc : AccRel M L T (shapes v) a0 (d1.done.join d2.done) d2.fresh 0 (.ok D) := by
+      have hDacc : AccRel M L (shapes v) a0 (d1.done.join d2.done) d2.fresh 0 (.ok D) := by
         unfold EventsOut.join; simpa [bind, Except.bind, hD] using hj
-      have hqd := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x2 hd
-      have hinvd := Step.runOwn_inv T chk.sites chk.reach a0 hinv x2 hd
-      have hqD := Step.runOwn_queue T chk.sites chk.reach d hinvd hqd x1 hD
+      have hqd := Step.runOwn_queue chk.sites chk.reach a0 hinv hqk x2 hd
+      have hinvd := Step.runOwn_inv chk.sites chk.reach a0 hinv x2 hd
+      have hqD := Step.runOwn_queue chk.sites chk.reach d hinvd hqd x1 hD
       obtain ⟨W, hfix, hrel, hnext, hle⟩ := rel_of_runs chk h0 hAacc hDacc heqE heqN heqO hsameD hsD hw.right hqA hqD
       have hfD : D.state.fresh = a0.state.fresh + 2 := by
-        rw [Step.runOwn_fresh T hD, Step.runOwn_fresh T hd]
+        rw [Step.runOwn_fresh hD, Step.runOwn_fresh hd]
       have hsame : Step.Same a0.state.fresh a0.state.nextId A D :=
         .base ⟨PartialBijection.refl, W, hrel, hfA.trans hfD.symm, hnext, hle, fun _ _ => rfl, hfix⟩
       have h2 := hac d hd
@@ -721,22 +721,22 @@ theorem commute_terms {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     obtain ⟨g2, hg2⟩ := (fault_iff_of_encode eA2.2 hc2').1 ha2
     rw [hg2]
     trivial
-def CommuteFits (S : Ty → Nat) (T : List TypeDecl) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
-  ownFits S T a0.state e1 ∧ ownFits S T (a0.withFresh (a0.state.fresh + 1)).state e2 ∧
-    (∀ b, Step.runOwn T a0 e1 = .ok b → ownFits S T b.state e2) ∧
-    (∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
-      ownFits S T (c.withFresh a0.state.fresh).state e1) ∧
-    ownFits S T a0.state e2 ∧ ∀ d, Step.runOwn T a0 e2 = .ok d → ownFits S T d.state e1
+def CommuteFits (S : Ty → Nat) (a0 : Step.Acc v) (e1 e2 : OwnEffectV v.event) : Prop :=
+  ownFits S a0.state e1 ∧ ownFits S (a0.withFresh (a0.state.fresh + 1)).state e2 ∧
+    (∀ b, Step.runOwn a0 e1 = .ok b → ownFits S b.state e2) ∧
+    (∀ c, Step.runOwn (a0.withFresh (a0.state.fresh + 1)) e2 = .ok c →
+      ownFits S (c.withFresh a0.state.fresh).state e1) ∧
+    ownFits S a0.state e2 ∧ ∀ d, Step.runOwn a0 e2 = .ok d → ownFits S d.state e1
 
 theorem commute_fits {P : List AnySite} (chk : Checked P T v)
-    (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L T (shapes v) S a0.state)
+    (senv : ServiceEnv L v (shapes v)) {S : SymState L v (shapes v)} {a0 : Step.Acc v} (hR : StateRel M L (shapes v) S a0.state)
     (hinv : Step.PendingInv P a0.state) (hqk : Step.QueueOk P a0) {t1 t2 : Term (.dt senv.dE)} {x1 x2 : OwnEffectV v.event}
     (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (t1.denote M)) (hx2 : RelV L (.dsl .effect [v.event]) (EffectV.own x2) (t2.denote M))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P)
     {k1 k2 : OwnPlace L v.event} (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) t1))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) t2))
-    {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
-    Holds M o.cond ↔ CommuteFits L.count T a0 x1 x2 := by
+    {o : CommuteOut} {w : Nat} (henc : encodeCommute L P v senv S t1 t2 k1 k2 w = .ok o) (hcodes : Holds M o.codes) :
+    Holds M o.cond ↔ CommuteFits L.count a0 x1 x2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, h1, h2, h3, h4, h5, h6, hq1, hq2, hrc⟩ := commuteSteps_ok hr
   obtain ⟨⟨⟨ko1, a1⟩, c1⟩, ⟨⟨ko2, a2⟩, c2⟩, ⟨⟨ko3, b1⟩, c3⟩, ⟨⟨ko4, b2⟩, c4⟩, ⟨⟨ko5, d1⟩, c5⟩, ⟨⟨ko6, d2⟩, c6⟩, codes⟩ := r
@@ -759,8 +759,8 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     simp only [Term.denote, hR.fresh, Val.toInt, Step.Acc.withFresh]; push_cast; rfl
   have eC1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) (a0.withFresh (a0.state.fresh + 1)) happ hca senv
     hR.records hR.now hfr1 hR.nextId hq0 hR.machines x2 hreach2 he2 hk2 h3 hy2
-  have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn T a0 x1 = .error g) ∧
-      ∀ b, Step.runOwn T a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count T b.state x2) := fun hc1 => by
+  have second1 : Holds M c1 → (Holds M a1.fault ↔ ∃ g, Step.runOwn a0 x1 = .error g) ∧
+      ∀ b, Step.runOwn a0 x1 = .ok b → (Holds M c2 ↔ ownFits L.count b.state x2) := fun hc1 => by
     obtain ⟨hfA1, hA1⟩ := eA1.2 hc1
     revert hA1
     cases hko1 : ko1.fault? M with
@@ -774,13 +774,13 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hb⟩ := hA1.ok; rw [hb] at hg; cases hg
       rw [hb] at hA1
       obtain ⟨hbr, hbm, hbf, hbn, hbnow, _, -, hbq, -⟩ := hA1.ends
-      have hqb := Step.runOwn_queue T chk.sites chk.reach a0 hinv hqk x1 hb
+      have hqb := Step.runOwn_queue chk.sites chk.reach a0 hinv hqk x1 hb
       exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) b happ hca senv hbr (hR.now.trans (by rw [hbnow])) hbf hbn
         hbq hbm x2 hreach2 he2 hk2 h2 hy2).1
   have eD1 := ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) a0 happ hca senv hR.records hR.now hR.fresh hR.nextId hq0
     hR.machines x2 hreach2 he2 hk2 h5 hy2
-  have second5 : Holds M c5 → (Holds M d1.fault ↔ ∃ g, Step.runOwn T a0 x2 = .error g) ∧
-      ∀ d, Step.runOwn T a0 x2 = .ok d → (Holds M c6 ↔ ownFits L.count T d.state x1) := fun hc5 => by
+  have second5 : Holds M c5 → (Holds M d1.fault ↔ ∃ g, Step.runOwn a0 x2 = .error g) ∧
+      ∀ d, Step.runOwn a0 x2 = .ok d → (Holds M c6 ↔ ownFits L.count d.state x1) := fun hc5 => by
     obtain ⟨hfD1, hD1⟩ := eD1.2 hc5
     revert hD1
     cases hko5 : ko5.fault? M with
@@ -796,9 +796,9 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       obtain ⟨hdr, hdm, hdf, hdn, hdnow, _, -, hdq, -⟩ := hD1.ends
       exact (ownKind_encode chk hshs (shapesHold_shapes chk.sites chk.reach) d happ hca senv hdr (hR.now.trans (by rw [hdnow])) hdf hdn
         hdq hdm x1 hreach1 he1 hk1 h6 hy1).1
-  have second3 : Holds M c3 → (Holds M b1.fault ↔ ∃ g, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
-      ∀ c, Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 = .ok c →
-        (Holds M c4 ↔ ownFits L.count T (c.withFresh a0.state.fresh).state x1) := fun hc3 => by
+  have second3 : Holds M c3 → (Holds M b1.fault ↔ ∃ g, Step.runOwn (a0.withFresh (a0.state.fresh + 1)) x2 = .error g) ∧
+      ∀ c, Step.runOwn (a0.withFresh (a0.state.fresh + 1)) x2 = .ok c →
+        (Holds M c4 ↔ ownFits L.count (c.withFresh a0.state.fresh).state x1) := fun hc3 => by
     obtain ⟨hfC1, hC1⟩ := eC1.2 hc3
     revert hC1
     cases hko3 : ko3.fault? M with
@@ -812,7 +812,7 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
       · obtain ⟨_, hc⟩ := hC1.ok; rw [hc] at hg; cases hg
       rw [hc] at hC1
       obtain ⟨hcr, hcm, -, hcn, hcnow, _, -, hcq, -⟩ := hC1.ends
-      have hqc := Step.runOwn_queue T chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
+      have hqc := Step.runOwn_queue chk.sites chk.reach (a0.withFresh (a0.state.fresh + 1)) (hinv.congr rfl) hqk x2 hc
       have hff : S.fresh.denote M = .int (Int.ofNat (c.withFresh a0.state.fresh).state.fresh) := by
         simp only [Step.Acc.withFresh]; rw [hR.fresh]
       have hnow' : S.now.denote M = .int (c.withFresh a0.state.fresh).state.now := by
@@ -851,13 +851,13 @@ theorem commute_fits {P : List AnySite} (chk : Checked P T v)
     obtain ⟨hf5, hs5⟩ := second5 hc5
     refine ⟨hc1, hc3, (ite_iff hf1 fun _ => Iff.rfl).2 fun hn => ?_, (ite_iff hf3 fun _ => Iff.rfl).2 fun hn => ?_,
       hc5, (ite_iff hf5 fun _ => Iff.rfl).2 fun hn => ?_⟩
-    · cases hr : Step.runOwn T a0 x1 with
+    · cases hr : Step.runOwn a0 x1 with
       | error g => exact absurd ⟨g, hr⟩ hn
       | ok b => exact (hs1 b hr).2 (hp2 b hr)
-    · cases hr : Step.runOwn T (a0.withFresh (a0.state.fresh + 1)) x2 with
+    · cases hr : Step.runOwn (a0.withFresh (a0.state.fresh + 1)) x2 with
       | error g => exact absurd ⟨g, hr⟩ hn
       | ok c => exact (hs3 c hr).2 (hp4 c hr)
-    · cases hr : Step.runOwn T a0 x2 with
+    · cases hr : Step.runOwn a0 x2 with
       | error g => exact absurd ⟨g, hr⟩ hn
       | ok d => exact (hs5 d hr).2 (hp6 d hr)
 
@@ -865,7 +865,7 @@ def CommuteCodesFit (L : Layout) (P : List AnySite) (v : ServiceV) (k1 k2 : OwnP
   (v.apply.fits L.count).1 ∧ ∀ k ∈ [k1, k2], ownCodesFit L.count (ownShape v P (L.ownsOf v.event)[k])
 
 theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : Term (.dt senv.dE)}
-    {k1 k2 : OwnPlace L v.event} {o : CommuteOut} {w : Nat} (henc : encodeCommute L T P v senv S t1 t2 k1 k2 w = .ok o) :
+    {k1 k2 : OwnPlace L v.event} {o : CommuteOut} {w : Nat} (henc : encodeCommute L P v senv S t1 t2 k1 k2 w = .ok o) :
     Holds M o.codes ↔ CommuteCodesFit L P v k1 k2 := by
   obtain ⟨r, hr, henc⟩ := bind_ok.1 henc
   obtain ⟨apply, ca, y1, y2, happ, -, -, -, -, -, -, hq1, hq2, hrc⟩ := commuteSteps_ok hr
@@ -875,22 +875,22 @@ theorem commute_codes {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S :
   show Holds M ca ∧ Holds M y1 ∧ Holds M y2 ↔ _
   simp only [(v.apply.code_exact (M := M) happ).1, ownCodesT_exact hq1, ownCodesT_exact hq2, CommuteCodesFit, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
 
-def CommuteLine (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def CommuteLine (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
-  ∃ bq tq, commuteQuestions L T P v senv coded p.1 p.2 = .ok (bq, tq) ∧ (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true) ∧
+  ∃ bq tq, commuteQuestions L P v senv coded p.1 p.2 = .ok (bq, tq) ∧ (Unsat L tq ∨ L.alone P v senv p.1 p.2 = true) ∧
     (Unsat L bq ∨ CommuteCodesFit L P v p.1 p.2 ∧ F)
 
 theorem CommuteLine.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v} {F G : Prop} (h : F → G) {p : OwnPlace L v.event × OwnPlace L v.event} :
-    CommuteLine L T P v senv coded F p → CommuteLine L T P v senv coded G p
+    CommuteLine L P v senv coded F p → CommuteLine L P v senv coded G p
   | ⟨bq, tq, hq, ht, hb⟩ => ⟨bq, tq, hq, ht, hb.imp_right fun ⟨hc, hf⟩ => ⟨hc, h hf⟩⟩
 
-def CommuteOk (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
+def CommuteOk (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes v))
     (coded : StateCoded L v) (F : Prop) (p : OwnPlace L v.event × OwnPlace L v.event) : Prop :=
-  CommuteLine L T P v senv coded F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
+  CommuteLine L P v senv coded F p ∨ L.commuteAsk P v senv p.1 p.2 = .none
 
 theorem CommuteOk.mono {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {F G : Prop} (h : F → G)
     {p : OwnPlace L v.event × OwnPlace L v.event} :
-    CommuteOk L T P v senv coded F p → CommuteOk L T P v senv coded G p :=
+    CommuteOk L P v senv coded F p → CommuteOk L P v senv coded G p :=
   Or.imp_left (CommuteLine.mono h)
 
 theorem _root_.Tazuna.Ir.OwnKey.holds_site {e : Ty} {key : OwnKey} {x : OwnEffectV e} {vals : List Val} (h : key.Holds L x vals) :
@@ -943,7 +943,7 @@ theorem ownPat_holds {P : List AnySite} (senv : ServiceEnv L v (shapes v)) {k : 
   · cases ha
 
 theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState L v (shapes v)} {s : State v}
-    (hR : StateRel M L T (shapes v) S s) {c : Term .bool} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
+    (hR : StateRel M L (shapes v) S s) {c : Term .bool} (h : namesPendingT L (shapes v) S.fresh S.pending = some c) :
     Holds M c ↔ ∀ Q : PartialBijection, Q.Fixes s.fresh → ∀ p ∈ s.pending,
       Step.Pending.Rel ⟨Q, PartialBijection.refl⟩ p p := by
   have hc : (pendingEntry (shapes v)).comparable = true :=
@@ -966,10 +966,10 @@ theorem namesPending_supp {P : List AnySite} (chk : Checked P T v) {S : SymState
 
 theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayout L)
     (senv : ServiceEnv L v (shapes v))
-    {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq))
+    {k1 k2 : OwnPlace L v.event} {bq tq : TypedScript} (hq : commuteQuestions L P v senv coded k1 k2 = .ok (bq, tq))
     (hM : ∀ n (h : n < bq.tys.length), VarSorted L bq.tys[n] (M.vars n))
     (hsel : LayoutSorted L bq.tys M) {s : State v}
-    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L T = some s)
+    (hS : (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode M L = some s)
     (hsupp : Step.StateBelowCounter s) (hsb : L.written.state s = true)
     {x1 x2 : OwnEffectV v.event} (hb1 : OwnEffectV.Rel (PartialBijection.below s.fresh) x1 x1)
     (hb2 : OwnEffectV.Rel (PartialBijection.below s.fresh) x2 x2) (hx1 : RelV L (.dsl .effect [v.event]) (EffectV.own x1) (M.vars (commuteVar v)))
@@ -977,7 +977,7 @@ theorem commute_unfold {P : List AnySite} (chk : Checked P T v) (hL : SortedLayo
     (ht1 : Holds M (.is senv.dE (L.ownCtor v.event k1) (.var (commuteVar v))))
     (ht2 : Holds M (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hreach1 : x1.Reach P) (hreach2 : x2.Reach P) :
-    ∃ o, encodeCommute L T P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2 (commuteVar v + 2) = .ok o ∧
+    ∃ o, encodeCommute L P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2 (commuteVar v + 2) = .ok o ∧
       (Unsat L bq → Holds M o.codes ∧ Holds M o.cond) ∧
       (Unsat L tq → x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site) →
         x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site) →
@@ -1050,8 +1050,8 @@ theorem commute_kinds (senv : ServiceEnv L v (shapes v)) {x1 x2 : OwnEffectV v.e
 
 theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {coded : StateCoded L v}
     {k1 k2 : OwnPlace L v.event}
-    {bq tq : TypedScript} (hq : commuteQuestions L T P v senv coded k1 k2 = .ok (bq, tq)) :
-    ∃ o, encodeCommute L T P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2
+    {bq tq : TypedScript} (hq : commuteQuestions L P v senv coded k1 k2 = .ok (bq, tq)) :
+    ∃ o, encodeCommute L P v senv (SymState.vars (L := L) 0) (.var (commuteVar v)) (.var (commuteVar v + 1)) k1 k2
       (commuteVar v + 2) = .ok o ∧ bq.tys = commuteQTys v o.w ∧ tq.tys = commuteQTys v o.w := by
   obtain ⟨o, ho, hq⟩ := bind_ok.1 hq
   iterate 7 obtain ⟨_, -, hq⟩ := bind_ok.1 hq
@@ -1060,7 +1060,7 @@ theorem commuteQuestions_tys {P : List AnySite} {senv : ServiceEnv L v (shapes v
 
 theorem encodeCommute_bags {P : List AnySite} {senv : ServiceEnv L v (shapes v)} {S : SymState L v (shapes v)} {t1 t2 : Term (.dt senv.dE)}
     {k1 k2 : OwnPlace L v.event} {base : Nat} {o : CommuteOut}
-    (henc : encodeCommute L T P v senv S t1 t2 k1 k2 base = .ok o) :
+    (henc : encodeCommute L P v senv S t1 t2 k1 k2 base = .ok o) :
     base ≤ o.w ∧ o.bags.length = 6 ∧ ∀ b ∈ o.bags, ∀ t ∈ slotParts b.left ++ slotParts b.right, t.2.varBound ≤ o.w := by
   iterate 6 obtain ⟨_, -, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -1077,13 +1077,13 @@ def WitFamily (w : Nat) (Mw : (Nat → Nat) → Model) : Prop :=
 theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivariant)
     (hL : SortedLayout L) (senv : ServiceEnv L v (shapes v))
     {a0 : Step.Acc v} {x1 x2 : OwnEffectV v.event} {k1 k2 : OwnPlace L v.event}
-    (hl : CommuteLine L T P v senv coded (CommuteFits L.count T a0 x1 x2) (k1, k2))
+    (hl : CommuteLine L P v senv coded (CommuteFits L.count a0 x1 x2) (k1, k2))
     (hna : L.alone P v senv k1 k2 = false)
     {M0 : Model} {Mw : Nat → (Nat → Nat) → Model} (hfam : ∀ w, commuteVar v + 2 ≤ w → WitFamily w (Mw w))
     (hbase : ∀ w ws n, n < commuteVar v + 2 → (Mw w ws).vars n = M0.vars n)
     (hM : ∀ w ws n (h : n < (commuteQTys v w).length), VarSorted L (commuteQTys v w)[n] ((Mw w ws).vars n))
     (hsel : ∀ w ws, LayoutSorted L (commuteQTys v w) (Mw w ws))
-    (hS : ∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L T = some a0.state)
+    (hS : ∀ w ws, (SymState.vars (L := L) (v := v) (shs := shapes v) 0).decode (Mw w ws) L = some a0.state)
     (hsupp : Step.StateBelowCounter a0.state)
     (hsb : L.written.state a0.state = true) (hqk : Step.QueueOk P a0) (hsa : Below Step.Acc.Self a0.state.fresh a0)
     (hb1 : Below (fun P x => OwnEffectV.Rel P x x) a0.state.fresh x1)
@@ -1095,7 +1095,7 @@ theorem commute_sound {P : List AnySite} (chk : Checked P T v) (hv : v.Equivaria
     (ht2 : Holds M0 (.is senv.dE (L.ownCtor v.event k2) (.var (commuteVar v + 1))))
     (hp1 : x1.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x1.site))
     (hp2 : x2.Fits (sendPat P (stepInputs (L := L) v (shapes v) senv.nT (stateWidth v)) x2.site)) :
-    Step.Commutes T a0 x1 x2 := by
+    Step.Commutes a0 x1 x2 := by
   obtain ⟨bq, tq, hq, htq, hbq⟩ := hl
   replace htq := htq.resolve_right (by rw [hna]; decide)
   obtain ⟨o, ho, hbt, -⟩ := commuteQuestions_tys hq

@@ -95,11 +95,11 @@ variable (L : Layout) (T : List TypeDecl)
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
     (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
-  let ⟨so, cs⟩ ← encodeSettle L T P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
+  let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
   let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
-  let (checks, ck) ← encodeInstChecks L T senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
+  let (checks, ck) ← encodeInstChecks L senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
   let cb := boundsT L so.terms.done.records so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
@@ -128,12 +128,12 @@ def EndVals.result {v : ServiceV} (e : EndVals v) (a : Step.Acc v)
                     Step.nodup_of_append a.state.pending_nodup a.state.pending_lt (Step.writes_nodup h) (Step.writes_ge h) },
     .accepted, a.events ++ e.events, a.out ++ e.written.map Step.Pending.line⟩
 
-structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
+structure Ended (M : Model) (L : Layout) (shs : List (PendingShape v.event)) (fo : FinishOut L v shs)
     (a : Step.Acc v) (r : Result v) (e : EndVals v) : Prop where
   written : ∃ effs : List (Requester × EffectV v.event), Forall2 (Step.Writes v.declared) (effs.zipIdx a.state.nextId) e.written
   result : r = e.result a written
   records : RelV L v.records (Ty.up _ v.records_data e.records) (fo.settle.terms.done.records.denote M)
-  machines : MachinesRel M L T v.machines fo.settle.terms.done.tables e.machines
+  machines : MachinesRel M L v.machines fo.settle.terms.done.tables e.machines
   fresh : fo.settle.terms.fresh.denote M = .int (e.fresh : Int)
   nextId : fo.settle.terms.done.nextId.denote M = .int ((a.state.nextId + e.written.length : Nat) : Int)
   pending : PendingRel L shs (fo.pending.denote M) (a.state.pending ++ e.written)
@@ -143,7 +143,7 @@ structure Ended (M : Model) (L : Layout) (T : List TypeDecl) (shs : List (Pendin
   fits : instFitsAt L.count v.machines e.records
   bounded : (L.written.records v.records e.records && L.written.instances v.machines e.machines) = true
 
-def Finished (M : Model) (L : Layout) (T : List TypeDecl)
+def Finished (M : Model) (L : Layout)
     (shs : List (PendingShape v.event)) (fo : FinishOut L v shs) (s0 : State v) (a : Step.Acc v)
     (r : Result v) : Prop :=
   fo.settle.faultT.denote M = .bool (fo.settle.fault? M).isSome ∧
@@ -151,12 +151,12 @@ def Finished (M : Model) (L : Layout) (T : List TypeDecl)
   | some f => r = ⟨s0, .halted (.fault f), [], []⟩
   | none => match (brokenIn M fo.invariants).map (InvariantRule.mk none) ++ checksBroken M v.machines fo.checks with
     | b :: bs => r = ⟨s0, .halted (.fault (.invariant (b :: bs))), [], []⟩
-    | [] => ∃ e, Ended M L T shs fo a r e
+    | [] => ∃ e, Ended M L shs fo a r e
 
-def finishFits (S : Ty → Nat) (w : Written) (T : List TypeDecl) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
+def finishFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)) (r : Except Fault (Step.Acc v)) :
     Prop :=
-  ∀ a1, r = .ok a1 → settleFits S T v.cascadeNat 0 a1 ∧
-    ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
+  ∀ a1, r = .ok a1 → settleFits S v.cascadeNat 0 a1 ∧
+    ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
       a2.state.pending.length ≤ S (pendingTable shs) ∧ v.invariants.appFits S (a2.state.records, ()) ∧
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
@@ -170,16 +170,16 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
     {now : Term .int} {fresh : Term .int} {pending : Term (L.sort (pendingTable shs))} (hnow : now.denote M = .int a.state.now)
     (hpend : PendingRel L shs (pending.denote M) a.state.pending)
-    {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L T shs a o fresh 0 r)
+    {o : EventsOut L v shs} {r : Except Fault (Step.Acc v)} (hdone : AccRel M L shs a o fresh 0 r)
     (hr : ∀ a1, r = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1)
     {live : Option (List SiteId)} (J : Step.Acc v → Prop)
     (hJl : ∀ b, J b → ∀ o ∈ b.own, ∀ l, live = some l → o.site ∈ l)
-    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn T b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
+    (hJr : ∀ b o b', J b → o ∈ b.own → Step.runOwn b o = .ok b' → J b') (hrJ : ∀ a1, r = .ok a1 → J a1)
     {fo : FinishOut L v shs} {c : Term .bool}
-    (henc : encodeFinish L T P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
+    (henc : encodeFinish L P live v shs senv apply inv now fresh pending o = .ok ⟨fo, c⟩)
     (hcx : SitesFit L P v) :
-    (Holds M c ↔ finishFits L.count L.written T shs r) ∧
-    (Holds M c → Finished M L T shs fo s0 a (Step.finish T s0 r)) := by
+    (Holds M c ↔ finishFits L.count L.written shs r) ∧
+    (Holds M c → Finished M L shs fo s0 a (Step.finish s0 r)) := by
   obtain ⟨recs1, ms1, fr1, evs1, effs1, os1, hr1, e1, e2, e3, e4, e5, e6, e7, e8⟩ := hdone
   obtain ⟨ps1, hps1⟩ := newsRel_writes e5
   have hl1 := forall2_zipIdx_length _ _ hps1
@@ -209,13 +209,13 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     have hn1 : o.nextId.denote M = .int (Int.ofNat a1.state.nextId) := by rw [← hA, e4, ← hl1]; rfl
     have hq1' : o.queued.denote M = .int ((a1.own.length : Nat) : Int) := by rw [← hA]; simpa [hown] using e6
     have e1' : RelV L v.records (Ty.up _ v.records_data a1.state.records) (o.records.denote M) := by rw [← hA]; exact e1
-    have e2' : MachinesRel M L T v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
+    have e2' : MachinesRel M L v.machines o.tables a1.state.machines := by rw [← hA]; exact e2
     have e3' : fresh.denote M = .int (Int.ofNat a1.state.fresh) := by rw [← hA]; exact e3
     have hnow1 : now.denote M = .int a1.state.now := by rw [← hA]; exact hnow
     obtain ⟨es, hrel⟩ := settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
-    have hfits : finishFits L.count L.written T shs r ↔ settleFits L.count T v.cascadeNat 0 a1 ∧
-        ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
+    have hfits : finishFits L.count L.written shs r ↔ settleFits L.count v.cascadeNat 0 a1 ∧
+        ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
           instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true := by
@@ -224,7 +224,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
     rw [hfits, holds_andT]
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
         (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
-        ∀ a2, Step.settleFrom T v.cascadeNat 0 a1 = .ok a2 →
+        ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
           a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
           instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true) := by
@@ -256,7 +256,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have ep := pending_exact hpend hS hw hh hp hq hpe
         have ei := invariants_exact v.invariants v.records_data hinvc hci0 recs2 f1 hi
         have ek := (instChecks_encode recs2 _ f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).1
-        have hall : ∀ a2, Step.settleFrom T v.cascadeNat 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
+        have hall : ∀ a2, Step.settleFrom v.cascadeNat 0 _ = .ok a2 ↔ a2 = _ := fun a2 => by
           rw [hr2 ps2 hps2]; exact ⟨fun h => by cases h; rfl, fun h => by rw [h]⟩
         have ef := instFitsT_exact v.records_data recs2 f1 v.machines hcf
         have eb := boundsT_iff (L := L) f1 f2
@@ -346,9 +346,9 @@ theorem finish_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
 
 theorem applyEvents_ok {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P) (a : Step.Acc v) (hown : a.own = [])
     (hinv : Step.PendingInv P a.state) (evs : List v.event.den0) :
-    ∀ a1, Step.applyEvents T a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
-  ⟨Step.applyEvents_inv T hP hv evs a hinv h,
-    Step.applyEvents_queue T hP hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
+    ∀ a1, Step.applyEvents a evs = .ok a1 → Step.PendingInv P a1.state ∧ Step.QueueOk P a1 := fun _ h =>
+  ⟨Step.applyEvents_inv hP hv evs a hinv h,
+    Step.applyEvents_queue hP hv evs a h hinv (by simp [Step.QueueOk, hown])⟩
 
 end
 

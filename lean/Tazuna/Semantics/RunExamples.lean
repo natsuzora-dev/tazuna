@@ -34,8 +34,8 @@ def at_ (t : Int) (evs : List Int) : Moment .int := ⟨t, evs⟩
 #guard respNext.violated [at_ 0 [1, 5], at_ 5 [2], at_ 11 []]
 #guard !respNext.violated [at_ 0 [1, 5], at_ 5 [2, 6], at_ 11 []]
 
-#guard (resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 11 none]
-#guard !(resp 5 99).violatedBy prelude s0 [cmd 1 5, .clock 10 none]
+#guard (resp 5 99).violatedBy s0 [cmd 1 5, .clock 11 none]
+#guard !(resp 5 99).violatedBy s0 [cmd 1 5, .clock 10 none]
 #guard Step.timely (after s0 [cmd 1 5, cmd 1 1]) 12
 #guard !Step.timely (after s0 [cmd 1 5, cmd 1 1]) 13
 def overdue : State svc := { after s0 [cmd 1 5, cmd 1 1] with now := 20 }
@@ -56,11 +56,11 @@ def targetTexts : List BehaviorTarget := targets prelude svc rules
   .request "mail" "ping"]
 
 def covered (xs : List (Input svc)) (x : Input svc) : Bool :=
-  (classes prelude svc x (step prelude svc (after s0 xs) x)).all fun c => targetTexts.contains c
+  (classes prelude svc x (step svc (after s0 xs) x)).all fun c => targetTexts.contains c
 
-#guard (classes prelude svc (cmd 1 500) (step prelude svc s0 (cmd 1 500))) == [.invalid "add" "small"]
+#guard (classes prelude svc (cmd 1 500) (step svc s0 (cmd 1 500))) == [.invalid "add" "small"]
 #guard covered [] (cmd 2 5) && covered [] (cmd 1 0) && covered [] (cmd 1 5)
-#guard (classes prelude svc (ring 10) (step prelude svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10))) ==
+#guard (classes prelude svc (ring 10) (step svc (after s0 [cmd 1 5, cmd 1 1]) (ring 10))) ==
   [.request "mail" "ping"]
 
 end Tazuna.Ir.RunExamples

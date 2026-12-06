@@ -95,11 +95,11 @@ def PendingSorted (shs : List (PendingShape v.event)) (w : Val) : Prop := Sorted
 
 def embedPending (shs : List (PendingShape v.event)) (tbl : PendingVal shs) : Option Val := embedV L (pendingTable shs) tbl
 
-def decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms →
+def decodeMachines : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Option (Step.Machines ms)
   | [], .nil => some .nil
   | m :: _, .cons x xs => (decodeV L m.table (x.denote M)).bind fun tbl =>
-    (decodeMachines T _ xs).map (.cons (instancesIn T m (Ty.down _ m.table_data tbl)))
+    (decodeMachines _ xs).map (.cons (instancesIn m (Ty.down _ m.table_data tbl)))
 
 def atomsMachinesT (W : AtomCheck) {r e : Ty} : (ms : List (MachineV r e)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Option (Term .bool)
@@ -115,34 +115,34 @@ def embedMachines : {ms : List (MachineV v.records v.event)} → Step.Machines m
   | m :: _, .cons insts sms =>
     (embedV L m.table (Ty.up _ m.table_data (m.tableOf insts))).bind fun w => (embedMachines sms).map (w :: ·)
 
-def MachinesRel (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms →
+def MachinesRel : (ms : List (MachineV v.records v.event)) → PerMachine (fun m => Term (L.sort m.table)) ms →
     Step.Machines ms → Prop
   | [], .nil, .nil => True
   | m :: ms, .cons x xs, .cons insts sms =>
-    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M) ∧ insts = instancesIn T m tbl) ∧
-      MachinesRel T ms xs sms
+    (∃ tbl, RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M) ∧ insts = instancesIn m tbl) ∧
+      MachinesRel ms xs sms
 
 def PendingRel (shs : List (PendingShape v.event)) (w : Val) (ps : List (Step.Pending v.event)) : Prop :=
   ∃ tbl, RelV L (pendingTable shs) tbl w ∧ (pendingList _ tbl).Perm ps
 
-structure StateRel (T : List TypeDecl) (shs : List (PendingShape v.event)) (S : SymState L v shs) (s : State v) : Prop where
+structure StateRel (shs : List (PendingShape v.event)) (S : SymState L v shs) (s : State v) : Prop where
   records : RelV L v.records (Ty.up _ v.records_data s.records) (S.records.denote M)
   now : S.now.denote M = .int s.now
   fresh : S.fresh.denote M = .int (Int.ofNat s.fresh)
   nextId : S.nextId.denote M = .int (Int.ofNat s.nextId)
   pending : PendingRel L shs (S.pending.denote M) s.pending
-  machines : MachinesRel M L T v.machines S.machines s.machines
+  machines : MachinesRel M L v.machines S.machines s.machines
 
 /-- The state whose data a model's values of the symbolic state are, with the pending requests of the shapes `shs`
-and the instances in the canonical order of the type table `T`; none where a pending wire id is not below the next
+and the instances in the canonical order; none where a pending wire id is not below the next
 one, which a question asserts (`pendingBelowT`). -/
-def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) (T : List TypeDecl) : Option (State v) :=
+def SymState.decode {shs : List (PendingShape v.event)} (S : SymState L v shs) : Option (State v) :=
   (decodeV L v.records (S.records.denote M)).bind fun r =>
   (intOf (S.now.denote M)).bind fun now =>
   (natOf (S.fresh.denote M)).bind fun fresh =>
   (natOf (S.nextId.denote M)).bind fun nextId =>
   (decodeV L (pendingTable shs) (S.pending.denote M)).bind fun tbl =>
-  (decodeMachines M L T v.machines S.machines).bind fun machines =>
+  (decodeMachines M L v.machines S.machines).bind fun machines =>
   if h : ∀ p ∈ pendingList shs tbl, p.id < nextId then
     some { records := Ty.down _ v.records_data r, machines, pending := pendingList shs tbl, now, fresh, nextId,
            pending_lt := h, pending_nodup := pendingList_nodup shs tbl }
@@ -261,17 +261,17 @@ theorem decode_pending (shs : List (PendingShape v.event)) {w : Val} {ps : List 
   obtain ⟨tbl, ht, rfl⟩ := map_some.1 h
   exact ⟨tbl, decode_rel _ _ _ ht, .refl _⟩
 
-theorem decode_machines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
-    {sms : Step.Machines ms} → decodeMachines M L T ms xs = some sms → MachinesRel M L T ms xs sms
+theorem decode_machines : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
+    {sms : Step.Machines ms} → decodeMachines M L ms xs = some sms → MachinesRel M L ms xs sms
   | [], .nil, _, h => by simp only [decodeMachines, Option.some.injEq] at h; subst h; trivial
   | m :: ms, .cons x xs, _, h => by
     obtain ⟨tbl, ht, h⟩ := bind_some.1 h
     obtain ⟨rest, hrest, rfl⟩ := map_some.1 h
     exact ⟨⟨Ty.down _ m.table_data tbl, by rw [Ty.up_down]; exact decode_rel _ _ _ ht, rfl⟩,
-      decode_machines T ms xs hrest⟩
+      decode_machines ms xs hrest⟩
 
-theorem decode_state {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {s : State v}
-    (h : S.decode M L T = some s) : StateRel M L T shs S s := by
+theorem decode_state {shs : List (PendingShape v.event)} {S : SymState L v shs} {s : State v}
+    (h : S.decode M L = some s) : StateRel M L shs S s := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
   obtain ⟨fr, hfr, h⟩ := bind_some.1 h
@@ -279,7 +279,7 @@ theorem decode_state {shs : List (PendingShape v.event)} {S : SymState L v shs} 
   obtain ⟨tbl, htbl, h⟩ := bind_some.1 h
   obtain ⟨sms, hsms, h⟩ := bind_some.1 h
   split at h <;> cases h
-  refine ⟨?_, intOf_eq hnow, natOf_eq hfr, natOf_eq hni, ⟨tbl, decode_rel _ _ _ htbl, .refl _⟩, decode_machines T _ _ hsms⟩
+  refine ⟨?_, intOf_eq hnow, natOf_eq hfr, natOf_eq hni, ⟨tbl, decode_rel _ _ _ htbl, .refl _⟩, decode_machines _ _ hsms⟩
   simpa [Ty.up_down] using decode_rel _ _ _ hrec
 
 theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) → (ws : List Val) →
@@ -291,9 +291,9 @@ theorem embedMachines_length : {ms : List (MachineV v.records v.event)} → (sms
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
     simp [embedMachines_length sms ws' hws']
 
-theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
-    (∀ sm ∈ sms.toSigma, InstancesOk T sm.1 sm.2.1) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (ws : List Val) →
-    embedMachines L sms = some ws → (tableTerms xs).map (·.2.denote M) = ws → decodeMachines M L T ms xs = some sms
+theorem decode_embedMachines : {ms : List (MachineV v.records v.event)} → (sms : Step.Machines ms) →
+    (∀ sm ∈ sms.toSigma, InstancesOk sm.1 sm.2.1) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (ws : List Val) →
+    embedMachines L sms = some ws → (tableTerms xs).map (·.2.denote M) = ws → decodeMachines M L ms xs = some sms
   | _, .nil, _, .nil, ws, h, _ => by
     simp only [embedMachines, Option.some.injEq] at h; subst h; rfl
   | m :: _, .cons insts sms, hok, .cons x xs, ws, h, hx => by
@@ -301,9 +301,9 @@ theorem decode_embedMachines (T : List TypeDecl) : {ms : List (MachineV v.record
     obtain ⟨w, hw, h⟩ := bind_some.1 h
     obtain ⟨ws', hws', rfl⟩ := map_some.1 h
     simp only [tableTerms, List.map_cons, List.cons.injEq] at hx
-    have hrest := decode_embedMachines T sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
+    have hrest := decode_embedMachines sms (fun sm h => hok sm (by simp [h])) xs ws' hws' hx.2
     simp only [decodeMachines, hx.1, decode_embed _ _ _ hw, Option.bind_some, hrest, Option.map_some]
-    rw [Ty.down_up, instancesOf_entries T m insts (hok ⟨m, insts⟩ (by simp))]
+    rw [Ty.down_up, instancesOf_entries m insts (hok ⟨m, insts⟩ (by simp))]
 
 theorem machineVars_denotes {L : Layout} {r e : Ty} (M : Model) : (ms : List (MachineV r e)) → (k : Nat) →
     (tableTerms (machineVars (L := L) ms k)).map (·.2.denote M) = (List.range ms.length).map fun j => M.vars (k + j)
@@ -317,11 +317,11 @@ theorem machineVars_denotes {L : Layout} {r e : Ty} (M : Model) : (ms : List (Ma
     congr 1
     omega
 
-theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShape v.event)} (s : State v)
+theorem decode_embedState (b : Nat) {shs : List (PendingShape v.event)} (s : State v)
     (pv : PendingVal shs) (hpv : pv.list = s.pending)
-    (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk T sm.1 sm.2.1) (vals : List Val) (h : embedState L s pv = some vals)
+    (hok : ∀ sm ∈ s.machines.toSigma, InstancesOk sm.1 sm.2.1) (vals : List Val) (h : embedState L s pv = some vals)
     (hM : ∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) :
-    (SymState.vars (v := v) (shs := shs) b).decode M L T = some s := by
+    (SymState.vars (v := v) (shs := shs) b).decode M L = some s := by
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨p, hp, h⟩ := bind_some.1 h
   obtain ⟨ws, hws, rfl⟩ := map_some.1 h
@@ -343,7 +343,7 @@ theorem decode_embedState (b : Nat) (T : List TypeDecl) {shs : List (PendingShap
     rw [StateField.getElem?_rest, List.getElem?_eq_getElem (by simpa using h2)] at this
     simp only [List.getElem_map, List.getElem_range, Nat.add_assoc]
     simpa [eq_comm] using this
-  have hdm := decode_embedMachines (M := M) T s.machines hok (machineVars v.machines (b + StateField.all.length)) ws hws hx
+  have hdm := decode_embedMachines (M := M) s.machines hok (machineVars v.machines (b + StateField.all.length)) ws hws hx
   simp only [SymState.decode, SymState.vars, Term.denote, hf, StateField.val, decode_embed _ _ _ hrec, Option.bind_some, intOf, natOf, Int.ofNat_eq_natCast, Int.natCast_nonneg, ite_true, Int.toNat_natCast, decode_embed _ _ _ hp, hdm, Ty.down_up]
   have hpv' : pendingList shs pv = s.pending := hpv
   simp only [hpv']
@@ -371,38 +371,38 @@ theorem exists_pendingVal (shs : List (PendingShape v.event)) : (ps : List (Step
     · simp only [PendingVal.list, pendingList, List.map_cons] at htbl ⊢
       rw [hx, htbl]
 
-theorem decode_reachable (b : Nat) (T : List TypeDecl) {P : List AnySite} (s : State v) (hinv : Step.PendingInv P s)
-    (hkeys : Step.KeysOk T s) :
+theorem decode_reachable (b : Nat) {P : List AnySite} (s : State v) (hinv : Step.PendingInv P s)
+    (hkeys : Step.KeysOk s) :
     ∃ pv : PendingVal (shapes v), pv.list = s.pending ∧ ∀ vals, embedState L s pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        (SymState.vars (v := v) (shs := shapes v) b).decode M L T = some s := by
+        (SymState.vars (v := v) (shs := shapes v) b).decode M L = some s := by
   obtain ⟨pv, hpv⟩ := exists_pendingVal (shapes v) s.pending hinv.shaped s.pending_nodup
   exact ⟨pv, hpv, fun vals h M hM =>
-    decode_embedState b T s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
+    decode_embedState b s pv hpv (fun sm h => (hkeys sm h).2.1) vals h hM⟩
 
-theorem decode_run (b : Nat) (T : List TypeDecl) {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P)
-    (hord : ∀ m ∈ v.machines, m.key.ordered T = true)
+theorem decode_run (b : Nat) {P : List AnySite} (hP : SitesUnique P) (hv : v.Reach P)
+    (hord : ∀ m ∈ v.machines, m.key.ordered = true)
     (hidle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []) (is : List (Input v)) :
-    ∃ pv : PendingVal (shapes v), pv.list = (run T v (Step.State.init v) is).1.pending ∧
-      ∀ vals, embedState L (run T v (Step.State.init v) is).1 pv = some vals →
+    ∃ pv : PendingVal (shapes v), pv.list = (run v (Step.State.init v) is).1.pending ∧
+      ∀ vals, embedState L (run v (Step.State.init v) is).1 pv = some vals →
       ∀ M : Model, (∀ j (hj : j < vals.length), M.vars (b + j) = vals[j]) →
-        (SymState.vars (v := v) (shs := shapes v) b).decode M L T = some (run T v (Step.State.init v) is).1 :=
-  decode_reachable b T _ (run_inv T hP hv _ Step.init_inv is) (run_keys T _ (Step.init_keys T hord hidle) is)
+        (SymState.vars (v := v) (shs := shapes v) b).decode M L = some (run v (Step.State.init v) is).1 :=
+  decode_reachable b _ (run_inv hP hv _ Step.init_inv is) (run_keys _ (Step.init_keys hord hidle) is)
 
-theorem wfMachines_iff (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
+theorem wfMachines_iff : (ms : List (MachineV v.records v.event)) → (xs : PerMachine (fun m => Term (L.sort m.table)) ms) →
     {c : Term .bool} → atomsMachinesT L .wf ms xs = some c → MachinesSorted M L ms xs →
-    (Holds M c ↔ (decodeMachines M L T ms xs).isSome = true)
+    (Holds M c ↔ (decodeMachines M L ms xs).isSome = true)
   | [], .nil, _, hc, _ => by
     simp only [atomsMachinesT, Option.some.injEq] at hc; subst hc
     simp [Holds, tt, Term.denote, Val.toBool, decodeMachines]
   | m :: ms, .cons x xs, _, hc, hs => by
     obtain ⟨c1, hc1, hc⟩ := bind_some.1 hc
     obtain ⟨c2, hc2, rfl⟩ := map_some.1 hc
-    rw [holds_and, wf_iff _ _ _ hc1 hs.1, wfMachines_iff T ms xs hc2 hs.2]
+    rw [holds_and, wf_iff _ _ _ hc1 hs.1, wfMachines_iff ms xs hc2 hs.2]
     simp only [decodeMachines]
-    cases decodeV L m.table (x.denote M) <;> cases decodeMachines M L T ms xs <;> simp
+    cases decodeV L m.table (x.denote M) <;> cases decodeMachines M L ms xs <;> simp
 
-theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term .bool}
+theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {c : Term .bool}
     (hc : S.wf L = some c)
     (hs : Sorted L v.records (S.records.denote M)) (hp : PendingSorted L shs (S.pending.denote M))
     (hm : MachinesSorted M L v.machines S.machines)
@@ -410,7 +410,7 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
     (hfr : ∃ n, S.fresh.denote M = .int n) (hni : ∃ n, S.nextId.denote M = .int n)
     (hb : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → ∀ n : Nat, S.nextId.denote M = .int n →
       ∀ p ∈ ps, p.id < n) :
-    Holds M c ↔ (S.decode M L T).isSome = true := by
+    Holds M c ↔ (S.decode M L).isSome = true := by
   obtain ⟨cr, hcr, h⟩ := bind_some.1 hc
   obtain ⟨cp, hcp, h⟩ := bind_some.1 h
   obtain ⟨cm, hcm, rfl⟩ := map_some.1 h
@@ -420,7 +420,7 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
   have hw := wf_iff (M := M) v.records S.records cr hcr hs
   have hwp : Holds M cp ↔ (decodePending L shs (S.pending.denote M)).isSome = true := by
     rw [wf_iff _ _ _ hcp hp]; simp only [decodePending, Option.isSome_map]
-  have hwm := wfMachines_iff T v.machines S.machines hcm hm
+  have hwm := wfMachines_iff v.machines S.machines hcm hm
   rw [holds_and, holds_and, holds_and, holds_and, hw, hwp, hwm]
   simp only [Holds, Term.denote, hfr, hni, Val.toInt, Val.toBool, decide_eq_true_eq]
   have hb' : ∀ ps, decodePending L shs (S.pending.denote M) = some ps → 0 ≤ ni → ∀ p ∈ ps, (p.id : Int) < ni :=
@@ -429,7 +429,7 @@ theorem wf_decode {shs : List (PendingShape v.event)} {S : SymState L v shs} {T 
       omega
   simp only [SymState.decode, hnow, hfr, hni, intOf, natOf, Option.bind_some]
   rcases hpd : decodeV L (pendingTable shs) (S.pending.denote M) with _ | tbl <;>
-    cases decodeV L v.records (S.records.denote M) <;> cases decodeMachines M L T v.machines S.machines <;>
+    cases decodeV L v.records (S.records.denote M) <;> cases decodeMachines M L v.machines S.machines <;>
     simp [decodePending, hpd]
   all_goals by_cases h1 : 0 ≤ fr <;> by_cases h2 : 0 ≤ ni <;> simp [h1, h2]
   all_goals intro p hp; exact hb' _ (by simp [decodePending, hpd]) h2 p hp
@@ -438,17 +438,17 @@ theorem sorted_of_decodePending (shs : List (PendingShape v.event)) {w : Val} {p
     (h : decodePending L shs w = some ps) : PendingSorted L shs w := by
   obtain ⟨tbl, ht, -⟩ := map_some.1 h; exact decode_sorted _ _ tbl ht
 
-theorem sorted_of_decodeMachines (T : List TypeDecl) : (ms : List (MachineV v.records v.event)) →
+theorem sorted_of_decodeMachines : (ms : List (MachineV v.records v.event)) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → {sms : Step.Machines ms} →
-    decodeMachines M L T ms xs = some sms → MachinesSorted M L ms xs
+    decodeMachines M L ms xs = some sms → MachinesSorted M L ms xs
   | [], .nil, _, _ => trivial
   | _ :: ms, .cons _ xs, _, h => by
     obtain ⟨tbl, ht, h⟩ := bind_some.1 h
     obtain ⟨_, hrest, -⟩ := map_some.1 h
-    exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines T ms xs hrest⟩
+    exact ⟨decode_sorted _ _ tbl ht, sorted_of_decodeMachines ms xs hrest⟩
 
-theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v shs} {T : List TypeDecl} {c : Term .bool}
-    (hc : S.wf L = some c) {s : State v} (h : S.decode M L T = some s) : Holds M c := by
+theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v shs} {c : Term .bool}
+    (hc : S.wf L = some c) {s : State v} (h : S.decode M L = some s) : Holds M c := by
   have h' := h
   obtain ⟨r, hrec, h⟩ := bind_some.1 h
   obtain ⟨now, hnow, h⟩ := bind_some.1 h
@@ -461,8 +461,8 @@ theorem wf_of_decodeState {shs : List (PendingShape v.event)} {S : SymState L v 
   rename_i hlt
   cases h
   have hps : decodePending L shs (S.pending.denote M) = some (pendingList shs tbl) := by simp [decodePending, htbl]
-  refine (wf_decode (T := T) hc (decode_sorted _ _ r hrec) (sorted_of_decodePending shs hps)
-    (sorted_of_decodeMachines T _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩ ?_).2
+  refine (wf_decode hc (decode_sorted _ _ r hrec) (sorted_of_decodePending shs hps)
+    (sorted_of_decodeMachines _ _ hsms) ⟨now, intOf_eq hnow⟩ ⟨_, natOf_eq hfr⟩ ⟨_, natOf_eq hni⟩ ?_).2
     (by rw [h']; rfl)
   intro ps' hps' n hn p hp
   rw [hps] at hps'; cases hps'

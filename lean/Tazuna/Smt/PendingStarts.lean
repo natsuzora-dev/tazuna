@@ -10,9 +10,9 @@ open Tazuna.Ir
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-abbrev startedBy (T : List TypeDecl) (s : State v) (records : v.records.den0) (ev : v.event.den0) :
+abbrev startedBy (s : State v) (records : v.records.den0) (ev : v.event.den0) :
     List (Requester × EffectV v.event) :=
-  s.machines.toSigma.flatMap fun sm => (Step.machineStep T records s.now ev sm.1 sm.2).2
+  s.machines.toSigma.flatMap fun sm => (Step.machineStep records s.now ev sm.1 sm.2).2
 
 end
 
@@ -91,7 +91,7 @@ def encodeStarts (shs : List (PendingShape e)) (ds : List (String × ExternalDec
   | [], .nil, .nil, n, q => pure ([], n, [], q)
   | m :: ms, .cons me mes, .cons st sts, n, q => do
     let js ← shapeIdxs shs ds ⟨[m.key], .machine m.name m.key⟩ (L.effectsOf e)
-    let ord ← need (lacks m.key) (ordOf? L T m.key)
+    let ord ← need (lacks m.key) (ordOf? L m.key)
     let cR := st.map fun s => (s, Term.share (sizeT (startSplit L me s).1))
     let cO := st.map fun s => (s, Term.share (sizeT (startSplit L me s).2))
     let SO := startParts L senv me js (rankBase ord n cR) (rankBase ord q cO) st
@@ -343,18 +343,18 @@ theorem start_counts {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : M
     show _ = Val.int ((Step.queuedOf (sentList m κ F a)).length : Int)
     rw [hqd]; simpa using (hsz hf (xs := F a) fun _ => hz.2 ▸ hl).2
 
-def StartSlots (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) (m : MachineV r e) (starts : List (StartSlot L m))
+def StartSlots (M : Model) (L : Layout) (once : Bool) (m : MachineV r e) (starts : List (StartSlot L m))
     (effs : List (Requester × EffectV e)) : Prop :=
   ∃ (α : Type) (κ : α → m.key.den0) (F : α → List (EffectV e)) (E items : List α)
     (svX : List (Bool × List Val)), SlotsDen M (starts.map StartSlot.slot) svX ∧
-    Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp T m.key (κ a) (κ b) = .lt) ∧
+    Holds2 (EList (L := L) m κ F) E svX ∧ E.Perm items ∧ items.Pairwise (fun a b => Ty.cmp m.key (κ a) (κ b) = .lt) ∧
     (once = true → items.Pairwise fun a b => F a = [] ∨ F b = []) ∧ effs = items.flatMap (sentList m κ F)
 
-def StartsRel (M : Model) (L : Layout) (T : List TypeDecl) (once : Bool) :
+def StartsRel (M : Model) (L : Layout) (once : Bool) :
     (ms : List (MachineV r e)) → PerMachine (fun m => List (StartSlot L m)) ms →
     PerMachine (fun _ => List (Requester × EffectV e)) ms → Prop
   | [], .nil, .nil => True
-  | m :: ms, .cons st sts, .cons effs effss => StartSlots M L T once m st effs ∧ StartsRel M L T once ms sts effss
+  | m :: ms, .cons st sts, .cons effs effss => StartSlots M L once m st effs ∧ StartsRel M L once ms sts effss
 
 theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev : v.event.den0) {records : Term (L.sort v.records)} {now : Term .int} {evT : Term (L.sort v.event)}
     (hrec : RelV L v.records (Ty.up _ v.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
@@ -362,10 +362,10 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     {heT : v.event.termCoded = true} :
     (ms : List (MachineV v.records v.event)) → (mes : PerMachine (MachineEnv L) ms) →
     (xs : PerMachine (fun m => Term (L.sort m.table)) ms) → (sms : Step.Machines ms) → (outs : PerMachine (ReactOut L) ms) →
-    {c : Term .bool} → MachinesRel M L T ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered T = true) →
+    {c : Term .bool} → MachinesRel M L ms xs sms → (∀ m ∈ ms, m.key.orderable = true ∧ m.key.ordered = true) →
     encodeMachines L hrT heT ms mes xs records now evT = .ok (outs, c) → Holds M c →
-    ∃ effss, StartsRel M L T false ms (outs.map (·.starts)) effss ∧
-      effss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep T recs tnow ev sm.1 sm.2).2).flatten
+    ∃ effss, StartsRel M L false ms (outs.map (·.starts)) effss ∧
+      effss.toList.flatten = (sms.toSigma.map fun sm => (Step.machineStep recs tnow ev sm.1 sm.2).2).flatten
   | [], .nil, .nil, .nil, outs, c, _, _, henc, _ => by
     simp only [encodeMachines, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at henc
     obtain ⟨rfl, -⟩ := henc
@@ -377,13 +377,13 @@ theorem machines_starts {v : ServiceV} (recs : v.records.den0) (tnow : Int) (ev 
     obtain ⟨hc1, hc2⟩ := (holds_andT _ _).1 hc
     obtain ⟨ho, hko⟩ := hor m (by simp)
     subst hsm
-    obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts (T := T) m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
+    obtain ⟨svX, E, hX, hh, hEp⟩ := machine_starts m ho recs tnow ev hrec hnow hevT tbl htbl h1 hc1
     obtain ⟨effss, hst, hfl⟩ :=
       machines_starts recs tnow ev hrec hnow hevT ms mes xs sms as hrest (fun m' hm => hor m' (by simp [hm])) h2 hc2
-    refine ⟨.cons (Step.machineStep T recs tnow ev m (instancesIn T m tbl)).2 effss, ⟨⟨m.key.den0, id,
-      startedOf m (instancesOf T m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
-      sortBy_dedup_lt (T := T) hko (m.instances.fn (recs, ())), (fun h => by cases h),
-      machineStep_effects (T := T) m (Ty.plain_of_orderable _ ho) (instancesIn T m tbl) recs tnow ev⟩, hst⟩, ?_⟩
+    refine ⟨.cons (Step.machineStep recs tnow ev m (instancesIn m tbl)).2 effss, ⟨⟨m.key.den0, id,
+      startedOf m (instancesOf m tbl) recs tnow ev, E, _, svX, hX, hh, hEp,
+      sortBy_dedup_lt hko (m.instances.fn (recs, ())), (fun h => by cases h),
+      machineStep_effects m (Ty.plain_of_orderable _ ho) (instancesIn m tbl) recs tnow ev⟩, hst⟩, ?_⟩
     simp [hfl]
 
 section
@@ -465,14 +465,14 @@ theorem counts_den {shs : List (PendingShape e)} (senv : StepEnv L shs) (m : Mac
   · exact hO
 
 theorem ranked_perm (m : MachineV r e) {α β : Type} (κ : α → m.key.den0) {E items : List α} (hEp : E.Perm items)
-    (hks : items.Pairwise fun a b => Ty.cmp T m.key (κ a) (κ b) = .lt) (H : α → List β) (n0 : Nat) :
-    (E.flatMap fun a => (H a).zipIdx (n0 + (E.map fun b => if Ty.cmp T m.key (κ b) (κ a) = .lt then (H b).length
+    (hks : items.Pairwise fun a b => Ty.cmp m.key (κ a) (κ b) = .lt) (H : α → List β) (n0 : Nat) :
+    (E.flatMap fun a => (H a).zipIdx (n0 + (E.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then (H b).length
       else 0).sum)).Perm ((items.flatMap H).zipIdx n0) := by
-  haveI : Std.OrientedCmp (fun a b : α => Ty.cmp T m.key (κ a) (κ b)) :=
-    ⟨fun {_ _} => Std.OrientedCmp.eq_swap (cmp := Ty.cmp T m.key)⟩
-  rw [zipIdx_ranked (fun a b : α => Ty.cmp T m.key (κ a) (κ b)) H items hks n0]
-  have hr : ∀ a, (E.map fun b => if Ty.cmp T m.key (κ b) (κ a) = .lt then (H b).length else 0).sum =
-      (items.map fun b => if Ty.cmp T m.key (κ b) (κ a) = .lt then (H b).length else 0).sum :=
+  haveI : Std.OrientedCmp (fun a b : α => Ty.cmp m.key (κ a) (κ b)) :=
+    ⟨fun {_ _} => Std.OrientedCmp.eq_swap (cmp := Ty.cmp m.key)⟩
+  rw [zipIdx_ranked (fun a b : α => Ty.cmp m.key (κ a) (κ b)) H items hks n0]
+  have hr : ∀ a, (E.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then (H b).length else 0).sum =
+      (items.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then (H b).length else 0).sum :=
     fun a => (hEp.map _).sum_nat
   simp only [hr]
   exact List.Perm.flatMap_right _ hEp
@@ -494,11 +494,11 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
     (hshs : ∀ sh ∈ shs, sh.InSites P) {ds : List (String × ExternalDeclaredV)}
     (senv : StepEnv L shs) :
     (ms : List (MachineV r e)) → (mes : PerMachine (MachineEnv L) ms) → (sts : PerMachine (fun m => List (StartSlot L m)) ms) →
-    (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L T false ms sts effss →
+    (effss : PerMachine (fun _ => List (Requester × EffectV e)) ms) → StartsRel M L false ms sts effss →
     (∀ x ∈ effss.toList.flatten, x.2.Reach P) → (∀ x ∈ effss.toList.flatten, ShapedFrom shs ds x.1 x.2) →
     {n q : Term .int} → {n0 q0 : Nat} → n.denote M = .int n0 → q.denote M = .int q0 →
     {news : List (PendingSlot L shs)} → {n' : Term .int} → {owns : List (OwnSlot L e)} → {q' : Term .int} →
-    encodeStarts L T shs ds senv ms mes sts n q = .ok (news, n', owns, q') →
+    encodeStarts L shs ds senv ms mes sts n q = .ok (news, n', owns, q') →
     n'.denote M = .int ((n0 + (Step.reqsOf effss.toList.flatten).length : Nat) : Int) ∧
       NewsRel M L shs ds news (Step.reqsOf effss.toList.flatten) n0 ∧
       q'.denote M = .int ((q0 + (Step.queuedOf effss.toList.flatten).length : Nat) : Int) ∧
@@ -532,7 +532,7 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       exact ⟨hreach _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem),
         hshaped _ (by rw [PerMachine.toList_cons, List.flatten_cons]; exact List.mem_append_left _ hmem)⟩
     let rk : (α → Nat) → α → Nat := fun W a =>
-      (E.map fun b => if Ty.cmp T m.key (κ b) (κ a) = .lt then W b else 0).sum
+      (E.map fun b => if Ty.cmp m.key (κ b) (κ a) = .lt then W b else 0).sum
     have hbase : ∀ w ∈ st, ∀ a, w.flag.denote M = .bool true → EList (L := L) m κ F a ([w.key.denote M, w.effects.denote M]) →
         (rankBase ord n (st.map fun s => (s, cR s)) w).denote M = .int (n0 + rk (fun a => (H a).length) a : Nat) ∧
         (rankBase ord q (st.map fun s => (s, cO s)) w).denote M = .int (q0 + rk (fun a => (Q a).length) a : Nat) := by
@@ -540,13 +540,13 @@ theorem starts_rel {P : List AnySite} (hP : SitesUnique P) {shs : List (PendingS
       obtain ⟨zk, z, hz, hk, -⟩ := ha
       simp only [List.cons.injEq, and_true] at hz
       have hk' : RelV L m.key (Ty.up _ m.key_data (κ a)) (w.key.denote M) := hz.1 ▸ hk
-      have s1 := rank_sum (T := T) m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
-      have s2 := rank_sum (T := T) m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
+      have s1 := rank_sum m κ F (fun a => (H a).length) cR hord hk' st svX E hX hh hcR
+      have s2 := rank_sum m κ F (fun a => (Q a).length) cO hord hk' st svX E hX hh hcO
       simp only [rankBase, List.map_map, Function.comp_def, Term.denote_share, Term.denote, hn, hq, s1, s2, Val.toInt]
       push_cast; exact ⟨rfl, rfl⟩
     obtain ⟨hnews, hown⟩ := slots_parts hP hshs senv m h2 me κ F _ _ _ _ st svX E hX hh hsent hbase
-    have hN := newsAt_perm hnews (ranked_perm (T := T) m κ hEp hks H n0)
-    have hO := ownAt_perm hown (ranked_perm (T := T) m κ hEp hks Q q0)
+    have hN := newsAt_perm hnews (ranked_perm m κ hEp hks H n0)
+    have hO := ownAt_perm hown (ranked_perm m κ hEp hks Q q0)
     rw [← reqsOf_flatMap] at hN
     rw [← queuedOf_flatMap] at hO
     obtain ⟨hsumR, hsumO⟩ := counts_den senv m me κ F hX hh

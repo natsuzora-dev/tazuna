@@ -11,7 +11,7 @@ def cubeChunk : Nat := 4
 structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   depth : Nat
   base : UnrollBase s.L s.v s.senv.nT
-  eq : unrollBase s.L c.T c.P s.v s.senv (List.replicate depth none) = .ok base
+  eq : unrollBase s.L c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
   gaps : List (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable)
   prefixes : Array (Thunk (Option SentPrefix))
@@ -22,11 +22,11 @@ section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
 def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
-  match hB : unrollBase s.L c.T c.P s.v s.senv (List.replicate d none) with
-  | .error r => .error (r.reported (sound_error (unrollBase_ofService s.mem c.T s.senv _) hB))
+  match hB : unrollBase s.L c.P s.v s.senv (List.replicate d none) with
+  | .error r => .error (r.reported (sound_error (unrollBase_ofService s.mem s.senv _) hB))
   | .ok B =>
     have hs : ∀ p ∈ B.gaps, p.2.isLayout = false := by
-      have h := unrollBase_ofService s.mem c.T s.senv (List.replicate d none)
+      have h := unrollBase_ofService s.mem s.senv (List.replicate d none)
       rw [hB] at h
       exact h
     let gaps := B.gaps.attach.map fun ⟨p, hp⟩ => (p.1, p.2.reported (hs p hp))
@@ -44,7 +44,7 @@ def depthJobs (pool : Std.Semaphore) (k : Nat) : IO (Array Job × Array (Task (O
   let jobs := ps.zipIdx.map fun (p, d) => ((d, fun d => withPermit pool (p.resolve (some (depthAt solver s ds d)))) : Job)
   return (jobs, ds)
 
-def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.T c.P s.v s.senv := fun j =>
+def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.P s.v s.senv := fun j =>
   match (ds[j]?).bind (·.get) with
   | some (.ok r) => if h : r.depth = j then some ⟨r.base, h ▸ r.eq⟩ else none
   | _ => none
@@ -170,10 +170,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
 
 end
 
-def breakAnyDead {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
+def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceEnv L v (shapes v)}
     {coded : StateCoded L v}
     (solver : Solver) (cache : System.FilePath) (inputs : List String) (service : String)
-    (an : Fin (shapes v).length → InputStep) (xs : List (KindAsk L T P v senv coded)) : IO (Except String
+    (an : Fin (shapes v).length → InputStep) (xs : List (KindAsk L P v senv coded)) : IO (Except String
     (List Bool)) := do
   let ts ← xs.mapM fun e => IO.asTask (prio := .dedicated) do
     allUnsat solver cache inputs
@@ -215,11 +215,11 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     builds := builds ++ bjs
     let scope := writtenFields sv.b
     let anyDead : IO.Promise (Except String (Option
-    ({xs // kindAsks L c.T c.P v sv.senv sv.coded = some xs} × List Bool))) ←
+    ({xs // kindAsks L c.P v sv.senv sv.coded = some xs} × List Bool))) ←
       IO.Promise.new
     if !bs.isEmpty then
       builds := builds.push (0, fun _ => do
-        let r ← match h : kindAsks L c.T c.P v sv.senv sv.coded with
+        let r ← match h : kindAsks L c.P v sv.senv sv.coded with
           | none => pure (.ok none)
           | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
@@ -231,7 +231,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       let file := traceFile v.name (.behavior g)
       jobs := jobs.push ⟨v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
     for g in bs do
-      let asks : IO (Except String (KindAnswers L c.T c.P v sv.senv sv.coded)) := do
+      let asks : IO (Except String (KindAnswers L c.P v sv.senv sv.coded)) := do
         match ← IO.wait anyDead.result? with
         | none => return .error s!"service {v.name}: its break questions never ran"
         | some (.error m) => return .error m
@@ -254,7 +254,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       let (j, r) ← Job.of do
         match ← asks with
         | .error m => pure (.error m)
-        | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.T c.P v sv.senv g)
+        | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
             (breakDead g asks) (breakTrace c.T v g (c.checked v sv.mem))).map .brk
       searches := searches.push j
       let file := traceFile v.name (.fault g)

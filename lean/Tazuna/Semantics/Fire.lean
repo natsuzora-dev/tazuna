@@ -70,15 +70,15 @@ theorem fireKey_some {m : MachineV r e} {records : r.den0} {now : Int} {k : m.ke
 section
 variable (T : List TypeDecl)
 
-theorem keyEq_trans {t : Ty} (ho : t.ordered T = true) {x y z : t.den0} (h1 : (Ty.semWith Dsl.base t).2 x y = true)
+theorem keyEq_trans {t : Ty} (ho : t.ordered = true) {x y z : t.den0} (h1 : (Ty.semWith Dsl.base t).2 x y = true)
     (h2 : (Ty.semWith Dsl.base t).2 y z = false) : (Ty.semWith Dsl.base t).2 x z = false := by
-  rw [Ty.erl_iff T t ho] at h1
+  rw [Ty.erl_iff t ho] at h1
   cases h : (Ty.semWith Dsl.base t).2 x z
   · rfl
-  · rw [Ty.erl_iff T t ho, h1, ← Ty.erl_iff T t ho] at h
+  · rw [Ty.erl_iff t ho, h1, ← Ty.erl_iff t ho] at h
     rw [h] at h2; cases h2
 
-theorem fireKey_eq (m : MachineV r e) (ho : m.key.ordered T = true) (records : r.den0) (now : Int) (k : m.key.den0) :
+theorem fireKey_eq (m : MachineV r e) (ho : m.key.ordered = true) (records : r.den0) (now : Int) (k : m.key.den0) :
     (insts : List (Instance m)) → insts.Pairwise (fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false) →
     fireKey m records now k insts =
       if insts.any (hitsKey m records now k) then
@@ -90,7 +90,7 @@ theorem fireKey_eq (m : MachineV r e) (ho : m.key.ordered T = true) (records : r
     rw [List.pairwise_cons] at hu
     by_cases hk : (Ty.semWith Dsl.base m.key).2 k i.key = true
     · have hno : ∀ j ∈ is, hitsKey m records now k j = false := fun j hj => by
-        simp [hitsKey, keyEq_trans T ho hk (hu.1 j hj)]
+        simp [hitsKey, keyEq_trans ho hk (hu.1 j hj)]
       have hmap : is.map (fun j => if hitsKey m records now k j then (fired m records now j).1 else j) = is := by
         conv => rhs; rw [← List.map_id is]
         exact List.map_congr_left fun j hj => by simp [hno j hj]
@@ -180,7 +180,7 @@ theorem firesOpt_due {m : MachineV r e} {records : r.den0} {now : Int} {k? : Opt
     simp only [firesOpt, hitsKey, Bool.and_eq_true] at h
     exact h.2
 
-theorem fireOne_eq (T : List TypeDecl) (m : MachineV r e) (ho : m.key.ordered T = true) (records : r.den0) (now : Int)
+theorem fireOne_eq (m : MachineV r e) (ho : m.key.ordered = true) (records : r.den0) (now : Int)
     (k? : Option m.key.den0) (insts : Instances m)
     (hu : insts.1.Pairwise (fun a b => (Ty.semWith Dsl.base m.key).2 a.key b.key = false)) :
     (fireOne m records now k? insts).map (fun x => (x.1.1, x.2)) =
@@ -197,7 +197,7 @@ theorem fireOne_eq (T : List TypeDecl) (m : MachineV r e) (ho : m.key.ordered T 
     simp [fireOne, firesOpt]
   | some k =>
     simp only [fireOne, Option.isNone_some, Bool.false_or, fireIn_val]
-    exact fireKey_eq T m ho records now k insts.1 hu
+    exact fireKey_eq m ho records now k insts.1 hu
 
 theorem fireAt_some (records : r.den0) (now : Int) : {ms : List (MachineV r e)} → (j : Fin ms.length) →
     (k : (ms.get j).key.den0) → (sms : Machines ms) → {x : Machines ms × List (Requester × EffectV e)} →
@@ -287,12 +287,12 @@ theorem fire_untimed {v : ServiceV} (s : State v) (t : TimerRef v) (hm : (v.mach
     fire s (some t) = Option.none := by
   simp only [fire, fireAt_untimed _ _ t.machine hm, Option.map_none]
 
-theorem step_untimed (T : List TypeDecl) {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
+theorem step_untimed {v : ServiceV} (s : State v) (time : Int) (t : TimerRef v)
     (hm : (v.machines.get t.machine).timers = Option.none) :
-    ∃ w, step T v s (.clock time (some t)) = ⟨s, .halted (.refused w), [], []⟩ := by
+    ∃ w, step v s (.clock time (some t)) = ⟨s, .halted (.refused w), [], []⟩ := by
   cases hcr : clockRefusal s time with
-  | some why => exact ⟨why, step_clockRefused T hcr⟩
-  | none => exact ⟨_, step_timerNotDue T hcr (fire_untimed _ t hm)⟩
+  | some why => exact ⟨why, step_clockRefused hcr⟩
+  | none => exact ⟨_, step_timerNotDue hcr (fire_untimed _ t hm)⟩
 
 end Step
 

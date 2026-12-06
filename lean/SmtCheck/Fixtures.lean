@@ -49,7 +49,7 @@ def boundScript (L : Layout) (P : List AnySite) (v : ServiceV)
     (inp : (slots : Nat) → Except String (SymInput L v (shapes v) slots)) : Except String Script := do
   let senv ← enc (ServiceEnv.of L v (← termTysOf v).down (shapes v))
   let ⟨coded⟩ ← codedOf L v
-  pure (← enc (stepAsk L prelude P v senv coded (← inp senv.nT))).bound.script
+  pure (← enc (stepAsk L P v senv coded (← inp senv.nT))).bound.script
 
 def overState (L : Layout) (v : ServiceV) (inputs : List Ty) (asserts : List (Term .bool)) : Except String Script := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
@@ -247,7 +247,7 @@ def eventsScript (slots : Nat) : Except String Script := do
   let (_, nl, dlt) ← enc (collD L (.list .int) [.int])
   let senv ← enc (ServiceEnv.of L writeSvc (← termTysOf writeSvc).down writeShapes)
   let events : Term (L.sort (.list writeSvc.event)) := .var (stateWidth writeSvc)
-  let (o, c) ← enc (encodeEvents L prelude writeSvc writeShapes senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
+  let (o, c) ← enc (encodeEvents L writeSvc writeShapes senv apply S.now (slotsOf (L.dtOf (.list writeSvc.event)) dlt nl [L.sort writeSvc.event] events)
     S.records S.machines S.nextId (.int 0))
   let (_, cp) ← enc (encodePending L writeShapes S.pending o.news)
   let some wfl := atomsT L .wf (.list .int) (.var (stateWidth writeSvc)) | throw "no list well-formedness"
@@ -292,7 +292,7 @@ def internalScriptOf (slots : Nat) : Except String Script := do
   let five := Code.ofSorted (L := L) .int (.int 5)
   let N ← enc (Found.of L Ty.nil)
   let R ← enc (Found.of L (Ty.result Ty.nil twiceC.rejection))
-  let (_, cond) ← enc (encodeOwnCommand L prelude twiceSvc twiceShapes senv twiceC
+  let (_, cond) ← enc (encodeOwnCommand L twiceSvc twiceShapes senv twiceC
     (List.mem_filterMap.2 ⟨.command twiceC, List.mem_singleton_self _, rfl⟩) cc N R answerFive (five, ()) apply
     ks S.records S.now S.fresh S.nextId (.int 0) (ownOriginT L senv.origin) (.var (stateWidth twiceSvc)) S.machines)
   overState L twiceSvc [.int] [cx, ca, cond]
@@ -327,7 +327,7 @@ def dispScriptOf (slots : Nat) (effect : (L : Layout) → Except EncodeGap (Term
   let (apply, ca) ← enc (dispSvc.apply.code L)
   let senv ← enc (ServiceEnv.of L dispSvc (← termTysOf dispSvc).down dispShapes)
   let eff : Term (L.sort (.dsl .effect [dispSvc.event])) := .var (stateWidth dispSvc)
-  let ⟨_, cond⟩ ← enc (encodeOwnStep L prelude dispSites none dispSvc dispShapes senv apply S.records S.now
+  let ⟨_, cond⟩ ← enc (encodeOwnStep L dispSites none dispSvc dispShapes senv apply S.records S.now
     S.fresh S.nextId (.int 0) eff S.machines)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
   overState L dispSvc [.dsl .effect [.int]] [ca, codes, cond, .eq eff (← enc (effect L))]
@@ -341,7 +341,7 @@ def cascadeTermsOf (slots fuel : Nat) (effects : List ((L : Layout) → Except E
   let e :: _ := effs | throw "no effect"
   let queue : List (OwnSlot L dispSvc.event) := effs.zipIdx.map fun (e, j) => ⟨.bool true, .int j, e⟩
   let t : StepTerms L dispSvc (shapes dispSvc) := ⟨.bool false, ⟨S.records, S.machines, S.nextId, [], [], .int effs.length, []⟩, S.fresh⟩
-  let ⟨_, cond⟩ ← enc (encodeSettle L prelude dispSites none dispSvc dispShapes senv apply e S.now
+  let ⟨_, cond⟩ ← enc (encodeSettle L dispSites none dispSvc dispShapes senv apply e S.now
     fuel 0 queue t)
   let codes := allT (← enc ((L.ownsOf dispSvc.event).mapM (ownCodesT L dispSites dispSvc)))
   overState L dispSvc [] [ca, codes, cond]
@@ -445,7 +445,7 @@ def commuteTarget (slots k1 k2 : Nat) : Except String Script := do
   let senv ← (ServiceEnv.of L commuteSvc (← termTysOf commuteSvc).down (shapes commuteSvc)).mapError fun r =>
     s!"no step environment: {repr r}"
   let ⟨coded⟩ ← codedOf L commuteSvc
-  let (_, tq) ← (commuteQuestions L prelude commuteSites commuteSvc senv coded (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
+  let (_, tq) ← (commuteQuestions L commuteSites commuteSvc senv coded (← ownPlace L _ k1) (← ownPlace L _ k2)).mapError
     fun r => s!"no questions: {repr r}"
   pure tq.script
 
@@ -476,5 +476,5 @@ def reqTarget (slots : Nat) : Except String Script := do
   let senv ← (ServiceEnv.of L v (← termTysOf v).down (shapes v)).mapError fun r => s!"no step environment: {repr r}"
   let k ← ownPlace L v.event 0
   let ⟨coded⟩ ← codedOf L v
-  let (_, tq) ← (commuteQuestions L prelude (reqSites v) v senv coded k k).mapError fun r => s!"no questions: {repr r}"
+  let (_, tq) ← (commuteQuestions L (reqSites v) v senv coded k k).mapError fun r => s!"no questions: {repr r}"
   pure tq.script

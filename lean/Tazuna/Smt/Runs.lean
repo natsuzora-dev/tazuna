@@ -9,31 +9,31 @@ section
 variable {L : Layout} {v : ServiceV}
 
 theorem begins_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {s : State v} (hinv : Step.PendingInv c.P s)
-    (hs : Step.StateBelowCounter s) (hk : Step.KeysOk c.T s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
-    (h : Step.begins c.T s x = some a) : CascadeKeeps c.T c.P a := by
+    (hs : Step.StateBelowCounter s) (hk : Step.KeysOk s) {x : Input v} (hx : x.Valid s) {a : Step.Acc v}
+    (h : Step.begins s x = some a) : CascadeKeeps c.P a := by
   have hr := (c.checked v hv).reach
   have hP := (c.checked v hv).sites
-  have hsupp := Step.begins_supp c.T (c.equivariant v hv) hs hx h
-  exact ⟨hsupp, Step.begins_stepInv c.T hP hr hinv h, Step.begins_queue c.T hP hr hinv h, Step.begins_keys c.T hk h⟩
+  have hsupp := Step.begins_supp (c.equivariant v hv) hs hx h
+  exact ⟨hsupp, Step.begins_stepInv hP hr hinv h, Step.begins_queue hP hr hinv h, Step.begins_keys hk h⟩
 
 theorem run_keeps (c : CheckedSpec) (hv : v ∈ c.spec.services) {xs : List (Input v)}
-    (hxs : Step.ValidRun c.T (Step.State.init v) xs) :
-    Step.PendingInv c.P (run c.T v (Step.State.init v) xs).1 ∧ Step.StateBelowCounter (run c.T v (Step.State.init v) xs).1 ∧
-      Step.KeysOk c.T (run c.T v (Step.State.init v) xs).1 := by
+    (hxs : Step.ValidRun (Step.State.init v) xs) :
+    Step.PendingInv c.P (run v (Step.State.init v) xs).1 ∧ Step.StateBelowCounter (run v (Step.State.init v) xs).1 ∧
+      Step.KeysOk (run v (Step.State.init v) xs).1 := by
   have he := c.equivariant v hv
   have hr := (c.checked v hv).reach
   have hP := (c.checked v hv).sites
-  exact ⟨run_inv c.T hP hr _ Step.init_inv xs,
-    Step.run_supp c.T he hP hr _ Step.init_inv (Step.init_supp he) xs hxs,
-    run_keys c.T _ (Step.init_keys c.T (fun m hm => ((c.checked v hv).keys m hm).2) (c.checked v hv).idle) xs⟩
+  exact ⟨run_inv hP hr _ Step.init_inv xs,
+    Step.run_supp he hP hr _ Step.init_inv (Step.init_supp he) xs hxs,
+    run_keys _ (Step.init_keys (fun m hm => ((c.checked v hv).keys m hm).2) (c.checked v hv).idle) xs⟩
 
 theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} {s : State v} {x : Input v}
     (hq : ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-      BoundLine L T P v senv coded (StepFits L T P v s x) inp)
-    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk T s)
+      BoundLine L P v senv coded (StepFits L P v s x) inp)
+    (hinv : Step.PendingInv P s) (hsupp : Step.StateBelowCounter s) (hheld : Step.invariants s = []) (hkeys : Step.KeysOk s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) (hxb : L.written.input x = true)
-    {a : Step.Acc v} (hb : Step.begins T s x = some a) : QueueCoded L a := by
+    {a : Step.Acc v} (hb : Step.begins s x = some a) : QueueCoded L a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases reached_kind chk senv hinv hsupp hheld hkeys hW x hivs hxb with ⟨inp, hmem, M, r⟩ | h
   · obtain ⟨ask, hask, hor⟩ := hq inp hmem
@@ -50,16 +50,16 @@ theorem begins_coded {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v
       exact E.2.2 (E.1.2 hfit.2.2.2.2.2) _ hb
   · simp [h.2.1] at hb
 
-theorem begins_keepsQueue {M : Model} {T : List TypeDecl} {P : List AnySite} (hv : v.Reach P)
+theorem begins_keepsQueue {M : Model} {P : List AnySite} (hv : v.Reach P)
     {shs : List (PendingShape v.event)} {n : Nat} {s : State v} {inp : SymInput L v shs n} {hc}
-    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins T s x = some a) : inp.KeepsQueue P a := by
+    {x : Input v} (hx : inp.decode M L hc = some x) {a : Step.Acc v} (hb : Step.begins s x = some a) : inp.KeepsQueue P a := by
   cases inp with
   | event k sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
-    exact keepsQueue_event T hv k _ value (Step.begins_inv T hb)
+    exact keepsQueue_event hv k _ value (Step.begins_inv hb)
   | clock st tm =>
     obtain ⟨time, t, rfl, -, -⟩ := decode_clock hx
-    obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv T hb
+    obtain ⟨s', effs, -, hf, h⟩ := Step.begins_inv hb
     exact keepsQueue_clock _ _ hf h
   | _ =>
     intro c hc
@@ -67,9 +67,9 @@ theorem begins_keepsQueue {M : Model} {T : List TypeDecl} {P : List AnySite} (hv
     rcases he with ⟨_, _, he, -⟩ | ⟨_, _, he, -⟩ <;> cases he
 
 theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
-    (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.PendingInv P s) (hkeys : Step.KeysOk T s)
+    (senv : ServiceEnv L v (shapes v)) {s : State v} {x : Input v} (hinv : Step.PendingInv P s) (hkeys : Step.KeysOk s)
     (hW : Within L (shapes v) s) (hx : (inputVals L chk.callerData x).isSome) {a : Step.Acc v}
-    (hb : Step.begins T s x = some a) :
+    (hb : Step.begins s x = some a) :
     ∃ inp ∈ stepInputs (L := L) v (shapes v) senv.nT (stateWidth v), inp.LiveJ P a ∧ inp.KeepsQueue P a := by
   obtain ⟨ivs, hivs⟩ := Option.isSome_iff_exists.1 hx
   rcases covered chk senv hkeys hW x hivs with ⟨inp, hmem, _, M, -, -, -, hxd, -, -⟩ | h
@@ -79,21 +79,21 @@ theorem begins_live {P : List AnySite} {T : List TypeDecl} (chk : Checked P T v)
 theorem run_lines (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL : SortedLayout L) (senv : ServiceEnv L v
     (shapes v)) {coded : StateCoded L v}
     (hinit : Step.invariants (Step.State.init v) = [])
-    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds c.T (Step.State.init v) xs) :
-    (∀ {x : Input v}, x.Valid (run c.T v (Step.State.init v) xs).1 →
-      Within L (shapes v) (run c.T v (Step.State.init v) xs).1 →
+    {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds (Step.State.init v) xs) :
+    (∀ {x : Input v}, x.Valid (run v (Step.State.init v) xs).1 →
+      Within L (shapes v) (run v (Step.State.init v) xs).1 →
       (inputVals L (c.checked v hv).callerData x).isSome → L.written.input x = true →
       (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v),
-        BoundLine L c.T c.P v senv coded (StepFits L c.T c.P v (run c.T v (Step.State.init v) xs).1 x) inp) →
-      ∀ {a : Step.Acc v}, Step.begins c.T (run c.T v (Step.State.init v) xs).1 x = some a →
-      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.T c.P v senv coded (CascadeFits L c.T a) p) →
-      (∀ b, Diamond.Reach (Step.ownSys c.T v) a b → Within L (shapes v) b.state) →
-      ∀ fuel {r}, Diamond.Runs (Step.ownSys c.T v) fuel a r →
-        Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle c.T fuel a)) := by
-  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid c.T (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
+        BoundLine L c.P v senv coded (StepFits L c.P v (run v (Step.State.init v) xs).1 x) inp) →
+      ∀ {a : Step.Acc v}, Step.begins (run v (Step.State.init v) xs).1 x = some a →
+      (∀ p ∈ L.commutePlaces v.event, CommuteOk L c.P v senv coded (CascadeFits L a) p) →
+      (∀ b, Diamond.Reach (Step.ownSys v) a b → Within L (shapes v) b.state) →
+      ∀ fuel {r}, Diamond.Runs (Step.ownSys v) fuel a r →
+        Diamond.Agree (Step.Same a.state.fresh a.state.nextId) r (Step.settle fuel a)) := by
+  obtain ⟨hinv, hs, hk⟩ := run_keeps c hv (Step.ShownRun.valid (hxs .idsShownBeforeUse (by simp [Step.Assumption.ofSteps])))
   intro x hx hW hvals hxb hsteps a ha hpairs hfit
   exact cascade_lines c hv hL senv (begins_keeps c hv hinv hs hk hx ha) (begins_coded (c.checked v hv) senv hsteps hinv hs
-    (Tazuna.Ir.run_invariants c.T _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
+    (Tazuna.Ir.run_invariants _ xs hinit) hk hW hvals hxb ha) (begins_live (c.checked v hv) senv hinv hk hW hvals ha)
     hpairs hfit
 
 end
