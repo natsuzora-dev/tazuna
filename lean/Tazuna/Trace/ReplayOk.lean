@@ -801,13 +801,14 @@ theorem dec_same {t : Ty} (ho : t.ordered T = true) (hc : t.comparable = true) {
   obtain ⟨y, hy, he⟩ := dec_enc T name lookup hid t ho x w h
   exact ⟨y, hy, Ty.same_of_deq hc ((Ty.erl_iff T t ho x y).2 he.symm)⟩
 
--- Any naming fits here: which ids a value holds does not depend on their names.
-set_option linter.tazuna.silentDefault false in
+-- Which ids a value holds does not depend on their names, so `name` over any binding serves.
 theorem ids_iff {t : Ty} {name : IdV → Option String} {x x' : t.den0} {w : Wire} (h : enc T name t x = some w)
     (hs : Ty.Same t x x') (a : Nat) (b : Str) : IdV.fresh a b ∈ idsOf T t x ↔ IdV.fresh a b ∈ idsOf T t x' := by
-  obtain ⟨te, -, h1, -, -⟩ := enc_tree T name (fun k => match k with
-    | .id i => .id ((name i).getD "")
-    | .wire _ => .wire "") (fun i s hs => by simp [hs]) t x w h
+  let β : Binding := default
+  let named : Binding := { β with ids := fun i => match name i with
+    | some s => s
+    | none => β.ids i }
+  obtain ⟨te, -, h1, -, -⟩ := enc_tree T name named.name (fun i s hs => by simp [named, Binding.name, hs]) t x w h
   obtain ⟨te', h1', hte⟩ := valTree_same T t x x' hs te h1
   have hp := ((valTree_leaves T t x te h1).symm.trans (Tree.Same.leaves hte)).trans (valTree_leaves T t x' te' h1')
   have := hp.mem_iff (a := Key.id (.fresh a b))
