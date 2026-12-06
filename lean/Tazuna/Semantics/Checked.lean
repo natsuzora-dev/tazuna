@@ -31,8 +31,8 @@ theorem _root_.Tazuna.Ir.ServiceV.wire_of_line {v : ServiceV} {what : String} {t
 
 /-- Whether every wire type has a wire form for each of its values (`Ty.encodes`) and the canonical order with `==`
 as its equality, so a value written reads back as the same value. -/
-def _root_.Tazuna.Ir.ServiceV.wireOk (T : List TypeDecl) (v : ServiceV) : Bool :=
-  v.wireTys.all fun t => t.encodes T && t.ordered && t.comparable
+def _root_.Tazuna.Ir.ServiceV.wireOk (v : ServiceV) : Bool :=
+  v.wireTys.all fun t => t.encodes && t.ordered && t.comparable
 
 structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop where
   sites : SitesUnique P
@@ -48,7 +48,7 @@ structure Checked (P : List AnySite) (T : List TypeDecl) (v : ServiceV) : Prop w
     v.caller.plainKeys = true ∧ (pendingEntry (shapes v)).plainKeys = true
   /-- Not a rule of check's either: check's wireType rule leaves no function or fresh-id source on the wire
   (`wireTys_wire`) and its tagLabel rule no field keyed `tag`, so only a loader bug breaks it. -/
-  wire : v.wireOk T = true
+  wire : v.wireOk = true
   requests : (v.commands.map (·.name) ++ v.queries.map (·.name)).Nodup
   declaredOnce : (v.declared.map fun xd => (xd.1, xd.2.name)).Nodup
   subscriptions : v.eventNames.Nodup
@@ -257,7 +257,7 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
 
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List HandleSite}
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
-    (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk T = true)
+    (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk = true)
     (h : SpecV.illegal T s handles P ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
     ∀ v ∈ s.services, Checked P T v := by
   intro v hv

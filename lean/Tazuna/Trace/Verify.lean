@@ -42,7 +42,7 @@ def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' el
 
 def tryLimit : Nat := 100000
 
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 mutual
 def Wire.strs : Wire → List String
@@ -75,33 +75,33 @@ def unreadable (b : Bind) (t : Ty) (w : Wire) (part : LinePart) (name : String) 
   match w.strs.find? (!inDomain ·) with
   | some s => .unread (.wideString s)
   | none =>
-    match (dec T (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
+    match (dec (fun _ => some (.fresh 0 default)) t w).isSome, w.freshNames.find? fun s => (b.ids.keyOf s).isNone with
     | true, some s => .unread (.unshownId s)
     | _, _ => .unread (.notType part name)
 
 def decAnswer (b : Bind) (o : Ty) : (rj : Option Ty) → Except Wire Wire → Option (answerTy o rj).den0
-  | some _, .ok w => (dec T b.ids.keyOf o w).map fun x => .inl (x, ())
-  | some j, .error w => (dec T b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
-  | none, .ok w => dec T b.ids.keyOf o w
+  | some _, .ok w => (dec b.ids.keyOf o w).map fun x => .inl (x, ())
+  | some j, .error w => (dec b.ids.keyOf j w).map fun x => .inr (.inl (x, ()))
+  | none, .ok w => dec b.ids.keyOf o w
   | none, .error _ => none
 
 def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option String)
   | .clock t none => .ok (.clock t none, none)
   | .clock t (some (name, w)) => do
     let some k := finIdx v.machines (·.name == name) | throw (.unread <| .unlisted .machine name)
-    match dec T b.ids.keyOf (v.machines.get k).key w with
+    match dec b.ids.keyOf (v.machines.get k).key w with
     | some x => .ok (.clock t (some ⟨k, x⟩), none)
-    | none => .error (unreadable T b (v.machines.get k).key w .key name)
+    | none => .error (unreadable b (v.machines.get k).key w .key name)
   | .request t id name c i => do
     if t != s.now then throw (.unread (.time t s.now))
-    let caller ← (dec T b.ids.keyOf v.caller c).elim (.error (unreadable T b v.caller c .caller name)) .ok
+    let caller ← (dec b.ids.keyOf v.caller c).elim (.error (unreadable b v.caller c .caller name)) .ok
     match finIdx v.commands (·.name == name), finIdx v.queries (·.name == name) with
-    | some k, _ => match dec T b.ids.keyOf (v.commands.get k).input i with
+    | some k, _ => match dec b.ids.keyOf (v.commands.get k).input i with
       | some x => .ok (.command k caller x, some id)
-      | none => .error (unreadable T b (v.commands.get k).input i .input name)
-    | none, some k => match dec T b.ids.keyOf (v.queries.get k).input i with
+      | none => .error (unreadable b (v.commands.get k).input i .input name)
+    | none, some k => match dec b.ids.keyOf (v.queries.get k).input i with
       | some x => .ok (.query k caller x, some id)
-      | none => .error (unreadable T b (v.queries.get k).input i .input name)
+      | none => .error (unreadable b (v.queries.get k).input i .input name)
     | none, none => .error (.unread <| .unlisted .request name)
   | .answer t to res => do
     if t != s.now then throw (.unread (.time t s.now))
@@ -109,19 +109,19 @@ def readIn (s : State v) (b : Bind) : Line → Except NoInput (Input v × Option
     match s.pending.find? (·.id == id) with
     | none => .error (.refused .unmatched)
     | some p =>
-      match decAnswer T b p.request.output p.request.rejection res with
+      match decAnswer b p.request.output p.request.rejection res with
       | some x => .ok (.answer id ⟨_, x⟩, none)
       | none =>
         let t := match p.request.rejection, res with
           | some j, .error _ => j
           | _, _ => p.request.output
-        .error (unreadable T b t (match res with | .ok w | .error w => w) .answer (p.external ++ "." ++ p.request.name))
+        .error (unreadable b t (match res with | .ok w | .error w => w) .answer (p.external ++ "." ++ p.request.name))
   | .event t name w => do
     if t != s.now then throw (.unread (.time t s.now))
     let some k := finIdx v.subscriptions fun sub => v.eventName sub == name | throw (.unread <| .unlisted .source name)
-    match dec T b.ids.keyOf (v.subscriptions.get k).event w with
+    match dec b.ids.keyOf (v.subscriptions.get k).event w with
     | some x => .ok (.event k x, none)
-    | none => .error (unreadable T b (v.subscriptions.get k).event w .event name)
+    | none => .error (unreadable b (v.subscriptions.get k).event w .event name)
   | _ => .error (.unread .outLine)
 
 def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isIn)).map (·.2)
@@ -129,7 +129,7 @@ def window (more : List (Nat × Line)) : List Line := (more.takeWhile (!·.2.isI
 def afterWindow (more : List (Nat × Line)) : List (Nat × Line) := more.dropWhile (!·.2.isIn)
 
 def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Result v × List (Expect v)) :=
-  match readIn T v s b l with
+  match readIn v s b l with
   | .error (.refused w) => .error (.refused n w)
   | .error (.unread m) => .error (.invalid n m)
   | .ok (input, answerTo) =>
@@ -141,29 +141,29 @@ def stepIn (s : State v) (b : Bind) (n : Nat) (l : Line) : Except Verdict (Resul
 
 -- An expected line with no tree has no keys; no trace line writes it.
 set_option linter.tazuna.silentDefault false in
-def Expect.keys (now : Int) (e : Expect v) : List Key := ((e.tree T v now).map Tree.leaves).getD []
+def Expect.keys (now : Int) (e : Expect v) : List Key := ((e.tree v now).map Tree.leaves).getD []
 
-def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec T b.ids.keyOf t w = some y ∧ Ty.Same t x y
+def Bind.Writes (b : Bind) (t : Ty) (x : t.den0) (w : Wire) : Prop := ∃ y, dec b.ids.keyOf t w = some y ∧ Ty.Same t x y
 
 -- A trace line of another kind than the expected line writes nothing of it.
 set_option linter.tazuna.silentDefault false in
 def LineW (b : Bind) (now : Int) : Expect v → Line → Prop
   | .answered to o, .answered t to' a => t = now ∧ to' = to ∧ match o, a with
     | .accepted, .accepted => True
-    | .halted (.answered ⟨ty, x⟩), .answered w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes T ty x w
+    | .halted (.answered ⟨ty, x⟩), .answered w | .halted (.rejected ⟨ty, x⟩), .rejected w => b.Writes ty x w
     | .halted (.invalid w), .invalidCaller => w = .callers
     | .halted (.invalid w), .invalid rs' => ∃ rs, w = .rules rs ∧ rs.Perm rs'
     | _, _ => False
-  | .applied ev, .applied t w => t = now ∧ b.Writes T v.event ev w
-  | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wires.keyOf wn = some id ∧ b.Writes T ty i w
+  | .applied ev, .applied t w => t = now ∧ b.Writes v.event ev w
+  | .sent id x n ⟨ty, i⟩, .sent t wn x' n' w => t = now ∧ x' = x ∧ n' = n ∧ b.wires.keyOf wn = some id ∧ b.Writes ty i w
   | _, _ => False
 
 inductive Reads : State v → Bind → List (Nat × Line) → Prop
   | nil (s : State v) (b : Bind) : Reads s b []
   | cons {s : State v} {b b' : Bind} {n : Nat} {l : Line} {more : List (Nat × Line)} {r : Result v}
     {es : List (Expect v)} :
-    stepIn T v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys T v r.state.now)) b' →
-    Multi (LineW T v b' r.state.now) es (window more) → Reads r.state b' (afterWindow more) →
+    stepIn v s b n l = .ok (r, es) → Grows b (es.flatMap (Expect.keys v r.state.now)) b' →
+    Multi (LineW v b' r.state.now) es (window more) → Reads r.state b' (afterWindow more) →
     Reads s b ((n, l) :: more)
 
 def Line.inNames : Line → List Name
@@ -204,12 +204,12 @@ def Expect.texts (now : Int) (b : Bind) (es : List (Expect v)) : List Wire :=
   let freeWires := held.filterMap fun | .wire n => if (b.wires.lookup n).isSome then none else some n | .id _ => none
   let idName (x : IdV) := (b.ids.lookup x).getD s!"?id{indexIn x freeIds + 1}"
   let wireName (n : Nat) := (b.wires.lookup n).getD s!"?r{indexIn n freeWires + 1}"
-  (es.filterMap (·.toLine T v now idName wireName)).map Line.toWire
+  (es.filterMap (·.toLine v now idName wireName)).map Line.toWire
 
-def expTrees (now : Int) (es : List (Expect v)) : Option (List (Tree Key)) := es.mapM (·.tree T v now)
+def expTrees (now : Int) (es : List (Expect v)) : Option (List (Tree Key)) := es.mapM (·.tree v now)
 
 def reading (now : Int) (es : List (Expect v)) (ls : List Line) : Option (List (Tree Name)) :=
-  ls.mapM fun l => do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l
+  ls.mapM fun l => do lineTree (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l
 
 theorem afterWindow_length (more : List (Nat × Line)) : (afterWindow more).length ≤ more.length :=
   (List.dropWhile_suffix _).length_le
@@ -223,14 +223,14 @@ def readFrom (fuel : Nat) (s : State v) (C : Candidates) : List (Nat × Line) �
       tryAll n (.tryLimit n) fuel (fun fuel (k : { k // k ∈ ks }) => readFrom fuel s (C.narrow k nm) ((n, l) :: more))
         ks.attach
     | none =>
-      match stepIn T v s C.bind n l with
+      match stepIn v s C.bind n l with
       | .error e => (e, fuel)
       | .ok (r, es) =>
         let now := r.state.now
-        let fail := Verdict.differs n (Expect.texts T v now C.bind es) ((window more).map Line.toWire)
-        match expTrees T v now es with
+        let fail := Verdict.differs n (Expect.texts v now C.bind es) ((window more).map Line.toWire)
+        match expTrees v now es with
         | none => (fail, fuel)
-        | some ets => match reading T v now es (window more) with
+        | some ets => match reading v now es (window more) with
           | none => (fail, fuel)
           | some R => match C.addNew (Tree.leavess ets) (Tree.leavess R) with
             | some C₁ => windowFrom fuel n fail r.state C₁ ets R (afterWindow more)
@@ -262,6 +262,6 @@ def origin : List (Nat × Line) → Int
   | [] => 0
 
 def replayAt (lines : List (Nat × Line)) : Verdict :=
-  (readFrom T v tryLimit { State.init v with now := origin lines } {} lines).1
+  (readFrom v tryLimit { State.init v with now := origin lines } {} lines).1
 
 end Tazuna.Trace

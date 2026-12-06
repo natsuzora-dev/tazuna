@@ -232,7 +232,7 @@ def foundTrace {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
 
 theorem foundTrace_reads {P : List AnySite} {T : List TypeDecl} {v : ServiceV}
     {chk : Ir.Checked P T v} (hv : v.Equivariant) {xs : List (Input v)} {tr : TraceFile}
-    (h : foundTrace chk xs = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
+    (h : foundTrace chk xs = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold foundTrace at h
   split at h
   · rename_i hnf
@@ -330,7 +330,7 @@ def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
 
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
-    Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
+    Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
       ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step v (run v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
@@ -366,7 +366,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
         if g.covers f then
           let lines := w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]
           let tr : TraceFile := ⟨v.name, lines⟩
-          match replayAt T v tr.numbered with
+          match replayAt v tr.numbered with
           | .fault n f' =>
             if n == lines.length + 1 && g.covers f' then .ok (tr, f)
             else .error s!"replays to a fault at line {n}, not to the target's at its last"
@@ -379,7 +379,7 @@ theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace T v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      ∃ f', replayAt T v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
+      ∃ f', replayAt v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h
   · cases h

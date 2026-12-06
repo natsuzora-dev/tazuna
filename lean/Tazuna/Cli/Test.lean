@@ -71,7 +71,7 @@ def scenarioTrace (chk : Ir.Checked P T v) (steps : List (StepV v.records v.even
   | none => pure (traceOf chk xs hnf)
 
 theorem scenarioTrace_reads {chk : Ir.Checked P T v} (hv : v.Equivariant) {steps : List (StepV v.records v.event v.caller)}
-    {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads T v { State.init v with now := origin tr.numbered } {} tr.numbered := by
+    {tr : TraceFile} (h : scenarioTrace chk steps = .ok tr) : Reads v { State.init v with now := origin tr.numbered } {} tr.numbered := by
   unfold scenarioTrace at h
   simp only [bind, Except.bind] at h
   split at h
@@ -154,7 +154,7 @@ def verify (root dir path : String) : CliM Unit := do
       | .error (n, e) =>
         printLine .traceInvalid ([at_, (.line, Json.num n)] ++ e.fields)
       | .ok ⟨v, lines⟩ =>
-        match replayAt c.T v lines with
+        match replayAt v lines with
         | .passed => printLine .verifyPassed [at_]
         | .differs n expected actual =>
           let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.text)).toArray

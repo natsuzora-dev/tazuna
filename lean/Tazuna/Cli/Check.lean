@@ -124,7 +124,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
             (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
               (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnil).1).1 v hv)).2
           if htys : s.services.all (·.loadedTys) = true then
-            if hw : s.services.all (·.wireOk p.types) = true then
+            if hw : s.services.all (·.wireOk) = true then
               return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
                 Ir.handles_ok h, hself⟩, rfl, hm⟩
             else

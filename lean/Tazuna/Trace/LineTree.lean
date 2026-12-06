@@ -15,11 +15,8 @@ def litTree {α : Type} : Wire → Option (Tree α)
   | _ => none
 
 section
-variable (T : List TypeDecl)
 
--- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
--- `Ty.bool`'s: no `adt` names it.
-set_option linter.tazuna.silentDefault false in
+-- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
 mutual
 def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .int, n | .span, n => some (.atom (.int n))
@@ -30,7 +27,7 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
   | .tuple ts, x => (valTrees ts x).map .seq
   | .adt i _ vs, x =>
     if i = 0 then none else if i = 1 then (encNil vs x).bind litTree
-    else valAlts (variantsAt T i) 0 vs x
+    else if (vs.map (·.name)).Nodup then valAlts vs x else none
   | .table k v, x => (x.1.mapM fun (a, b) => do pure (Tree.seq [← valTree k a, ← valTree v b])).map .bag
   | .point _, n => some (.atom (.int n))
   | .id, .fresh a b => some (.leaf (.id (.fresh a b)))
@@ -39,18 +36,16 @@ def valTree : (t : Ty) → t.den0 → Option (Tree Key)
 def valTrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List (Tree Key))
   | [], () => some []
   | t :: ts, (x, xs) => do pure ((← valTree t x) :: (← valTrees ts xs))
-def valAlts (decl : List Variant) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
+def valAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => do
-    let (tag, keys) ← variantKeys? decl k
+  | ⟨n, fs, ls⟩ :: _, .inl x => do
+    let _ ← Alt.keys? ⟨n, fs, ls⟩
     let ts ← valTrees fs x
-    if keys.length == ts.length then pure (.seq (.atom (.bin tag) :: ts)) else none
-  | _ :: vs, .inr y => valAlts decl (k + 1) vs y
+    pure (.seq (.atom (.bin n) :: ts))
+  | _ :: vs, .inr y => valAlts vs y
 end
 
--- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
--- `Ty.bool`'s: no `adt` names it.
-set_option linter.tazuna.silentDefault false in
+-- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
 mutual
 def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .int, .num n | .span, .num n => some (.atom (.int n))
@@ -62,13 +57,13 @@ def wireTree : (t : Ty) → Wire → Option (Tree Name)
   | .adt i _ vs, w =>
     if i = 0 then none
     else if i = 1 then (if (decNil vs w).isSome then litTree w else none)
-    else match w with
+    else if (vs.map (·.name)).Nodup then
+      match w with
       | .obj kvs => do
-        let decl := variantsAt T i
         let .str tag ← kvs.lookup "tag" | none
-        let k ← decl.findIdx? (·.name == tag)
-        wireAlts decl kvs k 0 vs
+        wireAlts kvs tag vs
       | _ => none
+    else none
   | .table k v, .arr ws => (ws.mapM fun (w : Wire) => match w with
       | .arr [a, b] => do pure (Tree.seq [← wireTree k a, ← wireTree v b])
       | _ => none).map .bag
@@ -84,14 +79,13 @@ def wireFields (kvs : List (String × Wire)) : (fs : List Ty) → List String �
   | [], [] => some []
   | f :: fs, key :: keys => do pure ((← wireTree f (← kvs.lookup key)) :: (← wireFields kvs fs keys))
   | _, _ => none
-def wireAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : Nat) :
-    (vs : List (Alt Ty)) → Option (Tree Name)
+def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Tree Name)
   | [] => none
-  | ⟨_, fs, _⟩ :: vs =>
-    if k = j then do
-      let (tag, keys) ← variantKeys? decl j
-      if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin tag) :: (← wireFields kvs fs keys))) else none
-    else wireAlts decl kvs k (j + 1) vs
+  | ⟨n, fs, ls⟩ :: vs =>
+    if n = tag then do
+      let keys ← Alt.keys? ⟨n, fs, ls⟩
+      if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
+    else wireAlts kvs tag vs
 end
 
 variable (v : ServiceV)
@@ -110,12 +104,12 @@ def expects (x : Input v) (answerTo : Option String) (r : Result v) : List (Expe
 def Expect.toLine (now : Int) (idName : IdV → String) (wireName : Nat → String) : Expect v → Option Line
   | .answered to o => match o with
     | .accepted => some (.answered now to .accepted)
-    | .halted (.answered ⟨t, x⟩) => (enc T (some ∘ idName) t x).map fun w => .answered now to (.answered w)
-    | .halted (.rejected ⟨t, x⟩) => (enc T (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
+    | .halted (.answered ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.answered w)
+    | .halted (.rejected ⟨t, x⟩) => (enc (some ∘ idName) t x).map fun w => .answered now to (.rejected w)
     | .halted (.invalid w) => some (.answered now to w.answer)
     | .halted (.refused _) | .halted (.fault _) => none
-  | .applied ev => (enc T (some ∘ idName) v.event ev).map (.applied now)
-  | .sent id x n ⟨t, i⟩ => (enc T (some ∘ idName) t i).map (.sent now (wireName id) x n)
+  | .applied ev => (enc (some ∘ idName) v.event ev).map (.applied now)
+  | .sent id x n ⟨t, i⟩ => (enc (some ∘ idName) t i).map (.sent now (wireName id) x n)
 
 -- An outcome no out line shows holds no id.
 set_option linter.tazuna.silentDefault false in
@@ -156,14 +150,14 @@ def Expect.ty : Expect v → Option Ty
 
 def Expect.body : Expect v → Option (List (Tree Key))
   | .answered _ .accepted => some []
-  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree T t x).map ([·])
+  | .answered _ (.halted (.answered ⟨t, x⟩)) | .answered _ (.halted (.rejected ⟨t, x⟩)) => (valTree t x).map ([·])
   | .answered _ (.halted (.invalid w)) => some (Inadmissible.trees w)
   | .answered _ (.halted (.refused _)) | .answered _ (.halted (.fault _)) => none
-  | .applied ev => (valTree T v.event ev).map ([·])
-  | .sent id _ _ ⟨t, i⟩ => (valTree T t i).map fun tr => [.leaf (.wire id), tr]
+  | .applied ev => (valTree v.event ev).map ([·])
+  | .sent id _ _ ⟨t, i⟩ => (valTree t i).map fun tr => [.leaf (.wire id), tr]
 
 def Expect.tree (now : Int) (e : Expect v) : Option (Tree Key) :=
-  (e.body T v).map fun b => .seq [.seq ((e.head v now).map .atom), .seq b]
+  (e.body v).map fun b => .seq [.seq ((e.head v now).map .atom), .seq b]
 
 end
 
@@ -174,24 +168,23 @@ def Line.head : Line → Option (List ErlangTerm)
   | _ => none
 
 section
-variable (T : List TypeDecl)
 
 def Line.body (ty : Option Ty) : Line → Option (List (Tree Name))
   | .answered _ _ .accepted => some []
   | .answered _ _ (.answered w) | .answered _ _ (.rejected w) | .applied _ w =>
-    ty.bind fun t => (wireTree T t w).map ([·])
+    ty.bind fun t => (wireTree t w).map ([·])
   | .answered _ _ .invalidCaller => some (Inadmissible.trees .callers)
   | .answered _ _ (.invalid rs) => some (Inadmissible.trees (.rules rs))
-  | .sent _ id _ _ w => ty.bind fun t => (wireTree T t w).map fun tr => [.leaf (.wire id), tr]
+  | .sent _ id _ _ w => ty.bind fun t => (wireTree t w).map fun tr => [.leaf (.wire id), tr]
   | _ => none
 
 def lineTree (ty : Option Ty) (l : Line) : Option (Tree Name) := do
-  pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body T ty)])
+  pure (.seq [.seq ((← l.head).map .atom), .seq (← l.body ty)])
 
 variable (v : ServiceV)
 
 def TreeW (β : Key → Name) (now : Int) (e : Expect v) (l : Line) : Prop :=
-  ∃ te tl, e.tree T v now = some te ∧ lineTree T (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
+  ∃ te tl, e.tree v now = some te ∧ lineTree (Expect.ty v e) l = some tl ∧ Tree.Same (te.map β) tl
 
 end
 

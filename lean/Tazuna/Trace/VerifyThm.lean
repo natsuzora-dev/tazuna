@@ -4,7 +4,7 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 mutual
 theorem Wire.freshNames_strs : (w : Wire) → ∀ s ∈ w.freshNames, s ∈ w.strs
@@ -42,7 +42,7 @@ theorem lookup_strs {kvs : List (String × Wire)} {key : String} {w : Wire} (h :
     · simp [Wire.strsKvs, ih h s hs]
 
 section
-variable (T : List TypeDecl) {f g : String → Option IdV}
+variable {f g : String → Option IdV}
 
 theorem mapM_congr_strs {β : Type} {F G : Wire → Option β} : (ws : List Wire) →
     (∀ w ∈ ws, (∀ s ∈ w.strs, f s = g s) → F w = G w) → (∀ s ∈ Wire.strss ws, f s = g s) → ws.mapM F = ws.mapM G
@@ -52,40 +52,35 @@ theorem mapM_congr_strs {β : Type} {F G : Wire → Option β} : (ws : List Wire
     rw [hF w (by simp) fun s hs => h s (by simp [Wire.strss, hs]),
       mapM_congr_strs ws (fun w' hw' => hF w' (by simp [hw'])) fun s hs => h s (by simp [Wire.strss, hs])]
 
--- A type index past the table has no variants, so no tag matches.
-set_option linter.tazuna.silentDefault false in
 mutual
-theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec T f t w = dec T g t w
+theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) → dec f t w = dec g t w
   | .int, .num _, _ | .str, .str _, _ | .point _, .num _, _ | .span, .num _, _ => rfl
   | .bool, w, _ => by cases w <;> rfl
   | .list t, .arr ws, h => by
-    show ws.mapM (dec T f t) = ws.mapM (dec T g t)
+    show ws.mapM (dec f t) = ws.mapM (dec g t)
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .bag t, .arr ws, h => by
-    show ws.mapM (dec T f t) = ws.mapM (dec T g t)
+    show ws.mapM (dec f t) = ws.mapM (dec g t)
     exact mapM_congr_strs ws (fun w _ hw => dec_congr t w hw) (by simpa [Wire.strs] using h)
   | .tuple ts, .arr ws, h => by
-    show decs T f ts ws = decs T g ts ws; exact decs_congr ts ws (by simpa [Wire.strs] using h)
+    show decs f ts ws = decs g ts ws; exact decs_congr ts ws (by simpa [Wire.strs] using h)
   | .adt 0 _ vs, w, _ => rfl
   | .adt 1 _ vs, w, _ => rfl
   | .adt (i + 2) _ vs, .obj kvs, h => by
-    show ((do
-      let decl : List Variant := variantsAt T (i + 2)
+    show ((if (vs.map (·.name)).Nodup then (do
       let .str tag ← kvs.lookup "tag" | none
-      let k ← decl.findIdx? (fun (var : Variant) => var.name == tag)
-      decAlts T f decl kvs k 0 vs) : Option (Ty.semAltsWith Dsl.base vs).1) = (do
-      let decl : List Variant := variantsAt T (i + 2)
+      decAlts f kvs tag vs) else none) : Option (Ty.semAltsWith Dsl.base vs).1) =
+      (if (vs.map (·.name)).Nodup then (do
       let .str tag ← kvs.lookup "tag" | none
-      let k ← decl.findIdx? (fun (var : Variant) => var.name == tag)
-      decAlts T g decl kvs k 0 vs)
+      decAlts g kvs tag vs) else none)
     simp only [Wire.strs] at h
-    simp only [decAlts_congr _ kvs _ 0 vs h]
+    simp only [decAlts_congr kvs _ vs h]
   | .adt (_ + 2) _ _, .null, _ | .adt (_ + 2) _ _, .bool _, _ | .adt (_ + 2) _ _, .num _, _
   | .adt (_ + 2) _ _, .str _, _ | .adt (_ + 2) _ _, .arr _, _ => rfl
   | .table k v, .arr ws, h => by
-    have e : ∀ f' : String → Option IdV, dec T f' (.table k v) (.arr ws) = (do
+    have e : ∀ f' : String → Option IdV, dec f' (.table k v) (.arr ws) = (do
         let pairs ← ws.mapM fun (w : Wire) => match w with
-          | .arr [a, b] => do pure (← dec T f' k a, ← dec T f' v b)
+          | .arr [a, b] => do pure (← dec f' k a, ← dec f' v b)
           | _ => none
         if h : KeysUnique (Ty.semWith Dsl.base k).2 pairs then some ⟨pairs, h⟩ else none) := fun _ => rfl
     rw [e f, e g]
@@ -117,7 +112,7 @@ theorem dec_congr : (t : Ty) → (w : Wire) → (∀ s ∈ w.strs, f s = g s) �
   | .table .., .obj _, _ => rfl
   | .fn .., _, _ | .param _, _, _ | .dsl .., _, _ => rfl
 theorem decs_congr : (ts : List Ty) → (ws : List Wire) → (∀ s ∈ Wire.strss ws, f s = g s) →
-    decs T f ts ws = decs T g ts ws
+    decs f ts ws = decs g ts ws
   | [], [], _ => rfl
   | t :: ts, w :: ws, h => by
     simp only [decs]
@@ -125,26 +120,25 @@ theorem decs_congr : (ts : List Ty) → (ws : List Wire) → (∀ s ∈ Wire.str
       decs_congr ts ws fun s hs => h s (by simp [Wire.strss, hs])]
   | [], _ :: _, _ | _ :: _, [], _ => rfl
 theorem decFields_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKvs kvs, f s = g s) :
-    (fs : List Ty) → (keys : List String) → decFields T f kvs fs keys = decFields T g kvs fs keys
+    (fs : List Ty) → (keys : List String) → decFields f kvs fs keys = decFields g kvs fs keys
   | [], [] => rfl
   | f' :: fs, key :: keys => by
-    show ((do pure (← dec T f f' (← kvs.lookup key), ← decFields T f kvs fs keys)) :
-      Option (Ty.semsWith Dsl.base (f' :: fs)).1) = (do pure (← dec T g f' (← kvs.lookup key), ← decFields T g kvs fs keys))
+    show ((do pure (← dec f f' (← kvs.lookup key), ← decFields f kvs fs keys)) :
+      Option (Ty.semsWith Dsl.base (f' :: fs)).1) = (do pure (← dec g f' (← kvs.lookup key), ← decFields g kvs fs keys))
     cases hk : kvs.lookup key with
     | none => rfl
     | some w =>
       simp only [Option.bind_eq_bind, Option.bind_some, dec_congr f' w (fun s hs => h s (lookup_strs hk s hs)),
         decFields_congr kvs h fs keys]
   | [], _ :: _ | _ :: _, [] => rfl
-theorem decAlts_congr (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) :
-    (j : Nat) → (vs : List (Alt Ty)) → (∀ s ∈ Wire.strsKvs kvs, f s = g s) →
-    decAlts T f decl kvs k j vs = decAlts T g decl kvs k j vs
-  | _, [], _ => rfl
-  | j, ⟨_, fs, _⟩ :: vs, h => by
+theorem decAlts_congr (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
+    (∀ s ∈ Wire.strsKvs kvs, f s = g s) → decAlts f kvs tag vs = decAlts g kvs tag vs
+  | [], _ => rfl
+  | ⟨_, fs, _⟩ :: vs, h => by
     simp only [decAlts]
     split
     · simp only [decFields_congr kvs h fs]
-    · rw [decAlts_congr decl kvs k (j + 1) vs h]
+    · rw [decAlts_congr kvs tag vs h]
 end
 
 end
@@ -164,19 +158,19 @@ theorem find?_congr_mem {α : Type} {p q : α → Bool} : (l : List α) → (∀
     · exact find?_congr_mem l fun x hx => h x (List.mem_cons_of_mem _ hx)
 
 theorem unreadable_congr {b b' : Bind} {t : Ty} {w : Wire} (h : ∀ x ∈ w.strs, b.ids.keyOf x = b'.ids.keyOf x) :
-    unreadable T b t w = unreadable T b' t w := by
+    unreadable b t w = unreadable b' t w := by
   funext what name
   unfold unreadable
   rw [find?_congr_mem (p := fun s => (b.ids.keyOf s).isNone) (q := fun s => (b'.ids.keyOf s).isNone) w.freshNames
     fun s hs => by rw [h s (Wire.freshNames_strs w s hs)]]
 
-theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bind} {l : Line}
+theorem readIn_congr (v : ServiceV) {s : State v} {b b' : Bind} {l : Line}
     (hid : ∀ x, Name.id x ∈ l.inNames → b.ids.keyOf x = b'.ids.keyOf x)
-    (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn T v s b l = readIn T v s b' l := by
-  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec T b.ids.keyOf t w = dec T b'.ids.keyOf t w :=
-    fun hs t => dec_congr T t _ fun x hx => hid x (hs x hx)
-  have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable T b t w = unreadable T b' t w :=
-    fun hs _ => unreadable_congr T fun x hx => hid x (hs x hx)
+    (hw : ∀ to, Name.wire to ∈ l.inNames → b.wires.keyOf to = b'.wires.keyOf to) : readIn v s b l = readIn v s b' l := by
+  have dc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, dec b.ids.keyOf t w = dec b'.ids.keyOf t w :=
+    fun hs t => dec_congr t _ fun x hx => hid x (hs x hx)
+  have uc : ∀ {w : Wire}, (∀ x ∈ w.strs, Name.id x ∈ l.inNames) → ∀ t, unreadable b t w = unreadable b' t w :=
+    fun hs _ => unreadable_congr fun x hx => hid x (hs x hx)
   cases l with
   | clock t tm =>
     rcases tm with _ | ⟨name, w⟩
@@ -192,9 +186,9 @@ theorem readIn_congr (T : List TypeDecl) (v : ServiceV) {s : State v} {b b' : Bi
     simp only [readIn, h1, h2, u1, u2]
   | answer t to res =>
     have hto := hw to (by cases res <;> simp [Line.inNames])
-    have hu : ∀ w, (res = .ok w ∨ res = .error w) → ∀ t, unreadable T b t w = unreadable T b' t w := fun w hr =>
+    have hu : ∀ w, (res = .ok w ∨ res = .error w) → ∀ t, unreadable b t w = unreadable b' t w := fun w hr =>
       uc fun x hx => by rcases hr with rfl | rfl <;> simp [Line.inNames, hx]
-    have hda : ∀ o rj, decAnswer T b o rj res = decAnswer T b' o rj res := by
+    have hda : ∀ o rj, decAnswer b o rj res = decAnswer b' o rj res := by
       intro o rj
       cases res with
       | ok w =>
@@ -361,8 +355,8 @@ theorem same_atoms {α : Type} [Leaf α] {H H' : List ErlangTerm} (h : Tree.Same
     true_and, and_true] at h
   exact map_inj_of (fun a b e => by simpa [Tree.erl] using e) h
 
-theorem tree_heads {v : ServiceV} {T : List TypeDecl} {β : Key → Name} {now : Int} {e : Expect v} {l : Line}
-    {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree T v now = some te) (hl : lineTree T ty l = some tl)
+theorem tree_heads {v : ServiceV} {β : Key → Name} {now : Int} {e : Expect v} {l : Line}
+    {te : Tree Key} {tl : Tree Name} {ty : Option Ty} (he : e.tree v now = some te) (hl : lineTree ty l = some tl)
     (hs : Tree.Same (te.map β) tl) : l.head = some (e.head v now) := by
   simp only [Expect.tree, Option.map_eq_some_iff] at he
   obtain ⟨b, -, rfl⟩ := he
@@ -391,13 +385,13 @@ theorem leavess_atoms {α : Type} (hs : List ErlangTerm) : Tree.leavess (hs.map 
   | nil => rfl
   | cons h hs ih => simp [Tree.leavess, Tree.leaves, ih]
 
-theorem keys_of {now : Int} {e : Expect v} {b : List (Tree Key)} (hb : e.body T v = some b) :
-    Expect.keys T v now e = Tree.leavess b := by
+theorem keys_of {now : Int} {e : Expect v} {b : List (Tree Key)} (hb : e.body v = some b) :
+    Expect.keys v now e = Tree.leavess b := by
   simp [Expect.keys, Expect.tree, hb, Tree.leaves, Tree.leavess, leavess_atoms]
 
 theorem treeW_of {β : Key → Name} {now : Int} {e : Expect v} {l : Line} {b : List (Tree Key)} {bl : List (Tree Name)}
-    (hb : e.body T v = some b) (hh : l.head = some (e.head v now)) (hl : l.body T (Expect.ty v e) = some bl)
-    (hs : Forall2 Tree.Same (b.map (Tree.map β)) bl) : TreeW T v β now e l := by
+    (hb : e.body v = some b) (hh : l.head = some (e.head v now)) (hl : l.body (Expect.ty v e) = some bl)
+    (hs : Forall2 Tree.Same (b.map (Tree.map β)) bl) : TreeW v β now e l := by
   refine ⟨.seq [.seq ((e.head v now).map .atom), .seq b], .seq [.seq ((e.head v now).map .atom), .seq bl],
     by simp [Expect.tree, hb], by simp [lineTree, hh, hl], ?_⟩
   simp only [Tree.map, Tree.maps_eq, List.map_cons, List.map_nil]
@@ -405,8 +399,8 @@ theorem treeW_of {β : Key → Name} {now : Int} {e : Expect v} {l : Line} {b : 
   rw [← Tree.maps_eq, ← Tree.map, Tree.map_atoms]
   rfl
 
-theorem treeW_body {β : Key → Name} {now : Int} {e : Expect v} {l : Line} (h : TreeW T v β now e l) :
-    l.head = some (e.head v now) ∧ ∃ b bl, e.body T v = some b ∧ l.body T (Expect.ty v e) = some bl ∧
+theorem treeW_body {β : Key → Name} {now : Int} {e : Expect v} {l : Line} (h : TreeW v β now e l) :
+    l.head = some (e.head v now) ∧ ∃ b bl, e.body v = some b ∧ l.body (Expect.ty v e) = some bl ∧
       Forall2 Tree.Same (b.map (Tree.map β)) bl := by
   obtain ⟨te, tl, he, hl, hs⟩ := h
   refine ⟨tree_heads he hl hs, ?_⟩
@@ -432,15 +426,15 @@ theorem Bind.undoes {b : Bind} {β : Binding} (hone : b.OneToOne) {ks : List Key
   exact hone.ids.keyOf_of_mem ht
 
 theorem writes_of_tree {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
-    {te : Tree Key} {tl : Tree Name} (h1 : valTree T t x = some te) (h2 : wireTree T t w = some tl)
-    (h3 : Tree.Same (te.map (b.name β)) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes T t x w :=
-  tree_dec T b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
+    {te : Tree Key} {tl : Tree Name} (h1 : valTree t x = some te) (h2 : wireTree t w = some tl)
+    (h3 : Tree.Same (te.map (b.name β)) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes t x w :=
+  tree_dec b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
 
-theorem tree_of_writes {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes T t x w) :
-    ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
+theorem tree_of_writes {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes t x w) :
+    ∃ te tl, valTree t x = some te ∧ wireTree t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
   obtain ⟨y, hy, hs⟩ := h
-  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree T b.ids.keyOf (b.name β) (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
-  obtain ⟨te', h1', hs'⟩ := valTree_same T t y x (Ty.same_symm hs) te h1
+  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree b.ids.keyOf (b.name β) (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
+  obtain ⟨te', h1', hs'⟩ := valTree_same t y x (Ty.same_symm hs) te h1
   exact ⟨te', tl, h1', h2, (Tree.Same.map (b.name β) hs').symm.trans h3⟩
 
 theorem same_rules {rs rs' : List String} {f : Key → Name} :
@@ -458,8 +452,8 @@ theorem same_rules {rs rs' : List String} {f : Key → Name} :
   · intro h; exact h.map _
 
 theorem lineW_of_treeW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
-    (hk : ∀ k ∈ Expect.keys T v now e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
-    (h : TreeW T v (b.name β) now e l) : LineW T v b now e l := by
+    (hk : ∀ k ∈ Expect.keys v now e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
+    (h : TreeW v (b.name β) now e l) : LineW v b now e l := by
   obtain ⟨hh, bs, bl, hb, hl, hs⟩ := treeW_body h
   rw [keys_of hb] at hk
   cases e with
@@ -526,7 +520,7 @@ theorem lineW_of_treeW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int}
       writes_of_tree hone (hc ty rfl) hte htl hs.2.1 fun k hk' => hk k (by simp [Tree.leavess, Tree.leaves, hk'])⟩
 
 theorem treeW_of_lineW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
-    (h : LineW T v b now e l) : TreeW T v (b.name β) now e l := by
+    (h : LineW v b now e l) : TreeW v (b.name β) now e l := by
   cases e with
   | answered to o =>
     cases l <;> simp only [LineW] at h
@@ -566,8 +560,8 @@ theorem treeW_of_lineW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int}
     rw [Bind.name_wire hone (Bind1.keyOf_mem hw)]; rfl
 
 theorem mem_reading {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
-    (h : reading T v now es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v now) ∧
-      lineTree T (Expect.ty v e) l = some r) ls R :=
+    (h : reading v now es ls = some R) : Forall2 (fun l r => ∃ e ∈ es, l.head = some (e.head v now) ∧
+      lineTree (Expect.ty v e) l = some r) ls R :=
   forall2_imp (fun l r h => by
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨e, hf, h⟩ := h
@@ -575,31 +569,31 @@ theorem mem_reading {now : Int} {es : List (Expect v)} {ls : List Line} {R : Lis
     simp only [beq_iff_eq] at hp
     exact ⟨e, List.mem_of_find?_eq_some hf, hp.symm, h⟩) (mapM_forall2 h)
 
-theorem expTrees_spec {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees T v now es = some ets) :
-    Forall2 (fun e t => e.tree T v now = some t) es ets :=
+theorem expTrees_spec {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees v now es = some ets) :
+    Forall2 (fun e t => e.tree v now = some t) es ets :=
   mapM_forall2 h
 
 def HeadsTyped (now : Int) (es : List (Expect v)) : Prop :=
   ∀ e ∈ es, ∀ e' ∈ es, e.head v now = e'.head v now → Expect.ty v e = Expect.ty v e'
 
 theorem reading_sound {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
-    {ets : List (Tree Key)} (ht : HeadsTyped now es) (hR : reading T v now es ls = some R)
-    (he : expTrees T v now es = some ets) (hm : Multi (fun a b => Tree.Same (a.map β) b) ets R) :
-    Multi (TreeW T v β now) es ls := by
+    {ets : List (Tree Key)} (ht : HeadsTyped now es) (hR : reading v now es ls = some R)
+    (he : expTrees v now es = some ets) (hm : Multi (fun a b => Tree.Same (a.map β) b) ets R) :
+    Multi (TreeW v β now) es ls := by
   refine Multi.imp_mem (fun e he' l _ h => ?_) (multi_forall2_comp (forall2_multi_comp (expTrees_spec he) hm)
     (mem_reading hR))
   obtain ⟨r, ⟨te, hte, hs⟩, e', he'', hh, hl⟩ := h
   exact ⟨te, r, hte, ht e he' e' he'' (Option.some.inj ((tree_heads hte hl hs).symm.trans hh)) ▸ hl, hs⟩
 
 theorem reading_complete {β : Key → Name} {now : Int} {es : List (Expect v)} {ls : List Line}
-    (ht : HeadsTyped now es) (hm : Multi (TreeW T v β now) es ls) :
-    ∃ ets, expTrees T v now es = some ets ∧ ∃ R, reading T v now es ls = some R ∧
+    (ht : HeadsTyped now es) (hm : Multi (TreeW v β now) es ls) :
+    ∃ ets, expTrees v now es = some ets ∧ ∃ R, reading v now es ls = some R ∧
       Multi (fun a b => Tree.Same (a.map β) b) ets R := by
   obtain ⟨ls', hf, hp⟩ := hm
-  have build : ∀ (es' : List (Expect v)) (ls'' : List Line), (∀ e ∈ es', e ∈ es) → Forall2 (TreeW T v β now) es' ls'' →
-      ∃ ets R', Forall2 (fun e t => e.tree T v now = some t) es' ets ∧
+  have build : ∀ (es' : List (Expect v)) (ls'' : List Line), (∀ e ∈ es', e ∈ es) → Forall2 (TreeW v β now) es' ls'' →
+      ∃ ets R', Forall2 (fun e t => e.tree v now = some t) es' ets ∧
         Forall2 (fun a b => Tree.Same (a.map β) b) ets R' ∧
-        Forall2 (fun l r => (do lineTree T (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l) = some r)
+        Forall2 (fun l r => (do lineTree (Expect.ty v (← es.find? fun e => some (e.head v now) == l.head)) l) = some r)
           ls'' R' := by
     intro es' ls''
     induction es' generalizing ls'' with
@@ -689,8 +683,8 @@ end Candidates
 section
 variable {T : List TypeDecl} {v : ServiceV}
 
-theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees T v now es = some ets) :
-    Tree.leavess ets = es.flatMap (Expect.keys T v now) := by
+theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (h : expTrees v now es = some ets) :
+    Tree.leavess ets = es.flatMap (Expect.keys v now) := by
   have hf := expTrees_spec h
   clear h
   induction es generalizing ets with
@@ -706,14 +700,14 @@ theorem leavess_ets {now : Int} {es : List (Expect v)} {ets : List (Tree Key)} (
       rw [ih hs]
 
 theorem treeW_congr {β β' : Key → Name} {now : Int} {e : Expect v} {l : Line}
-    (hβ : ∀ k ∈ Expect.keys T v now e, β k = β' k) (h : TreeW T v β now e l) : TreeW T v β' now e l := by
+    (hβ : ∀ k ∈ Expect.keys v now e, β k = β' k) (h : TreeW v β now e l) : TreeW v β' now e l := by
   obtain ⟨te, tl, hte, htl, hs⟩ := h
   refine ⟨te, tl, hte, htl, ?_⟩
   rw [← Tree.map_congr te fun k hk => hβ k (by simp [Expect.keys, hte, hk])]
   exact hs
 
 theorem stepIn_error {s : State v} {b : Bind} {n : Nat} {l : Line} {e : Verdict}
-    (h : stepIn T v s b n l = .error e) : e.settled = false := by
+    (h : stepIn v s b n l = .error e) : e.settled = false := by
   unfold stepIn at h
   split at h
   · cases h; rfl
@@ -749,7 +743,7 @@ theorem same_bag_map {β : Key → Name} {ets : List (Tree Key)} {R : List (Tree
   simp only [Tree.map, Tree.maps_eq, Tree.same_bag, multi_map_left_iff]
 
 section
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 def OutReadable (r : Result v) : Prop :=
   v.event.comparable = true ∧ (∀ w, r.outcome = .halted (.answered w) → w.1.comparable = true) ∧
@@ -791,7 +785,7 @@ theorem expects_heads {r : Result v} (hr : OutReadable v r) (x : Input v) (a : O
     simp_all [Expect.ty]
 
 theorem stepIn_ok {s : State v} {b : Bind} {n : Nat} {l : Line} {r : Result v}
-    {es : List (Expect v)} (h : stepIn T v s b n l = .ok (r, es)) :
+    {es : List (Expect v)} (h : stepIn v s b n l = .ok (r, es)) :
     ∃ x a, r = step v s x ∧ es = expects v x a r := by
   unfold stepIn at h
   split at h
@@ -811,7 +805,7 @@ include hI
 set_option linter.unusedSectionVars false in
 mutual
 theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : State v) → I s → (C : Candidates) → C.Ok →
-    (readFrom T v fuel s C lines).1 = .passed → ∃ β, C.Has β ∧ ∀ b, Agrees b β C → Reads T v s b lines
+    (readFrom v fuel s C lines).1 = .passed → ∃ β, C.Has β ∧ ∀ b, Agrees b β C → Reads v s b lines
   | [], _, s, _, C, hC, _ => by
     obtain ⟨β, hβ⟩ := hC.exists_has
     exact ⟨β, hβ, fun b _ => .nil s b⟩
@@ -841,21 +835,21 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
           split at h
           · rename_i C₁ hC₁
             obtain ⟨hok₁, hkeys₁, hnames₁, -⟩ := Candidates.addNew_ok (β := default) hC hC₁
-            obtain ⟨x, a, hrx, hes⟩ := stepIn_ok T v hstep
+            obtain ⟨x, a, hrx, hes⟩ := stepIn_ok v hstep
             have hIr := hI s x hs
             rw [← hrx] at hIr
             obtain ⟨β, hβ, hsame, hr⟩ := windowFrom_sound fuel n _ r.state hIr.1 C₁ ets R (afterWindow more) h
               (by simp) hok₁ (fun k hk => (hkeys₁ k).2 (.inr hk)) (fun x hx => (hnames₁ x).2 (.inr hx))
             have hβC : C.Has β := (Candidates.addNew_ok (β := β) hC hC₁).2.2.2 hβ
             refine ⟨β, hβC, fun b ha => ?_⟩
-            have hst : stepIn T v s b n l = stepIn T v s C.bind n l := by
+            have hst : stepIn v s b n l = stepIn v s C.bind n l := by
               unfold stepIn
-              rw [readIn_congr T v (b' := C.bind) (fun x hx => SpaceCandidates.keyOf_bind hC.ids hβC.1 ha.1 fun hxC =>
+              rw [readIn_congr v (b' := C.bind) (fun x hx => SpaceCandidates.keyOf_bind hC.ids hβC.1 ha.1 fun hxC =>
                   SpaceCandidates.undecidedOf_none hC.ids (Candidates.undecidedIn_id hu hx) hxC)
                 (fun to hto => SpaceCandidates.keyOf_bind hC.wires hβC.2 ha.2 fun hC' =>
                   SpaceCandidates.undecidedOf_none hC.wires (Candidates.undecidedIn_wire hu hto) hC')]
             have ha₁ : Agrees (Candidates.bindOf β C₁) β C₁ := Candidates.bindOf_agrees
-            have hks : ∀ k, k ∈ C₁.keys ↔ k ∈ C.keys ∨ k ∈ es.flatMap (Expect.keys T v r.state.now) :=
+            have hks : ∀ k, k ∈ C₁.keys ↔ k ∈ C.keys ∨ k ∈ es.flatMap (Expect.keys v r.state.now) :=
               fun k => by rw [← leavess_ets hets]; exact hkeys₁ k
             have hg := Candidates.grows_of hok₁ hβ ha ha₁ hks
             refine .cons (hst.trans hstep) hg ?_ (hr _ ha₁)
@@ -875,9 +869,9 @@ decreasing_by
     · rw [h]; exact Prod.Lex.left _ _ (by omega)
 theorem windowFrom_sound : (fuel n : Nat) → (fail : Verdict) → (s : State v) → I s → (C : Candidates) →
     (ets : List (Tree Key)) → (R : List (Tree Name)) → (rest : List (Nat × Line)) →
-    (windowFrom T v fuel n fail s C ets R rest).1 = .passed → fail ≠ .passed → C.Ok →
+    (windowFrom v fuel n fail s C ets R rest).1 = .passed → fail ≠ .passed → C.Ok →
     (∀ k ∈ Tree.leavess ets, k ∈ C.keys) → (∀ x ∈ Tree.leavess R, x ∈ C.names) →
-    ∃ β, C.Has β ∧ Tree.Same ((Tree.bag ets).map β.name) (Tree.bag R) ∧ ∀ b, Agrees b β C → Reads T v s b rest
+    ∃ β, C.Has β ∧ Tree.Same ((Tree.bag ets).map β.name) (Tree.bag R) ∧ ∀ b, Agrees b β C → Reads v s b rest
   | fuel, n, fail, s, hs, C, ets, R, rest, h, hf, hC, hes, hRs => by
     unfold windowFrom at h
     split at h
@@ -934,15 +928,15 @@ theorem Bind.binds_mono {b b' : Bind} (hi : ∀ p ∈ b.ids, p ∈ b'.ids) (hw :
   | wire n => obtain ⟨t, ht⟩ := h; exact ⟨t, hw _ ht⟩
 
 section
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind} {rest : List (Nat × Line)}
     {ets : List (Tree Key)} {R : List (Tree Name)}
-    (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C → ∀ fuel, (readFrom T v fuel s C rest).1.settled = true) :
+    (ih : ∀ C β, C.Ok → C.Has β → Agrees b' β C → ∀ fuel, (readFrom v fuel s C rest).1.settled = true) :
     ∀ (w : Nat) (C : Candidates) (β : Binding), C.weight = w → C.Ok → C.Has β → Agrees b' β C →
     (∀ k ∈ Tree.leavess ets, k ∈ C.keys) → (∀ x ∈ Tree.leavess R, x ∈ C.names) →
     Tree.Same ((Tree.bag ets).map β.name) (Tree.bag R) →
-    ∀ fuel, (windowFrom T v fuel n fail s C ets R rest).1.settled = true := by
+    ∀ fuel, (windowFrom v fuel n fail s C ets R rest).1.settled = true := by
   intro w
   induction w using Nat.strongRecOn with
   | _ w iw =>
@@ -971,17 +965,17 @@ theorem windowFrom_complete {fail : Verdict} {n : Nat} {s : State v} {b' : Bind}
 
 theorem readFrom_complete {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s : State v} {b : Bind}
-    {lines : List (Nat × Line)} (h : Reads T v s b lines) :
-    I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom T v fuel s C lines).1.settled = true := by
+    {lines : List (Nat × Line)} (h : Reads v s b lines) :
+    I s → ∀ C β, C.Ok → C.Has β → Agrees b β C → ∀ fuel, (readFrom v fuel s C lines).1.settled = true := by
   induction h with
   | nil => intro _ _ _ _ _ _ _; simp [readFrom, Verdict.settled]
   | @cons s b b' n l more r es hstep hgrow hm _ ih =>
     intro hs
-    obtain ⟨x, a, hrx, hes⟩ := stepIn_ok T v hstep
+    obtain ⟨x, a, hrx, hes⟩ := stepIn_ok v hstep
     have hIr := hI s x hs
     rw [← hrx] at hIr
     suffices key : ∀ w C β, C.weight = w → C.Ok → C.Has β → Agrees b β C →
-        ∀ fuel, (readFrom T v fuel s C ((n, l) :: more)).1.settled = true from
+        ∀ fuel, (readFrom v fuel s C ((n, l) :: more)).1.settled = true from
       fun C β hC hβ ha fuel => key _ C β rfl hC hβ ha fuel
     intro w
     induction w using Nat.strongRecOn with
@@ -997,9 +991,9 @@ theorem readFrom_complete {I : State v → Prop}
         ((Candidates.narrow_has hC hc).2 ⟨hβ, hkn⟩) (Candidates.agrees_keys (fun x => hkeys.mem_iff.symm) ha) fuel)
         _ (List.mem_attach _ _) fuel
     · rename_i hu
-      have hst : stepIn T v s C.bind n l = .ok (r, es) := by
+      have hst : stepIn v s C.bind n l = .ok (r, es) := by
         rw [← hstep]; unfold stepIn
-        rw [readIn_congr T v (b := C.bind) (fun x hx => (SpaceCandidates.keyOf_bind hC.ids hβ.1 ha.1 fun hxC =>
+        rw [readIn_congr v (b := C.bind) (fun x hx => (SpaceCandidates.keyOf_bind hC.ids hβ.1 ha.1 fun hxC =>
             SpaceCandidates.undecidedOf_none hC.ids (Candidates.undecidedIn_id hu hx) hxC).symm)
           (fun to hto => (SpaceCandidates.keyOf_bind hC.wires hβ.2 ha.2 fun hC' =>
             SpaceCandidates.undecidedOf_none hC.wires (Candidates.undecidedIn_wire hu hto) hC').symm)]
@@ -1048,22 +1042,22 @@ theorem readFrom_complete {I : State v → Prop}
       rw [hR]
       dsimp only
       rw [hC₁]
-      exact windowFrom_complete T v (ih hIr.1) _ C₁ (b'.over β) rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
+      exact windowFrom_complete v (ih hIr.1) _ C₁ (b'.over β) rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 theorem readFrom_iff_of {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
-    (lines : List (Nat × Line)) (h : ∀ k, (readFrom T v tryLimit s0 {} lines).1 ≠ .tryLimit k) :
-    (readFrom T v tryLimit s0 {} lines).1 = .passed ↔ Reads T v s0 {} lines := by
+    (lines : List (Nat × Line)) (h : ∀ k, (readFrom v tryLimit s0 {} lines).1 ≠ .tryLimit k) :
+    (readFrom v tryLimit s0 {} lines).1 = .passed ↔ Reads v s0 {} lines := by
   have hok : Candidates.Ok {} := ⟨⟨by simp [SpaceCandidates.keys], by simp [SpaceCandidates.names], by simp⟩,
     ⟨by simp [SpaceCandidates.keys], by simp [SpaceCandidates.names], by simp⟩⟩
   have hag : ∀ β, Agrees {} β {} := fun β => ⟨by simp [SpaceCandidates.Agrees, SpaceCandidates.keys], by simp [SpaceCandidates.Agrees, SpaceCandidates.keys]⟩
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
-  · have := readFrom_complete T v hI hr h0 {} default hok ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ (hag _) tryLimit
+  · have := readFrom_complete v hI hr h0 {} default hok ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ (hag _) tryLimit
     revert this h
-    cases (readFrom T v tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
+    cases (readFrom v tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
 
 end
 

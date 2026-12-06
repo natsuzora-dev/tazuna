@@ -20,36 +20,24 @@ end
 
 -- A field without a label is keyed by its position, as Gleam writes it.
 set_option linter.tazuna.silentDefault false in
-def fieldKeys (fs : List Field) : List String :=
-  fs.zipIdx.map fun (f, k) => f.label.getD (toString k)
+def labelKeys (ls : List (Option String)) : List String :=
+  ls.zipIdx.map fun (l, k) => l.getD (toString k)
 
-def writable (decl : List Variant) (k : Nat) (var : Variant) : Bool :=
-  decl.findIdx? (·.name == var.name) == some k && (fieldKeys var.fields).Nodup && !(fieldKeys var.fields).contains "tag"
+/-- A variant's wire keys, one per field. None when the labels do not match the fields one to one, two fields share a
+key, or a key is `tag`, which carries the variant's name. -/
+def Alt.keys? (a : Alt Ty) : Option (List String) :=
+  let keys := labelKeys a.labels
+  if keys.length = a.fields.length ∧ keys.Nodup ∧ "tag" ∉ keys then some keys else none
 
-def variantKeys? (decl : List Variant) (k : Nat) : Option (String × List String) :=
-  decl[k]?.bind fun var => if writable decl k var then some (var.name, fieldKeys var.fields) else none
+theorem Alt.keys?_eq {a : Alt Ty} {keys : List String} :
+    a.keys? = some keys ↔ keys = labelKeys a.labels ∧ keys.length = a.fields.length ∧ keys.Nodup ∧ "tag" ∉ keys := by
+  simp only [Alt.keys?]
+  split
+  · rename_i h; constructor
+    · rintro ⟨⟩; exact ⟨rfl, h⟩
+    · rintro ⟨rfl, -⟩; rfl
+  · rename_i h; simp only [reduceCtorEq, false_iff]; rintro ⟨rfl, h'⟩; exact h h'
 
-theorem variantKeys?_eq {decl : List Variant} {k : Nat} {tag : String} {keys : List String} :
-    variantKeys? decl k = some (tag, keys) ↔
-      ∃ var, decl[k]? = some var ∧ writable decl k var = true ∧ tag = var.name ∧ keys = fieldKeys var.fields := by
-  simp only [variantKeys?, Option.bind_eq_some_iff]
-  constructor
-  · rintro ⟨var, hv, h⟩
-    split at h
-    · cases h; exact ⟨var, hv, ‹_›, rfl, rfl⟩
-    · cases h
-  · rintro ⟨var, hv, hw, rfl, rfl⟩; exact ⟨var, hv, by simp [hw]⟩
-
-theorem variantKeys?_idx {decl : List Variant} {k : Nat} {tag : String} {keys : List String}
-    (h : variantKeys? decl k = some (tag, keys)) : decl.findIdx? (·.name == tag) = some k := by
-  obtain ⟨var, -, hw, rfl, -⟩ := variantKeys?_eq.1 h
-  simp only [writable, Bool.and_eq_true, beq_iff_eq] at hw; exact hw.1.1
-
-section
-variable (T : List TypeDecl)
-
--- A type index past the table has no variants, so no variant passes.
-set_option linter.tazuna.silentDefault false in
 mutual
 def Ty.encodes : Ty → Bool
   | .int | .str | .point _ | .id | .span | .bool => true
@@ -59,19 +47,15 @@ def Ty.encodes : Ty → Bool
   | .adt 1 _ vs => match vs with
     | [⟨_, [], _⟩] => true
     | _ => false
-  | .adt (i + 2) _ vs => Ty.encodesAlts (variantsAt T (i + 2)) 0 vs
+  | .adt (_ + 2) _ vs => decide (vs.map (·.name)).Nodup && Ty.encodesAlts vs
   | .table k v => Ty.encodes k && Ty.encodes v
   | .fn .. | .param _ | .dsl .. => false
 def Ty.encodess : List Ty → Bool
   | [] => true
   | t :: ts => Ty.encodes t && Ty.encodess ts
-def Ty.encodesAlts (decl : List Variant) (k : Nat) : List (Alt Ty) → Bool
+def Ty.encodesAlts : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, fs, _⟩ :: vs => (match variantKeys? decl k with
-      | .some (_, keys) => keys.length == fs.length
-      | .none => false) && Ty.encodess fs && Ty.encodesAlts decl (k + 1) vs
-end
-
+  | ⟨n, fs, ls⟩ :: vs => (Alt.keys? ⟨n, fs, ls⟩).isSome && Ty.encodess fs && Ty.encodesAlts vs
 end
 
 mutual

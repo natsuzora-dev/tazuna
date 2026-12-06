@@ -69,19 +69,19 @@ theorem Bind.bind_named {ns : Bind} : (xs : List IdV) → ∀ a b, IdV.fresh a b
       rw [Bind.bind_keeps xs hn]; rfl
     · exact Bind.bind_named (ns := ns.bindOne x) xs a b h
 
-def Bind.enc (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) : Bind × Wire :=
+def Bind.enc (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) : Bind × Wire :=
   let ns := ns.bind (idsOf t x)
-  (ns, (Trace.enc T ns.idName t x).get (enc_isSome T ns.idName t he x (Bind.bind_named _)))
+  (ns, (Trace.enc ns.idName t x).get (enc_isSome ns.idName t he x (Bind.bind_named _)))
 
-theorem Bind.enc_wire (ns : Bind) (T : List TypeDecl) {t : Ty} (he : t.encodes T = true) (x : t.den0) :
-    (ns.enc T he x).1 = ns.bind (idsOf t x) ∧ Trace.enc T (ns.enc T he x).1.idName t x = some (ns.enc T he x).2 :=
+theorem Bind.enc_wire (ns : Bind) {t : Ty} (he : t.encodes = true) (x : t.den0) :
+    (ns.enc he x).1 = ns.bind (idsOf t x) ∧ Trace.enc (ns.enc he x).1.idName t x = some (ns.enc he x).2 :=
   ⟨rfl, (Option.some_get _).symm⟩
 
-def Bind.answerWire (ns : Bind) (T : List TypeDecl) (o : Ty) (ho : o.encodes T = true) :
-    (rj : Option Ty) → (∀ j, rj = some j → j.encodes T = true) → (answerTy o rj).den0 → Bind × Except Wire Wire
-  | some _, _, .inl (x, ()) => let (ns, w) := ns.enc T ho x; (ns, .ok w)
-  | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc T (hj j rfl) x; (ns, .error w)
-  | none, _, x => let (ns, w) := ns.enc T ho x; (ns, .ok w)
+def Bind.answerWire (ns : Bind) (o : Ty) (ho : o.encodes = true) :
+    (rj : Option Ty) → (∀ j, rj = some j → j.encodes = true) → (answerTy o rj).den0 → Bind × Except Wire Wire
+  | some _, _, .inl (x, ()) => let (ns, w) := ns.enc ho x; (ns, .ok w)
+  | some j, hj, .inr (.inl (x, ())) => let (ns, w) := ns.enc (hj j rfl) x; (ns, .error w)
+  | none, _, x => let (ns, w) := ns.enc ho x; (ns, .ok w)
 
 /-- The kind of handle a scenario step or a trace line names. -/
 inductive HandleKind where
@@ -129,7 +129,7 @@ def finIdx {α : Type} (xs : List α) (p : α → Bool) : Option (Fin xs.length)
   (List.finRange xs.length).find? fun i => p (xs.get i)
 
 section
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 def writeAll {α : Type} {p : α → Prop} (f : Bind → (a : α) → p a → Bind × Line) :
     Bind → (as : List α) → (∀ a ∈ as, p a) → Bind × List Line
@@ -143,17 +143,17 @@ def _root_.Tazuna.Ir.Inadmissible.answer : Inadmissible → Answer
   | .callers => .invalidCaller
   | .rules rs => .invalid rs
 
-structure _root_.Tazuna.Ir.Outcome.Writes (T : List TypeDecl) (o : Outcome) : Prop where
+structure _root_.Tazuna.Ir.Outcome.Writes (o : Outcome) : Prop where
   taken : o.taken = true
-  answered : ∀ w, o = .halted (.answered w) → w.1.encodes T = true
-  rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes T = true
+  answered : ∀ w, o = .halted (.answered w) → w.1.encodes = true
+  rejected : ∀ w, o = .halted (.rejected w) → w.1.encodes = true
 
-def answerLine (ns : Bind) (t : Int) (to : String) : (o : Outcome) → o.Writes T → Bind × Line
+def answerLine (ns : Bind) (t : Int) (to : String) : (o : Outcome) → o.Writes → Bind × Line
   | .accepted, _ => (ns, .answered t to .accepted)
   | .halted (.answered ⟨_, x⟩), h =>
-    let (ns, w) := ns.enc T (h.answered _ rfl) x; (ns, .answered t to (.answered w))
+    let (ns, w) := ns.enc (h.answered _ rfl) x; (ns, .answered t to (.answered w))
   | .halted (.rejected ⟨_, x⟩), h =>
-    let (ns, w) := ns.enc T (h.rejected _ rfl) x; (ns, .answered t to (.rejected w))
+    let (ns, w) := ns.enc (h.rejected _ rfl) x; (ns, .answered t to (.rejected w))
   | .halted (.invalid w), _ => (ns, .answered t to w.answer)
   | .halted (.refused _), h | .halted (.fault _), h => nomatch h.taken
 
@@ -170,29 +170,29 @@ def _root_.Tazuna.Ir.Result.writtenIds {v : ServiceV} (x : Input v) (r : Result 
     | _ => []) ++ (x.shownEvents r.events).flatMap (Ir.idsOf v.event) ++
     r.out.flatMap fun o => Ir.idsOf o.input.1 o.input.2
 
-def eventLine (t : Int) (he : v.event.encodes T = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
-  let (ns, w) := ns.enc T he ev
+def eventLine (t : Int) (he : v.event.encodes = true) (ns : Bind) (ev : v.event.den0) (_ : True) : Bind × Line :=
+  let (ns, w) := ns.enc he ev
   (ns, .applied t w)
 
-def sentLine (t : Int) (ns : Bind) (o : OutLine) (he : o.input.1.encodes T = true) : Bind × Line :=
+def sentLine (t : Int) (ns : Bind) (o : OutLine) (he : o.input.1.encodes = true) : Bind × Line :=
   let (ns, id) := ns.wire o.id
-  let (ns, w) := ns.enc T he o.input.2
+  let (ns, w) := ns.enc he o.input.2
   (ns, .sent t id o.external o.name w)
 
 variable {v} in
 structure _root_.Tazuna.Ir.Result.Writes (r : Result v) (answerTo : Option String) : Prop where
-  answer : answerTo.isSome → r.outcome.Writes T
-  event : v.event.encodes T = true
-  out : ∀ o ∈ r.out, o.input.1.encodes T = true
+  answer : answerTo.isSome → r.outcome.Writes
+  event : v.event.encodes = true
+  out : ∀ o ∈ r.out, o.input.1.encodes = true
 
-def outLines (ns : Bind) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes T answerTo) :
+def outLines (ns : Bind) (x : Input v) (answerTo : Option String) (r : Result v) (hr : r.Writes answerTo) :
     Bind × List Line :=
   let t := r.state.now
   let a : Bind × List Line := match answerTo, hr.answer with
-    | some to, h => let l := answerLine T ns t to r.outcome (h rfl); (l.1, [l.2])
+    | some to, h => let l := answerLine ns t to r.outcome (h rfl); (l.1, [l.2])
     | none, _ => (ns, [])
-  let e := writeAll (eventLine T v t hr.event) a.1 (x.shownEvents r.events) fun _ _ => trivial
-  let o := writeAll (sentLine T t) e.1 r.out hr.out
+  let e := writeAll (eventLine v t hr.event) a.1 (x.shownEvents r.events) fun _ _ => trivial
+  let o := writeAll (sentLine t) e.1 r.out hr.out
   (o.1, a.2 ++ e.2 ++ o.2)
 
 structure Run where
@@ -202,9 +202,9 @@ structure Run where
   lines : List Line := []
 
 def Run.finish' (run : Run v) (input : Input v) (inLine : Line) (answerTo : Option String)
-    (hr : (step v run.state input).Writes T answerTo) : Run v :=
+    (hr : (step v run.state input).Writes answerTo) : Run v :=
   let r := step v run.state input
-  let o := outLines T v run.names input answerTo r hr
+  let o := outLines v run.names input answerTo r hr
   { run with state := r.state, names := o.1, lines := run.lines ++ [inLine] ++ o.2 }
 
 def stepInput (s : State v) : StepV v.records v.event v.caller → Except BadStep (Input v)

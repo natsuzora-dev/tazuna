@@ -1050,7 +1050,7 @@ theorem shapes_wire {v : ServiceV} {sh : PendingShape v.event} (h : sh ∈ shape
   · simp at h
 
 mutual
-theorem sorted_of_encodes {T : List TypeDecl} : (t : Ty) → t.encodes T = true → t.sorted = true
+theorem sorted_of_encodes : (t : Ty) → t.encodes = true → t.sorted = true
   | .int, _ | .str, _ | .point _, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .list t, he | .bag t, he => by
     simp only [Ty.encodes] at he
@@ -1062,26 +1062,25 @@ theorem sorted_of_encodes {T : List TypeDecl} : (t : Ty) → t.encodes T = true 
   | .adt 1 _ [⟨_, [], _⟩], _ => rfl
   | .adt 1 _ [], he | .adt 1 _ (⟨_, _ :: _, _⟩ :: _), he | .adt 1 _ (⟨_, [], _⟩ :: _ :: _), he => by simp [Ty.encodes] at he
   | .adt (i + 2) _ vs, he => by
-    simp only [Ty.encodes] at he
-    simpa only [Ty.sorted] using sortedss_of_encodesAlts _ _ vs he
+    simp only [Ty.encodes, Bool.and_eq_true] at he
+    simpa only [Ty.sorted] using sortedss_of_encodesAlts vs he.2
   | .table k v, he => by
     simp only [Ty.encodes, Bool.and_eq_true] at he
     simp only [Ty.sorted, Bool.and_eq_true]
     exact ⟨sorted_of_encodes k he.1, sorted_of_encodes v he.2⟩
   | .fn .., he | .param _, he | .dsl .., he => by simp [Ty.encodes] at he
-theorem sorteds_of_encodess {T : List TypeDecl} : (ts : List Ty) → Ty.encodess T ts = true → Ty.sorteds ts = true
+theorem sorteds_of_encodess : (ts : List Ty) → Ty.encodess ts = true → Ty.sorteds ts = true
   | [], _ => rfl
   | t :: ts, he => by
     simp only [Ty.encodess, Bool.and_eq_true] at he
     simp only [Ty.sorteds, Bool.and_eq_true]
     exact ⟨sorted_of_encodes t he.1, sorteds_of_encodess ts he.2⟩
-theorem sortedss_of_encodesAlts {T : List TypeDecl} : (decl : List Variant) → (k : Nat) → (vs : List (Alt Ty)) →
-    Ty.encodesAlts T decl k vs = true → Ty.sortedss vs = true
-  | _, _, [], _ => rfl
-  | decl, k, ⟨_, fs, _⟩ :: vs, he => by
+theorem sortedss_of_encodesAlts : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true → Ty.sortedss vs = true
+  | [], _ => rfl
+  | ⟨_, fs, _⟩ :: vs, he => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     simp only [Ty.sortedss, Bool.and_eq_true]
-    exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts decl (k + 1) vs he.2⟩
+    exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts vs he.2⟩
 end
 
 theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {T : List TypeDecl} {v : ServiceV} (hk : Checked P T v) : TermTys v := by

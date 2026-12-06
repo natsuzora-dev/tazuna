@@ -79,11 +79,9 @@ def freshOf : Option IdV → Option IdV
   | _ => none
 
 section
-variable (T : List TypeDecl) (name : IdV → Option String)
+variable (name : IdV → Option String)
 
--- A type index past the table has no variants, so no tag matches. Index 0 is Bool's declaration, whose values are
--- `Ty.bool`'s: no `adt` names it.
-set_option linter.tazuna.silentDefault false in
+-- Index 0 is Bool's declaration, whose values are `Ty.bool`'s: no `adt` names it.
 mutual
 def enc : (t : Ty) → t.den0 → Option Wire
   | .int, n | .span, n => some (.num n)
@@ -94,7 +92,7 @@ def enc : (t : Ty) → t.den0 → Option Wire
   | .tuple ts, x => (encs ts x).map .arr
   | .adt i _ vs, x =>
     if i = 0 then none else if i = 1 then encNil vs x
-    else encAlts (variantsAt T i) 0 vs x
+    else if (vs.map (·.name)).Nodup then encAlts vs x else none
   | .table k v, x => ((Ty.sortKeys k v x.1).mapM fun (a, b) => do pure (Wire.arr [← enc k a, ← enc v b])).map .arr
   | .point _, n => some (.num n)
   | .id, .fresh a b => (name (.fresh a b)).map freshWire
@@ -103,13 +101,13 @@ def enc : (t : Ty) → t.den0 → Option Wire
 def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
   | [], () => some []
   | t :: ts, (x, xs) => do pure ((← enc t x) :: (← encs ts xs))
-def encAlts (decl : List Variant) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
+def encAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => do
-    let (tag, keys) ← variantKeys? decl k
+  | ⟨n, fs, ls⟩ :: _, .inl x => do
+    let keys ← Alt.keys? ⟨n, fs, ls⟩
     let ws ← encs fs x
-    if keys.length == ws.length then pure (.obj (("tag", .str tag) :: keys.zip ws)) else none
-  | _ :: vs, .inr y => encAlts decl (k + 1) vs y
+    pure (.obj (("tag", .str n) :: keys.zip ws))
+  | _ :: vs, .inr y => encAlts vs y
 end
 
 end
@@ -121,10 +119,8 @@ namespace Tazuna.Trace
 open Tazuna.Ir
 
 section
-variable (T : List TypeDecl) (lookup : String → Option IdV)
+variable (lookup : String → Option IdV)
 
--- A type index past the table has no variants, so no tag matches.
-set_option linter.tazuna.silentDefault false in
 mutual
 def dec : (t : Ty) → Wire → Option t.den0
   | .int, .num n | .span, .num n => some n
@@ -135,13 +131,13 @@ def dec : (t : Ty) → Wire → Option t.den0
   | .tuple ts, .arr ws => decs ts ws
   | .adt i _ vs, w =>
     if i = 0 then none else if i = 1 then decNil vs w
-    else match w with
+    else if (vs.map (·.name)).Nodup then
+      match w with
       | .obj kvs => do
-        let decl := variantsAt T i
         let .str tag ← kvs.lookup "tag" | none
-        let k ← decl.findIdx? (·.name == tag)
-        decAlts decl kvs k 0 vs
+        decAlts kvs tag vs
       | _ => none
+    else none
   | .table k v, .arr ws => do
     let pairs ← ws.mapM fun
       | .arr [a, b] => do pure (← dec k a, ← dec v b)
@@ -159,19 +155,19 @@ def decFields (kvs : List (String × Wire)) : (fs : List Ty) → List String →
   | [], [] => some ()
   | f :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
   | _, _ => none
-def decAlts (decl : List Variant) (kvs : List (String × Wire)) (k : Nat) (j : Nat) :
-    (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
+/-- The value of the first variant named `tag`, read from the object `kvs`. -/
+def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => none
-  | ⟨_, fs, _⟩ :: vs =>
-    if k = j then do
-      let (_, keys) ← variantKeys? decl j
+  | ⟨n, fs, ls⟩ :: vs =>
+    if n = tag then do
+      let keys ← Alt.keys? ⟨n, fs, ls⟩
       if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
-    else (decAlts decl kvs k (j + 1) vs).map .inr
+    else (decAlts kvs tag vs).map .inr
 end
 
 end
 
-#guard reprStr (enc prelude (fun _ => none) (.bag .int) ([2, 1, 2] : List Int)) ==
+#guard reprStr (enc (fun _ => none) (.bag .int) ([2, 1, 2] : List Int)) ==
   reprStr (some (Wire.arr [.num 1, .num 2, .num 2]))
 
 end Tazuna.Trace

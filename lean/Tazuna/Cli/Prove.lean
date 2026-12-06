@@ -26,38 +26,38 @@ abbrev Show := StateM Bind
 
 -- A report shows a value without a wire form (an outside id whose name another id has) as null.
 set_option linter.tazuna.silentDefault false in
-def wireOf (T : List TypeDecl) (t : Ty) (x : t.den0) : Show Wire := do
+def wireOf (t : Ty) (x : t.den0) : Show Wire := do
   let ns := (← get).bind (idsOf t x)
   set ns
-  pure ((Trace.enc T ns.idName t x).getD .null)
+  pure ((Trace.enc ns.idName t x).getD .null)
 
-def stateWire (T : List TypeDecl) {v : ServiceV} (s : State v) : Show Wire := do
-  let records ← wireOf T v.records s.records
+def stateWire {v : ServiceV} (s : State v) : Show Wire := do
+  let records ← wireOf v.records s.records
   let machines ← s.machines.toSigma.mapM fun ⟨m, insts⟩ => do
     let is ← insts.1.mapM fun i => do
-      pure (Wire.obj [("key", ← wireOf T m.key i.key), ("state", ← wireOf T m.state i.state)])
+      pure (Wire.obj [("key", ← wireOf m.key i.key), ("state", ← wireOf m.state i.state)])
     pure (m.name, Wire.arr is)
   let pending ← s.pending.mapM fun p => do
     pure (Wire.obj [("id", .num p.id), ("external", .str p.external), ("name", .str p.request.name),
-      ("input", ← wireOf T p.request.input p.request.value)])
+      ("input", ← wireOf p.request.input p.request.value)])
   pure (.obj [("records", records), ("machines", .obj machines), ("pending", .arr pending), ("now", .num s.now),
     ("fresh", .num s.fresh), ("nextId", .num s.nextId)])
 
-def inputWire (T : List TypeDecl) {v : ServiceV} : Input v → Show Wire
+def inputWire {v : ServiceV} : Input v → Show Wire
   | .command i caller input => do
     let x := v.commands.get i
-    pure (.obj [("command", .str x.name), ("caller", ← wireOf T v.caller caller), ("input", ← wireOf T x.input input)])
+    pure (.obj [("command", .str x.name), ("caller", ← wireOf v.caller caller), ("input", ← wireOf x.input input)])
   | .query i caller input => do
     let q := v.queries.get i
-    pure (.obj [("query", .str q.name), ("caller", ← wireOf T v.caller caller), ("input", ← wireOf T q.input input)])
-  | .answer to ⟨t, value⟩ => do pure (.obj [("answer", .num to), ("value", ← wireOf T t value)])
+    pure (.obj [("query", .str q.name), ("caller", ← wireOf v.caller caller), ("input", ← wireOf q.input input)])
+  | .answer to ⟨t, value⟩ => do pure (.obj [("answer", .num to), ("value", ← wireOf t value)])
   | .event i value => do
     let x := v.subscriptions.get i
-    pure (.obj [("event", .str x.name), ("value", ← wireOf T x.event value)])
+    pure (.obj [("event", .str x.name), ("value", ← wireOf x.event value)])
   | .clock time none => pure (.obj [("clock", .num time)])
   | .clock time (some t) => do
     let m := v.machines.get t.machine
-    pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf T m.key t.key)])
+    pure (.obj [("clock", .num time), ("machine", .str m.name), ("key", ← wireOf m.key t.key)])
 
 inductive LineStep where
   | initial
@@ -144,7 +144,7 @@ def initReports (targets : List Target) : List Report :=
   targets.filterMap fun g => match g with
     | .fault (.invariant none r) =>
       if broken.contains r then
-        let st := (stateWire c.T s).run' {}
+        let st := (stateWire s).run' {}
         some ⟨v.name, .initial, .target g, .model [(.state, st.toJson), (.rules, rulesJson broken)]⟩
       else some ⟨v.name, .initial, .target g, .unsat⟩
     | _ => none
@@ -162,12 +162,12 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
 def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
   let r := step v s x
-  let st ← stateWire c.T s
-  let inp ← inputWire c.T x
+  let st ← stateWire s
+  let inp ← inputWire x
   let aft ← match Step.settled s x with
-    | some a => do pure [(LineField.after, (← stateWire c.T a.state).toJson)]
+    | some a => do pure [(LineField.after, (← stateWire a.state).toJson)]
     | none => pure []
-  let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
+  let (ns, outs) := outLines v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
   pure ([(.state, st.toJson), (.input, inp.toJson)] ++ aft ++ [
     (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)])
@@ -202,7 +202,7 @@ def respReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (sh
       let tr := Ty.down _ v.event_data tr
       let shown : Show (List (LineField × Json) × (LineField × Json)) := do
         let fields ← stepFields c v chk s (decode_inv chk.reach hS) x
-        let trw ← wireOf c.T v.event tr
+        let trw ← wireOf v.event tr
         pure (fields, (.trigger, trw.toJson))
       let (fields, trigger) : List (LineField × Json) × (LineField × Json) := shown.run' {}
       match resp.breaks s x tr with
@@ -238,19 +238,19 @@ def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
   let (x, n, r, p) := base shs[k]
   .answer x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
 
-def effectWire (T : List TypeDecl) {e : Ty} : EffectV e → Show Wire
-  | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf T r.input r.value)])
+def effectWire {e : Ty} : EffectV e → Show Wire
+  | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf r.input r.value)])
   | .own (.command name _ i _ value _) => do
-    pure (.obj [(LineField.command.toKey, .str name), (LineField.input.toKey, ← wireOf T i value)])
+    pure (.obj [(LineField.command.toKey, .str name), (LineField.input.toKey, ← wireOf i value)])
   | .own (.query name _ i _ value _) => do
-    pure (.obj [(LineField.query.toKey, .str name), (LineField.input.toKey, ← wireOf T i value)])
+    pure (.obj [(LineField.query.toKey, .str name), (LineField.input.toKey, ← wireOf i value)])
 
-def orderWire (T : List TypeDecl) {v : ServiceV} : Except Fault (Acc v) → Show Json
+def orderWire {v : ServiceV} : Except Fault (Acc v) → Show Json
   | .error f => pure (LineField.object [(.outcome, (Halt.fault f).json)])
   | .ok a => do
-    let st ← stateWire T a.state
-    let evs ← a.events.mapM (wireOf T v.event)
-    let own ← a.own.mapM (effectWire T ∘ EffectV.own)
+    let st ← stateWire a.state
+    let evs ← a.events.mapM (wireOf v.event)
+    let own ← a.own.mapM (effectWire ∘ EffectV.own)
     pure (LineField.object [(.outcome, Outcome.accepted.json), (.state, st.toJson),
       (.events, .arr (evs.map (·.toJson)).toArray), (.queued, .arr (own.map (·.toJson)).toArray)])
 
@@ -269,11 +269,11 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (g : Target) (step :
       let a0 : Acc v := { state := s }
       let differs := commuteDiff v a0 e1 e2
       let shown : List (LineField × Json) := (do
-        let st ← stateWire c.T s
-        let w1 ← effectWire c.T (EffectV.own e1)
-        let w2 ← effectWire c.T (EffectV.own e2)
-        let o1 ← orderWire c.T (runOwn a0 e1 >>= fun b => runOwn b e2)
-        let o2 ← orderWire c.T (canonOther a0 e1 e2)
+        let st ← stateWire s
+        let w1 ← effectWire (EffectV.own e1)
+        let w2 ← effectWire (EffectV.own e2)
+        let o1 ← orderWire (runOwn a0 e1 >>= fun b => runOwn b e2)
+        let o2 ← orderWire (canonOther a0 e1 e2)
         pure [(.state, st.toJson), (.firstEffect, w1.toJson), (.secondEffect, w2.toJson),
           (.firstThenSecond, o1), (.secondThenFirst, o2)] : Show _).run' {}
       .ok (.model (shown ++ [(.differs, Json.str differs.ctorName)]))
@@ -384,7 +384,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
     v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
     (inputPairs c.T v).map fun (a, b) => ⟨.pair a b, ()⟩
-  let init := (initReports c v (targets.map (·.target))).map fun r => match r.question.target? with
+  let init := (initReports v (targets.map (·.target))).map fun r => match r.question.target? with
     | some g => if only g (some .initial) then Item.ready r else .skipped v.name .initial g
     | none => .ready r
   let fits := inputsFit L v && initFits L v
