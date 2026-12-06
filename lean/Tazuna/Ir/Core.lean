@@ -246,9 +246,10 @@ theorem Var.entry_here {α : Type} {G : List Ty} {t : Ty} (x : α) (xs : GlobalT
 theorem Var.entry_there {α : Type} {G : List Ty} {t u : Ty} (v : Var G t) (x : α) (xs : GlobalTable α G) :
     (Var.there v : Var (u :: G) t).entry (show GlobalTable α (u :: G) from (x, xs)) = v.entry xs := rfl
 
-def Defs.table {α : Type} (f : {G : List Ty} → {t : Ty} → Expr G [] t → List α → α) : {G : List Ty} → Defs G → List α
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => f body (defs.table f) :: defs.table f
+def Defs.table {α : Type} (f : {G : List Ty} → {t : Ty} → Expr G [] t → GlobalTable α G → α) :
+    {G : List Ty} → Defs G → GlobalTable α G
+  | _, .nil => ()
+  | _, .snoc defs _ body => (f body (defs.table f), defs.table f)
 
 inductive Defs.Prefix {G0 : List Ty} (d0 : Defs G0) : {G : List Ty} → Defs G → Type
   | refl : Defs.Prefix d0 d0

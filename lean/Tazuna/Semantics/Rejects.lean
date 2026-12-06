@@ -15,11 +15,11 @@ def ExprAt.isPrim {Γ : List Ty} {t : Ty} (p : Prim) : Expr G Γ t → Bool
 
 /-- What a call of the function may return in `Error`, by the table `tbl` of what each global's calls may (innermost
 first): a global's entry; none for any other function. -/
-def ExprAt.callRejects (tbl : List (Option (List Nat))) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
-  | .global v => (tbl[v.idx]?).join
+def ExprAt.callRejects (tbl : GlobalTable (Option (List Nat)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
+  | .global v => v.entry tbl
   | _ => none
 
-variable (tbl : List (Option (List Nat)))
+variable (tbl : GlobalTable (Option (List Nat)) G)
 
 mutual
 /-- The constructors of the rejection an expression of a `Result` type may hold in `Error`, counted from 0, by the
@@ -49,7 +49,7 @@ def ExprsAt.callbackRejects {Γ ts : List Ty} : Exprs G Γ ts → Option (List N
 `decide: decide_add`: what its calls may. -/
 def ExprAt.thenRejects {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (List Nat)
   | .lam body => ExprAt.rejects body
-  | .global v => (tbl[v.idx]?).join
+  | .global v => v.entry tbl
   | _ => none
 def ClausesAt.rejects {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → Option (List Nat)
   | .nil => some []
@@ -62,7 +62,7 @@ end
 
 /-- What each global's calls may return in `Error`, innermost first: a helper function written as a `decide` is
 (`ExprAt.thenRejects`), reading the helpers it calls by the entries before it. -/
-def Defs.rejectTable {G : List Ty} (defs : Defs G) : List (Option (List Nat)) := defs.table (·.thenRejects ·)
+def Defs.rejectTable {G : List Ty} (defs : Defs G) : GlobalTable (Option (List Nat)) G := defs.table (·.thenRejects ·)
 
 /-- Which constructor built a value of a custom type, counted from 0; none for any other type. -/
 def ctorIdxOf : (t : Ty) → t.den → Option Nat
@@ -77,11 +77,11 @@ def errIndex : (t : Ty) → t.den → Option Nat
 section
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
 
-def RejectsOk (tbl : List (Option (List Nat))) : Prop :=
-  ∀ {t : Ty} {ps : List Ty} {r : Ty} (v : Var G t) (ht : t = .fn ps r) {ks : List Nat}, (tbl[v.idx]?).join = some ks →
+def RejectsOk (tbl : GlobalTable (Option (List Nat)) G) : Prop :=
+  ∀ {t : Ty} {ps : List Ty} {r : Ty} (v : Var G t) (ht : t = .fn ps r) {ks : List Nat}, v.entry tbl = some ks →
     ∀ xs n, errIndex r ((ht ▸ v.get g : (Ty.fn ps r).den) xs) = some n → n ∈ ks
 
-theorem ExprAt.callRejects_sound {tbl : List (Option (List Nat))} (htbl : RejectsOk g tbl) {Γ : List Ty} {t : Ty}
+theorem ExprAt.callRejects_sound {tbl : GlobalTable (Option (List Nat)) G} (htbl : RejectsOk g tbl) {Γ : List Ty} {t : Ty}
     (f : Expr G Γ t) {ks : List Nat} (h : f.callRejects tbl = some ks) {ps : List Ty} {r : Ty} (ht : t = .fn ps r) (ρ : Ty.dens Γ)
     (xs : Ty.dens ps) (n : Nat) (hn : errIndex r ((ht ▸ f.eval D g ρ : (Ty.fn ps r).den) xs) = some n) : n ∈ ks := by
   cases f <;> simp only [ExprAt.callRejects, reduceCtorEq] at h
@@ -127,7 +127,7 @@ theorem lookup_errIndex {kt vt a e : Ty} (hp : Prim.tableLookup.ok [kt, vt, a, e
   · exact .inr ⟨_, h⟩
   · exact .inl h
 
-variable {tbl : List (Option (List Nat))}
+variable {tbl : GlobalTable (Option (List Nat)) G}
 
 mutual
 theorem ExprAt.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → {ks : List Nat} →

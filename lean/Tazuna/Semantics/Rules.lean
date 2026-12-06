@@ -270,14 +270,14 @@ def ExprAt.fieldOfHere? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String
   | .field label k _ (.var x) => if x.isHere then some (label, k) else none
   | _ => none
 
-def ExprAt.projection? (tbl : List (Option (String × Nat))) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
+def ExprAt.projection? (tbl : GlobalTable (Option (String × Nat)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option (String × Nat)
   | .lam body => body.fieldOfHere?
-  | .global v => (tbl[v.idx]?).join
+  | .global v => v.entry tbl
   | _ => none
 
 end
 
-def Defs.projections {G : List Ty} (defs : Defs G) : List (Option (String × Nat)) := defs.table (·.projection? ·)
+def Defs.projections {G : List Ty} (defs : Defs G) : GlobalTable (Option (String × Nat)) G := defs.table (·.projection? ·)
 
 def CollectionV.projects {r : Ty} : CollectionV r → Option (String × Nat)
   | .table _ _ f | .bag _ f | .list _ f => f.source.body.projection? f.source.defs.projections
@@ -381,22 +381,22 @@ inductive Arg where
   | span (ms : Int)
   | other
 
-def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Nat :=
+def constCall? {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option (AnyVar G) :=
   match f with
   | .global v => match args with
-    | .nil => some v.idx
+    | .nil => some ⟨_, v⟩
     | .cons .. => none
   | _ => none
 
-def constOf (tbl : List Arg) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
-  (constCall? f args).bind (tbl[·]?)
+def constOf (tbl : GlobalTable Arg G) {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option Arg :=
+  (constCall? f args).map (·.2.entry tbl)
 
-def globalConst? (tbl : List Arg) {t : Ty} (v : Var G t) : Option Arg :=
+def globalConst? (tbl : GlobalTable Arg G) {t : Ty} (v : Var G t) : Option Arg :=
   match t with
   | .fn _ _ => none
-  | _ => tbl[v.idx]?
+  | _ => some (v.entry tbl)
 
-def ExprAt.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+def ExprAt.intConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .int n => some n
   | .neg e => (e.intConst tbl).map (- ·)
   | .bin .add l r => return (← l.intConst tbl) + (← r.intConst tbl)
@@ -410,7 +410,7 @@ def ExprAt.intConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → O
     | _ => none
   | _ => none
 
-def ExprAt.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
+def ExprAt.litArg? (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Lit
   | .str s => some (.str s)
   | e@(.call f args) => match constOf tbl f args with
     | some (.lit l) => some l
@@ -421,20 +421,20 @@ def ExprAt.litArg? (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Op
   | e => (e.intConst tbl).map .int
 
 mutual
-def ExprAt.spanConst (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
+def ExprAt.spanConst (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Option Int
   | .call f args => match constOf tbl f args with
     | some (.span ms) => some ms
     | _ => match f, args with
       | .prim p _ _, args => ExprsAt.primSpan tbl p args
       | _, _ => none
   | _ => none
-def ExprsAt.primSpan (tbl : List Arg) (p : Prim) {Γ ps : List Ty} : Exprs G Γ ps → Option Int
+def ExprsAt.primSpan (tbl : GlobalTable Arg G) (p : Prim) {Γ ps : List Ty} : Exprs G Γ ps → Option Int
   | .cons n .nil => return (← p.spanUnit) * (← n.intConst tbl)
   | .cons l (.cons r .nil) => if p == .durationAdd then return (← l.spanConst tbl) + (← r.spanConst tbl) else none
   | _ => none
 end
 
-def ExprAt.arg (tbl : List Arg) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
+def ExprAt.arg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg :=
   match e.litArg? tbl, e.spanConst tbl with
   | some l, _ => .lit l
   | none, some ms => .span ms
@@ -442,17 +442,17 @@ def ExprAt.arg (tbl : List Arg) {Γ : List Ty} {t : Ty} (e : Expr G Γ t) : Arg 
     | .field (i := i) _ k _ _ => if (PreludeTy.all[i]?.bind (·.nowField)) == some k then .now else .other
     | _ => .other
 
-def ExprsAt.args (tbl : List Arg) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
+def ExprsAt.args (tbl : GlobalTable Arg G) {Γ ps : List Ty} : Exprs G Γ ps → List Arg
   | .cons e es => e.arg tbl :: es.args tbl
   | .nil => []
 
-def ExprAt.constArg (tbl : List Arg) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
+def ExprAt.constArg (tbl : GlobalTable Arg G) {Γ : List Ty} {t : Ty} : Expr G Γ t → Arg
   | .lam body => match body.arg tbl with
     | .now => .other
     | a => a
   | e => e.arg tbl
 
-def Defs.consts {G : List Ty} (defs : Defs G) : List Arg := defs.table (·.constArg ·)
+def Defs.consts {G : List Ty} (defs : Defs G) : GlobalTable Arg G := defs.table (·.constArg ·)
 
 inductive PrimUse where
   | call (p : Prim) (args : List Arg)
@@ -461,14 +461,14 @@ inductive PrimUse where
 def PrimUse.prim : PrimUse → Prim
   | .call p _ | .value p => p
 
-def primUseAt (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
+def primUseAt (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r))
     (args : Exprs G Γ ps) : Option PrimUse :=
   match f with
   | .prim p _ _ => if want p then some (.call p (args.args tbl)) else none
   | _ => none
 
 mutual
-def ExprAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
+def ExprAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Expr G Γ t → List PrimUse
   | .int _ | .str _ | .bool _ | .var _ | .global _ => []
   | .prim p _ _ => if want p then [.value p] else []
   | .ctor _ es | .tuple es => ExprsAt.primUses tbl want es
@@ -481,17 +481,17 @@ def ExprAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : 
   | .case e cs _ => ExprAt.primUses tbl want e ++ ClausesAt.primUses tbl want cs
   | .list items => ItemsAt.primUses tbl want items
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.primUses tbl want env ++ ExprAt.primUses tbl want body
-def ExprsAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
+def ExprsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Exprs G Γ ts → List PrimUse
   | .nil => []
   | .cons e es => ExprAt.primUses tbl want e ++ ExprsAt.primUses tbl want es
-def ItemsAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
+def ItemsAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t : Ty} : Items G Γ t → List PrimUse
   | .nil => []
   | .cons e es => ExprAt.primUses tbl want e ++ ItemsAt.primUses tbl want es
-def PatchAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
+def PatchAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ ts : List Ty} : Patch G Γ ts → List PrimUse
   | .nil => []
   | .keep rest => PatchAt.primUses tbl want rest
   | .set e rest => ExprAt.primUses tbl want e ++ PatchAt.primUses tbl want rest
-def ClausesAt.primUses (tbl : List Arg) (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
+def ClausesAt.primUses (tbl : GlobalTable Arg G) (want : Prim → Bool) {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} :
     Clauses G Γ t r sh ne → List PrimUse
   | .nil => []
   | .cons _ body rest => ExprAt.primUses tbl want body ++ ClausesAt.primUses tbl want rest
@@ -811,16 +811,14 @@ def ExprAt.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option Stri
   | .let_ _ body => body.ruleNames
   | _ => [none]
 
-def ExprAt.lamRuleNames (tbl : List (List (Option String))) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
+def ExprAt.lamRuleNames (tbl : GlobalTable (List (Option String)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
   | .lam body => body.ruleNames
-  | .global v => match tbl[v.idx]? with
-    | some ns => ns
-    | none => [none]
+  | .global v => v.entry tbl
   | _ => [none]
 
 end
 
-def Defs.ruleTable {G : List Ty} (defs : Defs G) : List (List (Option String)) := defs.table (·.lamRuleNames ·)
+def Defs.ruleTable {G : List Ty} (defs : Defs G) : GlobalTable (List (Option String)) G := defs.table (·.lamRuleNames ·)
 
 def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames f.source.defs.ruleTable
 

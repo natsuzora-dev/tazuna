@@ -248,11 +248,11 @@ theorem ExprAt.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → 
     exact ItemsAt.ruleNames_mem D g ρ items _ ha
   | _ => exact Or.inr (by simp [ExprAt.ruleNames])
 
-def RuleNamesOk (tbl : List (List (Option String))) : Prop :=
-  ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, tbl[v.idx]? = some ns →
+def RuleNamesOk (tbl : GlobalTable (List (Option String)) G) : Prop :=
+  ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, v.entry tbl = ns →
     ∀ ys, ∀ n ∈ broken ((ht ▸ v.get g : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den), some n ∈ ns ∨ none ∈ ns
 
-theorem ExprAt.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
+theorem ExprAt.lamRuleNames_listedN {tbl : GlobalTable (List (Option String)) G} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
     {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
     (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
       some n ∈ e.lamRuleNames tbl ∨ none ∈ e.lamRuleNames tbl := by
@@ -263,11 +263,7 @@ theorem ExprAt.lamRuleNames_listedN {tbl : List (List (Option String))} (htbl : 
     subst h1; subst h2
     exact ExprAt.ruleNames_listed D g _ body rfl n hn
   | global v =>
-    cases hv : tbl[v.idx]? with
-    | none => exact Or.inr (by simp [ExprAt.lamRuleNames, hv])
-    | some ns =>
-      simp only [ExprAt.lamRuleNames, hv]
-      exact htbl v h hv ys n hn
+    exact htbl v h rfl ys n hn
   | _ => exact Or.inr (by simp [ExprAt.lamRuleNames])
 
 end

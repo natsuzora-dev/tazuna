@@ -116,7 +116,7 @@ def ExprsAt.srcs {Γ : List Ty} (env : List (Option Src)) : {ts : List Ty} → E
   | _, .nil => []
   | _, .cons e es => e.src env :: ExprsAt.srcs env es
 
-def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : List Arg) (env : List (Option Src)) (op : BinOp a b c)
+def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : GlobalTable Arg G) (env : List (Option Src)) (op : BinOp a b c)
     (l : Expr G Γ a) (r : Expr G Γ b) : List (Src × Limit) :=
   match op.cmp?, l.litArg? tbl, r.litArg? tbl, l.src env, r.src env with
   | some o, none, some x, some s, _ => [(s, ⟨o, x⟩)]
@@ -124,7 +124,7 @@ def comparedLimits {Γ : List Ty} {a b c : Ty} (tbl : List Arg) (env : List (Opt
   | _, _, _, _, _ => []
 
 mutual
-def ExprAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
+def ExprAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
     (env : List (Option Src)) : Expr G Γ t → List (Src × Limit)
   | .bin op l r => comparedLimits tbl env op l r ++ ExprAt.limits tbl sums env l ++ ExprAt.limits tbl sums env r
   | .ctor _ es | .tuple es => ExprsAt.limits tbl sums env es
@@ -140,20 +140,20 @@ def ExprAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) 
     ExprsAt.limits tbl sums env cenv ++ ExprAt.limits tbl sums (noSrcs Γ') body
   | .global v => placesOnly (v.entry sums)
   | .int _ | .str _ | .bool _ | .var _ | .prim .. => []
-def ExprsAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {ts : List Ty}
+def ExprsAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {ts : List Ty}
     (env : List (Option Src)) : Exprs G Γ ts → List (Src × Limit)
   | .nil => []
   | .cons e es => ExprAt.limits tbl sums env e ++ ExprsAt.limits tbl sums env es
-def ItemsAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
+def ItemsAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
     (env : List (Option Src)) : Items G Γ t → List (Src × Limit)
   | .nil => []
   | .cons e es => ExprAt.limits tbl sums env e ++ ItemsAt.limits tbl sums env es
-def PatchAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {ts : List Ty}
+def PatchAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {ts : List Ty}
     (env : List (Option Src)) : Patch G Γ ts → List (Src × Limit)
   | .nil => []
   | .keep rest => PatchAt.limits tbl sums env rest
   | .set e rest => ExprAt.limits tbl sums env e ++ PatchAt.limits tbl sums env rest
-def ClausesAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t r : Ty} {sh : List Shape}
+def ClausesAt.limits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t r : Ty} {sh : List Shape}
     {ne : Bool} (env : List (Option Src)) (here : Option Src) : Clauses G Γ t r sh ne → List (Src × Limit)
   | .nil => []
   | .cons p body rest =>
@@ -163,18 +163,18 @@ def ClausesAt.limits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) 
       ClausesAt.limits tbl sums env here rest
 end
 
-def ExprAt.funLimits (tbl : List Arg) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
+def ExprAt.funLimits (tbl : GlobalTable Arg G) (sums : GlobalTable (List (Src × Limit)) G) {Γ : List Ty} {t : Ty}
     (param : List Ty → List (Option Src)) : Expr G Γ t → List (Src × Limit)
   | .lam (ps := ps) e => e.limits tbl sums (param ps ++ noSrcs Γ)
   | e => e.limits tbl sums (noSrcs Γ)
 
 end
 
-def Defs.limitTables : {G : List Ty} → Defs G → List Arg × GlobalTable (List (Src × Limit)) G
-  | _, .nil => ([], ())
+def Defs.limitTables : {G : List Ty} → Defs G → GlobalTable Arg G × GlobalTable (List (Src × Limit)) G
+  | _, .nil => ((), ())
   | _, .snoc defs _ body =>
     let (args, sums) := defs.limitTables
-    (body.constArg args :: args, (body.funLimits args sums paramSrcs, sums))
+    ((body.constArg args, args), (body.funLimits args sums paramSrcs, sums))
 
 end Tazuna.Ir
 
