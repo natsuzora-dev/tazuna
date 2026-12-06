@@ -18,27 +18,42 @@ structure Global where
 
 def moduleOf (name : String) : String := ".".intercalate (name.splitOn ".").dropLast
 
-partial def refs : Surface.Expr → List (String × At × List (String × SurfaceTy))
-  | .mk pos _ node =>
-    let args (as : List Surface.Arg) := as.flatMap fun | .value _ _ v => refs v | .shorthand .. => []
-    match node with
-    | .int _ | .str _ | .var _ => []
-    | .ref n targs => [(n, pos, targs)]
-    | .ctor _ _ as => args as
-    | .field e _ | .index e _ | .un _ e => refs e
-    | .update _ _ e fs => refs e ++ args fs
-    | .call f as => refs f ++ args as
-    | .capture _ f bs as => refs f ++ args bs ++ args as
-    | .pipe l r | .bin _ l r => refs l ++ refs r
-    | .lam _ _ b => refs b
-    | .block stmts => stmts.flatMap fun
-      | .let_ _ _ _ v | .expr v => refs v
-      | .use _ _ c => refs c
-    | .case ss cs => ss.flatMap refs ++ cs.flatMap fun
-      | .mk _ g b => g.toList.flatMap refs ++ refs b
-    | .list es | .tuple es => es.flatMap refs
+abbrev Ref := String × At × List (String × SurfaceTy)
 
-def Global.refs (g : Global) : List (String × At × List (String × SurfaceTy)) :=
+mutual
+def refs : Surface.Expr → List Ref
+  | .mk pos _ node => refsNode pos node
+def refsNode (pos : At) : Surface.Node → List Ref
+  | .int _ | .str _ | .var _ => []
+  | .ref n targs => [(n, pos, targs)]
+  | .ctor _ _ as => refsArgs as
+  | .field e _ | .index e _ | .un _ e => refs e
+  | .update _ _ e fs => refs e ++ refsArgs fs
+  | .call f as => refs f ++ refsArgs as
+  | .capture _ f bs as => refs f ++ refsArgs bs ++ refsArgs as
+  | .pipe l r | .bin _ l r => refs l ++ refs r
+  | .lam _ _ b => refs b
+  | .block stmts => refsStmts stmts
+  | .case ss cs => refsList ss ++ refsClauses cs
+  | .list es | .tuple es => refsList es
+def refsList : List Surface.Expr → List Ref
+  | [] => []
+  | e :: es => refs e ++ refsList es
+def refsArgs : List Surface.Arg → List Ref
+  | [] => []
+  | .value _ _ v :: as => refs v ++ refsArgs as
+  | .shorthand .. :: as => refsArgs as
+def refsStmts : List Surface.Stmt → List Ref
+  | [] => []
+  | .let_ _ _ _ v :: ss | .expr v :: ss => refs v ++ refsStmts ss
+  | .use _ _ c :: ss => refs c ++ refsStmts ss
+def refsClauses : List Surface.Clause → List Ref
+  | [] => []
+  | .mk _ none b :: cs => refs b ++ refsClauses cs
+  | .mk _ (some g) b :: cs => refs g ++ refs b ++ refsClauses cs
+end
+
+def Global.refs (g : Global) : List Ref :=
   (match g.body with
     | .fn _ _ b => Load.refs b
     | .const _ v => Load.refs v).filter fun (n, _, _) => (Prim.byName? n).isNone
@@ -125,8 +140,14 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
         content := (Content.reduce 10000 (Content.inline older raw), st.content) }
     set next
 
-partial def findCycle (c : LoadContext) : Except LoadError Unit := do
-  let rec visit (path : List String) (finished : List String) (g : Global) : Except LoadError (List String) := do
+/-- `fuel` bounds the path, which never holds a global twice; `c.globals.length + 1` is enough, so running out means
+a loader bug. -/
+def findCycle (c : LoadContext) : Except LoadError Unit := do
+  discard <| c.globals.foldlM (fun finished g => visit (c.globals.length + 1) [] finished g) []
+where
+  visit : Nat → List String → List String → Global → Except LoadError (List String)
+  | 0, _, _, g => throw ⟨none, none, s!"internal: {g.name} sits under more globals than the program has", .converterBug⟩
+  | fuel + 1, path, finished, g => do
     if finished.contains g.name then return finished
     let mut finished := finished
     for (n, pos, _) in g.refs do
@@ -134,11 +155,10 @@ partial def findCycle (c : LoadContext) : Except LoadError Unit := do
         let cycle := (path.reverse.dropWhile (· != n)) ++ [g.name, n]
         throw ⟨c.file g.name, some pos, s!"{g.name}: {n} depends on itself: {" -> ".intercalate cycle}", .converterBug⟩
       let some h := c.globals.find? (·.name == n) | throw ⟨c.file g.name, some pos, s!"{g.name}: unknown global {n}", .converterBug⟩
-      finished ← visit (g.name :: path) finished h
+      finished ← visit fuel (g.name :: path) finished h
     return g.name :: finished
-  discard <| c.globals.foldlM (fun finished g => visit [] finished g) []
 
-partial def namedTypes : SurfaceTy → List String
+def namedTypes : SurfaceTy → List String
   | .con n args => n :: args.flatMap namedTypes
   | .fn ps r => ps.flatMap namedTypes ++ namedTypes r
   | .tuple ts => ts.flatMap namedTypes
