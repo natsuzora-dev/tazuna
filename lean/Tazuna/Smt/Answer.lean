@@ -497,7 +497,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
         (events_encode chk hshs hshp happ hca senv _ svl hSl _ hhl s' hR.now hR.records hR.machines h12).1
       have ef : Holds M c4 → (Holds M cf ↔ finishFits L.count L.written (sh0 :: rest) (Step.applyEvents { state := s' } evL)) :=
         fun hc4 => (finish_encode chk hshs hshp happ hca hinv hci senv s
-          { state := s' } rfl hR.now hrem (loop_acc (T := T) chk hshs hshp happ hca senv
+          { state := s' } rfl hR.now hrem (loop_acc chk hshs hshp happ hca senv
             { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4) (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr
           (fun a1 h => hJ _ a1 h) h12' hcfx).1
       constructor
@@ -548,7 +548,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P T v)
       obtain ⟨hc4, hcf⟩ : Holds M c4 ∧ Holds M cf := by
         have := (holds_ite _ _ _).1 hc45; rw [hall] at this
         simpa [Val.toBool, holds_andT] using this
-      have hdone := loop_acc (T := T) chk hshs hshp happ hca senv
+      have hdone := loop_acc chk hshs hshp happ hca senv
         { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4
       exact ⟨hcf, hdone⟩
     refine ⟨?_, fun p hp h hhold a happly => ?_⟩

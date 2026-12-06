@@ -357,10 +357,6 @@ theorem sort_eq_iff {α : Type} [Ord α] [Std.TransOrd α] [Std.LawfulEqOrd α] 
 
 end ErlangTerm
 
--- A display name: an index past the type table has no variants to print.
-set_option linter.tazuna.silentDefault false in
-def variantsAt (T : List TypeDecl) (i : Nat) : List Variant := (T[i]?.map (·.variants)).getD []
-
 /-- The tag of a term Gleam makes for a variant: the atom, alone or at the head of a tuple. -/
 def ErlangTerm.tag : ErlangTerm → Option String
   | .atom a => some a

@@ -107,7 +107,7 @@ theorem event_encode {P : List AnySite} (chk : Checked P T v)
     (events_encode chk hshs hshp g1 hc1 senv [(.bool true, et, ())] [(true, [et.denote M])]
       ⟨rfl, rfl, trivial⟩ [ev] (hevT hcw) s hR.now hR.records hR.machines hev).1
   have hacc := fun (hcw : Holds M cw) (hc : Holds M ce') =>
-    loop_acc (T := T) chk hshs hshp g1 hc1 senv
+    loop_acc chk hshs hshp g1 hc1 senv
       { state := s } hR.now (S := [(.bool true, et, ())]) (sv := [(true, [et.denote M])]) ⟨rfl, rfl, trivial⟩
       (evs := [ev]) (hevT hcw) hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh hev hc
   have ef := fun (hcw : Holds M cw) (hc : Holds M ce') =>

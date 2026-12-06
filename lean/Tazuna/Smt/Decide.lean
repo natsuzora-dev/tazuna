@@ -305,7 +305,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         have hite : Holds M (.ite (Term.is d 0 r) c4 tt) := by
           rw [holds_ite, hok']; exact holds_tt
         refine ⟨by rw [holds_andT, e3]; exact iff_of_true ⟨trivial, hite⟩ trivial, fun hc => ?_⟩
-        obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS1 (evs := [])
+        obtain ⟨p1, p2, p3, p4, p5, p6, -⟩ := loop_apply chk hshs hshp happ hca senv a hnow hS1 (evs := [])
           (by simpa using hh1) hrec hms hn hq h12 ((holds_andT _ _).1 hc).1
         simp only [Step.reactAll, Step.reqsOf, Step.queuedOf, List.filter_nil, List.filterMap_nil, List.length_nil, Nat.add_zero] at p1 p2 p3 p4 p5 p6
         refine ⟨hok', by simpa [Term.denote, hsh, hw] using hrv,
@@ -333,7 +333,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
       have hite : Holds M (.ite (Term.is d 0 r) c4 tt) ↔ Holds M c4 := by
         rw [holds_ite, hok']; rfl
       have hloop := fun hc3 : Holds M c3 =>
-        loop_apply (T := T) chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq h12 hc3
+        loop_apply chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq h12 hc3
       have hens : Holds M c3 → (Holds M c4 ↔ x.ensures.appFits L.count (cv, (Step.reactAll a.state events).1.records, ())) ∧
           (Holds M c4 → brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll a.state events).1.records, ()))) := by
         intro hc3
@@ -354,7 +354,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pend
         fun ⟨p3, hc4⟩ => ?_⟩
       have hc3 := e3.2 p3
       refine ⟨hok', (hens hc3).2 hc4,
-        loop_acc (T := T) chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq hfresh h12 hc3, fun a' ha' => ?_,
+        loop_acc chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq hfresh h12 hc3, fun a' ha' => ?_,
         (hloop hc3).1, (hloop hc3).2.1⟩
       obtain ⟨-, -, -, p4, -, -, p7⟩ := hloop hc3
       obtain ⟨ps, hps⟩ := newsRel_writes p4

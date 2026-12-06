@@ -30,22 +30,21 @@ where
     | none, n => n
 
 section
-variable (T : List TypeDecl)
 
 def kindVariant (t : Ty) (x : t.den0) : Option String :=
-  if (variantsOf T t).length ≥ 2 then variantOf T t x else none
+  if (variantsOf t).length ≥ 2 then variantOf t x else none
 
 def kindVariants (t : Ty) : List (Option String) :=
-  if (variantsOf T t).length ≥ 2 then variantsOf T t else [none]
+  if (variantsOf t).length ≥ 2 then variantsOf t else [none]
 
 variable (v : ServiceV)
 
 /-- The kind of the input at the state; none for an answer that names no pending request, which faults. -/
 def inputKind (s : State v) : Input v → Option InputKind
-  | .command i _ x => some (.command (v.commands.get i).name (kindVariant T _ x))
-  | .query i _ x => some (.query (v.queries.get i).name (kindVariant T _ x))
-  | .answer to w => (s.pending.find? (·.id == to)).map fun p => .answer p.external p.request.name (kindVariant T w.1 w.2)
-  | .event i x => some (.event (v.subscriptions.get i).source (v.subscriptions.get i).name (kindVariant T _ x))
+  | .command i _ x => some (.command (v.commands.get i).name (kindVariant _ x))
+  | .query i _ x => some (.query (v.queries.get i).name (kindVariant _ x))
+  | .answer to w => (s.pending.find? (·.id == to)).map fun p => .answer p.external p.request.name (kindVariant w.1 w.2)
+  | .event i x => some (.event (v.subscriptions.get i).source (v.subscriptions.get i).name (kindVariant _ x))
   | .clock _ none => some (.clock none)
   | .clock _ (some r) => some (.clock (some (v.machines.get r.1).name))
 
@@ -55,17 +54,17 @@ answer; each subscription's events, per constructor; a clock line that names no 
 that names it. A command or query that lists no outside caller is no kind: every input of it is refused for its caller,
 whatever came before. -/
 def inputKinds : List InputKind :=
-  (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants T x.input).map (.command x.name) else []) ++
-  (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants T q.input).map (.query q.name) else []) ++
+  (v.commands.flatMap fun x => if hasOutside x.callers then (kindVariants x.input).map (.command x.name) else []) ++
+  (v.queries.flatMap fun q => if hasOutside q.callers then (kindVariants q.input).map (.query q.name) else []) ++
   dedupBy (· == ·) ((shapes v).flatMap fun sh =>
-    (kindVariants T (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
-  (v.subscriptions.flatMap fun sb => (kindVariants T sb.event).map (.event sb.source sb.name)) ++
+    (kindVariants (answerTy sh.output sh.rejection)).map (.answer sh.external sh.name)) ++
+  (v.subscriptions.flatMap fun sb => (kindVariants sb.event).map (.event sb.source sb.name)) ++
   .clock none :: v.timed.map fun j => .clock (some (v.machines.get j).name)
 
 /-- Every pair of kinds explore looks for a run of, in a fixed order: a first kind that can change the state, so not
 a query, then any kind. -/
 def inputPairs : List (InputKind × InputKind) :=
-  let ks := inputKinds T v
+  let ks := inputKinds v
   (ks.filter fun | .query .. => false | _ => true).flatMap fun a => ks.map (a, ·)
 
 end

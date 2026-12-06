@@ -249,14 +249,10 @@ def Ty.defaultAlt? : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs
     | Option.none => (Ty.defaultAlt? vs).map .inr
 end
 
--- Table labels for messages: a field without a label is named by its position.
-set_option linter.tazuna.silentDefault false in
-def collectionFields (T : List TypeDecl) : Ty → List String
-  | .adt i _ vs =>
-    let decl := variantsAt T i
-    vs.zipIdx.flatMap fun (a, vi) => a.fields.zipIdx.filterMap fun (f, fi) => match f with
-      | .table .. | .bag _ | .list _ => some (((decl[vi]?.bind (·.fields[fi]?)).bind (·.label)).getD s!"{fi}")
-      | _ => none
+def collectionFields : Ty → List String
+  | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.fields).filterMap fun (key, f) => match f with
+    | .table .. | .bag _ | .list _ => some key
+    | _ => none
   | _ => []
 
 def Var.isHere {Γ : List Ty} {t : Ty} : Var Γ t → Bool
@@ -742,7 +738,7 @@ def ModelV.leasts (m : ModelV) : List Least :=
         | _ => none) ++
       [⟨s!"{sc.service}, search", "steps", sc.steps, 1, false⟩]
 
-def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Finding :=
+def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)
   let limit := Least.findings m.leasts ++ (duplicates (m.budgets.map (·.measure.dslName))).map fun n =>
     (Finding.of .model s!"the model's budgets list {n} more than once")
@@ -761,7 +757,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
         (sc.values.flatMap fun vs => (duplicates (vs.domains.map (·.leaf.name))).map fun t =>
           (Finding.of .model s!"{v.name}: the values of the {vs.text v} try {t}s more than once"))
       let b := sc.boundsOf v
-      let fields := collectionFields T v.records
+      let fields := collectionFields v.records
       let named := b.except.map fun c => match c.of with
         | .instances m _ _ => if v.machines.any (·.name == m) then c.of.text else none
         | _ => if (c.of.reads.filter fields.contains).isSome then c.of.text else none
@@ -774,7 +770,7 @@ def ModelV.illegal (T : List TypeDecl) (spec : SpecV) (m : ModelV) : List Findin
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
 
-theorem ModelV.scopeOf_isSome {T : List TypeDecl} {spec : SpecV} {m : ModelV} (h : m.illegal T spec = []) :
+theorem ModelV.scopeOf_isSome {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
     ∀ v ∈ spec.services, (m.scopeOf v).isSome := by
   intro v hv
   simp only [ModelV.illegal] at h

@@ -32,16 +32,16 @@ def pairTrace (chk : Ir.Checked P T v) (a b : InputKind) (ys : List (Input v)) (
   let tr ← foundTrace chk (ys ++ [x, y])
   let s := (run v (State.init v) ys).1
   let r := step v s x
-  if TakenRun (State.init v) (ys ++ [x, y]) ∧ inputKind T v s x = some a ∧ r.outcome.isAccepted = true ∧
-      inputKind T v r.state y = some b then .ok tr
+  if TakenRun (State.init v) (ys ++ [x, y]) ∧ inputKind v s x = some a ∧ r.outcome.isAccepted = true ∧
+      inputKind v r.state y = some b then .ok tr
   else .error "does not take the pair's kinds in a row"
 
 theorem pair_trace {chk : Ir.Checked P T v} (hv : v.Equivariant) {a b : InputKind} {ys : List (Input v)}
     {x y : Input v} {tr : TraceFile} (h : pairTrace chk a b ys x y = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧ TakenRun (State.init v) (ys ++ [x, y]) ∧
-      inputKind T v (run v (State.init v) ys).1 x = some a ∧
+      inputKind v (run v (State.init v) ys).1 x = some a ∧
       (step v (run v (State.init v) ys).1 x).outcome.isAccepted = true ∧
-      inputKind T v (step v (run v (State.init v) ys).1 x).state y = some b := by
+      inputKind v (step v (run v (State.init v) ys).1 x).state y = some b := by
   simp only [pairTrace, bind, Except.bind] at h
   split at h
   · cases h
@@ -106,16 +106,16 @@ def exploreScope {v : ServiceV} (name : String) (b : BoundsV v.records) (tries :
     (.itemsAtMost, Lean.toJson sc.itemsAtMost),
     (.waits, Json.arr (((sc.waits.mergeSort (· ≤ ·)).eraseDups).map Lean.toJson).toArray)] ++ writtenFields b
 
-def exploreCoverage (T : List TypeDecl) (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
+def exploreCoverage (v : ServiceV) (tries : Tries) (c : Coverage) (uses : List TimeUse) :
     List (LineField × Json) :=
   [(.depth, Lean.toJson c.depth), (.stopped, Json.str c.stopped.name),
-    (.values, Json.arr ((kindValues T tries v).filterMap fun (k, fs, ids) =>
+    (.values, Json.arr ((kindValues tries v).filterMap fun (k, fs, ids) =>
       let fs := fs.filter (!·.empty)
       if fs.isEmpty && ids == 0 then none
       else some (LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map (·.json)).toArray),
         (.outsideIds, Lean.toJson ids)])).toArray),
     (.uncoveredTimes, Json.arr (uses.map (Json.str ·.name)).toArray),
-    (.untried, Json.arr ((untried T tries v).map fun (k, fs) =>
+    (.untried, Json.arr ((untried tries v).map fun (k, fs) =>
       LineField.object [(.inputKind, k.json), (.inputFields, Json.arr (fs.map fun (path, l) =>
         LineField.object [(.field, fieldPath path), (.type, Json.str l.name)]).toArray)]).toArray)]
 
@@ -172,7 +172,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
   let mut states := 0
   let mut transitions := 0
   for (s, t) in (cm.services.filter (p.cut.contains ·.v.name)).flatMap fun sv =>
-      (inputPairs c.T sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
+      (inputPairs sv.v).map fun (a, b) => (sv.v.name, Target.pair a b) do
     if opts.keeps s t none then unfinished := unfinished.push (s, t)
   for sv in cm.services do
     let v := sv.v
@@ -198,7 +198,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
     -- started, and the deadline's timer then never won.
     let task := Task.spawn (prio := .dedicated) fun _ =>
-      bfs c.T v sv.b.written tries sc.exploreDepthNat sc.exploreStatesNat checks
+      bfs v sv.b.written tries sc.exploreDepthNat sc.exploreStatesNat checks
     let ended : BfsEnd v ← match runStop.deadline with
       | none => pure (.found (← IO.wait task))
       | some d =>
@@ -219,7 +219,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     states := states + cov.levels.sum
     transitions := transitions + cov.transitions
     let scope := [(.scope, LineField.object (exploreScope name sv.b tries)),
-      (.coverage, LineField.object (exploreCoverage c.T v tries cov (timeUses v)))]
+      (.coverage, LineField.object (exploreCoverage v tries cov (timeUses v)))]
     let common (t : Target) := (.service, Json.str v.name) :: targetFields c.spec v.name t
     let chk := c.checked v sv.mem
     let assumes (as : List Assumed) := assumesField (as ++ v.timerAssumptions)
@@ -249,7 +249,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
           pure ⟨met, .violated, .notViolated, Assumption.ofRuns.map .run⟩
         | .pair a b, _ => do
           let met ← (found.pairs.get? (a, b)).mapM fun (i, x) => do
-            let (ys, x, y) ← (found.pairRun c.T sv.b.written tries b i x).mapError (pre ++ ·)
+            let (ys, x, y) ← (found.pairRun sv.b.written tries b i x).mapError (pre ++ ·)
             pure (← foundRun pre (pairTrace chk a b ys x y), ys.length + 2, [])
           pure ⟨met, .pairReached, .pairUnreached, Assumption.ofRuns.map .run⟩
         | .commute .., ps => do

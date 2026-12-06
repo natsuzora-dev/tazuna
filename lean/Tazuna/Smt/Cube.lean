@@ -169,14 +169,14 @@ def ReachLeaf (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) 
   (∃ Bj Bd B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     unrollBase L P v senv (List.replicate d none) = .ok Bd ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L T g B.steps))) ∨
-      (cubeGoal Bj B (searchGoal L T g B.steps)).isFalse = true)) ∨
+    (Unsat L (cubeAsk Bj Bd (cubeGoal Bj B (searchGoal L g B.steps))) ∨
+      (cubeGoal Bj B (searchGoal L g B.steps)).isFalse = true)) ∨
   ∃ Bj B, unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok Bj ∧
     extendBase L P v senv Bj (ps.map some) = .ok B ∧ B.gaps = [] ∧
-    ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P T g k.1 = false
+    ∀ st, B.steps.getLast? = some st → ∀ k ∈ st.kinds, mayShow P g k.1 = false
 
 abbrev CubesCover (senv : ServiceEnv L v (shapes v)) (g : BehaviorTarget) (d : Nat) : List (PickKind v) → Prop :=
-  Cover v d (ReachLeaf (T := T) (P := P) senv g d) (fun _ => False)
+  Cover v d (ReachLeaf (P := P) senv g d) (fun _ => False)
 
 theorem picksFit_none : (ys : List (Input v)) → PicksFit (List.replicate ys.length none) ys
   | [] => trivial
@@ -197,15 +197,15 @@ theorem picksFit_cube {d : Nat} {ps : List (PickKind v)} {xs : List (Input v)} (
   exact forall2_append (picksFit_none _) (picksFit_some _)
 
 theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
-    {g : BehaviorTarget} {d : Nat} (hc : CubesCover (T := T) (P := P) senv g d [])
+    {g : BehaviorTarget} {d : Nat} (hc : CubesCover (P := P) senv g d [])
     {ys : List (Input v)} {x : Input v} (hlen : ys.length + 1 = d)
     (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
+    ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   have hxl : (ys ++ [x]).length = d := by simp [hlen]
-  suffices h : ∀ ps, CubesCover (T := T) (P := P) senv g d ps →
+  suffices h : ∀ ps, CubesCover (P := P) senv g d ps →
       ((ys ++ [x]).drop (d - ps.length)).map (·.kind) = ps →
-      ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) from
+      ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) from
     h [] hc (by simp; omega)
   intro ps hcov
   induction hcov with
@@ -218,7 +218,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
         (runFits_of _ _ _ _ _ _ hin has)
       obtain ⟨st, hlast, ⟨k, hk, hdec, -⟩, -, -⟩ := unrollRun_last x ys _ _ hrun
       have hmem : k ∈ st.kinds := List.mem_of_find?_eq_some hk
-      exact mayShow_sound T (hrule st hlast k hmem) hdec (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
+      exact mayShow_sound (hrule st hlast k hmem) hdec (run_inv chk.sites chk.reach _ Step.init_inv ys) hhit
     intro hx
     have hBc : unrollBase L P v senv (cubeFilters d ps) = .ok B := extendBase_ok hBj hB
     refine searchGoal_unreached chk senv hL hBc hnr (fun M hM hS => ?_) (picksFit_cube hxl hx) hin has
@@ -228,7 +228,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       obtain ⟨_, -, hB⟩ := bind_ok.1 hB
       cases pure_ok.1 hB
       simp
-    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L T g B.steps)], Holds M a := by
+    have hall : ¬ ∀ a ∈ Bj.asserts ++ [cubeGoal Bj B (searchGoal L g B.steps)], Holds M a := by
       rcases hno with hun | hf
       · intro hh
         obtain ⟨a, ha, hna⟩ := hun.noModel_at (tys := B.tys) (by simp [cubeAsk, cubePrefix, htys])
@@ -237,7 +237,7 @@ theorem noModel_cubes (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (
       · intro hh
         exact Term.not_holds_of_isFalse _ hf (hh _ (by simp))
     refine Classical.byContradiction fun hne => hall fun a ha => ?_
-    have hA : ∀ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, Holds M a :=
+    have hA : ∀ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, Holds M a :=
       fun a ha => Classical.byContradiction fun hna => hne ⟨a, ha, hna⟩
     rw [UnrollBase.holds_withGoal] at hA
     simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at ha
@@ -266,11 +266,11 @@ theorem shownRun_prefix : (ys zs : List (Input v)) → (seen : List IdV) → (s 
 
 theorem noModel_upto (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {k : Nat}
-    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (T := T) (P := P) senv g d [])
+    (hc : ∀ d, 1 ≤ d → d ≤ k → CubesCover (P := P) senv g d [])
     {xs : List (Input v)} (hlen : xs.length ≤ k) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
-    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
+    ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   subst he
   have e : ys ++ x :: zs = (ys ++ [x]) ++ zs := by simp
   rw [e] at hin has hlen

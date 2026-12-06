@@ -309,7 +309,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut gapKinds : List Nat := []
   let rules := ruleNamesOf v
   let an := answerStep (shapes v)
-  let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
+  let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
   let mut shows : Option (List (BehaviorTarget × List (String × Thunk (Option TypedScript)))) :=
@@ -320,7 +320,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
     (proveInputs_sub hinp))
     shows := match shows, asked with
       | some acc, .ok ⟨a, _⟩ =>
-        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L c.T g c.P inp a)]))
+        some (acc.map fun (g, qs) => (g, qs ++ [(inp.place an, Thunk.mk fun _ => showsAsk L g c.P inp a)]))
       | _, _ => none
     if let .ok ⟨a, _⟩ := asked then
       for ⟨resp, hr⟩ in v.responses.attach do
@@ -383,7 +383,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let faults := declared ++ named.filter (!declared.contains ·)
   let targets : List Aimed := behaviors.map (⟨.behavior ·, ()⟩) ++ faults.map (⟨.fault ·, ()⟩) ++
     v.responses.zipIdx.map (fun (r, j) => ⟨.response r.name, j⟩) ++ commutes ++
-    (inputPairs c.T v).map fun (a, b) => ⟨.pair a b, ()⟩
+    (inputPairs v).map fun (a, b) => ⟨.pair a b, ()⟩
   let init := (initReports v (targets.map (·.target))).map fun r => match r.question.target? with
     | some g => if only g (some .initial) then Item.ready r else .skipped v.name .initial g
     | none => .ready r

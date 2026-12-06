@@ -227,7 +227,7 @@ partial def elabPat (t : Ty) : Surface.Pat → E ((Δ : Scope) × Pat t (ctx Δ)
       match t with
       | .bool =>
       unless i == PreludeTy.bool.index && args.isEmpty && !spread do fail pos s!"{type}.{variant} pattern on Bool"
-      let (v, _) ← variantIndex pos d [⟨"True", [], []⟩, ⟨"False", [], []⟩] variant
+      let (v, _) ← variantIndex pos d Ty.boolAlts variant
       pure ⟨[], ← castPat T pos .bool t (.bool (v.val == 0))⟩
       | .adt j targs vs =>
       unless i == j do fail pos s!"{type}.{variant} pattern on {showTy T t}"
@@ -548,7 +548,7 @@ partial def elabCtor (sc : Scope) (pos : At) (ann : SurfaceTy) (type variant : S
   let want ← toTyAt cx pos ann
   if want matches .bool then
     unless i == PreludeTy.bool.index && args.isEmpty do fail pos s!"{type}.{variant} annotated Bool"
-    let (v, _) ← variantIndex pos d [⟨"True", [], []⟩, ⟨"False", [], []⟩] variant
+    let (v, _) ← variantIndex pos d Ty.boolAlts variant
     return ⟨.bool, .bool (v.val == 0)⟩
   let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {showTy T want}"
   unless i == j do fail pos s!"{type}.{variant} annotated {showTy T want}"

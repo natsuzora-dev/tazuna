@@ -172,7 +172,7 @@ def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
     let m : Ir.ModelV := (p.eval ()).2.1
     have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
     let s := (p.eval ()).1.canon
-    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal p.types s) (some name) (reach_canon hs)
+    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
       | return none
     have hscope := Ir.ModelV.scopeOf_isSome hm

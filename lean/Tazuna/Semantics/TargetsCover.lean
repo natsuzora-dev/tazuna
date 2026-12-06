@@ -5,8 +5,8 @@ namespace Tazuna.Ir
 
 theorem targets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) {s : State v} (hs : Step.PendingInv P s) (x : Input v) (hx : x.Routed = true) :
-    ∀ c ∈ classes T v x (step v s x), c ∈ targets T v (ruleNamesOf v) :=
-  classes_covered T chk.sites chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
+    ∀ c ∈ classes v x (step v s x), c ∈ targets v (ruleNamesOf v) :=
+  classes_covered chk.sites chk.reach (rulesListed_ofIr v chk.literalRules) hs x hx
 
 theorem faultTargets_cover (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     (chk : Ir.Checked P T v) (s : State v) (x : Input v) (f : Fault)

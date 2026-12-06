@@ -182,7 +182,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P T v)
       obtain ⟨hc5, hc6, hc7⟩ : Holds M c5 ∧ Holds M c6 ∧ Holds M c7 := by
         rw [holds_andT, holds_andT] at h567; exact h567
       obtain ⟨sv2, hS2, hh2⟩ := (OA ans hac).2.2 hc5 hc6
-      exact loop_acc (T := T) chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
+      exact loop_acc chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
   have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.denote M) →
       dc.ok.denote M = .bool false → Smt.Rel M L _ (Ty.up _ hrn (.inr (.inl (j, ())))) ac := fun j hrj hokf => by
     have herr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [x.rejection], [none]⟩]) ⟨1, by simp⟩ _ _ h18
@@ -456,7 +456,7 @@ theorem ownQuery_encode {P : List AnySite} (chk : Checked P T v) {shs : List (Pe
     change Holds2 (EBag L v.event) (evs1.map (Ty.up _ v.event_data)) sv at hh
     have hfr1 : (Term.add fresh (.int 1)).denote M = .int (Int.ofNat (a.state.fresh + 1)) := by
       simp only [Term.denote, hfresh]; rfl
-    exact AccRel.of_fresh (loop_acc (T := T) chk hshs hshp happ hca senv
+    exact AccRel.of_fresh (loop_acc chk hshs hshp happ hca senv
       { a with state := { a.state with fresh := a.state.fresh + 1 } } hnow hS hh hrec hms hn hq hfr1 h13 hc5)
 
 end

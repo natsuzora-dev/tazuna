@@ -518,11 +518,10 @@ theorem altIndex_up {k : Nat} {a : List Ty} (vs : List (Alt Ty)) (h : (Ty.adt k 
     (x : (Ty.adt k a vs).den0) : Alts.index (Ty.up _ h x) = altIndex vs x :=
   view_up k a vs h x
 
-theorem ok_variant (T : List TypeDecl) {V : Option String} {ns : List Nat} : (t : Ty) → (h : t.isData = true) →
-    (x : t.den0) → (∃ a vs, t = .adt i a vs) → Ok i (· ∈ ns) t (Ty.up t h x) →
-    (ns.any fun n => variantName T i n == V) = false → variantOf T t x ≠ V
-  | .adt j a vs, h, x, ⟨_, _, he⟩, hok, hns, hv => by
-    cases he
+theorem ok_variant {V : Option String} {ns : List Nat} {a : List Ty} {vs : List (Alt Ty)} : (t : Ty) →
+    (h : t.isData = true) → (x : t.den0) → t = .adt i a vs → Ok i (· ∈ ns) t (Ty.up t h x) →
+    (ns.any fun n => variantName vs n == V) = false → variantOf t x ≠ V
+  | _, h, x, rfl, hok, hns, hv => by
     have hm := hok.1 rfl
     rw [altIndex_up vs h x] at hm
     simp only [variantOf] at hv

@@ -195,15 +195,15 @@ variable (L : Layout) (T : List TypeDecl) (P : List AnySite) (v : ServiceV) (sen
     (coded : StateCoded L v)
 
 def reachGoal (g : BehaviorTarget) (Bj B : UnrollBase L v senv.nT) : Option (Term .bool) :=
-  if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P T g k.1 then none
+  if B.steps.getLast?.any fun st => st.kinds.all fun k => !mayShow P g k.1 then none
   else
-    let q := cubeGoal Bj B (searchGoal L T g B.steps)
+    let q := cubeGoal Bj B (searchGoal L g B.steps)
     if q.isFalse then none else some q
 
 def reachCube (g : BehaviorTarget) : CubeFn L v senv.nT := fun Bj ps =>
   some do
     let B ← extendBase L P v senv Bj (ps.map some)
-    pure ⟨B.gaps, B.steps, reachGoal L T P v senv g Bj B⟩
+    pure ⟨B.gaps, B.steps, reachGoal L P v senv g Bj B⟩
 
 def breakCube (g : FaultTarget) : CubeFn L v senv.nT := fun Bj ps =>
   ps.getLast?.map fun k => do
@@ -288,9 +288,9 @@ variable {L : Layout} {T : List TypeDecl} {P : List AnySite} {v : ServiceV}
 theorem reachCube_leaf {senv : ServiceEnv L v (shapes v)} {g : BehaviorTarget} (d : Nat) (ps : List (PickKind v))
     (Bj : {B // unrollBase L P v senv (List.replicate (d - ps.length) none) = .ok B})
     (Bd : {B // unrollBase L P v senv (List.replicate d none) = .ok B}) (C : CubeRun L v senv.nT)
-    (hC : reachCube L T P v senv g Bj.1 ps = some (.ok C))
+    (hC : reachCube L P v senv g Bj.1 ps = some (.ok C))
     (hr : C.gaps = []) (hq : C.goal = none ∨ ∃ q, C.goal = some q ∧ Unsat L (cubeAsk Bj.1 Bd.1 q)) :
-    ReachLeaf (T := T) (P := P) senv g d ps := by
+    ReachLeaf (P := P) senv g d ps := by
   simp only [reachCube, Option.some.injEq] at hC
   obtain ⟨B, hB, hC⟩ := bind_ok.1 hC
   cases pure_ok.1 hC
@@ -334,13 +334,13 @@ theorem breakCube_leaf {senv : ServiceEnv L v (shapes v)} {g : FaultTarget} (d :
 
 theorem reachCert_sound (chk : Checked P T v) (senv : ServiceEnv L v (shapes v)) (hL : SortedLayout L)
     {g : BehaviorTarget} {base : DepthBases L P v senv} {cs : List CoverCert}
-    (hok : certOk (reachCube L T P v senv g) (fun _ => false) base 1 cs = true)
-    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L T P v senv g) base (1 + i) ps)
+    (hok : certOk (reachCube L P v senv g) (fun _ => false) base 1 cs = true)
+    (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (reachCube L P v senv g) base (1 + i) ps)
     {xs : List (Input v)} (hlen : xs.length ≤ cs.length) (hin : RunIn L P v chk.callerData (Step.State.init v) xs)
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) xs)
     {ys zs : List (Input v)} {x : Input v} (he : xs = ys ++ x :: zs) :
-    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
-  have hc := certOk_cover (Leaf := ReachLeaf (T := T) (P := P) senv g)
+    ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
+  have hc := certOk_cover (Leaf := ReachLeaf (P := P) senv g)
     (Dead := fun _ => False)
     (fun d ps Bj Bd C _ _ _ hC hr hq => reachCube_leaf d ps Bj Bd C hC hr hq)
     (fun _ h => by cases h) 1 cs hok hans

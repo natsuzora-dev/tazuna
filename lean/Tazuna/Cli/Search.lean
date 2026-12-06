@@ -225,7 +225,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
-        return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.T c.P v sv.senv g) (fun _ => false)
+        return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
           (reachTrace c.T v g (c.checked v sv.mem))).map .reach
       searches := searches.push j
       let file := traceFile v.name (.behavior g)

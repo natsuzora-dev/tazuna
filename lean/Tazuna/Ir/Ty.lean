@@ -254,6 +254,7 @@ def Ty.spec : Ty := .dsl .spec []
 def Ty.pickError : Ty := .adt 4 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]
 def Ty.result (a e : Ty) : Ty := .adt 2 [a, e] [⟨"Ok", [a], [none]⟩, ⟨"Error", [e], [none]⟩]
 def Ty.option (a : Ty) : Ty := .adt 3 [a] [⟨"Some", [a], [none]⟩, ⟨"None", [], []⟩]
+def Ty.boolAlts : List (Alt Ty) := [⟨"True", [], []⟩, ⟨"False", [], []⟩]
 def Ty.origin (c : Ty) : Ty := .adt 12 [c] [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]
 def Ty.commandContext (r c i : Ty) : Ty := .adt 5 [r, c, i]
   [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []],

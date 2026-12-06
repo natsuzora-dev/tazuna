@@ -104,7 +104,7 @@ def covers : (fuel : Nat) → List (List Shape) → List Ty → Bool
   | _, rows, [] => rows.any (·.isEmpty)
   | 0, _, _ :: _ => false
   | n + 1, rows, .adt _ _ vs :: ts => eachVariant (covers n) rows ts 0 vs
-  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 [⟨"True", [], []⟩, ⟨"False", [], []⟩]
+  | n + 1, rows, .bool :: ts => eachVariant (covers n) rows ts 0 Ty.boolAlts
   | n + 1, rows, .tuple us :: ts => covers n (specialize 0 us.length rows) (us ++ ts)
   | n + 1, rows, _ :: ts => covers n (dflt rows) ts
 

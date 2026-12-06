@@ -223,45 +223,33 @@ def Place.root : Place → String
   | .caller => "caller"
   | .input | .field .. => "input"
 
-def fieldName (T : List TypeDecl) (i j k : Nat) : String :=
-  match T[i]? with
-  | none => toString k
-  | some d =>
-    let f := match d.variants[j]? >>= (·.fields[k]?) >>= (·.label) with
-      | some l => l
-      | none => toString k
-    match d.variants[j]? with
-    | some vr => if d.variants.length > 1 then vr.name ++ "." ++ f else f
-    | none => f
-
 mutual
-def leafPaths (T : List TypeDecl) (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
+def leafPaths (path : List String) (p : Place) : Ty → List (List String × Place × Leaf)
   | .int | .span => [(path, p, .int)]
   | .str => [(path, p, .string)]
   | .point .day => [(path, p, .date)]
   | .id => [(path, p, .id)]
-  | .list t | .bag t => leafPaths T path p t
-  | .table k w => leafPaths T path p k ++ leafPaths T path p w
-  | .tuple ts => leafPathss T path p none 0 0 ts
-  | .adt i _ vs => leafPathsAlts T path p i 0 vs
+  | .list t | .bag t => leafPaths path p t
+  | .table k w => leafPaths path p k ++ leafPaths path p w
+  | .tuple ts => leafPathss path p none [] 0 ts
+  | .adt i _ vs => leafPathsAlts path p i (vs.length > 1) vs
   | .point .ms | .bool | .fn .. | .param _ | .dsl .. => []
-def leafPathss (T : List TypeDecl) (path : List String) (p : Place) (decl : Option Nat) (j k : Nat) :
+def leafPathss (path : List String) (p : Place) (decl : Option Nat) (names : List String) (k : Nat) :
     List Ty → List (List String × Place × Leaf)
   | [] => []
-  | t :: ts =>
-    let path' := match decl with
-      | some i => if i < PreludeTy.all.length then path else path ++ [fieldName T i j k]
-      | none => path
-    leafPaths T path' (p.item decl k) t ++ leafPathss T path p decl j (k + 1) ts
-def leafPathsAlts (T : List TypeDecl) (path : List String) (p : Place) (i j : Nat) :
+  | t :: ts => leafPaths (path ++ names.take 1) (p.item decl k) t ++ leafPathss path p decl names.tail (k + 1) ts
+def leafPathsAlts (path : List String) (p : Place) (i : Nat) (multi : Bool) :
     List (Alt Ty) → List (List String × Place × Leaf)
   | [] => []
-  | ⟨_, fs, _⟩ :: vs => leafPathss T path p (some i) j 0 fs ++ leafPathsAlts T path p i (j + 1) vs
+  | a :: vs =>
+    let names := if i < PreludeTy.all.length then [] else
+      (labelKeys a.labels).map fun key => if multi then a.name ++ "." ++ key else key
+    leafPathss path p (some i) names 0 a.fields ++ leafPathsAlts path p i multi vs
 end
 
-def fieldsOf (T : List TypeDecl) (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
+def fieldsOf (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
   (roots.flatMap fun (p, t) =>
-    (leafPaths T [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
+    (leafPaths [p.root] p t).map fun (path, q, l) => (".".intercalate path, q, l)).eraseDups
 
 inductive Instants where
   | zero
@@ -322,21 +310,21 @@ def FieldValues.empty : FieldValues → Bool
 
 -- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
-def kindValues (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
+def kindValues (sc : Tries) (v : ServiceV) : List (InputKind × List FieldValues × Nat) :=
   let rows : List (String × InputKind × List FieldValues × Nat) := (inputTys v).map fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
-    (kind.named owner name, k, (fieldsOf T roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
+    (kind.named owner name, k, (fieldsOf roots).filterMap (fieldValues vs (sc.limitsOf kind name)),
       (vs.map (·.outsideIds)).getD 0)
   (rows.mergeSort fun a b => decide (a.1 ≤ b.1)).map (·.2)
 
 -- A kind with no value set tries no anonymous outside id: the zero is the meaning, as `tazuna.values` says.
 set_option linter.tazuna.silentDefault false in
-def untried (T : List TypeDecl) (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
+def untried (sc : Tries) (v : ServiceV) : List (InputKind × List (String × Leaf)) :=
   (inputTys v).filterMap fun (kind, owner, name, k, roots) =>
     let vs := valuesOf v sc.scope kind owner name
     let ls := sc.limitsOf kind name
     let anon := ((vs.map (·.outsideIds)).getD 0) > 0
-    match (fieldsOf T roots).filterMap fun f => match f, fieldValues vs ls f with
+    match (fieldsOf roots).filterMap fun f => match f, fieldValues vs ls f with
       | (path, _, l), some fv => if fv.empty then some (path, l) else none
       | (path, _, l), none => if anon then none else some (path, l) with
     | [] => none
@@ -383,7 +371,7 @@ def inputsOf (sc : Tries) (n : Node v) : List (Input v) :=
   commands ++ queries ++ answers ++ events ++ (n.clockTimes sc).flatMap (clockLines n)
 
 section
-variable (T : List TypeDecl) (w : Written)
+variable (w : Written)
 
 def watchStep (resp : ResponseV v.records v.event) (m : Moment v.event) (trs : List (v.event.den0 × Int)) :
     Bool × List (v.event.den0 × Int) :=
@@ -507,12 +495,12 @@ partial def Found.path (f : Found v) (i : Nat) : List (Input v) :=
 
 def Found.hitPath (f : Found v) (h : Hit v) : List (Input v) := f.path h.node ++ [h.input]
 
-def Found.pairRun (T : List TypeDecl) (w : Written) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
+def Found.pairRun (w : Written) (sc : Tries) (f : Found v) (b : InputKind) (i : Nat) (x : Input v) :
     Except String (List (Input v) × Input v × Input v) := do
   let ys := f.path i
   let some m := (ys ++ [x]).foldlM (fun n z => (move w n z).next) (Node.init v)
     | throw "the run explore found faults or leaves a written bound"
-  let moves := (inputsOf sc m).filter fun y => inputKind T v m.state y == some b &&
+  let moves := (inputsOf sc m).filter fun y => inputKind v m.state y == some b &&
     (move w m y).result.outcome.taken
   let changes (y : Input v) : Bool := match (move w m y).next with
     | some n' => n'.key != m.key
@@ -549,15 +537,15 @@ def keep (cap i : Nat) (x : Input v) (st : BfsState v) :
 
 -- A key or node with no entry has seen no kind yet: the empty list is the meaning.
 set_option linter.tazuna.silentDefault false in
-def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
+def visit (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (cap k i : Nat) (n : Node v) (nk : ErlangTerm) (st : BfsState v)
     (x : Input v) : BfsState v :=
   let mc := moveChecked w checks n x
   let mv := mc.1
   let hit : Hit v := ⟨k + 1, i, x⟩
   let next := mv.next.map fun n' => (n', n'.key)
   let kept := keep cap i x st next
-  let kind := inputKind T v n.state x
-  { nodes := kept.1, seen := kept.2.1, classes := (classes T v x mv.result).foldl (addHit hit) st.classes,
+  let kind := inputKind v n.state x
+  { nodes := kept.1, seen := kept.2.1, classes := (classes v x mv.result).foldl (addHit hit) st.classes,
     faults := match mv.result.outcome with
       | .halted (.fault f) => addHit hit st.faults f
       | _ => st.faults
@@ -575,11 +563,11 @@ def visit (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnK
         if !mv.result.outcome.taken || ks.contains b then st.pairOut else st.pairOut.insert nk (ks ++ [b])
       | none => st.pairOut }
 
-def level (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
+def level (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (cap k : Nat) (st : BfsState v) (lo hi : Nat) : BfsState v :=
   (List.range' lo (hi - lo)).foldl (fun st i => match st.nodes[i]? with
     | some (n, _, _) =>
       let nk := n.key
-      (inputsOf sc n).foldl (visit T w checks cap k i n nk) st
+      (inputsOf sc n).foldl (visit w checks cap k i n nk) st
     | none => st) st
 
 structure Levels (v : ServiceV) where
@@ -588,15 +576,15 @@ structure Levels (v : ServiceV) where
   covered : Nat
   stopped : Stopped
 
-def levels (T : List TypeDecl) (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
+def levels (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (depth cap k : Nat) (st : BfsState v) (lo hi : Nat)
     (sizes : Array Nat) : Levels v :=
   if k < depth then
     if lo = hi then ⟨st, sizes, k, .exhausted⟩
     else
-      let st' := level T w checks sc cap k st lo hi
+      let st' := level w checks sc cap k st lo hi
       let sizes := sizes.push (st'.nodes.size - hi)
       if st'.full then ⟨st', sizes, k + 1, .exploreStates⟩
-      else levels T w checks sc depth cap (k + 1) st' hi st'.nodes.size sizes
+      else levels w checks sc depth cap (k + 1) st' hi st'.nodes.size sizes
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
@@ -618,10 +606,10 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × I
         | none => acc.insert (a, b) (i, x)) acc) acc
     | none => acc) {}
 
-def bfs (T : List TypeDecl) (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
+def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
   let st0 := BfsState.init v w
-  let ⟨st, sizes, covered, stopped⟩ := levels T w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
+  let ⟨st, sizes, covered, stopped⟩ := levels w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { nodes := st.nodes
     classes := st.classes.toList
     faults := st.faults.toList

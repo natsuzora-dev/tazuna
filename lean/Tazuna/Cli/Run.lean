@@ -320,18 +320,18 @@ run in Lean. A written trace rests on this replay (`reach_trace`), not on the so
 where z3 picks its own values. -/
 def lastHits (xs : List (Input v)) : Bool :=
   match xs.getLast? with
-  | some x => (classes T v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
+  | some x => (classes v x (step v (run v (State.init v) xs.dropLast).1 x)).contains g
   | none => false
 
 def reachTrace {P : List AnySite} (chk : Checked P T v) (xs : List (Input v)) :
     Except String TraceFile := do
   let tr ← foundTrace chk xs
-  if lastHits T v g xs then .ok tr else .error "misses the target"
+  if lastHits v g xs then .ok tr else .error "misses the target"
 
 theorem reach_trace {P : List AnySite} {chk : Checked P T v} (hv : v.Equivariant)
     {xs : List (Input v)} {tr : TraceFile} (h : reachTrace T v g chk xs = .ok tr) :
     Reads v { State.init v with now := origin tr.numbered } {} tr.numbered ∧
-      ∃ ys x, xs = ys ++ [x] ∧ Hits T v g x (step v (run v (State.init v) ys).1 x) := by
+      ∃ ys x, xs = ys ++ [x] ∧ Hits v g x (step v (run v (State.init v) ys).1 x) := by
   simp only [reachTrace, bind, Except.bind] at h
   split at h
   · cases h

@@ -62,7 +62,6 @@ theorem instantLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (R.point .ms) (in
   | .adt .., _, _, _ | .param _, _, _, _ | .bag _, _, _, _ | .table .., _, _, _ | .point .day, _, _, _
   | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => Multi.nil
 
-variable (T : List TypeDecl)
 
 mutual
 theorem idsOf_perm : (t : Ty) → (x : t.den0) → (Ir.idsOf t x).Perm (leavesIn idLeaf t x)
@@ -326,7 +325,7 @@ end
 end Domain
 
 section Nodes
-variable {T : List TypeDecl} {v : ServiceV} {R : Renaming}
+variable {v : ServiceV} {R : Renaming}
 
 theorem ids_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) (sc : Tries) (count : Nat) :
     Forall2 (IdV.Rel R.ctr) (a.ids sc count) (b.ids sc count) := by
@@ -629,7 +628,7 @@ theorem altIndex_rel {P : ValRen} : (vs : List (Alt Ty)) → {x y : (Ty.semAltsW
   | _ :: vs, .inr _, .inr _, h => by simp only [altIndex, altIndex_rel vs h]
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
-theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x y → variantOf T t x = variantOf T t y
+theorem variantOf_rel {P : ValRen} : {t : Ty} → {x y : t.den0} → Ty.rel0 P t x y → variantOf t x = variantOf t y
   | .adt _ _ vs, _, _, h => by simp only [variantOf, altIndex_rel vs h]
   | .int, _, _, _ | .str, _, _, _ | .list _, _, _, _ | .tuple _, _, _, _ | .fn .., _, _, _ | .param _, _, _, _
   | .bag _, _, _, _ | .table .., _, _, _ | .point _, _, _, _ | .span, _, _, _ | .id, _, _, _ | .dsl .., _, _, _ => rfl
@@ -639,7 +638,7 @@ theorem _root_.Tazuna.Ir.RequestV.Rel.name_eq {P : ValRen} {e : Ty} {r r' : Requ
   cases h; rfl
 
 theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (hx : Input.Renaming R x x') :
-    inputKind T v s x = inputKind T v s' x' := by
+    inputKind v s x = inputKind v s' x' := by
   cases hx with
   | command i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
   | query i _ hx => simp only [inputKind, kindVariant, variantOf_rel hx]
@@ -658,10 +657,10 @@ theorem inputKind_rel {s s' : State v} (hs : StateRen R s s') {x x' : Input v} (
         simp only [Option.map_some, hext, hreq.name_eq, kindVariant, variantOf_rel hxy]
 
 theorem classes_rel {x x' : Input v} (hx : Input.Renaming R x x') {r r' : Result v} (hr : ResultRen R r r') :
-    classes T v x r = classes T v x' r' := by
+    classes v x r = classes v x' r' := by
   obtain ⟨-, ho, hev, hout⟩ := hr
   unfold classes
-  rw [forall2_map_eq _ (fun ev => BehaviorTarget.event (variantOf T v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev,
+  rw [forall2_map_eq _ (fun ev => BehaviorTarget.event (variantOf v.event ev)) (fun _ _ h => by rw [variantOf_rel h]) hev,
     forall2_map_eq (fun o => BehaviorTarget.request o.external o.name) (fun o => BehaviorTarget.request o.external o.name)
       (fun _ _ h => by rw [h.2.1, h.2.2.1]) hout]
   congr 1
@@ -749,11 +748,11 @@ theorem shownNext_rel (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {r r
 
 theorem move_rel (w : Written) (ho : Ordered v) (hmo : R.ctr.Mono) {a b : Node v} (h : NodeRen R a b) {x x' : Input v}
     (hx : Input.Renaming R x x') :
-    classes T v x (move w a x).result = classes T v x' (move w b x').result ∧
+    classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel (NodeRen R) (move w a x).next (move w b x').next ∧
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
-      inputKind T v a.state x = inputKind T v b.state x' ∧
+      inputKind v a.state x = inputKind v b.state x' ∧
       (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   have hr := step_ren ho hmo h.state hx
@@ -798,11 +797,11 @@ theorem option_rel_mono {α β : Type} {r s : α → β → Prop} (h : ∀ a b, 
 
 theorem link_move {P : List AnySite} (chk : Ir.Checked P T v) (ho : Ordered v) (w : Written)
     (sc : Tries) {a b : Node v} (hl : Link a b) (ha : PendingInv P a.state) {x : Input v} (hx : x ∈ inputsOf sc a) :
-    ∃ x' ∈ inputsOf sc b, classes T v x (move w a x).result = classes T v x' (move w b x').result ∧
+    ∃ x' ∈ inputsOf sc b, classes v x (move w a x).result = classes v x' (move w b x').result ∧
       (∀ f, (move w a x).result.outcome = .halted (.fault f) ↔ (move w b x').result.outcome = .halted (.fault f)) ∧
       (move w a x).broken = (move w b x').broken ∧ Option.Rel Link (move w a x).next (move w b x').next ∧
       ((move w a x).result.outcome = .accepted ↔ (move w b x').result.outcome = .accepted) ∧
-      inputKind T v a.state x = inputKind T v b.state x' ∧
+      inputKind v a.state x = inputKind v b.state x' ∧
       (∀ k1 k2, (commuteBreak a.state x k1 k2).isSome = (commuteBreak b.state x' k1 k2).isSome) ∧
       (move w a x).result.outcome.taken = (move w b x').result.outcome.taken := by
   obtain ⟨R, hmo, h⟩ := hl

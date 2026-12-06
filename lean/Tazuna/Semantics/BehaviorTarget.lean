@@ -7,7 +7,6 @@ namespace Tazuna.Ir
 open Step
 
 section Variants
-variable (T : List TypeDecl)
 
 def altIndex : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Nat
   | [], x => nomatch x
@@ -19,20 +18,20 @@ theorem altIndex_lt : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs)
   | _ :: _, .inl _ => by simp [altIndex]
   | _ :: vs, .inr y => by simpa [altIndex] using altIndex_lt vs y
 
-def variantName (i k : Nat) : Option String := ((variantsAt T i)[k]?).map (·.name)
+def variantName (vs : List (Alt Ty)) (k : Nat) : Option String := (vs[k]?).map (·.name)
 
 /-- The constructor a value of a custom type is built with, by name; none for other types. -/
 def variantOf : (t : Ty) → t.den0 → Option String
-  | .adt i _ vs, x => variantName T i (altIndex vs x)
-  | .bool, b => variantName T PreludeTy.bool.index (cond b 0 1)
+  | .adt _ _ vs, x => variantName vs (altIndex vs x)
+  | .bool, b => variantName Ty.boolAlts (cond b 0 1)
   | _, _ => none
 
 def variantsOf : Ty → List (Option String)
-  | .adt i _ vs => (List.range vs.length).map (variantName T i)
-  | .bool => (List.range 2).map (variantName T PreludeTy.bool.index)
+  | .adt _ _ vs => (List.range vs.length).map (variantName vs)
+  | .bool => (List.range 2).map (variantName Ty.boolAlts)
   | _ => [none]
 
-theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf T t x ∈ variantsOf T t
+theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf t x ∈ variantsOf t
   | .adt _ _ vs, x => List.mem_map.2 ⟨altIndex vs x, List.mem_range.2 (altIndex_lt vs x), rfl⟩
   | .bool, b => List.mem_map.2 ⟨cond b 0 1, List.mem_range.2 (by cases b <;> decide), rfl⟩
   | .int, _ | .str, _ | .list _, _ | .tuple _, _ | .fn _ _, _ | .param _, _ | .bag _, _ | .table _ _, _
@@ -124,13 +123,13 @@ deriving DecidableEq, Repr, Hashable
 abbrev RuleNames := String → List String
 
 section
-variable (T : List TypeDecl) (v : ServiceV)
+variable (v : ServiceV)
 
 /-- The class of the answer to a command or query with the outcome; none for a fault, which a log never shows, nor
 for other inputs, which get no answer line. -/
 def answerClasses : Input v → Outcome → List BehaviorTarget
   | .command i .., .accepted => [.accepted (v.commands.get i).name]
-  | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf T w.1 w.2)]
+  | .command i .., .halted (.rejected w) => [.rejected (v.commands.get i).name (variantOf w.1 w.2)]
   | .command i .., .halted (.invalid .callers) => [.invalidCaller (v.commands.get i).name]
   | .command i .., .halted (.invalid (.rules rs)) => rs.map (.invalid (v.commands.get i).name)
   | .query i .., .halted (.answered _) => [.answered (v.queries.get i).name]
@@ -139,7 +138,7 @@ def answerClasses : Input v → Outcome → List BehaviorTarget
   | _, _ => []
 
 def classes (x : Input v) (r : Result v) : List BehaviorTarget :=
-  answerClasses T v x r.outcome ++ r.events.map (fun ev => .event (variantOf T v.event ev)) ++
+  answerClasses v x r.outcome ++ r.events.map (fun ev => .event (variantOf v.event ev)) ++
     r.out.map fun o => .request o.external o.name
 
 /-- The invalid targets of a command or query listing `callers`, whose outside callers are of the type `c`, where some
@@ -155,8 +154,8 @@ def invalidTargets (rules : RuleNames) (request : String) (c : Ty) (callers : Li
 (`ExprAt.rejects`), or every one where the source does not say (`rejected_mem`). -/
 def rejectionsOf {r e c : Ty} (x : CommandV r e c) : List (Option String) :=
   match x.rejection, x.decide.source.body.thenRejects x.decide.source.defs.rejectTable with
-  | .adt i _ _, some ks => dedupBy (· == ·) (ks.map (variantName T i))
-  | t, _ => variantsOf T t
+  | .adt _ _ vs, some ks => dedupBy (· == ·) (ks.map (variantName vs))
+  | t, _ => variantsOf t
 
 /-- Every target of the service, in a fixed order: per command its accepted target and a rejected target per
 constructor its answers can name (`rejectionsOf`) when an outside caller is listed, and its invalid targets; per query
@@ -165,11 +164,11 @@ query some requester can send (`shapes`), once however many requesters can. Targ
 request only the service sends has none. -/
 def targets (rules : RuleNames) : List BehaviorTarget :=
   (v.commands.flatMap fun x =>
-    (if hasOutside x.callers then .accepted x.name :: (rejectionsOf T x).map (.rejected x.name) else []) ++
+    (if hasOutside x.callers then .accepted x.name :: (rejectionsOf x).map (.rejected x.name) else []) ++
       invalidTargets rules x.name v.caller x.callers) ++
   (v.queries.flatMap fun q =>
     (if hasOutside q.callers then [.answered q.name] else []) ++ invalidTargets rules q.name v.caller q.callers) ++
-  (variantsOf T v.event).map .event ++
+  (variantsOf v.event).map .event ++
   dedupBy (· == ·) ((shapes v).map fun sh => .request sh.external sh.name)
 
 end
@@ -312,18 +311,18 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (Alt Ty
   rw [hy]
   rfl
 
-theorem rejected_mem (T : List TypeDecl) {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext r c x.input).den0)
+theorem rejected_mem {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext r c x.input).den0)
     (j : x.rejection.den0) (hd : x.decide.fn (cx, ()) = .inr (.inl (j, ()))) :
-    variantOf T x.rejection j ∈ rejectionsOf T x := by
+    variantOf x.rejection j ∈ rejectionsOf x := by
   obtain ⟨name, input, rejection, callers, accepts, decide, ensures⟩ := x
   unfold rejectionsOf
   cases rejection
   case adt i as vs =>
     cases hk : decide.source.body.thenRejects decide.source.defs.rejectTable with
-    | none => exact variantOf_mem T _ j
+    | none => exact variantOf_mem _ j
     | some ks =>
       exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
-  all_goals exact variantOf_mem T _ j
+  all_goals exact variantOf_mem _ j
 
 theorem Fun.mem_ruleNames {t : Ty} {f : Fun t} (hl : f.literal = true) {n : String}
     (h : some n ∈ f.written ∨ none ∈ f.written) : n ∈ f.ruleNames := by
@@ -360,7 +359,7 @@ theorem rulesListed_ofIr (v : ServiceV) (hl : v.literalRules = true) : RulesList
 
 namespace Step
 
-variable {v : ServiceV} (T : List TypeDecl)
+variable {v : ServiceV}
 
 def Sent (base : List (Pending v.event)) (outs : List OutLine) (a : Acc v) : Prop :=
   ∃ ps, a.state.pending = base ++ ps ∧ a.out = outs ++ ps.map Pending.line
@@ -513,7 +512,7 @@ theorem pendingOf_shape {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) 
     exact ⟨sh, List.mem_cons_of_mem _ hm, h⟩
 
 section
-variable {T : List TypeDecl} {v : ServiceV}
+variable {v : ServiceV}
 
 theorem execCommand_invalid {a : Acc v} {x : CommandV v.records v.event v.caller} {c : (Ty.origin v.caller).den0}
     {i : x.input.den0} {w : Inadmissible} (h : execCommand a x c i = .ok (.invalid w)) :
@@ -649,9 +648,9 @@ def _root_.Tazuna.Ir.Input.Routed {v : ServiceV} : Input v → Bool
   | .query i .. => hasOutside (v.queries.get i).callers
   | .answer .. | .event .. | .clock .. => true
 
-theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
+theorem classes_covered {P : List AnySite} {v : ServiceV}
     (hP : SitesUnique P) (hv : v.Reach P) {rules : RuleNames} (hr : RulesListed v rules) {s : State v} (hs : Step.PendingInv P s)
-    (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes T v x (step v s x), c ∈ targets T v rules := by
+    (x : Input v) (hx : x.Routed = true) : ∀ c ∈ classes v x (step v s x), c ∈ targets v rules := by
   intro c hc
   simp only [classes, List.mem_append, List.mem_map] at hc
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩
@@ -660,8 +659,8 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
       obtain ⟨hinv, hrej⟩ := step_command_outcome s i caller input
       have inCmd : ∀ g, g ∈ (if hasOutside (v.commands.get i).callers then
           BehaviorTarget.accepted (v.commands.get i).name ::
-            (rejectionsOf T (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
-          invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets T v rules :=
+            (rejectionsOf (v.commands.get i)).map (.rejected (v.commands.get i).name) else []) ++
+          invalidTargets rules (v.commands.get i).name v.caller (v.commands.get i).callers → g ∈ targets v rules :=
         fun g hg => List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       have hout : (∀ w, (step v s (.command i caller input)).outcome ≠ .halted (.invalid w)) →
@@ -685,7 +684,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
           obtain ⟨cx, j, rfl, hd⟩ := hrej w ho
           refine inCmd _ (List.mem_append_left _ ?_)
           simp only [hO, ↓reduceIte]
-          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem T _ cx j hd, rfl⟩)
+          exact List.mem_cons_of_mem _ (List.mem_map.2 ⟨_, rejected_mem _ cx j hd, rfl⟩)
         | invalid w =>
           rw [ho] at hc
           have had := hinv w ho
@@ -703,7 +702,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
     | query i caller input =>
       have inQ : ∀ g, g ∈ (if hasOutside (v.queries.get i).callers then [BehaviorTarget.answered (v.queries.get i).name]
           else []) ++ invalidTargets rules (v.queries.get i).name v.caller (v.queries.get i).callers →
-          g ∈ targets T v rules := fun g hg =>
+          g ∈ targets v rules := fun g hg =>
         List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
           (List.mem_flatMap.2 ⟨_, List.get_mem _ _, hg⟩)))
       cases ho : (step v s (.query i caller input)).outcome with
@@ -733,7 +732,7 @@ theorem classes_covered (T : List TypeDecl) {P : List AnySite} {v : ServiceV}
             exact inQ _ (List.mem_append_right _ (invalidRule_covered hany (hr.2 i input n hn)))
         | rejected _ | refused _ | fault _ => rw [ho] at hc; simp [answerClasses] at hc
     | answer _ _ | event _ _ | clock _ _ => simp [answerClasses] at hc
-  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem T _ ev, rfl⟩))
+  · exact List.mem_append_left _ (List.mem_append_right _ (List.mem_map.2 ⟨_, variantOf_mem _ ev, rfl⟩))
   · obtain ⟨p, hp, rfl⟩ := Step.step_outsWait s x o ho
     obtain ⟨y, hy⟩ := (step_inv hP hv s hs x).shaped p hp
     obtain ⟨sh, hsh, hx, hn⟩ := pendingOf_shape (shapes v) p.id y

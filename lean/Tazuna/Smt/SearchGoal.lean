@@ -7,12 +7,12 @@ open Tazuna.Ir
 
 def invalidT (callerOk : Term .bool) (rules : List (String × Term .bool)) (r : String) : Term .bool := andT callerOk (brokenT r rules)
 
-def variantT (L : Layout) (T : List TypeDecl) : (t : Ty) → (V : Option String) → Term (L.sort t) → Term .bool
+def variantT (L : Layout) : (t : Ty) → (V : Option String) → Term (L.sort t) → Term .bool
   | .bool, V, x => anyT ((List.range 2).filterMap fun k =>
-      if variantName T PreludeTy.bool.index k == V then some (.eq x (.bool (k == 0))) else none)
+      if variantName Ty.boolAlts k == V then some (.eq x (.bool (k == 0))) else none)
   | .adt i a vs, V, x => match L.find? (.adt i a vs) with
     | some (_, _) => anyT ((List.range vs.length).filterMap fun k =>
-        if variantName T i k == V then some (.is (L.dtOf (.adt i a vs)) k x) else none)
+        if variantName vs k == V then some (.is (L.dtOf (.adt i a vs)) k x) else none)
     | none => ff
   | _, V, _ => .bool (V == none)
 
@@ -43,9 +43,9 @@ end
 
 end
 
-def eventsHitT (L : Layout) (T : List TypeDecl) (v : ServiceV) (S : List (Slot [L.sort v.event])) (V : Option String) :
+def eventsHitT (L : Layout) (v : ServiceV) (S : List (Slot [L.sort v.event])) (V : Option String) :
     Term .bool :=
-  anyT (S.map fun sl => andT sl.1 (variantT L T v.event V sl.2.1))
+  anyT (S.map fun sl => andT sl.1 (variantT L v.event V sl.2.1))
 
 def shapeIsT (L : Layout) (v : ServiceV) (e n : String) (x : Term (L.sort (pendingEntry (shapes v)))) : Term .bool :=
   match L.find? (pendingEntry (shapes v)) with
@@ -58,7 +58,7 @@ def requestHitT (L : Layout) (v : ServiceV) (news : List (PendingSlot L (shapes 
   anyT ((news.map PendingSlot.slot).map fun sl => andT sl.1 (shapeIsT L v e n sl.2.2.1))
 
 section
-variable (L : Layout) (T : List TypeDecl) {v : ServiceV} (g : BehaviorTarget)
+variable (L : Layout) {v : ServiceV} (g : BehaviorTarget)
 
 def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L v shs n) → StepOut L v shs inp.stepKind → Term .bool
   | .command i _ _, .command o =>
@@ -67,7 +67,7 @@ def answerHitT {shs : List (PendingShape v.event)} {n : Nat} : (inp : SymInput L
     match g with
     | .accepted c => if c == x.name then andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2)))) else ff
     | .rejected c V =>
-      if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L T x.rejection V o.decided.rejection))
+      if c == x.name then andT admitted (andT (.not o.decided.ok) (variantT L x.rejection V o.decided.rejection))
       else ff
     | .invalidCaller c => if c == x.name then .not o.callerOk else ff
     | .invalid c r => if c == x.name then invalidT o.callerOk o.rules r else ff
@@ -89,20 +89,20 @@ def endHitT {shs : List (PendingShape v.event)} {k : StepKind} (out : StepOut L 
 
 def kindHitT {n : Nat} (inp : SymInput L v (shapes v) n) (out : StepOut L v (shapes v) inp.stepKind) : Term .bool :=
   match g with
-  | .event V => endHitT out fun fo => eventsHitT L T v fo.events V
+  | .event V => endHitT out fun fo => eventsHitT L v fo.events V
   | .request e n => endHitT out fun fo => requestHitT L v fo.news e n
-  | _ => answerHitT L T g inp out
+  | _ => answerHitT L g inp out
 
 def searchGoal {n : Nat} (sts : List (UnrollStep L v n)) : Term .bool :=
   match sts.getLast? with
-  | some st => st.takenT fun k => kindHitT L T g k.1 k.2.out
+  | some st => st.takenT fun k => kindHitT L g k.1 k.2.out
   | none => ff
 
 end
 
 
 section
-variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
+variable {M : Model} {L : Layout} {v : ServiceV}
 
 theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     (h : (Ty.adt i a vs).isData = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
@@ -122,7 +122,7 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     exact ⟨vals, by rw [hv]; simp [altIndex]; omega⟩
 
 theorem variantT_holds (t : Ty) (h : t.isData = true) (y : t.den0) {x : Term (L.sort t)} (hr : RelV L t (Ty.up _ h y) (x.denote M)) :
-    Holds M (variantT L T t (variantOf T t y) x) := by
+    Holds M (variantT L t (variantOf t y) x) := by
   match t, h, y, x, hr with
   | .adt i a vs, h, y, x, hr =>
     obtain ⟨d, n, hf, hra⟩ := hr
@@ -145,14 +145,14 @@ theorem invalidT_holds {callerOk : Term .bool} {rules : List (String × Term .bo
     (hr : r ∈ brokenIn M rules) : Holds M (invalidT callerOk rules r) :=
   (holds_andT _ _).2 ⟨hc, (brokenT_of_mem hr).2⟩
 
-def AnswerHits (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
-  ∃ c ∈ answerClasses T v x r.outcome, g = c
+def AnswerHits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
+  ∃ c ∈ answerClasses v x r.outcome, g = c
 
-def Hits (T : List TypeDecl) (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
-  ∃ c ∈ classes T v x r, g = c
+def Hits (v : ServiceV) (g : BehaviorTarget) (x : Input v) (r : Result v) : Prop :=
+  ∃ c ∈ classes v x r, g = c
 
 theorem hits_answer {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : ∀ e n, g ≠ .request e n)
-    {x : Input v} {r : Result v} : Hits T v g x r ↔ AnswerHits T v g x r := by
+    {x : Input v} {r : Result v} : Hits v g x r ↔ AnswerHits v g x r := by
   simp only [Hits, AnswerHits, classes, List.mem_append, List.mem_map]
   refine ⟨fun ⟨c, hc, hcov⟩ => ?_, fun ⟨c, hc, hcov⟩ => ⟨c, .inl (.inl hc), hcov⟩⟩
   rcases hc with (hc | ⟨ev, -, rfl⟩) | ⟨o, -, rfl⟩
@@ -163,7 +163,7 @@ theorem hits_answer {g : BehaviorTarget} (hev : ∀ V, g ≠ .event V) (hrq : �
     exact absurd rfl (hrq _ _)
 
 theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
-    Hits T v (.event V) x r ↔ ∃ ev ∈ r.events, variantOf T v.event ev = V := by
+    Hits v (.event V) x r ↔ ∃ ev ∈ r.events, variantOf v.event ev = V := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, hev, rfl⟩) | ⟨o, -, rfl⟩, hcov⟩
@@ -175,7 +175,7 @@ theorem hits_event {V : Option String} {x : Input v} {r : Result v} :
     exact ⟨_, .inl (.inr ⟨ev, hev, rfl⟩), rfl⟩
 
 theorem hits_request {e n : String} {x : Input v} {r : Result v} :
-    Hits T v (.request e n) x r ↔ ∃ o ∈ r.out, o.external = e ∧ o.name = n := by
+    Hits v (.request e n) x r ↔ ∃ o ∈ r.out, o.external = e ∧ o.name = n := by
   simp only [Hits, classes, List.mem_append, List.mem_map]
   constructor
   · rintro ⟨c, (hc | ⟨ev, -, rfl⟩) | ⟨o, ho, rfl⟩, hcov⟩
@@ -200,8 +200,8 @@ theorem finished_outcome {shs : List (PendingShape v.event)} {fo : FinishOut L v
 theorem answerHitT_holds {g : BehaviorTarget} {n : Nat} {hc : v.caller.isData = true}
     {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
-    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits T v g x (step v s x)) :
-    Holds M (answerHitT L T g inp out) := by
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : AnswerHits v g x (step v s x)) :
+    Holds M (answerHitT L g inp out) := by
   obtain ⟨c, hcm, hcov⟩ := hhit
   generalize step v s x = r at hrel hno hcm
   cases inp with
@@ -334,10 +334,10 @@ theorem anySlots_holds {ss : List SmtSort} {α : Type} {E : α → List Val → 
           exact ⟨t, .inr ht, hh⟩
 
 theorem eventsHitT_holds {S : List (Slot [L.sort v.event])} {evs : List v.event.den0} (h : EventsRel M L S evs) {ev : v.event.den0}
-    (hev : ev ∈ evs) : Holds M (eventsHitT L T v S (variantOf T v.event ev)) := by
+    (hev : ev ∈ evs) : Holds M (eventsHitT L v S (variantOf v.event ev)) := by
   obtain ⟨sv, hS, h2⟩ := h
   unfold eventsHitT
-  refine anySlots_holds (fun xs : SlotItems [L.sort v.event] => variantT L T v.event (variantOf T v.event ev) xs.1)
+  refine anySlots_holds (fun xs : SlotItems [L.sort v.event] => variantT L v.event (variantOf v.event ev) xs.1)
     (fun xs ⟨z, hz, hr⟩ => ?_) hS h2 (List.mem_map_of_mem hev)
   obtain ⟨a, ⟨⟩⟩ := xs
   simp only [SlotItems.denotes, List.cons.injEq, and_true] at hz
@@ -537,8 +537,8 @@ theorem requestHitT_holds {news : List (PendingSlot L (shapes v))} {effs : List 
 theorem kindHitT_holds {g : BehaviorTarget} {n : Nat}
     {hc : v.caller.isData = true} {inp : SymInput L v (shapes v) n} {out : StepOut L v (shapes v) inp.stepKind} {s : State v} {x : Input v}
     (hx : inp.decode M L hc = some x) (hrel : out.Rel M L (shapes v) s x (step v s x))
-    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : Hits T v g x (step v s x)) :
-    Holds M (kindHitT L T g inp out) := by
+    (hno : ∀ f, (step v s x).outcome ≠ .halted (.fault f)) (hhit : Hits v g x (step v s x)) :
+    Holds M (kindHitT L g inp out) := by
   cases g with
   | event V =>
     obtain ⟨ev, hev, rfl⟩ := hits_event.1 hhit
@@ -583,11 +583,11 @@ theorem searchGoal_unreached (chk : Checked P T v) (senv : ServiceEnv L v (shape
     {g : BehaviorTarget} {fs : List (Option (PickKind v))} {B : UnrollBase L v senv.nT}
     (hB : unrollBase L P v senv fs = .ok B) (hnr : B.gaps = [])
     (hun : ∀ M : Model, (∀ n (h : n < B.tys.length), VarSorted L B.tys[n] (M.vars n)) → LayoutSorted L B.tys M →
-      ∃ a ∈ (B.withGoal (searchGoal L T g B.steps)).script.asserts, ¬ Holds M a)
+      ∃ a ∈ (B.withGoal (searchGoal L g B.steps)).script.asserts, ¬ Holds M a)
     {ys : List (Input v)} {x : Input v} (hpk : PicksFit fs (ys ++ [x]))
     (hin : RunIn L P v chk.callerData (Step.State.init v) (ys ++ [x]))
     (has : ∀ a ∈ Step.Assumption.ofRuns, a.Holds (Step.State.init v) (ys ++ [x])) :
-    ¬ Hits T v g x (step v (run v (Step.State.init v) ys).1 x) := by
+    ¬ Hits v g x (step v (run v (Step.State.init v) ys).1 x) := by
   intro hhit
   obtain ⟨M, hM, hsel, hrun, hA⟩ := runs_covered chk senv hL hB hnr hpk (runFits_of _ _ _ _ _ _ hin has)
   obtain ⟨a, ha, hna⟩ := hun M hM hsel

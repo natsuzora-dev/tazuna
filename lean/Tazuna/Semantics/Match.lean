@@ -46,8 +46,8 @@ theorem matches_any : {t : Ty} → (x : t.den) → Matches t .any x
   | .bag _, _ | .table .., _ | .point _, _ | .id, _ | .dsl .., _ | .span, _ => trivial
 
 theorem matches_bool {k : Nat} {args : List Shape} {x : Ty.bool.den} :
-    MatchesAlt [⟨"True", [], []⟩, ⟨"False", [], []⟩] k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
-  cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [MatchesAlt, MatchesAll, Matches, Ty.toBool]
+    MatchesAlt Ty.boolAlts k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
+  cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [Ty.boolAlts, MatchesAlt, MatchesAll, Matches, Ty.toBool]
 
 theorem matchesAlt_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (args : List Shape) →
     (y : Ty.dens (vs.get v).fields) → MatchesAll (vs.get v).fields args y → MatchesAlt vs v.val args (Alts.inj v y)
@@ -198,8 +198,8 @@ theorem covers_sound : (fuel : Nat) → (rows : List (List Shape)) → (ts : Lis
     exact this
   | n + 1, rows, .bool :: ts, h, (x, xs) => by
     simp only [covers] at h
-    let a : Ty.alts [⟨"True", [], []⟩, ⟨"False", [], []⟩] := if Ty.toBool x then .inl () else .inr (.inl ())
-    have hv := eachVariant_get (covers n) rows ts 0 [⟨"True", [], []⟩, ⟨"False", [], []⟩] h (Alts.view a).1
+    let a : Ty.alts Ty.boolAlts := if Ty.toBool x then .inl () else .inr (.inl ())
+    have hv := eachVariant_get (covers n) rows ts 0 Ty.boolAlts h (Alts.view a).1
     rw [Nat.zero_add] at hv
     obtain ⟨row', hr', hm'⟩ := covers_sound n _ _ hv (Dens.append (Alts.view a).2 xs)
     refine specialize_sound (t := .bool) _ x (Alts.view a).2 xs ?_ rows row' hr' hm'
