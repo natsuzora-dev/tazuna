@@ -130,18 +130,27 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | .ok a => return .ok (.found a)
         | .error why => return .ok (rejected why)
     let splits (ps : List (PickKind s.v)) : List (List (PickKind s.v)) := (PickKind.all s.v).map (· :: ps)
-    let mut todo := splits []
-    let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
-    let mut open? : Option (Kind × List (LineField × Json)) := none
-    while !todo.isEmpty do
+    -- Up to cubeChunk cubes from the front of the queue, asked together; a dead pick's cube is no cube.
+    let nextChunk (todo : List (List (PickKind s.v))) : IO (Except (Except String (SearchResult α))
+        (List (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) × List (List (PickKind s.v)))) := do
       let mut chunk := []
+      let mut todo := todo
       while chunk.length < cubeChunk && !todo.isEmpty do
         let ps := todo.head!
         todo := todo.tail
         match ← prepare ps with
-        | .error e => return e
+        | .error e => return .error e
         | .ok none => pure ()
         | .ok (some cube) => chunk := chunk ++ [cube]
+      return .ok (chunk, todo)
+    let mut todo := splits []
+    let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
+    let mut open? : Option (Kind × List (LineField × Json)) := none
+    while !todo.isEmpty do
+      let (chunk, rest) ← match ← nextChunk todo with
+        | .error e => return e
+        | .ok r => pure r
+      todo := rest
       let answers ← waitAll (← chunk.mapM fun cube => IO.asTask (ask cube) (prio := .dedicated))
       let mut next := []
       for ((ps, _), a) in chunk.zip answers do
