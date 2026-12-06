@@ -94,10 +94,17 @@ fn half_open_milliseconds() -> Int {
   5
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -108,10 +115,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, Refusal) {
+fn schedule() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Booking,
+  Refusal,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "schedule",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: decide_schedule,
     ensures: fn(

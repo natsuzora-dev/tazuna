@@ -53,10 +53,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn ask() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
+fn ask() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "ask",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_input: Nil) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Asked]) },
     ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {
@@ -65,10 +72,10 @@ fn ask() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
   )
 }
 
-fn count() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn count() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.Sendable) {
   tazuna.query(
     name: "count",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_input: Nil) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.asks },
   )

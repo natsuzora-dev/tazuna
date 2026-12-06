@@ -626,8 +626,8 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .service, [_], v, w => v = w → v.1.Self R
   | .anyService, _, v, w => v = w → ServiceDecl.Self R v
   | .declared, [_, _, _], d, d' => d = d' → DeclaredV.Self R d
-  | .command, [_, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
-  | .query, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
+  | .command, [_, _, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
+  | .query, [_, _, _, _, _], x, y => x.1.name = y.1.name ∧ (x = y → x.1.Self R)
   | .machine, [_, _, _, _], x, y => x.1.name = y.1.name ∧ (x.1 = y.1 → x.1.Self R)
   | .anyMachine, [_, _], x, y => x.name = y.name ∧ (x = y → x.Self R)
   | .timers, [_, _, _], x, y => TimersV.Rel R x y
@@ -636,6 +636,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .externalCommand, [_, _, _], x, y => x = y
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .source, [_], x, y => x = y
+  | .callers, [c, _], x, y => Ty.rel0 R (.list (Ty.origin c)) x y
   | _, _, _, _ => True
 
 abbrev Ty.relV (R : ValRen) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t

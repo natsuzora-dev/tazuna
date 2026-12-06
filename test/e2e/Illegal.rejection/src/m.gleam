@@ -22,10 +22,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   r
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, String, String) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  String,
+  String,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_t: String) { [] },
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])

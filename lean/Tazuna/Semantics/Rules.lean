@@ -68,10 +68,8 @@ inductive Illegal where
   a custom type; or a name is `event`, `then` or `and` once case is folded but not as written, so it is not escaped
   as those words are. A file system that folds case, as macOS and Windows do by default, would hold two files as one. -/
   | caseName
-  /-- A command's or query's `callers` is empty, lists `Own` while nothing in its service can send it, or lacks `Own`
-  while a send names it for certain: the list says who may run the request, and every send of the service's own is in
-  its source. A send whose handle check cannot pin down (a handle passed as a value, or a function that makes more
-  than one) is not checked here; running it without `Own` listed is `Fault.invalidEffect`. -/
+  /-- A command's or query's `callers` names no one: `outside([])`, so nothing may run it. Whether the service may
+  send it is its type (`Sendable`), which `send_command` and `send_query` require, so check reads no send. -/
   | callers
   /-- A machine's `instances` gives a key at the initial records: the initial state holds no instance, and an instance
   starts only when an event is applied, so the key would have no instance until the first event. Starting instances
@@ -359,8 +357,8 @@ def handleOf (p : Prim) (ts : List Ty) (name : Option String) : Option HandleSit
   match p, ts with
   | .externalCommand, [i, o, j] => some (.externalCommand name i o j)
   | .externalQuery, [i, o] => some (.externalQuery name i o)
-  | .command, [r, e, c, i, j] => some (.command name r e c i j)
-  | .query, [r, c, i, o] => some (.query name r c i o)
+  | .command, [r, e, c, i, j, _] => some (.command name r e c i j)
+  | .query, [r, c, i, o, _] => some (.query name r c i o)
   | _, _ => none
 
 def handleAt {G Γ : List Ty} {ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) : Option HandleSite :=

@@ -62,10 +62,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn go() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
+fn go() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "go",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Nil) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) {
       Ok([Went(1), Went(2)])
@@ -76,10 +83,17 @@ fn go() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
   )
 }
 
-fn tag() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn tag() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "tag",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       case ctx.records.flip {

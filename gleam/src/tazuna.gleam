@@ -29,11 +29,14 @@ pub type Spec
 /// A service: its records, the events that write them, what it reacts to, and its scenarios.
 pub type Service(records)
 
-/// A request that may write records through events.
-pub type Command(records, event, caller, input, rejection)
+/// A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.
+pub type Command(records, event, caller, input, rejection, reach)
 
-/// A request that answers from the records and writes nothing.
-pub type Query(records, caller, input, output)
+/// A request that answers from the records and writes nothing. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.
+pub type Query(records, caller, input, output, reach)
+
+/// Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `reach` says whether `Own` is among them.
+pub type Callers(caller, reach)
 
 /// State kept per instance; an instance lives while its key is among the machine's instances.
 pub type Machine(records, event, key, state)
@@ -166,7 +169,7 @@ pub type QueryContext(records, caller, input) {
 /// A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach.
 pub type Never
 
-/// Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran.
+/// Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. `ctx.caller` is the one that ran.
 pub type Origin(caller) {
   Outside(caller)
   Own
@@ -186,6 +189,12 @@ pub type TimerContext(records, key, state) {
 pub type ExternalOwner {
   ExternalOwner
 }
+
+/// The `reach` of a command or query whose callers include `Own`: only such a one goes to `send_command` or `send_query`.
+pub type Sendable
+
+/// The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one.
+pub type OutsideOnly
 
 /// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#("name", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).
 pub type Rules =
@@ -230,25 +239,40 @@ pub fn any_service(_service: Service(records)) -> AnyService {
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.
+/// A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`, and check rejects callers that name no one. The service that lists it owns it.
 pub fn command(
   name _name: String,
-  callers _callers: List(Origin(caller)),
+  callers _callers: Callers(caller, reach),
   accepts _accepts: fn(input) -> Rules,
   decide _decide: fn(CommandContext(records, caller, input)) ->
     Result(List(event), rejection),
   ensures _ensures: fn(CommandContext(records, caller, input), records) -> Rules,
-) -> Command(records, event, caller, input, rejection) {
+) -> Command(records, event, caller, input, rejection, reach) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.
 pub fn query(
   name _name: String,
-  callers _callers: List(Origin(caller)),
+  callers _callers: Callers(caller, reach),
   accepts _accepts: fn(input) -> Rules,
   resolve _resolve: fn(QueryContext(records, caller, input)) -> output,
-) -> Query(records, caller, input, output) {
+) -> Query(records, caller, input, output, reach) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// Callers: each outside caller listed, and not `Own`.
+pub fn outside(_callers: List(caller)) -> Callers(caller, OutsideOnly) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// Callers: `Own` alone, so only the service's own `send_command` or `send_query` runs it.
+pub fn own() -> Callers(caller, Sendable) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// Callers: each outside caller listed, and `Own`.
+pub fn outside_and_own(_callers: List(caller)) -> Callers(caller, Sendable) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -335,14 +359,14 @@ pub fn source(name _name: String) -> Source(event) {
 
 /// The command, for the declarations of the service that owns it. A value set names it with `command_input`.
 pub fn declare_command(
-  _command: Command(records, event, caller, input, rejection),
+  _command: Command(records, event, caller, input, rejection, reach),
 ) -> Declared(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The query, for the declarations of the service that owns it. A value set names it with `query_input`.
 pub fn declare_query(
-  _query: Query(records, caller, input, output),
+  _query: Query(records, caller, input, output, reach),
 ) -> Declared(records, event, caller) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -388,7 +412,7 @@ pub fn request_query(
 
 /// An effect: the service runs its own command within the same step, as `Own`, as one of the step's cascade; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.
 pub fn send_command(
-  command _command: Command(records, event, caller, input, rejection),
+  command _command: Command(records, event, caller, input, rejection, Sendable),
   input _input: input,
   on_answer _on_answer: fn(Result(Nil, rejection)) -> List(event),
 ) -> Effect(event) {
@@ -397,7 +421,7 @@ pub fn send_command(
 
 /// An effect: the service runs its own query within the same step, as `Own`, as one of the step's cascade, and applies the events `on_answer` makes of the answer.
 pub fn send_query(
-  query _query: Query(records, caller, input, output),
+  query _query: Query(records, caller, input, output, Sendable),
   input _input: input,
   on_answer _on_answer: fn(output) -> List(event),
 ) -> Effect(event) {
@@ -465,14 +489,14 @@ pub fn values(
 
 /// The input kind of the command, which the scope's service declares.
 pub fn command_input(
-  _command: Command(records, event, caller, input, rejection),
+  _command: Command(records, event, caller, input, rejection, reach),
 ) -> InputKind(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
 /// The input kind of the query, which the scope's service declares.
 pub fn query_input(
-  _query: Query(records, caller, input, output),
+  _query: Query(records, caller, input, output, reach),
 ) -> InputKind(records) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -597,7 +621,7 @@ pub fn scenario(
 
 /// A step: the caller sends the command.
 pub fn step_command(
-  command _command: Command(records, event, caller, input, rejection),
+  command _command: Command(records, event, caller, input, rejection, reach),
   caller _caller: caller,
   input _input: input,
 ) -> Step(records, event, caller) {
@@ -606,7 +630,7 @@ pub fn step_command(
 
 /// A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.
 pub fn step_command_then(
-  command _command: Command(records, event, caller, input, rejection),
+  command _command: Command(records, event, caller, input, rejection, reach),
   caller _caller: caller,
   input _input: input,
   then _then: fn(Fresh) -> List(Step(records, event, caller)),
@@ -616,7 +640,7 @@ pub fn step_command_then(
 
 /// A step: the caller sends the query. The scenario states no expected answer: `test` checks the answer as a line of the trace it compares with the snapshot.
 pub fn step_query(
-  query _query: Query(records, caller, input, output),
+  query _query: Query(records, caller, input, output, reach),
   caller _caller: caller,
   input _input: input,
 ) -> Step(records, event, caller) {

@@ -480,8 +480,9 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .spec, _ => SpecV
       | .service, [r] => { v : ServiceDecl // v.records = r }
       | .anyService, _ => ServiceDecl
-      | .command, [r, e, c, i, j] => CommandOf r e c i j
-      | .query, [r, c, i, o] => QueryOf r c i o
+      | .command, [r, e, c, i, j, _] => CommandOf r e c i j
+      | .query, [r, c, i, o, _] => QueryOf r c i o
+      | .callers, [c, _] => List (Ty.origin c).den0
       | .machine, [r, e, k, s] => { m : MachineV r e // m.key = k ∧ m.state = s }
       | .anyMachine, [r, e] => MachineV r e
       | .firing, _ => FiringV

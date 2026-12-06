@@ -346,10 +346,10 @@ def ownKindsCheck : IO Bool := do
   IO.println s!"smt-check: own kinds: {owns.length} kinds, not put at once's site alone"
   return false
 
-def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str]
+def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]
 
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
-  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str] rfl)
+  .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl)
     (.cons (.str n) (.cons aliceOwnE
       (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", ""⟩ .nil rfl rfl rfl

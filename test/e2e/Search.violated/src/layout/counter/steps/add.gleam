@@ -3,10 +3,17 @@ import layout/counter/data/records.{
 }
 import tazuna.{type CommandContext}
 
-pub fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+pub fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(amount) { [#("positive", amount > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])

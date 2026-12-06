@@ -96,8 +96,8 @@ def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
   | .effect, [_], x => EffectV.Reach P x
   | .effectClosure, [.fn _ _], f => EffectFun.Reach P f
-  | .command, [_, _, _, _, _], x => CommandV.Reach P x.1
-  | .query, [_, _, _, _], x => QueryV.Reach P x.1
+  | .command, [_, _, _, _, _, _], x => CommandV.Reach P x.1
+  | .query, [_, _, _, _, _], x => QueryV.Reach P x.1
   | .declared, [_, _, _], d => DeclaredV.Reach P d
   | .subscription, [_], x => (x : SubscriptionDecl _).wrap.asSite ∈ P
   | .response, [_, _], r => ResponseV.Reach P r

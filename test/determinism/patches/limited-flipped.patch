@@ -1,15 +1,18 @@
 --- m.gleam
 +++ m.gleam
-@@ -31,11 +31,13 @@
+@@ -31,6 +31,8 @@
    }
  }
  
 +const most: Int = 3
 +
- fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+ fn add() -> tazuna.Command(
+   Records,
+   Event,
+@@ -42,7 +44,7 @@
    tazuna.command(
      name: "add",
-     callers: [tazuna.Outside(User)],
+     callers: tazuna.outside([User]),
 -    accepts: fn(got: Int) { [#("positive", got > 0), #("small", got <= 3)] },
 +    accepts: fn(got: Int) { [#("positive", 0 < got), #("small", most >= got)] },
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },

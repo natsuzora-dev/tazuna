@@ -5,15 +5,23 @@ namespace Tazuna.Ir
 
 open Step
 
+/-- Whether the callers include `Own`: the command or query's type is then `Sendable`, the only kind that
+`send_command` and `send_query` take, so an own effect can ask it. -/
+def ownIn {c : Ty} (callers : List (Ty.origin c).den0) : Bool :=
+  callers.any fun
+    | .inr _ => true
+    | .inl _ => false
+
 /-- Every target a fault of the service can break, in a fixed order, each once: each rule name of its invariants
 and of its machines' invariants, each rule name of each command's `ensures`, the
-cascade bound, and each own command or query its sends can name. -/
+cascade bound, and each command or query whose callers include `Own`. -/
 def faultTargetsOf (v : ServiceV) : List FaultTarget :=
   dedupBy (· == ·) <|
     (v.invariants.ruleNames.map (.invariant none ·)) ++
     (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
     (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
-    (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect)
+    (v.commands.filterMap fun c => if ownIn c.callers then some (.effect c.name) else none) ++
+    (v.queries.filterMap fun q => if ownIn q.callers then some (.effect q.name) else none)
 
 section
 variable {v : ServiceV}
@@ -218,25 +226,26 @@ theorem faultTargets_literal {v : ServiceV} (hl : v.literalRules = true) (s : St
   have mem : ∀ g, g ∈ (v.invariants.ruleNames.map (.invariant none ·)) ++
       (v.machines.flatMap fun m => m.invariants.ruleNames.map (.invariant (some m.name) ·)) ++
       (v.commands.flatMap fun c => c.ensures.ruleNames.map (.ensures c.name ·)) ++ [.cascade] ++
-      (v.sentHandles.filterMap fun h => if h.kind.isExternal then none else h.name.map .effect) →
+      (v.commands.filterMap fun c => if ownIn c.callers then some (.effect c.name) else none) ++
+      (v.queries.filterMap fun q => if ownIn q.callers then some (.effect q.name) else none) →
       g ∈ faultTargetsOf v := fun g hg => (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 hg
   match a, hfrom with
   | .invariant none r, ⟨y, hy⟩ =>
     exact .inl (mem _ (by
       simp only [List.mem_append]
-      exact .inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listed v.invariants hi y r hy)))))))
+      exact .inl (.inl (.inl (.inl (.inl (List.mem_map_of_mem (Fun.ruleNames_listed v.invariants hi y r hy))))))))
   | .invariant (some m) r, ⟨mm, hmm, hname, y, hy⟩ =>
     subst hname
     exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
-      exact .inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
-        (Fun.ruleNames_listed mm.invariants (hm mm hmm) y r hy)⟩)))))
+      exact .inl (.inl (.inl (.inl (.inr ⟨mm, hmm, List.mem_map_of_mem
+        (Fun.ruleNames_listed mm.invariants (hm mm hmm) y r hy)⟩))))))
   | .ensures c r, ⟨cx, hcx, hname, y, hy⟩ =>
     subst hname
     exact .inl (mem _ (by
       simp only [List.mem_append, List.mem_flatMap]
-      exact .inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
-        (Fun.ruleNames_listed cx.ensures (hc cx hcx).2 y r hy)⟩))))
+      exact .inl (.inl (.inl (.inr ⟨cx, hcx, List.mem_map_of_mem
+        (Fun.ruleNames_listed cx.ensures (hc cx hcx).2 y r hy)⟩)))))
   | .cascade, _ => exact .inl (mem _ (by simp))
   | .effect n, _ => exact .inr ⟨n, rfl⟩
 

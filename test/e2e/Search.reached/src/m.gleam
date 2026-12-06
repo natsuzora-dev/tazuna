@@ -105,10 +105,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -119,10 +126,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn audit() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "audit",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Int)) { Ok([]) },
     ensures: fn(_ctx, _records) { [] },
@@ -180,10 +194,17 @@ fn apply_mark(ctx: tazuna.ApplyContext(Marks), event: MarkEvent) -> Marks {
   }
 }
 
-fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
+fn open() -> tazuna.Command(
+  Marks,
+  MarkEvent,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "open",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Opened(instant.add(ctx.now, duration.milliseconds(1000)))])
@@ -192,10 +213,17 @@ fn open() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
   )
 }
 
-fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
+fn mark() -> tazuna.Command(
+  Marks,
+  MarkEvent,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "mark",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Marked(instant.add(ctx.now, duration.milliseconds(50)))])
@@ -204,10 +232,17 @@ fn mark() -> tazuna.Command(Marks, MarkEvent, Caller, Int, tazuna.Never) {
   )
 }
 
-fn check() -> tazuna.Command(Marks, MarkEvent, Caller, Int, Miss) {
+fn check() -> tazuna.Command(
+  Marks,
+  MarkEvent,
+  Caller,
+  Int,
+  Miss,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "check",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       case ctx.records.h, ctx.records.at {

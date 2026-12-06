@@ -64,10 +64,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
     ensures: fn(_ctx, _records) { [] },

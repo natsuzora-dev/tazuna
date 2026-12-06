@@ -92,10 +92,17 @@ fn apply(_ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn set() -> tazuna.Command(Records, Event, Caller, #(Int, Int, Int), Nil) {
+fn set() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  #(Int, Int, Int),
+  Nil,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "set",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(x: #(Int, Int, Int)) {
       [#("positive", x.0 > 0 && x.1 > 0 && x.2 > 0)]
     },
@@ -130,10 +137,17 @@ fn apply_task(ctx: tazuna.ApplyContext(Tasks), event: TaskEvent) -> Tasks {
   }
 }
 
-fn add() -> tazuna.Command(Tasks, TaskEvent, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Tasks,
+  TaskEvent,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(Tasks, Caller, Int)) {
       Ok([Added(ctx.input, "task")])

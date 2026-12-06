@@ -142,10 +142,17 @@ fn give_back(
   table.map_values(stock, with: fn(sku, units) { units + wanted(lines, sku) })
 }
 
-pub fn restock() -> tazuna.Command(Records, Event, Caller, Restock, Rejection) {
+pub fn restock() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Restock,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "restock",
-    callers: [tazuna.Outside(Staff), tazuna.Outside(Warehouse)],
+    callers: tazuna.outside([Staff, Warehouse]),
     accepts: fn(input: Restock) {
       [
         #("sku is given", input.sku != ""),
@@ -172,10 +179,11 @@ pub fn reserve() -> tazuna.Command(
   Caller,
   ReserveRequest,
   Rejection,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "reserve",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(input: ReserveRequest) {
       [#("at least one line", bag.size(input.lines) >= 1)]
     },
@@ -208,10 +216,17 @@ fn missing(records: Records, lines: Bag(Line)) -> Bag(String) {
   )
 }
 
-pub fn release() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn release() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "release",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use lines <- table.lookup(
@@ -233,10 +248,17 @@ pub fn release() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
 }
 
 /// The warehouse takes a reserved order off the shelves to pack it.
-pub fn pick() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn pick() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "pick",
-    callers: [tazuna.Outside(Warehouse)],
+    callers: tazuna.outside([Warehouse]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _lines <- table.lookup(
@@ -257,10 +279,16 @@ pub fn pick() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-pub fn stock_level() -> tazuna.Query(Records, Caller, String, Option(Int)) {
+pub fn stock_level() -> tazuna.Query(
+  Records,
+  Caller,
+  String,
+  Option(Int),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "stock level",
-    callers: [tazuna.Outside(Staff), tazuna.Outside(Warehouse)],
+    callers: tazuna.outside([Staff, Warehouse]),
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.stock, ctx.input) {

@@ -2,7 +2,7 @@
 
 import shop_spec/caller.{type Caller}
 import shop_spec/payments/state.{type Event, type Records}
-import tazuna.{type Command, type CommandContext, type Id}
+import tazuna.{type Command, type CommandContext, type Id, type Sendable}
 import tazuna/table
 
 pub type Rejection {
@@ -22,10 +22,11 @@ pub fn start_charge() -> Command(
   Caller,
   PaymentRequest,
   Rejection,
+  Sendable,
 ) {
   tazuna.command(
     name: "start charge",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, PaymentRequest)) {
       let PaymentRequest(order:, amount:) = ctx.input
@@ -42,10 +43,17 @@ pub fn start_charge() -> Command(
   )
 }
 
-pub fn start_refund() -> Command(Records, Event, Caller, Id, Rejection) {
+pub fn start_refund() -> Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  Sendable,
+) {
   tazuna.command(
     name: "start refund",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(

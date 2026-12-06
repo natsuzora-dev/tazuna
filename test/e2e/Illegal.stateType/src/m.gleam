@@ -17,10 +17,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   r
 }
 
-fn rank() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn rank() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "rank",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
     ensures: fn(_c, _r) { [] },

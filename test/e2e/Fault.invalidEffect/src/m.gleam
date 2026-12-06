@@ -64,10 +64,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User), tazuna.Own],
+    callers: tazuna.outside_and_own([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
@@ -79,10 +86,10 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
   )
 }
 
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
   )

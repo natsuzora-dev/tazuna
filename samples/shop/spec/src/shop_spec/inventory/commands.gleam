@@ -3,7 +3,10 @@
 import shop_spec/caller.{type Caller}
 import shop_spec/inventory/state.{type Event, type Records}
 import shop_spec/orders/order_events.{type Line}
-import tazuna.{type Command, type CommandContext, type Id, type Never}
+import tazuna.{
+  type Command, type CommandContext, type Id, type Never, type OutsideOnly,
+  type Sendable,
+}
 import tazuna/bag.{type Bag}
 import tazuna/table
 
@@ -20,10 +23,17 @@ pub type Hold {
   Hold(order: Id, lines: Bag(Line))
 }
 
-pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Never) {
+pub fn restock_product() -> Command(
+  Records,
+  Event,
+  Caller,
+  Delivery,
+  Never,
+  OutsideOnly,
+) {
   tazuna.command(
     name: "restock product",
-    callers: [tazuna.Outside(caller.Staff)],
+    callers: tazuna.outside([caller.Staff]),
     accepts: fn(input: Delivery) {
       [
         #("sku is not empty", input.sku != ""),
@@ -37,10 +47,17 @@ pub fn restock_product() -> Command(Records, Event, Caller, Delivery, Never) {
   )
 }
 
-pub fn hold_stock() -> Command(Records, Event, Caller, Hold, Rejection) {
+pub fn hold_stock() -> Command(
+  Records,
+  Event,
+  Caller,
+  Hold,
+  Rejection,
+  Sendable,
+) {
   tazuna.command(
     name: "hold stock",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_input) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Hold)) {
       let Hold(order:, lines:) = ctx.input

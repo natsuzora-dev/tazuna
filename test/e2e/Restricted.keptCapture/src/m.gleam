@@ -23,11 +23,18 @@ pub type Box {
   Box(f: fn(Int) -> Int)
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   let Box(f:) = Box(f: fn(x) { x })
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", Box(f:).f(n) > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {

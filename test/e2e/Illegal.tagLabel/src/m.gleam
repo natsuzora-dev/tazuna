@@ -19,10 +19,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   }
 }
 
-fn label() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn label() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "label",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       Ok([Labelled(tag: c.input)])

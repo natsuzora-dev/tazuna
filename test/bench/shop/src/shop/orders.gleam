@@ -176,10 +176,11 @@ pub fn place_order() -> tazuna.Command(
   Caller,
   NewOrder,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "place order",
-    callers: [tazuna.Outside(Customer)],
+    callers: tazuna.outside([Customer]),
     accepts: fn(input: NewOrder) {
       [
         #("customer is named", input.customer != ""),
@@ -234,10 +235,17 @@ fn line_total(line: Line) -> Int {
   line.quantity * line.unit_price
 }
 
-pub fn cancel_order() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn cancel_order() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "cancel order",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: UnknownOrder)
@@ -275,10 +283,11 @@ pub fn cancel_for() -> tazuna.Command(
   Caller,
   Cancellation,
   Rejection,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "cancel for",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(input: Cancellation) {
       [#("a reason is given", input.reason != "")]
     },
@@ -295,10 +304,16 @@ pub fn cancel_for() -> tazuna.Command(
   )
 }
 
-pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
+pub fn order_status() -> tazuna.Query(
+  Records,
+  Caller,
+  Id,
+  Option(Status),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "order status",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
@@ -310,10 +325,16 @@ pub fn order_status() -> tazuna.Query(Records, Caller, Id, Option(Status)) {
 }
 
 /// How many of a customer's orders are still waiting for stock or payment.
-pub fn open_orders() -> tazuna.Query(Records, Caller, String, Int) {
+pub fn open_orders() -> tazuna.Query(
+  Records,
+  Caller,
+  String,
+  Int,
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "open orders",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(customer) { [#("customer is named", customer != "")] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       table.count(ctx.records.orders, where: fn(_id, order) {

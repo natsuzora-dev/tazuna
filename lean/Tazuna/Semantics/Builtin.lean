@@ -205,18 +205,21 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
         invariants, responses, cascade, scenarios }
     Subtype.mk (p := fun (v : ServiceDecl) => v.records = R) v rfl
   | .anyService, _, _ => fun (v, ()) => v.1
-  | .command, args, h => let d := Prim.dataOf h rfl
+  | .command, args, _ =>
     fun (name, callers, accepts, decide, ensures, ()) =>
     Subtype.mk (p := fun (x : CommandV _ _ _) => x.input = (Ty.param 3).inst args ∧ x.rejection = (Ty.param 4).inst args)
     { name := name.1, input := (Ty.param 3).inst args, rejection := (Ty.param 4).inst args,
-      callers := Prim.dn d (.list (.origin (.param 2))) rfl callers,
-      accepts, decide, ensures } ⟨rfl, rfl⟩
-  | .query, args, h => let d := Prim.dataOf h rfl
+      callers, accepts, decide, ensures } ⟨rfl, rfl⟩
+  | .query, args, _ =>
     fun (name, callers, accepts, resolve, ()) =>
     Subtype.mk (p := fun (x : QueryV _ _) => x.input = (Ty.param 2).inst args ∧ x.output = (Ty.param 3).inst args)
     { name := name.1, input := (Ty.param 2).inst args, output := (Ty.param 3).inst args,
-      callers := Prim.dn d (.list (.origin (.param 1))) rfl callers,
-      accepts, resolve } ⟨rfl, rfl⟩
+      callers, accepts, resolve } ⟨rfl, rfl⟩
+  | .outside, _, h => let d := Prim.dataOf h rfl
+    fun (callers, ()) => (Prim.dn d (.list (.param 0)) rfl callers).map fun c => .inl (c, ())
+  | .own, _, _ => fun () => [.inr (.inl ())]
+  | .outsideAndOwn, _, h => let d := Prim.dataOf h rfl
+    fun (callers, ()) => (Prim.dn d (.list (.param 0)) rfl callers).map (fun c => .inl (c, ())) ++ [.inr (.inl ())]
   | .declareCommand, _, _ => fun (x, ()) => .command x.1
   | .declareQuery, _, _ => fun (x, ()) => .query x.1
   | .declareSource, args, _ => fun (name, ()) => .source name ((Ty.param 3).inst args)

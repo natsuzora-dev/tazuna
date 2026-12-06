@@ -97,10 +97,9 @@ def add : CommandV .int .int .int :=
   { name := "add", input := .int, rejection := .str, callers := [Step.outside (c := .int) (1 : Int), Step.own],
     accepts := .closed addAccepts, decide := .closed addDecide, ensures := .closed addEnsures }
 
-private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str]) :=
-  .call (.prim .command [.int, .int, .int, .int, .str] rfl)
-    (.cons (.str (str! "add")) (.cons (.list (.cons (.ctor (i := 12) (args := [.int]) ⟨0, by decide⟩ (.cons (.int 1) .nil))
-        (.cons (.ctor (i := 12) (args := [.int]) ⟨1, by decide⟩ .nil) .nil)))
+private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
+  .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl)
+    (.cons (.str (str! "add")) (.cons (.call (.prim .outsideAndOwn [.int] rfl) (.cons (.list (.cons (.int 1) .nil)) .nil))
       (.cons (keptE 2 addAccepts) (.cons (keptE 3 addDecide) (.cons (keptE 4 addEnsures) .nil)))))
 
 def total : QueryV .int .int :=

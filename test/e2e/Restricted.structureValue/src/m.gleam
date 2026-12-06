@@ -23,10 +23,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
@@ -51,10 +58,16 @@ fn other() -> tazuna.Service(Records) {
   )
 }
 
-fn probe() -> tazuna.Query(Records, Caller, fn() -> tazuna.AnyService, Int) {
+fn probe() -> tazuna.Query(
+  Records,
+  Caller,
+  fn() -> tazuna.AnyService,
+  Int,
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "probe",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: fn() -> tazuna.AnyService) { [] },
     resolve: fn(_c) { 1 },
   )

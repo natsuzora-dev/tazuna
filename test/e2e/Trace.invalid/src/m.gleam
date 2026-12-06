@@ -44,10 +44,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
@@ -59,28 +66,28 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
   )
 }
 
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
   )
 }
 
-fn find() -> tazuna.Query(Records, Caller, String, Int) {
+fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "find",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_s) { [] },
     resolve: fn(c: QueryContext(Records, Caller, String)) { c.records.total },
   )
 }
 
-fn seen() -> tazuna.Query(Records, Caller, Id, Int) {
+fn seen() -> tazuna.Query(Records, Caller, Id, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "seen",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_id) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Id)) { c.records.total },
   )

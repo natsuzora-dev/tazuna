@@ -141,10 +141,11 @@ pub fn add_product() -> tazuna.Command(
   Caller,
   NewProduct,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "add product",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(input: NewProduct) {
       [
         #("sku has 3 to 12 characters", valid_sku(input.sku)),
@@ -185,10 +186,11 @@ pub fn change_price() -> tazuna.Command(
   Caller,
   PriceChange,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "change price",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(input: PriceChange) {
       [#("price is positive", input.price > 0)]
     },
@@ -218,10 +220,11 @@ pub fn retire_product() -> tazuna.Command(
   Caller,
   String,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "retire product",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(_sku) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use product <- table.lookup(
@@ -256,10 +259,11 @@ pub fn start_sale() -> tazuna.Command(
   Caller,
   SaleStart,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "start sale",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(input: SaleStart) {
       [
         #(
@@ -292,10 +296,17 @@ pub fn start_sale() -> tazuna.Command(
   )
 }
 
-pub fn end_sale() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
+pub fn end_sale() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  String,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "end sale",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_sku) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use _sale <- table.lookup(ctx.records.sales, ctx.input, or: NotOnSale)
@@ -308,10 +319,16 @@ pub fn end_sale() -> tazuna.Command(Records, Event, Caller, String, Rejection) {
 }
 
 /// The price a customer pays today, in cents, for a product still sold.
-pub fn price_of() -> tazuna.Query(Records, Caller, String, Option(Int)) {
+pub fn price_of() -> tazuna.Query(
+  Records,
+  Caller,
+  String,
+  Option(Int),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "price of",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(_sku) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {

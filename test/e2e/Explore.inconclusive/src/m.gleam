@@ -68,10 +68,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -82,10 +89,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
   )
 }
 
-fn schedule() -> tazuna.Command(Records, Event, Caller, Booking, tazuna.Never) {
+fn schedule() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Booking,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "schedule",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Booking)) {
       case instant.is_before(ctx.input.from, ctx.input.until) {

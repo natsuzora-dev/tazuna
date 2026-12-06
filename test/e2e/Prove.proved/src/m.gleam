@@ -149,10 +149,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -189,10 +196,17 @@ fn apply_mark(
   }
 }
 
-fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
+fn go() -> tazuna.Command(
+  MarkRecords,
+  MarkEvent,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "go",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n: Nil) { [] },
     decide: fn(_ctx: CommandContext(MarkRecords, Caller, Nil)) { Ok([Went]) },
     ensures: fn(
@@ -204,10 +218,17 @@ fn go() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
   )
 }
 
-fn mark() -> tazuna.Command(MarkRecords, MarkEvent, Caller, Nil, tazuna.Never) {
+fn mark() -> tazuna.Command(
+  MarkRecords,
+  MarkEvent,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "mark",
-    callers: [tazuna.Outside(User), tazuna.Own],
+    callers: tazuna.outside_and_own([User]),
     accepts: fn(_n: Nil) { [] },
     decide: fn(ctx: CommandContext(MarkRecords, Caller, Nil)) {
       Ok([Marked(tazuna.fresh(ctx.fresh, "mark"))])
@@ -254,10 +275,17 @@ fn calendar_checks() -> tazuna.Service(Records) {
 }
 
 /// tazuna/calendar on known dates, and on every date.
-fn check() -> tazuna.Command(Records, Event, Caller, Date, tazuna.Never) {
+fn check() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Date,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "check",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_input: Date) { [] },
     decide: fn(_ctx: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
     ensures: fn(ctx: CommandContext(Records, Caller, Date), _records: Records) {
@@ -336,10 +364,17 @@ fn job_apply(
   }
 }
 
-fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
+fn queue() -> tazuna.Command(
+  JobRecords,
+  JobEvent,
+  JobCaller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "queue",
-    callers: [tazuna.Outside(Scheduler)],
+    callers: tazuna.outside([Scheduler]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
       case table.size(ctx.records.queued) {
@@ -351,10 +386,17 @@ fn queue() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never)
   )
 }
 
-fn run() -> tazuna.Command(JobRecords, JobEvent, JobCaller, Int, tazuna.Never) {
+fn run() -> tazuna.Command(
+  JobRecords,
+  JobEvent,
+  JobCaller,
+  Int,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "run",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
       Ok([Ran(ctx.input)])

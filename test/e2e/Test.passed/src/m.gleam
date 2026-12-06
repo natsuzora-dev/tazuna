@@ -71,10 +71,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
@@ -86,10 +93,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
   )
 }
 
-fn tag() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+fn tag() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "tag",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_id: Id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       Ok([Tagged(ctx.input)])
@@ -100,20 +114,26 @@ fn tag() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
   )
 }
 
 /// The engine runs tazuna/calendar on the day number the trace writes.
-fn day() -> tazuna.Query(Records, Caller, Date, #(YearMonthDay, Weekday)) {
+fn day() -> tazuna.Query(
+  Records,
+  Caller,
+  Date,
+  #(YearMonthDay, Weekday),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "day",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_d) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Date)) {
       #(calendar.year_month_day(ctx.input), calendar.weekday(ctx.input))

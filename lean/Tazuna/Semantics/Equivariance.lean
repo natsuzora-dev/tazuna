@@ -184,6 +184,18 @@ theorem Self.queries_of {r e c : Ty} {ds : List (DeclaredV r e c)} (h : ∀ d �
   | .query _, rfl, hs => exact hs
   | .command _, h, _ | .externalCommand .., h, _ | .externalQuery .., h, _ | .source .., h, _ => cases h
 
+theorem rel0_outsides {c : Ty} : {xs ys : List c.den0} → Forall2 (Ty.rel0 R c) xs ys →
+    Ty.rel0 R (.list (Ty.origin c)) (xs.map fun x => .inl (x, ())) (ys.map fun y => .inl (y, ()))
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨⟨hd, trivial⟩, rel0_outsides tl⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
+theorem rel0_and_own {c : Ty} : {xs ys : List (Ty.origin c).den0} → Ty.rel0 R (.list (Ty.origin c)) xs ys →
+    Ty.rel0 R (.list (Ty.origin c)) (xs ++ [.inr (.inl ())]) (ys ++ [.inr (.inl ())])
+  | [], [], _ => ⟨trivial, trivial⟩
+  | _ :: _, _ :: _, ⟨hd, tl⟩ => ⟨hd, rel0_and_own tl⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
+
 theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     Ty.relV R (p.ty.inst args) (p.den args h) (p.den args h) := by
   cases p with
@@ -351,8 +363,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, -, hcl', hacc', hdec', hens'⟩ := CommandV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
     cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
-    have hc := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.origin (.param 2))) rfl) hcl
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hc, hacc, hdec, hens⟩
+    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, hacc, hdec, hens⟩
   | query =>
     rintro ⟨n, cl, acc, res, ⟨⟩⟩ ⟨n', cl', acc', res', ⟨⟩⟩ ⟨hn, hcl, hacc, hres, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
@@ -360,8 +371,16 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, -, hcl', hacc', hres'⟩ := QueryV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
     cases eq_of_heq hacc'; cases eq_of_heq hres'
-    have hc := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.origin (.param 1))) rfl) hcl
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hc, hacc, hres⟩
+    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, hacc, hres⟩
+  | outside =>
+    rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩
+    have hx := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs
+    exact rel0_outsides hx
+  | own => intro _ _ _; exact ⟨trivial, trivial⟩
+  | outsideAndOwn =>
+    rintro ⟨xs, ⟨⟩⟩ ⟨ys, ⟨⟩⟩ ⟨hxs, -⟩
+    have hx := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.list (.param 0)) rfl) hxs
+    exact rel0_and_own (rel0_outsides hx)
   | machine =>
     rintro ⟨n, ins, ini, on, tm, eff, inv, ⟨⟩⟩ ⟨n', ins', ini', on', tm', eff', inv', ⟨⟩⟩
       ⟨hn, hins, hini, hon, htm, heff, hinv, -⟩

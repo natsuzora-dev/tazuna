@@ -92,10 +92,11 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .externalCommand, _, _ => True
   | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] Ty.rules) c
   | .externalQuery, _, _ => True
-  | .command, [r, e, c, i, j], n => .command (some n) r e c i j ∈ H
+  | .command, [r, e, c, i, j, _], n => .command (some n) r e c i j ∈ H
   | .command, _, _ => True
-  | .query, [r, c, i, o], n => .query (some n) r c i o ∈ H
+  | .query, [r, c, i, o, _], n => .query (some n) r c i o ∈ H
   | .query, _, _ => True
+  | .callers, _, _ => True
   | k, a, _ => Avail L (.dsl k a)
 
 mutual
@@ -939,8 +940,8 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
     exact sound_bind (foundOf_sound hL hr fun h => h) fun _ _ => hr
   | .externalCommand, args, h => match args, ok_length h with | [_, _, _], _ => simp [handleOf] at hp
   | .externalQuery, args, h => match args, ok_length h with | [_, _], _ => simp [handleOf] at hp
-  | .command, args, h => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
-  | .query, args, h => match args, ok_length h with | [_, _, _, _], _ => simp [handleOf] at hp
+  | .command, args, h => match args, ok_length h with | [_, _, _, _, _, _], _ => simp [handleOf] at hp
+  | .query, args, h => match args, ok_length h with | [_, _, _, _, _], _ => simp [handleOf] at hp
   | .requestCommand, args, _ =>
     intro ⟨name, input, oa, ()⟩ ⟨hn, _, ho, _⟩ hr
     refine sound_bind sound_sortedE fun it _ => sound_bind (effectT_sound hL _ _ [] oa.env hr fun hs hd => ?_) fun _ _ => hr
@@ -980,6 +981,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .scenario, _, _ | .stepCommand, _, _ | .stepQuery, _, _ | .stepWait, _, _ | .stepTimer, _, _ | .stepAnswerCommand, _, _
   | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
   | .stepCommandThen, _, _ => rfl
+  | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => intro _ _ _; trivial
 
 end
 
@@ -1040,8 +1042,8 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
       | error => exact hargs
       | ok v => exact ⟨hok.2.2 rfl, hargs.2.1⟩
     case command =>
-      obtain ⟨a, b, c, d, k, rfl⟩ : ∃ a b c d k, ts = [a, b, c, d, k] := by
-        match ts, ok_length hp with | [a, b, c, d, k], _ => exact ⟨a, b, c, d, k, rfl⟩
+      obtain ⟨a, b, c, d, k, w, rfl⟩ : ∃ a b c d k w, ts = [a, b, c, d, k, w] := by
+        match ts, ok_length hp with | [a, b, c, d, k, w], _ => exact ⟨a, b, c, d, k, w, rfl⟩
       rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh
@@ -1058,8 +1060,8 @@ theorem handleCall_sound {G Γ ps : List Ty} {r : Ty} (gs : GlobalEncodings L G)
       | error => exact hargs
       | ok v => exact hok.1
     case query =>
-      obtain ⟨a, b, c, d, rfl⟩ : ∃ a b c d, ts = [a, b, c, d] := by
-        match ts, ok_length hp with | [a, b, c, d], _ => exact ⟨a, b, c, d, rfl⟩
+      obtain ⟨a, b, c, d, w, rfl⟩ : ∃ a b c d w, ts = [a, b, c, d, w] := by
+        match ts, ok_length hp with | [a, b, c, d, w], _ => exact ⟨a, b, c, d, w, rfl⟩
       rcases args with _ | ⟨e, rest⟩
       simp only [handleOf, Option.some.injEq] at hh
       subst hh

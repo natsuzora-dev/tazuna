@@ -217,10 +217,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
@@ -289,10 +296,11 @@ fn open() -> tazuna.Command(
   AlarmCaller,
   Int,
   tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "open",
-    callers: [tazuna.Outside(Opener)],
+    callers: tazuna.outside([Opener]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case table.get(ctx.records.opened, ctx.input) {
@@ -312,10 +320,11 @@ fn arm() -> tazuna.Command(
   AlarmCaller,
   Int,
   tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "arm",
-    callers: [tazuna.Outside(Opener)],
+    callers: tazuna.outside([Opener]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case
@@ -412,10 +421,11 @@ fn put() -> tazuna.Command(
   LedgerCaller,
   Int,
   tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "put",
-    callers: [tazuna.Outside(Clerk)],
+    callers: tazuna.outside([Clerk]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
       Ok([Put(ctx.input)])
@@ -430,10 +440,11 @@ fn write() -> tazuna.Command(
   LedgerCaller,
   Int,
   tazuna.Never,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "write",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
       Ok([Written(ctx.input)])
@@ -527,10 +538,11 @@ fn ask() -> tazuna.Command(
   ReplyCaller,
   Int,
   tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "ask",
-    callers: [tazuna.Outside(Asker)],
+    callers: tazuna.outside([Asker]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       case table.get(ctx.records.asked, ctx.input) {
@@ -548,10 +560,11 @@ fn reply() -> tazuna.Command(
   ReplyCaller,
   Int,
   tazuna.Never,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "reply",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       Ok([Replied(ctx.input)])
@@ -637,10 +650,11 @@ fn start() -> tazuna.Command(
   GateCaller,
   Int,
   tazuna.Never,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "start",
-    callers: [tazuna.Outside(Starter)],
+    callers: tazuna.outside([Starter]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
       Ok([Started(ctx.input)])
@@ -655,10 +669,11 @@ fn close() -> tazuna.Command(
   GateCaller,
   Int,
   tazuna.Never,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "close",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
       Ok([Closed(ctx.input)])
@@ -673,10 +688,11 @@ fn fan() -> tazuna.Command(
   GateCaller,
   Int,
   tazuna.Never,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "fan",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
       case ctx.records.open {
@@ -694,10 +710,11 @@ fn set() -> tazuna.Command(
   GateCaller,
   Int,
   tazuna.Never,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "set",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(GateRecords, GateCaller, Int)) {
       Ok([Set(ctx.input)])

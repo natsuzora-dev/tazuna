@@ -46,10 +46,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), e: Event) -> Records {
   }
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
@@ -61,10 +68,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Rejection) {
   )
 }
 
-fn pair() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
+fn pair() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Nil,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "pair",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     decide: fn(c: CommandContext(Records, Caller, Nil)) {
       Ok([
@@ -76,10 +90,10 @@ fn pair() -> tazuna.Command(Records, Event, Caller, Nil, Rejection) {
   )
 }
 
-fn is_first() -> tazuna.Query(Records, Caller, Id, Bool) {
+fn is_first() -> tazuna.Query(Records, Caller, Id, Bool, tazuna.OutsideOnly) {
   tazuna.query(
     name: "is_first",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Id)) {
       c.records.first == Some(c.input)
@@ -87,10 +101,10 @@ fn is_first() -> tazuna.Query(Records, Caller, Id, Bool) {
   )
 }
 
-fn total() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_n) { [] },
     resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
   )

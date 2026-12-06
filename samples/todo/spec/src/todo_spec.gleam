@@ -104,10 +104,17 @@ fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
 
-fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  String,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "add",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(title) { [#("title is not empty", title != "")] },
     decide: fn(ctx) { Ok([Added(tazuna.fresh(ctx.fresh, "task"), ctx.input)]) },
     ensures: fn(ctx, after: Records) {
@@ -125,10 +132,17 @@ fn add() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
   )
 }
 
-fn complete() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+fn complete() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "complete",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
@@ -142,10 +156,17 @@ fn complete() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-fn remind() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+fn remind() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "remind",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_id) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
@@ -155,10 +176,10 @@ fn remind() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int) {
+fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "open tasks",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_input) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) {
       table.size(ctx.records.tasks)

@@ -630,22 +630,12 @@ def ServiceV.sentHandles (v : ServiceV) : List HandleSite :=
     let hs := r.2.uses handlesC
     (rootSends r).flatMap (·.handlesIn hs)
 
-def ServiceV.definiteSends (v : ServiceV) : List HandleSite :=
-  (rootFuns v).flatMap fun r => (rootSends r).filterMap fun w => match w.handles with
-    | some [h] => some h
-    | _ => none
-
 def ServiceV.callerRules (v : ServiceV) : List Finding :=
-  let rule (kind name : String) (callers : List (Ty.origin v.caller).den0) (named : HandleSite → Bool) :=
-    let own := callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 Step.own)
+  let rule (kind name : String) (callers : List (Ty.origin v.caller).den0) :=
     if callers.isEmpty then
-      [(Finding.of .callers s!"{v.name}.{name}: callers is empty, so nothing may run the {kind}; list Outside for each outside caller that may send it, and Own if the service sends it")]
-    else if own && !v.sentHandles.any named then
-      [(Finding.of .callers s!"{v.name}.{name} lists Own, but nothing in {v.name} sends it; remove Own")]
-    else if !own && v.definiteSends.any named then
-      [(Finding.of .callers s!"{v.name} sends the {kind} {name}, whose callers lack Own; add Own to its callers")]
+      [(Finding.of .callers s!"{v.name}.{name}: callers names no one, so nothing may run the {kind}; list the outside callers that may send it, or use own() if only the service sends it")]
     else []
-  v.commands.flatMap (fun x => rule "command" x.name x.callers (·.names (.command x))) ++
-    v.queries.flatMap fun q => rule "query" q.name q.callers (·.names (.query (e := v.event) q))
+  v.commands.flatMap (fun x => rule "command" x.name x.callers) ++
+    v.queries.flatMap fun q => rule "query" q.name q.callers
 
 end Tazuna.Ir

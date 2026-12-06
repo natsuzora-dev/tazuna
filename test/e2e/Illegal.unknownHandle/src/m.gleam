@@ -17,10 +17,17 @@ pub type Caller {
   User
 }
 
-fn bump() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn bump() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "bump",
-    callers: [tazuna.Outside(User), tazuna.Own],
+    callers: tazuna.outside_and_own([User]),
     accepts: fn(_n) { [] },
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Sent]) },
     ensures: fn(_c, _r) { [] },

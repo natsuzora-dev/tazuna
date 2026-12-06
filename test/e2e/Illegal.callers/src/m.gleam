@@ -17,44 +17,21 @@ fn apply(ctx: tazuna.ApplyContext(Records), _e: Event) -> Records {
   Records(count: r.count + 1)
 }
 
-fn nobody() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
+fn nobody() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Nil,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "nobody",
-    callers: [],
+    callers: tazuna.outside([]),
     accepts: fn(_n: Nil) { [] },
     decide: fn(_c: CommandContext(Records, Caller, Nil)) { Ok([Bumped]) },
     ensures: fn(_c, _r) { [] },
   )
-}
-
-fn unsent() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
-  tazuna.command(
-    name: "unsent",
-    callers: [tazuna.Outside(User), tazuna.Own],
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: CommandContext(Records, Caller, Nil)) { Ok([Bumped]) },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn outside() -> tazuna.Command(Records, Event, Caller, Nil, tazuna.Never) {
-  tazuna.command(
-    name: "outside",
-    callers: [tazuna.Outside(User)],
-    accepts: fn(_n: Nil) { [] },
-    decide: fn(_c: CommandContext(Records, Caller, Nil)) { Ok([Bumped]) },
-    ensures: fn(_c, _r) { [] },
-  )
-}
-
-fn again() -> tazuna.Reaction(Records, Event) {
-  tazuna.reaction(name: "again", react: fn(_c, _e: Event) {
-    [
-      tazuna.send_command(command: outside(), input: Nil, on_answer: fn(_a) {
-        []
-      }),
-    ]
-  })
 }
 
 pub fn spec() -> tazuna.Spec {
@@ -67,12 +44,10 @@ pub fn spec() -> tazuna.Spec {
           apply: apply,
           declarations: [
             tazuna.declare_command(nobody()),
-            tazuna.declare_command(unsent()),
-            tazuna.declare_command(outside()),
           ],
           subscriptions: [],
           machines: [],
-          reactions: [again()],
+          reactions: [],
           invariants: fn(_r) { [] },
           responses: [],
           cascade: 2,

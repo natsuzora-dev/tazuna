@@ -14,10 +14,10 @@ pub type Event {
   Restocked(units: Int)
 }
 
-fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil) {
+fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil, tazuna.OutsideOnly) {
   tazuna.command(
     name: "restock",
-    callers: [tazuna.Outside(Nil)],
+    callers: tazuna.outside([Nil]),
     accepts: fn(_n) { [] },
     decide: fn(_ctx) { Ok([]) },
     ensures: fn(_ctx, _r) { [] },

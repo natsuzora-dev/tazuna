@@ -223,10 +223,11 @@ pub fn change_address() -> tazuna.Command(
   Caller,
   AddressChange,
   Rejection,
+  tazuna.OutsideOnly,
 ) {
   tazuna.command(
     name: "change address",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(input: AddressChange) {
       [#("address is given", input.address != "")]
     },
@@ -257,10 +258,17 @@ pub fn change_address() -> tazuna.Command(
 }
 
 /// Staff book a stuck parcel again, usually after fixing its address.
-pub fn rebook() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn rebook() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "rebook",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
@@ -289,10 +297,17 @@ fn state_of(records: Records, order: Id) -> Option(ShipState) {
   }
 }
 
-pub fn report_late() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn report_late() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "report late",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
@@ -307,10 +322,16 @@ pub fn report_late() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-pub fn tracking() -> tazuna.Query(Records, Caller, Id, Option(String)) {
+pub fn tracking() -> tazuna.Query(
+  Records,
+  Caller,
+  Id,
+  Option(String),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "tracking",
-    callers: [tazuna.Outside(Customer), tazuna.Outside(Staff)],
+    callers: tazuna.outside([Customer, Staff]),
     accepts: fn(_order) { [] },
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {

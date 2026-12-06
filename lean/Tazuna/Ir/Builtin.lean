@@ -93,7 +93,7 @@ def applied (n : String) (args : List String) : String :=
   if args.isEmpty then n else n ++ "(" ++ ", ".intercalate args ++ ")"
 
 def PreludeTy.doc : PreludeTy → Option String
-  | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. A `callers` list holds origins, and `ctx.caller` is the one that ran."
+  | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. `ctx.caller` is the one that ran."
   | .applyContext => some "What `apply` sees: the records before the event, and the time of the step that applies it."
   | .commandContext => some "What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh."
   | .queryContext => some "What `resolve` sees: the records, its caller and input, and the time of the step that runs it."
@@ -103,6 +103,8 @@ def PreludeTy.doc : PreludeTy → Option String
   | .timerContext => some "What `due` sees of one instance: its key and state and the records, but no time, so a timer it gives cannot move on with the clock."
   | .externalOwner => some "What an external's declarations carry where a service's carry its records, event and caller, so a service's list and an external's never take each other's declarations."
   | .never => some "A type with no values. As a command's rejection type it says the command never rejects: `decide` can return no `Error`, and no rejected outcome exists to reach."
+  | .sendable => some "The `reach` of a command or query whose callers include `Own`: only such a one goes to `send_command` or `send_query`."
+  | .outsideOnly => some "The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one."
   | .bool | .nil | .result | .option | .next | .pickError | .pendingEntry => none
 
 /-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
@@ -128,7 +130,7 @@ inductive Prim where
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
   | require | tableLookup
-  | spec | service | anyService | command | query | machine | anyMachine | timers | noTimers | lateByAtMost | noBound
+  | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | anyMachine | timers | noTimers | lateByAtMost | noBound
   | reaction
   | external | externalCommand | externalQuery | source
   | declareCommand | declareQuery | declareSource | declareExternalCommand | declareExternalQuery
@@ -266,18 +268,29 @@ def sig : Prim → PrimSig :=
       params := [p "service" (.dsl .service [a])], ret := .dsl .anyService [] }
   | .command =>
     { name := "command",
-      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` lists `Outside` for each outside caller that may send it and `Own` when the service sends it itself; check rejects an empty list, `Own` with no `send_command` of it, and a `send_command` of it without `Own`. The service that lists it owns it.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true, needsEq := [2],
-      params := [l "name" .str, l "callers" (.list (.origin (param 2))), l "accepts" (kept (.fn [param 3] Ty.rules)),
+      doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`, and check rejects callers that name no one. The service that lists it owns it.",
+      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true, needsEq := [2],
+      params := [l "name" .str, l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (kept (.fn [param 3] Ty.rules)),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
         l "ensures" (kept (.fn [.commandContext a (param 2) (param 3), a] Ty.rules))],
-      ret := .dsl .command [a, b, param 2, param 3, param 4] }
+      ret := .dsl .command [a, b, param 2, param 3, param 4, param 5] }
   | .query =>
     { name := "query", doc := "A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.",
-      tvars := ["records", "caller", "input", "output"], dataArgs := true, needsEq := [1],
-      params := [l "name" .str, l "callers" (.list (.origin b)), l "accepts" (kept (.fn [param 2] Ty.rules)),
+      tvars := ["records", "caller", "input", "output", "reach"], dataArgs := true, needsEq := [1],
+      params := [l "name" .str, l "callers" (.dsl .callers [b, param 4]), l "accepts" (kept (.fn [param 2] Ty.rules)),
         l "resolve" (kept (.fn [.queryContext a b (param 2)] (param 3)))],
-      ret := .dsl .query [a, b, param 2, param 3] }
+      ret := .dsl .query [a, b, param 2, param 3, param 4] }
+  | .outside =>
+    { name := "outside", doc := "Callers: each outside caller listed, and not `Own`.",
+      tvars := ["caller"], dataArgs := true,
+      params := [p "callers" (.list a)], ret := .dsl .callers [a, Ty.outsideOnly] }
+  | .own =>
+    { name := "own", doc := "Callers: `Own` alone, so only the service's own `send_command` or `send_query` runs it.",
+      tvars := ["caller"], params := [], ret := .dsl .callers [a, Ty.sendable] }
+  | .outsideAndOwn =>
+    { name := "outside_and_own", doc := "Callers: each outside caller listed, and `Own`.",
+      tvars := ["caller"], dataArgs := true,
+      params := [p "callers" (.list a)], ret := .dsl .callers [a, Ty.sendable] }
   | .machine =>
     { name := "machine",
       doc := "A machine: after each event a step applies, the keys `instances` gives, each once, are its live instances. A key that appears starts an instance at `initial`, and so does a key that comes back after it left; every other live instance reacts to the event with `on`, `Stay` or `Enter`. A timer's firing applies no event, so it runs no `on`. `timers` says whether instances wait for timers: `no_timers()` or `timers(due:, firing:)`. Each entry into a state, the start and a timer's firing included, runs `effect` once, and the effects it returns start in list order; `Stay` runs nothing, and `Enter` of the current state runs it again. `invariants` hold for every live instance, checked with the service's. The engine runs a machine's instances in a fixed order of their keys, which no outcome may depend on (`prove`'s commute lines check it); the solver must encode that order, so the key type is Int, String, Date, Id, Bool, an enumeration, or a tuple or one-variant record of these, and check reports any other as `Illegal.machineKey`.",
@@ -337,13 +350,13 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str], ret := .dsl .source [a] }
   | .declareCommand =>
     { name := "declare_command", doc := "The command, for the declarations of the service that owns it. A value set names it with `command_input`.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
-      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])],
+      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
+      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareQuery =>
     { name := "declare_query", doc := "The query, for the declarations of the service that owns it. A value set names it with `query_input`.",
-      tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
-      params := [p "query" (.dsl .query [a, param 2, param 3, param 4])],
+      tvars := ["records", "event", "caller", "input", "output", "reach"], dataArgs := true,
+      params := [p "query" (.dsl .query [a, param 2, param 3, param 4, param 5])],
       ret := .dsl .declared [a, b, param 2] }
   | .declareSource =>
     { name := "declare_source", doc := "The source, for the declarations of the service or external that owns it. A value set of a subscriber names it with `source_input`.",
@@ -378,13 +391,13 @@ def sig : Prim → PrimSig :=
     { name := "send_command",
       doc := "An effect: the service runs its own command within the same step, as `Own`, as one of the step's cascade; `on_answer` gets Ok(Nil) once the command's events are applied, or its rejection, and the step applies the events it gives.",
       tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true, needsEq := [3],
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]),
+      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, Ty.sendable]),
         l "input" (param 3), l "on_answer" (kept (.fn [.result Ty.nil (param 4)] (.list b)))],
       ret := .dsl .effect [b] }
   | .sendQuery =>
     { name := "send_query", doc := "An effect: the service runs its own query within the same step, as `Own`, as one of the step's cascade, and applies the events `on_answer` makes of the answer.",
       tvars := ["records", "event", "caller", "input", "output"], dataArgs := true, needsEq := [3],
-      params := [l "query" (.dsl .query [a, param 2, param 3, param 4]),
+      params := [l "query" (.dsl .query [a, param 2, param 3, param 4, Ty.sendable]),
         l "input" (param 3), l "on_answer" (kept (.fn [param 4] (.list b)))],
       ret := .dsl .effect [b] }
   | .subscribe =>
@@ -428,12 +441,12 @@ def sig : Prim → PrimSig :=
       ret := .dsl .values [a] }
   | .commandInput =>
     { name := "command_input", doc := "The input kind of the command, which the scope's service declares.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
-      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
+      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
+      params := [p "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5])], ret := .dsl .inputKind [a] }
   | .queryInput =>
     { name := "query_input", doc := "The input kind of the query, which the scope's service declares.",
-      tvars := ["records", "caller", "input", "output"], dataArgs := true,
-      params := [p "query" (.dsl .query [a, b, param 2, param 3])], ret := .dsl .inputKind [a] }
+      tvars := ["records", "caller", "input", "output", "reach"], dataArgs := true,
+      params := [p "query" (.dsl .query [a, b, param 2, param 3, param 4])], ret := .dsl .inputKind [a] }
   | .sourceInput =>
     { name := "source_input", doc := "The input kind of the events of the source, which the scope's service subscribes to; check requires it to.",
       tvars := ["records", "event"], dataArgs := true,
@@ -499,21 +512,21 @@ def sig : Prim → PrimSig :=
       ret := .dsl .scenario [a, b, param 2] }
   | .stepCommand =>
     { name := "step_command", doc := "A step: the caller sends the command.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
+      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
+      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5]), l "caller" (param 2),
         l "input" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .stepCommandThen =>
     { name := "step_command_then",
       doc := "A step: the caller sends the command, and `then` gives the steps after it. `then` receives the source of the command's new ids, so `fresh(source, label)` is the id the command made with `fresh(ctx.fresh, label)`; written with `use`, the source is a variable gleam checks.",
-      tvars := ["records", "event", "caller", "input", "rejection"], dataArgs := true,
-      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4]), l "caller" (param 2),
+      tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true,
+      params := [l "command" (.dsl .command [a, b, param 2, param 3, param 4, param 5]), l "caller" (param 2),
         l "input" (param 3), l "then" (.fn [.dsl .fresh []] (.list (.dsl .step [a, b, param 2])))],
       ret := .dsl .step [a, b, param 2] }
   | .stepQuery =>
     { name := "step_query", doc := "A step: the caller sends the query. The scenario states no expected answer: `test` checks the answer as a line of the trace it compares with the snapshot.",
-      tvars := ["records", "event", "caller", "input", "output"], dataArgs := true,
-      params := [l "query" (.dsl .query [a, param 2, param 3, param 4]), l "caller" (param 2), l "input" (param 3)],
+      tvars := ["records", "event", "caller", "input", "output", "reach"], dataArgs := true,
+      params := [l "query" (.dsl .query [a, param 2, param 3, param 4, param 5]), l "caller" (param 2), l "input" (param 3)],
       ret := .dsl .step [a, b, param 2] }
   | .stepWait =>
     { name := "step_wait", doc := "A step: time moves on by the duration. No timer fires: `step_timer` fires one. A wait past a waiting timer's deadline plus its machine's `late_by_at_most` bound: `test` reports the step as `Test.badStep`.",
@@ -600,7 +613,7 @@ def module : Prim → DslModule
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
-  | .require | .spec | .service | .anyService | .command | .query | .machine | .anyMachine | .timers | .noTimers
+  | .require | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .anyMachine | .timers | .noTimers
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery

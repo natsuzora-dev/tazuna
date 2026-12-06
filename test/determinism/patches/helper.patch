@@ -1,8 +1,8 @@
 --- m.gleam
 +++ m.gleam
-@@ -41,16 +41,18 @@
+@@ -48,16 +48,18 @@
      name: "add",
-     callers: [tazuna.Outside(User)],
+     callers: tazuna.outside([User]),
      accepts: fn(got: Int) { [#("positive", got > 0)] },
 -    decide: fn(c: CommandContext(Records, Caller, Int)) {
 -      use <- tazuna.require(c.input < 1000, or: TooLarge)
@@ -20,6 +20,6 @@
 +  Ok([Added(amount)])
 +}
 +
- fn audit() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
-   tazuna.command(
-     name: "audit",
+ fn audit() -> tazuna.Command(
+   Records,
+   Event,

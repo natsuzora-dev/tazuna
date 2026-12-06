@@ -63,10 +63,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn drop() -> tazuna.Command(Records, Event, Caller, Int, tazuna.Never) {
+fn drop() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "drop",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_k: Int) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])

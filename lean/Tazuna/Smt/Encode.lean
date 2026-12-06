@@ -177,7 +177,7 @@ inductive DslCoding where
 
 def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .closure => .closure
-  | .externalCommand | .command | .query => .name
+  | .externalCommand | .command | .query | .callers => .name
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .domain | .budget | .bounds | .bound | .collection | .response
@@ -949,6 +949,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
   | .command, _, _ => .ok fun (name, _, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)
+  | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => .ok fun _ => .ok ("", tt)
   | .query, _, _ => .ok fun (name, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)

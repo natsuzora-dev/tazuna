@@ -67,10 +67,17 @@ fn apply(ctx: tazuna.ApplyContext(Records), event: Event) -> Records {
   }
 }
 
-fn tag() -> tazuna.Command(Records, Event, Caller, String, tazuna.Never) {
+fn tag() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  String,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "tag",
-    callers: [tazuna.Outside(User)],
+    callers: tazuna.outside([User]),
     accepts: fn(_t) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       case bag.size(ctx.records.tags) >= 2 {

@@ -185,10 +185,11 @@ pub fn start_screening() -> tazuna.Command(
   Caller,
   Id,
   Rejection,
+  tazuna.Sendable,
 ) {
   tazuna.command(
     name: "start screening",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -218,10 +219,17 @@ fn state_of(records: Records, order: Id) -> Option(PayState) {
 }
 
 /// Staff try a failed payment again from the fraud check.
-pub fn retry_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn retry_payment() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "retry payment",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -243,10 +251,17 @@ pub fn retry_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) 
   )
 }
 
-pub fn refund_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn refund_payment() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.OutsideOnly,
+) {
   tazuna.command(
     name: "refund payment",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -264,10 +279,17 @@ pub fn refund_payment() -> tazuna.Command(Records, Event, Caller, Id, Rejection)
 }
 
 /// A cancelled order: refund what was taken, void what was not.
-pub fn withdraw() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn withdraw() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "withdraw",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -295,10 +317,17 @@ pub fn withdraw() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
 }
 
 /// A gateway call that took too long fails the step it was for.
-pub fn give_up() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
+pub fn give_up() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Id,
+  Rejection,
+  tazuna.Sendable,
+) {
   tazuna.command(
     name: "give up",
-    callers: [tazuna.Own],
+    callers: tazuna.own(),
     accepts: fn(_order) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
@@ -316,10 +345,16 @@ pub fn give_up() -> tazuna.Command(Records, Event, Caller, Id, Rejection) {
   )
 }
 
-pub fn payment_state() -> tazuna.Query(Records, Caller, Id, Option(PayState)) {
+pub fn payment_state() -> tazuna.Query(
+  Records,
+  Caller,
+  Id,
+  Option(PayState),
+  tazuna.OutsideOnly,
+) {
   tazuna.query(
     name: "payment state",
-    callers: [tazuna.Outside(Staff)],
+    callers: tazuna.outside([Staff]),
     accepts: fn(_order) { [] },
     resolve: fn(ctx) { state_of(ctx.records, ctx.input) },
   )

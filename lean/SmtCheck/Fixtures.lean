@@ -17,9 +17,8 @@ abbrev E (t : Ty) := Expr [] [] t
 
 def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x
 
-def aliceOwnE {G Γ : List Ty} : Expr G Γ (.list (Ty.origin .str)) :=
-  .list (.cons (.ctor (i := 12) (args := [.str]) ⟨0, by decide⟩ (.cons (.str (str! "alice")) .nil))
-    (.cons (.ctor (i := 12) (args := [.str]) ⟨1, by decide⟩ .nil) .nil))
+def aliceOwnE {G Γ : List Ty} : Expr G Γ (.dsl .callers [.str, Ty.sendable]) :=
+  .call (.prim .outsideAndOwn [.str] rfl) (.cons (.list (.cons (.str (str! "alice")) .nil)) .nil)
 
 def svcLayout (v : ServiceV) (slots : Nat) (tys : List Ty := []) (lits : List (Ty × Nat) := []) : Layout :=
   let b : BoundsV v.records := ⟨slots, [], 1⟩
@@ -271,8 +270,8 @@ def twiceScriptOf (slots : Nat) : Except String Script :=
 def answerMScriptOf (slots : Nat) : Except String Script :=
   boundScript (svcLayout writeSvc slots) writeSites writeSvc (answerAt 0 0 (.int 2) (stateWidth writeSvc))
 
-def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str]) :=
-  .call (.prim .command [recordsT, .int, .str, .int, .str] rfl)
+def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]) :=
+  .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl)
     (.cons (.str (str! "put")) (.cons aliceOwnE
       (.cons (.close ⟨⟨"m.f20", 1⟩, "", ""⟩ .nil rfl rfl rfl acceptsE)
         (.cons (.close ⟨⟨"m.f20", 2⟩, "", ""⟩ .nil rfl rfl rfl twiceDecideE)

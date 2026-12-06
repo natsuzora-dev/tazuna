@@ -96,8 +96,9 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .closure, [_], f, c => ClosureRel M L f c
   | .externalCommand, [_, _, _], n, c => n = c
   | .externalQuery, [_, _], (n, f), (c, cc) => n = c ∧ ClosureRel M L f cc
-  | .command, [_, _, _, _, _], x, c => x.1.name = c
-  | .query, [_, _, _, _], x, c => x.1.name = c
+  | .command, [_, _, _, _, _, _], x, c => x.1.name = c
+  | .query, [_, _, _, _, _], x, c => x.1.name = c
+  | .callers, _, _, _ => True
   | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)
   | .service, a, x, s => RelV L (.dsl .service a) x (Term.denote M s)
   | .machine, a, x, s => RelV L (.dsl .machine a) x (Term.denote M s)

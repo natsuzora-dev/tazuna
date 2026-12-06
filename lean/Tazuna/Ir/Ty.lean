@@ -4,7 +4,7 @@ import Tazuna.Enum
 namespace Tazuna.Ir
 
 inductive Dsl where
-  | spec | service | command | query | machine | firing | reaction | external
+  | spec | service | command | query | callers | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | budget | bounds | bound | collection | response | scenario | step | requester | fresh | closure | effectClosure
   | anyService | anyMachine | timers | inputKind | explore | search
@@ -18,10 +18,12 @@ def decl : Dsl → String × List String × String
   | .spec => ("Spec", [], "The services a spec defines and the externals they talk to.")
   | .service => ("Service", ["records"],
       "A service: its records, the events that write them, what it reacts to, and its scenarios.")
-  | .command => ("Command", ["records", "event", "caller", "input", "rejection"],
-      "A request that may write records through events.")
-  | .query => ("Query", ["records", "caller", "input", "output"],
-      "A request that answers from the records and writes nothing.")
+  | .command => ("Command", ["records", "event", "caller", "input", "rejection", "reach"],
+      "A request that may write records through events. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.")
+  | .query => ("Query", ["records", "caller", "input", "output", "reach"],
+      "A request that answers from the records and writes nothing. `reach` is `Sendable` when the service may send it itself, else `OutsideOnly`.")
+  | .callers => ("Callers", ["caller", "reach"],
+      "Who may run a command or query: `outside`, `own` or `outside_and_own` makes one, and `reach` says whether `Own` is among them.")
   | .machine => ("Machine", ["records", "event", "key", "state"],
       "State kept per instance; an instance lives while its key is among the machine's instances.")
   | .firing => ("Firing", [],
@@ -272,10 +274,12 @@ def Ty.timerContext (r k s : Ty) : Ty := .adt 14 [r, k, s]
 def Ty.never : Ty := .adt 11 [] []
 def Ty.externalOwner : Ty := .adt 15 [] [⟨"ExternalOwner", [], []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
+def Ty.sendable : Ty := .adt 17 [] []
+def Ty.outsideOnly : Ty := .adt 18 [] []
 
 inductive PreludeTy where
   | bool | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
-  | pendingEntry
+  | pendingEntry | sendable | outsideOnly
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -332,6 +336,10 @@ def decl : PreludeTy → TypeDecl
   -- it, so no spec names it.
   | .pendingEntry =>
     { name := "tazuna/internal.PendingEntry", params := [], variants := [] }
+  | .sendable =>
+    { name := "tazuna.Sendable", params := [], variants := [] }
+  | .outsideOnly =>
+    { name := "tazuna.OutsideOnly", params := [], variants := [] }
 
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
@@ -347,7 +355,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 17 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 19 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
@@ -415,6 +423,8 @@ example (c : Ty) : Ty.ofPrelude .origin [c] = Ty.origin c := rfl
 example (r : Ty) : Ty.ofPrelude .applyContext [r] = Ty.applyContext r := rfl
 example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r k s := rfl
 example : Ty.ofPrelude .externalOwner [] = Ty.externalOwner := rfl
+example : Ty.ofPrelude .sendable [] = Ty.sendable := rfl
+example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true
