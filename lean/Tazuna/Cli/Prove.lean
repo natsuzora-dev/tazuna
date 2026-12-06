@@ -173,20 +173,18 @@ def reportOf (service : String) (step : LineStep) (question : LineQuestion)
     .ok ⟨service, step, question, .undecided (.undecided .unknown) [(.cause, Json.str cause.name)]⟩
   | .failed out => .error (solverFailed out)
 
--- A step that does not reach its end shows no state after it.
-set_option linter.tazuna.silentDefault false in
 def stepFields (chk : Checked c.P c.T v) (s : State v) (hinv : PendingInv c.P s) (x : Input v) :
     Show (List (LineField × Json)) := do
   let r := step c.T v s x
   let st ← stateWire c.T s
   let inp ← inputWire c.T x
   let aft ← match Step.settled c.T s x with
-    | some a => do pure (← stateWire c.T a.state).toJson
-    | none => pure Json.null
+    | some a => do pure [(LineField.after, (← stateWire c.T a.state).toJson)]
+    | none => pure []
   let (ns, outs) := outLines c.T v (← get) x none r (step_writes chk hinv x none nofun)
   set ns
-  pure [(.state, st.toJson), (.input, inp.toJson), (.after, aft),
-    (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)]
+  pure ([(.state, st.toJson), (.input, inp.toJson)] ++ aft ++ [
+    (.outcome, r.outcome.json), (.out, Json.arr (outs.map (·.toWire.toJson)).toArray)])
 
 def answerReport (chk : Checked c.P c.T v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true) (here : LineStep)
     (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=

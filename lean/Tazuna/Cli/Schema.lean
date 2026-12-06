@@ -312,7 +312,7 @@ def LineField.spec : LineField → FieldSpec
   | .untried => ⟨"each input kind with the fields that try no value, an Id field where it tries no such outside id, so explore tries no input of the kind that holds one", .list (.obj [req .inputKind, req .inputFields])⟩
   | .state => ⟨"the state, as wire values", .wire⟩
   | .input => ⟨"an input's value, as wire values: the step's, or an effect's", .wire⟩
-  | .after => ⟨"the state the step reaches before its invariant check, null where the step does not reach it", .wire⟩
+  | .after => ⟨"the state the step reaches before its invariant check, which a step reaches exactly when it is accepted or breaks an invariant", .wire⟩
   | .outcome => ⟨"how the step ended, as tag (accepted, answered, rejected, invalid, refused, fault) and fields: for invalid and refused, cause; for a fault, fault (its kind) and the fields of that kind's line; for explore and search, the last step of the trace", .union outcomeArms⟩
   | .fault => ⟨"the fault's kind", .enum (FaultKind.all.map (·.name))⟩
   | .out => ⟨"the out lines of the step", .list .wire⟩
