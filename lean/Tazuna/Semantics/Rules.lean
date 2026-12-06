@@ -100,21 +100,24 @@ structure Least where
   name : String
   value : Int
   least : Int
-  ms : Bool
 deriving BEq
 
-structure Finding where
-  kind : Illegal
-  message : String
-  least : Option Least
-deriving BEq
+inductive Finding where
+  | rule (kind : Illegal) (message : String) (notMinimum : kind ≠ .minimum)
+  | minimum (row : Least)
 
-def Finding.of (kind : Illegal) (message : String) : Finding := ⟨kind, message, none⟩
+instance : BEq Finding where
+  beq
+    | .rule k m _, .rule k' m' _ => k == k' && m == m'
+    | .minimum r, .minimum r' => r == r'
+    | _, _ => false
 
-def Least.finding (r : Least) : Finding :=
-  let unit := if r.ms then " ms" else ""
-  let at_ := if r.place.isEmpty then "" else r.place ++ ": "
-  ⟨.minimum, s!"{at_}{r.name} is {r.value}{unit}, below its least value {r.least}{unit}", some r⟩
+def Finding.of (kind : Illegal) (message : String) (notMinimum : kind ≠ .minimum := by decide) : Finding :=
+  .rule kind message notMinimum
+
+def Finding.kind : Finding → Illegal
+  | .rule k _ _ => k
+  | .minimum _ => .minimum
 
 mutual
 theorem Ty.beq_plain : (t : Ty) → t.plain = true → (x y : t.den0) → ((Ty.semWith Dsl.base t).2 x y = true ↔ x = y)
@@ -528,12 +531,12 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
   | _ => true
 
 def Least.findings (rows : List Least) : List Finding :=
-  rows.filterMap fun r => if r.value < r.least then some r.finding else none
+  rows.filterMap fun r => if r.value < r.least then some (.minimum r) else none
 
 def ServiceV.leasts (v : ServiceV) : List Least :=
-  ⟨v.name, "cascade", v.cascade, 0, false⟩ ::
-    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0, true⟩)) ++
-    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, 0, true⟩
+  ⟨v.name, "cascade", v.cascade, 0⟩ ::
+    (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, 0⟩)) ++
+    v.responses.map fun r => ⟨s!"{v.name}, response {r.name}", "within", r.within, 0⟩
 
 structure ServiceFindings where
   inits : List Finding
@@ -722,21 +725,20 @@ def ValuesV.owner (v : ServiceV) (vs : ValuesV) : Option String :=
 def ValuesV.text (v : ServiceV) (vs : ValuesV) : String := vs.input.kind.named (vs.owner v) vs.input.name
 
 def ModelV.leasts (m : ModelV) : List Least :=
-  ⟨"", "resource_limit", m.resourceLimit, 1, false⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0, false⟩) ++
+  ⟨"", "resource_limit", m.resourceLimit, 1⟩ :: m.budgets.map (fun b => ⟨"", b.measure.dslName, b.atMost, 0⟩) ++
     m.scopes.flatMap fun sc =>
-    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, 0, false⟩
+    let bound (name : String) (value : Int) : Least := ⟨s!"{sc.service}, bounds", name, value, 0⟩
     [bound "at_most" sc.atMost] ++
       sc.except.map (fun c => bound (match c.of.text with
         | some t => s!"bound of {t} at_most"
         | none => "bound at_most") c.atMost) ++
-      let ex (name : String) (value least : Int) (ms : Bool) : Least := ⟨s!"{sc.service}, explore", name, value, least, ms⟩
-      [ex "depth" sc.exploreDepth 0 false, ex "states" sc.exploreStates 1 false,
-        ex "items_at_most" sc.itemsAtMost 0 false] ++
-      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1 true) ++
+      let ex (name : String) (value least : Int) : Least := ⟨s!"{sc.service}, explore", name, value, least⟩
+      [ex "depth" sc.exploreDepth 0, ex "states" sc.exploreStates 1, ex "items_at_most" sc.itemsAtMost 0] ++
+      sc.waits.zipIdx.map (fun (w, k) => ex s!"waits[{k + 1}]" w 1) ++
       (sc.values.flatMap fun vs => vs.domains.filterMap fun
-        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1 false)
+        | .outsideIds n => some (ex s!"outside_ids of the {vs.input.kind.text} {vs.input.name}" n 1)
         | _ => none) ++
-      [⟨s!"{sc.service}, search", "steps", sc.steps, 1, false⟩]
+      [⟨s!"{sc.service}, search", "steps", sc.steps, 1⟩]
 
 def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
   let services := spec.services.map (·.name)

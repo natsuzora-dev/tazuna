@@ -95,9 +95,9 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
   let context := model.elim "" (s!"model {·}(): ")
   let report (findings : List Ir.Finding) : CliM Unit :=
     for f in findings do
-      let fields := match f.least with
-        | none => [(.message, Json.str (context ++ f.message))]
-        | some r =>
+      let fields := match f with
+        | .rule _ message _ => [(.message, Json.str (context ++ message))]
+        | .minimum r =>
           let place := match model, r.place with
             | none, at_ => at_
             | some n, "" => s!"model {n}()"

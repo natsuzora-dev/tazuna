@@ -187,7 +187,7 @@ def last (v : ServiceV) (is : List (Input v)) : String :=
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command none .int .int .int .int .int, .externalQuery none .int .int] [] fun _ => []) |>.filter
   (·.kind == .handleName)).length == 2
 #guard ((SpecV.illegal prelude (specOf [svc] []) [.command (some "add") .int .int .int .int .int, .query (some "get") .int .int .int .int] [] fun _ => []) |>.filter
-  fun f => f.1 == .handleName || f.1 == .unknownHandle).isEmpty
+  fun f => f.kind == .handleName || f.kind == .unknownHandle).isEmpty
 def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "ping" .str .int .int)] }
 #guard last undeclared [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
   .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)] == "fault invalidEffect ping undeclared"
