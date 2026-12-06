@@ -20,31 +20,33 @@ def finish (spec : SpecV) (runStop : RunStop) (unfinished : List (String × Targ
     (← IO.getStdout).flush
     IO.Process.exit (← (← read).get).worst.code.toUInt8
 
-def finalKind (later : List Kind) (proved : Option Kind) : Option Kind :=
+def finalKind (later : List Verdict) (proved : Option Verdict) : Option Verdict :=
   (later.filter judges).getLast? <|> proved <|> later.getLast?
-where judges : Kind → Bool
-  | .explore .inconclusive => false
+where judges : Verdict → Bool
+  | .explore ⟨.inconclusive, _⟩ => false
   | _ => true
 
-theorem finalKind_isSome {later : List Kind} (proved : Option Kind) (h : later ≠ []) :
+theorem finalKind_isSome {later : List Verdict} (proved : Option Verdict) (h : later ≠ []) :
     (finalKind later proved).isSome := by
   unfold finalKind
   cases (later.filter finalKind.judges).getLast? <;> cases proved <;> simp [h]
 
-theorem finalKind_inconclusive {later : List Kind} {k : Kind} (h : ∀ k' ∈ later, k' = .explore .inconclusive) :
-    finalKind later (some k) = some k := by
+theorem finalKind_inconclusive {later : List Verdict} {k : Verdict}
+    (h : ∀ k' ∈ later, k'.kind = .explore .inconclusive) : finalKind later (some k) = some k := by
   have : later.filter finalKind.judges = [] :=
-    List.filter_eq_nil_iff.mpr fun a ha => by simp [h a ha, finalKind.judges]
+    List.filter_eq_nil_iff.mpr fun a ha => by
+      have := h a ha
+      rcases a with ⟨_, _⟩ | _ | ⟨_, _⟩ | ⟨_, _⟩ <;> simp_all [Verdict.kind, finalKind.judges]
   simp [finalKind, this]
 
-def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (String × Target × Kind))
+def printFinals (spec : SpecV) (opts : Options) (p : Proven) (later : List (String × Target × Verdict))
     (unfinished : List (String × Target)) : CliM Unit := do
   for (s, proveds) in p.services do
     for pr in proveds do
       if !opts.keeps s pr.target none || unfinished.contains (s, pr.target) then continue
       let mine := (later.filter fun (s', t, _) => s' == s && t == pr.target).map (·.2.2)
-      if let some k := finalKind mine pr.verdict then
-        printLine .targetFinal ((.service, Json.str s) :: targetFields spec s pr.target ++ [(.verdict, Json.str k.name)])
+      if let some k := finalKind mine (pr.verdict.map (·.verdict)) then
+        printLine .targetFinal ((.service, Json.str s) :: targetFields spec s pr.target ++ [(.verdict, Json.str k.kind.name)])
 
 def printBudgets (name : String) (m : ModelV) (tally : IO.Ref Tally) (explored : Option ExploreSpent)
     (unfinished : List (String × Target)) : CliM Unit := do

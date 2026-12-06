@@ -18,7 +18,7 @@ inductive LineField where
   | uncoveredTimes | untried | coverage
   | state | input | after | outcome | fault | out | breaks | differs | firstEffect | secondEffect | firstThenSecond
   | secondThenFirst | events | queued | trigger | steps | expected | actual | gap
-  | explained | means | exit | basis | backedBy | reason | fields | version
+  | explained | means | exit | basis | byVerdict | backedBy | reason | fields | version
   | «where» | number | value | least | measure | spent | budget | states | transitions | targets | verdict
 deriving DecidableEq
 

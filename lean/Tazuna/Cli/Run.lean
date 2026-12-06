@@ -135,10 +135,11 @@ def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
 def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (List (LineField × Json)) :=
   if left || !fits then some scope else none
 
-def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Kind × List (LineField × Json) :=
+/-- An `Undecided.unencodable` line's gap field. -/
+def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Except String (LineField × Json) :=
   match l.text T (typeName T (L.declared T)) with
-  | some gap => (.undecided .unencodable, [(.gap, Json.str gap)])
-  | none => (.internal .engine, [(.message, Json.str "a layout gap names a type index past the type table")])
+  | some gap => .ok (.gap, Json.str gap)
+  | none => .error "a layout gap names a type index past the type table"
 
 structure Options where
   model : Option String := none

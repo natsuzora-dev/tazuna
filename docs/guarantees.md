@@ -5,7 +5,7 @@ This page is that contract: what a run's lines claim together, what they assume,
 A verdict judges the service's own steps exactly and takes what comes from outside the service as any value of its type, as [Concepts](concepts.md) explains. What else it rests on, it prints in `assumes`.
 The build fails when a theorem a kind names is missing, when a proof uses `sorry`, or when a declaration rests on an axiom beyond Lean's standard three.
 
-What one kind of line claims is in `explain <kind>`: its `means`, its exit code, and in `basis` what backs it: under `backedBy`, the theorems it rests on.
+What one kind of line claims is in `explain <kind>`: its `means`, its exit code, and in `basis` what backs it: under `backedBy`, the theorems it rests on, and for `Target.final`, under `byVerdict`, those of each verdict it can carry.
 This page does not repeat it.
 [Concepts](concepts.md) explains why the rules are what they are, and [Traces](traces.md) how `verify` reads a log.
 

@@ -54,12 +54,12 @@ end
 inductive SearchResult (α : Type) where
   | found (steps : Nat) (a : α)
   | noModel (steps : Nat)
-  | undecided (kind : Kind) (fields : List (LineField × Json))
+  | undecided (kind : UndecidedVerdict) (fields : List (LineField × Json))
 
 inductive CubeAnswer (α : Type) where
   | found (a : α)
   | unsat
-  | open (kind : Kind) (fields : List (LineField × Json))
+  | open (kind : UndecidedVerdict) (fields : List (LineField × Json))
   | split
 
 def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Nat → List (PickKind v) → CoverCert
@@ -77,8 +77,10 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     IO (Except String (SearchResult α)) := do
   let fail (m : String) : Except String (SearchResult α) := .error s!"service {s.v.name}, {what}: {m}"
   let undecided (steps : Nat) (step : Option InputStep) (r : Unencodable) : Except String (SearchResult α) :=
-    let (kind, fields) := gapLine c.T s.L r
-    .ok (.undecided kind (step.toList.map ((.step, ·.json)) ++ (.steps, Lean.toJson steps) :: fields))
+    match gapLine c.T s.L r with
+    | .ok gap =>
+      .ok (.undecided ⟨.unencodable, by decide⟩ (step.toList.map ((.step, ·.json)) ++ [(.steps, Lean.toJson steps), gap]))
+    | .error m => fail m
   let depth (j : Nat) : IO (Except (Except String (SearchResult α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
@@ -117,11 +119,11 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
         | some (a, _) => pure a
         | none => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
-        .open (.undecided .unencodable) [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
+        .open ⟨.unencodable, by decide⟩ [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>
-        return .ok (.open (.undecided .unknown) [(.steps, Lean.toJson d), (.cause, Json.str cause.name)])
+        return .ok (.open ⟨.unknown, by decide⟩ [(.steps, Lean.toJson d), (.cause, Json.str cause.name)])
       | .failed out => return .error (fail (solverFailed out))
       | .satNoLeanValue => return .ok (rejected noLeanValue)
       | .sat vs =>
@@ -145,7 +147,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       return .ok (chunk, todo)
     let mut todo := splits []
     let mut outcomes : Std.HashMap (List (PickKind s.v)) Bool := ({} : Std.HashMap _ Bool).insert [] false
-    let mut open? : Option (Kind × List (LineField × Json)) := none
+    let mut open? : Option (UndecidedVerdict × List (LineField × Json)) := none
     while !todo.isEmpty do
       let (chunk, rest) ← match ← nextChunk todo with
         | .error e => return e
@@ -272,7 +274,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   runAll solver (opts.jobs * cubeChunk) (builds ++ searches)
   let cut ← solver.stopped
   let mut unfinished : Array (String × Target) := #[]
-  let mut verdicts : Array (String × Target × Kind) := #[]
+  let mut verdicts : Array (String × Target × Verdict) := #[]
   for job in jobs do
     let common := (.service, Json.str job.service) :: targetFields c.spec job.service job.target
     let written : LineField × Json := (.trace, Json.str (linePath (System.FilePath.mk dir / job.file)))
@@ -306,9 +308,9 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         assumesField (Step.Assumption.ofBreaks.map .run ++ job.firing)])
     | .reach (.undecided kind fields) | .brk (.undecided kind fields) =>
       unwriteTrace dir job.file
-      verdicts := verdicts.push (job.service, job.target, kind)
+      verdicts := verdicts.push (job.service, job.target, .undecided kind)
       let question : SearchQuestion := if res matches .reach _ then .reach else .«break»
-      printLine kind (rm.undecided kind (common ++ [(.stage, Json.str Stage.search.ctorName),
+      printLine (.undecided kind.1) (rm.undecided (.undecided kind.1) (common ++ [(.stage, Json.str Stage.search.ctorName),
         (.question, Json.str question.ctorName)] ++ fields))
   return some ⟨unfinished.toList, verdicts.toList⟩
 

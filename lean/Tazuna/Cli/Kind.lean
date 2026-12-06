@@ -404,4 +404,30 @@ def exit : Kind → Exit
 
 end Kind
 
+/-- The explore kinds a target's verdict can be: every one but `covered`, which judges no target. -/
+abbrev ExploreVerdict := {k : ExploreKind // k ≠ .covered}
+
+/-- The undecided kinds a target's verdict can be: every one but verify's `tryLimit`, which judges no target. -/
+abbrev UndecidedVerdict := {k : UndecidedKind // k ≠ .tryLimit}
+
+/-- A target's verdict: the kind of a stage's line that judges the target, or `Explore.inconclusive` where no stage
+did. The initial state's `Prove.notViolated` speaks of one state, not the target. -/
+inductive Verdict : Type
+  | prove (k : {k : ProveKind // k ≠ .notViolated})
+  | search (k : SearchKind)
+  | explore (k : ExploreVerdict)
+  | undecided (k : UndecidedVerdict)
+
+def Verdict.kind : Verdict → Kind
+  | .prove k => .prove k.1
+  | .search k => .search k
+  | .explore k => .explore k.1
+  | .undecided k => .undecided k.1
+
+def Verdict.all : List Verdict :=
+  ProveKind.all.filterMap (fun k => if h : k ≠ .notViolated then some (.prove ⟨k, h⟩) else none) ++
+    SearchKind.all.map .search ++
+    ExploreKind.all.filterMap (fun k => if h : k ≠ .covered then some (.explore ⟨k, h⟩) else none) ++
+    UndecidedKind.all.filterMap fun k => if h : k ≠ .tryLimit then some (.undecided ⟨k, h⟩) else none
+
 end Tazuna

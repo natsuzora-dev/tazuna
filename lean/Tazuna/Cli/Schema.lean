@@ -9,12 +9,26 @@ namespace Tazuna
 
 open Lean (Json Name)
 
-inductive Backing where
+/-- What backs a line, or one verdict of a `Target.final` line. -/
+inductive Basis where
   | theorems (names : List Name)
   | definitional (why : String)
   | notAVerdict
 
+ctor_tags Basis
+
+inductive Backing where
+  | basis (b : Basis)
+  /-- A `Target.final` line repeats a verdict, so each verdict it can carry has its own basis. -/
+  | ofVerdict (basis : Verdict → Basis)
+
 ctor_tags Backing
+
+def Backing.theorems (names : List Name) : Backing := .basis (.theorems names)
+
+def Backing.definitional (why : String) : Backing := .basis (.definitional why)
+
+def Backing.notAVerdict : Backing := .basis .notAVerdict
 
 namespace Cli
 
@@ -269,10 +283,15 @@ def inputFieldsShape : Shape := .list (.obj [req .field, req .type,
 
 def kindNames : List String := Kind.all.map (·.name)
 
-def basisShape : Shape := .union (Backing.Tag.all.map fun t => (t.name, match t with
+def Basis.Tag.slots : Basis.Tag → List Slot
   | .theorems => [req .backedBy]
   | .definitional => [req .reason]
-  | .notAVerdict => []))
+  | .notAVerdict => []
+
+def basisShape : Shape :=
+  .union (Basis.Tag.all.map (fun t => (t.name, t.slots)) ++ [(Backing.Tag.ofVerdict.name, [req .byVerdict])])
+
+def verdictNames : List String := Verdict.all.map (·.kind.name)
 
 def LineField.spec : LineField → FieldSpec
   | .message => ⟨"what is wrong, in words", .str⟩
@@ -372,7 +391,8 @@ def LineField.spec : LineField → FieldSpec
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
-  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), or notAVerdict (it judges nothing)", basisShape⟩
+  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict the line can carry)", basisShape⟩
+  | .byVerdict => ⟨"per verdict the line can carry, what backs a line with it, as basis gives it", .list (.union (Basis.Tag.all.map fun t => (t.name, req .verdict :: t.slots)))⟩
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
   | .reason => ⟨"why the kind names no theorem: what computes what its line says", .str⟩
   | .fields => ⟨"each field a line of the kind can carry, with what it holds, its shape and when it is present", .schema⟩
@@ -387,7 +407,7 @@ def LineField.spec : LineField → FieldSpec
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩
   | .transitions => ⟨"for explore, the steps it ran and checked, a step counting once per order of its cascade it ran", .int⟩
   | .targets => ⟨"the targets the run left unfinished", .list (.obj [req .service, req .target, req .only])⟩
-  | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum kindNames⟩
+  | .verdict => ⟨"the kind of the target's verdict, as the lines of the last stage that took it give it: for prove, the kind every input kind's lines come to (violated, unproved, an undecided kind, within the bounds, proved; unreachable for a behavior target), else the stage's one line's; Explore.inconclusive, which judges nothing, where no stage judged the target", .enum verdictNames⟩
 
 namespace Shape
 

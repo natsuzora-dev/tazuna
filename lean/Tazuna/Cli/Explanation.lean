@@ -12,14 +12,22 @@ elab "docOf% " n:ident : term => do
   let some doc ← findDocString? (← getEnv) name | throwError "{name} has no doc comment for explain to print"
   return mkStrLit (" ".intercalate ((doc.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)))
 
-def Backing.names : Backing → List Name
+def Basis.names : Basis → List Name
   | .theorems ns => ns
-  | _ => []
+  | .definitional _ | .notAVerdict => []
 
-structure Explanation where
+def Backing.names : Backing → List Name
+  | .basis b => b.names
+  | .ofVerdict byVerdict => Verdict.all.flatMap (byVerdict · |>.names)
+
+/-- A kind's meaning, what backs its lines, and the fields they carry. Only `Target.final`'s backing is per verdict, so
+every other kind's explanation is an `Explanation Basis`. -/
+structure Explanation (β : Type) where
   means : String
-  backedBy : Backing
+  backedBy : β
   slots : List Slot
+
+def Explanation.lift (e : Explanation Basis) : Explanation Backing := { e with backedBy := .basis e.backedBy }
 
 open Slot
 
@@ -38,14 +46,14 @@ def undecidedSlots : List Slot :=
   [req .service, req .stage, req .question, onTag .target [.question] targetQuestions,
     onTag .only [.question] targetQuestions, onTag .steps [.stage] [Cli.Stage.search.ctorName], widenedSlot]
 
-def InternalKind.explanation : InternalKind → Explanation
+def InternalKind.explanation : InternalKind → Explanation Basis
   | .invalidIr => ⟨docOf% InternalKind.invalidIr, .notAVerdict,
     [opt .file "where the error is in a module's file"] ++ position ++ [req .message]⟩
   | .convert => ⟨docOf% InternalKind.convert, .notAVerdict,
     [opt .file "where the error is in a module's file, not a crash"] ++ position ++ [req .message]⟩
   | .engine => ⟨docOf% InternalKind.engine, .notAVerdict, [req .message]⟩
 
-def UsageKind.explanation : UsageKind → Explanation
+def UsageKind.explanation : UsageKind → Explanation Basis
   | .arguments => ⟨docOf% UsageKind.arguments, .notAVerdict, [req .message]⟩
   | .system => ⟨docOf% UsageKind.system, .notAVerdict, [req .message]⟩
 
@@ -102,7 +110,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .outsideIdName => docOf% Ir.Illegal.outsideIdName
   | .model => docOf% Ir.Illegal.model
 
-def FaultKind.explanation (k : FaultKind) : Explanation :=
+def FaultKind.explanation (k : FaultKind) : Explanation Basis :=
   let means := match k with
     | .invariant => docOf% Ir.Fault.invariant
     | .ensures => docOf% Ir.Fault.ensures
@@ -112,7 +120,7 @@ def FaultKind.explanation (k : FaultKind) : Explanation :=
     [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test", opt .trace "from verify",
       opt .line "from verify"] ++ faultSlots k⟩
 
-def TestKind.explanation : TestKind → Explanation
+def TestKind.explanation : TestKind → Explanation Basis
   | .passed => ⟨docOf% TestKind.passed, .theorems [`Tazuna.Trace.TraceFile.read_wires, `Tazuna.Cli.scenarioTrace_reads,
       `Tazuna.Trace.replayAt_iff],
     [req .service, req .scenario]⟩
@@ -131,7 +139,7 @@ def TestKind.explanation : TestKind → Explanation
 where
   named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
 
-def ProveKind.explanation : ProveKind → Explanation
+def ProveKind.explanation : ProveKind → Explanation Basis
   | .proved => ⟨docOf% ProveKind.proved, .theorems [`Tazuna.Smt.line_proved, `Tazuna.Smt.resp_line_proved],
     [req .service, req .target, req .only, stepSlot, req .assumes]⟩
   | .withinBounds => ⟨docOf% ProveKind.withinBounds,
@@ -155,13 +163,13 @@ def ProveKind.explanation : ProveKind → Explanation
   | .unreachableWithinBounds => ⟨docOf% ProveKind.unreachableWithinBounds, .theorems [`Tazuna.Smt.unshown_within],
     [req .service, req .target, req .only, req .assumes, req .scope]⟩
 where
-  initEvaluated : Backing := .definitional
+  initEvaluated : Basis := .definitional
     "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts"
   target : List LineField := [.target, .tag]
   commute : List String := [Cli.Target.Tag.commute.name]
   stepped : List String := Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name]
 
-def SearchKind.explanation : SearchKind → Explanation
+def SearchKind.explanation : SearchKind → Explanation Basis
   | .reached => ⟨docOf% SearchKind.reached,
     .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps]⟩
@@ -172,7 +180,7 @@ def SearchKind.explanation : SearchKind → Explanation
   | .unsettled => ⟨docOf% SearchKind.unsettled, .theorems [`Tazuna.Smt.breakCert_sound],
     [req .service, req .target, req .only, req .scope, req .assumes]⟩
 
-def ExploreKind.explanation : ExploreKind → Explanation
+def ExploreKind.explanation : ExploreKind → Explanation Basis
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
     `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .only, req .trace, req .steps]⟩
   | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.times_cover,
@@ -193,7 +201,7 @@ def ExploreKind.explanation : ExploreKind → Explanation
   | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .only, req .scope, req .coverage]⟩
   | .covered => ⟨docOf% ExploreKind.covered, .notAVerdict, [req .service, req .scope, req .coverage, req .states, req .transitions]⟩
 
-def UndecidedKind.explanation : UndecidedKind → Explanation
+def UndecidedKind.explanation : UndecidedKind → Explanation Basis
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
     undecidedSlots ++ [onTag .step [.question] steppedQuestions, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
       req .scope]⟩
@@ -203,11 +211,31 @@ def UndecidedKind.explanation : UndecidedKind → Explanation
   | .tryLimit => ⟨s!"{docOf% UndecidedKind.tryLimit} The most tries verify makes is a fixed number: {Trace.tryLimit}.",
     .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line]⟩
 
+/-- What backs a line of the verdict's kind. -/
+def Verdict.lineBasis : Verdict → Basis
+  | .prove k => (ProveKind.explanation k.1).backedBy
+  | .search k => (SearchKind.explanation k).backedBy
+  | .explore k => (ExploreKind.explanation k.1).backedBy
+  | .undecided k => (UndecidedKind.explanation k.1).backedBy
+
+/-- What backs a `Target.final` line with the verdict: the line it repeats; for prove's verdict, the theorems that bring
+every input kind's and commute place's lines to it where it aggregates them, and the one that keeps it past later lines
+that judge nothing; for a later stage's, the one that gives each target that stage took a final line. -/
+def Verdict.finalBasis (v : Verdict) : Basis :=
+  match v, v.lineBasis with
+  | .prove ⟨.proved, _⟩, _ => .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.responseVerdict_proved,
+    `Tazuna.Cli.finalKind_inconclusive]
+  | .prove ⟨.withinBounds, _⟩, _ => .theorems [`Tazuna.Smt.faultVerdict_within, `Tazuna.Smt.responseVerdict_within,
+    `Tazuna.Smt.commuteVerdict_within, `Tazuna.Cli.finalKind_inconclusive]
+  | .prove _, .theorems ns => .theorems (ns ++ [`Tazuna.Cli.finalKind_inconclusive])
+  | _, .theorems ns => .theorems (ns ++ [`Tazuna.Cli.finalKind_isSome])
+  | _, b => b
+
 namespace Kind
 
-def explanation : Kind → Explanation
-  | internal k => k.explanation
-  | usage k => k.explanation
+def explanation : Kind → Explanation Backing
+  | internal k => k.explanation.lift
+  | usage k => k.explanation.lift
   | buildFailed => ⟨docOf% Kind.buildFailed,
     .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error", []⟩
   | restricted k => ⟨k.means,
@@ -218,8 +246,8 @@ def explanation : Kind → Explanation
     else .definitional "the rule's definition in `Tazuna.Ir.Illegal` is its meaning",
     if k = .minimum then [req .where, req .number, req .value, req .least] else [req .message]⟩
   | checkPassed => ⟨docOf% Kind.checkPassed, .theorems [`Tazuna.Ir.wireTys_wire], [req .service]⟩
-  | fault k => k.explanation
-  | test k => k.explanation
+  | fault k => k.explanation.lift
+  | test k => k.explanation.lift
   | verifyPassed => ⟨docOf% Kind.verifyPassed, .theorems [`Tazuna.Trace.replayAt_iff], [req .trace]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
@@ -236,10 +264,10 @@ def explanation : Kind → Explanation
       onTag .service [.cause] [Cli.TraceFileError.Tag.unknownService.name],
       onTag .message [.cause] [Cli.TraceFileError.Tag.notJson.name], onTag .key [.cause] lineKey,
       onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name], onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]]⟩
-  | prove k => k.explanation
-  | search k => k.explanation
-  | explore k => k.explanation
-  | undecided k => k.explanation
+  | prove k => k.explanation.lift
+  | search k => k.explanation.lift
+  | explore k => k.explanation.lift
+  | undecided k => k.explanation.lift
   | explainKind => ⟨docOf% Kind.explainKind, .notAVerdict,
     [req .explained, req .means, req .exit, req .basis, req .fields]⟩
   | engineVersion => ⟨docOf% Kind.engineVersion, .notAVerdict, [req .version]⟩
@@ -249,8 +277,7 @@ def explanation : Kind → Explanation
     [req .model, req .measure, req .spent, req .budget]⟩
   | runUnfinished => ⟨docOf% Kind.runUnfinished, .notAVerdict,
     [narrowed .cause (Smt.RunStop.Cause.Tag.all.map (·.name)), req .targets]⟩
-  | targetFinal => ⟨docOf% Kind.targetFinal, .theorems [`Tazuna.Smt.faultVerdict_proved, `Tazuna.Smt.faultVerdict_within,
-      `Tazuna.Smt.commuteVerdict_within, `Tazuna.Smt.responseVerdict_proved, `Tazuna.Smt.responseVerdict_within],
+  | targetFinal => ⟨docOf% Kind.targetFinal, .ofVerdict Verdict.finalBasis,
       [req .service, req .target, req .only, req .verdict]⟩
 
 #guard all.all fun k => (Shape.slotProblems k.explanation.slots).isEmpty
@@ -261,9 +288,13 @@ def explanation : Kind → Explanation
 def backing : List Name := all.flatMap (·.explanation.backedBy.names)
 
 def bare : List String := all.filterMap fun k =>
-  match k.explanation.backedBy, k.exit with
-  | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => some k.name
-  | _, _ => none
+  let backsNothing (b : Basis) (exit : Exit) : Bool := match b, exit with
+    | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => true
+    | _, _ => false
+  let bare := match k.explanation.backedBy with
+    | .basis b => backsNothing b k.exit
+    | .ofVerdict byVerdict => Verdict.all.any fun v => backsNothing (byVerdict v) v.kind.exit
+  if bare then some k.name else none
 
 /-- What is wrong with `j` as a line: its kind's fields, their shapes and their presence. -/
 def validate (j : Json) : List String :=
@@ -304,11 +335,17 @@ end
 
 def explainFields (k : Kind) : List (LineField × Json) :=
   let e := k.explanation
+  let basisFields (b : Basis) : List (LineField × Json) := (.tag, Json.str b.tag.name) :: match b with
+    | .theorems ns => [(.backedBy, Json.arr (ns.map (Json.str ·.toString)).toArray)]
+    | .definitional why => [(.reason, Json.str why)]
+    | .notAVerdict => []
+  let basis := match e.backedBy with
+    | .basis b => basisFields b
+    | .ofVerdict byVerdict => [(.tag, Json.str Backing.Tag.ofVerdict.name),
+        (.byVerdict, Json.arr (Verdict.all.map fun v =>
+          LineField.object ((.verdict, Json.str v.kind.name) :: basisFields (byVerdict v))).toArray)]
   [(.explained, Json.str k.name), (.means, Json.str e.means), (.exit, Json.num k.exit.code.toNat),
-    (.basis, LineField.object ((.tag, Json.str e.backedBy.tag.name) :: match e.backedBy with
-      | .theorems ns => [(.backedBy, Json.arr (ns.map (Json.str ·.toString)).toArray)]
-      | .definitional why => [(.reason, Json.str why)]
-      | .notAVerdict => [])), (.fields, slotsJson e.slots)]
+    (.basis, LineField.object basis), (.fields, slotsJson e.slots)]
 
 end Kind
 
