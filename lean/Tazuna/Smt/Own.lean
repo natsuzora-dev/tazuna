@@ -27,9 +27,11 @@ def gateOwn (L : Layout) (e : Ty) (nR nO : Nat) (own : Bool) (S : List (Slot [L.
     List (Slot [L.sort (.dsl .effect [e])]) :=
   S.map fun (f, x, ()) => let o := isOwnT L e nR nO x; (Term.share (.and f (if own then o else .not o)), x, ())
 
-def splitItems (L : Layout) (e : Ty) (nR nO : Nat) (noOwn : Bool) (S : List (Slot [L.sort (.dsl .effect [e])])) :
+def splitItems (L : Layout) (e : Ty) (S : List (Slot [L.sort (.dsl .effect [e])])) :
     List (Slot [L.sort (.dsl .effect [e])]) × List (Slot [L.sort (.dsl .effect [e])]) :=
-  if noOwn then (S, []) else (gateOwn L e nR nO false S, gateOwn L e nR nO true S)
+  let nR := (L.effectsOf e).length
+  let nO := (L.ownsOf e).length
+  if (L.ownsOf e).isEmpty then (S, []) else (gateOwn L e nR nO false S, gateOwn L e nR nO true S)
 
 def queueAt {L : Layout} {e : Ty} (dflt : Term (L.sort (.dsl .effect [e]))) (S : List (OwnSlot L e)) (k : Int) :
     Term .bool × Term (L.sort (.dsl .effect [e])) :=

@@ -24,7 +24,7 @@ def reactionSlots (shs : List (PendingShape e)) (ds : List (String × ExternalDe
     let (l, c1) ← rc (cx, evc, ())
     let js ← shapeIdxs shs ds ⟨[], .reaction x.name⟩ (L.effectsOf e)
     let LS := slotsOf (L.dtOf (.list (.dsl .effect [e]))) dt nl [L.sort (.dsl .effect [e])] l
-    let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
+    let SP := splitItems L e LS
     let (S, n') := requestSlots L shs senv.dE senv.dP dU (Layout.dtOf_eq senv.hE) (Layout.dtOf_eq senv.hPE) senv.pdflt js [] SP.1 n
     let (O, q') := ownSlots SP.2 q
     let (rest, n'', orest, q'', c2) ← reactionSlots shs ds senv nl dt dU cx evc xs n' q'

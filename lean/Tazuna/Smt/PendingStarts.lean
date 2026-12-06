@@ -68,7 +68,7 @@ def requestSlots (shs : List (PendingShape e)) (dE dP dk : Nat) (hE : L.dtOf (.d
 
 abbrev startSplit {m : MachineV r e} (me : MachineEnv L m)
     (s : StartSlot L m) : List (Slot [L.sort (.dsl .effect [e])]) × List (Slot [L.sort (.dsl .effect [e])]) :=
-  splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty
+  splitItems L e
     (startItems me.effects.dt me.effects.n s)
 
 def startParts {shs : List (PendingShape e)} (senv : StepEnv L shs) {m : MachineV r e} (me : MachineEnv L m)
@@ -254,7 +254,7 @@ theorem split_view {dE nE : Nat} (hE : L.find? (.dsl .effect [e]) = some (dE, nE
     {LS : List (Slot [L.sort (.dsl .effect [e])])}
     {sv : List (Bool × List Val)} {effs : List (EffectV e)} (hS : SlotsDen M LS sv)
     (hh : Holds2 (EBag L (.dsl .effect [e])) effs sv) :
-    let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
+    let SP := splitItems L e LS
     ∃ sv1 sv2, SlotsDen M SP.1 sv1 ∧ Holds2 (EBag L (.dsl .effect [e])) (effs.filter (·.isRequest) : List (EffectV e)) sv1 ∧
       SlotsDen M SP.2 sv2 ∧ Holds2 (EBag L (.dsl .effect [e])) (effs.filter (!·.isRequest) : List (EffectV e)) sv2 := by
   intro SP
@@ -289,7 +289,7 @@ theorem list_parts {P : List AnySite} (hP : SitesUnique P) {ks : List Ty} (sd : 
     (hat : ∀ x ∈ effs, ShapedFrom shs ds snd x)
     (hK : effs ≠ [] → ∃ kv, sd.requester kv = snd ∧ RelData L (.tuple ks) kv (.ctor dk 0 (keyT.map (·.2.denote M))))
     {n q : Term .int} {n0 q0 : Nat} (hn : n.denote M = .int n0) (hq : q.denote M = .int q0) :
-    let SP := splitItems L e (L.effectsOf e).length (L.ownsOf e).length (L.ownsOf e).isEmpty LS
+    let SP := splitItems L e LS
     let R := requestSlots L shs dE dP dk (Layout.dtOf_eq hE) (Layout.dtOf_eq hPE) dflt js keyT SP.1 n
     let O := ownSlots SP.2 q
     let effs' := effs.map (snd, ·)
