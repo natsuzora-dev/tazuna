@@ -208,7 +208,7 @@ pub fn place_order() -> tazuna.Command(
       )
       Ok([
         Placed(
-          order: tazuna.fresh(ctx.fresh, "order"),
+          order: new_order(ctx.fresh),
           customer: ctx.input.customer,
           email: ctx.input.email,
           address: ctx.input.address,
@@ -221,7 +221,7 @@ pub fn place_order() -> tazuna.Command(
       [
         #(
           "the order waits for stock",
-          case table.get(after.orders, tazuna.fresh(ctx.fresh, "order")) {
+          case table.get(after.orders, new_order(ctx.fresh)) {
             Ok(order) -> order.status == AwaitingStock
             Error(Nil) -> False
           },
@@ -516,7 +516,7 @@ fn an_order_is_paid() -> tazuna.Scenario(Records, Event, Caller) {
         caller: Customer,
         input: an_order(),
       )
-      let order = tazuna.fresh(placed, "order")
+      let order = new_order(placed)
       [
         tazuna.step_answer_command(
           command: mailer.send(),
@@ -640,4 +640,8 @@ pub fn scope() -> tazuna.Scope {
     ),
     search: tazuna.search(steps: 4),
   )
+}
+
+fn new_order(fresh: tazuna.Fresh) -> tazuna.Id {
+  tazuna.fresh(fresh, "order")
 }

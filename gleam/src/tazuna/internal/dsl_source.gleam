@@ -709,7 +709,7 @@ pub fn from_reaction(
   panic as \"tazuna's built-ins run only in the engine\"
 }
 
-/// The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it.
+/// The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide`, `ensures` and a scenario, calls one function that holds that call.
 pub fn fresh(_source: Fresh, _label: String) -> Id {
   panic as \"tazuna's built-ins run only in the engine\"
 }

@@ -100,6 +100,11 @@ fn apply(ctx: ApplyContext(Records), event: Event) -> Records {
   }
 }
 
+/// The task a run of `add` makes, from its source of new ids.
+fn new_task(fresh: tazuna.Fresh) -> Id {
+  tazuna.fresh(fresh, "task")
+}
+
 fn time_to_remind() -> duration.Duration {
   duration.hours(1)
 }
@@ -116,12 +121,12 @@ fn add() -> tazuna.Command(
     name: "add",
     callers: tazuna.outside([User]),
     accepts: fn(title) { [#("title is not empty", title != "")] },
-    decide: fn(ctx) { Ok([Added(tazuna.fresh(ctx.fresh, "task"), ctx.input)]) },
+    decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.input)]) },
     ensures: fn(ctx, after: Records) {
       [
         #(
           "the new task is open",
-          table.get(after.tasks, tazuna.fresh(ctx.fresh, "task"))
+          table.get(after.tasks, new_task(ctx.fresh))
             == Ok(Task(
             title: ctx.input,
             reminder: Pending(at: instant.add(ctx.now, time_to_remind())),
@@ -311,14 +316,11 @@ fn remind_the_open_task() -> tazuna.Scenario(Records, Event, Caller) {
             tazuna.step_command(
               command: complete(),
               caller: User,
-              input: tazuna.fresh(milk, "task"),
+              input: new_task(milk),
             ),
             tazuna.step_query(query: open_tasks(), caller: User, input: Nil),
             tazuna.step_wait(for: time_to_remind()),
-            tazuna.step_timer(
-              machine: reminder(),
-              key: tazuna.fresh(bank, "task"),
-            ),
+            tazuna.step_timer(machine: reminder(), key: new_task(bank)),
             tazuna.step_answer_command(
               command: send(),
               requester: tazuna.from_reaction(reaction: mail()),

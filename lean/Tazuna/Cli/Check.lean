@@ -105,7 +105,7 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
       printLine (.illegal f.kind) fields
   if hP : Ir.SitesUnique p.defs.sites then
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
-      p.defs.outsideNameRules
+      (p.defs.outsideNameRules ++ p.defs.freshNameRules)
     match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, hc : callerFindings,
         hm : modelFindings with
     | [], [], [] =>

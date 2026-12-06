@@ -109,6 +109,7 @@ def Ir.Illegal.means : Ir.Illegal → String
   | .caseName => docOf% Ir.Illegal.caseName
   | .initialInstances => docOf% Ir.Illegal.initialInstances
   | .outsideIdName => docOf% Ir.Illegal.outsideIdName
+  | .freshName => docOf% Ir.Illegal.freshName
   | .model => docOf% Ir.Illegal.model
 
 def FaultKind.explanation (k : FaultKind) : Explanation Basis :=

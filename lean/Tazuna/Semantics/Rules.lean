@@ -79,6 +79,11 @@ inductive Illegal where
   every Id field, so check must see each name without running the spec; a scenario's steps, which only `test` runs,
   may compute theirs. -/
   | outsideIdName
+  /-- A `fresh` call's name is no string literal, or two `fresh` calls write the same name. One name is one id in a
+  run of a command, so a name written in two places, such as in `decide` and again in `ensures` or a scenario, could
+  drift by a typo into a second id that no line reports. Written once, in a function the others call, a typo in the
+  function's name is a Gleam error instead. -/
+  | freshName
   /-- A model gives a service no scope or more than one, or a scope to a service its spec does not have; a scope's
   bounds read records of another type than its service's; a value set names no input kind of its service, or
   one input kind twice, or one leaf type twice; the model's budgets list one measure twice. The scope is what prove,
@@ -522,6 +527,23 @@ def Defs.outsideNameRules {G : List Ty} (defs : Defs G) : List Finding :=
   if defs.outsideNames.any (·.isNone) then
     [(Finding.of .outsideIdName "an outside_id's name is not a string literal; write the id as tazuna.outside_id(\"name\")")]
   else []
+
+def Defs.primUsesAll (want : Prim → Bool) : {G : List Ty} → Defs G → List PrimUse
+  | [], .nil => []
+  | _ :: _, .snoc defs _ body => defs.primUsesAll want ++ body.primUses defs.consts want
+
+def Defs.freshNames {G : List Ty} (defs : Defs G) : List (Option String) :=
+  (defs.primUsesAll (· == .fresh)).map fun
+    | .call _ [_, .lit (.str s)] => some s.1
+    | _ => none
+
+def Defs.freshNameRules {G : List Ty} (defs : Defs G) : List Finding :=
+  let names := defs.freshNames
+  (if names.any (·.isNone) then
+    [(Finding.of .freshName "a fresh call's name is not a string literal; write it as tazuna.fresh(source, \"name\")")]
+  else []) ++
+  (duplicates (names.filterMap id)).map fun n =>
+    (Finding.of .freshName s!"the fresh name {n} is written in more than one fresh call; write it once, in a function that decide, ensures and the scenarios call with their source of ids")
 
 def tableKeyAdvice : String :=
   "the solver finds an entry by comparing keys, so make the key Int, String, Date, Id, or a custom type or tuple of these"

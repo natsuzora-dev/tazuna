@@ -4,8 +4,8 @@ import shop_spec/caller.{type Caller}
 import shop_spec/orders/order_events.{type Line}
 import shop_spec/orders/state.{type Event, type Records, type ShopReason}
 import tazuna.{
-  type Command, type CommandContext, type Id, type Never, type OutsideOnly,
-  type Sendable,
+  type Command, type CommandContext, type Fresh, type Id, type Never,
+  type OutsideOnly, type Sendable,
 }
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
@@ -92,7 +92,7 @@ pub fn place_order() -> Command(
         })
       Ok([
         state.OrderPlaced(
-          order: tazuna.fresh(ctx.fresh, "order"),
+          order: new_order(ctx.fresh),
           email: ctx.input.email,
           lines: ctx.input.lines,
           total:,
@@ -103,7 +103,7 @@ pub fn place_order() -> Command(
       [
         #(
           "the new order waits for stock",
-          case table.get(after.orders, tazuna.fresh(ctx.fresh, "order")) {
+          case table.get(after.orders, new_order(ctx.fresh)) {
             Ok(found) -> found.status == state.AwaitingStock
             Error(Nil) -> False
           },
@@ -111,6 +111,11 @@ pub fn place_order() -> Command(
       ]
     },
   )
+}
+
+/// The order a run of `place order` makes, from its source of new ids.
+pub fn new_order(fresh: Fresh) -> Id {
+  tazuna.fresh(fresh, "order")
 }
 
 fn price_of(prices: Table(String, Int), sku: String) -> Int {

@@ -85,7 +85,7 @@ fn add() -> tazuna.Command(
     accepts: fn(n: Int) { [#("positive", n > 0)] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
-      Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, "tag"))])
+      Ok([Added(ctx.input), Tagged(new_tag(ctx.fresh))])
     },
     ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
       [#("grows", records.total > ctx.records.total)]
@@ -207,11 +207,7 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
         input: 5,
       )
       [
-        tazuna.step_command(
-          command: tag(),
-          caller: User,
-          input: tazuna.fresh(added, "tag"),
-        ),
+        tazuna.step_command(command: tag(), caller: User, input: new_tag(added)),
       ]
     },
     tazuna.step_command(
@@ -243,4 +239,8 @@ fn basic() -> tazuna.Scenario(Records, Event, Caller) {
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {
   tazuna.external_command(name: "send")
+}
+
+fn new_tag(fresh: tazuna.Fresh) -> Id {
+  tazuna.fresh(fresh, "tag")
 }

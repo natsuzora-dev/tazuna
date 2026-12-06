@@ -1,0 +1,2 @@
+{"kind":"Illegal.freshName","message":"a fresh call's name is not a string literal; write it as tazuna.fresh(source, \"name\")"}
+{"kind":"Illegal.freshName","message":"the fresh name tag is written in more than one fresh call; write it once, in a function that decide, ensures and the scenarios call with their source of ids"}

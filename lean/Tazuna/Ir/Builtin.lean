@@ -565,7 +565,7 @@ def sig : Prim → PrimSig :=
       tvars := ["records", "event"], dataArgs := true,
       params := [l "reaction" (.dsl .reaction [a, b])], ret := .dsl .requester [] }
   | .fresh =>
-    { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it.",
+    { name := "fresh", doc := "The new id that `label` names in this run of the command, such as `fresh(ctx.fresh, \"order\")`: ids from different runs of commands, own ones included, or from different labels differ, and one label is one id however often the run writes it. check requires each label to be a string literal written in one `fresh` call: a spec that needs the id in several places, such as `decide`, `ensures` and a scenario, calls one function that holds that call.",
       tvars := [], params := [p "source" (.dsl .fresh []), p "label" .str], ret := .id }
   | .outsideId =>
     { name := "outside_id",
