@@ -24,6 +24,8 @@ def Var.idx : {Γ : List Ty} → {t : Ty} → Var Γ t → Nat
   | _, _, .here => 0
   | _, _, .there v => v.idx + 1
 
+abbrev AnyVar (Γ : List Ty) := (t : Ty) × Var Γ t
+
 /-- Int arithmetic follows Gleam on Erlang: unbounded, `/` and `%`
 truncate, and dividing by zero gives zero. -/
 inductive BinOp : Ty → Ty → Ty → Type
@@ -228,6 +230,21 @@ end
 inductive Defs : List Ty → Type
   | nil : Defs []
   | snoc {G} (defs : Defs G) (t : Ty) (body : Expr G [] t) : Defs (t :: G)
+
+/-- One entry per global of `G`, innermost first, read by a `Var` so no position can miss. -/
+def GlobalTable (α : Type) : List Ty → Type
+  | [] => Unit
+  | _ :: G => α × GlobalTable α G
+
+def Var.entry {α : Type} : {G : List Ty} → {t : Ty} → Var G t → GlobalTable α G → α
+  | _ :: _, _, .here, (x, _) => x
+  | _ :: _, _, .there v, (_, xs) => v.entry xs
+
+theorem Var.entry_here {α : Type} {G : List Ty} {t : Ty} (x : α) (xs : GlobalTable α G) :
+    (Var.here : Var (t :: G) t).entry (show GlobalTable α (t :: G) from (x, xs)) = x := rfl
+
+theorem Var.entry_there {α : Type} {G : List Ty} {t u : Ty} (v : Var G t) (x : α) (xs : GlobalTable α G) :
+    (Var.there v : Var (u :: G) t).entry (show GlobalTable α (u :: G) from (x, xs)) = v.entry xs := rfl
 
 def Defs.table {α : Type} (f : {G : List Ty} → {t : Ty} → Expr G [] t → List α → α) : {G : List Ty} → Defs G → List α
   | [], .nil => []

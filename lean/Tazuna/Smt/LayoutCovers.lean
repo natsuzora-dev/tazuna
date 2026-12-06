@@ -321,8 +321,9 @@ theorem siteOk_of : {G : List Ty} → (defs : Defs G) → DefsOk P ds H defs →
     · exact siteOk_of defs (defsOk_init hd) s h
     · exact siteOk_last hd h
 
-theorem nested_tys : Nested tysC := fun D e s hs y hy =>
-  (ExprAt.inside D (Visit.deep_of_head (V := fun _ => tysV) fun _ _ _ => rfl) e s hs).2.2 y hy
+theorem nested_tys : Nested tysC := fun D e s hs y hy => by
+  obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside D (Visit.deep_of_head (V := tysV) fun _ _ => rfl) e s hs
+  exact h y hy
 
 theorem envCodes_sound {caps : List (Ty × Nat)}
     (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
@@ -367,7 +368,7 @@ theorem usesSites_of_defsOk {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G �
   simp only [ExprAt.uses, ExprAt.usesWith, sitesC, List.mem_append, List.mem_flatMap] at hx
   rcases hx with hx | ⟨i, -, hx⟩
   · exact hs x hx
-  · exact hD.1 x (Defs.uses_sub sitesC D i x hx)
+  · exact hD.1 x (Defs.uses_sub sitesC D i.2 x hx)
 
 theorem usesOk_of_siteOk {s : AnySite} (h : SiteOk P ds H s)
     (ht : ∀ u ∈ s.source.body.uses tysC s.source.defs, Avail L u) : UsesOk L P ds H s.source.defs s.source.body := by
@@ -375,7 +376,7 @@ theorem usesOk_of_siteOk {s : AnySite} (h : SiteOk P ds H s)
   simp only [ExprAt.uses, ExprAt.usesWith, handlesC, List.mem_append, List.mem_flatMap] at hx
   rcases hx with hx | ⟨i, -, hx⟩
   · exact h.2.1 x hx
-  · exact h.2.2.2 x (Defs.uses_sub handlesC _ i x hx)
+  · exact h.2.2.2 x (Defs.uses_sub handlesC _ i.2 x hx)
 
 end
 

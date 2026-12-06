@@ -446,19 +446,19 @@ theorem BinOp.data {a b c : Ty} : BinOp a b c → c.isData = true
 
 section
 variable {G : List Ty} (D : Defs G) (g : Ty.dens G)
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P t (v.get g))
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get g))
 include hg
 
 set_option linter.unusedSectionVars false
 
-abbrev GlobalsIn (gs : List Nat) : Prop := ∀ i ∈ gs, ∀ s ∈ D.usesAt sitesC i, s ∈ P
+abbrev GlobalsIn (gs : List (AnyVar G)) : Prop := ∀ x ∈ gs, ∀ s ∈ D.usesAt sitesC x.2, s ∈ P
 
 mutual
 theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ e.sites D, s ∈ P) → GlobalsIn P D e.globals →
     (ρ : Ty.dens Γ) → Reaches P Γ ρ → Reach P t (e.eval D g ρ)
   | .int _, _, _, _, _ | .str _, _, _, _, _ | .bool _, _, _, _, _ => trivial
   | .var v, _, _, ρ, hρ => Var.reach P v ρ hρ
-  | .global v, _, hu, _, _ => hg v (hu _ (by simp [ExprAt.globals]))
+  | .global v, _, hu, _, _ => hg v (hu ⟨_, v⟩ (by simp [ExprAt.globals]))
   | .ctor v es, hs, hu, ρ, hρ => Alts.reach_inj P v _ (ExprsAt.reach es hs hu ρ hρ)
   | .field _ k hk e, hs, hu, ρ, hρ => by
     have he := Alts.reach_view P _ (ExprAt.reach e hs hu ρ hρ)
@@ -540,13 +540,13 @@ end
 end
 
 theorem Defs.reach : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) →
-    (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P t (v.get D.eval)
+    (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, hu => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_zero, ExprAt.usesWith, sitesC] at hu
+    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, sitesC] at hu
     exact ExprAt.reach P defs defs.eval (fun v h => Defs.reach defs v h) body (sub_l hu)
       (fun i hi s h => sub_r hu s (List.mem_flatMap.2 ⟨i, hi, h⟩)) () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at hu
+    simp only [Defs.usesAt, Defs.uses, Var.entry_there] at hu
     exact Defs.reach defs v hu
 
 theorem Program.reach {t : Ty} (p : Program t) : Reach p.defs.sites t p.eval :=

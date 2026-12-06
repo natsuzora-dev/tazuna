@@ -126,9 +126,9 @@ abbrev sitesV (D : Defs G) : Visit G AnySite where
     | @ExprAt.closeEffect _ _ _ Γ' ps r site _ hΓ hF _ _ body => [⟨Γ', .fn ps r, ⟨site, G, D, hΓ, hF, body⟩⟩]
     | _ => []
 
-abbrev globalsV : Visit G Nat where
+abbrev globalsV : Visit G (AnyVar G) where
   own
-    | .global v => [v.idx]
+    | .global v => [⟨_, v⟩]
     | _ => []
 
 variable {Γ ts : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool}
@@ -143,11 +143,11 @@ abbrev ExprsAt.sites (D : Defs G) (es : Exprs G Γ ts) : List AnySite := es.coll
 abbrev ItemsAt.sites (D : Defs G) (es : Items G Γ t) : List AnySite := es.collect (sitesV D)
 abbrev PatchAt.sites (D : Defs G) (p : Patch G Γ ts) : List AnySite := p.collect (sitesV D)
 abbrev ClausesAt.sites (D : Defs G) (cs : Clauses G Γ t r sh ne) : List AnySite := cs.collect (sitesV D)
-abbrev ExprAt.globals (e : Expr G Γ t) : List Nat := e.collect globalsV
-abbrev ExprsAt.globals (es : Exprs G Γ ts) : List Nat := es.collect globalsV
-abbrev ItemsAt.globals (es : Items G Γ t) : List Nat := es.collect globalsV
-abbrev PatchAt.globals (p : Patch G Γ ts) : List Nat := p.collect globalsV
-abbrev ClausesAt.globals (cs : Clauses G Γ t r sh ne) : List Nat := cs.collect globalsV
+abbrev ExprAt.globals (e : Expr G Γ t) : List (AnyVar G) := e.collect globalsV
+abbrev ExprsAt.globals (es : Exprs G Γ ts) : List (AnyVar G) := es.collect globalsV
+abbrev ItemsAt.globals (es : Items G Γ t) : List (AnyVar G) := es.collect globalsV
+abbrev PatchAt.globals (p : Patch G Γ ts) : List (AnyVar G) := p.collect globalsV
+abbrev ClausesAt.globals (cs : Clauses G Γ t r sh ne) : List (AnyVar G) := cs.collect globalsV
 
 end
 
@@ -235,9 +235,9 @@ end
   all_goals walk_eq ExprAt.sitesFast ExprsAt.sitesFast ItemsAt.sitesFast PatchAt.sitesFast ClausesAt.sitesFast
 
 mutual
-def ExprAt.globalsFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
+def ExprAt.globalsFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List (AnyVar G)
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
-  | .global v => [v.idx]
+  | .global v => [⟨_, v⟩]
   | .ctor _ es | .tuple es => ExprsAt.globalsFast es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.globalsFast e
   | .update e p => ExprAt.globalsFast e ++ PatchAt.globalsFast p
@@ -246,17 +246,17 @@ def ExprAt.globalsFast {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .case e cs _ => ExprAt.globalsFast e ++ ClausesAt.globalsFast cs
   | .list items => ItemsAt.globalsFast items
   | .close _ env _ _ _ body | .closeEffect _ env _ _ _ _ body => ExprsAt.globalsFast env ++ ExprAt.globalsFast body
-def ExprsAt.globalsFast {Γ ts : List Ty} : Exprs G Γ ts → List Nat
+def ExprsAt.globalsFast {Γ ts : List Ty} : Exprs G Γ ts → List (AnyVar G)
   | .nil => []
   | .cons e es => ExprAt.globalsFast e ++ ExprsAt.globalsFast es
-def ItemsAt.globalsFast {Γ : List Ty} {t : Ty} : Items G Γ t → List Nat
+def ItemsAt.globalsFast {Γ : List Ty} {t : Ty} : Items G Γ t → List (AnyVar G)
   | .nil => []
   | .cons e es => ExprAt.globalsFast e ++ ItemsAt.globalsFast es
-def PatchAt.globalsFast {Γ ts : List Ty} : Patch G Γ ts → List Nat
+def PatchAt.globalsFast {Γ ts : List Ty} : Patch G Γ ts → List (AnyVar G)
   | .nil => []
   | .keep rest => PatchAt.globalsFast rest
   | .set e rest => ExprAt.globalsFast e ++ PatchAt.globalsFast rest
-def ClausesAt.globalsFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List Nat
+def ClausesAt.globalsFast {Γ : List Ty} {t r : Ty} {sh : List Shape} {ne : Bool} : Clauses G Γ t r sh ne → List (AnyVar G)
   | .nil => []
   | .cons _ body rest => ExprAt.globalsFast body ++ ClausesAt.globalsFast rest
   | .guarded _ g body rest => ExprAt.globalsFast g ++ ExprAt.globalsFast body ++ ClausesAt.globalsFast rest
@@ -274,19 +274,16 @@ end
 
 abbrev Collect (α : Type) := {G Γ : List Ty} → {t : Ty} → Defs G → Expr G Γ t → List α
 
--- A global's position is below the table's length, so the empty list is never read.
-set_option linter.tazuna.silentDefault false in
-def ExprAt.usesWith {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : Defs G) (tbl : List (List α))
+def ExprAt.usesWith {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : Defs G) (tbl : GlobalTable (List α) G)
     (e : Expr G Γ t) : List α :=
-  f D e ++ e.globals.flatMap fun i => tbl.getD i []
+  f D e ++ e.globals.flatMap fun x => x.2.entry tbl
 
-def Defs.uses {α : Type} (f : Collect α) : {G : List Ty} → Defs G → List (List α)
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.usesWith f defs (defs.uses f) :: defs.uses f
+def Defs.uses {α : Type} (f : Collect α) : {G : List Ty} → Defs G → GlobalTable (List α) G
+  | _, .nil => ()
+  | _, .snoc defs _ body => (body.usesWith f defs (defs.uses f), defs.uses f)
 
--- A global's position is below the table's length, so the empty list is never read.
-set_option linter.tazuna.silentDefault false in
-def Defs.usesAt {α : Type} (f : Collect α) {G : List Ty} (D : Defs G) (i : Nat) : List α := (D.uses f).getD i []
+def Defs.usesAt {α : Type} (f : Collect α) {G : List Ty} {t : Ty} (D : Defs G) (v : Var G t) : List α :=
+  v.entry (D.uses f)
 
 def ExprAt.uses {α : Type} (f : Collect α) {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t) : List α :=
   e.usesWith f D (D.uses f)
@@ -307,15 +304,15 @@ structure SendSite where
   handles : Option (List HandleSite)
   site : Option SiteId
 
-def ExprAt.globalCall? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option Nat
-  | .call (.global v) .nil => some v.idx
+def ExprAt.globalCall? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option (AnyVar G)
+  | .call (.global v) .nil => some ⟨_, v⟩
   | _ => none
 
 def ExprAt.closeSite? {G Γ : List Ty} {t : Ty} : Expr G Γ t → Option SiteId
   | .close site .. => some site
   | _ => none
 
-def ExprsAt.globalCallAt? {G Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → Option Nat
+def ExprsAt.globalCallAt? {G Γ : List Ty} : {ts : List Ty} → Exprs G Γ ts → Nat → Option (AnyVar G)
   | _, .nil, _ => none
   | _, .cons e _, 0 => e.globalCall?
   | _, .cons _ es, k + 1 => es.globalCallAt? k
@@ -336,7 +333,7 @@ def sendPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :=
 
 def sendAt {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps) :
     Option SendSite :=
-  if sendPrim f then some ⟨(args.globalCallAt? 0).map (D.usesAt handlesC), args.closeSiteAt? 2⟩ else none
+  if sendPrim f then some ⟨(args.globalCallAt? 0).map fun x => D.usesAt handlesC x.2, args.closeSiteAt? 2⟩ else none
 
 theorem sendPrim_of_sendAt {G Γ ps : List Ty} {r : Ty} {D : Defs G} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps}
     (h : sendAt D f args = none) : sendPrim f = false := by
@@ -403,19 +400,18 @@ end
 
 def sendsC : Collect SendSite := fun D e => e.sends D
 
-theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs G) → (i : Nat) →
-    ∀ x ∈ D.usesAt f i, x ∈ D.collect f
-  | [], .nil, _, x, h => by simp [Defs.usesAt, Defs.uses] at h
-  | _ :: _, .snoc defs _ body, 0, x, h => by
-    simp only [Defs.usesAt, Defs.uses, List.getD_cons_zero, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at h
+theorem Defs.uses_sub {α : Type} (f : Collect α) : {G : List Ty} → (D : Defs G) → {t : Ty} → (v : Var G t) →
+    ∀ x ∈ D.usesAt f v, x ∈ D.collect f
+  | _ :: _, .snoc defs _ body, _, .here, x, h => by
+    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at h
     simp only [Defs.collect, List.mem_append]
-    rcases h with h | ⟨j, -, h⟩
+    rcases h with h | ⟨w, -, h⟩
     · exact .inr h
-    · exact .inl (Defs.uses_sub f defs j x h)
-  | _ :: _, .snoc defs _ _, i + 1, x, h => by
-    simp only [Defs.usesAt, Defs.uses, List.getD_cons_succ] at h
+    · exact .inl (Defs.uses_sub f defs w.2 x h)
+  | _ :: _, .snoc defs _ _, _, .there v, x, h => by
+    simp only [Defs.usesAt, Defs.uses, Var.entry_there] at h
     simp only [Defs.collect, List.mem_append]
-    exact .inl (Defs.uses_sub f defs i x h)
+    exact .inl (Defs.uses_sub f defs v x h)
 
 section
 variable {G : List Ty}
@@ -428,162 +424,162 @@ theorem sites_of_handleAt {Γ ps : List Ty} {r : Ty} (D : Defs G) {f : Expr G Γ
   · rfl
   · simp at hh
 
-variable {α : Type} (V : {G : List Ty} → Defs G → Visit G α)
+variable {α : Type} (V : Visit G α) (D : Defs G)
 
-def Inside (D : Defs G) (xs : List α) (s : AnySite) : Prop :=
-  s.source.G = G ∧ HEq s.source.defs D ∧ ∀ y ∈ s.source.body.collect (V s.source.defs), y ∈ xs
+/-- `s` is a function written at `D`, and what `V` collects in its body is in `xs`. -/
+def Inside (xs : List α) (s : AnySite) : Prop :=
+  ∃ (Γ' : List Ty) (t' : Ty) (site : SiteId) (hΓ : (Ty.tuple Γ').isData = true) (hF : (Ty.tuple Γ').holdsFn = false)
+    (body : Expr G Γ' t'), s = ⟨Γ', t', ⟨site, G, D, hΓ, hF, body⟩⟩ ∧ ∀ y ∈ body.collect V, y ∈ xs
 
-theorem Inside.mono {D : Defs G} {xs ys : List α} {s : AnySite} (h : Inside V D xs s) (hs : ∀ y ∈ xs, y ∈ ys) :
-    Inside V D ys s :=
-  ⟨h.1, h.2.1, fun y hy => hs y (h.2.2 y hy)⟩
+theorem Inside.mono {V : Visit G α} {D : Defs G} {xs ys : List α} {s : AnySite} (h : Inside V D xs s)
+    (hs : ∀ y ∈ xs, y ∈ ys) : Inside V D ys s := by
+  obtain ⟨_, _, _, _, _, _, rfl, h⟩ := h
+  exact ⟨_, _, _, _, _, _, rfl, fun y hy => hs y (h y hy)⟩
 
 def Visit.Deep : Prop :=
-  ∀ {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps),
-    (V D).head f args = false → f.collect (sitesV D) = []
+  ∀ {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps),
+    V.head f args = false → f.collect (sitesV D) = []
 
-variable {V} (D : Defs G)
+variable {V}
 
 mutual
-theorem ExprAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ e.collect (sitesV D),
-    Inside V D (e.collect (V D)) s
+theorem ExprAt.inside (hV : Visit.Deep V D) : {Γ : List Ty} → {t : Ty} → (e : Expr G Γ t) → ∀ s ∈ e.collect (sitesV D),
+    Inside V D (e.collect V) s
   | _, _, .int _, _, h | _, _, .str _, _, h | _, _, .bool _, _, h | _, _, .var _, _, h | _, _, .global _, _, h
   | _, _, .prim .., _, h => by simp at h
   | _, _, .ctor _ es, s, h | _, _, .tuple es, s, h =>
-    (ExprsAt.inside hV es s (by simpa using h)).mono V fun y hy => by simp [hy]
+    (ExprsAt.inside hV es s (by simpa using h)).mono fun y hy => by simp [hy]
   | _, _, .field _ _ _ x, s, h | _, _, .index x _, s, h | _, _, .not x, s, h | _, _, .neg x, s, h
-  | _, _, .lam x, s, h => (ExprAt.inside hV x s (by simpa using h)).mono V fun y hy => by simp [hy]
-  | _, _, .list items, s, h => (ItemsAt.inside hV items s (by simpa using h)).mono V fun y hy => by simp [hy]
+  | _, _, .lam x, s, h => (ExprAt.inside hV x s (by simpa using h)).mono fun y hy => by simp [hy]
+  | _, _, .list items, s, h => (ItemsAt.inside hV items s (by simpa using h)).mono fun y hy => by simp [hy]
   | _, _, .update x p, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV x s h).mono V fun y hy => by simp [hy]
-    · exact (PatchAt.inside hV p s h).mono V fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV x s h).mono fun y hy => by simp [hy]
+    · exact (PatchAt.inside hV p s h).mono fun y hy => by simp [hy]
   | _, _, .let_ x body, s, h | _, _, .bin _ x body, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV x s h).mono V fun y hy => by simp [hy]
-    · exact (ExprAt.inside hV body s h).mono V fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV x s h).mono fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV body s h).mono fun y hy => by simp [hy]
   | _, _, .case x cs _, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV x s h).mono V fun y hy => by simp [hy]
-    · exact (ClausesAt.inside hV cs s h).mono V fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV x s h).mono fun y hy => by simp [hy]
+    · exact (ClausesAt.inside hV cs s h).mono fun y hy => by simp [hy]
   | _, _, .call f args, s, h => by
     simp at h
     rcases h with h | h
-    · cases hh : (V D).head f args
-      · rw [hV D f args hh] at h; cases h
-      · exact (ExprAt.inside hV f s h).mono V fun y hy => by simp [hh, hy]
-    · exact (ExprsAt.inside hV args s h).mono V fun y hy => by simp [hy]
+    · cases hh : V.head f args
+      · rw [hV f args hh] at h; cases h
+      · exact (ExprAt.inside hV f s h).mono fun y hy => by simp [hh, hy]
+    · exact (ExprsAt.inside hV args s h).mono fun y hy => by simp [hy]
   | _, _, .close _ env _ _ _ body, s, h | _, _, .closeEffect _ env _ _ _ _ body, s, h => by
     simp only [ExprAt.collect_close, ExprAt.collect_closeEffect, sitesV, List.mem_append, List.mem_singleton] at h
     rcases h with (rfl | h) | h
-    · exact ⟨rfl, HEq.rfl, fun y hy => by simp [hy]⟩
-    · exact (ExprsAt.inside hV env s h).mono V fun y hy => by simp [hy]
-    · exact (ExprAt.inside hV body s h).mono V fun y hy => by simp [hy]
-theorem ExprsAt.inside (hV : Visit.Deep V) : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ es.collect (sitesV D),
-    Inside V D (es.collect (V D)) s
+    · exact ⟨_, _, _, _, _, _, rfl, fun y hy => by simp [hy]⟩
+    · exact (ExprsAt.inside hV env s h).mono fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV body s h).mono fun y hy => by simp [hy]
+theorem ExprsAt.inside (hV : Visit.Deep V D) : {Γ ts : List Ty} → (es : Exprs G Γ ts) → ∀ s ∈ es.collect (sitesV D),
+    Inside V D (es.collect V) s
   | _, _, .nil, _, h => nomatch h
   | _, _, .cons e es, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV e s h).mono V fun y hy => by simp [hy]
-    · exact (ExprsAt.inside hV es s h).mono V fun y hy => by simp [hy]
-theorem ItemsAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ s ∈ es.collect (sitesV D),
-    Inside V D (es.collect (V D)) s
+    · exact (ExprAt.inside hV e s h).mono fun y hy => by simp [hy]
+    · exact (ExprsAt.inside hV es s h).mono fun y hy => by simp [hy]
+theorem ItemsAt.inside (hV : Visit.Deep V D) : {Γ : List Ty} → {t : Ty} → (es : Items G Γ t) → ∀ s ∈ es.collect (sitesV D),
+    Inside V D (es.collect V) s
   | _, _, .nil, _, h => nomatch h
   | _, _, .cons e es, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV e s h).mono V fun y hy => by simp [hy]
-    · exact (ItemsAt.inside hV es s h).mono V fun y hy => by simp [hy]
-theorem PatchAt.inside (hV : Visit.Deep V) : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ p.collect (sitesV D),
-    Inside V D (p.collect (V D)) s
+    · exact (ExprAt.inside hV e s h).mono fun y hy => by simp [hy]
+    · exact (ItemsAt.inside hV es s h).mono fun y hy => by simp [hy]
+theorem PatchAt.inside (hV : Visit.Deep V D) : {Γ ts : List Ty} → (p : Patch G Γ ts) → ∀ s ∈ p.collect (sitesV D),
+    Inside V D (p.collect V) s
   | _, _, .nil, _, h => nomatch h
-  | _, _, .keep rest, s, h => (PatchAt.inside hV rest s (by simpa using h)).mono V fun y hy => by simp [hy]
+  | _, _, .keep rest, s, h => (PatchAt.inside hV rest s (by simpa using h)).mono fun y hy => by simp [hy]
   | _, _, .set e rest, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV e s h).mono V fun y hy => by simp [hy]
-    · exact (PatchAt.inside hV rest s h).mono V fun y hy => by simp [hy]
-theorem ClausesAt.inside (hV : Visit.Deep V) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
-    ∀ s ∈ cs.collect (sitesV D), Inside V D (cs.collect (V D)) s
+    · exact (ExprAt.inside hV e s h).mono fun y hy => by simp [hy]
+    · exact (PatchAt.inside hV rest s h).mono fun y hy => by simp [hy]
+theorem ClausesAt.inside (hV : Visit.Deep V D) : {Γ : List Ty} → {t r : Ty} → {sh : List Shape} → {ne : Bool} → (cs : Clauses G Γ t r sh ne) →
+    ∀ s ∈ cs.collect (sitesV D), Inside V D (cs.collect V) s
   | _, _, _, _, _, .nil, _, h => nomatch h
   | _, _, _, _, _, .cons _ body rest, s, h => by
     simp at h
     rcases h with h | h
-    · exact (ExprAt.inside hV body s h).mono V fun y hy => by simp [hy]
-    · exact (ClausesAt.inside hV rest s h).mono V fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV body s h).mono fun y hy => by simp [hy]
+    · exact (ClausesAt.inside hV rest s h).mono fun y hy => by simp [hy]
   | _, _, _, _, _, .guarded _ g body rest, s, h => by
     simp at h
     rcases h with h | h | h
-    · exact (ExprAt.inside hV g s h).mono V fun y hy => by simp [hy]
-    · exact (ExprAt.inside hV body s h).mono V fun y hy => by simp [hy]
-    · exact (ClausesAt.inside hV rest s h).mono V fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV g s h).mono fun y hy => by simp [hy]
+    · exact (ExprAt.inside hV body s h).mono fun y hy => by simp [hy]
+    · exact (ClausesAt.inside hV rest s h).mono fun y hy => by simp [hy]
 end
 end
 
-theorem Visit.deep_of_head {α : Type} {V : {G : List Ty} → Defs G → Visit G α}
-    (h : ∀ {G Γ ps : List Ty} {r : Ty} (D : Defs G) (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps),
-      (V D).head f args = true) : Visit.Deep V :=
-  fun D f args hf => by rw [h D f args] at hf; cases hf
+theorem Visit.deep_of_head {G : List Ty} {α : Type} {V : Visit G α} {D : Defs G}
+    (h : ∀ {Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) (args : Exprs G Γ ps), V.head f args = true) :
+    Visit.Deep V D :=
+  fun f args hf => by rw [h f args] at hf; cases hf
 
 def Nested {α : Type} (f : Collect α) : Prop :=
   ∀ {G Γ : List Ty} {t : Ty} (D : Defs G) (e : Expr G Γ t), ∀ s ∈ ExprAt.sites D e, ∀ y ∈ f s.source.defs s.source.body,
     y ∈ f D e
 
-theorem nested_sites : Nested sitesC := fun D e s hs y hy =>
-  (ExprAt.inside D (Visit.deep_of_head (V := sitesV) fun _ _ _ => rfl) e s hs).2.2 y hy
+theorem nested_sites : Nested sitesC := fun D e s hs y hy => by
+  obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside D (Visit.deep_of_head (V := sitesV D) fun _ _ => rfl) e s hs
+  exact h y hy
 
-theorem nested_handles : Nested handlesC := fun D e s hs y hy =>
-  (ExprAt.inside (V := fun _ => handlesV) D (fun D f args hh => by
+theorem nested_handles : Nested handlesC := fun D e s hs y hy => by
+  obtain ⟨_, _, _, _, _, _, rfl, h⟩ := ExprAt.inside (V := handlesV) D (fun f args hh => by
     cases hha : handleAt f args with
     | none => simp [hha] at hh
-    | some _ => exact sites_of_handleAt D hha) e s hs).2.2 y hy
+    | some _ => exact sites_of_handleAt D hha) e s hs
+  exact h y hy
 
 theorem inside_globals {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ ExprAt.sites D e) :
-    Inside (fun _ => globalsV) D e.globals s :=
-  ExprAt.inside D (Visit.deep_of_head (V := fun _ => globalsV) fun _ _ _ => rfl) e s hs
+    Inside globalsV D e.globals s :=
+  ExprAt.inside D (Visit.deep_of_head fun _ _ => rfl) e s hs
 
 theorem inside_defs {G Γ : List Ty} {t : Ty} {D : Defs G} {e : Expr G Γ t} {s : AnySite} (hs : s ∈ ExprAt.sites D e) :
-    s.source.G = G ∧ HEq s.source.defs D := ⟨(inside_globals hs).1, (inside_globals hs).2.1⟩
+    s.source.G = G ∧ HEq s.source.defs D := by
+  obtain ⟨_, _, _, _, _, _, rfl, _⟩ := inside_globals hs
+  exact ⟨rfl, HEq.rfl⟩
 
-theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → (i : Nat) →
-    ∀ s ∈ D.usesAt sitesC i, ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ D.usesAt f i
-  | [], .nil, _, s, hs, _, _ => by simp [Defs.usesAt, Defs.uses] at hs
-  | _ :: _, .snoc defs _ body, 0, s, hs, y, hy => by
-    simp only [Defs.usesAt, Defs.uses, List.getD_cons_zero, ExprAt.usesWith, sitesC, List.mem_append,
+theorem Defs.usesAt_closed {α : Type} {f : Collect α} (hf : Nested f) : {G : List Ty} → (D : Defs G) → {t : Ty} →
+    (v : Var G t) → ∀ s ∈ D.usesAt sitesC v, ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ D.usesAt f v
+  | _ :: _, .snoc defs _ body, _, .here, s, hs, y, hy => by
+    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, sitesC, List.mem_append,
       List.mem_flatMap] at hs ⊢
-    rcases hs with hs | ⟨j, hj, hs⟩
-    · obtain ⟨hG, hD⟩ := inside_defs hs
-      obtain ⟨Γ', t', ⟨site, G', D', hΓ', b⟩⟩ := s
-      simp only at hG hD hy ⊢
-      subst hG
-      obtain rfl := eq_of_heq hD
+    rcases hs with hs | ⟨w, hw, hs⟩
+    · have hn := hf defs body _ hs
+      obtain ⟨_, _, _, _, _, b, rfl, hk⟩ := inside_globals hs
       simp only [ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at hy
-      rcases hy with hy | ⟨k, hk, hy⟩
-      · exact .inl (hf D' body _ hs y hy)
-      · exact .inr ⟨k, (inside_globals hs).2.2 k hk, hy⟩
-    · exact .inr ⟨j, hj, Defs.usesAt_closed hf defs j s hs y hy⟩
-  | _ :: _, .snoc defs _ _, i + 1, s, hs, y, hy => by
-    simp only [Defs.usesAt, Defs.uses, List.getD_cons_succ] at hs ⊢
-    exact Defs.usesAt_closed hf defs i s hs y hy
+      rcases hy with hy | ⟨k, hk', hy⟩
+      · exact .inl (hn y hy)
+      · exact .inr ⟨k, hk k hk', hy⟩
+    · exact .inr ⟨w, hw, Defs.usesAt_closed hf defs w.2 s hs y hy⟩
+  | _ :: _, .snoc defs _ _, _, .there v, s, hs, y, hy => by
+    simp only [Defs.usesAt, Defs.uses, Var.entry_there] at hs ⊢
+    exact Defs.usesAt_closed hf defs v s hs y hy
 
 theorem ExprAt.uses_closed {α : Type} {f : Collect α} (hf : Nested f) {G Γ : List Ty} {t : Ty} {D : Defs G}
     {e : Expr G Γ t} {s : AnySite} (hs : s ∈ e.uses sitesC D) : ∀ y ∈ s.source.body.uses f s.source.defs, y ∈ e.uses f D := by
   intro y hy
   simp only [ExprAt.uses, ExprAt.usesWith, sitesC, List.mem_append, List.mem_flatMap] at hs ⊢
-  rcases hs with hs | ⟨j, hj, hs⟩
-  · obtain ⟨hG, hD⟩ := inside_defs hs
-    obtain ⟨Γ', t', ⟨site, G', D', hΓ', b⟩⟩ := s
-    simp only at hG hD hy ⊢
-    subst hG
-    obtain rfl := eq_of_heq hD
+  rcases hs with hs | ⟨w, hw, hs⟩
+  · have hn := hf D e _ hs
+    obtain ⟨_, _, _, _, _, b, rfl, hk⟩ := inside_globals hs
     simp only [ExprAt.uses, ExprAt.usesWith, List.mem_append, List.mem_flatMap] at hy
-    rcases hy with hy | ⟨k, hk, hy⟩
-    · exact .inl (hf D' e _ hs y hy)
-    · exact .inr ⟨k, (inside_globals hs).2.2 k hk, hy⟩
-  · exact .inr ⟨j, hj, Defs.usesAt_closed hf D j s hs y hy⟩
+    rcases hy with hy | ⟨k, hk', hy⟩
+    · exact .inl (hn y hy)
+    · exact .inr ⟨k, hk k hk', hy⟩
+  · exact .inr ⟨w, hw, Defs.usesAt_closed hf D w.2 s hs y hy⟩
 
 abbrev AnyClosure := (t : Ty) × Closure t
 

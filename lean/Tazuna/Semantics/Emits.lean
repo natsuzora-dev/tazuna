@@ -194,17 +194,15 @@ def requestPrim {G Γ ps : List Ty} {r : Ty} (f : Expr G Γ (.fn ps r)) : Bool :
   | _ => false
 
 section
-variable {G : List Ty} (i : Nat) (tbl : List (List Nat))
+variable {G : List Ty} (i : Nat) (tbl : GlobalTable (List Nat) G)
 
--- A global's position is below the table's length, so the empty list is never read.
-set_option linter.tazuna.silentDefault false in
 mutual
 /-- The constructors of the declaration `i` an expression can build when it runs, by `tbl` for each global: those
 written in it (a record update builds the type's one constructor), nested functions included, except in the
 arguments of a request. -/
 def ExprAt.evs {Γ : List Ty} {t : Ty} : Expr G Γ t → List Nat
   | .int _ | .str _ | .var _ | .prim .. | .bool _ => []
-  | .global v => tbl.getD v.idx []
+  | .global v => v.entry tbl
   | @ExprAt.ctor _ _ _ j _ _ v es => (if j = i then [v.val] else []) ++ ExprsAt.evs es
   | .tuple es => ExprsAt.evs es
   | .field _ _ _ e | .index e _ | .not e | .neg e | .lam e => ExprAt.evs e
@@ -233,13 +231,11 @@ end
 end
 
 /-- For each global, innermost first, the constructors of the declaration `i` its body can build when it runs. -/
-def Defs.evs (i : Nat) : {G : List Ty} → Defs G → List (List Nat)
-  | [], .nil => []
-  | _ :: _, .snoc defs _ body => body.evs i (defs.evs i) :: defs.evs i
+def Defs.evs (i : Nat) : {G : List Ty} → Defs G → GlobalTable (List Nat) G
+  | _, .nil => ()
+  | _, .snoc defs _ body => (body.evs i (defs.evs i), defs.evs i)
 
--- A global's position is below the table's length, so the empty list is never read.
-set_option linter.tazuna.silentDefault false in
-def Defs.evsAt (i : Nat) {G : List Ty} (D : Defs G) (k : Nat) : List Nat := (D.evs i).getD k []
+def Defs.evsAt (i : Nat) {G : List Ty} {t : Ty} (D : Defs G) (v : Var G t) : List Nat := v.entry (D.evs i)
 
 def Closure.evs {t : Ty} (i : Nat) (f : Closure t) : List Nat := f.source.body.evs i (f.source.defs.evs i)
 
@@ -377,7 +373,7 @@ theorem BinOp.free {i : Nat} {a b c : Ty} : BinOp a b c → c.mentions i = false
 
 section
 variable {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) {G : List Ty} (D : Defs G)
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval))
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (v.get D.eval))
 include hi hg
 set_option linter.unusedSectionVars false
 
@@ -469,7 +465,7 @@ end
 end
 
 theorem Defs.ok {i : Nat} {okV : Nat → Prop} (hi : UserDecl i) : {G : List Ty} → (D : Defs G) → {t : Ty} →
-    (v : Var G t) → (∀ k ∈ D.evsAt i v.idx, okV k) → Ok i okV t (v.get D.eval)
+    (v : Var G t) → (∀ k ∈ D.evsAt i v, okV k) → Ok i okV t (v.get D.eval)
   | _ :: _, .snoc defs _ body, _, .here, hu => ExprAt.ok hi defs (fun v h => Defs.ok hi defs v h) body hu () trivial
   | _ :: _, .snoc defs _ _, _, .there v, hu => Defs.ok hi defs v hu
 
@@ -944,7 +940,7 @@ def ExprAt.pure {Γ : List Ty} {t : Ty} : Expr G Γ t → Bool
   | .let_ _ body => ExprAt.pure body
   | .lam body => ExprAt.pure body
   | .case _ cs _ => ClausesAt.pure cs
-  | .global v => !t.mentions i || (D.evsAt i v.idx).all ok
+  | .global v => !t.mentions i || (D.evsAt i v).all ok
   | _ => !t.mentions i
 def ExprsAt.pure {Γ ts : List Ty} : Exprs G Γ ts → Bool
   | .nil => true
@@ -1094,7 +1090,7 @@ end
 section
 variable {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool}
   {P : List AnySite} {G : List Ty} {D : Defs G}
-  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v.idx, s ∈ P) → Reach P t (v.get D.eval))
+  (hg : ∀ {t : Ty} (v : Var G t), (∀ s ∈ D.usesAt sitesC v, s ∈ P) → Reach P t (v.get D.eval))
   (hi : UserDecl i) (hok : ∀ k, okV k ↔ ok k = true)
 include hg hi hok
 
@@ -1177,7 +1173,7 @@ theorem EffectFun.reach_live {i : Nat} {okV : Nat → Prop} {ok : Nat → Bool} 
     (f : EffectFun ps r) (hP' : ∀ s ∈ f.liveUses i ok, s ∈ P')
     (hΓ : (Ty.tuple f.Γ).mentions i = false) (xs : (Ty.tuple ps).den0) (hxs : Oks i okV ps (Ty.up _ f.hps xs)) :
     Tazuna.Ir.Reach P' r (f.apply xs) := by
-  have hg : ∀ {t : Ty} (v : Var f.source.G t), (∀ s ∈ f.source.defs.usesAt sitesC v.idx, s ∈ P') →
+  have hg : ∀ {t : Ty} (v : Var f.source.G t), (∀ s ∈ f.source.defs.usesAt sitesC v, s ∈ P') →
       Tazuna.Ir.Reach P' t (v.get f.source.defs.eval) := fun v h => Defs.reach P' f.source.defs v h
   unfold EffectFun.apply Closure.eval
   unfold EffectFun.liveUses at hP'

@@ -1116,23 +1116,23 @@ theorem handleOf_name {p : Prim} {ts : List Ty} {h : HandleSite} (hh : handleOf 
 variable {G : List Ty} (D : Defs G) (gs : GlobalEncodings L G)
 
 def GlobsOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G : List Ty}
-    (D : Defs G) (gs : GlobalEncodings L G) (is : List Nat) : Prop :=
-  ∀ {u : Ty} (w : Var G u), w.idx ∈ is →
-    (∀ h ∈ D.usesAt handlesC w.idx, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w.idx, x.Covered L P H) ∧
-    ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w.idx, h ∈ H') →
+    (D : Defs G) (gs : GlobalEncodings L G) (is : List (AnyVar G)) : Prop :=
+  ∀ {u : Ty} (w : Var G u), ⟨u, w⟩ ∈ is →
+    (∀ h ∈ D.usesAt handlesC w, HandleOk ds H h) ∧ (∀ x ∈ D.usesAt sendsC w, x.Covered L P H) ∧
+    ∀ H' : List HandleSite, (∀ h ∈ H', h ∈ H) → (∀ h ∈ D.usesAt handlesC w, h ∈ H') →
       Sound (fun p => CodeOk L P ds H' u p.1) (w.enc gs)
 
 theorem sendAt_prim {Γ ps : List Ty} {r : Ty} {f : Expr G Γ (.fn ps r)} {args : Exprs G Γ ps} {w : SendSite}
     (h : sendAt D f args = some w) : sendPrim f = true ∧
-      w = ⟨(args.globalCallAt? 0).map (D.usesAt handlesC), args.closeSiteAt? 2⟩ := by
+      w = ⟨(args.globalCallAt? 0).map fun x => D.usesAt handlesC x.2, args.closeSiteAt? 2⟩ := by
   unfold sendAt at h
   split at h
   · cases h; exact ⟨by assumption, rfl⟩
   · cases h
 
-theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ t) {i : Nat}
+theorem globalCall_code {Γ : List Ty} {t : Ty} (σ : Codes L Γ) (n : Expr G Γ t) {i : AnyVar G}
     (hi : n.globalCall? = some i) (hg : GlobsOk L P ds H D gs n.globals) (ha : Avail L t) :
-    Sound (fun p => CodeOk L P ds (D.usesAt handlesC i) t p.1) (encode L gs n σ) := by
+    Sound (fun p => CodeOk L P ds (D.usesAt handlesC i.2) t p.1) (encode L gs n σ) := by
   unfold ExprAt.globalCall? at hi
   split at hi
   · rename_i v
@@ -1216,7 +1216,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       obtain ⟨hn, -, ho, -⟩ := hss
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
-          ⟨Option.map (D.usesAt handlesC) n.globalCall?, oa.closeSite?⟩ P) _ := by
+          ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
         cases hcs : oa.closeSite? with
         | none => simpa [SendSite.sitesIn, hcs] using hs'
         | some sid =>
@@ -1256,7 +1256,7 @@ theorem sendCall_sound (hC : Covers L P ds) {Γ ps : List Ty} {r : Ty} (σ : Cod
       obtain ⟨hn, -, ho, -⟩ := hss
       obtain ⟨s, hs', hsite, hΓ⟩ := ho
       have hsIn : s ∈ sitesOf (SendSite.sitesIn
-          ⟨Option.map (D.usesAt handlesC) n.globalCall?, oa.closeSite?⟩ P) _ := by
+          ⟨Option.map (fun x => D.usesAt handlesC x.2) n.globalCall?, oa.closeSite?⟩ P) _ := by
         cases hcs : oa.closeSite? with
         | none => simpa [SendSite.sitesIn, hcs] using hs'
         | some sid =>
@@ -1476,11 +1476,11 @@ section
 variable {L : Layout} {P : List AnySite} {ds : List (String × ExternalDeclaredV)} {H : List HandleSite}
 
 theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs G) → {t : Ty} → {K : List HandleSite} →
-    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v.idx, Avail L u) → (∀ s ∈ defs.usesAt sitesC v.idx, s ∈ P) →
-    (∀ h ∈ defs.usesAt handlesC v.idx, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v.idx, x.Covered L P K) →
+    (v : Var G t) → (∀ u ∈ defs.usesAt tysC v, Avail L u) → (∀ s ∈ defs.usesAt sitesC v, s ∈ P) →
+    (∀ h ∈ defs.usesAt handlesC v, HandleOk ds K h) → (∀ x ∈ defs.usesAt sendsC v, x.Covered L P K) →
     Sound (fun p => CodeOk L P ds K t p.1) (v.enc (defs.encode L))
   | _ :: _, .snoc defs u0 body, _, _, .here, ht, hs, hh, hw => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_zero, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC]
+    simp only [Defs.usesAt, Defs.uses, Var.entry_here, ExprAt.usesWith, tysC, sitesC, handlesC, sendsC]
       at ht hs hh hw
     rw [show Var.here.enc (Defs.encode L (defs.snoc u0 body)) = (if u0.outsideSteps = true then
         .error (.unencodable (.unsortable u0)) else Smt.encode L (defs.encode L) body ()) from rfl]
@@ -1499,7 +1499,7 @@ theorem Defs.encode_sound (hC : Covers L P ds) : {G : List Ty} → (defs : Defs 
           (fun h hm => ⟨hin h hm, (hh h (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hm⟩))).2⟩)
           (fun x hx => SendSite.Covered.mono (hw x (List.mem_append_right _ (List.mem_flatMap.2 ⟨_, hi, hx⟩))) (fun _ h => h) hsub)⟩⟩
   | _ :: _, .snoc defs _ _, _, _, .there v, ht, hs, hh, hw => by
-    simp only [Defs.usesAt, Defs.uses, Var.idx, List.getD_cons_succ] at ht hs hh hw
+    simp only [Defs.usesAt, Defs.uses, Var.entry_there] at ht hs hh hw
     exact Defs.encode_sound hC defs v ht hs hh hw
 
 def UsesOk (L : Layout) (P : List AnySite) (ds : List (String × ExternalDeclaredV)) (H : List HandleSite) {G Γ : List Ty}
