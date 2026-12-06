@@ -49,24 +49,16 @@ inductive LineQuestion where
   /-- Does a step of the kind go past the bounds. -/
   | bounds
   /-- Does a step of the kind break the target. -/
-  | target (g : Target)
+  | target
   /-- Does a step of the kind, tracking the response's waiting trigger, go past the bounds. -/
-  | responseBounds (g : Target)
+  | responseBounds
   /-- Do the two own kinds' steps go past the bounds. -/
-  | commuteBounds (g : Target)
+  | commuteBounds
   /-- Do the two own kinds end alike in both orders. -/
-  | commute (g : Target)
+  | commute
 deriving DecidableEq
 
 ctor_names LineQuestion
-
-def LineQuestion.ofTarget : Option Target → LineQuestion
-  | some g => .target g
-  | none => .bounds
-
-def LineQuestion.target? : LineQuestion → Option Target
-  | .bounds => none
-  | .target g | .responseBounds g | .commuteBounds g | .commute g => some g
 
 /-- The question search asks of a target. -/
 inductive SearchQuestion where
