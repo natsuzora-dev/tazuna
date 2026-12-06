@@ -233,10 +233,22 @@ inductive Defs : List Ty → Type
   | nil : Defs []
   | snoc {G} (defs : Defs G) (t : Ty) (body : Expr G [] t) : Defs (t :: G)
 
-/-- One entry per global of `G`, innermost first, read by a `Var` so no position can miss. -/
+/-- One entry per type of a context, its globals or its locals, innermost first, read by a `Var` so no position can
+miss. -/
 def GlobalTable (α : Type) : List Ty → Type
   | [] => Unit
   | _ :: G => α × GlobalTable α G
+
+def GlobalTable.append {α : Type} : {Δ Γ : List Ty} → GlobalTable α Δ → GlobalTable α Γ → GlobalTable α (Δ ++ Γ)
+  | [], _, (), ys => ys
+  | _ :: _, _, (x, xs), ys => (x, GlobalTable.append xs ys)
+
+def GlobalTable.ofFn {α : Type} (f : Nat → α) : (G : List Ty) → GlobalTable α G :=
+  go 0
+where
+  go (k : Nat) : (G : List Ty) → GlobalTable α G
+    | [] => ()
+    | _ :: G => (f k, go (k + 1) G)
 
 def Var.entry {α : Type} : {G : List Ty} → {t : Ty} → Var G t → GlobalTable α G → α
   | _ :: _, _, .here, (x, _) => x

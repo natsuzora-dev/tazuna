@@ -80,10 +80,8 @@ def awaitsAnswer : Prim → Bool
   | _ => false
 
 section
-variable (T : List TypeDecl) {G : List Ty} {L : Type} (key : L → SiteName)
+variable {G : List Ty} {L : Type} (key : L → SiteName)
 
--- A variant the table does not declare shows by its index, as only a loaded program's types reach here.
-set_option linter.tazuna.silentDefault false in
 mutual
 def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .int n => .node (.int n) []
@@ -91,9 +89,7 @@ def ofExpr {Γ : List Ty} {t : Ty} : ExprAt L G Γ t → ContentTerm (AnyVar G)
   | .bool b => .node (.bool b) []
   | .var v => .var v.idx
   | .global v => .gref ⟨_, v⟩
-  | @ExprAt.ctor _ _ _ i _ vs v es =>
-    let name := ((T[i]?.bind (·.variants[v.val]?)).map (·.name)).getD (toString v.val)
-    .node (.ctor name) (ofExprs es)
+  | @ExprAt.ctor _ _ _ _ _ vs v es => .node (.ctor (vs.get v).name) (ofExprs es)
   | .field label k _ e => .node (.field label k) [ofExpr e]
   | .index e k => .node (.index k.val) [ofExpr e]
   | .update e p => .node .update (ofExpr e :: ofPatch p)

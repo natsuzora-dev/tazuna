@@ -128,7 +128,7 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
         let ⟨vt, ve⟩ ← elabExpr cx [] v
         pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
     let body := nameSites owner body
-    let raw := Content.ofExpr T id body
+    let raw := Content.ofExpr id body
     let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
     let infos := (Content.collect raw).map (Content.info older)
     let body ← body.mapSitesM fun s => match infos.lookup s with
