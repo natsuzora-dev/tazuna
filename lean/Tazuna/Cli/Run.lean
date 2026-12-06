@@ -99,16 +99,13 @@ private def eventOf (module ctor : String) : TypeDecl := ⟨s!"{module}.Event", 
 #guard typeName [eventOf "a" "Added", eventOf "b" "Added"] [0, 1] 0 == "Event"
 end
 
--- A type that is no tuple, function or parameter has a name.
-set_option linter.tazuna.silentDefault false in
 partial def tyText (name : Nat → String) : Ty → String
-  | .tuple ts => s!"#({", ".intercalate (ts.map (tyText name))})"
-  | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText name))}) -> {tyText name r}"
-  | .param k => s!"t{k}"
   | .adt i args _ => applied (name i) (args.map (tyText name))
-  | t => match t.head? [] with
-    | some (n, args) => applied (shortName n) (args.map (tyText name))
-    | none => reprStr t
+  | t => match t.head [] with
+    | .named n args => applied (shortName n) (args.map (tyText name))
+    | .tuple ts => s!"#({", ".intercalate (ts.map (tyText name))})"
+    | .fn ps r => s!"fn({", ".intercalate (ps.map (tyText name))}) -> {tyText name r}"
+    | .param k => s!"t{k}"
 
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → String) : Unencodable → String
   | .function t => s!"a value of {tyText name t} is a function where a term is needed"

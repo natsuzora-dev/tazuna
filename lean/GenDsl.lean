@@ -49,13 +49,12 @@ def moduleHead (m : DslModule) : String :=
 
 partial def gleamTy (tvars : List String) (t : Ty) : String :=
   if t = Ty.rules then "Rules" else match t with
-  | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
-  | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
-  | .param k => tvars[k]?.getD s!"t{k}"
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
-  | t => match t.head? prelude with
-    | some (n, args) => applied (shortName n) (args.map (gleamTy tvars))
-    | none => reprStr t
+  | t => match t.head prelude with
+    | .named n args => applied (shortName n) (args.map (gleamTy tvars))
+    | .tuple ts => "#(" ++ ", ".intercalate (ts.map (gleamTy tvars)) ++ ")"
+    | .fn ps r => "fn(" ++ ", ".intercalate (ps.map (gleamTy tvars)) ++ ") -> " ++ gleamTy tvars r
+    | .param k => tvars[k]?.getD s!"t{k}"
 
 partial def surfaceTy : Surface.SurfaceTy → String
   | .con n args => (n.splitOn ".").getLast! ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")

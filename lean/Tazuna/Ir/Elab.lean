@@ -86,16 +86,13 @@ variable (T : List TypeDecl)
 
 def typeIndex (name : String) : Option Nat := T.findIdx? (·.name == name)
 
--- Message text: a type index past the table prints as `type<i>`.
-set_option linter.tazuna.silentDefault false in
 partial def showTy : Ty → String
-  | .tuple ts => "#(" ++ ", ".intercalate (ts.map showTy) ++ ")"
-  | .fn ps r => "fn(" ++ ", ".intercalate (ps.map showTy) ++ ") -> " ++ showTy r
-  | .param k => s!"param{k}"
   | .dsl .closure [t] | .dsl .effectClosure [t] => showTy t
-  | t => match t.head? T with
-    | some (n, args) => applied n (args.map showTy)
-    | none => reprStr t
+  | t => match t.head T with
+    | .named n args => applied n (args.map showTy)
+    | .tuple ts => "#(" ++ ", ".intercalate (ts.map showTy) ++ ")"
+    | .fn ps r => "fn(" ++ ", ".intercalate (ps.map showTy) ++ ") -> " ++ showTy r
+    | .param k => s!"param{k}"
 
 partial def toTy (σ : List (String × Ty)) : SurfaceTy → Except String Ty
   | .con "Int" [] => pure .int
@@ -122,9 +119,9 @@ partial def annotationFits (σ : List (String × Ty)) : SurfaceTy → Ty → Boo
   | .var n, t => match σ.lookup n with
     | some u => (Ty.same u t).isSome
     | none => true
-  | .con n args, t => match t.head? T with
-    | some (m, ts) => n == m && args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
-    | none => false
+  | .con n args, t => match t.head T with
+    | .named m ts => n == m && args.length == ts.length && (args.zip ts).all fun (a, t) => annotationFits σ a t
+    | .tuple _ | .fn .. | .param _ => false
   | .fn ps r, .fn qs u =>
     ps.length == qs.length && (ps.zip qs).all (fun (a, t) => annotationFits σ a t) && annotationFits σ r u
   | .tuple as, .tuple ts => as.length == ts.length && (as.zip ts).all fun (a, t) => annotationFits σ a t

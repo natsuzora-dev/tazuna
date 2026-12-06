@@ -29,42 +29,62 @@ structure OpaqueType where
   doc : String
   make : List Ty → Option Ty
 
+inductive Opaque where
+  | bag | table | date | duration | instant | id
+
+def Opaque.type : Opaque → OpaqueType
+  | .bag => ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
+      fun | [t] => some (.bag t) | _ => none⟩
+  | .table => ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
+      fun | [k, v] => some (.table k v) | _ => none⟩
+  | .date => ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
+      fun | [] => some (.point .day) | _ => none⟩
+  | .duration => ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.",
+      fun | [] => some .span | _ => none⟩
+  | .instant => ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.",
+      fun | [] => some (.point .ms) | _ => none⟩
+  | .id => ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.",
+      fun | [] => some .id | _ => none⟩
+
 def opaqueTypes : List OpaqueType :=
-  [ ⟨.bag, "Bag", ["a"], "A multiset: two bags are equal when each value occurs as often in both. Where tazuna puts values in an order the spec does not write, it uses Erlang term order, the order Gleam's Erlang target compares values in; a bag compares as the list of its items in ascending order.",
-      fun | [t] => some (.bag t) | _ => none⟩,
-    ⟨.table, "Table", ["k", "v"], "A finite map from keys to values; at most one value per key. A table in the records, a machine state, a type that crosses the wire or what a kept function that returns data, such as an on_answer, captures has a plain key: Int, String, Date, Id, or a custom type or tuple of these.",
-      fun | [k, v] => some (.table k v) | _ => none⟩,
-    ⟨.date, "Date", [], "A day of the proleptic Gregorian calendar, held as its day number since 1970-01-01. A spec makes one from its day number, adds days and counts the days between two dates; `tazuna/calendar` reads its year, month, day and weekday.",
-      fun | [] => some (.point .day) | _ => none⟩,
-    ⟨.duration, "Duration", [], "A length of time, to the millisecond. Only `milliseconds`, `seconds`, `minutes` and `hours` make one from a number, so every length a spec writes names its unit; `add` sums two.",
-      fun | [] => some .span | _ => none⟩,
-    ⟨.instant, "Instant", [], "A point in time, to the millisecond. No spec can write one: it comes from a context's `now`, from an input, or from moving another by a duration.",
-      fun | [] => some (.point .ms) | _ => none⟩,
-    ⟨.tazuna, "Id", [], "An identifier a step makes fresh, or one from outside the service; ids compare with `==` only. Where tazuna needs an order (machine keys), fresh ids come in the order they were made, by step and then label, before outside ids, which come by name.",
-      fun | [] => some .id | _ => none⟩ ] ++
+  [Opaque.bag, .table, .date, .duration, .instant, .id].map Opaque.type ++
   (Dsl.all.filter (!·.kept)).map fun k => ⟨.tazuna, k.name, k.decl.2.1, k.decl.2.2,
     fun args => if args.length == k.decl.2.1.length then some (.dsl k args) else none⟩
 
+def OpaqueType.qualified (o : OpaqueType) : String := o.module.name ++ "." ++ o.name
+
 def opaqueTy? (name : String) (args : List Ty) : Option Ty :=
-  (opaqueTypes.find? (fun t => t.module.name ++ "." ++ t.name == name)).bind (·.make args)
+  (opaqueTypes.find? (·.qualified == name)).bind (·.make args)
+
+/-- What a type is written as: a name with arguments, or a tuple, function or type parameter, which have none. -/
+inductive TyHead where
+  | named (name : String) (args : List Ty)
+  | tuple (ts : List Ty)
+  | fn (ps : List Ty) (r : Ty)
+  | param (k : Nat)
 
 -- Message text: a type index past the table prints as `type<i>`.
 set_option linter.tazuna.silentDefault false in
-def Ty.head? (T : List TypeDecl) : Ty → Option (String × List Ty)
-  | .int => some ("Int", [])
-  | .str => some ("String", [])
-  | .bool => some (PreludeTy.bool.decl.name, [])
-  | .list t => some ("List", [t])
-  | .adt i args _ => some ((T[i]?.map (·.name)).getD s!"type{i}", args)
-  | .dsl k args => some (DslModule.tazuna.name ++ "." ++ k.name, args)
-  | .tuple _ | .fn .. | .param _ => none
-  | t =>
-    let args := match t with
-      | .bag a => [a]
-      | .table k v => [k, v]
-      | _ => []
-    (opaqueTypes.find? fun o => (o.make args).any fun u => (Ty.same u t).isSome).map fun o =>
-      (o.module.name ++ "." ++ o.name, args)
+def Ty.head (T : List TypeDecl) : Ty → TyHead
+  | .int => .named "Int" []
+  | .str => .named "String" []
+  | .bool => .named PreludeTy.bool.decl.name []
+  | .list t => .named "List" [t]
+  | .adt i args _ => .named ((T[i]?.map (·.name)).getD s!"type{i}") args
+  | .dsl k args => .named (DslModule.tazuna.name ++ "." ++ k.name) args
+  | .bag a => .named Opaque.bag.type.qualified [a]
+  | .table k v => .named Opaque.table.type.qualified [k, v]
+  | .point .day => .named Opaque.date.type.qualified []
+  | .point .ms => .named Opaque.instant.type.qualified []
+  | .span => .named Opaque.duration.type.qualified []
+  | .id => .named Opaque.id.type.qualified []
+  | .tuple ts => .tuple ts
+  | .fn ps r => .fn ps r
+  | .param k => .param k
+
+#guard [Ty.bag .int, .table .int .str, .point .day, .point .ms, .span, .id].all fun t => match t.head [] with
+  | .named n args => (opaqueTy? n args).any fun u => (Ty.same u t).isSome
+  | _ => false
 
 def shortName (n : String) : String := (n.splitOn ".").getLast!
 
@@ -85,12 +105,11 @@ def PreludeTy.doc : PreludeTy → Option String
   | .bool | .nil | .result | .option | .next | .pickError => none
 
 partial def Ty.surface (t : Ty) : Surface.SurfaceTy :=
-  match t with
+  match t.head prelude with
   | .tuple ts => .tuple (ts.map Ty.surface)
   | .fn ps r => .fn (ps.map Ty.surface) (Ty.surface r)
-  | t => match t.head? prelude with
-    | some (n, args) => .con n (args.map Ty.surface)
-    | none => .hole (reprStr t)
+  | .named n args => .con n (args.map Ty.surface)
+  | .param _ => .hole (reprStr t)
 
 def builtinAliases : List (Surface.AliasDef × String) :=
   [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
@@ -580,13 +599,12 @@ def byName? (name : String) : Option Prim := all.find? (·.global == name)
 end Prim
 
 partial def Ty.writable (n : Nat) : Ty → Bool
-  | .tuple ts => ts.all (Ty.writable n)
-  | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
-  | .param k => k < n
   | .adt i args _ => i < prelude.length && args.all (Ty.writable n)
-  | t => match t.head? prelude with
-    | some (_, args) => args.all (Ty.writable n)
-    | none => false
+  | t => match t.head prelude with
+    | .tuple ts => ts.all (Ty.writable n)
+    | .fn ps r => ps.all (Ty.writable n) && Ty.writable n r
+    | .param k => k < n
+    | .named _ args => args.all (Ty.writable n)
 
 #guard Prim.all.all fun p =>
   (p.sig.ret :: p.sig.params.map (·.ty)).all (Ty.writable p.sig.tvars.length) &&
