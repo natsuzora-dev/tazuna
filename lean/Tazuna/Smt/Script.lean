@@ -47,10 +47,10 @@ def DatatypeNames.reach (dts : List Datatype) : DatatypeNames → STerm → Data
 def DatatypeNames.of (dts : List Datatype) (vars : List SmtSort) : DatatypeNames :=
   vars.foldl (DatatypeNames.reachSort dts) ⟨#[], Array.replicate dts.length none⟩
 
+-- A datatype the text does not declare gets a number past the declared ones, so the solver rejects the script
+-- (`Answer.failed`) instead of reading another datatype.
 set_option linter.tazuna.silentDefault false in
-/-- The number of datatype `g` in the text. The walk names every datatype of the encoder's list the text reads, so
-the default, a number the script does not declare, is read only for an index the list does not have; the solver then
-rejects the script (`Answer.failed`, an engine fault) rather than answer for another datatype. -/
+/-- The number of datatype `g` in the text: the walk numbers every datatype the text reads. -/
 def DatatypeNames.name (nm : DatatypeNames) (g : Nat) : Nat := (nm.num[g]?.join).getD (nm.back.size + g)
 
 def SmtSort.rename (f : Nat → Nat) : SmtSort → SmtSort

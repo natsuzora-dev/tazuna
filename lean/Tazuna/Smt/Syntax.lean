@@ -82,7 +82,7 @@ def symbols : List (String × Sym) :=
     ([.and, .or, .eq, .lt, .le, .add, .sub, .mul, .div, .mod, .cat, .slt] : List Op2).map (fun o => (o.text, .op2 o)) ++
     [("ite", .ite), ("true", .lit true), ("false", .lit false), ("_", .under), ("is", .is)]
 
--- A symbol the table does not list is unknown, which the default says.
+-- A symbol the table does not list is unknown.
 set_option linter.tazuna.silentDefault false in
 def classify (s : String) : Sym :=
   match Name.read s.toList with

@@ -133,8 +133,8 @@ def Solver.digest (s : Solver) : IO String := do
   let out ← IO.Process.output { cmd := s.path, args := #["-version"] }
   return Sha256.hex (frame [binary, out.stdout.trimAscii.toString]).toUTF8
 
--- A sat answer names every variable its script asks for (`Answer.parse`), and a question's script asks for all of
--- them (`TypedScript.script`), so the default is never read.
+-- A model values every variable; one the answer does not name is outside its script (`Answer.parse` fails an answer
+-- that leaves out one the script asks for), so any value models it.
 set_option linter.tazuna.silentDefault false in
 def modelOf (vs : List (Nat × Val)) : Model :=
   { vars := fun n => (vs.lookup n).getD default, divZero := fun _ => 0, modZero := fun _ => 0,

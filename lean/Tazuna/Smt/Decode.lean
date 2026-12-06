@@ -76,7 +76,7 @@ def Val.args : Val → List Val
   | .ctor _ _ vals => vals
   | _ => []
 
--- A missing slot or field is fixed from any value: `intoSort` puts it in its sort whatever it was.
+-- `intoSort` maps every value into its sort, so a slot the value lacks is mapped from `default`.
 set_option linter.tazuna.silentDefault false in
 def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × List Val)
   | 0, _ => []
@@ -84,7 +84,7 @@ def fixSlots (fix : List Val → List Val) : Nat → List Val → List (Bool × 
     | .ctor _ _ (.bool b :: zs) => (b, fix zs)
     | _ => (false, fix [])) :: fixSlots fix n vals.tail
 
--- A missing slot or field is fixed from any value: `intoSort` puts it in its sort whatever it was.
+-- `intoSort` maps every value into its sort, so a field or slot the value lacks is mapped from `default`.
 set_option linter.tazuna.silentDefault false in
 mutual
 def intoSort : Ty → Val → Val

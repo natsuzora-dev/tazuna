@@ -147,7 +147,7 @@ def samess : (a b : List (Alt Ty)) → Option (PLift (a = b))
   | _, _ => none
 end
 
--- A type parameter past the arguments stays itself, unapplied.
+-- A parameter the arguments do not bind stays a parameter, as substitution leaves an unbound variable.
 set_option linter.tazuna.silentDefault false in
 mutual
 def inst (args : List Ty) : Ty → Ty

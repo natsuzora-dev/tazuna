@@ -393,7 +393,7 @@ theorem intoSort_slots {fix : List Val → List Val} {d dt n : Nat} {sv : List (
     slotsVal d dt (fixSlots fix n (slotsVal d dt sv).args) = slotsVal d dt (sv.map fun p => (p.1, fix p.2)) := by
   subst hn; simp only [slotsVal, Val.args]; rw [fixSlots_map]
 
--- The fixed items of a slot are read from its first fields, as `intoSort` reads them.
+-- As `intoSort` reads them: a slot's items from its fields, one the slot lacks from `default`.
 set_option linter.tazuna.silentDefault false in
 mutual
 theorem intoSort_relData : (t : Ty) → (x : t.den0) → (w : Val) → RelData L t x w → RelData L t x (intoSort L t w)
@@ -464,7 +464,7 @@ theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {s
     obtain ⟨q, -, rfl⟩ := List.mem_map.1 hp; exact hf _
   simpa using this
 
--- The fixed items of a slot are read from its first fields, as `intoSort` reads them.
+-- As `intoSort` reads them: a slot's items from its fields, one the slot lacks from `default`.
 set_option linter.tazuna.silentDefault false in
 mutual
 theorem intoSort_sorted : (t : Ty) → (w : Val) → Sorted L t w → Sorted L t (intoSort L t w)

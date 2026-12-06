@@ -27,14 +27,13 @@ def inputVals (hc : v.caller.isData = true) : Input v → Option (List Val)
 
 end
 
--- A field whose sort holds no value, and a layout without datatypes, have no script a solver answers.
-set_option linter.tazuna.silentDefault false in
+-- SMT-LIB keeps a selector's value only in its field's sort; where that sort holds no value, any value does.
 noncomputable def layoutField (L : Layout) (d k j : Nat) : Val := by
   classical exact match L.datatypes? with
   | some dts => if h : ∃ s w, fieldSort? dts d k j = some s ∧ Val.InSort dts s w then h.choose_spec.choose else .bool false
   | none => .bool false
 
--- The model reads only the variables a script declares; the others' value is never asked.
+-- A model values every variable; one the script does not declare is unconstrained, so any value models it.
 set_option linter.tazuna.silentDefault false in
 noncomputable def coverModel (L : Layout) (ws : List Val) : Model :=
   { vars := fun n => ws.getD n (.bool false), divZero := fun _ => 0, modZero := fun _ => 0,
