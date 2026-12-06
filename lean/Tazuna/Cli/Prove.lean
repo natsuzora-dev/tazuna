@@ -220,23 +220,19 @@ def ownDigest (key : OwnKey) : String :=
     | .query .. => "query"
   Sha256.hex s!"{word} {key.name.length}:{key.name} {key.answer.site.digest}".toUTF8
 
--- An own kind's `on_answer` is a send's, and `Content.sites` reads every send of the program.
-set_option linter.tazuna.silentDefault false in
-def ownName (info : List (SiteName × Content.Info)) (owns : List OwnKey) (key : OwnKey) : OwnName :=
+def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
   let kind : RequestKind := match key with
     | .command .. => .command
     | .query .. => .query
-  let label (k : OwnKey) : String := ((info.lookup k.answer.site.toSiteName).map (·.label)).getD "(_)"
+  let label (k : OwnKey) : String := k.answer.site.label
   let mine := ownDigest key
   let others := ((owns.filter fun k => k.name == key.name && label k == label key).map ownDigest).filter (· != mine)
   { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
 
--- A pending shape's `on_answer` is a send's, and `Content.sites` reads every send of the program.
-set_option linter.tazuna.silentDefault false in
-def answerStep (info : List (SiteName × Content.Info)) {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
     InputStep :=
   let base (sh : PendingShape e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, ((info.lookup sh.onAnswer.site.toSiteName).map (·.label)).getD "(_)")
+    (sh.external, sh.name, requesterText sh.requester, sh.onAnswer.site.label)
   let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
   let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
   let (x, n, r, p) := base shs[k]
@@ -312,8 +308,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut named : List FaultTarget := []
   let mut gapKinds : List Nat := []
   let rules := ruleNamesOf v
-  let info := Content.sites c.T c.program.defs
-  let an := answerStep info (shapes v)
+  let an := answerStep (shapes v)
   let behaviors := dedupBy (· == ·) (Tazuna.Ir.targets c.T v rules)
   let goals := behaviors.filter fun g => !g.byQuery v && only (.behavior g) none
   let initHolds := (Step.invariants (Step.State.init v)).isEmpty
@@ -363,16 +358,16 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
   let mut widenedAt : List (Target × List OwnName) := []
   let mut places : List (Target × Bool) := []
   let pairText (ks : Fin owns.length × Fin owns.length) : String :=
-    ownPairKey (ownName info owns owns[ks.1]) (ownName info owns owns[ks.2])
+    ownPairKey (ownName owns owns[ks.1]) (ownName owns owns[ks.2])
   for ((k1, k2), place) in ((L.commutePlaces v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx do
     let key1 := owns[k1]
     let key2 := owns[k2]
     let widened := [key1, key2].filterMap fun k =>
-      if exact.any (· == k) then none else some (ownName info owns k)
-    let g := Target.commute (ownName info owns key1) (ownName info owns key2)
-    ownPairs := ownPairs ++ [(ownName info owns key1, ownName info owns key2, key1, key2)]
+      if exact.any (· == k) then none else some (ownName owns k)
+    let g := Target.commute (ownName owns key1) (ownName owns key2)
+    ownPairs := ownPairs ++ [(ownName owns key1, ownName owns key2, key1, key2)]
     unless widened.isEmpty do widenedAt := widenedAt ++ [(g, widened.eraseDups)]
-    let step := LineStep.commute place (ownPairKey (ownName info owns key1) (ownName info owns key2))
+    let step := LineStep.commute place (ownPairKey (ownName owns key1) (ownName owns key2))
     let ask := L.commuteAsk c.P v senv k1 k2
     places := places ++ [(g, decide (ask = .none))]
     if ask = .none then

@@ -3,11 +3,11 @@ import Tazuna.Semantics.Uses
 
 namespace Tazuna.Ir
 
-def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨⟨"", 0⟩, ""⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
+def Fun.closed {t : Ty} (body : Expr [] [] t) (ht : t.isData = true := by rfl) : Fun t := ⟨⟨[], ⟨⟨⟨"", 0⟩, "", ""⟩, [], .nil, rfl, rfl, body⟩, ()⟩, ht⟩
 
 def EffectFun.closed {ps : List Ty} {r : Ty} (body : Expr [] [] (.fn ps r)) (hps : (Ty.tuple ps).isData = true := by rfl)
     (hr : r.isData = false := by rfl) : EffectFun ps r :=
-  ⟨⟨[], ⟨⟨⟨"", 0⟩, ""⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
+  ⟨⟨[], ⟨⟨⟨"", 0⟩, "", ""⟩, [], .nil, rfl, rfl, body⟩, ()⟩, hps, hr⟩
 
 end Tazuna.Ir
 
@@ -53,7 +53,7 @@ private def someE {Γ : List Ty} {t : Ty} (x : Expr [] Γ t) : Expr [] Γ (Ty.op
 private def noneE {Γ : List Ty} {t : Ty} : Expr [] Γ (Ty.option t) := .ctor (vs := [[t], []]) ⟨1, by simp⟩ .nil
 private def keptE {Γ : List Ty} {t : Ty} (n : Nat) (body : Expr [] [] t) (ht : t.isData = true := by rfl) :
     Expr [] Γ (.dsl .closure [t]) :=
-  .close ⟨⟨"examples", n⟩, ""⟩ .nil rfl rfl ht body
+  .close ⟨⟨"examples", n⟩, "", ""⟩ .nil rfl rfl ht body
 
 private def pingE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestCommand [.int, .str, .int, .str] rfl)

@@ -163,7 +163,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
   match gap with
-  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (Content.sites c.T c.program.defs) (shapes s.v)))) r
+  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (shapes s.v)))) r
   | none =>
     if certOk cube dead (depthBases s ds) 1 certs.toList then return .ok (.noModel (ds.size - 1))
     else return fail "the certificate of its cubes does not check"
@@ -204,7 +204,6 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
   let mut builds : Array Job := #[]
   let mut searches : Array Job := #[]
   let mut jobs : Array TargetJob := #[]
-  let info := Content.sites c.T c.program.defs
   for sv in cm.services do
     let v := sv.v
     let L := sv.L
@@ -222,7 +221,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       builds := builds.push (0, fun _ => do
         let r ← match h : kindAsks L c.T c.P v sv.senv sv.coded with
           | none => pure (.ok none)
-          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep info (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
+          | some xs => pure ((← breakAnyDead solver cache inputs v.name (answerStep (shapes v)) xs).map fun any => some (⟨xs, h⟩, any))
         anyDead.resolve r)
     for g in gs do
       let (j, r) ← Job.of do
@@ -243,7 +242,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
             if a || goal.isFalse then return none
             some <$> IO.asTask (prio := .dedicated) do
               allUnsat solver cache inputs
-                [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep info (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
+                [(["break", v.name, (Target.fault g).key, e.inp.place (answerStep (shapes v))], Thunk.mk fun _ => some (e.ask.ask goal))]
           let mut brk : Array Bool := #[]
           for t in ts do
             match t with

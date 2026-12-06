@@ -131,10 +131,6 @@ end
 
 end
 
-def ofDefs (T : List TypeDecl) : {G : List Ty} → Defs G → Array ContentTerm
-  | [], .nil => #[]
-  | _ :: _, .snoc ds _ body => (ofDefs T ds).push (ofExpr T SiteId.toSiteName body)
-
 partial def shift (d c : Nat) : ContentTerm → ContentTerm
   | .var i => .var (if i < c then i else i + d)
   | .node h kids => .node h (kids.map (shift d c))
@@ -173,9 +169,6 @@ partial def inline (defs : Array ContentTerm) : ContentTerm → ContentTerm
   | .bind n body => .bind n (inline defs body)
   | .close s caps env body => .close s caps (env.map (inline defs)) (inline defs body)
   | .var i => .var i
-
-def inlined (raw : Array ContentTerm) : Array ContentTerm :=
-  raw.foldl (fun done t => done.push (reduce 10000 (inline done t))) #[]
 
 partial def renumber (c : Nat) : ContentTerm → StateM (List Nat) ContentTerm
   | .var i => do
@@ -236,9 +229,5 @@ def info (full : Array ContentTerm) : SiteName × String × ContentTerm × Optio
         | [] => "(_)"
         | ls => s!"({", ".intercalate ls})"
       (s, { label, digest := Sha256.hex (text body (parts.foldl (fun o k => text k o) s!"send {caps} ")).toUTF8 })
-
-def sites (T : List TypeDecl) {G : List Ty} (d : Defs G) : List (SiteName × Info) :=
-  let raw := ofDefs T d
-  (raw.toList.flatMap collect).map (info (inlined raw))
 
 end Tazuna.Ir.Content

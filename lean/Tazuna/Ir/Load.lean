@@ -105,9 +105,9 @@ partial def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : Load
     let i ← modifyGet fun i => (i, i + 1)
     pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
   let raw := Content.ofExpr T id body
-  let digests := (Content.collect raw).map fun x => let (s, i) := Content.info st.content x; (s, i.digest)
-  let body ← body.mapSitesM fun s => match digests.lookup s with
-    | some d => pure { s with digest := d }
+  let infos := (Content.collect raw).map (Content.info st.content)
+  let body ← body.mapSitesM fun s => match infos.lookup s with
+    | some i => pure { s with digest := i.digest, label := i.label }
     | none => throw ⟨c.file g.name, none, s!"internal: {owner} has no content for its site {s.ordinal}", .converterBug⟩
   let next : LoadState T base :=
     { G := t :: st.G, defs := .snoc st.defs t body, pre := Defs.Prefix.snoc st.pre t body,

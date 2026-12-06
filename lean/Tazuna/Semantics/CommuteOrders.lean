@@ -35,7 +35,7 @@ end
 section Terms
 variable (σ τ : Nat → Nat) (fn : {t : Ty} → Fun t → ErlangTerm)
 
-def siteTerm (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal, .bin s.digest]
+def siteTerm (s : SiteId) : ErlangTerm := .tuple [.bin s.global, .int s.ordinal, .bin s.digest, .bin s.label]
 
 /-- A kept function by its site and captured values. The values' types are part of the term, as in every term of a
 value whose type differs between items, so that equal terms read values of one type. -/
@@ -86,11 +86,11 @@ def eraseNew (n0 i : Nat) : Nat := if i < n0 then i else n0
 abbrev orderTerm (σ : Nat → Nat) (n0 : Nat) (a : Acc v) : ErlangTerm := accTerm σ (eraseNew n0) (funTerm σ) a
 
 theorem siteTerm_inj {s s' : SiteId} (h : siteTerm s = siteTerm s') : s = s' := by
-  obtain ⟨⟨g, o⟩, d⟩ := s
-  obtain ⟨⟨g', o'⟩, d'⟩ := s'
+  obtain ⟨⟨g, o⟩, d, l⟩ := s
+  obtain ⟨⟨g', o'⟩, d', l'⟩ := s'
   simp only [siteTerm, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.bin.injEq, ErlangTerm.int.injEq,
     Int.ofNat_inj, and_true] at h
-  obtain ⟨rfl, rfl, rfl⟩ := h
+  obtain ⟨rfl, rfl, rfl, rfl⟩ := h
   rfl
 
 theorem eraseNew_wireSwap (n m k i : Nat) : eraseNew n (wireSwap n m k i) = eraseNew n i := by
