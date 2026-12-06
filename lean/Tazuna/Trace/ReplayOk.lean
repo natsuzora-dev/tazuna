@@ -453,7 +453,7 @@ def Bind.Fits (ns : Bind) (β : Key → Name) : Prop :=
 theorem Bind.Fits.of_sub {a b : Bind} {β : Key → Name} (h : a.Sub b) (hb : b.Fits β) : a.Fits β :=
   ⟨fun p hp => hb.1 p (h.ids p hp), fun p hp => hb.2 p (h.wires p hp)⟩
 
-theorem Bind.Good.fits {ns : Bind} (h : ns.Good) : ns.Fits ns.name :=
+theorem Bind.Good.fits {ns : Bind} (h : ns.Good) (β : Binding) : ns.Fits (ns.name β) :=
   ⟨fun _ hp => Bind.name_id h.one hp, fun _ hp => Bind.name_wire h.one hp⟩
 
 theorem enc_value {ns : Bind} (hg : ns.Good) {t : Ty} (he : t.encodes T = true) {x x' : t.den0} (hs : Ty.Same t x x') :
@@ -464,7 +464,7 @@ theorem enc_value {ns : Bind} (hg : ns.Good) {t : Ty} (he : t.encodes T = true) 
   obtain ⟨g1, s1, w1⟩ := Bind.bind_good (idsOf T t x) hg
   have fit : ∀ β, (ns.bind (idsOf T t x)).Fits β → ∀ i s, (ns.bind (idsOf T t x)).idName i = some s →
       β (.id i) = .id s := fun β hβ i s h => hβ.1 (i, s) (lookup_mem h)
-  obtain ⟨te, tl, h1, h2, -⟩ := enc_tree T _ _ (fit _ g1.fits) t x _ hw
+  obtain ⟨te, tl, h1, h2, -⟩ := enc_tree T _ _ (fit _ (g1.fits default)) t x _ hw
   obtain ⟨te', h1', hte⟩ := valTree_same T t x x' hs te h1
   have hperm : te'.leaves.Perm (freshKeys (idsOf T t x)) :=
     (Tree.Same.leaves hte).symm.trans (valTree_leaves T t x te h1)
@@ -1122,7 +1122,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
     ∃ inLine outs r' es, w'.lines = w.lines ++ inLine :: outs ∧ inLine.isIn = true ∧
       (∀ l ∈ outs, l.isIn = false) ∧ (∀ n, stepIn T v s w.names n inLine = .ok (r', es)) ∧
       Grows w.names (es.flatMap (Expect.keys T v r'.state.now)) w'.names ∧
-      Forall2 (TreeW T v w'.names.name r'.state.now) es outs ∧ w'.state = (step T v w.state x).state ∧
+      (∀ β, Forall2 (TreeW T v (w'.names.name β) r'.state.now) es outs) ∧ w'.state = (step T v w.state x).state ∧
       Sim P w' r'.state (seen ++ (step T v w.state x).writtenIds T x) := by
   have hk : ∀ a b, IdV.fresh a b ∈ x.ids T → ∃ n, (IdV.fresh a b, n) ∈ w.names.ids := fun a b hi =>
     hsim.seen a b (by simpa [IdV.Known] using hknown _ hi)
@@ -1163,7 +1163,7 @@ theorem input_reads (chk : Ir.Checked P T v) (ho : Ordered T v) {w : Run v} {s :
   have hst' : (step T v run1.state x) = step T v w.state x := by rw [hst]
   refine ⟨inLine, outs, step T v s x', expects v x' answerTo (step T v s x'), by simp [hlines, hli], hin, hout,
     hstep, ⟨⟨?_, ?_, fun x hx => on.covers _ (Key.mem_ids.1 hx), on.good.one.ids⟩,
-      ⟨?_, ?_, fun n hn => on.covers _ (Key.mem_wires.1 hn), on.good.one.wires⟩⟩, lw _ on.good.fits, by rw [hstate, hst'],
+      ⟨?_, ?_, fun n hn => on.covers _ (Key.mem_wires.1 hn), on.good.one.wires⟩⟩, fun β => lw _ (on.good.fits β), by rw [hstate, hst'],
     ⟨on.good, ?_, ?_, ?_, ?_, step_inv T chk.sites chk.reach s hsim.vinv x'⟩⟩
   · intro p hp
     exact on.sub.ids _ (s1.ids _ hp)
@@ -1368,9 +1368,9 @@ theorem run_reads (chk : Ir.Checked P T v) (ho : Ordered T v) :
     rw [← hr0] at hoc
     refine .cons (hstep (m + 2)) hgrow ?_ (by rw [haft]; exact hreads _)
     rw [hwin]
-    exact Multi.imp_mem (fun e he l _ h => lineW_of_treeW hgrow.one
+    exact Multi.imp_mem (fun e he l _ h => lineW_of_treeW (β := default) hgrow.one
       (fun k hk => hgrow.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hoc x0 a0 e (hes0 ▸ he)) h)
-      (Multi.of_forall2 hlw)
+      (Multi.of_forall2 (hlw default))
 
 theorem init_same (hc : v.records.comparable = true) : StateSame (State.init v) (State.init v) := by
   refine ⟨Ty.rel0_refl _ hc _, ?_, trivial, rfl, rfl, rfl⟩

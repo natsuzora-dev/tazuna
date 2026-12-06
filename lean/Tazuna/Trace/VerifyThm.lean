@@ -331,21 +331,21 @@ theorem lookup_isSome {α γ : Type} [BEq α] [LawfulBEq α] {a : α} {c : γ} :
       · cases e; simp at he
       · exact lookup_isSome h
 
-theorem Bind1.OneToOne.name_of_mem {κ : Type} [DecidableEq κ] {b : Bind1 κ} (h : b.OneToOne) {k : κ} {s : String}
-    (hk : (k, s) ∈ b) : b.name k = s := by
+theorem Bind1.OneToOne.name_of_mem {κ : Type} [DecidableEq κ] {b : Bind1 κ} {f : κ → String} (h : b.OneToOne) {k : κ} {s : String}
+    (hk : (k, s) ∈ b) : b.over f k = s := by
   obtain ⟨s', hs'⟩ := lookup_isSome hk
-  simp only [Bind1.name, hs', Option.getD_some]
+  simp only [Bind1.over, hs']
   exact h.keys k s' s (lookup_mem hs') hk
 
 theorem Bind1.OneToOne.keyOf_of_mem {κ : Type} {b : Bind1 κ} (h : b.OneToOne) {k : κ} {s : String}
     (hk : (k, s) ∈ b) : b.keyOf s = some k :=
   find_pair hk fun _ hy => h.names _ k s hy hk
 
-theorem Bind.name_id {b : Bind} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x, s) ∈ b.ids) :
-    b.name (.id x) = .id s := congrArg Name.id (h.ids.name_of_mem hx)
+theorem Bind.name_id {b : Bind} {β : Binding} (h : b.OneToOne) {x : IdV} {s : String} (hx : (x, s) ∈ b.ids) :
+    b.name β (.id x) = .id s := congrArg Name.id (h.ids.name_of_mem hx)
 
-theorem Bind.name_wire {b : Bind} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
-    b.name (.wire n) = .wire s := congrArg Name.wire (h.wires.name_of_mem hn)
+theorem Bind.name_wire {b : Bind} {β : Binding} (h : b.OneToOne) {n : Nat} {s : String} (hn : (n, s) ∈ b.wires) :
+    b.name β (.wire n) = .wire s := congrArg Name.wire (h.wires.name_of_mem hn)
 
 theorem map_inj_of {α γ : Type} {f : α → γ} (hf : ∀ a b, f a = f b → a = b) :
     {l l' : List α} → l.map f = l'.map f → l = l'
@@ -423,25 +423,25 @@ theorem Bind1.keyOf_mem {κ : Type} {b : Bind1 κ} {s : String} {k : κ} (h : b.
   have h2 : p.2 = s := by simpa using List.find?_some hp
   rw [← h2]; exact List.mem_of_find?_eq_some hp
 
-theorem Bind.undoes {b : Bind} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
-    Undoes b.ids.keyOf b.name ks := fun i s hi he => by
+theorem Bind.undoes {b : Bind} {β : Binding} (hone : b.OneToOne) {ks : List Key} (hk : ∀ k ∈ ks, b.Binds k) :
+    Undoes b.ids.keyOf (b.name β) ks := fun i s hi he => by
   obtain ⟨t, ht⟩ := hk _ hi
   rw [Bind.name_id hone ht] at he
   have hts : t = s := by injection he
   subst hts
   exact hone.ids.keyOf_of_mem ht
 
-theorem writes_of_tree {b : Bind} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
+theorem writes_of_tree {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} (hc : t.comparable = true) {x : t.den0} {w : Wire}
     {te : Tree Key} {tl : Tree Name} (h1 : valTree T t x = some te) (h2 : wireTree T t w = some tl)
-    (h3 : Tree.Same (te.map b.name) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes T t x w :=
-  tree_dec T b.ids.keyOf b.name t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
+    (h3 : Tree.Same (te.map (b.name β)) tl) (hk : ∀ k ∈ te.leaves, b.Binds k) : b.Writes T t x w :=
+  tree_dec T b.ids.keyOf (b.name β) t hc x w te tl h1 h2 h3 (Bind.undoes hone hk)
 
-theorem tree_of_writes {b : Bind} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes T t x w) :
-    ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map b.name) tl := by
+theorem tree_of_writes {b : Bind} {β : Binding} (hone : b.OneToOne) {t : Ty} {x : t.den0} {w : Wire} (h : b.Writes T t x w) :
+    ∃ te tl, valTree T t x = some te ∧ wireTree T t w = some tl ∧ Tree.Same (te.map (b.name β)) tl := by
   obtain ⟨y, hy, hs⟩ := h
-  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree T b.ids.keyOf b.name (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
+  obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree T b.ids.keyOf (b.name β) (fun _ _ h => Bind.name_id hone (Bind1.keyOf_mem h)) t w y hy
   obtain ⟨te', h1', hs'⟩ := valTree_same T t y x (Ty.same_symm hs) te h1
-  exact ⟨te', tl, h1', h2, (Tree.Same.map b.name hs').symm.trans h3⟩
+  exact ⟨te', tl, h1', h2, (Tree.Same.map (b.name β) hs').symm.trans h3⟩
 
 theorem same_rules {rs rs' : List String} {f : Key → Name} :
     Tree.Same ((Tree.bag (rs.map (Tree.atom ∘ ErlangTerm.bin))).map f) (.bag (rs'.map (Tree.atom ∘ ErlangTerm.bin))) ↔
@@ -457,9 +457,9 @@ theorem same_rules {rs rs' : List String} {f : Key → Name} :
     rw [map_inj_of (fun a b e => by simpa [Tree.erl] using e) he]; exact hl'
   · intro h; exact h.map _
 
-theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
+theorem lineW_of_treeW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
     (hk : ∀ k ∈ Expect.keys T v now e, b.Binds k) (hc : ∀ t, Expect.ty v e = some t → t.comparable = true)
-    (h : TreeW T v b.name now e l) : LineW T v b now e l := by
+    (h : TreeW T v (b.name β) now e l) : LineW T v b now e l := by
   obtain ⟨hh, bs, bl, hb, hl, hs⟩ := treeW_body h
   rw [keys_of hb] at hk
   cases e with
@@ -518,15 +518,15 @@ theorem lineW_of_treeW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     obtain ⟨tl, htl, rfl⟩ := hl
     simp only [List.map_cons, List.map_nil, Forall2, Tree.map] at hs
     obtain ⟨⟨m, hm⟩, -⟩ : b.Binds (.wire id) ∧ True := ⟨hk _ (by simp [Tree.leavess, Tree.leaves]), trivial⟩
-    have hw : b.name (.wire id) = .wire wn := Tree.same_leaf.1 hs.1
+    have hw : b.name β (.wire id) = .wire wn := Tree.same_leaf.1 hs.1
     rw [Bind.name_wire hone hm] at hw
     have hmw : m = wn := by injection hw
     subst hmw
     exact ⟨rfl, rfl, rfl, hone.wires.keyOf_of_mem hm,
       writes_of_tree hone (hc ty rfl) hte htl hs.2.1 fun k hk' => hk k (by simp [Tree.leavess, Tree.leaves, hk'])⟩
 
-theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
-    (h : LineW T v b now e l) : TreeW T v b.name now e l := by
+theorem treeW_of_lineW {b : Bind} {β : Binding} (hone : b.OneToOne) {now : Int} {e : Expect v} {l : Line}
+    (h : LineW T v b now e l) : TreeW T v (b.name β) now e l := by
   cases e with
   | answered to o =>
     cases l <;> simp only [LineW] at h
@@ -562,7 +562,7 @@ theorem treeW_of_lineW {b : Bind} (hone : b.OneToOne) {now : Int} {e : Expect v}
     obtain ⟨te, tl, h1, h2, h3⟩ := tree_of_writes hone h
     refine treeW_of (b := [.leaf (.wire id), te]) (bl := [.leaf (.wire wn), tl]) (by simp [Expect.body, h1]) rfl
       (by simp [Line.body, Expect.ty, h2]) ⟨?_, h3, trivial⟩
-    show Tree.Same (.leaf (b.name (.wire id))) _
+    show Tree.Same (.leaf (b.name β (.wire id))) _
     rw [Bind.name_wire hone (Bind1.keyOf_mem hw)]; rfl
 
 theorem mem_reading {now : Int} {es : List (Expect v)} {ls : List Line} {R : List (Tree Name)}
@@ -657,8 +657,8 @@ theorem Agrees.grows {C₀ : SpaceCandidates κ String} {b₀ b : Bind1 κ} {ks 
       exact ((hk _).1 h1).imp (fun h1 => (ha₀ p.1 p.2).2 ⟨h1, h2⟩) id,
     fun k hk' => ⟨_, (ha k _).2 ⟨(hk k).2 (.inr hk'), rfl⟩⟩, ha.one hC h⟩
 
-theorem agrees_self [DecidableEq κ] {b : Bind1 κ} (hone : b.OneToOne) (hb : ∀ k ∈ C.keys, b.Binds k)
-    (hk : ∀ p ∈ b, p.1 ∈ C.keys) : C.Agrees b b.name := fun k s =>
+theorem agrees_self [DecidableEq κ] {b : Bind1 κ} {f : κ → String} (hone : b.OneToOne) (hb : ∀ k ∈ C.keys, b.Binds k)
+    (hk : ∀ p ∈ b, p.1 ∈ C.keys) : C.Agrees b (b.over f) := fun k s =>
   ⟨fun hp => ⟨hk _ hp, hone.name_of_mem hp⟩, fun ⟨h1, he⟩ => by
     obtain ⟨t, ht⟩ := hb k h1
     exact (hone.name_of_mem ht).symm.trans he ▸ ht⟩
@@ -731,7 +731,7 @@ namespace Candidates
 variable {C : Candidates} {β : Binding}
 
 theorem name_eq (hC : C.Ok) (h : C.Has β) {b : Bind} (ha : Agrees b β C) {k : Key} (hk : k ∈ C.keys) :
-    b.name k = β.name k := by
+    b.name β k = β.name k := by
   have hone := agrees_one hC h ha
   cases k with
   | id x => exact Bind.name_id hone ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩)
@@ -859,7 +859,7 @@ theorem readFrom_sound : (lines : List (Nat × Line)) → (fuel : Nat) → (s : 
               fun k => by rw [← leavess_ets hets]; exact hkeys₁ k
             have hg := Candidates.grows_of hok₁ hβ ha ha₁ hks
             refine .cons (hst.trans hstep) hg ?_ (hr _ ha₁)
-            refine Multi.imp_mem (fun e he l _ hw => lineW_of_treeW hg.one
+            refine Multi.imp_mem (fun e he l _ hw => lineW_of_treeW (β := β) hg.one
               (fun k hk => hg.covers k (List.mem_flatMap.2 ⟨e, he, hk⟩)) (expects_comparable v hIr.2 x a e (hes ▸ he))
               (treeW_congr (fun k hk => ?_) hw))
               (reading_sound (hes ▸ expects_heads v hIr.2 x a _) hR hets (same_bag_map.1 hsame))
@@ -903,8 +903,8 @@ end
 
 end
 
-theorem Bind.name_inj {b : Bind} (h : b.OneToOne) {a c : Key} (ha : b.Binds a) (hc : b.Binds c)
-    (he : b.name a = b.name c) : a = c := by
+theorem Bind.name_inj {b : Bind} {β : Binding} (h : b.OneToOne) {a c : Key} (ha : b.Binds a) (hc : b.Binds c)
+    (he : b.name β a = b.name β c) : a = c := by
   cases a with
   | id x =>
     cases c with
@@ -1006,7 +1006,7 @@ theorem readFrom_complete {I : State v → Prop}
       rw [hst]
       dsimp only
       have hone := hgrow.one
-      have hβ' : ∀ k ∈ C.keys, β.name k = b'.name k := by
+      have hβ' : ∀ k ∈ C.keys, β.name k = b'.name β k := by
         intro k hk
         cases k with
         | id x => exact (Bind.name_id hone (hgrow.ids.keeps _ ((ha.1 x _).2 ⟨by simpa using hk, rfl⟩))).symm
@@ -1019,7 +1019,7 @@ theorem readFrom_complete {I : State v → Prop}
       dsimp only
       have hks := leavess_ets hets
       have hsame' := same_bag_map.2 hsame
-      have hperm : (Tree.leavess ets).map b'.name |>.Perm (Tree.leavess R) := by
+      have hperm : (Tree.leavess ets).map (b'.name β) |>.Perm (Tree.leavess R) := by
         have := hsame'.leaves
         simpa [Tree.leaves_map, Tree.leaves] using this
       have bindsC₀ : ∀ k ∈ C.keys, b'.Binds k := fun k hk =>
@@ -1034,8 +1034,8 @@ theorem readFrom_complete {I : State v → Prop}
         (fun x hx => by
           obtain ⟨k, hk, rfl⟩ := List.mem_map.1 (hperm.mem_iff.2 hx)
           exact ⟨k, List.mem_append_right _ hk, rfl⟩)
-      obtain ⟨hok₁, hkeys₁, hnames₁, -⟩ := Candidates.addNew_ok (β := b'.binding) hC hC₁
-      have ha₁ : Agrees b' b'.binding C₁ := by
+      obtain ⟨hok₁, hkeys₁, hnames₁, -⟩ := Candidates.addNew_ok (β := b'.over β) hC hC₁
+      have ha₁ : Agrees b' (b'.over β) C₁ := by
         have binds1 : ∀ k ∈ C₁.keys, b'.Binds k := fun k hk => ((hkeys₁ k).1 hk).elim (bindsC₀ k) (bindsK k)
         refine ⟨SpaceCandidates.agrees_self hone.ids (fun x hx => binds1 (.id x) (by simpa using hx)) fun p hp => ?_,
           SpaceCandidates.agrees_self hone.wires (fun n hn => binds1 (.wire n) (by simpa using hn)) fun p hp => ?_⟩
@@ -1048,7 +1048,7 @@ theorem readFrom_complete {I : State v → Prop}
       rw [hR]
       dsimp only
       rw [hC₁]
-      exact windowFrom_complete T v (ih hIr.1) _ C₁ b'.binding rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
+      exact windowFrom_complete T v (ih hIr.1) _ C₁ (b'.over β) rfl hok₁ hβ₁ ha₁ (fun k hk => (hkeys₁ k).2 (.inr hk))
         (fun x hx => (hnames₁ x).2 (.inr hx)) hsame' fuel
 
 theorem readFrom_iff_of {I : State v → Prop}

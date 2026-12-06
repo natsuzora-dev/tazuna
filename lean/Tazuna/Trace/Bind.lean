@@ -12,9 +12,11 @@ variable {κ : Type} [DecidableEq κ]
 
 def keyOf (b : Bind1 κ) (s : String) : Option κ := (b.find? (·.2 == s)).map (·.1)
 
--- A key the binding leaves unbound has no name; `Reads` binds every key a window shows.
-set_option linter.tazuna.silentDefault false in
-def name (b : Bind1 κ) (k : κ) : String := (b.lookup k).getD ""
+/-- The name `b` binds `k` to, else the name `f` gives it. -/
+def over (b : Bind1 κ) (f : κ → String) (k : κ) : String :=
+  match b.lookup k with
+  | some s => s
+  | none => f k
 
 def Binds (b : Bind1 κ) (k : κ) : Prop := ∃ s, (k, s) ∈ b
 

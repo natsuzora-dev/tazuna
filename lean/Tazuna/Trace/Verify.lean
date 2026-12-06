@@ -5,9 +5,10 @@ namespace Tazuna.Trace
 
 open Tazuna.Ir Tazuna.Ir.Step
 
-def Bind.binding (b : Bind) : Binding := ⟨b.ids.name, b.wires.name⟩
+/-- The names `b` binds, and `β`'s for the keys `b` leaves unbound. -/
+def Bind.over (b : Bind) (β : Binding) : Binding := ⟨b.ids.over β.ids, b.wires.over β.wires⟩
 
-abbrev Bind.name (b : Bind) : Key → Name := b.binding.name
+abbrev Bind.name (b : Bind) (β : Binding) : Key → Name := (b.over β).name
 
 inductive Unread where
   | unlisted (what : HandleKind) (name : String)
