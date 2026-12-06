@@ -629,7 +629,7 @@ theorem unrollBase_ofService (fs : List (Option (PickKind v))) :
   refine sound_bind (p := fun B0 => B0.gaps = []) ?_ fun B0 hB0 => ?_
   · unfold initBase
     refine sound_bind (sound_need fun h0 => ?_) fun S0 _ => ?_
-    · split
+    · unfold initGap; split
       · rename_i he; have := initState_ofService c hv he; simp [h0] at this
       · rfl
     obtain ⟨dts, hdts⟩ := datatypes_ofService v

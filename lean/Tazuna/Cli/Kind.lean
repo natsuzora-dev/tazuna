@@ -237,7 +237,16 @@ def Exit.code : Exit → UInt32
   | .internal => 4
   | .unfinished => 5
 
-def Exit.max (a b : Exit) : Exit := if a.ctorIdx < b.ctorIdx then b else a
+/-- How bad an exit is: a run exits with the worst of its lines' exits. -/
+def Exit.rank : Exit → Nat
+  | .ok => 0
+  | .undecided => 1
+  | .violation => 2
+  | .unfinished => 3
+  | .usage => 4
+  | .internal => 5
+
+def Exit.max (a b : Exit) : Exit := if a.rank < b.rank then b else a
 
 enum_table FaultKind
 

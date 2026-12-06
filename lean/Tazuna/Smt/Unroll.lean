@@ -265,9 +265,12 @@ def unrollSteps (S : SymState L v (shapes v)) (shown : List (Term .bool × Term 
     let r := unrollSteps o.step.after (shown ++ o.step.shows) (i + 1) o.next fs
     ⟨o.tys ++ r.tys, o.asserts ++ r.asserts, o.step :: r.steps, o.gaps ++ r.gaps, r.last⟩
 
+def initGap : EncodeGap :=
+  if (embedV L v.records (Ty.up _ v.records_data v.initial)).isSome then .layout (.type v.records)
+  else .unencodable (.slots v.records)
+
 def initBase : Except EncodeGap (UnrollBase L v senv.nT) := do
-  let S0 ← need (if (embedV L v.records (Ty.up _ v.records_data v.initial)).isSome then .layout (.type v.records)
-    else .unencodable (.slots v.records)) (initState L v)
+  let S0 ← need (initGap L v) (initState L v)
   let dts ← need (.layout (.type v.records)) L.datatypes?
   pure ⟨dts, [], [], [], [], [], S0⟩
 

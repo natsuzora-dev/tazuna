@@ -209,8 +209,7 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
       -- Unreachable while the solver answers as SMT-LIB says (`resp_cti`).
       | [] => .error s!"a model of {name} breaks no part of the response"
       | bs =>
-        let shownTrigger := if bs == [.opensLate] then [] else [trigger]
-        .ok (.model (fields ++ shownTrigger ++
+        .ok (.model (fields ++ (if bs.any (·.waiting) then [trigger] else []) ++
           [(.breaks, Json.arr (bs.map (Json.str ·.tag.name)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
@@ -344,8 +343,7 @@ def serviceItems (sv : CheckedService c) (only : Target → Option LineStep → 
       let kept := qs.filter fun q => match q.target with
         | some g => only (.fault g) (some step)
         | none => true
-      let asked := if kept.any (·.target.isSome) then kept else kept.filter (·.target.isNone)
-      items := items ++ asked.map (fun q =>
+      items := items ++ kept.map (fun q =>
           if q.goalFalse then .ready ⟨v.name, step, .ofTarget (q.target.map .fault), .unsat⟩
           else .ask v.name (.ofTarget (q.target.map .fault)) ⟨match q.target with
             | some g => ["target", v.name, (Target.fault g).key, inp.place an]

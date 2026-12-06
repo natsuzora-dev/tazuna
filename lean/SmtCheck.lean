@@ -371,7 +371,8 @@ def perSendCheck : IO Bool := do
   IO.println s!"smt-check: own kinds per send: {owns.length} kinds, not dbl and inc each at its send's site"
   return false
 
-def reshareCheck (depth : Nat) : IO Bool := do
+/-- None where the check did not finish in 30 s: its task still runs, so only exiting the process ends it. -/
+def reshareCheck (depth : Nat) : IO (Option Bool) := do
   let task := Task.spawn (prio := .dedicated) fun _ =>
     let s := (reshared depth).shared
     ((s.written []).defs.entries.size, (s.absWith s.lits).isSome)
@@ -379,13 +380,13 @@ def reshareCheck (depth : Nat) : IO Bool := do
   while !(← IO.hasFinished task) && (← IO.monoMsNow) - start < 30000 do IO.sleep 10
   unless ← IO.hasFinished task do
     IO.println "smt-check: re-shared chain: did not finish in 30 s (shared copies compared as trees?)"
-    IO.Process.exit 1
+    return none
   let (defs, abs) := task.get
   if defs != depth then
-    IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth}"; return false
+    IO.println s!"smt-check: re-shared chain: {defs} definitions, want {depth}"; return some false
   if !abs then
-    IO.println "smt-check: re-shared chain: no abstract variant"; return false
-  return true
+    IO.println "smt-check: re-shared chain: no abstract variant"; return some false
+  return some true
 
 def layoutCheck (solver : Solver) : IO Bool := do
   let x := (Term.add (.var 0) (.int 1)).share
@@ -424,18 +425,20 @@ def surrogateCheck (solver : Solver) : IO Bool := do
   | .satNoLeanValue => return true
   | a => IO.println s!"smt-check: surrogate: {repr a}, want a model with no Lean value"; return false
 
+/-- A stand-in solver at `dir / name` that prints `reply` for a script holding `not` and a sat model otherwise. -/
+def fakeSolver (solver : Solver) (dir : System.FilePath) (name reply : String) : IO Solver := do
+  let path := dir / name
+  Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
+    else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
+  IO.setAccessRights path { user := { read := true, write := true, execution := true } }
+  return { solver with path := path.toString }
+
 def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
-  let fake (name reply : String) : IO Solver := do
-    let path := dir / name
-    Smt.writeWhole path s!"#!/bin/sh\nif grep -q 'not' \"$2\"; then printf '{reply}'; \
-      else printf 'sat\\n(:reason-unknown \"\")\\n((v0 true))\\n'; fi\n"
-    IO.setAccessRights path { user := { read := true, write := true, execution := true } }
-    return { solver with path := path.toString }
   let header := solver.header
   let abs := ({ vars := [.bool], asserts := [.var 0], shows := [0] } : Script).keyed header
   let conf := ({ vars := [.bool], asserts := [.not (.not (.var 0))], shows := [0] } : Script).keyed header
   let mut ok := true
-  let crashed ← fake "crashed" "Segmentation fault\\n"
+  let crashed ← fakeSolver solver dir "crashed" "Segmentation fault\\n"
   let asked (s : Solver) (abs : Keyed) (cache : String) : IO (Option (Answer × Keyed)) :=
     s.overApprox (dir / cache) [] [.bool] [] abs (fun _ => conf)
   match ← asked crashed conf "variant" with
@@ -444,7 +447,7 @@ def failClosedCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => 
   match ← asked crashed abs "confirmation" with
   | some (.failed _, _) => pure ()
   | _ => IO.println "smt-check: fail closed: a crashed confirmation let the exact script answer"; ok := false
-  let memout ← fake "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
+  let memout ← fakeSolver solver dir "memout" "unknown\\n(:reason-unknown \"memout\")\\n"
   match ← memout.runKeyed (dir / "memout-cache") conf with
   | .solverUnknown .other =>
     if ← (dir / "memout-cache" / (conf.key ++ ".answer")).pathExists then
@@ -556,14 +559,15 @@ def falseCheck (solver : Solver) : IO Bool := do
 
 def checks : List (Solver → IO Bool) :=
   [termCheck, layoutCheck, unknownCheck, surrogateCheck, failClosedCheck, falseCheck, exprCheck, overflowCheck, freshCheck, familyCheck,
-   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck, fun _ => reshareCheck 40]
+   fun _ => ownKindsCheck, fun _ => perSendCheck, directCheck]
 
 def check (z3 : String) : IO Bool := do
   let solver ← Solver.new z3 (← RunStop.new none) (← IO.mkRef {})
   let mut ok := true
   for c in checks do
     unless ← c solver do ok := false
-  return ok
+  let some reshared ← reshareCheck 40 | IO.Process.exit 1
+  return ok && reshared
 
 def main (args : List String) : IO UInt32 := do
   match args with

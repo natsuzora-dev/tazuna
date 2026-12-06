@@ -156,6 +156,9 @@ def ownPat (k : OwnPlace L v.event) (n : Nat) : List (Term .bool) :=
   if p ≠ .any ∧ key.input.isData = true then [patT L p key.input (.sel senv.dE (L.ownCtor v.event k) 0 (.var n))]
   else []
 
+def unsatUnlessFound (k1 k2 : OwnPlace L v.event) : List (Term .bool) :=
+  if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [.bool false]
+
 def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
     Except EncodeGap (TypedScript × TypedScript) := do
   let S : SymState L v (shapes v) := SymState.vars (L := L) 0
@@ -170,9 +173,9 @@ def commuteQuestions (coded : StateCoded L v) (k1 k2 : OwnPlace L v.event) :
   let np ← need (.layout (.type (pendingTable (shapes v)))) (namesPendingT L (shapes v) S.fresh S.pending)
   let vars ← (commuteQTys v o.w).mapM fun ty => need (lacks ty) (L.sort? ty)
   let dts ← need (.layout (.type v.records)) L.datatypes?
-  let found := if ownFound P L v.event k1 && ownFound P L v.event k2 then [] else [Term.bool false]
   let script (asserts : List (Term .bool)) : TypedScript :=
-    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2, np] ++ found ++
+    ⟨dts, commuteQTys v o.w, vars, [ctx.wf, ctx.below, ctx.names] ++ tests ++ [w1, w2, n1, n2, np] ++
+      unsatUnlessFound L P v k1 k2 ++
       asking [boundsT L S.records S.machines], asserts⟩
   pure (script [Term.or (.not o.codes) (.not o.cond)],
     script ([o.codes, o.cond, o.viol] ++ ownPat L P v senv k1 n ++ ownPat L P v senv k2 (n + 1)))

@@ -108,33 +108,24 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
   if hP : Ir.SitesUnique p.defs.sites then
     let callerFindings := s.services.flatMap (fun v => v.callerRules ++ v.ruleNameRules) ++ s.caseNameRules p.types ++
       p.defs.outsideNameRules
-    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles with
-    | [] =>
-      match hm : modelFindings with
-      | _ :: _ =>
-        report (callerFindings ++ modelFindings)
-        return none
-      | [] =>
-        if hcf : !callerFindings.isEmpty then
-          report callerFindings
-          return none
+    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, hc : callerFindings,
+        hm : modelFindings with
+    | [], [], [] =>
+      have hrules : ∀ v ∈ s.services, v.ruleNameRules = [] := fun v hv =>
+        (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
+          (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hc).1).1 v hv)).2
+      if htys : s.services.all (·.loadedTys) = true then
+        if hw : s.services.all (·.wireOk) = true then
+          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
+            Ir.handles_ok h, hself⟩, rfl, hm⟩
         else
-          have hnil : callerFindings = [] := by simpa using hcf
-          have hrules : ∀ v ∈ s.services, v.ruleNameRules = [] := fun v hv =>
-            (List.append_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
-              (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hnil).1).1 v hv)).2
-          if htys : s.services.all (·.loadedTys) = true then
-            if hw : s.services.all (·.wireOk) = true then
-              return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
-                Ir.handles_ok h, hself⟩, rfl, hm⟩
-            else
-              internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
-              return none
-          else
-            internal "loading gave a state, event, caller or pending entry type a type variable"
-            return none
-    | findings =>
-      report (findings ++ callerFindings ++ modelFindings)
+          internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
+          return none
+      else
+        internal "loading gave a state, event, caller or pending entry type a type variable"
+        return none
+    | findings, callers, models =>
+      report (findings ++ callers ++ models)
       return none
   else
     internal "loading named two kept functions by one site"

@@ -68,6 +68,16 @@ def inGlobal {α T} {G0 : List Ty} {base : Defs G0} (c : LoadContext) (g : Strin
   | .ok a => pure a
   | .error f => throw ⟨c.file g, f.pos, s!"{g}: {f.message}", f.cause⟩
 
+/-- The body with each site named by its owner and its 1-based rank in source order. -/
+def nameSites {G : List Ty} {t : Ty} (owner : String) (body : ExprAt At G [] t) : ExprAt SiteName G [] t :=
+  let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
+  let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
+    modify (·.push (key p)); pure p) |>.run #[])).2
+  let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
+  Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
+    let i ← modifyGet fun i => (i, i + 1)
+    pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
+
 /-- `fuel` bounds the chain of globals elaborated one inside another; `findCycle` leaves no global reaching itself, so
 `c.globals.length` is enough and running out means a loader bug. -/
 def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext) : Nat → String → List Ty →
@@ -86,7 +96,6 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
     let st ← get
     let owner ← if args.isEmpty then pure name
       else inGlobal c g.name do pure s!"{name}({", ".intercalate (← args.mapM (showTy T))})"
-    let key (p : At) : Nat := p.line * 2 ^ 32 + p.col
     let ⟨t, body⟩ ← (inGlobal c g.name do
       let cx : ElabContext T st.G := { σ, sigs := c.globals.map fun g => (g.name, g.sig), glob := st.glob }
       let ty (s : SurfaceTy) : E Ty := match toTy T σ s with | .ok t => pure t | .error e => fail g.pos e
@@ -103,12 +112,7 @@ def demand {T : List TypeDecl} {G0 : List Ty} {base : Defs G0} (c : LoadContext)
         let want ← ty s
         let ⟨vt, ve⟩ ← elabExpr cx [] v
         pure ⟨want, ← coerce cx v.pos want vt ve⟩ : LoadM T base ((t : Ty) × ExprAt At st.G [] t))
-    let keys := (Id.run ((body.mapSitesM (m := StateM (Array Nat)) fun p => do
-      modify (·.push (key p)); pure p) |>.run #[])).2
-    let ranked := (keys.toList.zipIdx.mergeSort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 ≤ b.2)).map (·.2)
-    let body : ExprAt SiteName st.G [] t := Id.run ((body.mapSitesM (m := StateM Nat) fun _ => do
-      let i ← modifyGet fun i => (i, i + 1)
-      pure ⟨owner, ranked.idxOf i + 1⟩) |>.run' 0)
+    let body := nameSites owner body
     let raw := Content.ofExpr T id body
     let older (r : AnyVar st.G) : Content.ContentTerm Empty := r.2.entry st.content
     let infos := (Content.collect raw).map (Content.info older)
@@ -232,6 +236,17 @@ def one {α : Type} (e : Except LoadError α) : Except (List LoadError) α := e.
 
 def LoadState.empty {T : List TypeDecl} : LoadState T Defs.nil := { G := [], defs := .nil, pre := .refl, done := [], content := () }
 
+/-- Elaborates every global at its own type variables and keeps only the errors, so a global no root reaches is
+checked too; the root's elaboration (`elabRoot`) starts again from the empty state. -/
+def checkGlobals (T : List TypeDecl) (c : LoadContext) : Except (List LoadError) Unit := do
+  let (_, errors) := c.globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError)))
+    fun (st, errors) g =>
+      match (demand c c.globals.length g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) :
+          LoadM T Defs.nil Unit).run st with
+      | .ok ((), st') => (st', errors)
+      | .error e => (st, if errors.any e.same then errors else errors ++ [e])
+  unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
+
 def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prepared := do
   let fileOf (g : String) := p.sources.lookup (moduleOf g)
   let user ← one <| userTypes fileOf p.types p.aliases
@@ -241,11 +256,7 @@ def prepare (p : Surface.Program) (root : String) : Except (List LoadError) Prep
   let c : LoadContext := { sources := p.sources, globals }
   one <| findCycle c
   unless globals.any (·.name == root) do throw [⟨none, none, s!"root {root} is not defined", .converterBug⟩]
-  let (_, errors) := globals.foldl (init := ((LoadState.empty : LoadState T Defs.nil), ([] : List LoadError))) fun (st, errors) g =>
-    match (demand c globals.length g.name (g.sig.tvars.zipIdx.map fun (_, k) => Ty.param k) : LoadM T Defs.nil Unit).run st with
-    | .ok ((), st') => (st', errors)
-    | .error e => (st, if errors.any e.same then errors else errors ++ [e])
-  unless errors.isEmpty do throw (errors.mergeSort LoadError.before)
+  checkGlobals T c
   return ⟨T, c⟩
 
 def elabRoot (pr : Prepared) {G0 : List Ty} {base : Defs G0} (st : LoadState pr.T base) (name : String) (rootTy : Ty) :
