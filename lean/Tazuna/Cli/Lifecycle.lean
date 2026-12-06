@@ -73,7 +73,7 @@ def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let tally ← IO.mkRef ({} : Tally)
   let some (cm, name) ← loadModel root path opts.model | return none
   let solver ← Solver.find runStop tally
-  return some { cm, name, opts, solver := { solver with resourceLimit := cm.model.resourceLimitNat } }
+  return some { cm, name, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let unfinished := p.unfinished ++ later.flatMap (·.unfinished)

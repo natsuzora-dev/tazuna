@@ -149,6 +149,8 @@ structure CheckedModel where
   checked : Ir.CheckedSpec
   model : Ir.ModelV
   scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
+  /-- Each number the model gives is at least its floor (`ModelV.leasts`). -/
+  floors : ∀ r ∈ model.leasts, r.least ≤ r.value
 
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.records :=
@@ -167,7 +169,8 @@ def loadNamedModel (j : Json) (name : String) : CliM (Option CheckedModel) := do
       (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
       | return none
     have hscope := Ir.ModelV.scopeOf_isSome hm
-    return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))⟩
+    return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv)),
+      Ir.ModelV.floors_of_illegal hm⟩
 
 def loadModel (root path : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let some j ← readIr root path | return none

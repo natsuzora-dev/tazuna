@@ -404,8 +404,8 @@ def layoutCheck (solver : Solver) : IO Bool := do
 def unknownCheck (solver : Solver) : IO Bool := IO.FS.withTempDir fun dir => do
   let x : Term .int := .var 0
   let hard : Script := { vars := [.int], asserts := [.eq (.mul (.mul x x) x) (.add (.mul x x) (.int 7))] }
-  let k := hard.keyed { solver with resourceLimit := 1 }.header
-  match ← { solver with resourceLimit := 1 }.runKeyed dir k with
+  let k := hard.keyed { solver with resourceLimit := ⟨1, by decide⟩ }.header
+  match ← { solver with resourceLimit := ⟨1, by decide⟩ }.runKeyed dir k with
   | .solverUnknown .resourceLimit =>
     unless ← (dir / (k.key ++ ".answer")).pathExists do
       IO.println "smt-check: unknown: the answer was not kept"; return false

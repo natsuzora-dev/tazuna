@@ -545,6 +545,12 @@ def ServiceV.lists (v : ServiceV) (h : HandleSite) : Bool :=
 def Least.findings (rows : List Least) : List Finding :=
   rows.filterMap fun r => if r.value < r.least then some (.minimum r) else none
 
+theorem Least.floors_of_findings {rows : List Least} (h : Least.findings rows = []) : ∀ r ∈ rows, r.least ≤ r.value := by
+  intro r hr
+  have := List.filterMap_eq_nil_iff.1 h r hr
+  simp only [ite_eq_right_iff, reduceCtorEq, imp_false] at this
+  omega
+
 def ServiceV.leasts (v : ServiceV) : List Least :=
   ⟨v.name, "cascade", v.cascade, .zero⟩ ::
     (v.machines.filterMap fun m => m.bound.map (⟨s!"{v.name}.{m.name}", "late_by_at_most", ·, .zero⟩)) ++
@@ -783,6 +789,17 @@ def ModelV.illegal (spec : SpecV) (m : ModelV) : List Finding :=
       records ++ values ++ boundFindings
     | _ => [(Finding.of .model s!"{v.name} has more than one scope")]
   limit ++ unknown ++ perService
+
+theorem ModelV.floors_of_illegal {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
+    ∀ r ∈ m.leasts, r.least ≤ r.value := by
+  simp only [ModelV.illegal] at h
+  exact Least.floors_of_findings (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 h).1).1).1
+
+theorem ModelV.resourceLimit_pos {m : ModelV} (hf : ∀ r ∈ m.leasts, r.least ≤ r.value) : 0 < m.resourceLimitNat := by
+  have := hf _ List.mem_cons_self
+  simp only [Least.least, Floor.int] at this
+  simp only [ModelV.resourceLimitNat]
+  omega
 
 theorem ModelV.scopeOf_isSome {spec : SpecV} {m : ModelV} (h : m.illegal spec = []) :
     ∀ v ∈ spec.services, (m.scopeOf v).isSome := by
