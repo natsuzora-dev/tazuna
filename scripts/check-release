@@ -1,0 +1,52 @@
+#!/bin/sh
+# Compares the tree with the release tags, the record of what shipped, so one version never names two trees and a
+# change that breaks users never ships under a number that promises otherwise. Each surface is committed text: the DSL
+# modules, test/surface (every line kind as explain prints it, and the usage line), the trace table of docs/traces.md,
+# and the frozen traces of test/trace-format. A surface the tag does not hold puts no constraint.
+set -eu
+cd "$(dirname "$0")/.."
+
+fail() { echo "check-release: $*"; exit 1; }
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+format_of() { sed -n 's/^def formatVersion : Nat := \([0-9]*\)$/\1/p'; }
+format=$(format_of <lean/Tazuna/Trace/Run.lean)
+[ -n "$format" ] || fail "lean/Tazuna/Trace/Run.lean defines no formatVersion."
+[ -d "test/trace-format/$format" ] ||
+  fail "test/trace-format/$format is missing: each trace format keeps traces that a release must verify."
+
+# Between releases the tree carries the next version, so an engine built from it never passes for the released one.
+# The commit after the tag that pins the release's assets differs from it in the pin alone.
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null &&
+  ! git diff --quiet "v$version" -- gleam lean ':!gleam/src/tazuna/internal/engine_pin.gleam'; then
+  fail "v$version is released, and gleam/ or lean/ changed since. Run: scripts/bump <the next version>"
+fi
+
+tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) || exit 0
+changed() {
+  for f in "$@"; do
+    if git cat-file -e "$tag:$f" 2>/dev/null && ! git diff --quiet "$tag" -- "$f"; then return 0; fi
+  done
+  return 1
+}
+
+# Before 1.0 a minor version may break users, after it only a major one.
+parts() { echo "$1" | sed -n 's/^\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2/p'; }
+set -- $(parts "${tag#v}") $(parts "$version")
+if [ "$1" = 0 ]; then level=minor; else level=major; fi
+if [ "$1" = 0 ] && [ "$3" = 0 ]; then raised=$([ "$4" -gt "$2" ] && echo y || echo n); else
+  raised=$([ "$3" -gt "$1" ] && echo y || echo n); fi
+if [ "$raised" = n ] && changed $(git ls-files gleam/src/tazuna.gleam 'gleam/src/tazuna/*.gleam' | grep -v /internal/) \
+  test/surface/lines.jsonl test/surface/usage.txt; then
+  fail "the DSL, a line kind or the usage line changed since $tag, so $version must be a new $level version."
+fi
+
+tag_format=$(git show "$tag:lean/Tazuna/Trace/Run.lean" 2>/dev/null | format_of || true)
+[ -n "$tag_format" ] || exit 0
+[ "$format" -ge "$tag_format" ] || fail "formatVersion is $format, less than $tag's $tag_format."
+if [ "$format" = "$tag_format" ]; then
+  # Only the table is the format; the prose around it may change.
+  table() { sed -n '/^<!-- gen-dsl: line kinds -->$/,/^<!-- gen-dsl: end -->$/p'; }
+  [ "$(git show "$tag:docs/traces.md" | table)" = "$(table <docs/traces.md)" ] &&
+    ! changed $(git ls-tree -r --name-only "$tag" test/trace-format | grep /traces/ || true) ||
+    fail "the trace table or a frozen trace changed since $tag, so formatVersion must be more than $format."
+fi

@@ -256,6 +256,13 @@ def skillDoc : String → String :=
     let kinds := (Tazuna.Kind.all.filter (·.guide.next == n)).map (s!"`{·.name}`")
     s!"| {", ".intercalate kinds} | {n} |\n"))
 
+/-- Every kind's line as `explain` prints it. With the usage line, the DSL modules and the trace table, it is the text
+`scripts/check-release` compares with the last release. -/
+def linesSurface : Except String String :=
+  String.join <$> Tazuna.Kind.all.mapM fun k => match Tazuna.Kind.explainKind.line k.explainFields with
+    | .ok l => pure (l.1.print ++ "\n")
+    | .error m => throw s!"explain {k.name}: {m}"
+
 def main (args : List String) : IO UInt32 := do
   let parsed : Option (Bool × String) := match args with
     | ["--write", root] => some (true, root)
@@ -272,12 +279,16 @@ def main (args : List String) : IO UInt32 := do
   let modules ← match DslModule.all.mapM fun m => return (m, ← moduleText m) with
     | .ok ms => pure ms
     | .error m => do IO.eprintln m; return 1
+  let lines ← match linesSurface with
+    | .ok text => pure text
+    | .error m => do IO.eprintln m; return 1
   let files := (modules.map fun (m, text) => (root ++ "/gleam/src/" ++ m.path, text)) ++
     [(root ++ "/gleam/src/tazuna/internal/dsl_source.gleam", embedded modules texts),
       (root ++ "/gleam/src/tazuna/internal/kind.gleam", kindModule),
       (root ++ "/gleam/src/tazuna/internal/field.gleam", fieldModule fields),
       (root ++ "/gleam/src/tazuna/internal/protocol.gleam", protocolModule),
-      (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill))]
+      (traces, tracesDoc (← IO.FS.readFile traces)), (skill, skillDoc (← IO.FS.readFile skill)),
+      (root ++ "/test/surface/lines.jsonl", lines), (root ++ "/test/surface/usage.txt", Cli.usage ++ "\n")]
   let read (p : String) : IO String := do if ← System.FilePath.pathExists p then IO.FS.readFile p else pure ""
   let stale ← files.filterM fun (path, text) => do pure ((← read path) != text)
   if stale.isEmpty then return 0

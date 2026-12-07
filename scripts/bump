@@ -1,0 +1,41 @@
+#!/bin/sh
+# Moves the package to another version: gleam.toml, every copy the hook compares with it (the engine's, the empty pin's,
+# the Engine.version golden, the IR fixtures' stamp, the links to the tag), and a changelog entry for it. The hook then
+# proves no copy was missed. A version in prose is left to the writer, since only they know whether the sentence speaks
+# of the release or of history; scripts/check-doc-names names each one the bump leaves stale.
+# Usage: scripts/bump <version>
+set -eu
+cd "$(dirname "$0")/.."
+new=$1
+old=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
+[ "$new" != "$old" ] || { echo "bump: the version is already $new"; exit 1; }
+esc() { printf '%s\n' "$1" | sed 's/[.]/\\./g'; }
+o=$(esc "$old")
+in_place() { f=$1; shift; sed "$@" "$f" >"$f.bump" && mv "$f.bump" "$f"; }
+
+in_place gleam/gleam.toml -e "s/^version = \"$o\"$/version = \"$new\"/"
+in_place lean/Tazuna/Version.lean -e "s/^def Tazuna.version : String := \"$o\"$/def Tazuna.version : String := \"$new\"/"
+in_place test/e2e/Engine.version/stdout -e "s/\"version\":\"$o\"/\"version\":\"$new\"/"
+for f in $(git ls-files 'test/e2e/Internal.invalidIr/*.json'); do
+  in_place "$f" -e "s/\"tazuna\": *\"$o\"/\"tazuna\": \"$new\"/"
+done
+for f in $(git ls-files '*.md' ':!gleam/CHANGELOG.md'); do
+  in_place "$f" -e "s|/v$o/|/v$new/|g"
+done
+url=$(sed -n 's|.*"\(https://[^"]*/releases/download/\)v[^"]*".*|\1|p' gleam/src/tazuna/internal/engine_pin.gleam)
+empty=$(mktemp -d)
+scripts/engine-pin "${url}v$new" "$empty" >gleam/src/tazuna/internal/engine_pin.gleam
+rmdir "$empty"
+
+# A dated first entry is released, so the new version gets its own; an unreleased one is renamed.
+log=gleam/CHANGELOG.md
+repo=$(sed -n 's|^\[[^]]*\]: \(https://.*/releases/tag/\)v.*|\1|p' "$log" | head -1)
+if sed -n '/^## \[/{p;q;}' "$log" | grep -q ' - Unreleased$'; then
+  in_place "$log" -e "1,/^## \[/s/^## \[$o\] - Unreleased$/## [$new] - Unreleased/" -e "s|^\[$o\]: .*|[$new]: ${repo}v$new|"
+else
+  in_place "$log" -e "1,/^## \[/s/^## \[/## [$new] - Unreleased\\
+\\
+## [/" -e "1,/^\[[^]]*\]: /s|^\[|[$new]: ${repo}v$new\\
+[|"
+fi
+echo "bump: $old -> $new. Run scripts/check."

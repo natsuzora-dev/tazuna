@@ -9,6 +9,8 @@
 # written/ and never follows a link out of it. A behaviour no spec can reach (a converter or launcher bug) has IR files
 # instead of src/, ir.json among them, and each line of args runs the engine directly in the case's directory, naming
 # its IR with --ir.
+# Each test/trace-format/<n> is a case too: traces in format n, frozen once a release holds them, which the engine must
+# verify while it reads format n.
 # The kinds executable checks the goldens themselves: every line names a kind with only the fields explain names, each
 # target ends with one Target.final line, and every kind of output shows in some case.
 # Usage: test/e2e/check <the kinds executable> <engine> <the Gleam package's build/dev directory>
@@ -20,7 +22,7 @@ kinds_exe=$1
 engine=$2
 dev=$3
 # What a run prints on standard error, such as gleam build's lines, is kept in the case's stderr, shown on a failure.
-launch() { (cd "$work/$case" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' \
+launch() { (cd "$work/$name" && TAZUNA_ENGINE="$engine" erl -noshell -pa "$dev"/erlang/*/ebin -eval 'tazuna:main()' \
   -extra "$@" </dev/null 2>>stderr); }
 direct() { (cd "$case" && "$engine" "$@"); }
 # Runs each line of the case's args with the runner $1 and compares the lines and the last exit code with the case's.
@@ -38,16 +40,17 @@ run_case() {
   done <"$case/args"
   [ "$out" = "$(cat "$case/stdout")" ] || {
     printf 'e2e: %s printed\n%s\n' "$case" "$out"
-    [ ! -s "$work/$case/stderr" ] || cat "$work/$case/stderr"
+    [ ! -s "$work/$name/stderr" ] || cat "$work/$name/stderr"
     status=1
   }
   [ "$code" = "$(cat "$case/exit")" ] || { echo "e2e: $case exited $code, expected $(cat "$case/exit")"; status=1; }
 }
 status=0
-"$kinds_exe" */stdout || status=1
+"$kinds_exe" */stdout ../trace-format/*/stdout || status=1
 ../spec-package "$work/.package"
-for dir in */; do
+for dir in */ ../trace-format/*/; do
   case=${dir%/}
+  name=$(printf '%s' "$case" | tr / -)
   if grep -q '[^A-Za-z0-9./_ -]' "$case/args"; then
     echo "e2e: $case/args has a character other than letters, digits, '.', '/', '_', '-' and spaces."
     status=1
@@ -57,25 +60,25 @@ for dir in */; do
     run_case direct
     continue
   fi
-  mkdir "$work/$case"
-  cp -R "$work/.package/." "$work/$case/"
+  mkdir "$work/$name"
+  cp -R "$work/.package/." "$work/$name/"
   for part in src snapshots traces; do
-    if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$case/"; fi
+    if [ -d "$case/$part" ]; then cp -R "$case/$part" "$work/$name/"; fi
   done
-  if [ -d "$case/old" ]; then cp -R "$case/old" "$work/$case/written"; fi
+  if [ -d "$case/old" ]; then cp -R "$case/old" "$work/$name/written"; fi
   if [ -d "$case/outside" ]; then
-    cp -R "$case/outside" "$work/$case/"
-    mkdir -p "$work/$case/written"
-    ln -s ../outside "$work/$case/written/outside"
+    cp -R "$case/outside" "$work/$name/"
+    mkdir -p "$work/$name/written"
+    ln -s ../outside "$work/$name/written/outside"
   fi
   run_case launch
   if [ -d "$case/outside" ]; then
-    diff -r "$case/outside" "$work/$case/outside" >/dev/null ||
+    diff -r "$case/outside" "$work/$name/outside" >/dev/null ||
       { echo "e2e: $case changed files outside written/ through a symlink"; status=1; }
-    rm -f "$work/$case/written/outside"
+    rm -f "$work/$name/written/outside"
   fi
   if [ -d "$case/written" ]; then
-    diff -r "$case/written" "$work/$case/written" >/dev/null ||
+    diff -r "$case/written" "$work/$name/written" >/dev/null ||
       { echo "e2e: $case wrote other files than $case/written"; status=1; }
   fi
 done

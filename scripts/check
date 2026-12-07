@@ -17,6 +17,7 @@ if [ -n "$unlinted" ]; then
 fi
 scripts/layers
 (cd lean && lake build --wfail && lake exe gen-dsl ..)
+scripts/check-release
 
 gleam_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' gleam/gleam.toml)
 lean_version=$(lean/.lake/build/bin/tazuna-engine | sed -n 's/^{"kind":"Engine.version","version":"\(.*\)"}$/\1/p')
