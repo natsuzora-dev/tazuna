@@ -43,30 +43,30 @@ def moduleHead (m : DslModule) : String :=
   "//// Generated from lean/Tazuna/Ir/Builtin.lean by `lake exe gen-dsl --write ..`\n" ++
   "//// in lean/. DO NOT EDIT.\n\n" ++ m.head
 
--- Developer tool: generates the DSL's Gleam source at build time; no verdict reads it.
-set_option linter.tazuna.partialDef false in
 /-- A type as Gleam writes it. Fails on a type `Ty.writable` rejects: a declaration past the prelude or a parameter
 past `tvars`. -/
-partial def gleamTy (tvars : List String) (t : Ty) : Except String String :=
+def gleamTy (tvars : List String) (t : Ty) : Except String String :=
   if t = Ty.rules then pure "Rules" else match t with
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
-  | t => match t.head with
-    | .named n args => return applied (shortName n) (← args.mapM (gleamTy tvars))
+  | t => match _h : t.head with
+    | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u)
     | .decl i args => do
       let some d := prelude[i]? | throw s!"gen-dsl writes no Gleam name for type {i}, which is past the prelude"
-      return applied (shortName d.name) (← args.mapM (gleamTy tvars))
-    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.mapM (gleamTy tvars)) ++ ")"
-    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.mapM (gleamTy tvars)) ++ ") -> " ++ (← gleamTy tvars r)
+      return applied (shortName d.name) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u)
+    | .tuple ts => return "#(" ++ ", ".intercalate (← ts.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u) ++ ")"
+    | .fn ps r => return "fn(" ++ ", ".intercalate (← ps.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u) ++ ") -> " ++
+        (← gleamTy tvars r)
     | .param k => match tvars[k]? with
       | some v => pure v
       | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
+termination_by sizeOf t
+decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
 
--- Developer tool: generates the DSL's Gleam source at build time; no verdict reads it.
-set_option linter.tazuna.partialDef false in
-partial def surfaceTy : Surface.SurfaceTy → String
-  | .con n args => shortName n ++ (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.map surfaceTy) ++ ")")
-  | .tuple ts => "#(" ++ ", ".intercalate (ts.map surfaceTy) ++ ")"
-  | .fn ps r => "fn(" ++ ", ".intercalate (ps.map surfaceTy) ++ ") -> " ++ surfaceTy r
+def surfaceTy : Surface.SurfaceTy → String
+  | .con n args => shortName n ++
+      (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.attach.map fun ⟨a, _⟩ => surfaceTy a) ++ ")")
+  | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨t, _⟩ => surfaceTy t) ++ ")"
+  | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨p, _⟩ => surfaceTy p) ++ ") -> " ++ surfaceTy r
   | .var n | .hole n => n
 
 def docLines (doc : String) : String := s!"/// {doc}\n"
