@@ -26,7 +26,7 @@ Before 1.0, a minor version may break the DSL.
 
 #### DSL
 
-- `tazuna.spec`, `service`, `command`, `query`, `machine`, `reaction`, `external`, `source` and `response` define a spec. Invariants and a command's `accepts` and `ensures` are lists of `tazuna.rule(name, holds)`. A machine's `effect` and a reaction's `react` return a list of effects, and its timers fire with `late_by_at_most(bound:)` or `no_bound()`.
+- `tazuna.spec`, `service`, `command`, `query`, `machine`, `reaction`, `external`, `source` and `response` define a spec. Invariants and a command's or query's `accepts` and a command's `ensures` are lists of `tazuna.rule(name, holds)`, so each rule's name is a value the spec builds; an external query's `ensures` is one function of the input and the answer. A command's or query's `callers` is `outside(first, others)`, `own()` or `outside_and_own(first, others)`, so none can be written with no caller. A machine's `effect` and a reaction's `react` return a list of effects, and its timers fire with `late_by_at_most(bound:)` or `no_bound()`.
 - `tazuna.model(resource_limit:, budgets:, scopes:)` holds the scope `prove`, `explore` and `search` check in, apart from the spec. `resource_limit` is Z3's deterministic resource limit per question.
 - `tazuna.scope(service:, bounds:, explore:, search:)` groups each setting under the stage it serves. `tazuna.bounds(at_most:, except:)` bounds every bag, list and table, each machine's instances and the pending requests at `at_most` items in what `prove` and `search` consider, and `explore` keeps no state past them. Each `tazuna.bound(of:, at_most:)` in `except` gives one collection its own bound, named by `table_field`, `bag_field`, `list_field` or `machine_instances`.
 - `tazuna.explore(depth:, states:, items_at_most:, waits:, values:)` says what `explore` covers. `items_at_most` is the most items of a list, bag or table in an input it tries. `tazuna.values(of:, try:)` gives an input kind's fields values to try, by `command_input`, `query_input`, `source_input`, `external_command_input` or `external_query_input`, with `ints`, `strings`, `dates` and `outside_ids`. `explore` adds the values on both sides of each literal the spec compares a field with.
@@ -41,6 +41,7 @@ Before 1.0, a minor version may break the DSL.
 - A verdict kind names its stage and what it found, such as `Prove.proved`, `Prove.withinBounds`, `Explore.violated`, `Search.unreached` and `Undecided.unknown`. Each command ends with one `Target.final` line per target a stage judged.
 - A line whose verdict rests on the model names it and prints the scope as written: `bounds` with its `atMost` and `except`, and for `explore` also `itemsAtMost`.
 - Each line that names a target prints `only`, the `--only` prefix that keeps it.
+- `NotEnabled.answerBreaks` refuses an answer that breaks its external query's `ensures`, and names no rule.
 - Each entry of `assumes` is an object with its `tag`, the fields it is about, and `checkedBy`: `verify` or `semantics`.
 
 ### Known limits

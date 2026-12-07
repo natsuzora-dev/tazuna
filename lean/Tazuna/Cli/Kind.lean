@@ -103,7 +103,7 @@ inductive Tazuna.ExploreKind : Type
   an input of the pair's first kind, which the service accepts and which changes its state (no renaming of ids and
   instants relates the states before and after it), and right after it one of the second kind. A first kind whose
   inputs never change the state, such as an event the service ignores, has no such run, nor has a second kind whose
-  inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where explore judges the service, as for `unreached`. -/
+  inputs the state never enables there, such as an answer that breaks its query's ensures. Not "never": other inputs or a longer run may take the pair. Only where explore judges the service, as for `unreached`. -/
   | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
   in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input field takes no value or no
