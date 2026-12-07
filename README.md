@@ -24,21 +24,137 @@ tazuna writes test inputs that aim at every kind of output the spec can give, an
 Each command prints JSON lines, one finding per line, and exits with the code of its worst line.
 [Guarantees](docs/guarantees.md) states what a line claims and what it rests on.
 
-## Install
+## Get started
 
 You need Gleam 1.19.2 or later and Erlang/OTP 26 or later.
+Every release covers five platforms, on each of which its engine and z3 gave the same answers as on Linux x64: Linux x64 (glibc 2.39 or later), Linux arm64 (glibc 2.38 or later), macOS x64 and arm64 (macOS 13.3 or later), and Windows x64.
+
+<!-- scripts/check-get-started runs the blocks between these comments in CI and compares the json blocks with what they print. -->
+<!-- get-started -->
 A spec is a Gleam project that depends on tazuna:
 
 ```sh
 gleam new my_spec
 cd my_spec
 gleam add tazuna
+```
+
+Replace the contents of `src/my_spec.gleam` with this spec of a counter.
+A user adds a positive amount to the counter, so its count is never negative:
+
+```gleam
+//// A counter that users raise by a positive amount.
+
+import tazuna.{type CommandContext}
+
+pub type Records {
+  Records(count: Int)
+}
+
+pub type Event {
+  Added(amount: Int)
+}
+
+pub type Caller {
+  User
+}
+
+pub fn spec() -> tazuna.Spec {
+  tazuna.spec(services: [tazuna.any_service(counter())], externals: [])
+}
+
+pub fn model() -> tazuna.Model {
+  tazuna.model(resource_limit: 50_000_000, budgets: [], scopes: [
+    tazuna.scope(
+      service: counter(),
+      bounds: tazuna.bounds(at_most: 1, except: []),
+      explore: tazuna.explore(
+        depth: 3,
+        states: 100,
+        items_at_most: 1,
+        waits: [],
+        values: [],
+      ),
+      search: tazuna.search(steps: 3),
+    ),
+  ])
+}
+
+fn counter() -> tazuna.Service(Records) {
+  tazuna.service(
+    name: "counter",
+    initial: Records(count: 0),
+    apply: fn(ctx: tazuna.ApplyContext(Records), event) {
+      case event {
+        Added(amount) -> Records(count: ctx.records.count + amount)
+      }
+    },
+    declarations: [tazuna.declare_command(add())],
+    subscriptions: [],
+    machines: [],
+    reactions: [],
+    invariants: fn(records: Records) {
+      [#("the count is never negative", records.count >= 0)]
+    },
+    responses: [],
+    cascade: 1,
+    scenarios: [],
+  )
+}
+
+fn add() -> tazuna.Command(
+  Records,
+  Event,
+  Caller,
+  Int,
+  tazuna.Never,
+  tazuna.OutsideOnly,
+) {
+  tazuna.command(
+    name: "add",
+    callers: tazuna.outside([User]),
+    accepts: fn(amount) { [#("the amount is positive", amount > 0)] },
+    decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      Ok([Added(ctx.input)])
+    },
+    ensures: fn(_ctx, _after) { [] },
+  )
+}
+```
+
+`spec()` says what the service means: its records, the event `Added` that changes them, the command `add` that a `User` sends, and the invariant `the count is never negative`.
+`model()` says how far `prove`, `explore` and `search` look.
+
+Check the structure of the spec:
+
+```sh
 gleam run -m tazuna -- check my_spec
 ```
 
 On its first run, the launcher fetches the engine and z3 for your platform from the GitHub release of its version.
 On every run, it refuses a file whose SHA-256 differs from the one the package pins.
-Every release covers five platforms, on each of which its engine and z3 gave the same answers as on Linux x64: Linux x64 (glibc 2.39 or later), Linux arm64 (glibc 2.38 or later), macOS x64 and arm64 (macOS 13.3 or later), and Windows x64.
+`check` prints one line for the service:
+
+```json
+{"kind":"Check.passed","service":"counter"}
+```
+
+Prove the invariant:
+
+```sh
+gleam run -m tazuna -- prove my_spec
+```
+
+`prove` checks that the initial records keep the invariant.
+Then it checks that each kind of step, a run of `add` and a clock line, keeps the invariant from any state that keeps it.
+The run ends with one `Target.final` line per target, here the invariant and the cascade bound:
+
+```json
+{"kind":"Target.final","only":"counter/violated/invariant the+count+is+never+negative","service":"counter","target":{"rule":"the count is never negative","tag":"invariant"},"verdict":"Prove.proved"}
+```
+
+`Prove.proved` says that no run of the counter breaks the invariant.
+<!-- /get-started -->
 
 ## Learn tazuna
 

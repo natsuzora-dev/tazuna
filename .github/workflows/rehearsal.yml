@@ -1,7 +1,7 @@
 name: rehearsal
 
 # A published version as a user meets it, on a clean runner of each platform the README lists: the oldest Gleam and
-# OTP the README accepts, no Lean, lake or z3, and the package from Hex. The README's install commands run, then the
+# OTP the README accepts, no Lean, lake or z3, and the package from Hex. The README's getting started runs, then the
 # todo sample's spec from the version's tag, whose search must write the inputs the tag holds byte for byte; the
 # launcher fetches the engine and z3 from the GitHub release over HTTPS. The package Hex serves must be the tag's
 # gleam/src with the release's pin. The owner runs it by hand on a release candidate before the version it rehearses.
@@ -46,16 +46,8 @@ jobs:
           for tool in lean lake z3; do
             if command -v $tool; then echo "$tool is on PATH, so the rehearsal proves nothing"; exit 1; fi
           done
-      - name: The README's install commands
-        run: |
-          gleam new my_spec
-          cd my_spec
-          gleam add "tazuna@$VERSION"
-          code=0
-          gleam run -m tazuna -- check my_spec >../readme.jsonl || code=$?
-          cat ../readme.jsonl
-          echo "exit code $code"
-          [ -s ../readme.jsonl ] && ! grep -v '^{"kind":"' ../readme.jsonl
+      - name: The README's getting started, with the version from Hex, prints the lines it quotes
+        run: tag/scripts/check-get-started tag/README.md "$PWD" "$VERSION"
       - name: The package Hex served is the tag's sources and the release's pin
         run: |
           pin=tazuna/internal/engine_pin.gleam

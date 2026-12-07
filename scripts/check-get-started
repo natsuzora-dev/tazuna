@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs a doc's getting started as a newcomer would, so the doc cannot drift from the package: the lines between the
+# doc's `<!-- get-started -->` and `<!-- /get-started -->` comments, its sh blocks in order in one shell started in
+# <directory>, with its one gleam block written to src/my_spec.gleam where it appears. Every command must exit 0, and
+# every line its json blocks quote must be printed. The block's `gleam add tazuna` adds this tree's gleam/ package, or,
+# given a version, that version from Hex. A section with no such line, no gleam block or nothing marked fails.
+# Usage: scripts/check-get-started <doc.md> <directory> [<version>]
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+doc=$1
+dir=$2
+version=${3-}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+awk '/^<!-- get-started -->$/ { on = 1; next } /^<!-- \/get-started -->$/ { on = 0 } on' "$doc" >"$work/section.md"
+[ "$(grep -cx 'gleam add tazuna' "$work/section.md" || true)" = 1 ] ||
+  { echo "$doc: the get-started section holds no single line gleam add tazuna"; exit 1; }
+[ "$(grep -cx '```gleam' "$work/section.md" || true)" = 1 ] ||
+  { echo "$doc: the get-started section holds no single gleam block"; exit 1; }
+if [ -n "$version" ]; then
+  echo 'add_tazuna() { gleam add "tazuna@$TAZUNA_VERSION"; }' >"$work/run.sh"
+else
+  # gleam add takes no path, so the dependency goes into the [dependencies] that gleam new wrote.
+  cat >"$work/run.sh" <<'END'
+add_tazuna() {
+  awk -v path="$TAZUNA_PATH" '{ print } /^\[dependencies\]$/ { print "tazuna = { path = \"" path "\" }" }' gleam.toml >gleam.toml.new
+  mv gleam.toml.new gleam.toml
+}
+END
+fi
+awk '
+  /^```sh$/ { block = "sh"; next }
+  /^```gleam$/ { block = "gleam"; print "cat >src/my_spec.gleam <<'"'"'END_OF_SPEC'"'"'"; next }
+  /^```/ { if (block == "gleam") print "END_OF_SPEC"; block = ""; next }
+  block == "sh" && $0 == "gleam add tazuna" { print "add_tazuna"; next }
+  block != "" { print }
+' "$work/section.md" >>"$work/run.sh"
+(cd "$dir" && TAZUNA_PATH="$root/gleam" TAZUNA_VERSION="$version" sh -eu "$work/run.sh") >"$work/out" 2>"$work/err" || {
+  cat "$work/out" "$work/err"
+  echo "$doc: a get-started command failed"
+  exit 1
+}
+cat "$work/out"
+"$root/scripts/check-quotes" "$work/section.md" "$work/out" ||
+  { echo "$doc: the get-started section quotes a line its commands did not print"; exit 1; }
