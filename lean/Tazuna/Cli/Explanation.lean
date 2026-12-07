@@ -13,8 +13,17 @@ elab "docOf% " n:ident : term => do
   return mkStrLit (" ".intercalate ((doc.splitOn "\n").map (·.trimAscii.toString) |>.filter (!·.isEmpty)))
 
 def Basis.names : Basis → List Name
-  | .theorems ns => ns
-  | .definitional _ | .notAVerdict => []
+  | .theorems ns | .definitional _ ns => ns
+  | .notAVerdict => []
+
+/-- The theorems that the engine reads the spec's IR as the converter printed it, and no other way. -/
+def readingSpec : List Name := [`Tazuna.Ir.Surface.readProgram_print, `Tazuna.Ir.Surface.readProgram_unique]
+
+/-- The basis of a line that rests on reading the spec: its own, and the reading theorems. -/
+def Basis.reading : Basis → Basis
+  | .theorems ns => .theorems (ns ++ readingSpec)
+  | .definitional why ns => .definitional why (ns ++ readingSpec)
+  | .notAVerdict => .notAVerdict
 
 def Backing.names : Backing → List Name
   | .basis b => b.names
@@ -118,7 +127,7 @@ def FaultKind.explanation (k : FaultKind) : Explanation Basis :=
     | .ensures => docOf% Ir.Fault.ensures
     | .cascadeLimit => docOf% Ir.Fault.cascadeLimit
     | .invalidEffect => docOf% Ir.Fault.invalidEffect
-  ⟨means, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke",
+  ⟨means, .definitional "Lean runs the step (`Step.step`), and the fault is the one it ends with, naming every rule the step broke" [],
     [opt .service "from test", opt .scenario "from test", opt .scenarioStep "from test", opt .trace "from verify",
       opt .line "from verify"] ++ faultSlots k⟩
 
@@ -132,7 +141,7 @@ def TestKind.explanation : TestKind → Explanation Basis
       `Tazuna.Trace.dec_parse_print_enc, `Tazuna.Cli.scenarioTrace_reads, `Tazuna.Trace.replayAt_iff],
     [req .service, req .scenario, req .snapshot]⟩
   | .badStep => ⟨docOf% TestKind.badStep,
-    .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)",
+    .definitional "Lean runs the scenario's steps, and this one names what the service does not list, is an input the state does not enable, or carries an id no out line showed (`Trace.BadStep`)" [],
     [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
       ⟨.what, .when [([.cause], named)], some (([.command, .query, .machine, .source] : List Trace.HandleKind).map (·.ctorName))⟩, onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
       onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
@@ -166,7 +175,7 @@ def ProveKind.explanation : ProveKind → Explanation Basis
     [req .service, req .target, req .only, req .assumes, req .scope]⟩
 where
   initEvaluated : Basis := .definitional
-    "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts"
+    "Lean evaluates the service's invariants at its initial state (`Step.invariants`), where every run starts" []
   target : List LineField := [.target, .tag]
   commute : List String := [Cli.Target.Tag.commute.name]
   stepped : List String := Ir.FaultTarget.Tag.all.map (·.name) ++ [Cli.Target.Tag.response.name]
@@ -238,9 +247,19 @@ def Verdict.finalBasis (t : Cli.Target.Tag) (v : Verdict) : Option Basis :=
   | _, _, .theorems ns => some (.theorems (ns ++ [`Tazuna.Cli.finalKind_isSome]))
   | _, _, b => some b
 
+def Backing.reading : Backing → Backing
+  | .basis b => .basis b.reading
+  | .ofVerdict byVerdict => .ofVerdict fun t v => (byVerdict t v).map Basis.reading
+
 namespace Kind
 
-def explanation : Kind → Explanation Backing
+/-- Whether a line of the kind rests on the engine's reading of the spec's IR: all but the launcher's own. -/
+def readsSpec : Kind → Bool
+  | buildFailed => false
+  | restricted k => k.byEngine
+  | _ => true
+
+def ownExplanation : Kind → Explanation Backing
   | internal k => k.explanation.lift
   | usage k => k.explanation.lift
   | buildFailed => ⟨docOf% Kind.buildFailed,
@@ -288,6 +307,10 @@ def explanation : Kind → Explanation Backing
   | targetFinal => ⟨docOf% Kind.targetFinal, .ofVerdict Verdict.finalBasis,
       [req .service, req .target, req .only, req .verdict]⟩
 
+def explanation (k : Kind) : Explanation Backing :=
+  let e := k.ownExplanation
+  if k.readsSpec then { e with backedBy := e.backedBy.reading } else e
+
 #guard all.all fun k => (Shape.slotProblems k.explanation.slots).isEmpty
 
 #guard let used := all.flatMap fun k => (Shape.obj k.explanation.slots).fields
@@ -297,7 +320,7 @@ def backing : List Name := all.flatMap (·.explanation.backedBy.names)
 
 def bare : List String := all.filterMap fun k =>
   let backsNothing (b : Basis) (exit : Exit) : Bool := match b, exit with
-    | .theorems [], _ | .definitional "", _ | .notAVerdict, .violation => true
+    | .theorems [], _ | .definitional "" _, _ | .notAVerdict, .violation => true
     | _, _ => false
   let bare := match k.explanation.backedBy with
     | .basis b => backsNothing b k.exit
@@ -362,7 +385,8 @@ def explainFields (k : Kind) : List (LineField × Json) :=
   let e := k.explanation
   let basisFields (b : Basis) : List (LineField × Json) := (.tag, Json.str b.tag.name) :: match b with
     | .theorems ns => [(.backedBy, Json.arr (ns.map (Json.str ·.toString)).toArray)]
-    | .definitional why => [(.reason, Json.str why)]
+    | .definitional why [] => [(.reason, Json.str why)]
+    | .definitional why ns => [(.reason, Json.str why), (.backedBy, Json.arr (ns.map (Json.str ·.toString)).toArray)]
     | .notAVerdict => []
   let basis := match e.backedBy with
     | .basis b => basisFields b

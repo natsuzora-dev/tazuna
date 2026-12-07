@@ -12,7 +12,9 @@ open Lean (Json Name)
 /-- What backs a line, or one verdict of a `Target.final` line. -/
 inductive Basis where
   | theorems (names : List Name)
-  | definitional (why : String)
+  /-- A Lean definition computes what the line says, `why` says which; `names` are the theorems it rests on besides,
+  such as reading the spec. -/
+  | definitional (why : String) (names : List Name)
   | notAVerdict
 deriving BEq
 
@@ -30,7 +32,7 @@ ctor_tags Backing
 
 def Backing.theorems (names : List Name) : Backing := .basis (.theorems names)
 
-def Backing.definitional (why : String) : Backing := .basis (.definitional why)
+def Backing.definitional (why : String) : Backing := .basis (.definitional why [])
 
 def Backing.notAVerdict : Backing := .basis .notAVerdict
 
@@ -291,7 +293,7 @@ def kindNames : List String := Kind.all.map (·.name)
 
 def Basis.Tag.slots : Basis.Tag → List Slot
   | .theorems => [req .backedBy]
-  | .definitional => [req .reason]
+  | .definitional => [req .reason, opt .backedBy "where the line rests on reading the spec"]
   | .notAVerdict => []
 
 def basisShape : Shape :=
@@ -397,7 +399,7 @@ def LineField.spec : LineField → FieldSpec
   | .explained => ⟨"the kind explained", .enum kindNames⟩
   | .means => ⟨"what a line of the kind means", .str⟩
   | .exit => ⟨"the exit code a line of the kind gives; a command exits with its worst line's", .int⟩
-  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, and reason says which), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict and kind of target the line can carry)", basisShape⟩
+  | .basis => ⟨"what backs a line of the kind, as tag and fields: theorems (backedBy), definitional (a Lean definition computes what it says, reason says which, and backedBy, where present, the theorems it rests on besides), notAVerdict (it judges nothing), or ofVerdict (byVerdict: one of the others per verdict and kind of target the line can carry)", basisShape⟩
   | .byVerdict => ⟨"per verdict the line can carry and the kinds of target that carry it, what backs a line with it, as basis gives it", .list (.union (Basis.Tag.all.map fun t => (t.name, req .verdict :: req .targetTags :: t.slots)))⟩
   | .targetTags => ⟨"the tags a line's target carries, of the targets a line with the verdict is backed this way for", .list (.enum Cli.targetTags)⟩
   | .backedBy => ⟨"the theorems the line rests on, as lean/Tazuna/Axioms.lean names its roots", .list .str⟩
