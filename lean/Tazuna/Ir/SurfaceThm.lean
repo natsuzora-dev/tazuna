@@ -160,7 +160,7 @@ theorem readAll {α : Type} (read : Wire → Except ReadError α) (print : α �
   | x :: xs => by simp [List.mapM_cons, h x, readAll read print h xs]
 
 theorem parse_toWire (p : Program) : parse p.toWire = .ok p := by
-  simp [parse, Program.toWire, irVersion, readSources_toWire, readAll readAlias AliasDef.toWire readAlias_toWire,
+  simp [parse, Program.toWire, readSources_toWire, readAll readAlias AliasDef.toWire readAlias_toWire,
     readAll readTypeDef TypeDef.toWire readTypeDef_toWire, readAll readFunDef FunDef.toWire readFunDef_toWire,
     readAll readConstDef ConstDef.toWire readConstDef_toWire]
 

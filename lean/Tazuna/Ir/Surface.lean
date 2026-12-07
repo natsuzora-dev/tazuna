@@ -1,5 +1,6 @@
 import Tazuna.Linter
 import Tazuna.Wire
+import Tazuna.Version
 
 /-! The program the IR holds, as the converter writes it, with its printer (`Program.toWire`) and reader
 (`readProgram`). The reader returns only a program whose printed value is the one it read, so reading is the inverse
@@ -127,8 +128,6 @@ structure Program where
   aliases : List AliasDef
   functions : List FunDef
   constants : List ConstDef
-
-def irVersion : Nat := 3
 
 open Trace (Wire)
 
@@ -267,7 +266,7 @@ def Program.toWire (p : Program) : Wire :=
   .obj [("aliases", .arr (p.aliases.map AliasDef.toWire)), ("constants", .arr (p.constants.map ConstDef.toWire)),
     ("functions", .arr (p.functions.map FunDef.toWire)), ("root", .str p.root),
     ("sources", .arr (p.sources.map sourceToWire)),
-    ("tazuna_ir", .num irVersion), ("types", .arr (p.types.map TypeDef.toWire))]
+    ("tazuna", .str Tazuna.version), ("types", .arr (p.types.map TypeDef.toWire))]
 
 /-! ## Reading -/
 
@@ -542,9 +541,8 @@ def readConstDef (j : Wire) : Except ReadError ConstDef :=
 
 /-- The program `j` holds, read without checking that `j` holds nothing else. -/
 def parse (j : Wire) : Except ReadError Program := do
-  let version ← topLevel (nat j "tazuna_ir")
-  unless version == irVersion do
-    throw ⟨none, none, s!"IR version {version}; this engine reads version {irVersion}"⟩
+  -- The stamp is the engine's version, which `Cli.irWire` checks before the program is read.
+  let _ ← topLevel (str j "tazuna")
   return {
     root := ← topLevel (str j "root")
     sources := ← topLevel do (← arr j "sources").mapM fun s => readSource s.1

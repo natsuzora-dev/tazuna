@@ -1,4 +1,4 @@
 {"kind":"Internal.invalidIr","message":"the IR's root is m.spec, but the launcher was asked for other"}
-{"kind":"Internal.invalidIr","message":"not JSON: offset 125: the key constants appears twice"}
+{"kind":"Internal.invalidIr","message":"not JSON: offset 128: the key constants appears twice"}
 {"kind":"Internal.invalidIr","message":"offset 2: the IR text is not the text Lean prints for its value"}
-{"kind":"Internal.invalidIr","message":"IR version 2; this engine reads version 3"}
+{"kind":"Internal.invalidIr","message":"the IR is tazuna 0.6.1's, and this engine is tazuna 0.7.0's"}

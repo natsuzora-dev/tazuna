@@ -11,7 +11,7 @@ Version   Linter
 Sha256    Linter
 Enum      Linter
 Wire      Linter
-Ir        Linter Sha256 Enum Wire
+Ir        Linter Version Sha256 Enum Wire
 Semantics Linter Ir Enum
 Trace     Linter Ir Semantics Wire
 Smt       Linter Version Sha256 Ir Semantics

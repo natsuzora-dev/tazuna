@@ -4,9 +4,9 @@
 
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import tazuna/internal/engine_pin
 import tazuna/internal/json.{type Json, Array, Object, Str}
 import tazuna/internal/names.{type Global}
-import tazuna/internal/protocol
 
 pub type At {
   At(line: Int, col: Int)
@@ -222,7 +222,7 @@ pub fn references(e: Expr) -> List(#(Global, At)) {
 
 pub fn to_json(p: Program) -> Json {
   Object([
-    #("tazuna_ir", json.Int(protocol.ir_version)),
+    #("tazuna", Str(engine_pin.version)),
     #("root", name_json(p.root)),
     #(
       "sources",

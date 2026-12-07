@@ -1,4 +1,4 @@
 check other --ir ir.json
 check m --ir duplicate-key.json
 check m --ir ir.json
-check m --ir version-2.json
+check m --ir other-version.json

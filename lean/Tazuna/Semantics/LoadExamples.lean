@@ -74,7 +74,7 @@ def alias (name : String) (params : List String) (ty : Json) (l : Nat := 1) : Js
   Json.mkObj [("name", name), ("params", arr (params.map Json.str)), ("ty", ty), ("at", pos l 1)]
 
 def program (types functions constants : List Json) (root : String := "m.main") (aliases : List Json := []) : Json :=
-  Json.mkObj [("tazuna_ir", 3), ("root", root), ("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
+  Json.mkObj [("tazuna", Json.str Tazuna.version), ("root", root), ("sources", arr [json% {"module": "m", "path": "src/m.gleam"}]),
     ("types", arr types), ("aliases", arr aliases), ("functions", arr functions), ("constants", arr constants)]
 
 def box : Json := typeDecl "m.Box" [("Box", [(some "left", I), (some "right", S)])]
@@ -299,6 +299,6 @@ def useTwice (ann : Json) : Json := block 40 3 [
 
 #guard verdict (Ty.fn [] Ty.spec) (withMain I (int 40 3 "1")) == "src/m.gleam:40:1: root m.main has type fn() -> Int; it must be fn() -> tazuna.Spec"
 
-#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"tazuna_ir\" in {\"functions\":[],\"types\":[]}"
+#guard verdict rootStr (json% {"types": [], "functions": []}) == "missing \"tazuna\" in {\"functions\":[],\"types\":[]}"
 
 end Tazuna.Ir.LoadExamples
