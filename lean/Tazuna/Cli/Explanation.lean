@@ -89,6 +89,7 @@ def Restricted.contract : Restricted → String
   | .incomparable => docOf% Restricted.incomparable
   | .keptCapture => docOf% Restricted.keptCapture
   | .structureValue => docOf% Restricted.structureValue
+  | .functionChoice => docOf% Restricted.functionChoice
   | .shadowedImport => docOf% Restricted.shadowedImport
   | .mixedReference => docOf% Restricted.mixedReference
   | .multiVariantUpdate => docOf% Restricted.multiVariantUpdate
@@ -219,8 +220,7 @@ def UndecidedKind.explanation : UndecidedKind → Explanation Basis
     undecidedSlots ++ [onTag .step [.question] steppedQuestions, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
       req .scope]⟩
   | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
-    undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds; for search, \
-      where the gap is at one input kind, which the step names", req .gap]⟩
+    undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds", req .gap]⟩
   | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, req .scope]⟩
 
@@ -267,7 +267,8 @@ def ownExplanation : Kind → Explanation Backing
   | buildFailed => ⟨docOf% Kind.buildFailed,
     .definitional "Gleam's compiler, which tazuna trusts with Gleam's rules, exited with an error", []⟩
   | restricted k => ⟨k.contract,
-    .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning"
+    .definitional (if k.byEngine then "elaboration refuses the program where it gives the spec no meaning, and check \
+      refuses a model where an encoding prove or search builds has no terms (`Tazuna.Smt.encodes_of_gaps`)"
       else "the launcher reads the Gleam source against its table of what the spec subset leaves out"),
     [if k.byEngine then opt .file "where the IR names the module's file" else req .file] ++ position ++ [req .message]⟩
   | illegal k => ⟨k.contract, if k = .wireType then .theorems [`Tazuna.Ir.wireTys_wire]

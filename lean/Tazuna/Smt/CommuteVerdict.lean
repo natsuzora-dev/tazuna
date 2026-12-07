@@ -31,9 +31,9 @@ inductive CommuteVerdict where
   | othersUnproved
 deriving DecidableEq, Repr
 
-def commuteVerdict (mine all : List PairStatus) (ks : List (Option KindStatus)) : CommuteVerdict :=
+def commuteVerdict (mine all : List PairStatus) (ks : List KindStatus) : CommuteVerdict :=
   if mine.any (·.target == .sat) then .unproved
-  else if ks.any Option.isNone || boundUndecided ks ||
+  else if boundUndecided ks ||
       all.any (fun p => p.target == .undecided || p.bound == .undecided) then .undecided
   else if all.any (·.target == .skipped) then .skipped
   else if all.any (·.target == .sat) then .othersUnproved
@@ -56,7 +56,7 @@ def PairsRead (L : Layout) (P : List AnySite) (v : ServiceV) (senv : ServiceEnv 
 
 theorem commuteVerdict_lines {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L P v senv coded ps)
+    {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hp : PairsRead L P v senv coded ps)
     (hr : StatusesRead L P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map (·.2)) = .withinBounds)
     {F : Prop} (hcf : ∀ p ∈ L.commutePlaces v.event, CommuteCodesFit L P v p.1 p.2 ∧ F) :
     (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), ∃ a, stepAsk L P v senv coded inp = .ok a) ∧
@@ -77,13 +77,10 @@ theorem commuteVerdict_lines {mine : List PairStatus}
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.any_eq_false, beq_iff_eq] at hund hskip hsat
   refine ⟨fun inp hinp => ?_, fun p hpl => ?_⟩
   · rw [← hr.1] at hinp
-    obtain ⟨⟨inp', k?⟩, hq, rfl⟩ := List.mem_map.1 hinp
-    cases k? with
-    | none => exact absurd (hund.1.1 none (List.mem_map_of_mem hq)) (by decide)
-    | some k =>
-      obtain ⟨gs, qs, hqs, -⟩ := hr.2 _ hq k rfl
-      obtain ⟨a, ha, -⟩ := questions_bound hqs
-      exact ⟨a, ha⟩
+    obtain ⟨⟨inp', k⟩, hq, rfl⟩ := List.mem_map.1 hinp
+    obtain ⟨gs, qs, hqs, -⟩ := hr.2 _ hq
+    obtain ⟨a, ha, -⟩ := questions_bound hqs
+    exact ⟨a, ha⟩
   · obtain ⟨st, hst, hreads⟩ := hp p hpl
     have hm : st ∈ ps.map (·.2) := List.mem_map.2 ⟨_, hst, rfl⟩
     cases st with
@@ -102,7 +99,7 @@ theorem commuteVerdict_within (c : CheckedSpec) (hv : v ∈ c.spec.services) (hL
     (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v} (hinit : Step.invariants (Step.State.init v) = [])
     {mine : List PairStatus}
     {ps : List ((OwnPlace L v.event × OwnPlace L v.event) × PairStatus)}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hp : PairsRead L c.P v senv coded ps)
+    {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hp : PairsRead L c.P v senv coded ps)
     (hr : StatusesRead L c.P v senv coded ks) (h : commuteVerdict mine (ps.map (·.2)) (ks.map
     (·.2)) = .withinBounds)
     {xs : List (Input v)} (hxs : ∀ a ∈ Step.Assumption.ofSteps, a.Holds (Step.State.init v) xs) {x : Input v}

@@ -1,4 +1,4 @@
-import Tazuna.Cli.Run
+import Tazuna.Cli.Model
 import Tazuna.Trace.Run
 import Tazuna.Smt.Prove
 import Tazuna.Semantics.After
@@ -250,30 +250,6 @@ def respReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes
           [(.breaks, Json.arr (bs.map (Json.str ·.tag.name)).toArray)]))
     | _, _, _ => .error s!"a model of {name} does not decode"
 
-def ownDigest (key : OwnKey) : String :=
-  let word := match key with
-    | .command .. => "command"
-    | .query .. => "query"
-  Sha256.hex s!"{word} {key.name.length}:{key.name} {key.answer.site.digest}".toUTF8
-
-def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
-  let kind : RequestKind := match key with
-    | .command .. => .command
-    | .query .. => .query
-  let label (k : OwnKey) : String := k.answer.site.label
-  let mine := ownDigest key
-  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map ownDigest).filter (· != mine)
-  { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
-
-def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
-    InputStep :=
-  let base (sh : PendingShape e) : String × String × String × String :=
-    (sh.external, sh.name, requesterText sh.requester, sh.onAnswer.site.label)
-  let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
-  let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
-  let (x, n, r, p) := base shs[k]
-  .answer x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
-
 def effectWire {e : Ty} : EffectV e → Show Wire
   | .request r => do pure (.obj [(LineField.request.toKey, .str r.name), (LineField.input.toKey, ← wireOf r.input r.value)])
   | .own (.command name _ i _ value _) => do
@@ -317,10 +293,6 @@ def commuteReport (L : Layout) (k1 k2 : OwnPlace L v.event) (place : Nat) (a b :
     -- Unreachable while the solver answers as SMT-LIB says (`commute_decode`).
     | _, _, _ => .error s!"a model of {(Target.commute a b).key} does not decode"
 
-def gapItems (L : Layout) (report : LineAnswer → Report) (r : Unencodable) :
-    Except String (List (Item (Obligation (Except String Report)))) :=
-  (gapLine c.T L r).map fun gap => [.ready (report (.undecided ⟨.unencodable, by decide⟩ [gap]))]
-
 theorem map_mapIdx_attach {α β : Type} (l : List α) (f : Nat → {x // x ∈ l} → β) (g : β → α)
     (h : ∀ i x, g (f i x) = x.1) : (l.attach.mapIdx f).map g = l := by
   apply List.ext_getElem (by simp)
@@ -333,10 +305,8 @@ def kindsOf (sv : CheckedService c) (only : Target → Option String → Bool) :
     let step := inp.step (answerStep (shapes sv.v)) sv.source
     { inp, mem := hinp, index := k, step, place := inp.place (answerStep (shapes sv.v)) sv.source,
       keeps := fun t => only t (some step.text),
-      ask := Sound.got (stepAsk sv.L c.P sv.v sv.senv sv.coded inp)
-        (stepAsk_ofService sv.mem sv.senv inp (proveInputs_sub hinp)),
-      qs := Sound.got (questions sv.L c.P sv.v sv.senv sv.coded inp)
-        (questions_ofService sv.mem sv.senv inp (proveInputs_sub hinp)) }
+      ask := okOf _ (sv.encodes.asks inp (proveInputs_sub hinp)),
+      qs := okOf _ (let ⟨_, ha⟩ := sv.encodes.asks inp (proveInputs_sub hinp); ⟨_, by unfold questions; rw [ha]; rfl⟩) }
 
 theorem kindsOf_inputs (sv : CheckedService c) (only : Target → Option String → Bool) :
     (kindsOf c sv only).map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v) :=
@@ -349,10 +319,9 @@ def respsOf (sv : CheckedService c) (kas : List (KindAsked sv))
     { resp, mem := hr, index := j,
       asks := kas.map fun ka =>
         { inp := ka.inp, step := ka.step, place := ka.place, keeps := ka.keeps (.response resp.name),
-          qs := match ka.ask with
-            | .error _ => none
-            | .ok ⟨a, ha⟩ => some ((Sound.got (respQuestions sv.L sv.senv resp ka.inp a)
-                (respQuestions_ofService c sv.mem hr sv.senv ka.inp a)).map fun ⟨p, hp⟩ => ⟨p, a, ha, hp⟩) },
+          qs := let ⟨a, ha⟩ := ka.ask
+            let ⟨p, hp⟩ := okOf _ (sv.encodes.resps resp hr ka.inp ka.mem a ha)
+            ⟨p, a, ha, hp⟩ },
       inputs := by rw [List.map_map]; exact hk }
 
 /-- Each commute place's questions, ordered by the two own kinds' names. -/
@@ -360,13 +329,12 @@ def pairsOf (sv : CheckedService c) (only : Target → Option String → Bool) :
   let owns := sv.L.ownsOf sv.v.event
   let nameOf (k : Fin owns.length) : OwnName := ownName owns owns[k]
   let pairText (ks : Fin owns.length × Fin owns.length) : String := ownPairKey (nameOf ks.1) (nameOf ks.2)
-  ((sv.L.commutePlaces sv.v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx.map
-    fun (ks, place) =>
+  ((sv.L.commutePlaces sv.v.event).mergeSort (fun a b => decide (pairText a ≤ pairText b))).zipIdx.attach.map
+    fun ⟨(ks, place), hks⟩ =>
       { k1 := ks.1, k2 := ks.2, place, first := nameOf ks.1, second := nameOf ks.2,
         ask := sv.L.commuteAsk c.P sv.v sv.senv ks.1 ks.2, asks := rfl,
         keeps := only (.commute (nameOf ks.1) (nameOf ks.2)) none,
-        qs := Sound.got (commuteQuestions sv.L c.P sv.v sv.senv sv.coded ks.1 ks.2)
-          (commuteQuestions_ofService sv.mem sv.senv ks.1 ks.2) }
+        qs := fun hn => okOf _ (sv.encodes.commutes ks (List.mem_mergeSort.1 (List.fst_mem_of_mem_zipIdx hks)) hn) }
 
 theorem mem_zipIdx_of_mem {α : Type} {l : List α} {x : α} (hx : x ∈ l) : ∃ i, (x, i) ∈ l.zipIdx := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hx
@@ -377,26 +345,22 @@ theorem pairsOf_places (sv : CheckedService c) (only : Target → Option String 
   intro p hp
   unfold pairsOf
   obtain ⟨i, hi⟩ := mem_zipIdx_of_mem (List.mem_mergeSort.2 hp)
-  exact ⟨_, List.mem_map_of_mem hi, rfl⟩
+  exact ⟨_, List.mem_map_of_mem (List.mem_attach _ ⟨_, hi⟩), rfl⟩
 
 abbrev StepAsked (sv : CheckedService c) : Type :=
   (inp : SymInput sv.L sv.v (shapes sv.v) sv.senv.nT) × String × {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
 
-/-- Every kind's step ask, where every kind's step encodes. -/
-def asksAll {sv : CheckedService c} : (kas : List (KindAsked sv)) →
-    Option {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)}
-  | [] => some ⟨[], rfl⟩
-  | ka :: rest => match ka.ask, asksAll rest with
-    | .ok a, some ⟨xs, h⟩ => some ⟨⟨ka.inp, ka.place, a⟩ :: xs, by simp [h]⟩
-    | _, _ => none
+/-- Every kind's step ask. -/
+def asksAll {sv : CheckedService c} (kas : List (KindAsked sv)) :
+    {xs : List (StepAsked c sv) // xs.map (·.1) = kas.map (·.inp)} :=
+  ⟨kas.map fun ka => ⟨ka.inp, ka.place, ka.ask⟩, by simp⟩
 
-/-- Each behavior target's dead questions, none where some kind's step does not encode. -/
+/-- Each behavior target's dead questions. -/
 def showsOf (sv : CheckedService c) (only : Target → Option String → Bool) (behaviors : List BehaviorTarget)
     (kas : List (KindAsked sv))
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v)) : List (ShowsAsked sv) :=
-  match asksAll c kas with
-  | none => []
-  | some ⟨xs, h⟩ => behaviors.filterMap fun g =>
+  let ⟨xs, h⟩ := asksAll c kas
+  behaviors.filterMap fun g =>
     if hq : g.byQuery sv.v = false then if only (.behavior g) none then some ⟨g, hq, xs, h.trans hk⟩ else none
     else none
 
@@ -413,23 +377,18 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
   for ka in kinds do
     let k := ka.index
     let step := ka.step
-    if ka.ask matches .ok _ then
-      for rk in resps do
-        let g := Target.response rk.resp.name
-        let some ra := rk.asks[k]? | throw s!"service {v.name}: response {rk.resp.name} has no questions at input kind {k}"
-        if ra.keeps then
-          match ra.qs with
-          | some (.ok ⟨(bq, tq), _⟩) =>
-            items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
-                boundReport (.kind v.name k step (.responseBounds rk.resp.name))⟩,
-              .ask v.name (some g) ⟨ra.name "response", tq.script,
-                respReport c v (c.checked v sv.mem) L sv.senv sv.callerData rk.resp k step ra.inp⟩]
-          | some (.error r) => items := items ++ (← gapItems c L (.kind v.name k step (.response rk.resp.name)) r)
-          | none => pure ()
-        else items := items ++ [.skipped v.name k g]
-    match ka.qs with
-    | .error r => items := items ++ (← gapItems c L (.kind v.name k step .bounds) r)
-    | .ok ⟨(_, qs), _⟩ =>
+    for rk in resps do
+      let g := Target.response rk.resp.name
+      let some ra := rk.asks[k]? | throw s!"service {v.name}: response {rk.resp.name} has no questions at input kind {k}"
+      if ra.keeps then
+        let (bq, tq) := ra.qs.1
+        items := items ++ [.ask v.name (some g) ⟨ra.name "bound", bq.script,
+            boundReport (.kind v.name k step (.responseBounds rk.resp.name))⟩,
+          .ask v.name (some g) ⟨ra.name "response", tq.script,
+            respReport c v (c.checked v sv.mem) L sv.senv sv.callerData rk.resp k step ra.inp⟩]
+      else items := items ++ [.skipped v.name k g]
+    do
+      let qs := ka.qs.1.2
       let kept := qs.filter fun q => match q.target with
         | some g => ka.keeps (.fault g)
         | none => true
@@ -439,9 +398,8 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
             answerReport c v (c.checked v sv.mem) L sv.senv sv.callerData k step q⟩) ++
         (qs.filterMap fun q => q.target.bind fun g => if kept.any (·.target == some g) then none else some (.fault g)).map
           (.skipped v.name k)
-  let named : List FaultTarget := kinds.foldl (fun acc ka => match ka.qs with
-    | .ok ⟨(gs, _), _⟩ => gs.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc
-    | .error _ => acc) []
+  let named : List FaultTarget := kinds.foldl (fun acc ka =>
+    ka.qs.1.1.foldl (fun acc g => if acc.contains g then acc else acc ++ [g]) acc) []
   let owns := L.ownsOf v.event
   let exact := Layout.exactOwns v
   -- Places whose two kinds have the same names are one target's: a line can tell them apart by nothing it prints.
@@ -459,12 +417,10 @@ def serviceItems (sv : CheckedService c) (only : Target → Option String → Bo
     for pa in ps do
       let report := Report.commute v.name pa.place a b
       unless pa.keeps do continue
-      if pa.ask = .none then
+      if hn : pa.ask = .none then
         items := items ++ [.ready (report .target .unsat)]
-        continue
-      match pa.qs with
-      | .error r => items := items ++ (← gapItems c L (report .target) r)
-      | .ok ⟨(bq, tq), _⟩ =>
+      else
+        let (bq, tq) := (pa.qs hn).1
         items := items ++ [.ask v.name (some g) ⟨pa.name "bound", bq.script, boundReport (report .bounds)⟩,
           if pa.ask = .bound then .ready (report .target .unsat)
           else .ask v.name (some g) ⟨pa.name "target", tq.script, commuteReport c v L pa.k1 pa.k2 pa.place a b⟩]
@@ -965,7 +921,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       | return ← stop s!"service {s} has dead questions and no scope"
     let some ⟨sh, hsh⟩ := ar.asked.shows.attach.find? (·.1.target == g)
       | return ← stop s!"service {s}: dead questions of {(Target.behavior g).key} that it never asked"
-    let boundOpen := ar.asked.kinds.any fun ka => (ka.kindStatus ar.ans).any (·.bound == .undecided)
+    let boundOpen := ar.asked.kinds.any fun ka => (ka.kindStatus ar.ans).bound == .undecided
     if hd : ar.dead sh.target = true ∧ boundOpen = false then
       let some ⟨_, hinit⟩ := (if hi : (Step.invariants (Step.State.init ar.sv.v)).isEmpty then
           some ⟨(), List.isEmpty_iff.1 hi⟩ else none : Option {_u : Unit // ar.InitHolds})

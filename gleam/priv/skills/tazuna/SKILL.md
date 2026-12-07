@@ -78,7 +78,8 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Restricted.recursiveType` | Keep the nested values in a table keyed by an id. |
 | `Restricted.incomparable` | Compare data instead, such as an id the value carries. |
 | `Restricted.keptCapture` | Do what the message says, such as define the function at the top level and call it by name. |
-| `Restricted.structureValue` | Give the built-in a type that holds only data, with no structure value in it. |
+| `Restricted.structureValue` | Give built-ins types that hold only data, and build structure values only in the functions that assemble the spec. |
+| `Restricted.functionChoice` | Call each function by name in its own branch, and pick the result instead of the function. |
 | `Restricted.shadowedImport` | Rename the local value, or drop the unqualified import. |
 | `Restricted.mixedReference` | Refer to the value or type one way in the module. |
 | `Restricted.multiVariantUpdate` | Build the variant with its constructor. |
@@ -89,7 +90,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.wireName` | Rename one of the two things the message names. |
 | `Illegal.owner` | Declare the handle once, on the service or external that owns it. |
 | `Illegal.unknownSource` | Fix the source's name or event type, or list the source where its events come from. |
-| `Illegal.bounds` | Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`. |
+| `Illegal.bounds` | Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`, at least as large as what the spec writes. |
 | `Illegal.wireType` | Carry data on the wire instead, such as an id. |
 | `Illegal.stateType` | Keep only data in the state, such as an id. |
 | `Illegal.minimum` | Set the number at `where` to `least` or more. |

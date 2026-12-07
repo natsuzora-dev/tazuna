@@ -44,9 +44,14 @@ inductive Tazuna.Restricted : Type
   cannot hold, a local function or a structure value, or is itself a local function; the message names the fix. -/
   | keptCapture
   /-- A structure value (a `Spec`, `Service`, `Command`, `Effect`, ...) where a structure built-in needs data: in a type
-  argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns. A
-  structure value holds functions, so it has no constant. -/
+  argument of the built-in, such as a command's input type, or in what a function the spec keeps takes or returns; or
+  one a function the spec keeps computes, by calling a structure built-in such as `tazuna.bounds` or a function that
+  returns a model or a scenario. A structure value holds functions, so it has no constant. -/
   | structureValue
+  /-- A function value that depends on the state or the input, where the solver needs a term: a function picked by a
+  `case` or an `if`, or read out of a tuple, a record or a collection. tazuna encodes a function by unfolding its body
+  at each call, which needs the function fixed by the code. -/
+  | functionChoice
   /-- A value (a function, constant or constructor) defined in a module and also imported unqualified into it: Gleam
   lets the local one win with a warning, but in a spec each name means one thing. -/
   | shadowedImport
@@ -71,7 +76,7 @@ namespace Tazuna.Restricted
 enum_table Restricted
 
 def byEngine : Restricted → Bool
-  | highCodePoint | incomparable | keptCapture | structureValue => true
+  | highCodePoint | incomparable | keptCapture | structureValue | functionChoice => true
   | unreadSyntax | float | bitArray | panic | todo | echo | letAssert | assert | listSpread | listPattern
   | stringPrefixPattern | external | foreignFunction | foreignType | recursion | recursiveType | shadowedImport
   | mixedReference | multiVariantUpdate | variantField | constructorValue | annotationNeeded | rootSpec => false

@@ -134,8 +134,9 @@ inductive Tazuna.UndecidedKind : Type
   arithmetic), and strings joined with `<>`, measured with `string.length` or put in order (bag items, machine keys). A
   smaller scope or a larger `resource_limit` may decide it. -/
   | unknown
-  /-- The encoding is not exact for what the spec uses: it has no terms for a construct of the spec, or a solver
-  model has no reading in Lean. search's solver model failed its replay in Lean: the run it decodes to does not reach
+  /-- A solver model has no reading in Lean. check refuses a spec with a construct the encoding has no terms for
+  (`Restricted.functionChoice` and the kinds `Tazuna.Smt.Unencodable.kind` gives), so no line is for one. search's
+  solver model failed its replay in Lean: the run it decodes to does not reach
   the target, because the goal read z3's own values for division by zero, a declared function or a selector on another
   constructor. Or a solver model holds a string with a surrogate code point, which no Lean string holds, so Lean has
   no state or run to read from it. -/
@@ -377,8 +378,10 @@ theorem mem_all (k : Kind) : k ∈ all := by
 def e2e : Kind → Bool
   | restricted k => k.byEngine
   | internal .convert | internal .engine => false
+  -- A solver model Lean rejects: no spec of the suite gets one, as the encoding is exact where it has terms.
+  | undecided .unencodable => false
   | internal .invalidIr | usage _ | buildFailed | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
-  | search _ | explore _ | undecided _
+  | search _ | explore _ | undecided .unknown | undecided .tryLimit
   | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
 
 def exit : Kind → Exit

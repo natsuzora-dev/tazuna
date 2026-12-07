@@ -705,11 +705,6 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   obtain ⟨dts, hdts⟩ := datatypes_ofService v
   exact sound_bind_ok (need_ok.2 hdts) trivial
 
-theorem questions_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) senv.nT)
-    (hinp : inp ∈ stepInputs v (shapes v) senv.nT (stateWidth v)) :
-    Sound (fun _ => True) (questions (Layout.ofService v bnd) c.P v senv coded inp) :=
-  sound_bind (stepAsk_ofService hv senv inp hinp) fun _ _ => trivial
-
 end
 
 mutual
@@ -854,9 +849,5 @@ end
 def EncodeGap.reported : (r : EncodeGap) → r.isLayout = false → Unencodable
   | .unencodable l, _ => l
   | .layout _, h => absurd h (by simp [EncodeGap.isLayout])
-
-def Sound.get {α : Type} {p : α → Prop} : (x : Except EncodeGap α) → Sound p x → Except Unencodable {a // p a}
-  | .ok a, h => .ok ⟨a, h⟩
-  | .error r, h => .error (r.reported h)
 
 end Tazuna.Smt

@@ -10,6 +10,7 @@ import Tazuna.Smt.Boundary
 import Tazuna.Trace.ReplayOk
 import Tazuna.Smt.SearchGoal
 import Tazuna.Trace.Verify
+import Tazuna.Smt.Encodes
 
 
 namespace Tazuna.Cli
@@ -22,21 +23,19 @@ def noLeanValue : String := "holds a string with a surrogate code point, which n
 def solverFailed (output : String) : String :=
   s!"the solver printed what does not read as an answer: {output.trimAscii}"
 
+/-- A checked service at a model's bounds, whose encodings all have terms. -/
 structure CheckedService (c : CheckedSpec) where
   v : ServiceV
   mem : v ∈ c.spec.services
   b : BoundsV v.records
   senv : ServiceEnv (Layout.ofService v b) v (shapes v)
+  encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.stepsNat
 
 def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, ServiceEnv.of L v tys (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=
   match e : ServiceEnv.of L v tys (shapes v) with
   | .ok senv => senv
   | .error _ => False.elim (by obtain ⟨_, h⟩ := h; rw [e] at h; cases h)
-
-def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
-  cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
-    ⟨v, hv, cm.bounds v hv, serviceEnvOf (serviceEnv_ofService (bnd := cm.bounds v hv) hv)⟩
 
 abbrev CheckedService.L {c : CheckedSpec} (s : CheckedService c) : Layout := Layout.ofService s.v s.b
 
@@ -81,6 +80,30 @@ def abbrevDigest (d : String) (others : List String) : String :=
   let shared (o : String) : Nat := ((d.toList.zip o.toList).takeWhile fun (a, b) => a == b).length
   String.ofList (d.toList.take (others.foldl (fun n o => max n (shared o + 1)) 4))
 
+def ownDigest (key : OwnKey) : String :=
+  let word := match key with
+    | .command .. => "command"
+    | .query .. => "query"
+  Sha256.hex s!"{word} {key.name.length}:{key.name} {key.answer.site.digest}".toUTF8
+
+def ownName (owns : List OwnKey) (key : OwnKey) : OwnName :=
+  let kind : RequestKind := match key with
+    | .command .. => .command
+    | .query .. => .query
+  let label (k : OwnKey) : String := k.answer.site.label
+  let mine := ownDigest key
+  let others := ((owns.filter fun k => k.name == key.name && label k == label key).map ownDigest).filter (· != mine)
+  { kind, name := key.name, label := label key, digest := if others.isEmpty then none else some (abbrevDigest mine others) }
+
+def answerStep {e : Ty} (shs : List (PendingShape e)) (k : Fin shs.length) :
+    InputStep :=
+  let base (sh : PendingShape e) : String × String × String × String :=
+    (sh.external, sh.name, requesterText sh.requester, sh.onAnswer.site.label)
+  let dig (sh : PendingShape e) : String := sh.onAnswer.site.digest
+  let others := ((shs.filter fun o => base o == base shs[k]).map dig).filter (· != dig shs[k])
+  let (x, n, r, p) := base shs[k]
+  .answer x n r p (if others.isEmpty then none else some (abbrevDigest (dig shs[k]) others))
+
 /-- A declared type's name in a line: its short name, followed by the shortest prefix of its digest that tells it apart
 where another type in `scope` shares the short name. None where `i` or an index in `scope` is past the type table. -/
 def typeName (T : List TypeDecl) (scope : List Nat) (i : Nat) : Option String := do
@@ -119,13 +142,13 @@ termination_by sizeOf t
 decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
 
 def _root_.Tazuna.Smt.Unencodable.text (name : Nat → Option String) : Unencodable → Option String
-  | .function t => return s!"a value of {← tyText name t} is a function where a term is needed"
-  | .equality t => return s!"== on {← tyText name t} has no term"
-  | .dynamicName => pure "a handle, command or query named by a value that is no literal"
-  | .builtin n => pure s!"the built-in {n} has no terms"
-  | .effectClosure => pure "a kept function returns effects"
-  | .unsortable t => return s!"a value of {← tyText name t} holds a type variable or a structure value"
-  | .slots t => return s!"a value the spec writes of {← tyText name t} holds more items than its bounds give"
+  | .function t => return s!"a function of type {← tyText name t} is picked by a value or read out of data, where the solver needs the code to fix it"
+  | .equality t => return s!"`==` on {← tyText name t}, which holds functions or a type variable"
+  | .dynamicName => pure "a handle, command or query is named by a value that is no literal"
+  | .builtin n => pure s!"the built-in {n} builds a structure value, which the solver has no value for"
+  | .effectClosure => pure "a function that returns effects is built as a value, which the solver has no value for"
+  | .unsortable t => return s!"a value of {← tyText name t} holds a structure value or a type variable, which the solver has no value for"
+  | .slots t => return s!"a value of {← tyText name t} the spec writes holds more items than the scope's bounds give"
   | .tableKey t => return s!"a value of {← tyText name t} holds a table whose key is no plain value"
 
 def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
@@ -136,12 +159,6 @@ def writtenFields {r : Ty} (b : BoundsV r) : List (LineField × Json) :=
 
 def runScope (left fits : Bool) (scope : List (LineField × Json)) : Option (List (LineField × Json)) :=
   if left || !fits then some scope else none
-
-/-- An `Undecided.unencodable` line's gap field. -/
-def gapLine (T : List TypeDecl) (L : Layout) (l : Unencodable) : Except String (LineField × Json) :=
-  match l.text (typeName T L.declared) with
-  | some gap => .ok (.gap, Json.str gap)
-  | none => .error "a layout or its gap names a type index past the type table"
 
 structure Options where
   model : Option String := none

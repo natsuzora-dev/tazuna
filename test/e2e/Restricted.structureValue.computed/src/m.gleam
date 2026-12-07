@@ -1,5 +1,4 @@
-//// The invariant picks a function by a `case` and calls it: a step's question has no term for a function chosen by a
-//// value.
+//// The command's decide builds a `Bounds`: the solver has no value for a structure value, so check refuses the model.
 
 import tazuna.{type CommandContext}
 import tazuna/table.{type Table}
@@ -78,6 +77,8 @@ fn see() -> tazuna.Command(
     callers: tazuna.outside([User]),
     accepts: fn(_n: Int) { [] },
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
+      let b = tazuna.bounds(at_most: ctx.input, except: [])
+      let _ = b
       Ok([Seen(ctx.input)])
     },
     ensures: fn(_ctx, _records) { [] },
@@ -85,9 +86,5 @@ fn see() -> tazuna.Command(
 }
 
 fn invariants(records: Records) -> tazuna.Rules {
-  let step = case table.size(records.seen) > 1 {
-    True -> fn(n: Int) { n + 1 }
-    False -> fn(n: Int) { n }
-  }
-  [#("in step", step(0) >= 0)]
+  [#("in step", table.size(records.seen) >= 0)]
 }

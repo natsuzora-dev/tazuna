@@ -12,10 +12,6 @@ namespace Tazuna.Cli
 
 open Tazuna.Ir Tazuna.Smt
 
-/-- An encoding's result, with its equation where it succeeds. -/
-def Sound.got {α : Type} (x : Except EncodeGap α) (h : Sound (fun _ => True) x) : Except Unencodable {a // x = .ok a} :=
-  (Sound.get x (sound_self h)).map fun ⟨a, ha⟩ => ⟨a, ha.2⟩
-
 /-- The answer read for the question named `n`, if unsat, means its script has no model. -/
 def Trusts (L : Layout) (ans : List String → Option Status) (n : List String) (q : TypedScript) : Prop :=
   ans n = some .unsat → Unsat L q
@@ -106,8 +102,8 @@ structure KindAsked where
   place : String
   /-- Whether `--only` keeps the target's question at this kind. -/
   keeps : Target → Bool
-  ask : Except Unencodable {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
-  qs : Except Unencodable {p // questions sv.L c.P sv.v sv.senv sv.coded inp = .ok p}
+  ask : {a // stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a}
+  qs : {p // questions sv.L c.P sv.v sv.senv sv.coded inp = .ok p}
 
 variable {sv}
 
@@ -123,17 +119,12 @@ def KindAsked.status (ans : List String → Option Status) (ka : KindAsked sv)
   | some g => if !ka.keeps (.fault g) then .skipped else if q.goalFalse then .unsat else statusOf ans (ka.name (some g))
   | none => statusOf ans (ka.name none)
 
-def KindAsked.kindStatus (ans : List String → Option Status) (ka : KindAsked sv) : Option KindStatus :=
-  match ka.qs with
-  | .error _ => none
-  | .ok ⟨(_, qs), _⟩ =>
-    some ⟨boundOf ((qs.filter (·.target.isNone)).map (ka.status ans)),
-      qs.filterMap fun q => q.target.map fun g => (g, ka.status ans q)⟩
+def KindAsked.kindStatus (ans : List String → Option Status) (ka : KindAsked sv) : KindStatus :=
+  ⟨boundOf ((ka.qs.1.2.filter (·.target.isNone)).map (ka.status ans)),
+    ka.qs.1.2.filterMap fun q => q.target.map fun g => (g, ka.status ans q)⟩
 
 def KindAsked.Trusted (ans : List String → Option Status) (ka : KindAsked sv) : Prop :=
-  match ka.qs with
-  | .ok ⟨(_, qs), _⟩ => ∀ q ∈ qs, Trusts sv.L ans (ka.name q.target) q.ask
-  | .error _ => True
+  ∀ q ∈ ka.qs.1.2, Trusts sv.L ans (ka.name q.target) q.ask
 
 theorem KindAsked.status_unsat {ans : List String → Option Status} {ka : KindAsked sv}
     {q : Question sv.L sv.v (shapes sv.v) sv.senv.nT} (ht : Trusts sv.L ans (ka.name q.target) q.ask)
@@ -153,15 +144,11 @@ theorem KindAsked.status_unsat {ans : List String → Option Status} {ka : KindA
     · exact .inl (ht (statusOf_unsat h))
 
 theorem KindAsked.reads {ans : List String → Option Status} {ka : KindAsked sv} (ht : ka.Trusted ans) :
-    ∀ k, ka.kindStatus ans = some k → ∃ gs qs, questions sv.L c.P sv.v sv.senv sv.coded ka.inp = .ok (gs, qs) ∧
-      k.Reads sv.L qs := by
-  intro k hk
-  unfold KindAsked.kindStatus at hk
+    ∃ gs qs, questions sv.L c.P sv.v sv.senv sv.coded ka.inp = .ok (gs, qs) ∧ (ka.kindStatus ans).Reads sv.L qs := by
+  unfold KindAsked.kindStatus
   unfold KindAsked.Trusted at ht
-  rcases e : ka.qs with _ | ⟨⟨gs, qs⟩, hq⟩
-  · rw [e] at hk; cases hk
-  · rw [e] at hk ht
-    cases hk
+  rcases e : ka.qs with ⟨⟨gs, qs⟩, hq⟩
+  · rw [e] at ht
     refine ⟨gs, qs, hq, fun hb q hq' hn => ?_, fun q hq' g hg => ?_⟩
     · have hst := boundOf_unsat hb (ka.status ans q)
         (List.mem_map.2 ⟨q, List.mem_filter.2 ⟨hq', by simp [hn]⟩, rfl⟩)
@@ -177,15 +164,15 @@ theorem statusesRead {ans : List String → Option Status} {kas : List (KindAske
     (hk : kas.map (·.inp) = proveInputs sv.v (shapes sv.v) sv.senv.nT (stateWidth sv.v))
     (ht : ∀ ka ∈ kas, ka.Trusted ans) :
     StatusesRead sv.L c.P sv.v sv.senv sv.coded (kas.map fun ka => (ka.inp, ka.kindStatus ans)) := by
-  refine ⟨by rw [List.map_map]; exact hk, fun p hp k hpk => ?_⟩
+  refine ⟨by rw [List.map_map]; exact hk, fun p hp => ?_⟩
   obtain ⟨ka, hka, rfl⟩ := List.mem_map.1 hp
-  exact KindAsked.reads (ht ka hka) k hpk
+  exact KindAsked.reads (ht ka hka)
 
 /-- Every bound question of the kind is unsat: the step stays within the bounds. -/
 theorem KindAsked.boundLine {ans : List String → Option Status} {ka : KindAsked sv} (ht : ka.Trusted ans)
-    {k : KindStatus} (hk : ka.kindStatus ans = some k) (hb : k.bound = .unsat) (F : Prop) :
+    (hb : (ka.kindStatus ans).bound = .unsat) (F : Prop) :
     BoundLine sv.L c.P sv.v sv.senv sv.coded F ka.inp := by
-  obtain ⟨gs, qs, hq, hr⟩ := KindAsked.reads ht k hk
+  obtain ⟨gs, qs, hq, hr⟩ := KindAsked.reads ht
   obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
   exact ⟨a, ha, .inl (e ▸ hr.1 hb q hq' hn)⟩
 
@@ -197,9 +184,7 @@ theorem KindAsked.boundFits {ka : KindAsked sv} {gs qs} (hq : questions sv.L c.P
 
 /-- The target's questions at the kind are unsat. -/
 def KindAsked.targetUnsat (ans : List String → Option Status) (ka : KindAsked sv) (g : FaultTarget) : Bool :=
-  match ka.qs with
-  | .error _ => false
-  | .ok ⟨(_, qs), _⟩ => qs.all fun q => q.target != some g || ka.status ans q == .unsat
+  ka.qs.1.2.all fun q => q.target != some g || ka.status ans q == .unsat
 
 theorem KindAsked.faultLine {ans : List String → Option Status} {ka : KindAsked sv} (ht : ka.Trusted ans)
     {g : FaultTarget} (hg : ka.targetUnsat ans g = true) {F : Prop}
@@ -208,8 +193,7 @@ theorem KindAsked.faultLine {ans : List String → Option Status} {ka : KindAske
     FaultLine sv.L c.P sv.v sv.senv sv.coded g F ka.inp := by
   unfold KindAsked.targetUnsat at hg
   unfold KindAsked.Trusted at ht
-  rcases e : ka.qs with _ | ⟨⟨gs, qs⟩, hq⟩
-  · rw [e] at hg; cases hg
+  rcases e : ka.qs with ⟨⟨gs, qs⟩, hq⟩
   · rw [e] at hg ht
     refine ⟨⟨gs, qs, hq, fun q hq' ⟨g', hg', hm⟩ => ?_⟩, hF gs qs hq⟩
     have := List.all_eq_true.1 hg q hq'
@@ -224,38 +208,26 @@ structure RespAsked (resp : ResponseV sv.v.records sv.v.event) where
   step : InputStep
   place : String
   keeps : Bool
-  /-- None where the kind's step does not encode. -/
-  qs : Option (Except Unencodable {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧
-    respQuestions sv.L sv.senv resp inp a = .ok p})
+  qs : {p // ∃ a, stepAsk sv.L c.P sv.v sv.senv sv.coded inp = .ok a ∧ respQuestions sv.L sv.senv resp inp a = .ok p}
 
 def RespAsked.name {resp : ResponseV sv.v.records sv.v.event} (ra : RespAsked resp) (word : String) : List String :=
   [word, sv.v.name, (Target.response resp.name).key, ra.place]
 
 def RespAsked.status {resp : ResponseV sv.v.records sv.v.event} (ans : List String → Option Status)
     (ra : RespAsked resp) : RespStatus :=
-  match ra.qs with
-  | none => ⟨.undecided, .undecided⟩
-  | some (.error _) => if ra.keeps then ⟨.undecided, .undecided⟩ else ⟨.skipped, .skipped⟩
-  | some (.ok _) =>
-    if ra.keeps then ⟨statusOf ans (ra.name "bound"), statusOf ans (ra.name "response")⟩ else ⟨.skipped, .skipped⟩
+  if ra.keeps then ⟨statusOf ans (ra.name "bound"), statusOf ans (ra.name "response")⟩ else ⟨.skipped, .skipped⟩
 
 def RespAsked.Trusted {resp : ResponseV sv.v.records sv.v.event} (ans : List String → Option Status)
     (ra : RespAsked resp) : Prop :=
-  match ra.qs with
-  | some (.ok ⟨(bq, tq), _⟩) => Trusts sv.L ans (ra.name "bound") bq ∧ Trusts sv.L ans (ra.name "response") tq
-  | _ => True
+  Trusts sv.L ans (ra.name "bound") ra.qs.1.1 ∧ Trusts sv.L ans (ra.name "response") ra.qs.1.2
 
 theorem RespAsked.reads {resp : ResponseV sv.v.records sv.v.event} {ans : List String → Option Status}
     {ra : RespAsked resp} (ht : ra.Trusted ans) :
     (ra.status ans).Reads sv.L c.P sv.senv sv.coded resp ra.inp := by
   unfold RespAsked.Trusted at ht
   unfold RespAsked.status
-  rcases e : ra.qs with _ | _ | ⟨⟨bq, tq⟩, a, ha, hq⟩
-  · exact ⟨by intro h; simp at h, by intro h; simp at h⟩
-  · simp only
-    split <;> exact ⟨by intro h; simp at h, by intro h; simp at h⟩
+  rcases e : ra.qs with ⟨⟨bq, tq⟩, a, ha, hq⟩
   · rw [e] at ht
-    simp only
     split
     · exact ⟨fun h => ⟨a, bq, tq, ha, hq, ht.2 (statusOf_unsat h)⟩,
         fun h => ⟨a, bq, tq, ha, hq, ht.1 (statusOf_unsat h)⟩⟩
@@ -288,7 +260,8 @@ structure PairAsked (sv : CheckedService c) where
   ask : CommuteAsk
   asks : ask = sv.L.commuteAsk c.P sv.v sv.senv k1 k2
   keeps : Bool
-  qs : Except Unencodable {p // commuteQuestions sv.L c.P sv.v sv.senv sv.coded k1 k2 = .ok p}
+  /-- The place's questions, which prove asks only where `ask` is not `none`. -/
+  qs : ask ≠ .none → {p // commuteQuestions sv.L c.P sv.v sv.senv sv.coded k1 k2 = .ok p}
 
 def PairAsked.name (pa : PairAsked sv) (word : String) : List String :=
   [word, sv.v.name, (Target.commute pa.first pa.second).key, s!"own {pa.k1} {pa.k2}"]
@@ -296,14 +269,10 @@ def PairAsked.name (pa : PairAsked sv) (word : String) : List String :=
 def PairAsked.status (ans : List String → Option Status) (pa : PairAsked sv) : PairStatus :=
   if pa.ask = .none then .unasked
   else if !pa.keeps then .asked .skipped .skipped
-  else match pa.qs with
-    | .error _ => .asked .skipped .undecided
-    | .ok _ => .asked (statusOf ans (pa.name "bound")) (if pa.ask = .bound then .unsat else statusOf ans (pa.name "target"))
+  else .asked (statusOf ans (pa.name "bound")) (if pa.ask = .bound then .unsat else statusOf ans (pa.name "target"))
 
 def PairAsked.Trusted (ans : List String → Option Status) (pa : PairAsked sv) : Prop :=
-  match pa.qs with
-  | .ok ⟨(_, tq), _⟩ => Trusts sv.L ans (pa.name "target") tq
-  | .error _ => True
+  ∀ h, Trusts sv.L ans (pa.name "target") (pa.qs h).1.2
 
 theorem PairAsked.reads {ans : List String → Option Status} {pa : PairAsked sv} (ht : pa.Trusted ans) :
     (pa.status ans).Reads sv.L c.P sv.v sv.senv sv.coded (pa.k1, pa.k2) := by
@@ -311,11 +280,12 @@ theorem PairAsked.reads {ans : List String → Option Status} {pa : PairAsked sv
   unfold PairAsked.status
   split
   · rename_i h; exact pa.asks.symm.trans h
+  rename_i hn
   split
   · exact fun h => by cases h
-  rcases e : pa.qs with _ | ⟨⟨bq, tq⟩, hq⟩
-  · exact fun h => by cases h
-  · rw [e] at ht
+  rcases e : pa.qs hn with ⟨⟨bq, tq⟩, hq⟩
+  · have ht := ht hn
+    rw [e] at ht
     intro hu
     refine ⟨bq, tq, hq, ?_⟩
     split at hu
@@ -385,7 +355,7 @@ def ServiceAsked.Trusted (sa : ServiceAsked sv) (ans : List String → Option St
     (∀ pa ∈ sa.pairs, pa.Trusted ans) ∧ ∀ sh ∈ sa.shows, sh.Trusted (dead sh.target)
 
 def ServiceAsked.statuses (sa : ServiceAsked sv) (ans : List String → Option Status) :
-    List (SymInput sv.L sv.v (shapes sv.v) sv.senv.nT × Option KindStatus) :=
+    List (SymInput sv.L sv.v (shapes sv.v) sv.senv.nT × KindStatus) :=
   sa.kinds.map fun ka => (ka.inp, ka.kindStatus ans)
 
 theorem ServiceAsked.read {sa : ServiceAsked sv} {ans : List String → Option Status} {dead : BehaviorTarget → Bool}
@@ -394,7 +364,7 @@ theorem ServiceAsked.read {sa : ServiceAsked sv} {ans : List String → Option S
 
 /-- Every input kind's bound question is unsat. -/
 def ServiceAsked.boundsUnsat (sa : ServiceAsked sv) (ans : List String → Option Status) : Bool :=
-  sa.kinds.all fun ka => (ka.kindStatus ans).any (·.bound == .unsat)
+  sa.kinds.all fun ka => (ka.kindStatus ans).bound == .unsat
 
 theorem ServiceAsked.boundLines {sa : ServiceAsked sv} {ans : List String → Option Status}
     {dead : BehaviorTarget → Bool} (ht : sa.Trusted ans dead) (hb : sa.boundsUnsat ans = true) (F : Prop) :
@@ -403,11 +373,7 @@ theorem ServiceAsked.boundLines {sa : ServiceAsked sv} {ans : List String → Op
   rw [← sa.inputs] at hinp
   obtain ⟨ka, hka, rfl⟩ := List.mem_map.1 hinp
   have := List.all_eq_true.1 hb ka hka
-  cases e : ka.kindStatus ans with
-  | none => rw [e] at this; cases this
-  | some k =>
-    rw [e] at this
-    exact KindAsked.boundLine (ht.1 ka hka) e (by simpa using this) F
+  exact KindAsked.boundLine (ht.1 ka hka) (by simpa using this) F
 
 theorem RespKinds.read {sa : ServiceAsked sv} {ans : List String → Option Status} {dead : BehaviorTarget → Bool}
     (ht : sa.Trusted ans dead) {rk : RespKinds sv} (hrk : rk ∈ sa.resps) :

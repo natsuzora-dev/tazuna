@@ -13,41 +13,32 @@ structure DepthRun {c : CheckedSpec} (s : CheckedService c) where
   base : UnrollBase s.L s.v s.senv.nT
   eq : unrollBase s.L c.P s.v s.senv (List.replicate depth none) = .ok base
   merged : ShareCommon.State Lean.ShareCommon.persistentObjectFactory
-  gaps : List (SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable)
   prefixes : Array (Thunk (Option SentPrefix))
-
-abbrev Depth {c : CheckedSpec} (s : CheckedService c) := Except Unencodable (DepthRun s)
 
 section
 variable (solver : Solver) {c : CheckedSpec} (s : CheckedService c)
 
-def depthAt (ds : Array (Task (Option (Depth s)))) (d : Nat) : Depth s :=
-  match hB : unrollBase s.L c.P s.v s.senv (List.replicate d none) with
-  | .error r => .error (r.reported (sound_error (unrollBase_ofService s.mem s.senv _) hB))
-  | .ok B =>
-    have hs : ∀ p ∈ B.gaps, p.2.isLayout = false := by
-      have h := unrollBase_ofService s.mem s.senv (List.replicate d none)
-      rw [hB] at h
-      exact h
-    let gaps := B.gaps.attach.map fun ⟨p, hp⟩ => (p.1, p.2.reported (hs p hp))
-    let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
-    let ls := shared.1.script.lits
-    let prefixes := (List.range d).toArray.map fun j => Thunk.mk fun _ =>
-      match (ds[j]?).bind (·.get) with
-      | some (.ok r) => some ((cubePrefix r.base shared.1).contextScript.sentPrefix solver.header ls)
-      | _ => none
-    .ok ⟨d, shared.1, hB, shared.2, gaps, prefixes⟩
+/-- The run of `d` steps, which encodes with no gap up to the scope's steps (`Encodes.runAt`). -/
+def depthAt (ds : Array (Task (Option (DepthRun s)))) (d : Nat) (hd : d ≤ s.b.stepsNat) : DepthRun s :=
+  let ⟨B, hB⟩ := okOf (unrollBase s.L c.P s.v s.senv (List.replicate d none))
+    (let ⟨B, hB, _⟩ := s.encodes.runAt hd; ⟨B, hB⟩)
+  let shared := (ShareCommon.State.mk Lean.ShareCommon.persistentObjectFactory).shareCommon B
+  let ls := shared.1.script.lits
+  let prefixes := (List.range d).toArray.map fun j => Thunk.mk fun _ =>
+    ((ds[j]?).bind (·.get)).map fun r => (cubePrefix r.base shared.1).contextScript.sentPrefix solver.header ls
+  ⟨d, shared.1, hB, shared.2, prefixes⟩
 
-def depthJobs (pool : Std.Semaphore) (k : Nat) : IO (Array Job × Array (Task (Option (Depth s)))) := do
-  let ps ← (List.range (k + 1)).toArray.mapM fun _ => IO.Promise.new
+def depthJobs (pool : Std.Semaphore) : IO (Array Job × Array (Task (Option (DepthRun s)))) := do
+  let ps ← (List.range (s.b.stepsNat + 1)).toArray.mapM fun _ => IO.Promise.new
   let ds := ps.map (·.resultD none)
-  let jobs := ps.zipIdx.map fun (p, d) => ((d, fun d => withPermit pool (p.resolve (some (depthAt solver s ds d)))) : Job)
+  let jobs := ps.zipIdx.map fun (p, d) => ((d, fun d => withPermit pool (p.resolve
+    (if hd : d ≤ s.b.stepsNat then some (depthAt solver s ds d hd) else none))) : Job)
   return (jobs, ds)
 
-def depthBases (ds : Array (Task (Option (Depth s)))) : DepthBases s.L c.P s.v s.senv := fun j =>
+def depthBases (ds : Array (Task (Option (DepthRun s)))) : DepthBases s.L c.P s.v s.senv := fun j =>
   match (ds[j]?).bind (·.get) with
-  | some (.ok r) => if h : r.depth = j then some ⟨r.base, h ▸ r.eq⟩ else none
-  | _ => none
+  | some r => if h : r.depth = j then some ⟨r.base, h ▸ r.eq⟩ else none
+  | none => none
 
 end
 
@@ -111,29 +102,21 @@ def certOf {v : ServiceV} (outcomes : Std.HashMap (List (PickKind v)) Bool) : Na
 section
 variable (solver : Solver) (cache : System.FilePath) {c : CheckedSpec} (s : CheckedService c)
 
-def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s))))
+def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun s))))
     (cube : CubeFn s.L s.v s.senv.nT) (dead : PickKind s.v → Bool) (play : List (Input s.v) → Except String α) :
     IO (Except String (SearchResult s cube dead α)) := do
   let fail (m : String) : Except String (SearchResult s cube dead α) := .error s!"service {s.v.name}, {what}: {m}"
-  let undecided (steps : Nat) (step : Option InputStep) (r : Unencodable) : Except String (SearchResult s cube dead α) :=
-    match gapLine c.T s.L r with
-    | .ok gap =>
-      .ok (.undecided ⟨.unencodable, by decide⟩ (step.toList.map ((.step, ·.json)) ++ [(.steps, Lean.toJson steps), gap]))
-    | .error m => fail m
   let depth (j : Nat) : IO (Except (Except String (SearchResult s cube dead α)) (DepthRun s)) := do
     let some t := ds[j]? | return .error (fail s!"depth {j} has no job")
     match ← IO.wait t with
     | none => return .error (fail s!"depth {j} was never built")
-    | some (.error r) => return .error (undecided j none r)
-    | some (.ok r) => return .ok r
+    | some r => return .ok r
   let L := s.L
-  let mut gap : Option (Nat × SymInput s.L s.v (shapes s.v) s.senv.nT × Unencodable) := none
   let mut certs : Array CoverCert := #[]
   for d in List.range' 1 (ds.size - 1) do
     let rd ← match ← depth d with
       | .error e => return e
       | .ok r => pure r
-    if gap.isNone then gap := rd.gaps.head?.map (d, ·)
     let prepare (ps : List (PickKind s.v)) : IO (Except (Except String (SearchResult s cube dead α))
         (Option (List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool))) := do
       if ps.getLast?.any dead then return .ok none
@@ -145,7 +128,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       | some (.error _) =>
         return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has an encoding gap, which its depth's run rules out")
       | some (.ok C) =>
-        if !C.gaps.isEmpty && rd.gaps.isEmpty then
+        if !C.gaps.isEmpty then
           return .error (fail s!"cube {ps.map (·.pick)} of depth {d} has a gap its depth's run does not")
         return .ok (C.goal.map fun q => (ps, C.steps, (rj.merged.shareCommon q).1))
     let ask (asked : List (PickKind s.v) × List (UnrollStep s.L s.v s.senv.nT) × Term .bool) :
@@ -212,12 +195,9 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (Depth s)
       todo := next ++ todo
     if let some (kind, fields) := open? then return .ok (.undecided kind fields)
     certs := certs.push (certOf outcomes (d + 1) [])
-  match gap with
-  | some (d, inp, r) => return undecided d (some (inp.step (answerStep (shapes s.v)) s.source)) r
-  | none =>
-    if h : certOk cube dead (depthBases s ds) 1 certs.toList = true then
-      return .ok (.noModel ⟨depthBases s ds, certs.toList, h⟩)
-    else return fail "the certificate of its cubes does not check"
+  if h : certOk cube dead (depthBases s ds) 1 certs.toList = true then
+    return .ok (.noModel ⟨depthBases s ds, certs.toList, h⟩)
+  else return fail "the certificate of its cubes does not check"
 
 end
 
@@ -269,7 +249,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     let gs := taken.filterMap fun | .behavior g => some g | _ => none
     let bs := taken.filterMap fun | .fault g => some g | _ => none
     if gs.isEmpty && bs.isEmpty then continue
-    let (bjs, ds) ← depthJobs solver sv pool sv.b.stepsNat
+    let (bjs, ds) ← depthJobs solver sv pool
     builds := builds ++ bjs
     let scope := writtenFields sv.b
     let anyDead : IO.Promise (Except String (Option

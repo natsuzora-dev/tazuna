@@ -38,8 +38,10 @@ def Restricted.guide : Restricted → Guide
     "Compare data instead, such as an id the value carries."⟩
   | .keptCapture => ⟨"A function the spec keeps captures a value it cannot keep as data, or is a local function.",
     "Do what the message says, such as define the function at the top level and call it by name."⟩
-  | .structureValue => ⟨"A structure value, such as a `Service`, stands where a structure built-in needs data.",
-    "Give the built-in a type that holds only data, with no structure value in it."⟩
+  | .structureValue => ⟨"A structure value, such as a `Service`, stands where data is needed, or a function the spec keeps computes one.",
+    "Give built-ins types that hold only data, and build structure values only in the functions that assemble the spec."⟩
+  | .functionChoice => ⟨"A function value depends on the state or the input: a `case` or an `if` picks it, or it is read out of data.",
+    "Call each function by name in its own branch, and pick the result instead of the function."⟩
   | .shadowedImport => ⟨"A module defines a value and also imports one of that name unqualified.",
     "Rename the local value, or drop the unqualified import."⟩
   | .mixedReference => ⟨"A module refers to another module's value or type both qualified and unqualified.",
@@ -61,8 +63,8 @@ def Ir.Illegal.guide : Ir.Illegal → Guide
     "Declare the handle once, on the service or external that owns it."⟩
   | .unknownSource => ⟨"A subscription names a source that no service or external lists with that name and event type.",
     "Fix the source's name or event type, or list the source where its events come from."⟩
-  | .bounds => ⟨"A scope's bound names a collection twice, reads it other than by a field, or names a machine the service lacks.",
-    "Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`."⟩
+  | .bounds => ⟨"A scope's bound repeats a collection, reads it other than by a field, names no machine, or is smaller than a value the spec writes.",
+    "Fix the bound the message names: one `bound` per collection, read as `fn(r) { r.field }`, at least as large as what the spec writes."⟩
   | .wireType => ⟨"A type that crosses the wire holds a function or a fresh-id source.",
     "Carry data on the wire instead, such as an id."⟩
   | .stateType => ⟨"The records type or a machine's state type holds a function or a fresh-id source.",
@@ -158,7 +160,7 @@ def ExploreKind.guide : ExploreKind → Guide
 def UndecidedKind.guide : UndecidedKind → Guide
   | .unknown => ⟨"The solver answered unknown, as `cause` says: its resource limit ran out, or the question is too hard for it.",
     "Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line."⟩
-  | .unencodable => ⟨"The encoding is not exact for what the spec uses, as `gap` says, so the question has no verdict.",
+  | .unencodable => ⟨"Lean rejects the solver's model, as `gap` says, so the question has no verdict.",
     "Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line."⟩
   | .tryLimit => ⟨"verify used up the model's `tries` budget before it bound the trace's names to the spec's ids.",
     "Raise `tries` in the model's budgets, or record a shorter trace."⟩

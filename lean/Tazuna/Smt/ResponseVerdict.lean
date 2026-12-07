@@ -18,12 +18,12 @@ inductive ResponseVerdict where
   | skipped
 deriving DecidableEq, Repr
 
-def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List (Option KindStatus)) : ResponseVerdict :=
+def responseVerdict (rs : List RespStatus) (fits : Bool) (ks : List KindStatus) : ResponseVerdict :=
   if rs.any (·.target == .sat) then .unproved
-  else if ks.any Option.isNone || boundUndecided ks ||
+  else if boundUndecided ks ||
       rs.any (fun r => r.bound == .undecided || r.target == .undecided) then .undecided
   else if rs.any (·.target == .skipped) then .skipped
-  else if fits && ks.all (fun k => k.any (·.bound == .unsat)) && rs.all (·.bound == .unsat) then .proved
+  else if fits && ks.all (·.bound == .unsat) && rs.all (·.bound == .unsat) then .proved
   else .withinBounds
 
 section
@@ -41,9 +41,9 @@ def RespStatusesRead (L : Layout) (P : List AnySite) (v : ServiceV)
     (rs : List (SymInput L v (shapes v) senv.nT × RespStatus)) : Prop :=
   rs.map (·.1) = proveInputs v (shapes v) senv.nT (stateWidth v) ∧ ∀ p ∈ rs, p.2.Reads L P senv coded resp p.1
 
-theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List (Option KindStatus)}
+theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List KindStatus}
     (h : responseVerdict rs fits ks = .proved ∨ responseVerdict rs fits ks = .withinBounds) :
-    (∀ k ∈ ks, k.isSome = true) ∧ boundUndecided ks = false ∧ ∀ r ∈ rs, r.target = .unsat := by
+    boundUndecided ks = false ∧ ∀ r ∈ rs, r.target = .unsat := by
   unfold responseVerdict at h
   split at h
   · simp at h
@@ -52,34 +52,31 @@ theorem responseVerdict_open {rs : List RespStatus} {fits : Bool} {ks : List (Op
   split at h
   · simp at h
   rename_i hsat hund hskip
-  have hbound : boundUndecided ks = false := by simp at hund; exact hund.1.2
+  have hbound : boundUndecided ks = false := by simp at hund; exact hund.1
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, List.any_eq_false, beq_iff_eq] at hsat hund hskip
-  refine ⟨fun k hk => ?_, hbound, fun r hr => ?_⟩
-  · cases k with
-    | none => exact absurd (hund.1.1 none hk) (by decide)
-    | some _ => rfl
-  · have h2 := (hund.2 r hr).2
-    have h1 := hsat r hr
-    have h3 := hskip r hr
-    cases ht : r.target <;> simp_all
+  refine ⟨hbound, fun r hr => ?_⟩
+  have h2 := (hund.2 r hr).2
+  have h1 := hsat r hr
+  have h3 := hskip r hr
+  cases ht : r.target <;> simp_all
 
 theorem responseVerdict_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
-    {ks : List (Option KindStatus)} (hr : RespStatusesRead L P v senv coded resp rs)
+    {ks : List KindStatus} (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds) :
     ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespLine L P senv coded resp inp := by
-  obtain ⟨-, -, hall⟩ := responseVerdict_open h
+  obtain ⟨-, hall⟩ := responseVerdict_open h
   intro inp hinp
   rw [← hr.1] at hinp
   obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp
   exact (hr.2 _ hp).1 (hall r (List.mem_map_of_mem hp))
 
 theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : RespStatusesRead L P v senv coded resp rs) (h : responseVerdict (rs.map (·.2)) fits (ks.map
     (·.2)) = .proved) :
     fits = true ∧ (∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), BoundLine L P v senv coded False inp) ∧
       ∀ inp ∈ proveInputs v (shapes v) senv.nT (stateWidth v), RespBoundUnsat L P senv coded resp inp := by
-  have hb : fits = true ∧ (ks.map (·.2)).all (fun k => k.any (·.bound == .unsat)) = true ∧
+  have hb : fits = true ∧ (ks.map (·.2)).all (·.bound == .unsat) = true ∧
       (rs.map (·.2)).all (·.bound == .unsat) = true := by
     unfold responseVerdict at h
     split at h
@@ -93,15 +90,11 @@ theorem responseVerdict_proved_lines {rs : List (SymInput L v (shapes v) senv.nT
     · cases h
   refine ⟨hb.1, fun inp hinp => ?_, fun inp hinp => ?_⟩
   · rw [← hk.1] at hinp
-    obtain ⟨⟨inp', k?⟩, hp, rfl⟩ := List.mem_map.1 hinp
-    have hk' := List.all_eq_true.1 hb.2.1 _ (List.mem_map_of_mem (f := (·.2)) hp)
-    cases k? with
-    | none => simp at hk'
-    | some k =>
-      have hbu : k.bound = .unsat := by simpa using hk'
-      obtain ⟨gs, qs, hq, hreads⟩ := hk.2 _ hp k rfl
-      obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
-      exact ⟨a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
+    obtain ⟨⟨inp', k⟩, hp, rfl⟩ := List.mem_map.1 hinp
+    have hbu : k.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.1 _ (List.mem_map_of_mem (f := (·.2)) hp)
+    obtain ⟨gs, qs, hq, hreads⟩ := hk.2 _ hp
+    obtain ⟨a, ha, q, hq', hn, e⟩ := questions_bound hq
+    exact ⟨a, ha, .inl (e ▸ hreads.1 hbu q hq' hn)⟩
   · rw [← hr.1] at hinp
     obtain ⟨⟨inp', r⟩, hp, rfl⟩ := List.mem_map.1 hinp
     have hbu : r.bound = .unsat := by simpa using List.all_eq_true.1 hb.2.2 _ (List.mem_map_of_mem (f := (·.2)) hp)
@@ -153,7 +146,7 @@ theorem resp_line_proved (chk : Checked P v) (he : v.Equivariant) (senv : Servic
 
 theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
-    {ks : List (SymInput L v (shapes v) senv.nT × Option KindStatus)} (hk : StatusesRead L P v senv coded ks)
+    {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
@@ -164,7 +157,7 @@ theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : 
   exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid hib
 
 theorem responseVerdict_within (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
-    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List (Option KindStatus)}
+    {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List KindStatus}
     (hr : RespStatusesRead L P v senv coded resp rs)
     (h : responseVerdict (rs.map (·.2)) fits ks = .proved ∨ responseVerdict (rs.map (·.2)) fits ks = .withinBounds)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))

@@ -1,4 +1,4 @@
-import Tazuna.Cli.Run
+import Tazuna.Cli.Model
 
 namespace Tazuna.Cli
 
