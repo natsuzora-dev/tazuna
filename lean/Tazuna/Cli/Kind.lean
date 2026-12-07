@@ -204,7 +204,7 @@ inductive Tazuna.Kind : Type
   /-- The engine's version, which is the Gleam package's: `tazuna-engine` with no arguments prints it. -/
   | engineVersion
   /-- A measure of the run is within the model's budget for it. A measure depends on the spec, the model, `--only`,
-  the engine and the Z3 build, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
+  the engine and the Z3 version, never on the machine, the schedule or the cache. A run prints one Budget line per budget it
   measures, before its `Target.final` lines, and none when it is left unfinished. -/
   | budgetWithin
   /-- A measure of the run is over the model's budget for it, so the run fails. -/

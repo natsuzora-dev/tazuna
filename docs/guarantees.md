@@ -75,14 +75,14 @@ A list type that no state or input holds, such as a list a step builds and folds
 The values a pending request carries were computed when it was sent, so they are bounded by their types' slots too.
 A step whose computed value has more items than its type's slots also goes past the bounds.
 
-`resource_limit` is Z3's deterministic resource limit per question, so one Z3 build gives the same answer on every machine.
-A budget counts a measure that depends on the spec, the model, `--only`, the engine and the Z3 build, never on wall time, the machine or the cache. An answer the cache keeps counts as sent.
-The Z3 build counts because the model Z3 returns for a question decides which further scripts the engine sends to confirm it.
-So with the Z3 build the release pins, a run over a budget fails the same way on every machine.
+`resource_limit` is Z3's deterministic resource limit per question, so one Z3 version gives the same answer on every machine.
+A budget counts a measure that depends on the spec, the model, `--only`, the engine and the Z3 version, never on wall time, the machine or the cache. An answer the cache keeps counts as sent.
+The Z3 version counts because the model Z3 returns for a question decides which further scripts the engine sends to confirm it.
+So with the Z3 version the release pins, a run over a budget fails the same way on every machine.
 
 ## Lines do not depend on the schedule
 
-What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 build.
+What a line of `prove`, `explore` or `search` says depends on the spec, the model, `--only`, the engine and the Z3 version.
 It does not depend on `--jobs`, on the machine's speed, on the cache, or on `--timeout`.
 A line about a service depends on that service, the externals it calls and its scope in the model, not on the spec's other services.
 It names a declared type without its module, adding `~` and a short digest of the type's content only where another type of the service has the same name, so moving a type to another module changes no line.
@@ -170,6 +170,7 @@ Everything between them is proved or checked.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache keys each answer by the SHA-256 of its script and of the Z3 build, so a cached answer is trusted the same way.
+- The five official Z3 builds of the version the release pins, one per platform, giving the same answer to the same script. Each push samples this: every e2e golden runs on all five platforms, and the shop bench's search must match linux-x64's byte for byte.
 - The answer cache directory, `prove-cache` beside the IR. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
 - The engine's determinism. `prove` first looks an answer up by a key of the engine, the IR's printed text, the model and the question, without building the script, so it trusts the engine to build the same script from the same program. No two programs print the same text (`readProgram_print_inj`).
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.

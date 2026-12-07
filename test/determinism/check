@@ -1,5 +1,5 @@
 #!/bin/sh
-# A line of prove, explore or search depends on the spec, the model, --only, the engine and the Z3 build, and on nothing
+# A line of prove, explore or search depends on the spec, the model, --only, the engine and the Z3 version, and on nothing
 # else (docs/guarantees.md): not on --jobs, a loaded machine, the cache, --timeout, how the spec is written or split
 # into modules, or how search splits its cubes. Each section below runs a pair of runs that must agree. The variants
 # are built from the table in variants, each a base directory with checked-in patches applied.
