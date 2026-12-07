@@ -37,11 +37,14 @@ def valTrees : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List (
   | t :: ts, (x, xs) => do pure ((← valTree t x) :: (← valTrees ts xs))
 def valAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option (Tree Key)
   | [], x => nomatch x
-  | ⟨n, fs, ls⟩ :: _, .inl x => do
-    let _ ← Alt.keys? ⟨n, fs, ls⟩
-    let ts ← valTrees fs x
+  | ⟨n, fs⟩ :: _, .inl x => do
+    let _ ← Alt.keys? ⟨n, fs⟩
+    let ts ← valFieldTrees fs x
     pure (.seq (.atom (.bin n) :: ts))
   | _ :: vs, .inr y => valAlts vs y
+def valFieldTrees : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → Option (List (Tree Key))
+  | [], () => some []
+  | ⟨_, t⟩ :: ts, (x, xs) => do pure ((← valTree t x) :: (← valFieldTrees ts xs))
 end
 
 theorem valTree_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (x : (Ty.adt i a vs).den0) :
@@ -75,15 +78,15 @@ def wireTrees : (ts : List Ty) → List Wire → Option (List (Tree Name))
   | [], [] => some []
   | t :: ts, w :: ws => do pure ((← wireTree t w) :: (← wireTrees ts ws))
   | _, _ => none
-def wireFields (kvs : List (String × Wire)) : (fs : List Ty) → List String → Option (List (Tree Name))
+def wireFields (kvs : List (String × Wire)) : (fs : List (Field Ty)) → List String → Option (List (Tree Name))
   | [], [] => some []
-  | f :: fs, key :: keys => do pure ((← wireTree f (← kvs.lookup key)) :: (← wireFields kvs fs keys))
+  | ⟨_, f⟩ :: fs, key :: keys => do pure ((← wireTree f (← kvs.lookup key)) :: (← wireFields kvs fs keys))
   | _, _ => none
 def wireAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Tree Name)
   | [] => none
-  | ⟨n, fs, ls⟩ :: vs =>
+  | ⟨n, fs⟩ :: vs =>
     if n = tag then do
-      let keys ← Alt.keys? ⟨n, fs, ls⟩
+      let keys ← Alt.keys? ⟨n, fs⟩
       if kvs.length = keys.length + 1 then pure (.seq (.atom (.bin n) :: (← wireFields kvs fs keys))) else none
     else wireAlts kvs tag vs
 end

@@ -40,8 +40,8 @@ theorem variantOf_mem : (t : Ty) → (x : t.den0) → variantOf t x ∈ variants
 theorem view_up (i : Nat) (as : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt i as vs).isData = true) →
     (j : (Ty.adt i as vs).den0) → (Alts.view (Ty.up (.adt i as vs) h j)).1.val = altIndex vs j
   | [], _, j => nomatch j
-  | ⟨_, fs, _⟩ :: _, h, .inl x => by
-    have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
+  | ⟨_, fs⟩ :: _, h, .inl x => by
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by simp_all [← Ty.isDataFields_iff, Ty.isData, Ty.isDatass]
     rw [Ty.up_inl i as fs _ h hfs x]
     rfl
   | _ :: vs, h, .inr y => by
@@ -61,19 +61,19 @@ section Origins
 /-- Every value of a custom type whose variants have no fields; none when one has a field. -/
 def nullaryVals : (vs : List (Alt Ty)) → Option (List (Ty.semAltsWith Dsl.base vs).1)
   | [] => some []
-  | ⟨_, [], _⟩ :: vs => (nullaryVals vs).map fun xs => .inl () :: xs.map .inr
-  | ⟨_, _ :: _, _⟩ :: _ => none
+  | ⟨_, []⟩ :: vs => (nullaryVals vs).map fun xs => .inl () :: xs.map .inr
+  | ⟨_, _ :: _⟩ :: _ => none
 
 theorem mem_nullaryVals : (vs : List (Alt Ty)) → {xs : List (Ty.semAltsWith Dsl.base vs).1} →
     nullaryVals vs = some xs → ∀ x, x ∈ xs
   | [], _, _, x => nomatch x
-  | ⟨_, [], _⟩ :: vs, xs, h, x => by
+  | ⟨_, []⟩ :: vs, xs, h, x => by
     simp only [nullaryVals, Option.map_eq_some_iff] at h
     obtain ⟨ys, hys, rfl⟩ := h
     match x with
     | .inl () => exact List.mem_cons_self
     | .inr y => exact List.mem_cons_of_mem _ (List.mem_map_of_mem (mem_nullaryVals vs hys y))
-  | ⟨_, _ :: _, _⟩ :: _, _, h, _ => by simp [nullaryVals] at h
+  | ⟨_, _ :: _⟩ :: _, _, h, _ => by simp [nullaryVals] at h
 
 /-- Whether `callers` lists `Outside` of every value of the caller type `c`. Only a custom type whose variants have
 no fields is read as listed whole; for any other type a target stays, at worst unreachable. -/
@@ -289,18 +289,20 @@ theorem Fun.rejects_mem {ctx a : Ty} {i : Nat} {as : List Ty} {vs : List (Alt Ty
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true, Bool.and_true] at ht
   have hps : (Ty.tuple [ctx]).isData = true := by simpa [Ty.isData, Ty.isDatas] using ht.1
   have hres : (Ty.result a (.adt i as vs)).isData = true := ht.2
-  have hR : (Ty.adt i as vs).isData = true := by simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hR : (Ty.adt i as vs).isData = true := by simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, Ty.isDatas]
   have happ := Fun.fn_app f hps hres (cx, ())
   rw [happ] at hd
   have hy := congrArg (Ty.up _ hres) hd
   rw [Ty.up_down] at hy
-  have h1 : (Ty.adt 1 [a, .adt i as vs] [⟨"Error", [.adt i as vs], [none]⟩]).isData = true := by
-    simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have h1 : (Ty.adt 1 [a, .adt i as vs] [⟨"Error", [⟨none, .adt i as vs⟩]⟩]).isData = true := by
+    simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields]
   have h2 : (Ty.tuple [Ty.adt i as vs]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
   have hup : Ty.up (Ty.result a (.adt i as vs)) hres (.inr (.inl (j, ()))) =
       (.inr (.inl (Ty.up _ hR j, ())) : (Ty.result a (.adt i as vs)).den) := by
-    have := Ty.up_inr 1 [a, .adt i as vs] [a] [⟨"Error", [.adt i as vs], [none]⟩] hres h1 (.inl (j, ()))
-    erw [Ty.up_inl 1 _ [.adt i as vs] [] h1 h2, Ty.up_tuple _ [] h2 hR rfl] at this
+    have := Ty.up_inr 1 [a, .adt i as vs] [⟨_, a⟩] [⟨"Error", [⟨none, .adt i as vs⟩]⟩] hres h1 (.inl (j, ()))
+    erw [Ty.up_inl 1 _ [⟨none, .adt i as vs⟩] [] h1 h2] at this
+    simp only [Fields.toDens] at this
+    erw [Ty.up_tuple _ [] h2 hR rfl] at this
     exact this
   rw [hup] at hy
   have hn := ExprAt.thenRejects_sound f.source.defs f.source.defs.eval (Defs.rejectTable_ok f.source.defs) f.source.body hk rfl (Ty.up _ f.source.hΓ f.env)

@@ -230,12 +230,12 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
     (Term.is dopt 0 ot).denote M = .bool (Step.optionInt o).isSome ∧
       ∀ dl, Step.optionInt o = some dl → (Term.sel (s := .int) dopt 0 0 ot).denote M = .int dl := by
   have h1t : (Ty.tuple [.point .ms]).isData = true := by simp [Ty.isData, Ty.isDatas]
-  have hnone : (Ty.adt 2 [.point .ms] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hnone : (Ty.adt 2 [.point .ms] [⟨"None", []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDataFields]
   obtain ⟨d', n', hf', hra⟩ := ho
   obtain rfl := find_det hf' h1
   match o with
   | .inl (dl, ()) =>
-    erw [Ty.up_inl 2 _ [.point .ms] [⟨"None", [], []⟩] hd h1t] at hra
+    erw [Ty.up_inl 2 _ [⟨_, .point .ms⟩] [⟨"None", []⟩] hd h1t] at hra
     obtain ⟨vals, hv, hvals⟩ := hra
     erw [Ty.up_tuple _ _ _ rfl rfl] at hvals
     obtain ⟨v0, _, rfl, hv0, rfl⟩ := hvals
@@ -246,7 +246,8 @@ theorem optionInt_view {dopt n1 : Nat} (h1 : L.find? (Ty.option (.point .ms)) = 
     cases h
     simp [Term.denote, hv]
   | .inr (.inl ()) =>
-    erw [Ty.up_inr 2 _ [.point .ms] [⟨"None", [], []⟩] hd hnone, Ty.up_inl 2 _ [] [] hnone rfl] at hra
+    have hnil : (Ty.tuple (List.map Field.ty ([] : List (Field Ty)))).isData = true := rfl
+    erw [Ty.up_inr 2 _ [⟨_, .point .ms⟩] [⟨"None", []⟩] hd hnone, Ty.up_inl 2 _ [] [] hnone hnil (() : (Ty.semFieldsWith Dsl.base []).1)] at hra
     obtain ⟨vals, hv, -⟩ := hra
     exact ⟨by simp [Term.denote, hv, Step.optionInt], fun _ h => nomatch h⟩
   | .inr (.inr x) => nomatch x
@@ -272,7 +273,7 @@ theorem deadlineT_encode (resp : ResponseV v.records v.event) {fd : Code L (Ty.f
   have hnf : ∀ t ∈ [v.records, v.event], t.isFn = false := by
     simp [ofSorted_notFn h1, ofSorted_notFn h2]
   refine ⟨resp.deadline.app_exact hfd hcd hnf _ _ (rels2 v.records_data v.event_data hargs hrc hec) h3, fun hc => ?_⟩
-  have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hod : (Ty.option (.point .ms)).isData = true := by simp [Ty.option, Ty.isData, Ty.isDatass, Ty.isDataFields]
   have hb := resp.deadline.code_fn hfd hcd _ _ (rels2 v.records_data v.event_data hargs hrc hec) o c h3 hc
   erw [Ty.up_fn _ (Ty.option (.point .ms)) _ hargs hod] at hb
   have hot : RelV L (Ty.point .ms).option ((Ty.point TimeUnit.ms).option.up hod (resp.deadline.fn (recs, tr, ()))) ((O.view o).denote M) := by

@@ -110,7 +110,7 @@ theorem machine_from {m : MachineV v.records v.event} (hm : m ∈ v.machines) (k
     {eff : EffectV v.event} (he : eff.Reach (m.effect.uses sitesC)) : FromRequester v (.machine m.name ⟨m.key, k⟩, eff) := by
   have hk : m.key.isData = true := by
     have h := m.on.ht
-    simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+    simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
     exact h.1.1.1.2.1
   refine ⟨[m.key], .machine m.name m.key, _, ?_, by simp [Ty.isData, Ty.isDatas, hk], ⟨(k, ()), rfl⟩, he⟩
   simp only [requesterShapes, List.mem_append, List.mem_map]

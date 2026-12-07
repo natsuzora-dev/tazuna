@@ -127,7 +127,10 @@ def Ty.collectionsOf : List Ty → List Ty
   | t :: ts => Ty.collections t ++ Ty.collectionsOf ts
 def Ty.collectionsOfAlts : List (Alt Ty) → List Ty
   | [] => []
-  | ⟨_, ts, _⟩ :: vs => Ty.collectionsOf ts ++ Ty.collectionsOfAlts vs
+  | ⟨_, ts⟩ :: vs => Ty.collectionsOfFields ts ++ Ty.collectionsOfAlts vs
+def Ty.collectionsOfFields : List (Field Ty) → List Ty
+  | [] => []
+  | ⟨_, t⟩ :: ts => Ty.collections t ++ Ty.collectionsOfFields ts
 end
 
 def heldTys (v : ServiceV) : List Ty :=
@@ -216,7 +219,11 @@ theorem slotted_addTysWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → S
 theorem slotted_addTyssWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
     (L : Layout) → Slotted S K L → (vs : List (Alt Ty)) → Slotted S K (Layout.addTyssWith S dsl L vs)
   | _, h, [] => h
-  | L, h, ⟨_, ts, _⟩ :: vs => slotted_addTyssWith hS hd _ (slotted_addTysWith hS hd L h ts) vs
+  | L, h, ⟨_, ts⟩ :: vs => slotted_addTyssWith hS hd _ (slotted_addFieldsWith hS hd L h ts) vs
+theorem slotted_addFieldsWith (hS : NoSlots S) (hd : ∀ L k a, Slotted S K L → Slotted S K (dsl L k a)) :
+    (L : Layout) → Slotted S K L → (ts : List (Field Ty)) → Slotted S K (Layout.addFieldsWith S dsl L ts)
+  | _, h, [] => h
+  | L, h, ⟨_, t⟩ :: ts => slotted_addFieldsWith hS hd _ (slotted_addTyWith hS hd L h t) ts
 end
 
 end

@@ -888,8 +888,9 @@ theorem encode_exact {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (σ : Codes
         generalize e.eval D g ρ = y at hr
         rcases y with y | e'
         · obtain ⟨vals, ev, hv⟩ := hr
+          rw [RelWithFields_iff] at hv
           have hl := relVs_length _ _ hv
-          have hp' := hp.1 hc2 y (by
+          have hp' := hp.1 hc2 (Fields.toDens y) (by
             rw [selItems_denotes_all M ((Term.denote_cast M _ x).trans ev) hl.symm]; exact hv)
           simp only [Term.ofFound, Term.denote, Term.denote_cast, Term.denotes_eq_map]
           exact relAlts_inj d 0 (vs := [fs]) ⟨0, by simp⟩ _ _ hp'

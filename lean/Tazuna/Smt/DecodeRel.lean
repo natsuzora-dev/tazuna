@@ -125,11 +125,11 @@ theorem decodeVs_isSome_of_relVs : (ts : List Ty) → Ty.comparables ts = true �
 theorem decodeAlts_isSome_of_relV (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (decodeAlts L d k vs z).isSome = true
   | _, [], _, x, _, _ => nomatch x
-  | k, ⟨_, fs, _⟩ :: _, hc, .inl x, _, ⟨vals, hz, h⟩ => by
+  | k, ⟨_, fs⟩ :: _, hc, .inl x, _, ⟨vals, hz, h⟩ => by
     subst hz
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [decodeAlts, and_self, ite_true]
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (decodeVs_isSome_of_relVs fs hc.1 x vals h)
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 (decodeFields_isSome_of_relFieldVs fs hc.1 x vals h)
     simp only [hy]; rfl
   | k, _ :: vs, hc, .inr y, z, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
@@ -139,6 +139,15 @@ theorem decodeAlts_isSome_of_relV (d : Nat) : (k : Nat) → (vs : List (Alt Ty))
     simp only [decodeAlts, hne, and_false, ite_false]
     obtain ⟨y', hy⟩ := Option.isSome_iff_exists.1 ih
     simp only [hy]; rfl
+theorem decodeFields_isSome_of_relFieldVs : (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x : Ty.fdens ts) → (vals : List Val) →
+    RelFieldsV L ts x vals → (decodeFields L ts vals).isSome = true
+  | [], _, _, _, h => by cases h; rfl
+  | ⟨_, t⟩ :: ts, hc, (x, xs), _, ⟨z, zs, e, h1, h2⟩ => by
+    subst e
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (decode_isSome_of_relV t hc.1 x z h1)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (decodeFields_isSome_of_relFieldVs ts hc.2 xs zs h2)
+    simp [decodeFields, ha, hb]; rfl
 end
 
 theorem decode_of_relV {t : Ty} (hc : t.comparable = true) {x : t.den} {z : Val} (h : RelV L t x z) :

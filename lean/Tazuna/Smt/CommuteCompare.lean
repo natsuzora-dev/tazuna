@@ -155,7 +155,7 @@ def ownKey (L : Layout) (e : Ty) : Val → Option (Nat × List (Option ErlangTer
 
 abbrev sameOwn (L : Layout) (e : Ty) : Val → Val → Bool := fun p q => decide (ownKey L e p = ownKey L e q)
 
-def _root_.Tazuna.Ir.OwnKey.alt (k : OwnKey) : Alt Ty := ⟨k.name, k.fields, k.fields.map fun _ => none⟩
+def _root_.Tazuna.Ir.OwnKey.alt (k : OwnKey) : Alt Ty := ⟨k.name, Fields.positional k.fields⟩
 
 def ownEqT (L : Layout) (e : Ty) : Except EncodeGap (EqT (L.sort (.dsl .effect [e]))) := do
   let fss := (L.ownsOf e).map (·.fields)
@@ -695,10 +695,10 @@ theorem ownKey_codes {e : Ty} {d d' k k' : Nat} {key key' : OwnKey} {t1 t2 t1' t
 theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → (fss : EqFnss L vs) → EqssOk M L vs fss →
     (a b : Term (.dt d)) → (i i' : Nat) → (va vb : List Val) → {ts : Alt Ty} → vs[i]? = some ts →
     a.denote M = .ctor d (k + i) va → b.denote M = .ctor d (k + i') vb →
-    ∃ fs : EqFns L ts.fields, EqsOk M L ts.fields fs ∧ (altsEqT L d k vs fss a b).denote M =
-      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts.fields fs a b).denote M).toBool)
+    ∃ fs : EqFns L ts.tys, EqsOk M L ts.tys fs ∧ (altsEqT L d k vs fss a b).denote M =
+      .bool (decide (i = i') && ((fieldsEqT L d (k + i) 0 ts.tys fs a b).denote M).toBool)
   | _, [], _, _, _, _, _, _, _, _, _, hts, _, _ => by simp at hts
-  | k, ⟨_, ts0, _⟩ :: vs, (fs0, fss), ⟨hfs0, _⟩, a, b, 0, i', va, vb, _, hts, ha, hb => by
+  | k, ⟨_, ts0⟩ :: vs, (fs0, fss), ⟨hfs0, _⟩, a, b, 0, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_zero, Option.some.injEq] at hts
     subst hts
     refine ⟨fs0, hfs0, ?_⟩
@@ -707,7 +707,7 @@ theorem altsEqT_ctor {d : Nat} : (k : Nat) → (vs : List (Alt Ty)) → (fss : E
     cases i' with
     | zero => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
     | succ j => simp [altsEqT, Term.denote, ha, hb, e, Val.toBool]
-  | k, ⟨_, ts0, _⟩ :: vs, (fs0, fss), ⟨_, hfss⟩, a, b, i + 1, i', va, vb, _, hts, ha, hb => by
+  | k, ⟨_, ts0⟩ :: vs, (fs0, fss), ⟨_, hfss⟩, a, b, i + 1, i', va, vb, _, hts, ha, hb => by
     simp only [List.getElem?_cons_succ] at hts
     cases i' with
     | zero =>
@@ -732,12 +732,12 @@ theorem eqable_of_eqables : {ts : List Ty} → Ty.eqables ts = true → ∀ t �
     · exact h.1
     · exact eqable_of_eqables h.2 t' ht
 
-theorem eqable_of_eqabless : {vs : List (Alt Ty)} → Ty.eqabless vs = true → ∀ ts ∈ vs, ∀ t ∈ ts.fields, t.eqable = true
+theorem eqable_of_eqabless : {vs : List (Alt Ty)} → Ty.eqabless vs = true → ∀ ts ∈ vs, ∀ t ∈ ts.tys, t.eqable = true
   | [], _, _, h, _, _ => by simp at h
-  | ⟨_, ts, _⟩ :: vs, h, ts', hts, t, ht => by
+  | ⟨_, ts⟩ :: vs, h, ts', hts, t, ht => by
     simp only [Ty.eqabless, Bool.and_eq_true] at h
     rcases List.mem_cons.1 hts with rfl | hts
-    · exact eqable_of_eqables h.1 t ht
+    · exact eqable_of_eqables (by rw [← Ty.eqableFields_iff]; exact h.1) t ht
     · exact eqable_of_eqabless h.2 ts' hts t ht
 
 theorem ownEqT_fields {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L e = .ok f) :
@@ -774,8 +774,8 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
   split at h
   · rename_i heq
     cases pure_ok.1 h
-    have he1 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [OwnKey.alt, hf])
-    have he2 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [OwnKey.alt, hf])
+    have he1 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t1 (by simp [OwnKey.alt, Fields.positional, hf])
+    have he2 := eqable_of_eqabless heq key.alt (List.mem_map_of_mem (List.mem_of_getElem? hk)) t2 (by simp [OwnKey.alt, Fields.positional, hf])
     simp only [Term.denote]
     rw [hza, hzc, ownKey_codes hk hk' hf hf']
     show Val.bool (Val.beq _ _) = _
@@ -798,7 +798,7 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
       rw [hd] at hfind
       cases hfind
       rfl
-    have hget : ((L.ownsOf e).map OwnKey.alt)[k]? = some ⟨key.name, [t1, t2], [none, none]⟩ := by simp [hk, hf, OwnKey.alt]
+    have hget : ((L.ownsOf e).map OwnKey.alt)[k]? = some ⟨key.name, [⟨none, t1⟩, ⟨none, t2⟩]⟩ := by simp [hk, hf, OwnKey.alt, Fields.positional]
     obtain ⟨fsk, heqs, hval⟩ := altsEqT_ctor (M := M) (L.effectsOf e).length _ fs (eqFnss_ok _ hfs) (Found.view ⟨d, n0, hfind⟩ a).share
       (Found.view ⟨d, n0, hfind⟩ c).share k k' [vi, va] [vi', va'] hget
       (by simp [Found.view, hza]) (by simp [Found.view, hzc])
@@ -822,6 +822,7 @@ theorem itemsEq_own {e : Ty} {f : EqT (L.sort (.dsl .effect [e]))} (h : ownEqT L
       obtain ⟨c1, c2⟩ := sel (z := (Found.view ⟨d, n0, hfind⟩ c)) (by simpa using hzc)
       have e1 := hf1 X1 Y1 _ _ (a1 ▸ hX1) (c1 ▸ hY1)
       have e2 := hf2 X2 Y2 _ _ (a2 ▸ hX2) (c2 ▸ hY2)
+      change Val.bool (decide (k = k) && (Term.denote M (fieldsEqT L d ((L.effectsOf e).length + k) 0 [t1, t2] (f1, f2, ()) _ _)).toBool) = _
       simp only [fieldsEqT, Term.denote, e1, e2, s1, s2, Val.toBool, decide_true, Bool.true_and, Bool.and_true]
     · simp [hkk]
 

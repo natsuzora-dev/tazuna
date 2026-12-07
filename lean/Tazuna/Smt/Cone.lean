@@ -273,7 +273,7 @@ theorem liveJ_command (hv : v.Reach P) (k : Fin v.commands.length) {sc : Term (L
     have hps : (Ty.tuple [Ty.commandContext v.records v.caller (v.commands.get k).input]).isData = true := by
       have := (v.commands.get k).decide.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.1
     exact Step.result_events _ hps _ (hf _ (oks_free _ (by
-      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
+      simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; have := hUser.ge; omega) _)) hdec
   · cases hns
 
 theorem liveJ_event (hv : v.Reach P) (k : Fin v.subscriptions.length) {sv : Term (L.sort _)} (s : State v)

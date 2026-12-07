@@ -39,10 +39,11 @@ theorem ordOf_some : (t : Ty) → t.orderable = true → L.Has t → (ordOf? L t
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp only [ordOf?, hd, Option.bind_some]
     exact ordFields_some _ ts (by simpa [Ty.orderable] using ho) h.1 0
-  | .adt i a [⟨_, fs, _⟩], ho, h => by
+  | .adt i a [⟨_, fs⟩], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
-    simp only [ordOf?, hd, Option.bind_some]
-    exact ordFields_some _ fs (by simpa [Ty.orderable] using ho) h.1.1 0
+    simp only [ordOf?, hd, Option.bind_some, ordVariant?_eq]
+    exact ordFields_some _ _ (by simpa [Ty.orderable, ← Ty.orderableFields_iff] using ho)
+      ((Layout.HasWithFields_iff _ _ fs).1 h.1.1) 0
   | .adt i a [], ho, h => by
     obtain ⟨⟨d, n⟩, hd⟩ := Option.isSome_iff_exists.1 h.2
     simp [ordOf?, hd]
@@ -52,6 +53,10 @@ theorem ordOf_some : (t : Ty) → t.orderable = true → L.Has t → (ordOf? L t
     simp only [ordOf?, hv, ite_true, hd, Option.map_some, Option.isSome_some]
   | .list _, ho, _ | .bag _, ho, _ | .table .., ho, _ | .fn .., ho, _
   | .param _, ho, _ | .dsl .., ho, _ => by simp [Ty.orderable] at ho
+termination_by t => sizeOf t
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 theorem ordFields_some (d : Nat) : (ts : List Ty) → Ty.orderables ts = true →
     Layout.HasWiths L (Layout.HasDsl L) ts → (j : Nat) → (ordFields? L d ts j).isSome = true
   | [], _, _, _ => rfl
@@ -60,6 +65,7 @@ theorem ordFields_some (d : Nat) : (ts : List Ty) → Ty.orderables ts = true �
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (ordOf_some t ho.1 h.1)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (ordFields_some d ts ho.2 h.2 (j + 1))
     simp [ordFields?, ha, hb]
+termination_by ts => sizeOf ts
 end
 
 theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = true} {hct : c.termCoded = true}
@@ -74,12 +80,12 @@ theorem encodeAdmit_sound (hL : SortedLayout L) {i c : Ty} {hit : i.termCoded = 
 
 theorem avail_commandContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
     (C : Found L (Ty.commandContext r c i)) : Avail L (Ty.commandContext r c i) := fun hs => by
-  simp only [Ty.commandContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  simp only [Ty.commandContext, Ty.sorted, Ty.sortedss, Ty.sortedFields, Bool.and_eq_true] at hs
   exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
 theorem avail_result {a e : Ty} (ha : Avail L a) (he : Avail L e) (R : Found L (Ty.result a e)) :
     Avail L (Ty.result a e) := fun hs => by
-  simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sortedFields, Bool.and_eq_true] at hs
   exact ⟨⟨⟨ha hs.1.1, trivial⟩, ⟨he hs.2.1.1, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, R.h⟩⟩
 
 theorem avail_nil (N : Found L Ty.nil) : Avail L Ty.nil := fun _ =>
@@ -87,7 +93,7 @@ theorem avail_nil (N : Found L Ty.nil) : Avail L Ty.nil := fun _ =>
 
 theorem avail_queryContext {r i c : Ty} (hr : Avail L r) (hc : Avail L (Ty.origin c)) (hi : Avail L i)
     (C : Found L (Ty.queryContext r c i)) : Avail L (Ty.queryContext r c i) := fun hs => by
-  simp only [Ty.queryContext, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at hs
+  simp only [Ty.queryContext, Ty.sorted, Ty.sortedss, Ty.sortedFields, Bool.and_eq_true] at hs
   exact ⟨⟨⟨hr hs.1.1, hc hs.1.2.1, hi hs.1.2.2.1, trivial, trivial⟩, trivial⟩, Option.isSome_iff_exists.2 ⟨_, C.h⟩⟩
 
 theorem encodeInvariants_sound {r : Ty} {hrT : r.termCoded = true} {inv : Code L (Ty.fn [r] Ty.rules)}
@@ -867,9 +873,9 @@ theorem machineGot_ofService {m : MachineV v.records v.event} (hm : m ∈ v.mach
     exact .inl (.inl (.inl (.inl (.inl (.inr ⟨m, hm, ht⟩)))))
   refine ⟨got_of_avail (avail_stepTy v (table_mem_stepTys hm)) ht, avail_use v (hu _ (by simp)),
     avail_use v (hu _ (by simp)),
-    got_of_avail (avail_use v (hu _ (by simp))) (by simp [Ty.next, Ty.sorted, Ty.sortedss, Ty.sorteds, hst]),
+    got_of_avail (avail_use v (hu _ (by simp))) (by simp [Ty.next, Ty.sorted, Ty.sortedss, Ty.sortedFields, hst]),
     got_of_avail (avail_use v (hu _ (by simp)))
-      (by simp [Ty.option, Ty.timer, Ty.sorted, Ty.sortedss, Ty.sorteds, hst]),
+      (by simp [Ty.option, Ty.timer, Ty.sorted, Ty.sortedss, Ty.sortedFields, hst]),
     got_of_avail (avail_use v (hu _ (by simp))) (by simp [Ty.sorted, hkey]), (chk.keys m hm).1, ?_,
     avail_stepTy v (by simp [stepTys]), avail_stepTy v (by simp [stepTys]),
     got_of_avail (avail_stepTy v (effects_mem_stepTys hm)) (by simp [Ty.sorted, sorted_of_embeddable _ hee]),
@@ -1080,10 +1086,16 @@ theorem sorteds_of_encodess : (ts : List Ty) → Ty.encodess ts = true → Ty.so
     exact ⟨sorted_of_encodes t he.1, sorteds_of_encodess ts he.2⟩
 theorem sortedss_of_encodesAlts : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true → Ty.sortedss vs = true
   | [], _ => rfl
-  | ⟨_, fs, _⟩ :: vs, he => by
+  | ⟨_, fs⟩ :: vs, he => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     simp only [Ty.sortedss, Bool.and_eq_true]
-    exact ⟨sorteds_of_encodess fs he.1.2, sortedss_of_encodesAlts vs he.2⟩
+    exact ⟨sortedFields_of_encodeFields fs he.1.2, sortedss_of_encodesAlts vs he.2⟩
+theorem sortedFields_of_encodeFields : (ts : List (Field Ty)) → Ty.encodeFields ts = true → Ty.sortedFields ts = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: ts, he => by
+    simp only [Ty.encodeFields, Bool.and_eq_true] at he
+    simp only [Ty.sortedFields, Bool.and_eq_true]
+    exact ⟨sorted_of_encodes t he.1, sortedFields_of_encodeFields ts he.2⟩
 end
 
 theorem _root_.Tazuna.Ir.Checked.termTys {P : List AnySite} {v : ServiceV} (hk : Checked P v) : TermTys v := by
@@ -1125,10 +1137,10 @@ theorem commandTys_ofService {x : CommandV v.records v.event v.caller} (hx : x �
     simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inl (.inr ⟨x, hx, ht⟩))))
   exact ⟨got_of_avail (avail_use v (hu _ (by simp))) (by
-      simp [Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ her,
+      simp [Ty.commandContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
         sorted_of_embeddable _ hec, hl (x.name ++ " input") x.input (by simp)]),
     got_of_avail (avail_use v (hu _ (by simp))) (by
-      simp [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ hee, hl (x.name ++ " rejection") x.rejection (by simp)])⟩
+      simp [Ty.result, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ hee, hl (x.name ++ " rejection") x.rejection (by simp)])⟩
 
 theorem commandOk_ofService {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
     CommandOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles v x := by
@@ -1158,7 +1170,7 @@ theorem queryContext_ofService {q : QueryV v.records v.caller} (hq : q ∈ v.que
   refine got_of_avail (avail_use v ?_) ?_
   · simp only [useTys, List.mem_append, List.mem_flatMap]
     exact .inl (.inl (.inl (.inr ⟨q, hq, by simp⟩)))
-  · simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ her,
+  · simp [Ty.queryContext, Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ her,
       sorted_of_embeddable _ hec, sorted_of_line hv (what := q.name ++ " input") (t := q.input) (by
         simp only [ServiceV.lineTypes, List.mem_append, List.mem_flatMap]; exact .inr ⟨q, hq, by simp⟩)]
 
@@ -1282,7 +1294,7 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).o
     obtain ⟨x, hx, rfl⟩ := ownKey_rejection hv hkK
     have hrj : x.rejection.sorted = true := by
       have := (commandTys_ofService (bnd := bnd) hv hx).2.2
-      simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sorteds, Bool.and_eq_true] at this
+      simp only [Ty.result, Ty.sorted, Ty.sortedss, Ty.sortedFields, Bool.and_eq_true] at this
       exact this.2.1.1
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
     intro t ht
@@ -1290,7 +1302,7 @@ theorem ownTys_ofService {key : OwnKey} (hk : key ∈ (Layout.ofService v bnd).o
     simp only [OwnKey.stepTys, List.mem_cons, List.not_mem_nil, or_false] at ht
     rcases ht with rfl | rfl | rfl
     · exact has_find (avail_use v hut (by decide))
-    · exact has_find (avail_use v hut (by simp [Ty.nil, Ty.sorted, Ty.sortedss, Ty.sorteds, hrj]))
+    · exact has_find (avail_use v hut (by simp [Ty.nil, Ty.sorted, Ty.sortedss, Ty.sortedFields, hrj]))
     · exact has_find_tuple (avail_use v hut (by simpa [Ty.sorted] using hf.2.1))
   | query e n cc i o a =>
     simp only [OwnKey.fields, Ty.sorteds, Bool.and_eq_true] at hf
@@ -1343,7 +1355,8 @@ theorem answerOk_ofService {sh : PendingShape v.event} (hsh : sh ∈ shapes v) :
     AnswerOk (Layout.ofService v bnd) c.P v.declared c.program.defs.handles sh := by
   obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hsh
   have hf := got_adt (entry_ofService (bnd := bnd) hv) ⟨k, by simpa using hk⟩
-  simp only [List.get_eq_getElem, List.getElem_map, PendingShape.alt, PendingShape.fields, RequestShape.fields] at hf
+  simp only [List.get_eq_getElem, List.getElem_map, PendingShape.alt, Fields.positional, List.map_cons,
+    List.map_nil, PendingShape.fields, RequestShape.fields] at hf
   have hin := shapes_inSites (c.checked v hv).reach hsh
   obtain ⟨r, hr, hr1⟩ := shapes_root hsh
   exact ⟨hf _ (by simp), hf _ (by simp), avail_of_got (hf _ (by simp)),
@@ -1371,7 +1384,7 @@ theorem serviceGot_ofService :
     got_of_avail (avail_stepTy v (by simp [stepTys])) hev,
     got_of_avail (avail_stepTy v (by simp [stepTys])) (sorted_of_embeddable _ hec),
     got_of_avail (avail_stepTy v (by simp [stepTys]))
-      (by simp [Ty.origin, Ty.sorted, Ty.sortedss, Ty.sorteds, sorted_of_embeddable _ hec]),
+      (by simp [Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ hec]),
     got_of_avail (avail_use v (by simp [useTys])) (by decide),
     got_of_avail (avail_use v (by simp [useTys])) (by simpa [Ty.sorted] using hev),
     got_of_avail (avail_stepTy v (by simp [stepTys])) rfl,

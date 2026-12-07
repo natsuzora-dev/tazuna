@@ -58,25 +58,25 @@ section
 variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 theorem up_nil (h : Ty.nil.isData = true) :
-    Ty.up Ty.nil h (.inl () : Ty.nil.den0) = Alts.inj (vs := [⟨"Nil", [], []⟩]) ⟨0, by simp⟩ () :=
+    Ty.up Ty.nil h (.inl () : Ty.nil.den0) = Alts.inj (vs := [⟨"Nil", []⟩]) ⟨0, by simp⟩ () :=
   (Ty.up_inl 0 [] [] [] h rfl _).trans rfl
 
 theorem up_okNil {j : Ty} (h : (Ty.result Ty.nil j).isData = true) :
     Ty.up _ h (Step.okNil : (Ty.result Ty.nil j).den0) =
-      Alts.inj (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [j], [none]⟩]) ⟨0, by simp⟩ (Ty.up Ty.nil rfl (.inl ()), ()) := by
-  refine (Ty.up_inl 1 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h rfl _).trans ?_
+      Alts.inj (vs := [⟨"Ok", [⟨none, Ty.nil⟩]⟩, ⟨"Error", [⟨none, j⟩]⟩]) ⟨0, by simp⟩ (Ty.up Ty.nil rfl (.inl ()), ()) := by
+  refine (Ty.up_inl 1 [Ty.nil, j] [⟨_, Ty.nil⟩] [⟨"Error", [⟨none, j⟩]⟩] h rfl _).trans ?_
   show Sum.inl _ = Sum.inl _
-  exact congrArg _ (Ty.up_tuple _ _ _ rfl rfl _)
+  exact congrArg _ (congrArg _ (Ty.up_tuple _ _ _ rfl rfl _))
 
 theorem up_err {j : Ty} (h : (Ty.result Ty.nil j).isData = true) (hj : j.isData = true) (y : j.den0) :
     Ty.up _ h (.inr (.inl (y, ())) : (Ty.result Ty.nil j).den0) =
-      Alts.inj (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [j], [none]⟩]) ⟨1, by simp⟩ (Ty.up j hj y, ()) := by
-  have hj' : (Ty.adt 1 [Ty.nil, j] [⟨"Error", [j], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hj]
-  refine (Ty.up_inr 1 [Ty.nil, j] [Ty.nil] [⟨"Error", [j], [none]⟩] h hj' _).trans ?_
+      Alts.inj (vs := [⟨"Ok", [⟨none, Ty.nil⟩]⟩, ⟨"Error", [⟨none, j⟩]⟩]) ⟨1, by simp⟩ (Ty.up j hj y, ()) := by
+  have hj' : (Ty.adt 1 [Ty.nil, j] [⟨"Error", [⟨none, j⟩]⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDataFields, hj]
+  refine (Ty.up_inr 1 [Ty.nil, j] [⟨_, Ty.nil⟩] [⟨"Error", [⟨none, j⟩]⟩] h hj' _).trans ?_
   show Sum.inr _ = Sum.inr _
-  refine congrArg Sum.inr ((Ty.up_inl 1 [Ty.nil, j] [j] [] hj' (by simp [Ty.isData, Ty.isDatas, hj]) _).trans ?_)
+  refine congrArg Sum.inr ((Ty.up_inl 1 [Ty.nil, j] [⟨_, j⟩] [] hj' (by simp [Ty.isData, Ty.isDatas, hj]) _).trans ?_)
   show Sum.inl _ = Sum.inl _
-  exact congrArg _ (Ty.up_tuple _ _ _ hj rfl _)
+  exact congrArg _ (congrArg _ (Ty.up_tuple _ _ _ hj rfl _))
 
 def onAnswerFits {t : Ty} (S : Ty → Nat) (s : State v) (oa : Fun (Ty.fn [t] (.list v.event)))
     (ans : t.den0) : Prop :=
@@ -151,7 +151,7 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P v)
     simp only [Term.denote, hfresh]; rfl
   have D := decide_encode chk hshs hshp x hcc hccx happ hca senv a1 ctx hcx hnow hrec hms hn hq hfr1 h2
   have hrn : (Ty.result Ty.nil x.rejection).isData = true := by
-    simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatas, Ty.isDatass, x.data.rejection]
+    simp [Ty.result, Ty.nil, Ty.isData, Ty.isDatass, Ty.isDataFields, x.data.rejection]
   have OA := fun (ans : (Ty.result Ty.nil x.rejection).den0) (hac : Smt.Rel M L _ (Ty.up _ hrn ans) ac) =>
     onAnswer_slots senv.events site hσ hΓf v.event_data hrn (ofSorted_notFn h19) hac h20
   have etail : ∀ (s : State v) (ans : (Ty.result Ty.nil x.rejection).den0), Smt.Rel M L _ (Ty.up _ hrn ans) ac →
@@ -185,16 +185,16 @@ theorem ownCommand_encode {P : List AnySite} (chk : Checked P v)
       exact loop_acc chk hshs hshp happ hca senv a2 hnw hS2 hh2 hr hm hn2 hq2 hf h23 hc7
   have hacR : ∀ j, RelV L x.rejection (Ty.up _ x.data.rejection j) (dc.rejection.denote M) →
       dc.ok.denote M = .bool false → Smt.Rel M L _ (Ty.up _ hrn (.inr (.inl (j, ())))) ac := fun j hrj hokf => by
-    have herr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [x.rejection], [none]⟩]) ⟨1, by simp⟩ _ _ h18
+    have herr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Ok", [⟨none, Ty.nil⟩]⟩, ⟨"Error", [⟨none, x.rejection⟩]⟩]) ⟨1, by simp⟩ _ _ h18
       (Ty.up _ x.data.rejection j, ()) ⟨_, _, rfl, hrj, rfl⟩
     rw [← up_err hrn x.data.rejection j] at herr
     erw [Found.denote_term] at herr
     exact (rel_ofSorted? h19 _).2 (by simp only [Found.term, Term.ofFound, Term.denote_share, Term.denote, hokf, toBool_bool, Term.denote_cast, Term.denotes_eq_map]; exact herr)
   have hacA : dc.ok.denote M = .bool true → Smt.Rel M L _ (Ty.up _ hrn Step.okNil) ac := fun hokt => by
-    have hnil := ctorOf_rel (L := L) (M := M) (vs := [⟨"Nil", [], []⟩]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
+    have hnil := ctorOf_rel (L := L) (M := M) (vs := [⟨"Nil", []⟩]) ⟨0, by simp⟩ _ _ h16 () (by show RelVs L [] () []; trivial)
     rw [← up_nil rfl] at hnil
     erw [Found.denote_term] at hnil
-    have hokn := ctorOf_rel (L := L) (M := M) (vs := [⟨"Ok", [Ty.nil], [none]⟩, ⟨"Error", [x.rejection], [none]⟩]) ⟨0, by simp⟩ _ _ h17
+    have hokn := ctorOf_rel (L := L) (M := M) (vs := [⟨"Ok", [⟨none, Ty.nil⟩]⟩, ⟨"Error", [⟨none, x.rejection⟩]⟩]) ⟨0, by simp⟩ _ _ h17
       (Ty.up Ty.nil rfl (.inl ()), ()) ⟨_, _, rfl, hnil, rfl⟩
     rw [← up_okNil hrn] at hokn
     erw [Found.denote_term] at hokn

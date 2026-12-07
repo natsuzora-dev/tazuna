@@ -41,7 +41,7 @@ theorem stepTys_has (hk : Checked defs.sites v) : ∀ t ∈ stepTys v, (Layout.o
     · exact sortable_of_embeddable _ her
     · exact sortable_of_embeddable _ hee
     · exact sortable_of_embeddable _ hec
-    · exact sortable_of_sorted _ (by simp [Ty.origin, Ty.sorted, Ty.sorteds, Ty.sortedss, sorted_of_embeddable _ hec])
+    · exact sortable_of_sorted _ (by simp [Ty.origin, Ty.sorted, Ty.sortedss, Ty.sortedFields, sorted_of_embeddable _ hec])
     · exact sortable_of_sorted _ (by simp [Ty.sorted, sorted_of_embeddable _ hee])
     · exact sortable_of_embeddable _ (embeddable_pending hep)
     · rfl

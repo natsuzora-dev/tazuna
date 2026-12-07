@@ -136,7 +136,10 @@ def atomsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → Option (Term 
   | t :: ts, x, j => (atomsT t (.sel d k j x)).bind fun c => (atomsFields d k ts x (j + 1)).map (.and c)
 def atomsAlts (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Option (Term .bool)
   | _, [], _ => some W.empty
-  | k, ⟨_, fs, _⟩ :: vs, x => (atomsFields d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
+  | k, ⟨_, fs⟩ :: vs, x => (atomsVariant d k fs x 0).bind fun c => (atomsAlts d (k + 1) vs x).map (.ite (Term.is d k x) c)
+def atomsVariant (d k : Nat) : List (Field Ty) → Term (.dt d) → Nat → Option (Term .bool)
+  | [], _, _ => some tt
+  | ⟨_, t⟩ :: ts, x, j => (atomsT t (.sel d k j x)).bind fun c => (atomsVariant d k ts x (j + 1)).map (.and c)
 end
 
 mutual
@@ -159,8 +162,16 @@ def SortedVs : List Ty → List Val → Prop
   | _, _ => False
 def SortedAlts (d : Nat) : Nat → List (Alt Ty) → Val → Prop
   | k, [], w => k = 0 ∧ w = .ctor d 0 []
-  | k, ⟨_, fs, _⟩ :: vs, w => ∃ k' vals, w = .ctor d k' vals ∧ ((k' = k ∧ SortedVs fs vals) ∨ (k' ≠ k ∧ SortedAlts d (k + 1) vs w))
+  | k, ⟨_, fs⟩ :: vs, w => ∃ k' vals, w = .ctor d k' vals ∧ ((k' = k ∧ SortedFields fs vals) ∨ (k' ≠ k ∧ SortedAlts d (k + 1) vs w))
+def SortedFields : List (Field Ty) → List Val → Prop
+  | [], [] => True
+  | ⟨_, t⟩ :: ts, w :: ws => Sorted t w ∧ SortedFields ts ws
+  | _, _ => False
 end
+
+theorem SortedFields_iff : (fs : List (Field Ty)) → (ws : List Val) → (SortedFields L fs ws ↔ SortedVs L (fs.map Field.ty) ws)
+  | [], [] | [], _ :: _ | _ :: _, [] => Iff.rfl
+  | ⟨_, _⟩ :: fs, _ :: ws => and_congr Iff.rfl (SortedFields_iff fs ws)
 
 end
 
@@ -420,11 +431,11 @@ theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term 
     simp only [atomsAlts, AtomCheck.wf, Option.some.injEq] at h
     subst h
     simp [Holds, Term.denote, Val.toBool, decodeAlts]
-  | k, ⟨_, fs, _⟩ :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
+  | k, ⟨_, fs⟩ :: vs, x, c, h, ⟨k', vals, hw, hs⟩ => by
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
     rcases hs with ⟨rfl, hs⟩ | ⟨hne, hs⟩
-    · have ih := wfFields_iff d k' fs x vals hw 0 c1 h1 (by simpa using hs)
+    · have ih := wfVariant_iff d k' fs x vals hw 0 c1 h1 (by simpa using hs)
       simp only [List.drop_zero] at ih
       have hl : Holds M (.ite (Term.is d k' x) c1 c2) ↔ Holds M c1 := by simp [Holds, Term.denote, hw, Val.toBool]
       rw [hl, ih, hw]
@@ -435,6 +446,32 @@ theorem wfAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (x : Term 
       rw [hl, ih, hw]
       simp only [decodeAlts, hne, and_false, ite_false]
       erw [isSome_map]
+theorem wfVariant_iff (d k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs →
+    (j : Nat) → (c : Term .bool) → atomsVariant L .wf d k ts x j = some c → SortedFields L ts (vs.drop j) →
+    (Holds M c ↔ (decodeFields L ts (vs.drop j)).isSome = true)
+  | [], x, vs, hx, j, c, h, hs => by
+    simp only [atomsVariant, Option.some.injEq] at h; subst h
+    cases hd : vs.drop j with
+    | nil => simp [Holds, tt, Term.denote, Val.toBool, decodeFields]; rfl
+    | cons _ _ => rw [hd] at hs; exact hs.elim
+  | ⟨_, t⟩ :: ts, x, vs, hx, j, c, h, hs => by
+    cases hd : vs.drop j with
+    | nil => rw [hd] at hs; exact hs.elim
+    | cons w ws =>
+      rw [hd] at hs
+      obtain ⟨hw, hws⟩ := hs
+      have hj : vs[j]? = some w := by
+        have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
+      have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
+      obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
+      obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
+      have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+      have ih1 := wf_iff t (.sel d k j x) c1 h1 (hsel ▸ hw)
+      have ih2 := wfVariant_iff d k ts x vs hx (j + 1) c2 h2 (hj1 ▸ hws)
+      rw [hsel] at ih1; rw [hj1] at ih2
+      rw [holds_and, ih1, ih2]
+      simp only [decodeFields]
+      cases decodeV L t w <;> cases decodeFields L ts ws <;> simp <;> rfl
 end
 
 theorem mem_occupied {sv : List (Bool × List Val)} {b : Bool} {vs : List Val} (hp : (b, vs) ∈ sv) (hb : b = true) :
@@ -532,12 +569,12 @@ theorem decodeVs_sorted : (ts : List Ty) → (vals : List Val) → (x : Ty.dens 
 theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v : Val) → (x : Ty.alts vs) →
     decodeAlts L d k vs v = some x → SortedAlts L d k vs v
   | _, [], _, _, h => by simp [decodeAlts] at h
-  | k, ⟨_, fs, _⟩ :: vs, .ctor d' k' vals, x, h => by
+  | k, ⟨_, fs⟩ :: vs, .ctor d' k' vals, x, h => by
     simp only [decodeAlts] at h
     split at h
     · rename_i hc; obtain ⟨rfl, rfl⟩ := hc
       obtain ⟨y, hy, _⟩ := map_some.1 h
-      exact ⟨k', vals, rfl, .inl ⟨rfl, decodeVs_sorted fs vals y hy⟩⟩
+      exact ⟨k', vals, rfl, .inl ⟨rfl, decodeFields_sorted fs vals y hy⟩⟩
     · rename_i hc
       obtain ⟨y, hy, _⟩ := map_some.1 h
       have hs := decodeAlts_sorted d (k + 1) vs _ y hy
@@ -548,6 +585,14 @@ theorem decodeAlts_sorted (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → (v 
       subst hd
       exact ⟨k', vals, rfl, .inr ⟨fun h => hc ⟨rfl, h⟩, hs⟩⟩
   | _, _ :: _, .int _, _, h | _, _ :: _, .bool _, _, h | _, _ :: _, .str _, _, h => by simp [decodeAlts] at h
+theorem decodeFields_sorted : (ts : List (Field Ty)) → (vals : List Val) → (x : Ty.fdens ts) → decodeFields L ts vals = some x →
+    SortedFields L ts vals
+  | [], [], _, _ => trivial
+  | ⟨_, t⟩ :: ts, v :: vs, x, h => by
+    obtain ⟨y, hy, h⟩ := bind_some.1 h
+    obtain ⟨ys, hys, _⟩ := map_some.1 h
+    exact ⟨decode_sorted t v y hy, decodeFields_sorted ts vs ys hys⟩
+  | [], _ :: _, _, h | _ :: _, [], _, h => by simp [decodeFields] at h
 end
 
 end

@@ -36,9 +36,17 @@ def Ty.atMosts (n : Option Nat) : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1
   | t :: ts, (x, xs) => Ty.atMost n t x && Ty.atMosts n ts xs
 def Ty.atMostAlts (n : Option Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
   | [], _ => true
-  | ⟨_, fs, _⟩ :: _, .inl x => Ty.atMosts n fs x
+  | ⟨_, fs⟩ :: _, .inl x => Ty.atMostFields n fs x
   | _ :: vs, .inr y => Ty.atMostAlts n vs y
+def Ty.atMostFields (n : Option Nat) : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → Bool
+  | [], _ => true
+  | ⟨_, t⟩ :: ts, (x, xs) => Ty.atMost n t x && Ty.atMostFields n ts xs
 end
+
+theorem Ty.atMostFields_toDens (n : Option Nat) : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    Ty.atMostFields n fs x = Ty.atMosts n (fs.map Field.ty) (Fields.toDens x)
+  | [], _ => rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => by simp only [Ty.atMostFields, Ty.atMostFields_toDens n fs xs]; rfl
 
 /-- A named collection within its bound `m`, and the collections inside its items within `n`. -/
 def Ty.named (n : Option Nat) (m : Nat) : (t : Ty) → t.den0 → Bool
@@ -58,7 +66,7 @@ def Written.fieldsFrom (w : Written) : Nat → (ts : List Ty) → (Ty.semsWith D
 
 def Written.alts (w : Written) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Bool
   | [], _ => true
-  | ⟨_, fs, _⟩ :: _, .inl x => w.fieldsFrom 0 fs x
+  | ⟨_, fs⟩ :: _, .inl x => w.fieldsFrom 0 (fs.map Field.ty) (Fields.toDens x)
   | _ :: vs, .inr y => w.alts vs y
 
 def Written.records (w : Written) : (t : Ty) → t.den0 → Bool

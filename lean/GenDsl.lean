@@ -108,7 +108,7 @@ def gleamSection (m : DslModule) : Except String String := do
   let preludeTypes ← (PreludeTy.all.filter (·.decl.name.startsWith (m.name ++ "."))).mapM fun p => do
     let d := p.decl
     let n := shortName d.name
-    let variant (v : Variant) : Except String String := do
+    let variant (v : Alt Ty) : Except String String := do
       if v.fields.isEmpty then return s!"  {v.name}\n"
       let fs ← v.fields.mapM fun f => return (f.label.map (· ++ ": ")).getD "" ++ (← gleamTy d.params f.ty)
       let one := s!"  {v.name}(" ++ ", ".intercalate fs ++ ")"

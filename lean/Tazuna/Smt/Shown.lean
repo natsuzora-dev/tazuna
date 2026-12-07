@@ -36,7 +36,10 @@ def idsFields (d k : Nat) : List Ty → Term (.dt d) → Nat → List (Term .boo
   | t :: ts, x, j => idsT t (.sel d k j x) ++ idsFields d k ts x (j + 1)
 def idsAlts (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → List (Term .bool × Term (L.sort .id))
   | _, [], _ => []
-  | k, ⟨_, fs, _⟩ :: vs, x => guardIds (Term.is d k x) (idsFields d k fs x 0) ++ idsAlts d (k + 1) vs x
+  | k, ⟨_, fs⟩ :: vs, x => guardIds (Term.is d k x) (idsVariant d k fs x 0) ++ idsAlts d (k + 1) vs x
+def idsVariant (d k : Nat) : List (Field Ty) → Term (.dt d) → Nat → List (Term .bool × Term (L.sort .id))
+  | [], _, _ => []
+  | ⟨_, t⟩ :: ts, x, j => idsT t (.sel d k j x) ++ idsVariant d k ts x (j + 1)
 end
 
 def knownT (shown : List (Term .bool × Term (L.sort .id))) (t : Ty) (x : Term (L.sort t)) : Term .bool :=
@@ -61,9 +64,17 @@ def idsVs : (ts : List Ty) → Ty.dens ts → List IdV
   | t :: ts, (x, xs) => idsV t x ++ idsVs ts xs
 def idsAltsV : (vs : List (Alt Ty)) → Ty.alts vs → List IdV
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => idsVs fs x
+  | ⟨_, fs⟩ :: _, .inl x => idsFieldVs fs x
   | _ :: vs, .inr y => idsAltsV vs y
+def idsFieldVs : (ts : List (Field Ty)) → Ty.fdens ts → List IdV
+  | [], _ => []
+  | ⟨_, t⟩ :: ts, (x, xs) => idsV t x ++ idsFieldVs ts xs
 end
+
+theorem idsFieldVs_toDens : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+    idsFieldVs fs x = idsVs (fs.map Field.ty) (Fields.toDens x)
+  | [], _ => rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (idsFieldVs_toDens fs xs)
 
 def IdsExact (M : Model) (L : Layout) (ps : List (Term .bool × Term (L.sort .id))) (l : List IdV) : Prop :=
   (∀ p ∈ ps, Holds M p.1 → ∃ i ∈ l, RelV L .id i (p.2.denote M)) ∧
@@ -138,9 +149,9 @@ theorem slots_ids {α : Type} {ss : List SmtSort} {g : SlotItems ss → List (Te
 theorem idsAlts_none {d' j : Nat} {x : Term (.dt d')} {vals : List Val} (hx : x.denote M = .ctor d' j vals) :
     (k : Nat) → j < k → (vs : List (Alt Ty)) → IdsExact M L (idsAlts L d' k vs x) []
   | _, _, [] => .nil
-  | k, hk, ⟨_, fs, _⟩ :: vs => by
+  | k, hk, ⟨_, fs⟩ :: vs => by
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k x)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
+      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsVariant L d' k fs x 0)).append
       (idsAlts_none hx (k + 1) (by omega) vs)
     simpa [idsAlts] using h
 
@@ -214,17 +225,28 @@ theorem idsFields_exact (d' k : Nat) : (ts : List Ty) → (x : Term (.dt d')) �
     exact (ids_exact t _ (hsel ▸ hw)).append (idsFields_exact d' k ts x vs hx (j + 1) (hj1 ▸ hws))
 theorem idsAlts_exact (d' : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     (x : Term (.dt d')) → {v : Ty.alts vs} → RelAlts L d' k vs v (x.denote M) → IdsExact M L (idsAlts L d' k vs x) (idsAltsV vs v)
-  | k, ⟨_, fs, _⟩ :: vs, x, .inl v, ⟨vals, hx, hvs⟩ => by
+  | k, ⟨_, fs⟩ :: vs, x, .inl v, ⟨vals, hx, hvs⟩ => by
     have h := (IdsExact.guard (g := Term.is d' k x) (by simp [Holds, Term.denote, hx, Val.toBool])
-      (idsFields_exact d' k fs x vals hx 0 (by simpa using hvs))).append
+      (idsVariant_exact d' k fs x vals hx 0 (by simpa using hvs))).append
       (idsAlts_none (L := L) hx (k + 1) (by omega) vs)
     simpa [idsAlts, idsAltsV] using h
-  | k, ⟨_, fs, _⟩ :: vs, x, .inr v, hv => by
+  | k, ⟨_, fs⟩ :: vs, x, .inr v, hv => by
     obtain ⟨j, _, hx, hj⟩ := relAlts_index d' (k + 1) vs v _ hv
     have h := (IdsExact.guard_neg (M := M) (L := L) (g := Term.is d' k x)
-      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsFields L d' k fs x 0)).append
+      (by simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]) (idsVariant L d' k fs x 0)).append
       (idsAlts_exact d' (k + 1) vs x hv)
     simpa [idsAlts, idsAltsV] using h
+theorem idsVariant_exact (d' k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d')) →
+    (vs : List Val) → x.denote M = .ctor d' k vs → (j : Nat) → {v : Ty.fdens ts} → RelFieldsV L ts v (vs.drop j) →
+    IdsExact M L (idsVariant L d' k ts x j) (idsFieldVs ts v)
+  | [], _, _, _, _, _, _ => by simpa [idsVariant, idsFieldVs] using IdsExact.nil
+  | ⟨_, t⟩ :: ts, x, vs, hx, j, (v, vr), ⟨w, ws, hdr, hw, hws⟩ => by
+    have hj : vs[j]? = some w := by
+      have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hdr] at this; simpa using this.symm
+    have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hdr]; rfl
+    have hsel : (Term.sel (s := L.sort t) d' k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    simp only [idsVariant, idsFieldVs]
+    exact (ids_exact t _ (hsel ▸ hw)).append (idsVariant_exact d' k ts x vs hx (j + 1) (hj1 ▸ hws))
 end
 
 end
@@ -254,6 +276,7 @@ theorem idsOf_up : (t : Ty) → (h : t.isData = true) → (x : t.den0) → ∀ i
   | .tuple ts, h, x, i => idsOfs_up ts h x i
   | .adt k a vs, h, x, i => idsOfAlts_up k a vs h x i
   | .fn .., _, _, _ | .dsl .., _, _, _ => by simp [Ir.idsOf, idsV]
+termination_by t => sizeOf t
 theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x : (Ty.tuple ts).den0) →
     ∀ i, (i ∈ Ir.idsOfs ts x ↔ i ∈ idsVs ts (Ty.up (.tuple ts) h x))
   | [], _, (), _ => by simp [Ir.idsOfs, idsVs]
@@ -264,17 +287,25 @@ theorem idsOfs_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x 
     obtain ⟨a, b⟩ := x
     simp only [Ir.idsOfs, idsVs, List.mem_append]
     exact or_congr (idsOf_up t ht a i) (idsOfs_up ts hts b i)
+termination_by ts => sizeOf ts
 theorem idsOfAlts_up (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) → (h : (Ty.adt k a vs).isData = true) →
     (x : (Ty.adt k a vs).den0) → ∀ i, (i ∈ Ir.idsOfAlts vs x ↔ i ∈ idsAltsV vs (Ty.up _ h x))
   | [], _, x, _ => nomatch x
-  | ⟨_, fs, _⟩ :: vs, h, .inl x, i => by
-    have hfs : (Ty.tuple fs).isData = true := (Bool.and_eq_true _ _ ▸ h).1
+  | ⟨_, fs⟩ :: vs, h, .inl x, i => by
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
+      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this
     rw [Ty.up_inl k a fs vs h hfs x]
-    exact idsOfs_up fs hfs x i
-  | ⟨_, fs, _⟩ :: vs, h, .inr y, i => by
+    show i ∈ Ir.idsOfFields fs x ↔ i ∈ idsFieldVs fs _
+    rw [Ir.idsOfFields_toDens, idsFieldVs_toDens]; erw [Fields.toDens_ofDens]
+    exact idsOfs_up _ hfs _ i
+  | ⟨_, fs⟩ :: vs, h, .inr y, i => by
     have hvs : (Ty.adt k a vs).isData = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_inr k a fs vs h hvs y]
     exact idsOfAlts_up k a vs hvs y i
+termination_by vs => sizeOf vs
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
 theorem idsOf_down {t : Ty} (h : t.isData = true) (x : t.den) (i : IdV) :

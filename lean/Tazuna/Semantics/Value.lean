@@ -6,6 +6,7 @@ abbrev Ty.sem (t : Ty) : Carrier := Ty.semWith Dsl.val t
 abbrev Ty.den (t : Ty) : Type := t.sem.1
 abbrev Ty.dens (ts : List Ty) : Type := (Ty.semsWith Dsl.val ts).1
 abbrev Ty.alts (vs : List (Alt Ty)) : Type := (Ty.semAltsWith Dsl.val vs).1
+abbrev Ty.fdens (fs : List (Field Ty)) : Type := (Ty.semFieldsWith Dsl.val fs).1
 abbrev Ty.deq (t : Ty) : t.den → t.den → Bool := t.sem.2
 
 def Var.get : {Γ : List Ty} → {t : Ty} → Var Γ t → Ty.dens Γ → t.den
@@ -31,26 +32,26 @@ end Dens
 
 namespace Alts
 
-def inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → Ty.dens (vs.get v).fields → Ty.alts vs
-  | _ :: _, ⟨0, _⟩, x => .inl x
+def inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → Ty.dens (vs.get v).tys → Ty.alts vs
+  | _ :: _, ⟨0, _⟩, x => .inl (Fields.ofDens x)
   | _ :: _, ⟨k + 1, h⟩, x => .inr (inj ⟨k, Nat.lt_of_succ_lt_succ h⟩ x)
 
-def view : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) × Ty.dens (vs.get v).fields
+def view : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) × Ty.dens (vs.get v).tys
   | [], e => nomatch e
-  | _ :: _, .inl x => ⟨⟨0, by simp⟩, x⟩
+  | _ :: _, .inl x => ⟨⟨0, by simp⟩, Fields.toDens x⟩
   | _ :: _, .inr y =>
     let ⟨⟨k, h⟩, x⟩ := view y
     ⟨⟨k + 1, by simp; omega⟩, x⟩
 
-def proj : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) → Option (Ty.dens (vs.get v).fields)
-  | _ :: _, .inl x, ⟨0, _⟩ => some x
+def proj : {vs : List (Alt Ty)} → Ty.alts vs → (v : Fin vs.length) → Option (Ty.dens (vs.get v).tys)
+  | _ :: _, .inl x, ⟨0, _⟩ => some (Fields.toDens x)
   | _ :: _, .inr y, ⟨k + 1, h⟩ => proj y ⟨k, Nat.lt_of_succ_lt_succ h⟩
   | _ :: _, .inl _, ⟨_ + 1, _⟩ | _ :: _, .inr _, ⟨0, _⟩ => none
 
-def only {a : Alt Ty} : Ty.alts [a] → Ty.dens a.fields
-  | .inl x => x
+def only {a : Alt Ty} : Ty.alts [a] → Ty.dens a.tys
+  | .inl x => Fields.toDens x
 
-theorem view_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) → (view (inj v x)).1 = v
+theorem view_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) → (view (inj v x)).1 = v
   | _ :: _, ⟨0, _⟩, _ => rfl
   | _ :: _, ⟨k + 1, h⟩, x => by
     have := view_inj (v := ⟨k, Nat.lt_of_succ_lt_succ h⟩) x
@@ -58,7 +59,7 @@ theorem view_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens
 
 theorem inj_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → inj (view x).1 (view x).2 = x
   | [], e => nomatch e
-  | _ :: _, .inl _ => rfl
+  | _ :: _, .inl x => congrArg Sum.inl (Fields.ofDens_toDens x)
   | _ :: _, .inr y => by
     have := inj_view y
     simp only [view, inj]

@@ -19,7 +19,10 @@ def Ty.mentionsL (i : Nat) : List Ty → Bool
   | t :: ts => Ty.mentions i t || Ty.mentionsL i ts
 def Ty.mentionsLL (i : Nat) : List (Alt Ty) → Bool
   | [] => false
-  | ⟨_, ts, _⟩ :: vs => Ty.mentionsL i ts || Ty.mentionsLL i vs
+  | ⟨_, fs⟩ :: vs => Ty.mentionsFields i fs || Ty.mentionsLL i vs
+def Ty.mentionsFields (i : Nat) : List (Field Ty) → Bool
+  | [] => false
+  | ⟨_, t⟩ :: fs => Ty.mentions i t || Ty.mentionsFields i fs
 end
 
 def Alts.index {vs : List (Alt Ty)} (x : Ty.alts vs) : Nat := (Alts.view x).1.val
@@ -54,9 +57,17 @@ def Oks : (ts : List Ty) → Ty.dens ts → Prop
   | t :: ts, (x, xs) => Ok t x ∧ Oks ts xs
 def OkAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], e => nomatch e
-  | ⟨_, fs, _⟩ :: _, .inl x => Oks fs x
+  | ⟨_, fs⟩ :: _, .inl x => OkFields fs x
   | _ :: vs, .inr y => OkAlts vs y
+def OkFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+  | [], _ => True
+  | ⟨_, t⟩ :: ts, (x, xs) => Ok t x ∧ OkFields ts xs
 end
+
+theorem OkFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+    (OkFields i okV fs x ↔ Oks i okV (fs.map Field.ty) (Fields.toDens x))
+  | [], _ => Iff.rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (OkFields_iff fs xs)
 
 variable {i okV}
 
@@ -109,12 +120,17 @@ theorem oks_free : (ts : List Ty) → Ty.mentionsL i ts = false → (xs : Ty.den
     exact ⟨ok_free t h.1 x, oks_free ts h.2 xs⟩
 theorem okAlts_free : (vs : List (Alt Ty)) → Ty.mentionsLL i vs = false → (x : Ty.alts vs) → OkAlts i okV vs x
   | [], _, e => nomatch e
-  | ⟨_, fs, _⟩ :: _, h, .inl x => by
+  | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.mentionsLL, Bool.or_eq_false_iff] at h
-    exact oks_free fs h.1 x
+    exact okFields_free fs h.1 x
   | _ :: vs, h, .inr y => by
     simp only [Ty.mentionsLL, Bool.or_eq_false_iff] at h
     exact okAlts_free vs h.2 y
+theorem okFields_free : (fs : List (Field Ty)) → Ty.mentionsFields i fs = false → (xs : Ty.fdens fs) → OkFields i okV fs xs
+  | [], _, _ => trivial
+  | ⟨_, t⟩ :: fs, h, (x, xs) => by
+    simp only [Ty.mentionsFields, Bool.or_eq_false_iff] at h
+    exact ⟨ok_free t h.1 x, okFields_free fs h.2 xs⟩
 end
 
 theorem Var.ok : {Γ : List Ty} → {t : Ty} → (v : Var Γ t) → (ρ : Ty.dens Γ) → Oks i okV Γ ρ → Ok i okV t (v.get ρ)
@@ -139,24 +155,27 @@ theorem Dens.ok_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) → (k
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.ok_field xs k _ h.2
 
-theorem Alts.okAlts_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) →
-    Oks i okV (vs.get v).fields x → OkAlts i okV vs (Alts.inj v x)
-  | _ :: _, ⟨0, _⟩, _, h => h
+theorem Alts.okAlts_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+    Oks i okV (vs.get v).tys x → OkAlts i okV vs (Alts.inj v x)
+  | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
+    show OkFields i okV fs _
+    rw [OkFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.okAlts_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
-theorem Alts.index_inj {vs : List (Alt Ty)} (v : Fin vs.length) (x : Ty.dens (vs.get v).fields) :
+theorem Alts.index_inj {vs : List (Alt Ty)} (v : Fin vs.length) (x : Ty.dens (vs.get v).tys) :
     Alts.index (Alts.inj v x) = v.val := by
   simp [Alts.index, Alts.view_inj]
 
 theorem Alts.ok_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → OkAlts i okV vs x →
-    Oks i okV (vs.get (Alts.view x).1).fields (Alts.view x).2
+    Oks i okV (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
-  | _ :: _, .inl _, h => h
+  | _ :: _, .inl _, h => (OkFields_iff _ _ _ _).1 h
   | _ :: _, .inr y, h => Alts.ok_view y h
 
-theorem Alts.ok_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).fields} →
-    Alts.proj x v = some y → OkAlts i okV vs x → Oks i okV (vs.get v).fields y
-  | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact h
+theorem Alts.ok_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+    Alts.proj x v = some y → OkAlts i okV vs x → Oks i okV (vs.get v).tys y
+  | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
+    simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (OkFields_iff _ _ _ _).1 h
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp, h => Alts.ok_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp h
   | _ :: _, .inl _, ⟨_ + 1, _⟩, _, hp, _ => by cases hp
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
@@ -343,7 +362,7 @@ theorem Prim.den_ok (hi : UserDecl i) (p : Prim) (args : List Ty) (h : p.ok args
     rintro ⟨c, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
     intro hj y z hz
     have hm : Ty.mentionsL i [Ty.result Ty.nil ((Ty.param 4).inst args)] = false := by
-      simp only [Ty.mentionsL, Ty.mentions, Ty.result, Ty.nil, Ty.mentionsLL, hj]; simp; omega
+      simp only [Ty.mentionsL, Ty.mentions, Ty.result, Ty.nil, Ty.mentionsLL, Ty.mentionsFields, hj]; simp; omega
     exact ho y (oks_free _ hm y) z hz
   case sendQuery =>
     rintro ⟨q, input, oa, ⟨⟩⟩ ⟨-, -, ho, -⟩
@@ -401,7 +420,7 @@ theorem ExprAt.ok {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ k ∈ e.e
     · revert hx
       generalize ExprAt.eval D D.eval e ρ = x
       match x with
-      | .inl y => exact fun h => h.2
+      | .inl y => exact fun h => (OkFields_iff _ _ _ _).1 h.2
   | .call f args, hs, ρ, hρ => by
     simp only [ExprAt.evs] at hs
     split at hs
@@ -643,7 +662,7 @@ theorem enter_ok {m : MachineV v.records v.event} (hm : m ∈ v.machines) (recor
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inl ⟨m, hm, hk'⟩))) (oks_free _ hΓ _)
   have hy := hf (Ty.up _ m.effect.hps (.inl (records, key, st, now, ()), ())) (oks_free _ (by
-    simp [Ty.machineContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hk, hs, hq.records]; (have := hi.ge; omega)) _)
+    simp [Ty.machineContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hk, hs, hq.records]; (have := hi.ge; omega)) _)
   exact hy eff heff
 
 theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (ev : v.event.den0)
@@ -653,7 +672,7 @@ theorem reaction_ok {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) (
     simp only [ServiceV.cascadeEvs, List.mem_append, List.mem_flatMap]
     exact .inl (.inr ⟨x, hx, hk'⟩))) (oks_free _ (hq.reactions x hx) _)
   refine hf _ (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-    simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
+    simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.records]; (have := hi.ge; omega)) _)
     (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
 
 theorem react_ok (s : State v) (ev : v.event.den0)
@@ -702,12 +721,12 @@ theorem result_events {ps : List Ty} {e j : Ty} (f : Fun (.fn ps (.result (.list
     (h : f.fn xs = .inl (evs, ())) : ∀ ev ∈ evs, ∀ he : e.isData = true, Ok i okV e (Ty.up e he ev) := by
   have hr : (Ty.result (.list e) j).isData = true := by
     have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; exact this.2
-  have hfs : (Ty.tuple [.list e]).isData = true := by simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hfs : (Ty.tuple [.list e]).isData = true := by simp_all [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, Ty.isDatas]
   have hy : f.eval (Ty.up _ hps xs) = Ty.up _ hr (.inl (evs, ())) := by
     rw [← h, Fun.fn_app f hps hr, Ty.up_down]
   rw [hy] at hf
   have hl : (Ty.list e).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inl 1 _ [.list e] [⟨"Error", [j], [none]⟩] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
+  erw [Ty.up_inl 1 _ [⟨_, .list e⟩] [⟨"Error", [⟨none, j⟩]⟩] hr hfs, Ty.up_tuple (.list e) [] hfs hl rfl] at hf
   intro ev hev he
   have := hf.2.1
   erw [Ty.up_list e hl he] at this
@@ -737,7 +756,7 @@ theorem execCommand_ok {b : Bool} (a : Acc v) (ha : AccOk i okV b a) (x : Comman
         · cases h
           rcases ha' with h | ⟨_, h⟩ <;> cases h
           refine applyEvents_ok hi hq hc evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
             hdec) _ ha1 h2
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact ha1
 
@@ -967,7 +986,7 @@ theorem Alts.index_inr {fs : Alt Ty} {vs : List (Alt Ty)} (y : Ty.alts vs) :
   simp only [Alts.index, Alts.view]
 
 theorem Alts.index_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) →
-    {y : Ty.dens (vs.get v).fields} → Alts.proj x v = some y → Alts.index x = v.val
+    {y : Ty.dens (vs.get v).tys} → Alts.proj x v = some y → Alts.index x = v.val
   | _ :: _, .inl _, ⟨0, _⟩, _, _ => rfl
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp => by
     rw [Alts.index_inr, Alts.index_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp]
@@ -1269,9 +1288,9 @@ theorem MachineV.on_enters {r e : Ty} {m : MachineV r e} {j : Nat} {ns : List Na
     rw [← h, Fun.fn_app m.on hps hr, Ty.up_down]
   change Ok j _ _ (m.on.eval (Ty.up _ hps xs)) at hok
   rw [hy] at hok
-  have hvs : (Ty.adt 5 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hvs : (Ty.adt 5 [m.state] [⟨"Enter", [⟨none, m.state⟩]⟩]).isData = true := by simp_all [Ty.next, Ty.isData, Ty.isDatass, Ty.isDataFields]
   have hfs : (Ty.tuple [m.state]).isData = true := by simp_all [Ty.isData, Ty.isDatas]
-  erw [Ty.up_inr 5 [m.state] [] [⟨"Enter", [m.state], [none]⟩] hr hvs, Ty.up_inl 5 [m.state] [m.state] [] hvs hfs,
+  erw [Ty.up_inr 5 [m.state] [] [⟨"Enter", [⟨none, m.state⟩]⟩] hr hvs, Ty.up_inl 5 [m.state] [⟨_, m.state⟩] [] hvs hfs,
     Ty.up_tuple m.state [] hfs hs rfl] at hok
   exact hok.2.1
 
@@ -1285,9 +1304,11 @@ theorem MachineV.reach_live_effectAt {r e : Ty} (m : MachineV r e) {P' : List An
     m.effect hP' hΓ (.inl (records, key, st, now, ()), ()) (by
       refine oks_up_cons _ _ _ (fun hc => ?_) (fun _ => trivial)
       have hfs : (Ty.tuple [r, m.key, m.state, .point .ms]).isData = true := by
-        simp_all [Ty.machineContext, Ty.isData, Ty.isDatass, Ty.isDatas]
-      erw [Ty.up_inl 7 _ _ [] hc hfs]
+        simp_all [Ty.machineContext, Ty.isData, Ty.isDatass, Ty.isDataFields, Ty.isDatas]
+      erw [Ty.up_inl 7 _ [⟨_, r⟩, ⟨_, m.key⟩, ⟨_, m.state⟩, ⟨_, .point .ms⟩] [] hc hfs]
       refine ⟨fun h8 => absurd h8 (by (have := hUser.ge; omega)), ?_⟩
+      show OkFields _ _ _ _
+      rw [OkFields_iff]; erw [Fields.toDens_ofDens]
       exact oks_up_cons _ _ _ (fun _ => ok_free _ hr _) (fun _ => oks_up_cons _ _ _ (fun _ => ok_free _ hk _) (fun _ =>
         oks_up_cons _ _ _ hst (fun _ => oks_up_cons _ _ _ (fun _ => trivial) (fun _ => trivial)))))
   exact hx
@@ -1349,7 +1370,7 @@ theorem react_live (s : State v) (ev : v.event.den0)
     have hr := EffectFun.reach_live hi hok y.react (fun s hs => hP' s (by
       simp only [ServiceV.liveSites, List.mem_append, List.mem_flatMap]; exact .inr ⟨y, hy, hs⟩))
       (hq.reactions y hy) (.inl (records, s.now, ()), ev, ()) (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
+        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))
     exact hr eff heff
 
@@ -1390,7 +1411,7 @@ theorem execCommand_live (a : Acc v) (hqa : QueueOk P' a)
         · cases h
           rcases ha' with h | ⟨_, h⟩ <;> cases h
           exact applyEvents_live hi hq hc hv hok hP' evs (result_events x.decide hps _ (hf _ (oks_free _ (by
-            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
+            simp [Ty.commandContext, Ty.origin, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hin, hq.records, hq.caller]; (have := hi.ge; omega)) _))
             hdec) { a with state := { a.state with fresh := a.state.fresh + 1 } } hqa h2
     · cases h; rcases ha' with h | ⟨_, h⟩ <;> cases h; exact hqa
 

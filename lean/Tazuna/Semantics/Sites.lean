@@ -82,7 +82,7 @@ structure PendingShape (e : Ty) extends RequestShape e where
 
 def PendingShape.fields {e : Ty} (sh : PendingShape e) : List Ty := .tuple sh.ks :: sh.toRequestShape.fields
 
-def PendingShape.alt {e : Ty} (sh : PendingShape e) : Alt Ty := ⟨sh.name, sh.fields, sh.fields.map fun _ => none⟩
+def PendingShape.alt {e : Ty} (sh : PendingShape e) : Alt Ty := ⟨sh.name, Fields.positional sh.fields⟩
 
 theorem PendingShape.hdata {e : Ty} (sh : PendingShape e) : (Ty.tuple sh.fields).isData = true := by
   have h1 := sh.hks; have h2 := sh.hfields
@@ -159,7 +159,7 @@ theorem pendingEntry_data {e : Ty} (shs : List (PendingShape e)) : (pendingEntry
 def pendingTable {e : Ty} (shs : List (PendingShape e)) : Ty := .table (.dsl .fresh []) (pendingEntry shs)
 
 def pendingOf {e : Ty} : (shs : List (PendingShape e)) → Nat → Ty.alts (shs.map PendingShape.alt) → Step.Pending e
-  | sh :: _, id, .inl x => sh.pending id x
+  | sh :: _, id, .inl x => sh.pending id (Fields.toPositional x)
   | _ :: shs, id, .inr y => pendingOf shs id y
 
 theorem pendingOf_id {e : Ty} : (shs : List (PendingShape e)) → (id : Nat) → (x : Ty.alts (shs.map PendingShape.alt)) →
@@ -172,14 +172,14 @@ variable {e : Ty}
 
 def pendingInj : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} → shs[j]? = some sh →
     Ty.dens sh.fields → Ty.alts (shs.map PendingShape.alt)
-  | _ :: _, 0, _, h, fx => .inl ((Option.some.inj h).symm ▸ fx)
+  | _ :: _, 0, _, h, fx => .inl (Fields.ofPositional ((Option.some.inj h).symm ▸ fx))
   | _ :: shs, j + 1, _, h, fx => .inr (pendingInj shs j h fx)
 
 theorem pendingOf_inj (id : Nat) : (shs : List (PendingShape e)) → (j : Nat) → {sh : PendingShape e} →
     (h : shs[j]? = some sh) → (fx : Ty.dens sh.fields) → pendingOf shs id (pendingInj shs j h fx) = sh.pending id fx
   | s :: _, 0, sh, h, fx => by
     obtain rfl : s = sh := Option.some.inj h
-    rfl
+    simp [pendingOf, pendingInj]
   | _ :: shs, j + 1, _, h, fx => pendingOf_inj id shs j h fx
 
 end

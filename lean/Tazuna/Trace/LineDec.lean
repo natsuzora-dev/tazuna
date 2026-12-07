@@ -42,18 +42,18 @@ theorem encNil_null {vs : List (Alt Ty)} {x : (Ty.semAltsWith Dsl.base vs).1} {w
     (h : encNil vs x = some w) : w = .null := by
   match vs, x with
   | [], x => exact nomatch x
-  | ⟨_, [], _⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
-  | ⟨_, _ :: _, _⟩ :: _, .inl _ => have h : none = some w := h; cases h
-  | ⟨_, fs, _⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
+  | ⟨_, []⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
+  | ⟨_, _ :: _⟩ :: _, .inl _ => have h : none = some w := h; cases h
+  | ⟨_, fs⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
 
 theorem encNil_rel {RD : (k : Dsl) → (a : List Ty) → (Dsl.base k a).1 → (Dsl.base k a).1 → Prop} {R : ValRen}
     {vs : List (Alt Ty)} {x y : (Ty.semAltsWith Dsl.base vs).1} (h : Ty.relAltsWith Dsl.base RD R vs x y) :
     encNil vs x = encNil vs y := by
   match vs, x, y, h with
   | [], x, _, _ => exact nomatch x
-  | ⟨_, [], _⟩ :: _, .inl (), .inl (), _ => rfl
-  | ⟨_, _ :: _, _⟩ :: _, .inl _, .inl _, _ => rfl
-  | ⟨_, fs, _⟩ :: _, .inr _, .inr _, _ => cases fs <;> rfl
+  | ⟨_, []⟩ :: _, .inl (), .inl (), _ => rfl
+  | ⟨_, _ :: _⟩ :: _, .inl _, .inl _, _ => rfl
+  | ⟨_, fs⟩ :: _, .inr _, .inr _, _ => cases fs <;> rfl
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => exact h.elim
 
 mutual
@@ -126,23 +126,33 @@ theorem valAlts_same : (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base 
     Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y → (te : Tree Key) → valAlts vs x = some te →
     ∃ te', valAlts vs y = some te' ∧ Tree.Same te te'
   | [], x, _, _, _, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: _, .inl x, .inl y, h, te, hx => by
+  | ⟨n, fs⟩ :: _, .inl x, .inl y, h, te, hx => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨keys, hk, ts, hts, rfl⟩ := hx
-    obtain ⟨ts', hts', hs⟩ := valTrees_same fs x y h ts hts
+    obtain ⟨ts', hts', hs⟩ := valFieldTrees_same fs x y h ts hts
     exact ⟨.seq (.atom (.bin n) :: ts'), by simp [valAlts, hk, hts'], Tree.same_seq.2 ⟨rfl, hs⟩⟩
   | _ :: vs, .inr x, .inr y, h, te, hx => by
     simp only [valAlts] at hx ⊢
     exact valAlts_same vs x y h te hx
   | _ :: _, .inl _, .inr _, h, _, _ | _ :: _, .inr _, .inl _, h, _, _ => h.elim
+theorem valFieldTrees_same : (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x y → (tes : List (Tree Key)) → valFieldTrees ts x = some tes →
+    ∃ tes', valFieldTrees ts y = some tes' ∧ Forall2 Tree.Same tes tes'
+  | [], (), (), _, tes, hx => by simp only [valFieldTrees, Option.some.injEq] at hx; subst hx; exact ⟨[], rfl, trivial⟩
+  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), ⟨h, hs⟩, tes, hx => by
+    simp only [valFieldTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+    obtain ⟨te, h1, tes0, h2, rfl⟩ := hx
+    obtain ⟨te', h1', hs1⟩ := valTree_same t x y h te h1
+    obtain ⟨tes', h2', hs2⟩ := valFieldTrees_same ts xs ys hs tes0 h2
+    exact ⟨te' :: tes', by simp [valFieldTrees, h1', h2'], hs1, hs2⟩
 end
 
 theorem encNil_decNil (vs : List (Alt Ty)) (w : Wire) (y : (Ty.semAltsWith Dsl.base vs).1)
     (h : decNil vs w = some y) : encNil vs y = some w := by
   match vs, w with
-  | ⟨_, [], _⟩ :: _, .null => simp only [decNil] at h; cases h; rfl
-  | [], _ | ⟨_, _ :: _, _⟩ :: _, _ | ⟨_, [], _⟩ :: _, .bool _ | ⟨_, [], _⟩ :: _, .num _ | ⟨_, [], _⟩ :: _, .str _ | ⟨_, [], _⟩ :: _, .arr _
-  | ⟨_, [], _⟩ :: _, .obj _ => simp [decNil] at h
+  | ⟨_, []⟩ :: _, .null => simp only [decNil] at h; cases h; rfl
+  | [], _ | ⟨_, _ :: _⟩ :: _, _ | ⟨_, []⟩ :: _, .bool _ | ⟨_, []⟩ :: _, .num _ | ⟨_, []⟩ :: _, .str _ | ⟨_, []⟩ :: _, .arr _
+  | ⟨_, []⟩ :: _, .obj _ => simp [decNil] at h
 
 theorem litTree_same {α γ : Type} [Leaf γ] {f : α → γ} {w w' : Wire} {t : Tree α} {t' : Tree γ}
     (h : litTree w = some t) (h' : litTree w' = some t') (hs : Tree.Same (t.map f) t') : w = w' := by
@@ -160,7 +170,7 @@ theorem head_name {α γ : Type} [Leaf γ] {f : α → γ} {a b : String} {ts : 
 theorem valAlts_head : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) → (te : Tree Key) →
     valAlts vs x = some te → ∃ a ∈ vs, ∃ ts, te = .seq (.atom (.bin a.name) :: ts)
   | [], x, _, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: _, .inl x, te, h => by
+  | ⟨n, fs⟩ :: _, .inl x, te, h => by
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨-, -, ts, -, rfl⟩ := h
     exact ⟨_, List.mem_cons_self, ts, rfl⟩
@@ -172,7 +182,7 @@ theorem valAlts_head : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs
 theorem wireAlts_head (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → (tl : Tree Name) →
     wireAlts kvs tag vs = some tl → ∃ ts, tl = .seq (.atom (.bin tag) :: ts)
   | [], _, h => by simp [wireAlts] at h
-  | ⟨n, fs, ls⟩ :: vs, tl, h => by
+  | ⟨n, fs⟩ :: vs, tl, h => by
     simp only [wireAlts] at h
     split at h
     · rename_i hn
@@ -392,19 +402,19 @@ theorem trees_decs : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty.se
       obtain ⟨ys, hys, hrs⟩ := trees_decs ts hc.2 xs ws tes' tls' h2 h4 hs.2
         (hu.mono fun _ hk => by simp [Tree.leavess, hk])
       exact ⟨(y, ys), by simp [decs, hy, hys], hr, hrs⟩
-theorem fields_dec (kvs : List (String × Wire)) : (fs : List Ty) → Ty.comparables fs = true →
-    (keys : List String) → (x : (Ty.semsWith Dsl.base fs).1) → (tes : List (Tree Key)) → (tls : List (Tree Name)) →
-    valTrees fs x = some tes → wireFields kvs fs keys = some tls →
+theorem fields_dec (kvs : List (String × Wire)) : (fs : List (Field Ty)) → Ty.comparableFields fs = true →
+    (keys : List String) → (x : (Ty.semFieldsWith Dsl.base fs).1) → (tes : List (Tree Key)) → (tls : List (Tree Name)) →
+    valFieldTrees fs x = some tes → wireFields kvs fs keys = some tls →
     Forall2 (fun a c => Tree.Same (a.map β) c) tes tls → Undoes lookup β (Tree.leavess tes) →
-    ∃ y, decFields lookup kvs fs keys = some y ∧ Ty.relsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl fs x y
+    ∃ y, decFields lookup kvs fs keys = some y ∧ Ty.relFieldsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl fs x y
   | [], _, keys, (), tes, tls, hx, hw, _, _ => by
-    simp only [valTrees, Option.some.injEq] at hx; subst hx
+    simp only [valFieldTrees, Option.some.injEq] at hx; subst hx
     cases keys with
     | nil => exact ⟨(), rfl, trivial⟩
     | cons => simp [wireFields] at hw
-  | f :: fs, hc, keys, (x, xs), tes, tls, hx, hw, hs, hu => by
-    simp only [Ty.comparables, Bool.and_eq_true] at hc
-    simp only [valTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
+  | ⟨_, f⟩ :: fs, hc, keys, (x, xs), tes, tls, hx, hw, hs, hu => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    simp only [valFieldTrees, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨te, h1, tes', h2, rfl⟩ := hx
     cases keys with
     | nil => simp [wireFields] at hw
@@ -420,7 +430,7 @@ theorem alts_dec (tag : String) (kvs : List (String × Wire)) : (vs : List (Alt 
     valAlts vs x = some te → wireAlts kvs tag vs = some tl → Tree.Same (te.map β) tl → Undoes lookup β te.leaves →
     ∃ y, decAlts lookup kvs tag vs = some y ∧ Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y
   | [], _, _, x, _, _, _, _, _, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: vs, hnd, hc, .inl x, te, tl, hx, hw, hs, hu => by
+  | ⟨n, fs⟩ :: vs, hnd, hc, .inl x, te, tl, hx, hw, hs, hu => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [valAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hx
     obtain ⟨keys0, hk0, ts, hts, rfl⟩ := hx
@@ -441,7 +451,7 @@ theorem alts_dec (tag : String) (kvs : List (String × Wire)) : (vs : List (Alt 
     · simp only [wireAlts, hn, ↓reduceIte] at hw
       obtain ⟨ts', rfl⟩ := wireAlts_head kvs tag vs tl hw
       exact absurd (head_name hs) hn
-  | ⟨n, fs, ls⟩ :: vs, hnd, hc, .inr x, te, tl, hx, hw, hs, hu => by
+  | ⟨n, fs⟩ :: vs, hnd, hc, .inr x, te, tl, hx, hw, hs, hu => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     rw [List.map_cons, List.nodup_cons] at hnd
     simp only [valAlts] at hx
@@ -608,25 +618,25 @@ theorem decs_trees : (ts : List Ty) → (ws : List Wire) → (y : (Ty.semsWith D
     obtain ⟨tes, tls, h4, h5, h6⟩ := decs_trees ts ws ys hys
     exact ⟨te :: tes, tl :: tls, by simp [valTrees, h1, h4], by simp [wireTrees, h2, h5], h3, h6⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => nomatch h
-theorem decFields_trees (kvs : List (String × Wire)) : (fs : List Ty) → (keys : List String) →
-    (y : (Ty.semsWith Dsl.base fs).1) → decFields lookup kvs fs keys = some y →
-    ∃ tes tls, valTrees fs y = some tes ∧ wireFields kvs fs keys = some tls ∧
+theorem decFields_trees (kvs : List (String × Wire)) : (fs : List (Field Ty)) → (keys : List String) →
+    (y : (Ty.semFieldsWith Dsl.base fs).1) → decFields lookup kvs fs keys = some y →
+    ∃ tes tls, valFieldTrees fs y = some tes ∧ wireFields kvs fs keys = some tls ∧
       Forall2 (fun a c => Tree.Same (a.map β) c) tes tls
   | [], [], (), _ => ⟨[], [], rfl, rfl, trivial⟩
-  | f :: fs, key :: keys, y, h => by
+  | ⟨_, f⟩ :: fs, key :: keys, y, h => by
     have h : (do pure (← dec lookup f (← kvs.lookup key), ← decFields lookup kvs fs keys)) = some y := h
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at h
     obtain ⟨w, hw, y, hy, ys, hys, he⟩ := h
     obtain rfl := Option.some.inj he
     obtain ⟨te, tl, h1, h2, h3⟩ := dec_tree f w y hy
     obtain ⟨tes, tls, h4, h5, h6⟩ := decFields_trees kvs fs keys ys hys
-    exact ⟨te :: tes, tl :: tls, by simp [valTrees, h1, h4], by simp [wireFields, hw, h2, h5], h3, h6⟩
+    exact ⟨te :: tes, tl :: tls, by simp [valFieldTrees, h1, h4], by simp [wireFields, hw, h2, h5], h3, h6⟩
   | [], _ :: _, _, h | _ :: _, [], _, h => nomatch h
 theorem decAlts_trees (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → decAlts lookup kvs tag vs = some y →
     ∃ te tl, valAlts vs y = some te ∧ wireAlts kvs tag vs = some tl ∧ Tree.Same (te.map β) tl
   | [], _, h => by simp [decAlts] at h
-  | ⟨n, fs, ls⟩ :: vs, y, h => by
+  | ⟨n, fs⟩ :: vs, y, h => by
     by_cases hn : n = tag
     · subst hn
       simp only [decAlts, ↓reduceIte, Option.bind_eq_bind, Option.bind_eq_some_iff] at h

@@ -62,7 +62,10 @@ def candss (d : Domain) (p : Place) (decl : Option Nat) (k : Nat) : (ts : List T
   | t :: ts => (cands d (p.item decl k) t).flatMap fun x => (candss d p decl (k + 1) ts).map (x, ·)
 def candAlts (d : Domain) (p : Place) (i : Nat) : (vs : List (Alt Ty)) → List (Ty.semAltsWith Dsl.base vs).1
   | [] => []
-  | ⟨_, fs, _⟩ :: vs => (candss d p (some i) 0 fs).map .inl ++ (candAlts d p i vs).map .inr
+  | ⟨_, fs⟩ :: vs => (candFields d p (some i) 0 fs).map .inl ++ (candAlts d p i vs).map .inr
+def candFields (d : Domain) (p : Place) (decl : Option Nat) (k : Nat) : (ts : List (Field Ty)) → List (Ty.semFieldsWith Dsl.base ts).1
+  | [] => [()]
+  | ⟨_, t⟩ :: ts => (cands d (p.item decl k) t).flatMap fun x => (candFields d p decl (k + 1) ts).map (x, ·)
 end
 
 end Tazuna.Explore

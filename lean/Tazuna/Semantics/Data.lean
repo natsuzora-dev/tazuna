@@ -71,7 +71,12 @@ def Ty.semsWith (D : Dsl → List Ty → Carrier) : List Ty → Carrier
 /-- One variant's fields: the first variant's on the left. -/
 def Ty.semAltsWith (D : Dsl → List Ty → Carrier) : List (Alt Ty) → Carrier
   | [] => ⟨Empty, fun _ _ => false⟩
-  | ⟨_, fs, _⟩ :: vs => Carrier.sum (Ty.semsWith D fs) (Ty.semAltsWith D vs)
+  | ⟨_, fs⟩ :: vs => Carrier.sum (Ty.semFieldsWith D fs) (Ty.semAltsWith D vs)
+/-- A variant's fields, as `semFieldsWith` means their types. -/
+def Ty.semFieldsWith (D : Dsl → List Ty → Carrier) : List (Field Ty) → Carrier
+  | [] => ⟨Unit, fun _ _ => true⟩
+  | ⟨_, t⟩ :: fs => Carrier.pair (Ty.semWith D t) (Ty.semFieldsWith D fs)
+termination_by structural fs => fs
 end
 
 
@@ -109,10 +114,109 @@ theorem Ty.semsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (ts : Li
 theorem Ty.semAltsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (vs : List (Alt Ty)) → Ty.isDatass vs = true →
     Ty.semAltsWith D vs = Ty.semAltsWith Dsl.base vs
   | [], _ => rfl
-  | ⟨_, ts, _⟩ :: vs, h => by
+  | ⟨_, fs⟩ :: vs, h => by
     simp only [Ty.isDatass, Bool.and_eq_true] at h
-    simp only [Ty.semAltsWith]; rw [Ty.semsWith_data hD ts h.1, Ty.semAltsWith_data hD vs h.2]
+    simp only [Ty.semAltsWith]; rw [Ty.semFieldsWith_data hD fs h.1, Ty.semAltsWith_data hD vs h.2]
+theorem Ty.semFieldsWith_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
+    Ty.isDataFields fs = true → Ty.semFieldsWith D fs = Ty.semFieldsWith Dsl.base fs
+  | [], _ => rfl
+  | ⟨_, t⟩ :: fs, h => by
+    simp only [Ty.isDataFields, Bool.and_eq_true] at h
+    simp only [Ty.semFieldsWith]; rw [Ty.semWith_data hD t h.1, Ty.semFieldsWith_data hD fs h.2]
 end
+
+end
+
+namespace Fields
+
+variable {D : Dsl → List Ty → Carrier}
+
+/-- A variant's field values as values of its fields' types: the same pairs, which `semFieldsWith` and `semsWith`
+build by recursions on different lists. -/
+def toDens : {fs : List (Field Ty)} → (Ty.semFieldsWith D fs).1 → (Ty.semsWith D (fs.map Field.ty)).1
+  | [], () => ()
+  | ⟨_, _⟩ :: _, (x, xs) => (x, toDens xs)
+
+def ofDens : {fs : List (Field Ty)} → (Ty.semsWith D (fs.map Field.ty)).1 → (Ty.semFieldsWith D fs).1
+  | [], () => ()
+  | ⟨_, _⟩ :: _, (x, xs) => (x, ofDens xs)
+
+@[simp] theorem toDens_ofDens : {fs : List (Field Ty)} → (x : (Ty.semsWith D (fs.map Field.ty)).1) →
+    toDens (D := D) (ofDens x) = x
+  | [], () => rfl
+  | ⟨_, _⟩ :: _, (x, xs) => congrArg (Prod.mk x) (toDens_ofDens xs)
+
+@[simp] theorem ofDens_toDens : {fs : List (Field Ty)} → (x : (Ty.semFieldsWith D fs).1) →
+    ofDens (D := D) (toDens x) = x
+  | [], () => rfl
+  | ⟨_, _⟩ :: _, (x, xs) => congrArg (Prod.mk x) (ofDens_toDens xs)
+
+/-- Fields without labels, one per type: what a variant built from a list of types holds. -/
+def positional (ts : List Ty) : List (Field Ty) := ts.map (⟨none, ·⟩)
+
+@[simp] theorem positional_tys (ts : List Ty) : (positional ts).map Field.ty = ts := by
+  simp [positional, List.map_map, Function.comp_def]
+
+def ofPositional : {ts : List Ty} → (Ty.semsWith D ts).1 → (Ty.semFieldsWith D (positional ts)).1
+  | [], () => ()
+  | _ :: _, (x, xs) => (x, ofPositional xs)
+
+def toPositional : {ts : List Ty} → (Ty.semFieldsWith D (positional ts)).1 → (Ty.semsWith D ts).1
+  | [], () => ()
+  | _ :: _, (x, xs) => (x, toPositional xs)
+
+@[simp] theorem toPositional_ofPositional : {ts : List Ty} → (x : (Ty.semsWith D ts).1) →
+    toPositional (D := D) (ofPositional x) = x
+  | [], () => rfl
+  | _ :: _, (x, xs) => congrArg (Prod.mk x) (toPositional_ofPositional xs)
+
+end Fields
+
+section
+variable {D : Dsl → List Ty → Carrier}
+
+theorem Fields.beq_toDens : (fs : List (Field Ty)) → (x y : (Ty.semFieldsWith D fs).1) →
+    (Ty.semFieldsWith D fs).2 x y = (Ty.semsWith D (fs.map Field.ty)).2 (Fields.toDens x) (Fields.toDens y)
+  | [], _, _ => rfl
+  | ⟨_, _⟩ :: fs, (_, as), (_, bs) => by
+    show (_ && _) = (_ && _)
+    rw [Fields.beq_toDens fs as bs]; rfl
+
+theorem Field.ext_map {α : Type} : (fs gs : List (Field α)) → fs.map Field.label = gs.map Field.label →
+    fs.map Field.ty = gs.map Field.ty → fs = gs
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => by simp at h
+  | ⟨l, t⟩ :: fs, ⟨l', t'⟩ :: gs, hl, ht => by
+    simp only [List.map_cons, List.cons.injEq] at hl ht
+    rw [hl.1, ht.1, Field.ext_map fs gs hl.2 ht.2]
+
+theorem Field.sizeOf_map_ty : (fs : List (Field Ty)) → sizeOf (fs.map Field.ty) ≤ sizeOf fs
+  | [] => Nat.le_refl _
+  | ⟨_, t⟩ :: fs => by have := Field.sizeOf_map_ty fs; simp; omega
+
+theorem Ty.isDataFields_iff : (fs : List (Field Ty)) → Ty.isDataFields fs = Ty.isDatas (fs.map Field.ty)
+  | [] => rfl
+  | ⟨_, t⟩ :: fs => by simp [Ty.isDataFields, Ty.isDatas, Ty.isDataFields_iff fs]
+
+theorem cast_prod' {A A' B B' : Type} (eA : A = A') (eB : B = B') (e : (A × B) = (A' × B')) (a : A) (b : B) :
+    cast e (a, b) = (cast eA a, cast eB b) := by subst eA; subst eB; rfl
+
+/-- Moving a variant's field values between two meanings of structure types, as `semWith_data` allows, commutes with
+reading them as values of the fields' types. -/
+theorem Fields.cast_data (hD : ∀ a, D .fresh a = Dsl.base .fresh a) : (fs : List (Field Ty)) →
+    (h : Ty.isDataFields fs = true) → (h' : Ty.isDatas (fs.map Field.ty) = true) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    cast (congrArg Sigma.fst (Ty.semFieldsWith_data hD fs h)).symm x =
+      Fields.ofDens (cast (congrArg Sigma.fst (Ty.semsWith_data hD _ h')).symm (Fields.toDens x))
+  | [], _, _, () => rfl
+  | ⟨_, t⟩ :: fs, h, h', (a, xs) => by
+    simp only [Ty.isDataFields, Bool.and_eq_true] at h
+    simp only [List.map_cons, Ty.isDatas, Bool.and_eq_true] at h'
+    simp only [Fields.toDens]
+    erw [cast_prod' (congrArg Sigma.fst (Ty.semWith_data hD t h.1)).symm
+      (congrArg Sigma.fst (Ty.semFieldsWith_data hD fs h.2)).symm,
+      cast_prod' (congrArg Sigma.fst (Ty.semWith_data hD t h.1)).symm
+      (congrArg Sigma.fst (Ty.semsWith_data hD _ h'.2)).symm]
+    rw [Fields.cast_data hD fs h.2 h'.2 xs]; rfl
 
 end
 

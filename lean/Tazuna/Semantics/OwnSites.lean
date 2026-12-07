@@ -40,7 +40,7 @@ instance : DecidableEq SPat := SPat.decEq
 mutual
 def SPat.Fits : SPat → (t : Ty) → t.den → Prop
   | .int n, .int, x => x = n
-  | .ctor k fs, .adt _ _ vs, x => ∃ v y, x = Alts.inj v y ∧ v.val = k ∧ SPat.Fitss fs (vs.get v).fields y
+  | .ctor k fs, .adt _ _ vs, x => ∃ v y, x = Alts.inj v y ∧ v.val = k ∧ SPat.Fitss fs (vs.get v).tys y
   | _, _, _ => True
 def SPat.Fitss : List SPat → (ts : List Ty) → Ty.dens ts → Prop
   | p :: ps, t :: ts, (x, xs) => p.Fits t x ∧ SPat.Fitss ps ts xs
@@ -474,8 +474,11 @@ theorem oks_true : (ts : List Ty) → (xs : Ty.dens ts) → Oks i (fun _ => True
   | t :: ts, (x, xs) => ⟨ok_true t x, oks_true ts xs⟩
 theorem okAlts_true : (vs : List (Alt Ty)) → (x : Ty.alts vs) → OkAlts i (fun _ => True) vs x
   | [], e => nomatch e
-  | ⟨_, fs, _⟩ :: _, .inl x => oks_true fs x
+  | ⟨_, fs⟩ :: _, .inl x => okFields_true fs x
   | _ :: vs, .inr y => okAlts_true vs y
+theorem okFields_true : (fs : List (Field Ty)) → (xs : Ty.fdens fs) → OkFields i (fun _ => True) fs xs
+  | [], _ => trivial
+  | ⟨_, t⟩ :: fs, (x, xs) => ⟨ok_true t x, okFields_true fs xs⟩
 end
 
 end
@@ -574,7 +577,7 @@ theorem reactions_ownSites (ev : v.event.den0) (hev : ∀ h : v.event.isData = t
     exact (EffectFun.ownSites_ok hi hok y.react (oks_free _ (hq.reactions y hy) _)
       (.inl (records, now, ()), ev, ())
       (oks_up_cons _ _ _ (fun _ => ok_free _ (by
-        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, hq.records]; (have := hi.ge; omega)) _)
+        simp [Ty.reactionContext, Ty.mentionsL, Ty.mentions, Ty.mentionsLL, Ty.mentionsFields, hq.records]; (have := hi.ge; omega)) _)
         (fun _ => oks_up_cons _ _ _ hev (fun _ => trivial)))).1 _ rfl _ rfl
 
 theorem event_queueOwnSites {C : List SiteId} (hC : ∀ m ∈ v.machines, ∀ s ∈ m.liveSites false, s.source.site ∈ C)
@@ -723,7 +726,7 @@ theorem effectOk_of_answer {P : List AnySite} {i : Nat} {okV : Nat → Prop} (hi
   cases eff with
   | command n c inp j value f =>
     intro hj
-    exact key f h.1 (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, hj]; simp; (have := hi.ge; omega))
+    exact key f h.1 (by simp only [Ty.result, Ty.nil, Ty.mentions, Ty.mentionsL, Ty.mentionsLL, Ty.mentionsFields, hj]; simp; (have := hi.ge; omega))
   | query n c inp o value f => exact key f h.1
 
 end Step

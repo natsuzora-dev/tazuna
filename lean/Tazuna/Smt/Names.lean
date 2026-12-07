@@ -175,13 +175,13 @@ theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) �
     Ty.comparabless vs = true → (x : Term (.dt d)) → (c : Term .bool) → atomsAlts L (.names n) d k vs x = some c →
     {v : Ty.alts vs} → RelAlts L d k vs v (x.denote M) →
     (Holds M c ↔ Ty.relAltsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) vs v v)
-  | k, ⟨_, fs, _⟩ :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
+  | k, ⟨_, fs⟩ :: vs, hc, x, c, h, .inl v, ⟨vals, hx, hvs⟩ => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
     obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
     have hl : Holds M (.ite (Term.is d k x) c1 c2) ↔ Holds M c1 := by simp [Holds, Term.denote, hx, Val.toBool]
     rw [hl]
-    exact namesFields_iff hn d k fs hc.1 x vals hx 0 c1 h1 (by simpa using hvs)
+    exact namesVariant_iff hn d k fs hc.1 x vals hx 0 c1 h1 (by simpa using hvs)
   | k, _ :: vs, hc, x, c, h, .inr v, hv => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     obtain ⟨c1, -, h⟩ := Option.bind_eq_some_iff.1 h
@@ -191,6 +191,25 @@ theorem namesAlts_iff (hn : n.denote M = .int (N : Int)) (d : Nat) : (k : Nat) �
       simp [Holds, Term.denote, hx, Val.toBool, show j ≠ k by omega]
     rw [hl]
     exact namesAlts_iff hn d (k + 1) vs hc.2 x c2 h2 hv
+theorem namesVariant_iff (hn : n.denote M = .int (N : Int)) (d k : Nat) : (ts : List (Field Ty)) →
+    Ty.comparableFields ts = true → (x : Term (.dt d)) → (vs : List Val) → x.denote M = .ctor d k vs → (j : Nat) →
+    (c : Term .bool) → atomsVariant L (.names n) d k ts x j = some c → {v : Ty.fdens ts} → RelFieldsV L ts v (vs.drop j) →
+    (Holds M c ↔ Ty.relFieldsWith Dsl.val (Dsl.relV (PartialBijection.below N)) (PartialBijection.below N) ts v v)
+  | [], _, x, vs, hx, j, c, h, _, _ => by
+    simp only [atomsVariant, Option.some.injEq] at h
+    subst h
+    exact iff_of_true holds_tt trivial
+  | ⟨_, t⟩ :: ts, hc, x, vs, hx, j, c, h, (v, vr), ⟨w, ws, hd, hw, hws⟩ => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    have hj : vs[j]? = some w := by
+      have := List.getElem?_drop (xs := vs) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
+    have hj1 : vs.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
+    obtain ⟨c1, h1, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨c2, h2, rfl⟩ := Option.map_eq_some_iff.1 h
+    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    rw [holds_and, names_iff hn t hc.1 _ c1 h1 (hsel ▸ hw),
+      namesVariant_iff hn d k ts hc.2 x vs hx (j + 1) c2 h2 (hj1 ▸ hws)]
+    rfl
 end
 
 theorem names_rel0 (hn : n.denote M = .int (N : Int)) {t : Ty} (hc : t.comparable = true) {x : Term (L.sort t)}

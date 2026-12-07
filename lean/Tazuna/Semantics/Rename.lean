@@ -120,10 +120,18 @@ def Ty.relsWith : (ts : List Ty) → (Ty.semsWith D ts).1 → (Ty.semsWith D ts)
   | t :: ts, x, y => Ty.relWith t x.1 y.1 ∧ Ty.relsWith ts x.2 y.2
 def Ty.relAltsWith : (vs : List (Alt Ty)) → (Ty.semAltsWith D vs).1 → (Ty.semAltsWith D vs).1 → Prop
   | [], _, _ => False
-  | ⟨_, fs, _⟩ :: _, .inl x, .inl y => Ty.relsWith fs x y
+  | ⟨_, fs⟩ :: _, .inl x, .inl y => Ty.relFieldsWith fs x y
   | _ :: vs, .inr x, .inr y => Ty.relAltsWith vs x y
   | _ :: _, _, _ => False
+def Ty.relFieldsWith : (ts : List (Field Ty)) → (Ty.semFieldsWith D ts).1 → (Ty.semFieldsWith D ts).1 → Prop
+  | [], _, _ => True
+  | ⟨_, t⟩ :: ts, x, y => Ty.relWith t x.1 y.1 ∧ Ty.relFieldsWith ts x.2 y.2
 end
+
+theorem Ty.relFieldsWith_iff : (fs : List (Field Ty)) → (x y : (Ty.semFieldsWith D fs).1) →
+    (Ty.relFieldsWith D RD R fs x y ↔ Ty.relsWith D RD R (fs.map Field.ty) (Fields.toDens x) (Fields.toDens y))
+  | [], _, _ => Iff.rfl
+  | ⟨_, _⟩ :: fs, (_, as), (_, bs) => and_congr Iff.rfl (Ty.relFieldsWith_iff fs as bs)
 
 end Relation
 
@@ -171,9 +179,13 @@ theorem Ty.relsWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (ts : 
 theorem Ty.relAltsWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (vs : List (Alt Ty)) →
     (x y : (Ty.semAltsWith D vs).1) → (Ty.relAltsWith D RD R vs x y ↔ Ty.relAltsWith D RD' R.inv vs y x)
   | [], x, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x, .inl y => Ty.relsWith_inv hRD fs x y
+  | ⟨_, fs⟩ :: _, .inl x, .inl y => Ty.relFieldsWith_inv hRD fs x y
   | _ :: vs, .inr x, .inr y => Ty.relAltsWith_inv hRD vs x y
   | _ :: _, .inl _, .inr _ | _ :: _, .inr _, .inl _ => Iff.rfl
+theorem Ty.relFieldsWith_inv (hRD : ∀ k a x y, RD k a x y ↔ RD' k a y x) : (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith D ts).1) →
+    (Ty.relFieldsWith D RD R ts x y ↔ Ty.relFieldsWith D RD' R.inv ts y x)
+  | [], _, _ => Iff.rfl
+  | ⟨_, t⟩ :: ts, x, y => and_congr (Ty.relWith_inv hRD t x.1 y.1) (Ty.relFieldsWith_inv hRD ts x.2 y.2)
 end
 
 end Inverse
@@ -213,8 +225,11 @@ def Ty.canonsBy (σ : Nat → Nat) (δ : Int) : (ts : List Ty) → (Ty.semsWith 
   | t :: ts, (x, xs) => Ty.canonBy σ δ t x :: Ty.canonsBy σ δ ts xs
 def Ty.canonAltsBy (σ : Nat → Nat) (δ : Int) (k : Nat) : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => .tuple (.int k :: Ty.canonsBy σ δ fs x)
+  | ⟨_, fs⟩ :: _, .inl x => .tuple (.int k :: Ty.canonFieldsBy σ δ fs x)
   | _ :: vs, .inr y => Ty.canonAltsBy σ δ (k + 1) vs y
+def Ty.canonFieldsBy (σ : Nat → Nat) (δ : Int) : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → List ErlangTerm
+  | [], () => []
+  | ⟨_, t⟩ :: ts, (x, xs) => Ty.canonBy σ δ t x :: Ty.canonFieldsBy σ δ ts xs
 end
 
 theorem Ty.canonAltsBy_tag (σ : Nat → Nat) (δ : Int) : (k : Nat) → (vs : List (Alt Ty)) → (y : (Ty.semAltsWith Dsl.base vs).1) →
@@ -228,6 +243,8 @@ theorem Ty.canonAltsBy_tag (σ : Nat → Nat) (δ : Int) : (k : Nat) → (vs : L
 /-- A data value as a term that two values share exactly when `==` holds between them, on comparable types. -/
 abbrev Ty.canon (t : Ty) (x : t.den0) : ErlangTerm := Ty.canonBy _root_.id 0 t x
 abbrev Ty.canons (ts : List Ty) (x : (Ty.semsWith Dsl.base ts).1) : List ErlangTerm := Ty.canonsBy _root_.id 0 ts x
+abbrev Ty.canonFields (fs : List (Field Ty)) (x : (Ty.semFieldsWith Dsl.base fs).1) : List ErlangTerm :=
+  Ty.canonFieldsBy _root_.id 0 fs x
 abbrev Ty.canonAlts (k : Nat) (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) : ErlangTerm :=
   Ty.canonAltsBy _root_.id 0 k vs x
 
@@ -284,11 +301,11 @@ theorem Ty.canonAlts_iff : (k : Nat) → (vs : List (Alt Ty)) → Ty.comparables
     (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ Ty.canonAlts k vs x = Ty.canonAlts k vs y)
   | _, [], _, x, _ => nomatch x
-  | k, ⟨_, fs, _⟩ :: _, h, .inl x, .inl y => by
+  | k, ⟨_, fs⟩ :: _, h, .inl x, .inl y => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
-    show (Ty.semsWith Dsl.base fs).2 x y = true ↔ _
+    show (Ty.semFieldsWith Dsl.base fs).2 x y = true ↔ _
     simp only [Ty.canonAlts, Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
-    exact Ty.canons_iff fs h.1 x y
+    exact Ty.canonFields_iff fs h.1 x y
   | k, _ :: vs, h, .inr x, .inr y => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
     simp only [Ty.semAltsWith, Carrier.sum, Ty.canonAlts]
@@ -303,6 +320,13 @@ theorem Ty.canonAlts_iff : (k : Nat) → (vs : List (Alt Ty)) → Ty.comparables
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAlts_tag (k + 1) vs x
     simp only [Ty.canonAlts, Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj]
     omega
+theorem Ty.canonFields_iff : (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
+    ((Ty.semFieldsWith Dsl.base ts).2 x y = true ↔ Ty.canonFields ts x = Ty.canonFields ts y)
+  | [], _, (), () => by simp [Ty.semFieldsWith, Ty.canonFields]
+  | ⟨_, t⟩ :: ts, h, (x, xs), (y, ys) => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at h
+    show ((Ty.semWith Dsl.base t).2 x y && (Ty.semFieldsWith Dsl.base ts).2 xs ys) = true ↔ _
+    simp only [Bool.and_eq_true, Ty.canonFields, Ty.canonFieldsBy, List.cons.injEq, Ty.canon_iff t h.1 x y, Ty.canonFields_iff ts h.2 xs ys]
 end
 
 theorem Multi.sort_map {α β γ : Type} [Ord γ] [Std.TransOrd γ] [Std.LawfulEqOrd γ] {r : α → β → Prop}
@@ -347,9 +371,15 @@ theorem Ty.canonAltsBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : 
     (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P.toValRen) P.toValRen vs x y → Ty.canonAltsBy σ' 0 k vs x = Ty.canonAltsBy σ 0 k vs y
   | [], x, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x, .inl y, h => by simp only [Ty.canonAltsBy, Ty.canonsBy_rel hσ fs x y h]
+  | ⟨_, fs⟩ :: _, .inl x, .inl y, h => by simp only [Ty.canonAltsBy, Ty.canonFieldsBy_rel hσ fs x y h]
   | _ :: vs, .inr x, .inr y, h => Ty.canonAltsBy_rel hσ (k + 1) vs x y h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+theorem Ty.canonFieldsBy_rel {P : PartialBijection} {σ σ' : Nat → Nat} (hσ : ∀ {c c'}, P.rel c c' → σ' c = σ c') :
+    (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) → Ty.relFieldsWith Dsl.base (Dsl.rel0 P.toValRen) P.toValRen ts x y →
+    Ty.canonFieldsBy σ' 0 ts x = Ty.canonFieldsBy σ 0 ts y
+  | [], (), (), _ => rfl
+  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => by
+    simp only [Ty.canonFieldsBy, Ty.canonBy_rel hσ t x y h, Ty.canonFieldsBy_rel hσ ts xs ys hs]
 end
 
 end Canon
@@ -504,15 +534,23 @@ theorem Ty.relAlts0_deq {R : ValRen} : (vs : List (Alt Ty)) → Ty.comparabless 
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x' y' →
     (Ty.semAltsWith Dsl.base vs).2 x x' = (Ty.semAltsWith Dsl.base vs).2 y y'
   | [], _, x, _, _, _, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, hc, .inl _, .inl _, .inl _, .inl _, h, h' => by
+  | ⟨_, fs⟩ :: _, hc, .inl _, .inl _, .inl _, .inl _, h, h' => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    exact Ty.rels0_deq fs hc.1 h h'
+    exact Ty.relFields0_deq fs hc.1 h h'
   | _ :: vs, hc, .inr _, .inr _, .inr _, .inr _, h, h' => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact Ty.relAlts0_deq vs hc.2 h h'
   | _ :: _, _, .inl _, .inl _, .inr _, .inr _, _, _ | _ :: _, _, .inr _, .inr _, .inl _, .inl _, _, _ => rfl
   | _ :: _, _, .inl _, .inr _, _, _, h, _ | _ :: _, _, .inr _, .inl _, _, _, h, _ => h.elim
   | _ :: _, _, _, _, .inl _, .inr _, _, h | _ :: _, _, _, _, .inr _, .inl _, _, h => h.elim
+theorem Ty.relFields0_deq {R : ValRen} : (ts : List (Field Ty)) → Ty.comparableFields ts = true → {x y x' y' : (Ty.semFieldsWith Dsl.base ts).1} →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y → Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x' y' →
+    (Ty.semFieldsWith Dsl.base ts).2 x x' = (Ty.semFieldsWith Dsl.base ts).2 y y'
+  | [], _, _, _, _, _, _, _ => rfl
+  | ⟨_, t⟩ :: ts, hc, _, _, _, _, ⟨h1, h⟩, ⟨h1', h'⟩ => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    show (Ty.deq0 t _ _ && _) = (Ty.deq0 t _ _ && _)
+    rw [Ty.rel0_deq t hc.1 h1 h1', Ty.relFields0_deq ts hc.2 h h']
 end
 
 /-- Kept functions written at one site whose captured values relate, as Erlang compares two funs: by their code and
@@ -709,6 +747,7 @@ theorem Ty.relV_up {R : ValRen} : (t : Ty) → (h : t.isData = true) → (x y : 
       erw [Ty.up_fn ps r h hps hr, Ty.up_fn ps r h hps hr]
       exact (Ty.relV_up r hr _ _).2 (H _ _ ((Ty.relsV_up ps hps _ _).1 hxy))
   | .dsl k _, h, _, _ => by cases k <;> simp [Ty.isData] at h; exact Iff.rfl
+termination_by t => sizeOf t
 theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (x y : (Ty.tuple ts).den0) →
     (Ty.relsWith Dsl.val (Dsl.relV R) R ts (Ty.up (.tuple ts) h x) (Ty.up (.tuple ts) h y) ↔
       Ty.relsWith Dsl.base (Dsl.rel0 R) R ts x y)
@@ -718,25 +757,33 @@ theorem Ty.relsV_up {R : ValRen} : (ts : List Ty) → (h : (Ty.tuple ts).isData 
     have hts : (Ty.tuple ts).isData = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_tuple t ts h ht hts x, Ty.up_tuple t ts h ht hts y]
     exact and_congr (Ty.relV_up t ht x.1 y.1) (Ty.relsV_up ts hts x.2 y.2)
+termination_by ts => sizeOf ts
 theorem Ty.relAltsV_up {R : ValRen} (k : Nat) (a : List Ty) : (vs : List (Alt Ty)) →
     (h : (Ty.adt k a vs).isData = true) → (x y : (Ty.adt k a vs).den0) →
     (Ty.relAltsWith Dsl.val (Dsl.relV R) R vs (Ty.up _ h x) (Ty.up _ h y) ↔
       Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y)
   | [], _, x, _ => nomatch x
-  | ⟨_, fs, _⟩ :: vs, h, .inl x, .inl y => by
-    have hfs : (Ty.tuple fs).isData = true := (Bool.and_eq_true _ _ ▸ h).1
+  | ⟨_, fs⟩ :: vs, h, .inl x, .inl y => by
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
+      have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this
     rw [Ty.up_inl k a fs vs h hfs x, Ty.up_inl k a fs vs h hfs y]
-    exact Ty.relsV_up fs hfs x y
-  | ⟨_, fs, _⟩ :: vs, h, .inr x, .inr y => by
+    show Ty.relFieldsWith _ _ _ fs _ _ ↔ Ty.relFieldsWith _ _ _ fs _ _
+    rw [Ty.relFieldsWith_iff, Ty.relFieldsWith_iff]; erw [Fields.toDens_ofDens, Fields.toDens_ofDens]
+    exact Ty.relsV_up _ hfs _ _
+  | ⟨_, fs⟩ :: vs, h, .inr x, .inr y => by
     have hvs : (Ty.adt k a vs).isData = true := (Bool.and_eq_true _ _ ▸ h).2
     rw [Ty.up_inr k a fs vs h hvs x, Ty.up_inr k a fs vs h hvs y]
     exact Ty.relAltsV_up k a vs hvs x y
-  | ⟨_, fs, _⟩ :: vs, h, .inl x, .inr y => by
-    rw [Ty.up_inl k a fs vs h (Bool.and_eq_true _ _ ▸ h).1 x, Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 y]
+  | ⟨_, fs⟩ :: vs, h, .inl x, .inr y => by
+    rw [Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this) x, Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 y]
     exact Iff.rfl
-  | ⟨_, fs, _⟩ :: vs, h, .inr x, .inl y => by
-    rw [Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 x, Ty.up_inl k a fs vs h (Bool.and_eq_true _ _ ▸ h).1 y]
+  | ⟨_, fs⟩ :: vs, h, .inr x, .inl y => by
+    rw [Ty.up_inr k a fs vs h (Bool.and_eq_true _ _ ▸ h).2 x, Ty.up_inl k a fs vs h (by have := (Bool.and_eq_true _ _ ▸ h).1; rwa [Ty.isDataFields_iff] at this) y]
     exact Iff.rfl
+termination_by vs => sizeOf vs
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
 end Tazuna.Ir

@@ -92,7 +92,7 @@ def elabPat (t : Ty) : Typed.Pat → E ((Δ : Scope) × Pat t (ctx Δ))
       | .adt j targs vs =>
         unless i == j do fail pos s!"{type}.{variant} pattern on {← showTy T t}"
         let (v, _) ← variantIndex pos d vs variant
-        let ⟨Δ, ps⟩ ← elabPats pos (vs.get v).fields args
+        let ⟨Δ, ps⟩ ← elabPats pos (vs.get v).tys args
         pure ⟨Δ, ← castPat T pos (.adt j targs vs) t (.ctor v ps)⟩
       | t => fail pos s!"{type}.{variant} pattern on {← showTy T t}"
     | .as p n => do
@@ -245,7 +245,7 @@ def elabExpr (sc : Scope) : Typed.Expr SurfaceTy → E ((t : Ty) × ExprAt At G 
       let .adt j targs vs := want | fail pos s!"{type}.{variant} annotated {← showTy T want}"
       unless i == j do fail pos s!"{type}.{variant} annotated {← showTy T want}"
       let (v, _) ← variantIndex pos d vs variant
-      let es ← elabSlots sc pos (vs.get v).fields args
+      let es ← elabSlots sc pos (vs.get v).tys args
       pure ⟨.adt i targs vs, .ctor v es⟩
     | .field record label => do
       let ⟨rt, re⟩ ← elabExpr sc record
@@ -270,7 +270,7 @@ def elabExpr (sc : Scope) : Typed.Expr SurfaceTy → E ((t : Ty) × ExprAt At G 
       unless i == j do fail pos s!"{variant} update of {← showTy T rt}"
       let [fs] := vs | fail pos s!"record update on {type}, which has several variants"
       let re ← coerce cx pos (.adt i targs [fs]) rt re
-      let p ← elabPatch sc pos fs.fields fields
+      let p ← elabPatch sc pos fs.tys fields
       pure ⟨.adt i targs [fs], .update re p⟩
     | .call f args => do
       let ⟨ft, fe⟩ ← elabExpr sc f

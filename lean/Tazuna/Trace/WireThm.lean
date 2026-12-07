@@ -64,20 +64,20 @@ theorem decNil_encNil (vs : List (Alt Ty)) (x : (Ty.semAltsWith Dsl.base vs).1) 
     (h : encNil vs x = some w) : decNil vs w = some x := by
   match vs, x with
   | [], x => exact nomatch x
-  | ⟨_, [], _⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
-  | ⟨_, _ :: _, _⟩ :: _, .inl _ => have h : none = some w := h; cases h
-  | ⟨_, fs, _⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
+  | ⟨_, []⟩ :: _, .inl () => have h : some Wire.null = some w := h; cases h; rfl
+  | ⟨_, _ :: _⟩ :: _, .inl _ => have h : none = some w := h; cases h
+  | ⟨_, fs⟩ :: _, .inr _ => cases fs <;> (have h : none = some w := h; cases h)
 
 section
 variable (name : IdV → Option String)
 
-theorem encs_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (ws : List Wire) →
-    encs name ts x = some ws → ws.length = ts.length
-  | [], (), ws, h => by simp only [encs, Option.some.injEq] at h; subst h; rfl
-  | t :: ts, (y, ys), ws, h => by
-    simp only [encs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+theorem encFields_length : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) → (ws : List Wire) →
+    encFields name fs x = some ws → ws.length = fs.length
+  | [], (), ws, h => by simp only [encFields, Option.some.injEq] at h; subst h; rfl
+  | ⟨_, _⟩ :: fs, (_, ys), ws, h => by
+    simp only [encFields, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨w, -, ws', hws', rfl⟩ := h
-    simp only [List.length_cons, encs_length ts ys ws' hws']
+    simp only [List.length_cons, encFields_length fs ys ws' hws']
 
 end
 
@@ -185,18 +185,44 @@ theorem decs_encs : (ts : List Ty) → Ty.ordereds ts = true → (x : (Ty.semsWi
     obtain ⟨y, hy, e⟩ := dec_enc t ho.1 x w hw
     obtain ⟨ys, hys, es⟩ := decs_encs ts ho.2 xs ws' hws'
     exact ⟨(y, ys), by simp [decs, hy, hys], by simp [Ty.erls, e, es]⟩
-theorem decFields_encs : (fs : List Ty) → Ty.ordereds fs = true → (x : (Ty.semsWith Dsl.base fs).1) →
-    (ws : List Wire) → encs name fs x = some ws → ∀ (keys : List String) (kvs : List (String × Wire)),
+theorem decAlts_encAlts : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → Ty.orderedss vs = true →
+    (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts name vs x = some w →
+    ∃ kvs tag, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ tag ∈ vs.map (·.name) ∧
+      ∃ y, decAlts lookup kvs tag vs = some y ∧ Ty.erlAlts vs y = Ty.erlAlts vs x
+  | [], _, _, x, _, _ => nomatch x
+  | ⟨n, fs⟩ :: _, _, ho, .inl x, w, h => by
+    simp only [Ty.orderedss, Bool.and_eq_true] at ho
+    simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨keys, hk, ws, hws, rfl⟩ := h
+    have hlen : keys.length = ws.length := by
+      rw [(Alt.keys?_eq.1 hk).2.1, encFields_length name fs x ws hws]
+    refine ⟨_, n, rfl, alt_lookup_tag hk n ws hlen, by simp, ?_⟩
+    obtain ⟨y, hy, e⟩ := decFields_encFields fs ho.1 x ws hws _ _ hlen (keys_lookup hk n ws hlen)
+    refine ⟨.inl y, by simp [decAlts, hk, hy, hlen], ?_⟩
+    cases fs with
+    | nil => rfl
+    | cons => simp only [Ty.erlAlts, e]
+  | ⟨n, fs⟩ :: vs, hnd, ho, .inr y, w, h => by
+    simp only [Ty.orderedss, Bool.and_eq_true] at ho
+    rw [List.map_cons, List.nodup_cons] at hnd
+    simp only [encAlts] at h
+    obtain ⟨kvs, tag, rfl, htag, hmem, y', hdec, e⟩ := decAlts_encAlts vs hnd.2 ho.2 y w h
+    have hne : n ≠ tag := fun e => hnd.1 (e ▸ hmem)
+    refine ⟨kvs, tag, rfl, htag, List.mem_cons_of_mem _ hmem, .inr y', ?_, ?_⟩
+    · simp only [decAlts, hne, ↓reduceIte, hdec]; rfl
+    · cases fs <;> simp only [Ty.erlAlts, e]
+theorem decFields_encFields : (fs : List (Field Ty)) → Ty.orderedFields fs = true → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    (ws : List Wire) → encFields name fs x = some ws → ∀ (keys : List String) (kvs : List (String × Wire)),
     keys.length = ws.length → (∀ k w, (k, w) ∈ keys.zip ws → kvs.lookup k = some w) →
-    ∃ y, decFields lookup kvs fs keys = some y ∧ Ty.erls fs y = Ty.erls fs x
+    ∃ y, decFields lookup kvs fs keys = some y ∧ Ty.erlFields fs y = Ty.erlFields fs x
   | [], _, (), ws, h, keys, kvs, hlen, _ => by
-    simp only [encs, Option.some.injEq] at h; subst h
+    simp only [encFields, Option.some.injEq] at h; subst h
     cases keys with
     | nil => exact ⟨(), rfl, rfl⟩
     | cons _ _ => simp at hlen
-  | f :: fs, ho, (x, xs), ws, h, keys, kvs, hlen, hkv => by
-    simp only [Ty.ordereds, Bool.and_eq_true] at ho
-    simp only [encs, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+  | ⟨_, f⟩ :: fs, ho, (x, xs), ws, h, keys, kvs, hlen, hkv => by
+    simp only [Ty.orderedFields, Bool.and_eq_true] at ho
+    simp only [encFields, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨w, hw, ws', hws', rfl⟩ := h
     cases keys with
     | nil => simp at hlen
@@ -206,34 +232,8 @@ theorem decFields_encs : (fs : List Ty) → Ty.ordereds fs = true → (x : (Ty.s
       have hrest : ∀ k w, (k, w) ∈ keys.zip ws' → kvs.lookup k = some w := fun k w hm =>
         hkv k w (by simp [hm])
       obtain ⟨y, hy, e⟩ := dec_enc f ho.1 x w hw
-      obtain ⟨ys, hys, es⟩ := decFields_encs fs ho.2 xs ws' hws' keys kvs hlen hrest
-      exact ⟨(y, ys), by simp [decFields, hhead, hy, hys], by simp [Ty.erls, e, es]⟩
-theorem decAlts_encAlts : (vs : List (Alt Ty)) → (vs.map (·.name)).Nodup → Ty.orderedss vs = true →
-    (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) → encAlts name vs x = some w →
-    ∃ kvs tag, w = .obj kvs ∧ kvs.lookup "tag" = some (.str tag) ∧ tag ∈ vs.map (·.name) ∧
-      ∃ y, decAlts lookup kvs tag vs = some y ∧ Ty.erlAlts vs y = Ty.erlAlts vs x
-  | [], _, _, x, _, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: _, _, ho, .inl x, w, h => by
-    simp only [Ty.orderedss, Bool.and_eq_true] at ho
-    simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨keys, hk, ws, hws, rfl⟩ := h
-    have hlen : keys.length = ws.length := by
-      rw [(Alt.keys?_eq.1 hk).2.1, encs_length name fs x ws hws]
-    refine ⟨_, n, rfl, alt_lookup_tag hk n ws hlen, by simp, ?_⟩
-    obtain ⟨y, hy, e⟩ := decFields_encs fs ho.1 x ws hws _ _ hlen (keys_lookup hk n ws hlen)
-    refine ⟨.inl y, by simp [decAlts, hk, hy, hlen], ?_⟩
-    cases fs with
-    | nil => rfl
-    | cons => simp only [Ty.erlAlts, e]
-  | ⟨n, fs, ls⟩ :: vs, hnd, ho, .inr y, w, h => by
-    simp only [Ty.orderedss, Bool.and_eq_true] at ho
-    rw [List.map_cons, List.nodup_cons] at hnd
-    simp only [encAlts] at h
-    obtain ⟨kvs, tag, rfl, htag, hmem, y', hdec, e⟩ := decAlts_encAlts vs hnd.2 ho.2 y w h
-    have hne : n ≠ tag := fun e => hnd.1 (e ▸ hmem)
-    refine ⟨kvs, tag, rfl, htag, List.mem_cons_of_mem _ hmem, .inr y', ?_, ?_⟩
-    · simp only [decAlts, hne, ↓reduceIte, hdec]; rfl
-    · cases fs <;> simp only [Ty.erlAlts, e]
+      obtain ⟨ys, hys, es⟩ := decFields_encFields fs ho.2 xs ws' hws' keys kvs hlen hrest
+      exact ⟨(y, ys), by simp [decFields, hhead, hy, hys], by simp [Ty.erlFields, e, es]⟩
 end
 
 end
@@ -290,15 +290,25 @@ theorem encs_isSome : (ts : List Ty) → Ty.encodess ts = true → (x : (Ty.sems
 theorem encAlts_isSome : (vs : List (Alt Ty)) → Ty.encodesAlts vs = true → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (∀ a b, IdV.fresh a b ∈ idsOfAlts vs x → (name (.fresh a b)).isSome) → (encAlts name vs x).isSome
   | [], _, x, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: _, he, .inl x, h => by
+  | ⟨n, fs⟩ :: _, he, .inl x, h => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     obtain ⟨⟨hk, hfs⟩, -⟩ := he
     obtain ⟨keys, hkeys⟩ := Option.isSome_iff_exists.1 hk
-    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1 (encs_isSome fs hfs x h)
+    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1 (encFields_isSome fs hfs x h)
     simp [encAlts, hkeys, hws]
   | _ :: vs, he, .inr y, h => by
     simp only [Ty.encodesAlts, Bool.and_eq_true] at he
     exact encAlts_isSome vs he.2 y h
+theorem encFields_isSome : (ts : List (Field Ty)) → Ty.encodeFields ts = true → (x : (Ty.semFieldsWith Dsl.base ts).1) →
+    (∀ a b, IdV.fresh a b ∈ idsOfFields ts x → (name (.fresh a b)).isSome) → (encFields name ts x).isSome
+  | [], _, (), _ => rfl
+  | ⟨_, t⟩ :: ts, he, (x, xs), h => by
+    simp only [Ty.encodeFields, Bool.and_eq_true] at he
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1
+      (enc_isSome t he.1 x fun a b hi => h a b (List.mem_append_left _ hi))
+    obtain ⟨ws, hws⟩ := Option.isSome_iff_exists.1
+      (encFields_isSome ts he.2 xs fun a b hi => h a b (List.mem_append_right _ hi))
+    simp [encFields, hw, hws]
 end
 
 end
@@ -337,9 +347,9 @@ theorem enc_canonical : (t : Ty) → (x : t.den0) → (w : Wire) → enc name t 
     · subst hi
       match vs, x, h with
       | [], x, _ => exact nomatch x
-      | ⟨_, [], _⟩ :: _, .inl (), h => have h : some Wire.null = some w := h; cases h; trivial
-      | ⟨_, _ :: _, _⟩ :: _, .inl _, h => have h : none = some w := h; cases h
-      | ⟨_, fs, _⟩ :: _, .inr _, h => cases fs <;> (have h : none = some w := h; cases h)
+      | ⟨_, []⟩ :: _, .inl (), h => have h : some Wire.null = some w := h; cases h; trivial
+      | ⟨_, _ :: _⟩ :: _, .inl _, h => have h : none = some w := h; cases h
+      | ⟨_, fs⟩ :: _, .inr _, h => cases fs <;> (have h : none = some w := h; cases h)
     rw [enc_adt name hi] at h
     split at h
     · exact encAlts_canonical vs x w h
@@ -371,21 +381,31 @@ theorem encs_canonical : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) �
 theorem encAlts_canonical : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) → (w : Wire) →
     encAlts name vs x = some w → w.Canonical
   | [], x, _, _ => nomatch x
-  | ⟨n, fs, ls⟩ :: _, .inl x, w, h => by
+  | ⟨n, fs⟩ :: _, .inl x, w, h => by
     simp only [encAlts, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
     obtain ⟨keys, hk, ws, hws, rfl⟩ := h
     obtain ⟨-, hlen, hnd, htag⟩ := Alt.keys?_eq.1 hk
-    rw [← encs_length name fs x ws hws] at hlen
+    rw [← encFields_length name fs x ws hws] at hlen
     have hp := List.mergeSort_perm (("tag", Wire.str n) :: keys.zip ws) fun a b => decide (a.1 ≤ b.1)
     refine ⟨sortKeys_ascend ?_, (canonicalKvs_iff _).2 fun kv hkv => ?_⟩
     · simp only [List.map_cons, List.map_fst_zip (Nat.le_of_eq hlen), List.nodup_cons]
       exact ⟨htag, hnd⟩
     · rcases List.mem_cons.1 (hp.mem_iff.1 hkv) with rfl | hm
       · trivial
-      · exact encs_canonical fs x ws hws kv.2 (List.of_mem_zip hm).2
+      · exact encFields_canonical fs x ws hws kv.2 (List.of_mem_zip hm).2
   | _ :: vs, .inr y, w, h => by
     simp only [encAlts] at h
     exact encAlts_canonical vs y w h
+theorem encFields_canonical : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (ws : List Wire) →
+    encFields name ts x = some ws → ∀ w ∈ ws, w.Canonical
+  | [], (), ws, h => by simp only [encFields, Option.some.injEq] at h; subst h; simp
+  | ⟨_, t⟩ :: ts, (x, xs), ws, h => by
+    simp only [encFields, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
+    obtain ⟨w, hw, ws', hws', rfl⟩ := h
+    intro v hv
+    rcases List.mem_cons.1 hv with rfl | hv
+    · exact enc_canonical t x v hw
+    · exact encFields_canonical ts xs ws' hws' v hv
 end
 
 /-- A value `enc` writes reads back through its text: the reader returns the same value, and `dec` its meaning. -/

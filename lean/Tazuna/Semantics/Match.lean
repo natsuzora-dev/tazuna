@@ -36,9 +36,13 @@ def MatchesAll : (ts : List Ty) → List Shape → Ty.dens ts → Prop
   | t :: ts, s :: ss, (x, xs) => Matches t s x ∧ MatchesAll ts ss xs
   | [], _ :: _, _ | _ :: _, [], _ => False
 def MatchesAlt : (vs : List (Alt Ty)) → Nat → List Shape → Ty.alts vs → Prop
-  | ⟨_, fs, _⟩ :: _, 0, args, .inl x => MatchesAll fs args x
+  | ⟨_, fs⟩ :: _, 0, args, .inl x => MatchesFields fs args x
   | _ :: vs, k + 1, args, .inr x => MatchesAlt vs k args x
   | _ :: _, 0, _, .inr _ | _ :: _, _ + 1, _, .inl _ => False
+def MatchesFields : (fs : List (Field Ty)) → List Shape → Ty.fdens fs → Prop
+  | [], [], _ => True
+  | ⟨_, t⟩ :: ts, s :: ss, (x, xs) => Matches t s x ∧ MatchesFields ts ss xs
+  | [], _ :: _, _ | _ :: _, [], _ => False
 end
 
 theorem matches_any : {t : Ty} → (x : t.den) → Matches t .any x
@@ -47,16 +51,22 @@ theorem matches_any : {t : Ty} → (x : t.den) → Matches t .any x
 
 theorem matches_bool {k : Nat} {args : List Shape} {x : Ty.bool.den} :
     MatchesAlt Ty.boolAlts k args (if Ty.toBool x then .inl () else .inr (.inl ())) → Matches .bool (.ctor k args) x := by
-  cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [Ty.boolAlts, MatchesAlt, MatchesAll, Matches, Ty.toBool]
+  cases x <;> rcases k with _ | _ | _ <;> cases args <;> simp [Ty.boolAlts, MatchesAlt, MatchesFields, Matches, Ty.toBool]
+
+theorem matchesFields_iff : (fs : List (Field Ty)) → (args : List Shape) → (y : Ty.dens (fs.map Field.ty)) →
+    MatchesFields fs args (Fields.ofDens y) ↔ MatchesAll (fs.map Field.ty) args y
+  | [], [], _ | [], _ :: _, _ | _ :: _, [], _ => Iff.rfl
+  | ⟨_, _⟩ :: fs, _ :: ss, (_, xs) => and_congr Iff.rfl (matchesFields_iff fs ss xs)
 
 theorem matchesAlt_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (args : List Shape) →
-    (y : Ty.dens (vs.get v).fields) → MatchesAll (vs.get v).fields args y → MatchesAlt vs v.val args (Alts.inj v y)
-  | _ :: _, ⟨0, _⟩, _, _, h => h
+    (y : Ty.dens (vs.get v).tys) → MatchesAll (vs.get v).tys args y → MatchesAlt vs v.val args (Alts.inj v y)
+  | ⟨_, fs⟩ :: _, ⟨0, _⟩, args, y, h => (matchesFields_iff fs args y).2 h
   | _ :: _, ⟨k + 1, hk⟩, args, y, h => matchesAlt_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ args y h
 
 theorem proj_of_matchesAlt : {vs : List (Alt Ty)} → (v : Fin vs.length) → (args : List Shape) →
-    (x : Ty.alts vs) → MatchesAlt vs v.val args x → ∃ y, Alts.proj x v = some y ∧ MatchesAll (vs.get v).fields args y
-  | _ :: _, ⟨0, _⟩, _, .inl y, h => ⟨y, rfl, h⟩
+    (x : Ty.alts vs) → MatchesAlt vs v.val args x → ∃ y, Alts.proj x v = some y ∧ MatchesAll (vs.get v).tys args y
+  | ⟨_, fs⟩ :: _, ⟨0, _⟩, args, .inl y, h =>
+    ⟨_, rfl, (matchesFields_iff fs args (Fields.toDens y)).1 ((Fields.ofDens_toDens y).symm ▸ h)⟩
   | _ :: _, ⟨k + 1, hk⟩, args, .inr x, h => proj_of_matchesAlt (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ args x h
   | _ :: _, ⟨0, _⟩, _, .inr _, h => nomatch h
   | _ :: _, ⟨_ + 1, _⟩, _, .inl _, h => nomatch h
@@ -163,7 +173,7 @@ theorem dflt_sound {t : Ty} {ts : List Ty} (x : t.den) (xs : Ty.dens ts) :
 
 theorem eachVariant_get (c : List (List Shape) → List Ty → Bool) (rows : List (List Shape)) (ts : List Ty) :
     (k : Nat) → (vs : List (Alt Ty)) → eachVariant c rows ts k vs = true → (v : Fin vs.length) →
-    c (specialize (k + v.val) (vs.get v).fields.length rows) ((vs.get v).fields ++ ts) = true
+    c (specialize (k + v.val) (vs.get v).tys.length rows) ((vs.get v).tys ++ ts) = true
   | _, [], _, v => v.elim0
   | k, _ :: _, h, ⟨0, _⟩ => by
     simp only [eachVariant, Bool.and_eq_true] at h

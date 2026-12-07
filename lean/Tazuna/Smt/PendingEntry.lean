@@ -44,6 +44,7 @@ theorem relData_up : (t : Ty) → (h : t.isData = true) → (y : t.den0) → (v 
   | .dsl .model _, _, _, _, hv | .dsl .scope _, _, _, _, hv | .dsl .values _, _, _, _, hv | .dsl .bound _, _, _, _, hv | .dsl .collection _, _, _, _, hv | .dsl .response _, _, _, _, hv
   | .dsl .scenario _, _, _, _, hv | .dsl .step _, _, _, _, hv | .dsl .requester _, _, _, _, hv
   | .dsl .closure _, _, _, _, hv | .dsl .effectClosure _, _, _, _, hv => by simp [RelData, RelWith, RelDsl.base] at hv
+termination_by t => sizeOf t
 theorem relDatas_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (y : (Ty.semsWith Dsl.base ts).1) →
     (vals : List Val) → RelDatas L ts y vals → RelVs L ts (Ty.up (.tuple ts) h y) vals
   | [], _, _, _, hv => hv
@@ -55,23 +56,31 @@ theorem relDatas_up : (ts : List Ty) → (h : (Ty.tuple ts).isData = true) → (
     erw [Ty.up_tuple t ts h ht hts]
     obtain ⟨v, vs, e, h1, h2⟩ := hv
     exact ⟨v, vs, e, relData_up t ht y.1 v h1, relDatas_up ts hts y.2 vs h2⟩
+termination_by ts => sizeOf ts
 theorem relDAlts_up (d i : Nat) (a : List Ty) : (k : Nat) → (vs : List (Alt Ty)) → (h : (Ty.adt i a vs).isData = true) →
     (y : (Ty.semAltsWith Dsl.base vs).1) → (v : Val) → RelDataAlts L d k vs y v →
     RelAlts L d k vs (Ty.up (.adt i a vs) h y) v
   | _, [], _, y, _, _ => nomatch y
-  | k, ⟨_, fs, _⟩ :: vs, h, .inl x, v, hv => by
+  | k, ⟨_, fs⟩ :: vs, h, .inl x, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
-    have hfs : (Ty.tuple fs).isData = true := by simpa [Ty.isData] using h'.1
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
+      simpa [Ty.isData, ← Ty.isDataFields_iff] using h'.1
     erw [Ty.up_inl i a fs vs h hfs x]
     obtain ⟨vals, e, hr⟩ := hv
-    exact ⟨vals, e, relDatas_up fs hfs x vals hr⟩
-  | k, ⟨_, fs, _⟩ :: vs, h, .inr y, v, hv => by
+    refine ⟨vals, e, ?_⟩
+    rw [RelWithFields_iff]; erw [Fields.toDens_ofDens]
+    exact relDatas_up _ hfs _ vals ((RelWithFields_iff _ _ _ _ _ _).1 hr)
+  | k, ⟨_, fs⟩ :: vs, h, .inr y, v, hv => by
     have h' := h
     simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h'
     have hvs : (Ty.adt i a vs).isData = true := by simpa [Ty.isData] using h'.2
     erw [Ty.up_inr i a fs vs h hvs y]
     exact relDAlts_up d i a (k + 1) vs hvs y v hv
+termination_by _ vs => sizeOf vs
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
 end

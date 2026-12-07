@@ -59,13 +59,13 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.sort? t).
   | .adt i a [], hs, _ => by
     obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     exact ⟨.ctor d 0 [], d, n, hf, rfl, rfl⟩
-  | .adt i a (⟨_, fs, _⟩ :: rest), hs, hx => by
+  | .adt i a (⟨_, fs⟩ :: rest), hs, hx => by
     obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
     simp only [Layout.datatype?, Option.pure_def, Option.bind_eq_bind, List.mapM_cons, Option.isSome_bind] at hdt
-    simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at hx
-    obtain ⟨ws, hws⟩ := sortedVs_exists hd fs ((mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind hdt)) hx.1
-    exact ⟨.ctor d 0 ws, d, n, hf, 0, ws, rfl, .inl ⟨rfl, hws⟩⟩
+    simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true, Ty.isDataFields_iff] at hx
+    obtain ⟨ws, hws⟩ := sortedVs_exists hd _ ((mapM_isSome_iff _ _).1 (Option.isSome_of_isSome_bind hdt)) hx.1
+    exact ⟨.ctor d 0 ws, d, n, hf, 0, ws, rfl, .inl ⟨rfl, (SortedFields_iff _ _ _).2 hws⟩⟩
   | .tuple ts, hs, hx => by
     obtain ⟨⟨d, n⟩, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have hdt := datatype_of_find hd hf
@@ -97,6 +97,10 @@ theorem sorted_exists (hd : L.datatypes? = some dts) : (t : Ty) → (L.sort? t).
     obtain ⟨x, hf⟩ := sort?_found hs (by simp) (by simp) (by simp) (by simp) (by simp)
     have := datatype_of_find hd hf
     simp [Layout.datatype?] at this
+termination_by t => sizeOf t
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [Alt.tys] at *; have := Field.sizeOf_map_ty fs; omega)
 theorem sortedVs_exists (hd : L.datatypes? = some dts) : (ts : List Ty) → (∀ t ∈ ts, (L.sort? t).isSome = true) →
     Ty.isDatas ts = true → ∃ ws, SortedVs L ts ws
   | [], _, _ => ⟨[], trivial⟩
@@ -105,6 +109,7 @@ theorem sortedVs_exists (hd : L.datatypes? = some dts) : (ts : List Ty) → (∀
     obtain ⟨w, hw⟩ := sorted_exists hd t (hs t (by simp)) hx.1
     obtain ⟨ws, hws⟩ := sortedVs_exists hd ts (fun u hu => hs u (by simp [hu])) hx.2
     exact ⟨w :: ws, hw, hws⟩
+termination_by ts => sizeOf ts
 end
 
 theorem varSorted_exists (hL : SortedLayout L) (hd : L.datatypes? = some dts) {t : Ty} (hs : (L.sort? t).isSome = true)

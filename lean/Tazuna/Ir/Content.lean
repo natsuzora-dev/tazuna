@@ -56,7 +56,10 @@ def _root_.Tazuna.Ir.Ty.unindexeds : List Ty → List Ty
   | t :: ts => t.unindexed :: Ty.unindexeds ts
 def _root_.Tazuna.Ir.Ty.unindexedss : List (Alt Ty) → List (Alt Ty)
   | [] => []
-  | ⟨n, ts, l⟩ :: vs => ⟨n, Ty.unindexeds ts, l⟩ :: Ty.unindexedss vs
+  | ⟨n, fs⟩ :: vs => ⟨n, Ty.unindexedFields fs⟩ :: Ty.unindexedss vs
+def _root_.Tazuna.Ir.Ty.unindexedFields : List (Field Ty) → List (Field Ty)
+  | [] => []
+  | ⟨l, t⟩ :: fs => ⟨l, t.unindexed⟩ :: Ty.unindexedFields fs
 end
 
 def tyText (t : Ty) : String := Canonical.ty t.unindexed ""

@@ -132,9 +132,17 @@ def Reaches : (ts : List Ty) → Ty.dens ts → Prop
   | t :: ts, (x, xs) => Reach t x ∧ Reaches ts xs
 def ReachAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], e => nomatch e
-  | ⟨_, fs, _⟩ :: _, .inl x => Reaches fs x
+  | ⟨_, fs⟩ :: _, .inl x => ReachFields fs x
   | _ :: vs, .inr y => ReachAlts vs y
+def ReachFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+  | [], _ => True
+  | ⟨_, t⟩ :: ts, (x, xs) => Reach t x ∧ ReachFields ts xs
 end
+
+theorem ReachFields_iff : (fs : List (Field Ty)) → (x : Ty.fdens fs) →
+    (ReachFields P fs x ↔ Reaches P (fs.map Field.ty) (Fields.toDens x))
+  | [], _ => Iff.rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => and_congr Iff.rfl (ReachFields_iff fs xs)
 
 
 mutual
@@ -161,12 +169,17 @@ theorem reaches_data : (ts : List Ty) → Ty.isDatas ts = true → (xs : Ty.dens
     exact ⟨reach_data t h.1 x, reaches_data ts h.2 xs⟩
 theorem reachAlts_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (x : Ty.alts vs) → ReachAlts P vs x
   | [], _, e => nomatch e
-  | ⟨_, fs, _⟩ :: _, h, .inl x => by
+  | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.isDatass, Bool.and_eq_true] at h
-    exact reaches_data fs h.1 x
+    exact reachFields_data fs h.1 x
   | _ :: vs, h, .inr y => by
     simp only [Ty.isDatass, Bool.and_eq_true] at h
     exact reachAlts_data vs h.2 y
+theorem reachFields_data : (fs : List (Field Ty)) → Ty.isDataFields fs = true → (xs : Ty.fdens fs) → ReachFields P fs xs
+  | [], _, _ => trivial
+  | ⟨_, t⟩ :: fs, h, (x, xs) => by
+    simp only [Ty.isDataFields, Bool.and_eq_true] at h
+    exact ⟨reach_data t h.1 x, reachFields_data fs h.2 xs⟩
 end
 
 
@@ -192,20 +205,23 @@ theorem Dens.reach_field : {ts : List Ty} → {t : Ty} → (xs : Ty.dens ts) →
     subst hk; exact h.1
   | _ :: _, _, (_, xs), k + 1, hk, h => Dens.reach_field xs k _ h.2
 
-theorem Alts.reach_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).fields) →
-    Reaches P (vs.get v).fields x → ReachAlts P vs (Alts.inj v x)
-  | _ :: _, ⟨0, _⟩, _, h => h
+theorem Alts.reach_inj : {vs : List (Alt Ty)} → (v : Fin vs.length) → (x : Ty.dens (vs.get v).tys) →
+    Reaches P (vs.get v).tys x → ReachAlts P vs (Alts.inj v x)
+  | ⟨_, fs⟩ :: _, ⟨0, _⟩, x, h => by
+    show ReachFields P fs _
+    rw [ReachFields_iff]; erw [Fields.toDens_ofDens]; exact h
   | _ :: _, ⟨k + 1, hk⟩, x, h => Alts.reach_inj (vs := _) ⟨k, Nat.lt_of_succ_lt_succ hk⟩ x h
 
 theorem Alts.reach_view : {vs : List (Alt Ty)} → (x : Ty.alts vs) → ReachAlts P vs x →
-    Reaches P (vs.get (Alts.view x).1).fields (Alts.view x).2
+    Reaches P (vs.get (Alts.view x).1).tys (Alts.view x).2
   | [], e, _ => nomatch e
-  | _ :: _, .inl _, h => h
+  | _ :: _, .inl _, h => (ReachFields_iff P _ _).1 h
   | _ :: _, .inr y, h => Alts.reach_view y h
 
-theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).fields} →
-    Alts.proj x v = some y → ReachAlts P vs x → Reaches P (vs.get v).fields y
-  | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact h
+theorem Alts.reach_proj : {vs : List (Alt Ty)} → (x : Ty.alts vs) → (v : Fin vs.length) → {y : Ty.dens (vs.get v).tys} →
+    Alts.proj x v = some y → ReachAlts P vs x → Reaches P (vs.get v).tys y
+  | _ :: _, .inl _, ⟨0, _⟩, _, hp, h => by
+    simp only [Alts.proj, Option.some.injEq] at hp; subst hp; exact (ReachFields_iff P _ _).1 h
   | _ :: _, .inr y, ⟨k + 1, hk⟩, _, hp, h => Alts.reach_proj y ⟨k, Nat.lt_of_succ_lt_succ hk⟩ hp h
   | _ :: _, .inl _, ⟨_ + 1, _⟩, _, hp, _ => by cases hp
   | _ :: _, .inr _, ⟨0, _⟩, _, hp, _ => by cases hp
@@ -472,7 +488,7 @@ theorem ExprAt.reach {Γ : List Ty} {t : Ty} : (e : Expr G Γ t) → (∀ s ∈ 
     revert hx
     generalize ExprAt.eval D g e ρ = x
     match x with
-    | .inl y => exact id
+    | .inl y => exact (ReachFields_iff P _ y).1
   | .call f args, hs, hu, ρ, hρ =>
     (ExprAt.reach f (sub_l hs) (sub_l hu) ρ hρ) _ (ExprsAt.reach args (sub_r hs) (sub_r hu) ρ hρ)
   | .lam body, hs, hu, ρ, hρ => fun xs hxs => ExprAt.reach body hs hu _ (Dens.reach_append P xs ρ hxs hρ)

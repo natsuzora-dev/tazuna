@@ -38,7 +38,7 @@ structure PendingKeyable (P : List AnySite) {e : Ty} (p : Pending e) : Prop wher
   ensures : ∀ f ∈ p.request.ensures.get?, f.asSite ∈ P ∧ (Ty.tuple f.Γ).comparable = true
   onAnswer : p.request.onAnswer.asSite ∈ P ∧ (Ty.tuple p.request.onAnswer.Γ).comparable = true
 
-theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddables a.fields = true
+theorem embeddables_of_mem : {vs : List (Alt Ty)} → Ty.embeddabless vs = true → ∀ a ∈ vs, Ty.embeddableFields a.fields = true
   | _ :: vs, h, fs, hm => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at h
     rcases List.mem_cons.1 hm with rfl | hm
@@ -73,8 +73,8 @@ theorem keyable {P : List AnySite} (chk : Ir.Checked P v)
   rw [hx] at e
   rw [e] at hreach ⊢
   obtain ⟨hon, hens, -⟩ := hreach
-  have hc := Ir.comparables_of_embeddables _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
-  simp only [PendingShape.alt, PendingShape.fields, RequestShape.fields, Ty.comparables, Bool.and_eq_true] at hc
+  have hc := Ir.comparableFields_of_embeddableFields _ (embeddables_of_mem hemb _ (List.mem_map_of_mem hsh))
+  simp only [PendingShape.alt, Fields.positional, List.map_cons, PendingShape.fields, RequestShape.fields, Ty.comparableFields, Bool.and_eq_true] at hc
   obtain ⟨hks, hin, hens', hans, -⟩ := hc
   exact ⟨fun n t k hk => requesterShape_comparable sh.requester _ hks hk, hin,
     fun f hf => ⟨hens f hf, ensuresFn_comparable sh.ensures _ hens' f hf⟩, ⟨hon, hans⟩⟩

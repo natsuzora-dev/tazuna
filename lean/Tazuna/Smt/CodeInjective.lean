@@ -116,10 +116,10 @@ theorem relDatas_same : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} �
 theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     {z : Val} → RelDataAlts L d k vs x z → RelDataAlts L d k vs y z →
     Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x y
-  | k, ⟨_, fs, _⟩ :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
+  | k, ⟨_, fs⟩ :: _, .inl _, .inl _, _, ⟨_, e, h⟩, ⟨_, e', h'⟩ => by
     rw [e, Val.ctor.injEq] at e'
     obtain ⟨-, -, rfl⟩ := e'
-    exact relDatas_same fs h h'
+    exact relDataFields_same fs h h'
   | k, _ :: vs, .inr _, .inr _, _, h, h' => relDAlts_same d (k + 1) vs h h'
   | k, _ :: vs, .inl _, .inr y, _, ⟨_, e, _⟩, h' => by
     obtain ⟨j, _, e', hj⟩ := relDAlts_index d (k + 1) vs y h'
@@ -129,6 +129,13 @@ theorem relDAlts_same (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → {x y : 
     obtain ⟨j, _, e, hj⟩ := relDAlts_index d (k + 1) vs x h
     rw [e, Val.ctor.injEq] at e'
     omega
+theorem relDataFields_same : (ts : List (Field Ty)) → {x y : (Ty.semFieldsWith Dsl.base ts).1} → {vals : List Val} → RelDataFields L ts x vals →
+    RelDataFields L ts y vals → Ty.relFieldsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x y
+  | [], _, _, _, _, _ => trivial
+  | ⟨_, t⟩ :: ts, _, _, _, ⟨_, _, e, h, hs⟩, ⟨_, _, e', h', hs'⟩ => by
+    rw [e, List.cons.injEq] at e'
+    obtain ⟨rfl, rfl⟩ := e'
+    exact ⟨relData_same t h h', relDataFields_same ts hs hs'⟩
 end
 
 theorem rel0_same {t : Ty} (hd : t.isData = true) {x y : t.den0} {z : Val} (hx : RelV L t (Ty.up t hd x) z)

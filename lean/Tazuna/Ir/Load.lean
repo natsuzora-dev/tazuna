@@ -216,9 +216,9 @@ def userTypes (fileOf : String → Option String) (types : List Surface.TypeDef)
     let variants ← t.variants.mapM fun (v, fields) => do
       if let some l := nodup (fields.filterMap (·.1)) then throw (err t s!"{v} has the label {l} twice")
       let fields ← fields.mapM fun (l, s) => match toTy T σ s with
-        | .ok ty => pure ({ label := l, ty } : Field)
+        | .ok ty => pure ({ label := l, ty } : Field Ty)
         | .error e => throw (err t e)
-      pure ({ name := v, fields } : Variant)
+      pure ({ name := v, fields } : Alt Ty)
     pure (T.set i { name := t.name, params := t.params, variants })
   return filled.drop prelude.length
 

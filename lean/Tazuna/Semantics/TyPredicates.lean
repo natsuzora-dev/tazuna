@@ -15,7 +15,10 @@ def Ty.wires : List Ty → Bool
   | t :: ts => Ty.wire t && Ty.wires ts
 def Ty.wiress : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.wires ts && Ty.wiress vs
+  | ⟨_, ts⟩ :: vs => Ty.wireFields ts && Ty.wiress vs
+def Ty.wireFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.wire t && Ty.wireFields ts
 end
 
 -- A field without a label is keyed by its position, as Gleam writes it.
@@ -27,16 +30,18 @@ def labelKeys (ls : List (Option String)) : List String :=
 key, or a key is `tag`, which carries the variant's name. -/
 def Alt.keys? (a : Alt Ty) : Option (List String) :=
   let keys := labelKeys a.labels
-  if keys.length = a.fields.length ∧ keys.Nodup ∧ "tag" ∉ keys then some keys else none
+  if keys.Nodup ∧ "tag" ∉ keys then some keys else none
+
+theorem labelKeys_length (ls : List (Option String)) : (labelKeys ls).length = ls.length := by simp [labelKeys]
 
 theorem Alt.keys?_eq {a : Alt Ty} {keys : List String} :
     a.keys? = some keys ↔ keys = labelKeys a.labels ∧ keys.length = a.fields.length ∧ keys.Nodup ∧ "tag" ∉ keys := by
   simp only [Alt.keys?]
   split
   · rename_i h; constructor
-    · rintro ⟨⟩; exact ⟨rfl, h⟩
+    · rintro ⟨⟩; exact ⟨rfl, by simp [labelKeys_length], h⟩
     · rintro ⟨rfl, -⟩; rfl
-  · rename_i h; simp only [reduceCtorEq, false_iff]; rintro ⟨rfl, h'⟩; exact h h'
+  · rename_i h; simp only [reduceCtorEq, false_iff]; rintro ⟨rfl, -, h'⟩; exact h h'
 
 mutual
 def Ty.encodes : Ty → Bool
@@ -45,7 +50,7 @@ def Ty.encodes : Ty → Bool
   | .tuple ts => Ty.encodess ts
   | .adt i _ vs =>
     if i = PreludeTy.nil.index then (match vs with
-      | [⟨_, [], _⟩] => true
+      | [⟨_, []⟩] => true
       | _ => false)
     else decide (vs.map (·.name)).Nodup && Ty.encodesAlts vs
   | .table k v => Ty.encodes k && Ty.encodes v
@@ -55,20 +60,30 @@ def Ty.encodess : List Ty → Bool
   | t :: ts => Ty.encodes t && Ty.encodess ts
 def Ty.encodesAlts : List (Alt Ty) → Bool
   | [] => true
-  | ⟨n, fs, ls⟩ :: vs => (Alt.keys? ⟨n, fs, ls⟩).isSome && Ty.encodess fs && Ty.encodesAlts vs
+  | ⟨n, fs⟩ :: vs => (Alt.keys? ⟨n, fs⟩).isSome && Ty.encodeFields fs && Ty.encodesAlts vs
+def Ty.encodeFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.encodes t && Ty.encodeFields ts
 end
 
 mutual
 def Ty.orderable : Ty → Bool
   | .int | .point _ | .str | .id | .span | .bool => true
   | .tuple ts => Ty.orderables ts
-  | .adt _ _ [⟨_, fs, _⟩] => Ty.orderables fs
+  | .adt _ _ [⟨_, fs⟩] => Ty.orderableFields fs
   | .adt _ _ vs => vs.all (·.fields.isEmpty)
   | _ => false
 def Ty.orderables : List Ty → Bool
   | [] => true
   | t :: ts => Ty.orderable t && Ty.orderables ts
+def Ty.orderableFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => Ty.orderable t && Ty.orderableFields fs
 end
+
+theorem Ty.orderableFields_iff : (fs : List (Field Ty)) → Ty.orderableFields fs = Ty.orderables (fs.map Field.ty)
+  | [] => rfl
+  | ⟨_, _⟩ :: fs => by simp [Ty.orderableFields, Ty.orderables, Ty.orderableFields_iff fs]
 
 mutual
 def Ty.plain : Ty → Bool
@@ -81,7 +96,10 @@ def Ty.plains : List Ty → Bool
   | t :: ts => Ty.plain t && Ty.plains ts
 def Ty.plainss : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.plains ts && Ty.plainss vs
+  | ⟨_, ts⟩ :: vs => Ty.plainFields ts && Ty.plainss vs
+def Ty.plainFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.plain t && Ty.plainFields ts
 end
 
 mutual
@@ -96,7 +114,10 @@ def Ty.plainKeyss : List Ty → Bool
   | t :: ts => Ty.plainKeys t && Ty.plainKeyss ts
 def Ty.plainKeysss : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.plainKeyss ts && Ty.plainKeysss vs
+  | ⟨_, ts⟩ :: vs => Ty.plainKeyFields ts && Ty.plainKeysss vs
+def Ty.plainKeyFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.plainKeys t && Ty.plainKeyFields ts
 end
 
 mutual
@@ -113,7 +134,10 @@ def Ty.embeddables : List Ty → Bool
   | t :: ts => Ty.embeddable t && Ty.embeddables ts
 def Ty.embeddabless : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.embeddables ts && Ty.embeddabless vs
+  | ⟨_, ts⟩ :: vs => Ty.embeddableFields ts && Ty.embeddabless vs
+def Ty.embeddableFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => Ty.embeddable t && Ty.embeddableFields ts
 end
 
 mutual
@@ -121,17 +145,17 @@ theorem Ty.plain_of_orderable : (t : Ty) → t.orderable = true → t.plain = tr
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ | .bool, _ => rfl
   | .tuple ts, h => Ty.plains_of_orderables ts h
   | .adt _ _ vs, h => by
-    rcases vs with _ | ⟨⟨_, fs, _⟩, _ | ⟨⟨_, gs, _⟩, ws⟩⟩
+    rcases vs with _ | ⟨⟨_, fs⟩, _ | ⟨⟨_, gs⟩, ws⟩⟩
     · rfl
     · simp only [Ty.orderable] at h
-      simp [Ty.plain, Ty.plainss, Ty.plains_of_orderables fs h]
+      simp [Ty.plain, Ty.plainss, Ty.plainFields_of_orderableFields fs h]
     · simp only [Ty.orderable, List.all_cons, Bool.and_eq_true, List.isEmpty_iff, List.all_eq_true] at h
       obtain ⟨rfl, rfl, hw⟩ := h
-      simp only [Ty.plain, Ty.plainss, Ty.plains, Bool.true_and]
+      simp only [Ty.plain, Ty.plainss, Ty.plainFields, Bool.true_and]
       induction ws with
       | nil => rfl
       | cons w ws ih =>
-        obtain ⟨_, wf, _⟩ := w
+        obtain ⟨_, wf⟩ := w
         obtain rfl : wf = [] := hw _ List.mem_cons_self
         exact ih fun x hx => hw x (by simp [hx])
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
@@ -140,6 +164,12 @@ theorem Ty.plains_of_orderables : (ts : List Ty) → Ty.orderables ts = true →
   | t :: ts, h => by
     simp only [Ty.orderables, Bool.and_eq_true] at h
     simp [Ty.plains, Ty.plain_of_orderable t h.1, Ty.plains_of_orderables ts h.2]
+theorem Ty.plainFields_of_orderableFields : (fs : List (Field Ty)) → Ty.orderableFields fs = true →
+    Ty.plainFields fs = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: fs, h => by
+    simp only [Ty.orderableFields, Bool.and_eq_true] at h
+    simp [Ty.plainFields, Ty.plain_of_orderable t h.1, Ty.plainFields_of_orderableFields fs h.2]
 end
 
 mutual
@@ -155,9 +185,14 @@ theorem comparables_of_plains : (ts : List Ty) → Ty.plains ts = true → Ty.co
     simp [Ty.comparables, comparable_of_plain t h.1, comparables_of_plains ts h.2]
 theorem comparabless_of_plainss : (vs : List (Alt Ty)) → Ty.plainss vs = true → Ty.comparabless vs = true
   | [], _ => rfl
-  | ⟨_, ts, _⟩ :: vs, h => by
+  | ⟨_, ts⟩ :: vs, h => by
     simp only [Ty.plainss, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparables_of_plains ts h.1, comparabless_of_plainss vs h.2]
+    simp [Ty.comparabless, comparableFields_of_plainFields ts h.1, comparabless_of_plainss vs h.2]
+theorem comparableFields_of_plainFields : (ts : List (Field Ty)) → Ty.plainFields ts = true → Ty.comparableFields ts = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: ts, h => by
+    simp only [Ty.plainFields, Bool.and_eq_true] at h
+    simp [Ty.comparableFields, comparable_of_plain t h.1, comparableFields_of_plainFields ts h.2]
 end
 
 mutual
@@ -178,9 +213,14 @@ theorem comparables_of_embeddables : (ts : List Ty) → Ty.embeddables ts = true
     simp [Ty.comparables, comparable_of_embeddable t h.1, comparables_of_embeddables ts h.2]
 theorem comparabless_of_embeddabless : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.comparabless vs = true
   | [], _ => rfl
-  | ⟨_, ts, _⟩ :: vs, h => by
+  | ⟨_, ts⟩ :: vs, h => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at h
-    simp [Ty.comparabless, comparables_of_embeddables ts h.1, comparabless_of_embeddabless vs h.2]
+    simp [Ty.comparabless, comparableFields_of_embeddableFields ts h.1, comparabless_of_embeddabless vs h.2]
+theorem comparableFields_of_embeddableFields : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → Ty.comparableFields ts = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: ts, h => by
+    simp only [Ty.embeddableFields, Bool.and_eq_true] at h
+    simp [Ty.comparableFields, comparable_of_embeddable t h.1, comparableFields_of_embeddableFields ts h.2]
 end
 
 theorem isFn_of_wire : (t : Ty) → t.wire = true → t.isFn = false
@@ -190,16 +230,16 @@ theorem isFn_of_wire : (t : Ty) → t.wire = true → t.isFn = false
 
 theorem wiress_of_empty : (vs : List (Alt Ty)) → vs.all (·.fields.isEmpty) = true → Ty.wiress vs = true
   | [], _ => rfl
-  | ⟨_, [], _⟩ :: vs, h => by simp only [List.all_cons, List.isEmpty_nil, Bool.true_and] at h; simp [Ty.wiress, Ty.wires, wiress_of_empty vs h]
-  | ⟨_, _ :: _, _⟩ :: _, h => by simp at h
+  | ⟨_, []⟩ :: vs, h => by simp only [List.all_cons, List.isEmpty_nil, Bool.true_and] at h; simp [Ty.wiress, Ty.wireFields, wiress_of_empty vs h]
+  | ⟨_, _ :: _⟩ :: _, h => by simp at h
 
 mutual
 theorem wire_of_orderable : (t : Ty) → t.orderable = true → t.wire = true
   | .int, _ | .point _, _ | .str, _ | .id, _ | .span, _ => rfl
   | .tuple ts, h => wires_of_orderables ts h
   | .bool, _ => rfl
-  | .adt _ _ [⟨_, fs, _⟩], h => by
-    simp only [Ty.wire, Ty.wiress, wires_of_orderables fs h, Bool.and_true]
+  | .adt _ _ [⟨_, fs⟩], h => by
+    simp only [Ty.wire, Ty.wiress, wireFields_of_orderableFields fs h, Bool.and_true]
   | .adt _ _ [], _ => rfl
   | .adt _ _ (f :: g :: vs), h => wiress_of_empty _ h
   | .list _, h | .bag _, h | .table .., h | .fn .., h | .param _, h | .dsl .., h => by simp [Ty.orderable] at h
@@ -208,6 +248,11 @@ theorem wires_of_orderables : (ts : List Ty) → Ty.orderables ts = true → Ty.
   | t :: ts, h => by
     simp only [Ty.orderables, Bool.and_eq_true] at h
     simp [Ty.wires, wire_of_orderable t h.1, wires_of_orderables ts h.2]
+theorem wireFields_of_orderableFields : (fs : List (Field Ty)) → Ty.orderableFields fs = true → Ty.wireFields fs = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: fs, h => by
+    simp only [Ty.orderableFields, Bool.and_eq_true] at h
+    simp [Ty.wireFields, wire_of_orderable t h.1, wireFields_of_orderableFields fs h.2]
 end
 
 theorem isData_of_embeddable : (t : Ty) → t.embeddable = true → t.isData = true
@@ -228,9 +273,14 @@ where
       simp [Ty.isDatas, isData_of_embeddable t h.1, isDatas_of ts h.2]
   isDatass_of : (vs : List (Alt Ty)) → Ty.embeddabless vs = true → Ty.isDatass vs = true
     | [], _ => rfl
-    | ⟨_, ts, _⟩ :: vs, h => by
+    | ⟨_, fs⟩ :: vs, h => by
       simp only [Ty.embeddabless, Bool.and_eq_true] at h
-      simp [Ty.isDatass, isDatas_of ts h.1, isDatass_of vs h.2]
+      simp [Ty.isDatass, isDataFields_of fs h.1, isDatass_of vs h.2]
+  isDataFields_of : (fs : List (Field Ty)) → Ty.embeddableFields fs = true → Ty.isDataFields fs = true
+    | [], _ => rfl
+    | ⟨_, t⟩ :: fs, h => by
+      simp only [Ty.embeddableFields, Bool.and_eq_true] at h
+      simp [Ty.isDataFields, isData_of_embeddable t h.1, isDataFields_of fs h.2]
 
 mutual
 theorem plainKeys_of_plain : (t : Ty) → t.plain = true → t.plainKeys = true
@@ -245,9 +295,14 @@ theorem plainKeyss_of_plains : (ts : List Ty) → Ty.plains ts = true → Ty.pla
     exact ⟨plainKeys_of_plain t hp.1, plainKeyss_of_plains ts hp.2⟩
 theorem plainKeysss_of_plainss : (vs : List (Alt Ty)) → Ty.plainss vs = true → Ty.plainKeysss vs = true
   | [], _ => rfl
-  | ⟨_, ts, _⟩ :: vs, hp => by
+  | ⟨_, ts⟩ :: vs, hp => by
     simp only [Ty.plainss, Ty.plainKeysss, Bool.and_eq_true] at hp ⊢
-    exact ⟨plainKeyss_of_plains ts hp.1, plainKeysss_of_plainss vs hp.2⟩
+    exact ⟨plainKeyFields_of_plainFields ts hp.1, plainKeysss_of_plainss vs hp.2⟩
+theorem plainKeyFields_of_plainFields : (ts : List (Field Ty)) → Ty.plainFields ts = true → Ty.plainKeyFields ts = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: ts, hp => by
+    simp only [Ty.plainFields, Ty.plainKeyFields, Bool.and_eq_true] at hp ⊢
+    exact ⟨plainKeys_of_plain t hp.1, plainKeyFields_of_plainFields ts hp.2⟩
 end
 
 mutual
@@ -270,10 +325,16 @@ theorem Ty.isDatas_of_comparables : (ts : List Ty) → Ty.comparables ts = true 
     exact ⟨Ty.isData_of_comparable t h.1, Ty.isDatas_of_comparables ts h.2⟩
 theorem Ty.isDatass_of_comparabless : (vs : List (Alt Ty)) → Ty.comparabless vs = true → Ty.isDatass vs = true
   | [], _ => rfl
-  | ⟨_, ts, _⟩ :: vs, h => by
+  | ⟨_, ts⟩ :: vs, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
     simp only [Ty.isDatass, Bool.and_eq_true]
-    exact ⟨Ty.isDatas_of_comparables ts h.1, Ty.isDatass_of_comparabless vs h.2⟩
+    exact ⟨Ty.isDataFields_of_comparableFields ts h.1, Ty.isDatass_of_comparabless vs h.2⟩
+theorem Ty.isDataFields_of_comparableFields : (ts : List (Field Ty)) → Ty.comparableFields ts = true → Ty.isDataFields ts = true
+  | [], _ => rfl
+  | ⟨_, t⟩ :: ts, h => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at h
+    simp only [Ty.isDataFields, Bool.and_eq_true]
+    exact ⟨Ty.isData_of_comparable t h.1, Ty.isDataFields_of_comparableFields ts h.2⟩
 end
 
 mutual
@@ -295,9 +356,14 @@ theorem comparables_of_data : (ts : List Ty) → Ty.isDatas ts = true → Ty.hol
 theorem comparabless_of_data : (vs : List (Alt Ty)) → Ty.isDatass vs = true → Ty.holdsFnss vs = false →
     Ty.comparabless vs = true
   | [], _, _ => rfl
-  | ⟨_, ts, _⟩ :: vs, hd, hf => by
+  | ⟨_, ts⟩ :: vs, hd, hf => by
     simp only [Ty.isDatass, Ty.holdsFnss, Bool.and_eq_true, Bool.or_eq_false_iff] at hd hf
-    simp only [Ty.comparabless, comparables_of_data ts hd.1 hf.1, comparabless_of_data vs hd.2 hf.2, Bool.and_self]
+    simp only [Ty.comparabless, comparableFields_of_data ts hd.1 hf.1, comparabless_of_data vs hd.2 hf.2, Bool.and_self]
+theorem comparableFields_of_data : (ts : List (Field Ty)) → Ty.isDataFields ts = true → Ty.holdsFnFields ts = false → Ty.comparableFields ts = true
+  | [], _, _ => rfl
+  | ⟨_, t⟩ :: ts, hd, hf => by
+    simp only [Ty.isDataFields, Ty.holdsFnFields, Bool.and_eq_true, Bool.or_eq_false_iff] at hd hf
+    simp only [Ty.comparableFields, comparable_of_data t hd.1 hf.1, comparableFields_of_data ts hd.2 hf.2, Bool.and_self]
 end
 
 end Tazuna.Ir

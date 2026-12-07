@@ -22,8 +22,11 @@ def FitsVs : (ts : List Ty) → Ty.dens ts → Prop
   | t :: ts, (x, xs) => FitsV t x ∧ FitsVs ts xs
 def FitsAlts : (vs : List (Alt Ty)) → Ty.alts vs → Prop
   | [], _ => True
-  | ⟨_, fs, _⟩ :: _, .inl x => FitsVs fs x
+  | ⟨_, fs⟩ :: _, .inl x => FitsFields fs x
   | _ :: vs, .inr y => FitsAlts vs y
+def FitsFields : (ts : List (Field Ty)) → Ty.fdens ts → Prop
+  | [], _ => True
+  | ⟨_, t⟩ :: ts, (x, xs) => FitsV t x ∧ FitsFields ts xs
 end
 
 end
@@ -84,8 +87,17 @@ theorem fitsAlts_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = 
     (vs : List (Alt Ty)) → Layout.HasWithss L D vs → Ty.isDatass vs = true → (x : Ty.alts vs) →
     (∀ p ∈ Ty.sizesAlts vs x, p ∈ caps) → FitsAlts L vs x
   | [], _, _, x, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsVs_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
+  | ⟨_, fs⟩ :: _, ⟨hfs, _⟩, hd, .inl x, hs => fitsFields_of_sizes hc fs hfs (by simp_all [Ty.isDatass]) x hs
   | _ :: vs, ⟨_, hvs⟩, hd, .inr y, hs => fitsAlts_of_sizes hc vs hvs (by simp_all [Ty.isDatass]) y hs
+theorem fitsFields_of_sizes (hc : ∀ u, u.isData = true → (L.find? u).isSome = true → longestCap caps u ≤ L.count u) :
+    (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.isDataFields ts = true → (x : Ty.fdens ts) →
+    (∀ p ∈ Ty.sizeFieldsV ts x, p ∈ caps) → FitsFields L ts x
+  | [], _, _, _, _ => trivial
+  | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, hd, (x, xs), hs => by
+    simp only [Ty.sizeFieldsV, List.mem_append] at hs
+    have hd' : t.isData = true ∧ Ty.isDataFields ts = true := by simpa [Ty.isDataFields] using hd
+    exact ⟨fitsV_of_sizes hc t ht hd'.1 x fun p hp => hs p (.inl hp),
+      fitsFields_of_sizes hc ts hts hd'.2 xs fun p hp => hs p (.inr hp)⟩
 end
 
 end
@@ -151,14 +163,22 @@ theorem embedVs_iff : (ts : List Ty) → Layout.HasWiths L D ts → Ty.embeddabl
 theorem embedAlts_iff (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Layout.HasWithss L D vs →
     Ty.embeddabless vs = true → (x : Ty.alts vs) → ((embedAlts L d k vs x).isSome ↔ FitsAlts L vs x)
   | _, [], _, _, x => nomatch x
-  | k, ⟨_, fs, _⟩ :: vs, ⟨hfs, _⟩, he, .inl x => by
+  | k, ⟨_, fs⟩ :: vs, ⟨hfs, _⟩, he, .inl x => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts, FitsAlts, Option.isSome_map]
-    exact embedVs_iff fs hfs he.1 x
+    exact embedFields_iff fs hfs he.1 x
   | k, _ :: vs, ⟨_, hvs⟩, he, .inr y => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts, FitsAlts]
     exact embedAlts_iff d (k + 1) vs hvs he.2 y
+theorem embedFields_iff : (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.embeddableFields ts = true → (x : Ty.fdens ts) →
+    ((embedFields L ts x).isSome ↔ FitsFields L ts x)
+  | [], _, _, _ => by simp [embedFields, FitsFields]
+  | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, he, (x, xs) => by
+    simp only [Ty.embeddableFields, Bool.and_eq_true] at he
+    simp only [embedFields, FitsFields]
+    rw [← embed_iff t ht he.1 x, ← embedFields_iff ts hts he.2 xs]
+    cases embedV L t x <;> cases embedFields L ts xs <;> simp
 end
 
 end

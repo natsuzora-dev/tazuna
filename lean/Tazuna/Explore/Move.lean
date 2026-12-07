@@ -45,9 +45,14 @@ theorem leavesAltsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t
     (vs : List (Alt Ty)) → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y → Multi Q (leavesAltsIn leaf vs x) (leavesAltsIn leaf vs y)
   | [], x, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x, .inl y, h => leavessIn_rel hleaf fs x y h
+  | ⟨_, fs⟩ :: _, .inl x, .inl y, h => leaveFieldsIn_rel hleaf fs x y h
   | _ :: vs, .inr x, .inr y, h => leavesAltsIn_rel hleaf vs x y h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+theorem leaveFieldsIn_rel (hleaf : ∀ t x y, Ty.rel0 R t x y → Multi Q (leaf t x) (leaf t y)) :
+    (ts : List (Field Ty)) → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y → Multi Q (leaveFieldsIn leaf ts x) (leaveFieldsIn leaf ts y)
+  | [], (), (), _ => Multi.nil
+  | ⟨_, t⟩ :: ts, (x, xs), (y, ys), ⟨h, hs⟩ => (leavesIn_rel hleaf t x y h).append (leaveFieldsIn_rel hleaf ts xs ys hs)
 end
 
 theorem idLeaf_rel : ∀ t x y, Ty.rel0 R t x y → Multi (IdV.Rel R) (idLeaf t x) (idLeaf t y)
@@ -85,8 +90,11 @@ theorem idsOfs_perm : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
 theorem idsOfAlts_perm : (vs : List (Alt Ty)) → (x : (Ty.semAltsWith Dsl.base vs).1) →
     (Ir.idsOfAlts vs x).Perm (leavesAltsIn idLeaf vs x)
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => idsOfs_perm fs x
+  | ⟨_, fs⟩ :: _, .inl x => idsOfFields_perm fs x
   | _ :: vs, .inr y => idsOfAlts_perm vs y
+theorem idsOfFields_perm : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (Ir.idsOfFields ts x).Perm (leaveFieldsIn idLeaf ts x)
+  | [], () => .refl _
+  | ⟨_, t⟩ :: ts, (x, xs) => (idsOf_perm t x).append (idsOfFields_perm ts xs)
 end
 
 theorem idsOf_rel {t : Ty} {x y : t.den0} (h : Ty.rel0 R t x y) :
@@ -314,12 +322,22 @@ theorem candss_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : N
 theorem candAlts_rel (hd : DomRel R d d') (p : Place) (i : Nat) : (vs : List (Alt Ty)) →
     Ty.comparabless vs = true → Forall2 (Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs) (candAlts d p i vs) (candAlts d' p i vs)
   | [], _ => trivial
-  | ⟨_, fs, _⟩ :: vs, hc => by
+  | ⟨_, fs⟩ :: vs, hc => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [candAlts]
     exact forall2_append
-      (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h => h) (candss_rel hd p (some i) 0 fs hc.1))
+      (forall2_map2 (f := Sum.inl) (g := Sum.inl) (fun _ _ h => h) (candFields_rel hd p (some i) 0 fs hc.1))
       (forall2_map2 (f := Sum.inr) (g := Sum.inr) (fun _ _ h => h) (candAlts_rel hd p i vs hc.2))
+theorem candFields_rel (hd : DomRel R d d') (p : Place) (decl : Option Nat) : (k : Nat) → (ts : List (Field Ty)) →
+    Ty.comparableFields ts = true →
+    Forall2 (Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts) (candFields d p decl k ts) (candFields d' p decl k ts)
+  | _, [], _ => ⟨trivial, trivial⟩
+  | k, ⟨_, t⟩ :: ts, hc => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    simp only [candFields]
+    exact forall2_flatMap2
+      (fun a b hab => forall2_map2 (fun _ _ h => ⟨hab, h⟩) (candFields_rel hd p decl (k + 1) ts hc.2))
+      (cands_rel hd _ t hc.1)
 end
 
 end Domain
@@ -464,7 +482,7 @@ theorem answerTy_comparable {o : Ty} {rj : Option Ty} (ho : o.comparable = true)
     (hj : ∀ j, rj = some j → j.comparable = true) : (answerTy o rj).comparable = true := by
   cases rj with
   | none => exact ho
-  | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparables, Ty.comparabless, ho, hj j rfl]
+  | some j => simp [answerTy, Ty.result, Ty.comparable, Ty.comparabless, Ty.comparableFields, ho, hj j rfl]
 
 theorem machinesGet_ren {r e : Ty} {R : ValRen} : {ms : List (MachineV r e)} → {l l' : Machines ms} →
     Machines.Renaming R l l' → (j : Fin ms.length) → Instances.Renaming R (l.get j) (l'.get j)
@@ -557,9 +575,13 @@ theorem Ty.atMosts_rel : (ts : List Ty) → {x y : (Ty.semsWith Dsl.base ts).1} 
 theorem Ty.atMostAlts_rel : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → Ty.atMostAlts n vs x = Ty.atMostAlts n vs y
   | [], x, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl _, .inl _, h => Ty.atMosts_rel fs h
+  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Ty.atMostFields_rel fs h
   | _ :: vs, .inr _, .inr _, h => Ty.atMostAlts_rel vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
+theorem Ty.atMostFields_rel : (ts : List (Field Ty)) → {x y : (Ty.semFieldsWith Dsl.base ts).1} →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 P) P ts x y → Ty.atMostFields n ts x = Ty.atMostFields n ts y
+  | [], _, _, _ => rfl
+  | ⟨_, t⟩ :: ts, _, _, h => and_eq_and (Ty.atMost_rel t h.1) (Ty.atMostFields_rel ts h.2)
 end
 
 theorem Ty.named_rel (m : Nat) : (t : Ty) → {x y : t.den0} → Ty.rel0 P t x y → Ty.named n m t x = Ty.named n m t y
@@ -592,7 +614,7 @@ theorem Written.fieldsFrom_rel (w : Written) : (j : Nat) → (ts : List Ty) → 
 theorem Written.alts_rel (w : Written) : (vs : List (Alt Ty)) → {x y : (Ty.semAltsWith Dsl.base vs).1} →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x y → w.alts vs x = w.alts vs y
   | [], x, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 fs h
+  | ⟨_, fs⟩ :: _, .inl _, .inl _, h => Written.fieldsFrom_rel w 0 _ ((Ty.relFieldsWith_iff _ _ _ fs _ _).1 h)
   | _ :: vs, .inr _, .inr _, h => Written.alts_rel w vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 

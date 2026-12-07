@@ -71,7 +71,7 @@ def ctorIdxOf : (t : Ty) → t.den → Option Nat
 
 /-- The constructor of the rejection a `Result` holds in `Error`; none for `Ok` and any other value. -/
 def errIndex : (t : Ty) → t.den → Option Nat
-  | .adt _ _ [⟨_, [_], _⟩, ⟨_, [e], _⟩], .inr (.inl (x, ())) => ctorIdxOf e x
+  | .adt _ _ [⟨_, [_]⟩, ⟨_, [⟨_, e⟩]⟩], .inr (.inl (x, ())) => ctorIdxOf e x
   | _, _ => none
 
 section
@@ -100,8 +100,8 @@ theorem ExprAt.ctorIndex?_eval {Γ : List Ty} {t : Ty} (e : Expr G Γ t) {k : Na
   simp [ExprAt.eval, ctorIdxOf, Alts.view_inj]
 
 theorem errIndex_some {t : Ty} {x : t.den} {n : Nat} (h : errIndex t x = some n) :
-    ∃ i as na la a ne le e, ∃ _ : t = .adt i as [⟨na, [a], la⟩, ⟨ne, [e], le⟩], ∃ y : e.den,
-      HEq x (Sum.inr (Sum.inl (y, ())) : Ty.alts [⟨na, [a], la⟩, ⟨ne, [e], le⟩]) ∧ ctorIdxOf e y = some n := by
+    ∃ i as na la a ne le e, ∃ _ : t = .adt i as [⟨na, [⟨la, a⟩]⟩, ⟨ne, [⟨le, e⟩]⟩], ∃ y : e.den,
+      HEq x (Sum.inr (Sum.inl (y, ())) : Ty.alts [⟨na, [⟨la, a⟩]⟩, ⟨ne, [⟨le, e⟩]⟩]) ∧ ctorIdxOf e y = some n := by
   unfold errIndex at h
   split at h
   · exact ⟨_, _, _, _, _, _, _, _, rfl, _, HEq.rfl, h⟩
@@ -140,12 +140,13 @@ theorem ExprAt.rejects_sound (htbl : RejectsOk g tbl) {Γ : List Ty} : {t : Ty} 
     match vv, hv, es, h, hx with
     | 0, _, _, _, hx => exact nomatch (eq_of_heq hx)
     | 1, _, .cons r .nil, h, hx =>
-      simp only [Alts.inj, ExprsAt.eval] at hx
+      simp only [Alts.inj, ExprsAt.eval, Fields.ofDens] at hx
       injection hx with hx
       injection hx with hx
       injection hx with hx
       subst hx
-      simp only [ExprAt.rejects, Nat.one_ne_zero, ↓reduceIte, ExprsAt.errorRejects] at h
+      simp only [ExprAt.rejects, Nat.one_ne_zero, ↓reduceIte] at h
+      change r.ctorIndex?.map ([·]) = some ks at h
       cases hr : r.ctorIndex? with
       | none => simp [hr] at h
       | some k =>

@@ -61,12 +61,19 @@ theorem allSorted_addTysWith (hd : ∀ L k a, AllSorted K L → (Ty.dsl k a).sor
 theorem allSorted_addTyssWith (hd : ∀ L k a, AllSorted K L → (Ty.dsl k a).sortable = true → AllSorted K (dsl L k a)) :
     (L : Layout) → AllSorted K L → (vs : List (Alt Ty)) → Ty.sortedss vs = true → AllSorted K (addTyssWith slots dsl L vs)
   | _, h, [], _ => h
-  | L, h, ⟨_, ts, _⟩ :: vs, hv => by
+  | L, h, ⟨_, ts⟩ :: vs, hv => by
     simp only [Ty.sortedss, Bool.and_eq_true] at hv
-    exact allSorted_addTyssWith hd _ (allSorted_addTysWith hd L h ts fun t ht => sortable_of_sorted t (sorteds_mem hv.1 t ht)) vs hv.2
+    rw [Ty.sortedFields_iff] at hv
+    exact allSorted_addTyssWith hd _ (allSorted_addFieldsWith hd L h ts fun t ht => sortable_of_sorted t (sorteds_mem hv.1 t ht)) vs hv.2
 theorem sortables_mem : {ts : List Ty} → Ty.sortables ts = true → ∀ t ∈ ts, t.sortable = true
   | _ :: _, h, _, .head _ => by simp only [Ty.sortables, Bool.and_eq_true] at h; exact h.1
   | _ :: _, h, t, .tail _ ht => by simp only [Ty.sortables, Bool.and_eq_true] at h; exact sortables_mem h.2 t ht
+theorem allSorted_addFieldsWith (hd : ∀ L k a, AllSorted K L → (Ty.dsl k a).sortable = true → AllSorted K (dsl L k a)) :
+    (L : Layout) → AllSorted K L → (ts : List (Field Ty)) → (∀ t ∈ ts.map Field.ty, t.sortable = true) →
+    AllSorted K (addFieldsWith slots dsl L ts)
+  | _, h, [], _ => h
+  | L, h, ⟨_, t⟩ :: ts, ht => allSorted_addFieldsWith hd _ (allSorted_addTyWith hd L h t (ht t (by simp))) ts
+      fun t' h' => ht t' (by simp [h'])
 end
 
 end

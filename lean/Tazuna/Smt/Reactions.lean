@@ -47,22 +47,23 @@ end
 section
 variable {L : Layout} {M : Model} {r e : Ty}
 
-theorem up_rctx {i : Nat} {n : String} {ls : List (Option String)} (h : (Ty.adt i [r] [⟨n, [r, .point .ms], ls⟩]).isData = true) (hrd : r.isData = true) (recs : r.den0)
+theorem up_rctx {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isData = true) (hrd : r.isData = true) (recs : r.den0)
     (now : Int) :
-    Ty.up _ h (.inl (recs, now, ()) : (Ty.adt i [r] [⟨n, [r, .point .ms], ls⟩]).den0) =
-      Alts.inj (vs := [⟨n, [r, .point .ms], ls⟩]) ⟨0, by simp⟩ (Ty.up _ hrd recs, now, ()) := by
-  refine (Ty.up_inl i [r] [r, .point .ms] [] h (by simp [Ty.isData, Ty.isDatas, hrd]) _).trans ?_
+    Ty.up _ h (.inl (recs, now, ()) : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).den0) =
+      Alts.inj (vs := [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) ⟨0, by simp⟩ (Ty.up _ hrd recs, now, ()) := by
+  refine (Ty.up_inl i [r] [⟨l1, r⟩, ⟨l2, .point .ms⟩] [] h (by simp [Ty.isData, Ty.isDatas, hrd]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   refine (Ty.up_tuple _ _ _ hrd (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem rctx_rel {i : Nat} {n : String} {ls : List (Option String)} (h : (Ty.adt i [r] [⟨n, [r, .point .ms], ls⟩]).isData = true) (hrd : r.isData = true) {recs : r.den0}
-    {tnow : Int} {records : Term (L.sort r)} {now : Term .int} {ctxT : Term (L.sort (Ty.adt i [r] [⟨n, [r, .point .ms], ls⟩]))}
+theorem rctx_rel {i : Nat} {n : String} {l1 l2 : Option String} (h : (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]).isData = true) (hrd : r.isData = true) {recs : r.den0}
+    {tnow : Int} {records : Term (L.sort r)} {now : Term .int} {ctxT : Term (L.sort (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]))}
     (hrec : RelV L r (Ty.up _ hrd recs) (records.denote M))
-    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [⟨n, [r, .point .ms], ls⟩] 0 [⟨_, records⟩, ⟨_, now⟩] = .ok ctxT) :
-    RelV L (Ty.adt i [r] [⟨n, [r, .point .ms], ls⟩]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨n, [r, .point .ms], ls⟩]) ⟨0, by simp⟩ _ _ h2
+    (hnow : now.denote M = .int tnow) (h2 : adtCtor L i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩] 0 [⟨_, records⟩, ⟨_, now⟩] = .ok ctxT) :
+    RelV L (Ty.adt i [r] [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) (Ty.up _ h (.inl (recs, tnow, ()))) (ctxT.denote M) := by
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨n, [⟨l1, r⟩, ⟨l2, .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h2
     (Ty.up _ hrd recs, tnow, ()) ⟨_, _, rfl, hrec, _, _, rfl, hnow, rfl⟩
   rw [← up_rctx h hrd recs tnow] at hctx
   exact hctx

@@ -164,15 +164,32 @@ theorem Ty.beq_plains : (ts : List Ty) → Ty.plains ts = true → (x y : (Ty.se
 theorem Ty.beq_plainss : (vs : List (Alt Ty)) → Ty.plainss vs = true → (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ x = y)
   | [], _, x, _ => nomatch x
-  | ⟨_, ts, _⟩ :: vs, h, x, y => by
+  | ⟨_, ts⟩ :: vs, h, x, y => by
     simp only [Ty.plainss, Bool.and_eq_true] at h
     rcases x with a | a <;> rcases y with b | b
-    · refine (Ty.beq_plains ts h.1 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
+    · refine (Ty.beq_plainFields ts h.1 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
       cases e; rfl
     · exact ⟨fun e => (nomatch e), fun e => by cases e⟩
     · exact ⟨fun e => (nomatch e), fun e => by cases e⟩
     · refine (Ty.beq_plainss vs h.2 a b).trans ⟨fun e => e ▸ rfl, fun e => ?_⟩
       cases e; rfl
+theorem Ty.beq_plainFields : (ts : List (Field Ty)) → Ty.plainFields ts = true → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
+    ((Ty.semFieldsWith Dsl.base ts).2 x y = true ↔ x = y)
+  | [], _, (), () => by simp [Ty.semFieldsWith]
+  | ⟨_, t⟩ :: ts, h, (a, as), (b, bs) => by
+    simp only [Ty.plainFields, Bool.and_eq_true] at h
+    have e1 := Ty.beq_plain t h.1 a b
+    have e2 := Ty.beq_plainFields ts h.2 as bs
+    show ((Ty.semWith Dsl.base t).2 a b && (Ty.semFieldsWith Dsl.base ts).2 as bs) = true ↔ _
+    constructor
+    · intro hh
+      simp only [Bool.and_eq_true] at hh
+      obtain rfl := e1.1 hh.1
+      obtain rfl := e2.1 hh.2
+      rfl
+    · intro hh
+      cases hh
+      simp [e1.2 rfl, e2.2 rfl]
 end
 
 def duplicates (names : List String) : List String :=
@@ -262,13 +279,16 @@ def Ty.defaults? : (ts : List Ty) → Option (Ty.semsWith Dsl.base ts).1
   | t :: ts => do pure (← Ty.default? t, ← Ty.defaults? ts)
 def Ty.defaultAlt? : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => Option.none
-  | ⟨_, fs, _⟩ :: vs => match Ty.defaults? fs with
+  | ⟨_, fs⟩ :: vs => match Ty.defaultFields? fs with
     | Option.some x => Option.some (.inl x)
     | Option.none => (Ty.defaultAlt? vs).map .inr
+def Ty.defaultFields? : (ts : List (Field Ty)) → Option (Ty.semFieldsWith Dsl.base ts).1
+  | [] => Option.some ()
+  | ⟨_, t⟩ :: ts => do pure (← Ty.default? t, ← Ty.defaultFields? ts)
 end
 
 def collectionFields : Ty → List String
-  | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.fields).filterMap fun (key, f) => match f with
+  | .adt _ _ vs => vs.flatMap fun a => ((labelKeys a.labels).zip a.tys).filterMap fun (key, f) => match f with
     | .table .. | .bag _ | .list _ => some key
     | _ => none
   | _ => []

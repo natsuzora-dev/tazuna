@@ -80,13 +80,23 @@ inductive TimeUnit where
   | day | ms
 deriving Repr, DecidableEq, Inhabited
 
-/-- A variant of a custom type as a type holds it: the variant's name, its fields' types, and each field's label,
-which Gleam's record syntax gives and a positional field lacks. -/
+/-- A field of a variant: its label, which Gleam's record syntax gives and a positional field lacks, and its type. -/
+structure Field (α : Type) where
+  label : Option String
+  ty : α
+deriving Repr, Inhabited
+
+/-- A variant of a custom type: its name and its fields. -/
 structure Alt (α : Type) where
   name : String
-  fields : List α
-  labels : List (Option String)
+  fields : List (Field α)
 deriving Repr, Inhabited
+
+/-- The types of the variant's fields, in order. -/
+abbrev Alt.tys {α : Type} (a : Alt α) : List α := a.fields.map Field.ty
+
+/-- The labels of the variant's fields, in order. -/
+abbrev Alt.labels {α : Type} (a : Alt α) : List (Option String) := a.fields.map Field.label
 
 inductive Ty where
   | int
@@ -141,12 +151,21 @@ def sames : (a b : List Ty) → Option (PLift (a = b))
   | _, _ => none
 def samess : (a b : List (Alt Ty)) → Option (PLift (a = b))
   | [], [] => some ⟨rfl⟩
-  | ⟨n, x, l⟩ :: xs, ⟨m, y, k⟩ :: ys =>
-    if hn : n = m ∧ l = k then match sames x y, samess xs ys with
-      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hn.1 ▸ hn.2 ▸ h ▸ h' ▸ rfl⟩
+  | ⟨n, x⟩ :: xs, ⟨m, y⟩ :: ys =>
+    if hn : n = m then match sameFields x y, samess xs ys with
+      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hn ▸ h ▸ h' ▸ rfl⟩
       | _, _ => none
     else none
   | _, _ => none
+def sameFields : (a b : List (Field Ty)) → Option (PLift (a = b))
+  | [], [] => some ⟨rfl⟩
+  | ⟨l, x⟩ :: xs, ⟨k, y⟩ :: ys =>
+    if hl : l = k then match same x y, sameFields xs ys with
+      | some ⟨h⟩, some ⟨h'⟩ => some ⟨hl ▸ h ▸ h' ▸ rfl⟩
+      | _, _ => none
+    else none
+  | _, _ => none
+termination_by structural a => a
 end
 
 -- A parameter the arguments do not bind stays a parameter, as substitution leaves an unbound variable.
@@ -172,7 +191,10 @@ def insts (args : List Ty) : List Ty → List Ty
   | t :: ts => inst args t :: insts args ts
 def instss (args : List Ty) : List (Alt Ty) → List (Alt Ty)
   | [] => []
-  | ⟨n, ts, l⟩ :: vs => ⟨n, insts args ts, l⟩ :: instss args vs
+  | ⟨n, fs⟩ :: vs => ⟨n, instFields args fs⟩ :: instss args vs
+def instFields (args : List Ty) : List (Field Ty) → List (Field Ty)
+  | [] => []
+  | ⟨l, t⟩ :: fs => ⟨l, inst args t⟩ :: instFields args fs
 end
 
 mutual
@@ -189,12 +211,15 @@ def comparables : List Ty → Bool
   | t :: ts => comparable t && comparables ts
 def comparabless : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => comparables ts && comparabless vs
+  | ⟨_, fs⟩ :: vs => comparableFields fs && comparabless vs
+def comparableFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => comparable t && comparableFields fs
 end
 
-def fieldAt (k : Nat) (ft : Ty) : (vs : List (Alt Ty)) → Option (PLift (∀ a ∈ vs, a.fields[k]? = some ft))
+def fieldAt (k : Nat) (ft : Ty) : (vs : List (Alt Ty)) → Option (PLift (∀ a ∈ vs, a.tys[k]? = some ft))
   | [] => some ⟨by simp⟩
-  | a :: vs => match h : a.fields[k]?, fieldAt k ft vs with
+  | a :: vs => match h : a.tys[k]?, fieldAt k ft vs with
     | some f, some ⟨p⟩ => (same f ft).map fun ⟨e⟩ => ⟨by
         intro gs hg
         cases hg with
@@ -208,20 +233,10 @@ def isFn : Ty → Bool
 
 end Ty
 
-structure Field where
-  label : Option String
-  ty : Ty
-deriving Inhabited
-
-structure Variant where
-  name : String
-  fields : List Field
-deriving Inhabited
-
 structure TypeDecl where
   name : String
   params : List String
-  variants : List Variant
+  variants : List (Alt Ty)
 deriving Inhabited
 
 /-- The atom Gleam's Erlang target names a variant by: the name in snake case, an underscore before each capital but
@@ -235,8 +250,7 @@ where
 
 namespace TypeDecl
 
-def alts (d : TypeDecl) (args : List Ty) : List (Alt Ty) :=
-  d.variants.map fun v => ⟨v.name, Ty.insts args (v.fields.map (·.ty)), v.fields.map (·.label)⟩
+def alts (d : TypeDecl) (args : List Ty) : List (Alt Ty) := Ty.instss args d.variants
 
 def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
   match d.variants with
@@ -251,28 +265,28 @@ def accessor (d : TypeDecl) (label : String) : Option (Nat × Ty) :=
 
 end TypeDecl
 
-def Ty.nil : Ty := .adt 0 [] [⟨"Nil", [], []⟩]
+def Ty.nil : Ty := .adt 0 [] [⟨"Nil", []⟩]
 def Ty.spec : Ty := .dsl .spec []
-def Ty.pickError : Ty := .adt 3 [] [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]
-def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [a], [none]⟩, ⟨"Error", [e], [none]⟩]
-def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [a], [none]⟩, ⟨"None", [], []⟩]
-def Ty.boolAlts : List (Alt Ty) := [⟨"True", [], []⟩, ⟨"False", [], []⟩]
-def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]
+def Ty.pickError : Ty := .adt 3 [] [⟨"Empty", []⟩, ⟨"Tie", []⟩]
+def Ty.result (a e : Ty) : Ty := .adt 1 [a, e] [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, e⟩]⟩]
+def Ty.option (a : Ty) : Ty := .adt 2 [a] [⟨"Some", [⟨none, a⟩]⟩, ⟨"None", []⟩]
+def Ty.boolAlts : List (Alt Ty) := [⟨"True", []⟩, ⟨"False", []⟩]
+def Ty.origin (c : Ty) : Ty := .adt 11 [c] [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]
 def Ty.commandContext (r c i : Ty) : Ty := .adt 4 [r, c, i]
-  [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []],
-    [some "records", some "caller", some "input", some "now", some "fresh"]⟩]
-def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", [], []⟩, ⟨"Enter", [s], [none]⟩]
-def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [.point .ms, s], [some "at", some "enter"]⟩]
+  [⟨"CommandContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩,
+    ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]
+def Ty.next (s : Ty) : Ty := .adt 5 [s] [⟨"Stay", []⟩, ⟨"Enter", [⟨none, s⟩]⟩]
+def Ty.timer (s : Ty) : Ty := .adt 6 [s] [⟨"Timer", [⟨some "at", .point .ms⟩, ⟨some "enter", s⟩]⟩]
 def Ty.machineContext (r k s : Ty) : Ty := .adt 7 [r, k, s]
-  [⟨"MachineContext", [r, k, s, .point .ms], [some "records", some "key", some "state", some "now"]⟩]
-def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [r, .point .ms], [some "records", some "now"]⟩]
+  [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.reactionContext (r : Ty) : Ty := .adt 8 [r] [⟨"ReactionContext", [⟨some "records", r⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.queryContext (r c i : Ty) : Ty := .adt 9 [r, c, i]
-  [⟨"QueryContext", [r, Ty.origin c, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩]
-def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [r, .point .ms], [some "records", some "now"]⟩]
+  [⟨"QueryContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩]⟩]
+def Ty.applyContext (r : Ty) : Ty := .adt 12 [r] [⟨"ApplyContext", [⟨some "records", r⟩, ⟨some "now", .point .ms⟩]⟩]
 def Ty.timerContext (r k s : Ty) : Ty := .adt 13 [r, k, s]
-  [⟨"TimerContext", [r, k, s], [some "records", some "key", some "state"]⟩]
+  [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", k⟩, ⟨some "state", s⟩]⟩]
 def Ty.never : Ty := .adt 10 [] []
-def Ty.externalOwner : Ty := .adt 14 [] [⟨"ExternalOwner", [], []⟩]
+def Ty.externalOwner : Ty := .adt 14 [] [⟨"ExternalOwner", []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 def Ty.sendable : Ty := .adt 16 [] []
 def Ty.outsideOnly : Ty := .adt 17 [] []
@@ -381,7 +395,10 @@ def Ty.isDatas : List Ty → Bool
   | t :: ts => Ty.isData t && Ty.isDatas ts
 def Ty.isDatass : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.isDatas ts && Ty.isDatass vs
+  | ⟨_, fs⟩ :: vs => Ty.isDataFields fs && Ty.isDatass vs
+def Ty.isDataFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => Ty.isData t && Ty.isDataFields fs
 end
 
 mutual
@@ -397,7 +414,10 @@ def Ty.holdsFns : List Ty → Bool
   | t :: ts => Ty.holdsFn t || Ty.holdsFns ts
 def Ty.holdsFnss : List (Alt Ty) → Bool
   | [] => false
-  | ⟨_, ts, _⟩ :: vs => Ty.holdsFns ts || Ty.holdsFnss vs
+  | ⟨_, fs⟩ :: vs => Ty.holdsFnFields fs || Ty.holdsFnss vs
+def Ty.holdsFnFields : List (Field Ty) → Bool
+  | [] => false
+  | ⟨_, t⟩ :: fs => Ty.holdsFn t || Ty.holdsFnFields fs
 end
 
 
@@ -450,10 +470,16 @@ theorem Ty_sames_self : (ts : List Ty) → (Ty.sames ts ts).isSome = true
     simp [Ty.sames, e, e']
 theorem Ty_samess_self : (vs : List (Alt Ty)) → (Ty.samess vs vs).isSome = true
   | [] => rfl
-  | ⟨_, ts, _⟩ :: vs => by
-    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sames_self ts)
+  | ⟨_, fs⟩ :: vs => by
+    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_sameFields_self fs)
     obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_samess_self vs)
     simp [Ty.samess, e, e']
+theorem Ty_sameFields_self : (fs : List (Field Ty)) → (Ty.sameFields fs fs).isSome = true
+  | [] => rfl
+  | ⟨_, t⟩ :: fs => by
+    obtain ⟨⟨_⟩, e⟩ := Option.isSome_iff_exists.1 (Ty_same_self t)
+    obtain ⟨⟨_⟩, e'⟩ := Option.isSome_iff_exists.1 (Ty_sameFields_self fs)
+    simp [Ty.sameFields, e, e']
 end
 
 instance : DecidableEq Ty := fun a b =>

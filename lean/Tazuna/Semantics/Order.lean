@@ -392,9 +392,12 @@ def Ty.erls : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List ErlangTerm
 and the fields. -/
 def Ty.erlAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → ErlangTerm
   | [], x => nomatch x
-  | ⟨n, [], _⟩ :: _, .inl () => .atom (atomName n)
-  | ⟨n, f :: fs, _⟩ :: _, .inl x => .tuple (.atom (atomName n) :: Ty.erls (f :: fs) x)
+  | ⟨n, []⟩ :: _, .inl () => .atom (atomName n)
+  | ⟨n, f :: fs⟩ :: _, .inl x => .tuple (.atom (atomName n) :: Ty.erlFields (f :: fs) x)
   | _ :: vs, .inr y => Ty.erlAlts vs y
+def Ty.erlFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List ErlangTerm
+  | [], () => []
+  | ⟨_, t⟩ :: fs, (x, xs) => Ty.erl t x :: Ty.erlFields fs xs
 end
 
 mutual
@@ -413,7 +416,10 @@ def Ty.ordereds : List Ty → Bool
   | t :: ts => Ty.ordered t && Ty.ordereds ts
 def Ty.orderedss : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => Ty.ordereds ts && Ty.orderedss vs
+  | ⟨_, fs⟩ :: vs => Ty.orderedFields fs && Ty.orderedss vs
+def Ty.orderedFields : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: fs => Ty.ordered t && Ty.orderedFields fs
 end
 
 def Ty.cmp (t : Ty) (x y : t.den0) : Ordering := compare (Ty.erl t x) (Ty.erl t y)
@@ -575,14 +581,14 @@ end Lemmas
 theorem Ty.erlAlts_tag :
     ∀ (vs : List (Alt Ty)) (y : (Ty.semAltsWith Dsl.base vs).1), ∃ a ∈ vs, (Ty.erlAlts vs y).tag = some (atomName a.name)
   | [], y => nomatch y
-  | ⟨_, [], _⟩ :: _, .inl () => ⟨_, List.mem_cons_self, rfl⟩
-  | ⟨_, _ :: _, _⟩ :: _, .inl _ => ⟨_, List.mem_cons_self, rfl⟩
-  | ⟨_, [], _⟩ :: vs, .inr y | ⟨_, _ :: _, _⟩ :: vs, .inr y => by
+  | ⟨_, []⟩ :: _, .inl () => ⟨_, List.mem_cons_self, rfl⟩
+  | ⟨_, _ :: _⟩ :: _, .inl _ => ⟨_, List.mem_cons_self, rfl⟩
+  | ⟨_, []⟩ :: vs, .inr y | ⟨_, _ :: _⟩ :: vs, .inr y => by
     obtain ⟨a, ha, h⟩ := Ty.erlAlts_tag vs y
     exact ⟨a, List.mem_cons_of_mem _ ha, h⟩
 
-theorem Ty.erlAlts_tag_inl {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
-    (x : (Ty.semsWith Dsl.base fs).1) : (Ty.erlAlts (⟨n, fs, ls⟩ :: vs) (.inl x)).tag = some (atomName n) := by
+theorem Ty.erlAlts_tag_inl {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
+    (x : (Ty.semFieldsWith Dsl.base fs).1) : (Ty.erlAlts (⟨n, fs⟩ :: vs) (.inl x)).tag = some (atomName n) := by
   cases fs with
   | nil => cases x; rfl
   | cons => rfl
@@ -632,37 +638,49 @@ theorem Ty.erlAlts_iff : (vs : List (Alt Ty)) → Ty.orderedss vs = true → (vs
     (x y : (Ty.semAltsWith Dsl.base vs).1) →
     ((Ty.semAltsWith Dsl.base vs).2 x y = true ↔ Ty.erlAlts vs x = Ty.erlAlts vs y)
   | [], _, _, x, _ => nomatch x
-  | ⟨_, [], _⟩ :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Carrier.sum, Ty.semsWith, Ty.erlAlts]
-  | ⟨_, f :: fs, _⟩ :: vs, h, _, .inl x, .inl y => by
+  | ⟨_, []⟩ :: vs, _, _, .inl (), .inl () => by simp [Ty.semAltsWith, Ty.semFieldsWith, Carrier.sum, Ty.semFieldsWith, Ty.erlAlts]
+  | ⟨_, f :: fs⟩ :: vs, h, _, .inl x, .inl y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
-    show (Ty.semsWith Dsl.base (f :: fs)).2 x y = true ↔ _
+    show (Ty.semFieldsWith Dsl.base (f :: fs)).2 x y = true ↔ _
     simp only [Ty.erlAlts, ErlangTerm.tuple.injEq, List.cons.injEq, true_and]
-    exact Ty.erls_iff (f :: fs) h.1 x y
-  | ⟨_, fs, _⟩ :: vs, h, hd, .inr x, .inr y => by
+    exact Ty.erlFields_iff (f :: fs) h.1 x y
+  | ⟨_, fs⟩ :: vs, h, hd, .inr x, .inr y => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     rw [List.map_cons, List.nodup_cons] at hd
-    cases fs <;> (simp only [Ty.semAltsWith, Carrier.sum, Ty.erlAlts]; exact Ty.erlAlts_iff vs h.2 hd.2 x y)
-  | ⟨n, fs, ls⟩ :: vs, _, hd, .inl x, .inr y => by
+    cases fs <;> (simp only [Ty.semAltsWith, Ty.semFieldsWith, Carrier.sum, Ty.erlAlts]; exact Ty.erlAlts_iff vs h.2 hd.2 x y)
+  | ⟨n, fs⟩ :: vs, _, hd, .inl x, .inr y => by
     simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     rw [List.map_cons, List.nodup_cons] at hd
     obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs y
-    have := Ty.erlAlts_tag_inl (n := n) fs (ls := ls) vs x
+    have := Ty.erlAlts_tag_inl (n := n) fs vs x
     rw [heq] at this
     cases fs <;>
       (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this
        exact hd.1 (List.mem_map.2 ⟨a, ha, this⟩))
-  | ⟨n, fs, ls⟩ :: vs, _, hd, .inr x, .inl y => by
+  | ⟨n, fs⟩ :: vs, _, hd, .inr x, .inl y => by
     simp only [Ty.semAltsWith, Carrier.sum, Bool.false_eq_true, false_iff]
     intro heq
     rw [List.map_cons, List.nodup_cons] at hd
     obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs x
-    have := Ty.erlAlts_tag_inl (n := n) fs (ls := ls) vs y
+    have := Ty.erlAlts_tag_inl (n := n) fs vs y
     rw [← heq] at this
     cases fs <;>
       (simp only [Ty.erlAlts] at this; rw [ht, Option.some.injEq] at this
        exact hd.1 (List.mem_map.2 ⟨a, ha, this⟩))
+theorem Ty.erlFields_iff : (fs : List (Field Ty)) → Ty.orderedFields fs = true → (x y : (Ty.semFieldsWith Dsl.base fs).1) →
+    ((Ty.semFieldsWith Dsl.base fs).2 x y = true ↔ Ty.erlFields fs x = Ty.erlFields fs y)
+  | [], _, (), () => by simp [Ty.semFieldsWith, Ty.erlFields]
+  | ⟨_, t⟩ :: fs, h, (x, xs), (y, ys) => by
+    simp only [Ty.orderedFields, Bool.and_eq_true] at h
+    show ((Ty.semWith Dsl.base t).2 x y && (Ty.semFieldsWith Dsl.base fs).2 xs ys) = true ↔ _
+    simp only [Bool.and_eq_true, Ty.erlFields, List.cons.injEq, Ty.erl_iff t h.1 x y, Ty.erlFields_iff fs h.2 xs ys]
 end
+
+theorem Ty.erlFields_toDens : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    Ty.erlFields fs x = Ty.erls (fs.map Field.ty) (Fields.toDens x)
+  | [], () => rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (Ty.erlFields_toDens fs xs)
 
 instance Ty.cmp_trans (t : Ty) : Std.TransCmp (Ty.cmp t) where
   eq_swap := Std.OrientedCmp.eq_swap (cmp := (compare : ErlangTerm → ErlangTerm → Ordering))
@@ -853,8 +871,16 @@ def idsOfs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → List IdV
   | t :: ts, (x, xs) => idsOf t x ++ idsOfs ts xs
 def idsOfAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List IdV
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => idsOfs fs x
+  | ⟨_, fs⟩ :: _, .inl x => idsOfFields fs x
   | _ :: vs, .inr y => idsOfAlts vs y
+def idsOfFields : (fs : List (Field Ty)) → (Ty.semFieldsWith Dsl.base fs).1 → List IdV
+  | [], () => []
+  | ⟨_, t⟩ :: fs, (x, xs) => idsOf t x ++ idsOfFields fs xs
 end
+
+theorem idsOfFields_toDens : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    idsOfFields fs x = idsOfs (fs.map Field.ty) (Fields.toDens x)
+  | [], () => rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => congrArg _ (idsOfFields_toDens fs xs)
 
 end Tazuna.Ir

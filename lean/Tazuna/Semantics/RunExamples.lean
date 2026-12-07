@@ -8,7 +8,7 @@ namespace Tazuna.Ir.RunExamples
 open StepExamples
 
 def noDeadline : Fun (Ty.fn [Ty.int, Ty.int] (Ty.option (.point .ms))) :=
-  .closed (.lam (.ctor (vs := [⟨"Some", [.point .ms], [none]⟩, ⟨"None", [], []⟩]) ⟨1, by simp⟩ .nil))
+  .closed (.lam (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by simp⟩ .nil))
 
 def resp (a b : Int) : ResponseV .int .int :=
   { name := "r", after := .closed (.lam (.bin (.eq rfl) (.var .here) (.int a))),

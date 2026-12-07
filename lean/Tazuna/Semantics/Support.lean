@@ -64,13 +64,20 @@ theorem Ty.selfAlts_of_below (hP : P.Fixes n) : (vs : List (Alt Ty)) → Ty.comp
     Ty.relAltsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) vs x y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 P) P vs x x
   | [], _, x, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, hw, .inl _, .inl _, h => by
+  | ⟨_, fs⟩ :: _, hw, .inl _, .inl _, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hw
-    exact Ty.selfs_of_below hP fs hw.1 h
+    exact Ty.selfFields_of_below hP fs hw.1 h
   | _ :: vs, hw, .inr _, .inr _, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hw
     exact Ty.selfAlts_of_below hP vs hw.2 h
   | _ :: _, _, .inl _, .inr _, h | _ :: _, _, .inr _, .inl _, h => h.elim
+theorem Ty.selfFields_of_below (hP : P.Fixes n) : (ts : List (Field Ty)) → Ty.comparableFields ts = true →
+    {x y : (Ty.semFieldsWith Dsl.base ts).1} →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 (PartialBijection.below n)) (PartialBijection.below n) ts x y → Ty.relFieldsWith Dsl.base (Dsl.rel0 P) P ts x x
+  | [], _, _, _, _ => trivial
+  | ⟨_, t⟩ :: ts, hw, _, _, ⟨h, hs⟩ => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hw
+    exact ⟨Ty.self_of_below hP t hw.1 h, Ty.selfFields_of_below hP ts hw.2 hs⟩
 end
 
 end Self

@@ -25,8 +25,11 @@ def leavessIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List 
 def leavesAltsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) :
     (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → List α
   | [], x => nomatch x
-  | ⟨_, fs, _⟩ :: _, .inl x => leavessIn leaf fs x
+  | ⟨_, fs⟩ :: _, .inl x => leaveFieldsIn leaf fs x
   | _ :: vs, .inr y => leavesAltsIn leaf vs y
+def leaveFieldsIn {α : Type} (leaf : (t : Ty) → t.den0 → List α) : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → List α
+  | [], () => []
+  | ⟨_, t⟩ :: ts, (x, xs) => leavesIn leaf t x ++ leaveFieldsIn leaf ts xs
 end
 
 def idLeaf : (t : Ty) → t.den0 → List IdV
@@ -75,7 +78,10 @@ def tysKey : List Ty → List ErlangTerm
   | t :: ts => tyKey t :: tysKey ts
 def tyssKey : List (Alt Ty) → List ErlangTerm
   | [] => []
-  | ⟨n, ts, ls⟩ :: vs => .tuple [.list (tysKey ts), .bin n, .list (ls.map labelKey)] :: tyssKey vs
+  | ⟨n, ts⟩ :: vs => .tuple [.list (fieldsKey ts), .bin n, .list ((ts.map Field.label).map labelKey)] :: tyssKey vs
+def fieldsKey : List (Field Ty) → List ErlangTerm
+  | [] => []
+  | ⟨_, t⟩ :: ts => tyKey t :: fieldsKey ts
 end
 
 def requesterKey (σ : Nat → Nat) (δ : Int) : Requester → ErlangTerm

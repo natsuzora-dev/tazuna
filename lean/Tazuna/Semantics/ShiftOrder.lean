@@ -100,13 +100,18 @@ theorem erls_length : (ts : List Ty) → (x : (Ty.semsWith Dsl.base ts).1) → (
   | [], () => rfl
   | _ :: ts, (_, xs) => by simp only [Ty.erls, List.length_cons, erls_length ts xs]
 
+theorem erlFields_length : (fs : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base fs).1) →
+    (Ty.erlFields fs x).length = fs.length
+  | [], () => rfl
+  | ⟨_, _⟩ :: fs, (_, xs) => by simp only [Ty.erlFields, List.length_cons, erlFields_length fs xs]
+
 theorem Ty.erlAlts_sameHead : (vs : List (Alt Ty)) →
     {x x' : (Ty.semAltsWith Dsl.base vs).1} → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x x' →
     ErlangTerm.SameHead (Ty.erlAlts vs x) (Ty.erlAlts vs x')
   | [], x, _, _ => nomatch x
-  | ⟨_, [], _⟩ :: _, .inl (), .inl (), _ => .inl ⟨_, rfl, rfl⟩
-  | ⟨_, f :: fs, _⟩ :: _, .inl x, .inl x', _ =>
-    .inr ⟨_, _, _, rfl, rfl, by rw [erls_length, erls_length]⟩
+  | ⟨_, []⟩ :: _, .inl (), .inl (), _ => .inl ⟨_, rfl, rfl⟩
+  | ⟨_, f :: fs⟩ :: _, .inl x, .inl x', _ =>
+    .inr ⟨_, _, _, rfl, rfl, by rw [erlFields_length, erlFields_length]⟩
   | _ :: vs, .inr _, .inr _, h => by simp only [Ty.erlAlts]; exact Ty.erlAlts_sameHead vs h
   | _ :: _, .inl _, .inr _, h | _ :: _, .inr _, .inl _, h => h.elim
 
@@ -227,36 +232,36 @@ theorem Ty.cmpAlts_shift (hR : R.Mono) : (vs : List (Alt Ty)) → Ty.orderedss v
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs y y' →
     ErlangTerm.cmp (Ty.erlAlts vs x) (Ty.erlAlts vs y) = ErlangTerm.cmp (Ty.erlAlts vs x') (Ty.erlAlts vs y')
   | [], _, _, x, _, _, _, _, _ => nomatch x
-  | ⟨_, [], _⟩ :: _, _, _, .inl (), .inl (), .inl (), .inl (), _, _ => rfl
-  | ⟨n, f :: fs, _⟩ :: _, h, _, .inl x, .inl x', .inl y, .inl y', hx, hy => by
+  | ⟨_, []⟩ :: _, _, _, .inl (), .inl (), .inl (), .inl (), _, _ => rfl
+  | ⟨n, f :: fs⟩ :: _, h, _, .inl x, .inl x', .inl y, .inl y', hx, hy => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
-    show ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls (f :: fs) x)) (.tuple (.atom _ :: Ty.erls (f :: fs) y)) =
-      ErlangTerm.cmp (.tuple (.atom _ :: Ty.erls (f :: fs) x')) (.tuple (.atom _ :: Ty.erls (f :: fs) y'))
-    have lx : (ErlangTerm.atom (atomName n) :: Ty.erls (f :: fs) x).length =
-        (ErlangTerm.atom (atomName n) :: Ty.erls (f :: fs) y).length := by
-      simp only [List.length_cons]; rw [erls_length, erls_length]
-    have lx' : (ErlangTerm.atom (atomName n) :: Ty.erls (f :: fs) x').length =
-        (ErlangTerm.atom (atomName n) :: Ty.erls (f :: fs) y').length := by
-      simp only [List.length_cons]; rw [erls_length, erls_length]
+    show ErlangTerm.cmp (.tuple (.atom _ :: Ty.erlFields (f :: fs) x)) (.tuple (.atom _ :: Ty.erlFields (f :: fs) y)) =
+      ErlangTerm.cmp (.tuple (.atom _ :: Ty.erlFields (f :: fs) x')) (.tuple (.atom _ :: Ty.erlFields (f :: fs) y'))
+    have lx : (ErlangTerm.atom (atomName n) :: Ty.erlFields (f :: fs) x).length =
+        (ErlangTerm.atom (atomName n) :: Ty.erlFields (f :: fs) y).length := by
+      simp only [List.length_cons]; rw [erlFields_length, erlFields_length]
+    have lx' : (ErlangTerm.atom (atomName n) :: Ty.erlFields (f :: fs) x').length =
+        (ErlangTerm.atom (atomName n) :: Ty.erlFields (f :: fs) y').length := by
+      simp only [List.length_cons]; rw [erlFields_length, erlFields_length]
     rw [ErlangTerm.cmp_tuple, ErlangTerm.cmp_tuple, ite_eq_left_of_eq_true _ _ (eq_true lx), ite_eq_left_of_eq_true _ _ (eq_true lx')]
     simp only [ErlangTerm.cmps]
-    rw [Ty.cmps_shift hR (f :: fs) h.1 hx hy]
+    rw [Ty.cmpFields_shift hR (f :: fs) h.1 hx hy]
   | _ :: vs, h, hd, .inr _, .inr _, .inr _, .inr _, hx, hy => by
     simp only [Ty.orderedss, Bool.and_eq_true] at h
     rw [List.map_cons, List.nodup_cons] at hd
     simp only [Ty.erlAlts]
     exact Ty.cmpAlts_shift hR vs h.2 hd.2 hx hy
-  | ⟨n, fs, ls⟩ :: vs, _, hd, .inl x, .inl x', .inr y, .inr y', hx, hy => by
-    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead (⟨n, fs, ls⟩ :: vs) (x := .inl x) (x' := .inl x') hx)
-      (Ty.erlAlts_sameHead (⟨n, fs, ls⟩ :: vs) (x := .inr y) (x' := .inr y') hy) fun e => ?_
+  | ⟨n, fs⟩ :: vs, _, hd, .inl x, .inl x', .inr y, .inr y', hx, hy => by
+    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead (⟨n, fs⟩ :: vs) (x := .inl x) (x' := .inl x') hx)
+      (Ty.erlAlts_sameHead (⟨n, fs⟩ :: vs) (x := .inr y) (x' := .inr y') hy) fun e => ?_
     rw [List.map_cons, List.nodup_cons] at hd
     obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs y
     rw [Ty.erlAlts_tag_inl] at e
     cases fs <;>
       (simp only [Ty.erlAlts] at e; rw [ht, Option.some.injEq] at e; exact hd.1 (List.mem_map.2 ⟨a, ha, e.symm⟩))
-  | ⟨n, fs, ls⟩ :: vs, _, hd, .inr x, .inr x', .inl y, .inl y', hx, hy => by
-    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead (⟨n, fs, ls⟩ :: vs) (x := .inr x) (x' := .inr x') hx)
-      (Ty.erlAlts_sameHead (⟨n, fs, ls⟩ :: vs) (x := .inl y) (x' := .inl y') hy) fun e => ?_
+  | ⟨n, fs⟩ :: vs, _, hd, .inr x, .inr x', .inl y, .inl y', hx, hy => by
+    refine ErlangTerm.cmp_heads (Ty.erlAlts_sameHead (⟨n, fs⟩ :: vs) (x := .inr x) (x' := .inr x') hx)
+      (Ty.erlAlts_sameHead (⟨n, fs⟩ :: vs) (x := .inl y) (x' := .inl y') hy) fun e => ?_
     rw [List.map_cons, List.nodup_cons] at hd
     obtain ⟨a, ha, ht⟩ := Ty.erlAlts_tag vs x
     rw [Ty.erlAlts_tag_inl] at e
@@ -264,6 +269,13 @@ theorem Ty.cmpAlts_shift (hR : R.Mono) : (vs : List (Alt Ty)) → Ty.orderedss v
   | _ :: _, _, _, .inl _, .inr _, _, _, hx, _ | _ :: _, _, _, .inr _, .inl _, _, _, hx, _
   | _ :: _, _, _, _, _, .inl _, .inr _, _, hy | _ :: _, _, _, _, _, .inr _, .inl _, _, hy => by
     first | exact hx.elim | exact hy.elim
+theorem Ty.cmpFields_shift (hR : R.Mono) : (ts : List (Field Ty)) → Ty.orderedFields ts = true → {x x' y y' : (Ty.semFieldsWith Dsl.base ts).1} →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x x' → Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts y y' →
+    ErlangTerm.cmps (Ty.erlFields ts x) (Ty.erlFields ts y) = ErlangTerm.cmps (Ty.erlFields ts x') (Ty.erlFields ts y')
+  | [], _, _, _, _, _, _, _ => rfl
+  | ⟨_, t⟩ :: ts, h, (_, _), (_, _), (_, _), (_, _), ⟨hx, hxs⟩, ⟨hy, hys⟩ => by
+    simp only [Ty.orderedFields, Bool.and_eq_true] at h
+    simp only [Ty.erlFields, ErlangTerm.cmps, Ty.cmp_shift hR t h.1 hx hy, Ty.cmpFields_shift hR ts h.2 hxs hys]
 end
 
 end

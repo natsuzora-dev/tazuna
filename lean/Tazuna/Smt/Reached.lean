@@ -55,14 +55,22 @@ theorem embedVs_of_relVs : (ts : List Ty) → Ty.embeddables ts = true → (x : 
 theorem embedAlts_of_relAlts (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Ty.embeddabless vs = true →
     (x : Ty.alts vs) → (z : Val) → RelAlts L d k vs x z → (embedAlts L d k vs x).isSome
   | _, [], _, x, _, _ => nomatch x
-  | _, ⟨_, fs, _⟩ :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
+  | _, ⟨_, fs⟩ :: _, he, .inl x, _, ⟨vals, _, hr⟩ => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts, Option.isSome_map]
-    exact embedVs_of_relVs fs he.1 x vals hr
+    exact embedFields_of_relFieldVs fs he.1 x vals hr
   | k, _ :: vs, he, .inr y, z, hr => by
     simp only [Ty.embeddabless, Bool.and_eq_true] at he
     simp only [embedAlts]
     exact embedAlts_of_relAlts d (k + 1) vs he.2 y z hr
+theorem embedFields_of_relFieldVs : (ts : List (Field Ty)) → Ty.embeddableFields ts = true → (x : Ty.fdens ts) → (vals : List Val) →
+    RelFieldsV L ts x vals → (embedFields L ts x).isSome
+  | [], _, _, _, _ => by simp [embedFields]
+  | ⟨_, t⟩ :: ts, he, (x, xs), _, ⟨w, ws, _, hw, hws⟩ => by
+    simp only [Ty.embeddableFields, Bool.and_eq_true] at he
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_relV t he.1 x w hw)
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedFields_of_relFieldVs ts he.2 xs ws hws)
+    simp [embedFields, ha, hb]
 end
 
 theorem instEntries_instOf {r e : Ty} (m : MachineV r e) (l : List (m.key.den0 × m.state.den0)) :
@@ -218,8 +226,16 @@ def fitsAlls (L : Layout) (n : Option Nat) : List Ty → Bool
   | t :: ts => fitsAll L n t && fitsAlls L n ts
 def fitsAllss (L : Layout) (n : Option Nat) : List (Alt Ty) → Bool
   | [] => true
-  | ⟨_, ts, _⟩ :: vs => fitsAlls L n ts && fitsAllss L n vs
+  | ⟨_, ts⟩ :: vs => fitFields L n ts && fitsAllss L n vs
+def fitFields (L : Layout) (n : Option Nat) : List (Field Ty) → Bool
+  | [] => true
+  | ⟨_, t⟩ :: ts => fitsAll L n t && fitFields L n ts
 end
+
+theorem fitFields_iff (L : Layout) (n : Option Nat) : (fs : List (Field Ty)) →
+    fitFields L n fs = fitsAlls L n (fs.map Field.ty)
+  | [] => rfl
+  | ⟨_, _⟩ :: fs => by simp [fitFields, fitsAlls, fitFields_iff L n fs]
 
 section
 variable {L : Layout}
@@ -293,6 +309,7 @@ theorem embed_of_fitsAll (n : Option Nat) : (t : Ty) → fitsAll L n t = true �
       obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll (some m) w hf.2 hkw.2 p.2 (hy.2 p hp).2)
       simp [ha, hb]) (by simpa using hy.1) hmk
   | .fn .., hf, _, _, _ | .param _, hf, _, _, _ => by simp [fitsAll] at hf
+termination_by t => sizeOf t
 theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n ts = true →
     (h : (Ty.tuple ts).isData = true) → (y : (Ty.tuple ts).den0) → Ty.atMosts n ts y = true →
     (embedVs L ts (Ty.up (.tuple ts) h y)).isSome
@@ -306,22 +323,29 @@ theorem embedVs_of_fitsAlls (n : Option Nat) : (ts : List Ty) → fitsAlls L n t
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (embed_of_fitsAll n t hf.1 h'.1 x hy.1)
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 (embedVs_of_fitsAlls n ts hf.2 h'.2 xs hy.2)
     simp [embedVs, ha, hb]
+termination_by ts => sizeOf ts
 theorem embedAlts_of_fitsAll (n : Option Nat) (d : Nat) : (k i : Nat) → (a : List Ty) → (vs : List (Alt Ty)) →
     fitsAllss L n vs = true → (h : (Ty.adt i a vs).isData = true) → (y : (Ty.adt i a vs).den0) →
     Ty.atMostAlts n vs y = true → (embedAlts L d k vs (Ty.up (.adt i a vs) h y)).isSome
   | _, _, _, [], _, _, y, _ => nomatch y
-  | k, i, a, ⟨_, fs, _⟩ :: vs, hf, h, .inl x, hy => by
+  | k, i, a, ⟨_, fs⟩ :: vs, hf, h, .inl x, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
-    have hfs : (Ty.tuple fs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by simp_all [← Ty.isDataFields_iff, Ty.isData, Ty.isDatass]
     erw [Ty.up_inl i a fs vs h hfs]
     simp only [embedAlts, Option.isSome_map]
-    exact embedVs_of_fitsAlls n fs hf.1 hfs x hy
-  | k, i, a, ⟨_, fs, _⟩ :: vs, hf, h, .inr y, hy => by
+    rw [embedFields_toDens]; erw [Fields.toDens_ofDens]
+    exact embedVs_of_fitsAlls n _ (by rw [← fitFields_iff]; exact hf.1) hfs _
+      (by rw [← Ty.atMostFields_toDens]; exact hy)
+  | k, i, a, ⟨_, fs⟩ :: vs, hf, h, .inr y, hy => by
     simp only [fitsAllss, Bool.and_eq_true] at hf
     have hvs : (Ty.adt i a vs).isData = true := by simp_all [Ty.isData, Ty.isDatass]
     erw [Ty.up_inr i a fs vs h hvs]
     simp only [embedAlts]
     exact embedAlts_of_fitsAll n d (k + 1) i a vs hf.2 hvs y hy
+termination_by _ _ _ vs => sizeOf vs
+decreasing_by all_goals first
+  | decreasing_tactic
+  | (simp_wf; simp only [] at *; have := Field.sizeOf_map_ty fs; omega)
 end
 
 end

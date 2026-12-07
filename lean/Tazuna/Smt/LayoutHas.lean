@@ -64,8 +64,15 @@ def HasWiths : List Ty → Prop
   | t :: ts => HasWith t ∧ HasWiths ts
 def HasWithss : List (Alt Ty) → Prop
   | [] => True
-  | ⟨_, ts, _⟩ :: vs => HasWiths ts ∧ HasWithss vs
+  | ⟨_, ts⟩ :: vs => HasWithFields ts ∧ HasWithss vs
+def HasWithFields : List (Field Ty) → Prop
+  | [] => True
+  | ⟨_, t⟩ :: ts => HasWith t ∧ HasWithFields ts
 end
+
+theorem HasWithFields_iff : (fs : List (Field Ty)) → (HasWithFields L D fs ↔ HasWiths L D (fs.map Field.ty))
+  | [] => Iff.rfl
+  | ⟨_, _⟩ :: fs => and_congr Iff.rfl (HasWithFields_iff fs)
 
 end
 
@@ -94,7 +101,10 @@ instance decHasWiths : (ts : List Ty) → Decidable (HasWiths L D ts)
   | t :: ts => have := decHasWith t; have := decHasWiths ts; by unfold HasWiths; infer_instance
 instance decHasWithss : (vs : List (Alt Ty)) → Decidable (HasWithss L D vs)
   | [] => by unfold HasWithss; infer_instance
-  | ⟨_, ts, _⟩ :: vs => have := decHasWiths ts; have := decHasWithss vs; by unfold HasWithss; infer_instance
+  | ⟨_, fs⟩ :: vs => have := decHasWithFields fs; have := decHasWithss vs; by unfold HasWithss; infer_instance
+instance decHasWithFields : (fs : List (Field Ty)) → Decidable (HasWithFields L D fs)
+  | [] => by unfold HasWithFields; infer_instance
+  | ⟨_, t⟩ :: fs => have := decHasWith t; have := decHasWithFields fs; by unfold HasWithFields; infer_instance
 end
 
 end
@@ -130,7 +140,10 @@ theorem HasWiths.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → 
   | t :: ts, ⟨a, b⟩ => ⟨HasWith.mono h hD t a, HasWiths.mono h hD ts b⟩
 theorem HasWithss.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop} (hD : ∀ k a, D k a → D' k a) : (vs : List (Alt Ty)) → HasWithss L D vs → HasWithss L' D' vs
   | [], _ => trivial
-  | ⟨_, ts, _⟩ :: vs, ⟨a, b⟩ => ⟨HasWiths.mono h hD ts a, HasWithss.mono h hD vs b⟩
+  | ⟨_, ts⟩ :: vs, ⟨a, b⟩ => ⟨HasWithFields.mono h hD ts a, HasWithss.mono h hD vs b⟩
+theorem HasWithFields.mono {L L' : Layout} (h : Le L L') {D D' : Dsl → List Ty → Prop} (hD : ∀ k a, D k a → D' k a) : (ts : List (Field Ty)) → HasWithFields L D ts → HasWithFields L' D' ts
+  | [], _ => trivial
+  | ⟨_, t⟩ :: ts, ⟨a, b⟩ => ⟨HasWith.mono h hD t a, HasWithFields.mono h hD ts b⟩
 end
 
 theorem HasDsl.mono {L L' : Layout} (h : Le L L') (k : Dsl) (a : List Ty) (hk : HasDsl L k a) : HasDsl L' k a := by
@@ -167,7 +180,11 @@ theorem addTysWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (ts 
 theorem addTyssWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (vs : List (Alt Ty)) →
     Le L (addTyssWith slots dsl L vs)
   | L, [] => Le.refl L
-  | L, ⟨_, ts, _⟩ :: vs => (addTysWith_le hd L ts).trans (addTyssWith_le hd _ vs)
+  | L, ⟨_, ts⟩ :: vs => (addFieldsWith_le hd L ts).trans (addTyssWith_le hd _ vs)
+theorem addFieldsWith_le (hd : ∀ L k a, Le L (dsl L k a)) : (L : Layout) → (ts : List (Field Ty)) →
+    Le L (addFieldsWith slots dsl L ts)
+  | L, [] => Le.refl L
+  | L, ⟨_, t⟩ :: ts => (addTyWith_le hd L t).trans (addFieldsWith_le hd _ ts)
 end
 
 variable {D : Layout → Dsl → List Ty → Prop}
@@ -211,9 +228,16 @@ theorem addTyssWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L
     (hD : ∀ L k a, D (dsl L k a) k a) : (L : Layout) → (vs : List (Alt Ty)) →
     HasWithss (addTyssWith slots dsl L vs) (D (addTyssWith slots dsl L vs)) vs
   | _, [] => trivial
-  | L, ⟨_, ts, _⟩ :: vs =>
-    have h1 := addTyssWith_le hd (addTysWith slots dsl L ts) vs
-    ⟨HasWiths.mono h1 (hDm _ _ h1) ts (addTysWith_has hd hDm hD L ts), addTyssWith_has hd hDm hD _ vs⟩
+  | L, ⟨_, ts⟩ :: vs =>
+    have h1 := addTyssWith_le hd (addFieldsWith slots dsl L ts) vs
+    ⟨HasWithFields.mono h1 (hDm _ _ h1) ts (addFieldsWith_has hd hDm hD L ts), addTyssWith_has hd hDm hD _ vs⟩
+theorem addFieldsWith_has (hd : ∀ L k a, Le L (dsl L k a)) (hDm : ∀ L L', Le L L' → ∀ k a, D L k a → D L' k a)
+    (hD : ∀ L k a, D (dsl L k a) k a) : (L : Layout) → (ts : List (Field Ty)) →
+    HasWithFields (addFieldsWith slots dsl L ts) (D (addFieldsWith slots dsl L ts)) ts
+  | _, [] => trivial
+  | L, ⟨_, t⟩ :: ts =>
+    have h1 := addFieldsWith_le hd (addTyWith slots dsl L t) ts
+    ⟨HasWith.mono h1 (hDm _ _ h1) t (addTyWith_has hd hDm hD L t), addFieldsWith_has hd hDm hD _ ts⟩
 end
 
 end
@@ -317,11 +341,19 @@ theorem atomsAlts_isSome (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) → Layo
     Ty.embeddabless vs = true → (W.keyed = true → Ty.plainKeysss vs = true) → (x : Term (.dt d)) →
     (atomsAlts L W d k vs x).isSome = true
   | _, [], _, _, _, _ => rfl
-  | k, ⟨_, fs, _⟩ :: vs, ⟨hfs, hvs⟩, he, hk, x => by
+  | k, ⟨_, fs⟩ :: vs, ⟨hfs, hvs⟩, he, hk, x => by
     simp only [Ty.embeddabless, Ty.plainKeysss, Bool.and_eq_true] at he hk
-    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsFields_isSome d k fs hfs he.1 (fun h => (hk h).1) x 0)
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsVariant_isSome d k fs hfs he.1 (fun h => (hk h).1) x 0)
     simp only [atomsAlts, hc, Option.bind_some, Option.isSome_map]
     exact atomsAlts_isSome d (k + 1) vs hvs he.2 (fun h => (hk h).2) x
+theorem atomsVariant_isSome (d k : Nat) : (ts : List (Field Ty)) → Layout.HasWithFields L D ts → Ty.embeddableFields ts = true →
+    (W.keyed = true → Ty.plainKeyFields ts = true) → (x : Term (.dt d)) → (j : Nat) → (atomsVariant L W d k ts x j).isSome = true
+  | [], _, _, _, _, _ => rfl
+  | ⟨_, t⟩ :: ts, ⟨ht, hts⟩, he, hk, x, j => by
+    simp only [Ty.embeddableFields, Ty.plainKeyFields, Bool.and_eq_true] at he hk
+    obtain ⟨c, hc⟩ := Option.isSome_iff_exists.1 (atomsT_isSome t ht he.1 (fun h => (hk h).1) (.sel d k j x))
+    simp only [atomsVariant, hc, Option.bind_some, Option.isSome_map]
+    exact atomsVariant_isSome d k ts hts he.2 (fun h => (hk h).2) x (j + 1)
 end
 
 end

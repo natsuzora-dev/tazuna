@@ -137,15 +137,24 @@ theorem Ty.relAlts0_deq_left : (vs : List (Alt Ty)) → Ty.comparabless vs = tru
     {x x1 y : (Ty.semAltsWith Dsl.base vs).1} → (Ty.semAltsWith Dsl.base vs).2 x x1 = true →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x1 y → Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
   | [], _, x, _, _, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, hc, .inl _, .inl _, .inl _, e, h => by
+  | ⟨_, fs⟩ :: _, hc, .inl _, .inl _, .inl _, e, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
-    exact Ty.rels0_deq_left fs hc.1 e h
+    exact Ty.relFields0_deq_left fs hc.1 e h
   | _ :: vs, hc, .inr _, .inr _, .inr _, e, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact Ty.relAlts0_deq_left vs hc.2 e h
   | _ :: _, _, .inl _, .inr _, _, e, _ | _ :: _, _, .inr _, .inl _, _, e, _ => by
     simp [Ty.semAltsWith, Carrier.sum] at e
   | _ :: _, _, .inl _, .inl _, .inr _, _, h | _ :: _, _, .inr _, .inr _, .inl _, _, h => h.elim
+theorem Ty.relFields0_deq_left : (ts : List (Field Ty)) → Ty.comparableFields ts = true → {x x1 y : (Ty.semFieldsWith Dsl.base ts).1} →
+    (Ty.semFieldsWith Dsl.base ts).2 x x1 = true → Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x1 y →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y
+  | [], _, _, _, _, _, _ => trivial
+  | ⟨_, t⟩ :: ts, hc, _, _, _, e, ⟨h1, h⟩ => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    have e : (Ty.deq0 t _ _ && _) = true := e
+    rw [Bool.and_eq_true] at e
+    exact ⟨Ty.rel0_deq_left t hc.1 e.1 h1, Ty.relFields0_deq_left ts hc.2 e.2 h⟩
 end
 
 theorem Multi.cons_inv {r : α → β → Prop} {x : α} {xs : List α} {ys : List β} (h : Multi r (x :: xs) ys) :
@@ -506,12 +515,18 @@ theorem Ty.rels0_refl : (ts : List Ty) → Ty.comparables ts = true → (x : (Ty
 theorem Ty.relAlts0_refl : (vs : List (Alt Ty)) → Ty.comparabless vs = true →
     (x : (Ty.semAltsWith Dsl.base vs).1) → Ty.relAltsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl vs x x
   | [], _, x => nomatch x
-  | ⟨_, fs, _⟩ :: _, h, .inl x => by
+  | ⟨_, fs⟩ :: _, h, .inl x => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
-    exact Ty.rels0_refl fs h.1 x
+    exact Ty.relFields0_refl fs h.1 x
   | _ :: vs, h, .inr x => by
     simp only [Ty.comparabless, Bool.and_eq_true] at h
     exact Ty.relAlts0_refl vs h.2 x
+theorem Ty.relFields0_refl : (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x : (Ty.semFieldsWith Dsl.base ts).1) →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 ValRen.refl) ValRen.refl ts x x
+  | [], _, _ => trivial
+  | ⟨_, t⟩ :: ts, h, x => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at h
+    exact ⟨Ty.rel0_refl t h.1 x.1, Ty.relFields0_refl ts h.2 x.2⟩
 end
 
 theorem forall2_find? {α β : Type} {r : α → β → Prop} {p : α → Bool} {q : β → Bool} (hpq : ∀ a b, r a b → p a = q b) :
@@ -722,7 +737,7 @@ theorem applyEvents_rel (hv : v.Equivariant) : {evs evs' : List v.event.den0} �
 
 theorem _root_.Tazuna.Ir.Ty.origin_comparable {c : Ty} (h : c.comparable = true) :
     (Ty.origin c).comparable = true := by
-  simp [Ty.origin, Ty.comparable, Ty.comparables, Ty.comparabless, h]
+  simp [Ty.origin, Ty.comparable, Ty.comparabless, Ty.comparableFields, h]
 
 theorem rel0_outside {R : ValRen} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) :
     Ty.rel0 R (Ty.origin c) (outside x) (outside y) := ⟨h, trivial⟩

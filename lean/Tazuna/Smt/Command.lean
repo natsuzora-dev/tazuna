@@ -18,7 +18,7 @@ structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
 
 theorem _root_.Tazuna.Ir.CommandV.data {r e c : Ty} (x : CommandV r e c) : CommandData x := by
   have h := x.decide.ht
-  simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
@@ -28,14 +28,14 @@ include hd
 theorem CommandData.accepts : (Ty.fn [x.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem CommandData.origin : (Ty.origin c).isData = true := by
-  simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
+  simp [Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.caller]
 theorem CommandData.context : (Ty.commandContext r c x.input).isData = true := by
-  simp [Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
+  simp [Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.records, hd.input, hd.caller]
 theorem CommandData.contextArgs : (Ty.tuple [Ty.commandContext r c x.input]).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.context]
 theorem CommandData.events : (Ty.list e).isData = true := by simp [Ty.isData, hd.event]
 theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := by
-  simp [Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, hd.event, hd.rejection]
+  simp [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.event, hd.rejection]
 theorem CommandData.decide : (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection)).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.context, hd.result, Bool.and_self]
 theorem CommandData.ensures : (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules).isData = true := by

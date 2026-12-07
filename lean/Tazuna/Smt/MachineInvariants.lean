@@ -32,11 +32,13 @@ variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesLayou
 theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isData = true) (k : m.key.den0)
     (st : m.state.den0) (recs : r.den0) (now : Int) :
     Ty.up _ h (.inl (recs, k, st, now, ()) : (Ty.machineContext r m.key m.state).den0) =
-      Alts.inj (vs := [⟨"MachineContext", [r, m.key, m.state, .point .ms], [some "records", some "key", some "state", some "now"]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
         (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, now, ()) := by
-  refine (Ty.up_inl 7 [r, m.key, m.state] [r, m.key, m.state, .point .ms] [] h
+  refine (Ty.up_inl 7 [r, m.key, m.state] [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩,
+    ⟨some "now", .point .ms⟩] [] h
     (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   refine (Ty.up_tuple _ _ _ m.records_data (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data]) _).trans
     (congrArg _ ?_)
@@ -64,7 +66,7 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
   refine ⟨rfl, htk, ?_⟩
   have hc1 : Holds M c1 := by
     have := (holds_ite _ _ _).1 hcj; simpa [hf, Val.toBool] using this
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [r, m.key, m.state, .point .ms], [some "records", some "key", some "state", some "now"]⟩]) ⟨0, by simp⟩ _ _ h1
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h1
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k0, Ty.up _ m.state_data e0, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx

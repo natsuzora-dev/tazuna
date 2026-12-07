@@ -74,14 +74,15 @@ theorem timer_app (m : MachineV r e)
     obtain ⟨⟨dopt, nopt, hf⟩, -, htc⟩ := bind_ok.1 htc
     cases pure_ok.1 htc
     cases pure_ok.1 h
-    have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+    have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDataFields]
     have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by
-      simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
-    show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) (Term.denote M _)
+      simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, m.state_data]
+    show RelV L _ (Ty.up _ m.timer_data (.inr (.inl (() : (Ty.semFieldsWith Dsl.base []).1)))) (Term.denote M _)
     erw [Found.denote_term]
-    show RelV L _ (Ty.up _ m.timer_data (.inr (.inl ()))) ((Term.ctor dopt 1 []).denote M)
-    erw [Ty.up_inr 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 2 _ [] [] hnone rfl]
-    exact ⟨dopt, nopt, hf, [], rfl, by simp [RelWiths]⟩
+    show RelV L _ (Ty.up _ m.timer_data (.inr (.inl (() : (Ty.semFieldsWith Dsl.base []).1)))) ((Term.ctor dopt 1 []).denote M)
+    have hnil : (Ty.tuple (List.map Field.ty ([] : List (Field Ty)))).isData = true := rfl
+    erw [Ty.up_inr 2 _ [⟨_, Ty.timer m.state⟩] [⟨"None", []⟩] m.timer_data hnone]
+    exact ⟨dopt, nopt, hf, [], rfl, by simp [RelWithFields]⟩
 
 def dueT (dopt dtm : Nat) (tm : Term (.dt dopt)) (now : Term .int) : Term .bool :=
   .and (.is dopt 0 tm) (.le (.sel dtm 0 0 (.sel (s := .dt dtm) dopt 0 0 tm)) now)

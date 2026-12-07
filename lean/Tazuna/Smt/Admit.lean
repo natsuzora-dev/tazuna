@@ -594,12 +594,13 @@ theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData
     (hc : (Ty.origin c).isData = true) (h : (Ty.commandContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
     Ty.up _ h (Step.ctx s records caller input) =
-      Alts.inj (vs := [⟨"CommandContext", [r, Ty.origin c, i, .point .ms, .dsl .fresh []], [some "records", some "caller", some "input", some "now", some "fresh"]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"CommandContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩]) ⟨0, by simp⟩
         (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, s.fresh, ()) := by
   unfold Step.ctx
-  refine (Ty.up_inl 4 [r, c, i] [r, Ty.origin c, i, .point .ms, .dsl .fresh []] [] h
+  refine (Ty.up_inl 4 [r, c, i] [⟨_, r⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩, ⟨_, .dsl .fresh []⟩] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   refine (Ty.up_tuple _ _ _ hr (by simp [Ty.isData, Ty.isDatas, hi, hc]) _).trans (congrArg _ ?_)
   refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas, hi]) _).trans (congrArg _ ?_)
@@ -611,12 +612,13 @@ theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi :
     (hc : (Ty.origin c).isData = true) (h : (Ty.queryContext r c i).isData = true) (s : State v) (records : r.den0)
     (caller : (Ty.origin c).den0) (input : i.den0) :
     Ty.up _ h (Step.queryContext s records caller input) =
-      Alts.inj (vs := [⟨"QueryContext", [r, Ty.origin c, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"QueryContext", [⟨some "records", r⟩, ⟨some "caller", Ty.origin c⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩
         (Ty.up r hr records, Ty.up _ hc caller, Ty.up i hi input, s.now, ()) := by
   unfold Step.queryContext
-  refine (Ty.up_inl 9 [r, c, i] [r, Ty.origin c, i, .point .ms] [] h
+  refine (Ty.up_inl 9 [r, c, i] [⟨_, r⟩, ⟨_, Ty.origin c⟩, ⟨_, i⟩, ⟨_, .point .ms⟩] [] h
     (by simp [Ty.isData, Ty.isDatas, hr, hi, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   refine (Ty.up_tuple _ _ _ hr (by simp [Ty.isData, Ty.isDatas, hi, hc]) _).trans (congrArg _ ?_)
   refine (Ty.up_tuple _ _ _ hc (by simp [Ty.isData, Ty.isDatas, hi]) _).trans (congrArg _ ?_)
@@ -624,10 +626,11 @@ theorem up_queryContext {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi :
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
 theorem up_outside {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (x : c.den0) :
-    Ty.up _ h (Step.outside x) = Alts.inj (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨0, by simp⟩ (Ty.up c hc x, ()) := by
+    Ty.up _ h (Step.outside x) = Alts.inj (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨0, by simp⟩ (Ty.up c hc x, ()) := by
   unfold Step.outside
-  refine (Ty.up_inl 11 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, hc]) _).trans ?_
+  refine (Ty.up_inl 11 [c] [⟨_, c⟩] [⟨"Own", []⟩] h (by simp [Ty.isData, Ty.isDatas, hc]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   exact Ty.up_tuple _ _ _ hc rfl _
 
@@ -641,20 +644,20 @@ theorem Found.ctorOf {i : Nat} {args : List Ty} {vs : List (Alt Ty)} (O : Found 
 theorem outsideT_rel {c : Ty} (hc : c.isData = true) (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c))
     {x : c.den0} {sc : Term (L.sort c)} (hsc : RelV L c (Ty.up _ hc x) (sc.denote M)) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.outside x)) ((outsideT L O sc).denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [⟨_, sc⟩]) (Ty.up c hc x, ())
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨0, by simp⟩ _ _ (O.ctorOf 0 [⟨_, sc⟩]) (Ty.up c hc x, ())
     ⟨_, _, rfl, hsc, rfl⟩
   rw [up_outside hc h]; exact hr
 
 theorem up_own {c : Ty} (h : (Ty.origin c).isData = true) :
-    Ty.up _ h (Step.own (c := c)) = Alts.inj (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨1, by simp⟩ () := by
+    Ty.up _ h (Step.own (c := c)) = Alts.inj (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨1, by simp⟩ () := by
   unfold Step.own
-  refine (Ty.up_inr 11 [c] [c] [⟨"Own", [], []⟩] h (by simp [Ty.isData, Ty.isDatas, Ty.isDatass]) _).trans ?_
+  refine (Ty.up_inr 11 [c] [⟨_, c⟩] [⟨"Own", []⟩] h (by simp [Ty.isData, Ty.isDatass, Ty.isDataFields]) _).trans ?_
   show Sum.inr _ = Sum.inr _
   congr 1
 
 theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (Ty.origin c)) :
     RelV L (Ty.origin c) (Ty.up _ h (Step.own (c := c))) ((ownOriginT L O).denote M) := by
-  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [c], [none]⟩, ⟨"Own", [], []⟩]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
+  have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
   rw [up_own h]; exact hr
 
 theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code L a}
@@ -693,7 +696,7 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     (C : Found L (Ty.commandContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.ctx s s.records caller input)) (encodeContext L C records now fresh sc si) := by
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"CommandContext", [v.records, Ty.origin v.caller, i, .point .ms, .dsl .fresh []], [some "records", some "caller", some "input", some "now", some "fresh"]⟩])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"CommandContext", [⟨some "records", v.records⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩, ⟨some "fresh", .dsl .fresh []⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩, ⟨_, fresh⟩])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, s.fresh, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, _, _, rfl,
@@ -711,7 +714,7 @@ theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) 
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
     (C : Found L (Ty.queryContext v.records v.caller i)) :
     Smt.Rel M L _ (Ty.up _ hctx (Step.queryContext s s.records caller input)) (encodeQueryContext L C records now sc si) := by
-  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"QueryContext", [v.records, Ty.origin v.caller, i, .point .ms], [some "records", some "caller", some "input", some "now"]⟩])
+  have hctxT := ctorOf_rel (L := L) (M := M) (vs := [⟨"QueryContext", [⟨some "records", v.records⟩, ⟨some "caller", Ty.origin v.caller⟩, ⟨some "input", i⟩, ⟨some "now", .point .ms⟩]⟩])
     ⟨0, by simp⟩ _ _ (C.ctorOf 0 [⟨_, records⟩, ⟨_, sc⟩, ⟨_, si⟩, ⟨_, now⟩])
     (Ty.up _ hr s.records, Ty.up _ hc caller, Ty.up _ hi input, s.now, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hsc, _, _, rfl, hsi, _, _, rfl, hnow, rfl⟩

@@ -212,7 +212,7 @@ theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int �
       obtain ⟨t, ⟨⟩⟩ := xs
       change [t.denote M] = _ at hz
       simp only [List.cons.injEq] at hz; simpa [hz.1] using hyz) dv hws y hy
-    exact ctorOf_rel (vs := [⟨"Ok", [a], [none]⟩, ⟨"Error", [Ty.pickError], [none]⟩]) ⟨0, by simp⟩ _ foundT h4 (y, ()) ⟨_, _, rfl, hitem, rfl⟩
+    exact ctorOf_rel (vs := [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, Ty.pickError⟩]⟩]) ⟨0, by simp⟩ _ foundT h4 (y, ()) ⟨_, _, rfl, hitem, rfl⟩
   | none =>
     have : ys.any (winsAll wins key ys) = false := by
       cases e : ys.any (winsAll wins key ys)
@@ -227,12 +227,12 @@ theorem pickCode_rel (lt : Term .int → Term .int → Term .bool) (wins : Int �
     cases ys with
     | nil =>
       simp only [List.any_nil, Bool.false_eq_true, ite_false, List.isEmpty_nil]
-      exact ctorOf_rel (vs := [⟨"Ok", [a], [none]⟩, ⟨"Error", [Ty.pickError], [none]⟩]) ⟨1, by simp⟩ _ emT h8 (Alts.inj ⟨0, by simp⟩ (), ())
-        ⟨_, _, rfl, ctorOf_rel (vs := [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]) ⟨0, by simp⟩ [] emI h7 () rfl, rfl⟩
+      exact ctorOf_rel (vs := [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, Ty.pickError⟩]⟩]) ⟨1, by simp⟩ _ emT h8 (Alts.inj ⟨0, by simp⟩ (), ())
+        ⟨_, _, rfl, ctorOf_rel (vs := [⟨"Empty", []⟩, ⟨"Tie", []⟩]) ⟨0, by simp⟩ [] emI h7 () rfl, rfl⟩
     | cons y ys =>
       simp only [List.any_cons, Bool.true_or, ite_true, List.isEmpty_cons]
-      exact ctorOf_rel (vs := [⟨"Ok", [a], [none]⟩, ⟨"Error", [Ty.pickError], [none]⟩]) ⟨1, by simp⟩ _ tieT h6 (Alts.inj ⟨1, by simp⟩ (), ())
-        ⟨_, _, rfl, ctorOf_rel (vs := [⟨"Empty", [], []⟩, ⟨"Tie", [], []⟩]) ⟨1, by simp⟩ [] tieI h5 () rfl, rfl⟩
+      exact ctorOf_rel (vs := [⟨"Ok", [⟨none, a⟩]⟩, ⟨"Error", [⟨none, Ty.pickError⟩]⟩]) ⟨1, by simp⟩ _ tieT h6 (Alts.inj ⟨1, by simp⟩ (), ())
+        ⟨_, _, rfl, ctorOf_rel (vs := [⟨"Empty", []⟩, ⟨"Tie", []⟩]) ⟨1, by simp⟩ [] tieI h5 () rfl, rfl⟩
 
 theorem Ty.eq_of_same {a b : Ty} (h : (Ty.same a b).isSome = true) : a = b := by
   obtain ⟨⟨e⟩, _⟩ := Option.isSome_iff_exists.1 h; exact e
@@ -383,7 +383,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     cases pure_ok.1 hr
     have hb' := (rel_bool _ _).1 hb
     have hv := hnext () () trivial v c1 h1
-    have he := ctorOf_rel (M := M) (vs := [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) ⟨1, by simp⟩ [⟨_, t⟩] err h3 (rej, ())
+    have he := ctorOf_rel (M := M) (vs := [⟨"Ok", [⟨none, _⟩]⟩, ⟨"Error", [⟨none, _⟩]⟩]) ⟨1, by simp⟩ [⟨_, t⟩] err h3 (rej, ())
       ⟨_, _, rfl, (rel_sorted? (need_ok.1 h2) _).1 hrej, rfl⟩
     show RelV L (Ty.result _ _) (if Ty.toBool b then next () else Ty.error rej)
       (Term.denote M (Term.ite sb v err))
@@ -410,12 +410,12 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) ⟨1, by simp⟩ [⟨_, tnil⟩] terr h5 (.inl (), ())
-        ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [⟨"Nil", [], []⟩]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
+      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [⟨none, _⟩]⟩, ⟨"Error", [⟨none, _⟩]⟩]) ⟨1, by simp⟩ [⟨_, tnil⟩] terr h5 (.inl (), ())
+        ⟨_, _, rfl, ctorOf_rel (M := M) (vs := [⟨"Nil", []⟩]) ⟨0, by simp⟩ [] tnil h4 () rfl, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit
       simp only [Term.denote, hhit, Val.toBool, ite_true]
-      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) ⟨0, by simp⟩ [⟨_, found⟩] tok h3 (val, ())
+      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [⟨none, _⟩]⟩, ⟨"Error", [⟨none, _⟩]⟩]) ⟨0, by simp⟩ [⟨_, found⟩] tok h3 (val, ())
         ⟨_, _, rfl, hval val hl, rfl⟩
   case tableLookup =>
     simp only [primCode] at h; cases h
@@ -435,7 +435,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
     | none =>
       simp only [hl, Option.isSome_none] at hhit
       simp only [Term.denote, hhit, Val.toBool, Bool.false_eq_true, ite_false]
-      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [_], [none]⟩, ⟨"Error", [_], [none]⟩]) ⟨1, by simp⟩ [⟨_, rt⟩] err h6 (rej, ())
+      exact ctorOf_rel (M := M) (vs := [⟨"Ok", [⟨none, _⟩]⟩, ⟨"Error", [⟨none, _⟩]⟩]) ⟨1, by simp⟩ [⟨_, rt⟩] err h6 (rej, ())
         ⟨_, _, rfl, (rel_sorted? (need_ok.1 h5) _).1 hrej, rfl⟩
     | some val =>
       simp only [hl, Option.isSome_some] at hhit

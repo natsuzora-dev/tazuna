@@ -55,7 +55,10 @@ def capFields (n : Option Nat) (d k : Nat) : List Ty → Term (.dt d) → Nat �
   | t :: ts, x, j => andT (capT n t (.sel d k j x)) (capFields n d k ts x (j + 1))
 def capAlts (n : Option Nat) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
-  | k, ⟨_, fs, _⟩ :: vs, x => iteT (Term.is d k x) (capFields n d k fs x 0) (capAlts n d (k + 1) vs x)
+  | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (capVariant n d k fs x 0) (capAlts n d (k + 1) vs x)
+def capVariant (n : Option Nat) (d k : Nat) : List (Field Ty) → Term (.dt d) → Nat → Term .bool
+  | [], _, _ => tt
+  | ⟨_, t⟩ :: ts, x, j => andT (capT n t (.sel d k j x)) (capVariant n d k ts x (j + 1))
 end
 
 def namedT (n : Option Nat) (m : Nat) : (t : Ty) → Term (L.sort t) → Term .bool
@@ -81,7 +84,7 @@ def fieldsRT (w : Written) (d k : Nat) : List Ty → Term (.dt d) → Nat → Te
 
 def altsRT (w : Written) (d : Nat) : Nat → List (Alt Ty) → Term (.dt d) → Term .bool
   | _, [], _ => tt
-  | k, ⟨_, fs, _⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L w d k fs x 0) (altsRT w d (k + 1) vs x)
+  | k, ⟨_, fs⟩ :: vs, x => iteT (Term.is d k x) (fieldsRT L w d k (fs.map Field.ty) x 0) (altsRT w d (k + 1) vs x)
 
 def recordsT (w : Written) : (t : Ty) → Term (L.sort t) → Term .bool
   | .adt i a vs, x => match L.find? (.adt i a vs) with
@@ -251,15 +254,26 @@ theorem capAlts_iff (n : Option Nat) (d : Nat) : (k : Nat) → (vs : List (Alt T
     (y : (Ty.semAltsWith Dsl.base vs).1) → RelDataAlts L d k vs y (x.denote M) →
     (Holds M (capAlts L n d k vs x) ↔ Ty.atMostAlts n vs y = true)
   | _, [], _, y, _ => nomatch y
-  | k, ⟨_, fs, _⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
+  | k, ⟨_, fs⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
     have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
-    exact capFields_iff n d k fs x vals hv 0 y (by simpa using hr)
-  | k, ⟨_, fs, _⟩ :: vs, x, .inr y, hr => by
+    exact capVariant_iff n d k fs x vals hv 0 y (by simpa using hr)
+  | k, ⟨_, fs⟩ :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
     have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
     simp only [capAlts, Ty.atMostAlts, holds_iteT, hc]
     exact capAlts_iff n d (k + 1) vs x y hr
+theorem capVariant_iff (n : Option Nat) (d k : Nat) : (ts : List (Field Ty)) → (x : Term (.dt d)) → (vals : List Val) →
+    x.denote M = .ctor d k vals → (j : Nat) → (y : (Ty.semFieldsWith Dsl.base ts).1) → RelDataFields L ts y (vals.drop j) →
+    (Holds M (capVariant L n d k ts x j) ↔ Ty.atMostFields n ts y = true)
+  | [], _, _, _, _, _, _ => by simp [capVariant, Ty.atMostFields, holds_tt]
+  | ⟨_, t⟩ :: ts, x, vals, hx, j, (y, ys), ⟨w, ws, hd, hw, hws⟩ => by
+    have hj : vals[j]? = some w := by
+      have := List.getElem?_drop (xs := vals) (i := j) (j := 0); rw [hd] at this; simpa using this.symm
+    have hj1 : vals.drop (j + 1) = ws := by rw [← List.drop_drop, hd]; rfl
+    have hsel : (Term.sel (s := L.sort t) d k j x).denote M = w := by simp [sel_ctorT j hx, hj]
+    simp only [capVariant, Ty.atMostFields, holds_andT, Bool.and_eq_true]
+    rw [capT_iff n t _ y (hsel ▸ hw), capVariant_iff n d k ts x vals hx (j + 1) ys (hj1 ▸ hws)]
 end
 
 theorem namedT_iff (n : Option Nat) (m : Nat) : (t : Ty) → (x : Term (L.sort t)) → (y : t.den0) → RelData L t y (x.denote M) →
@@ -320,11 +334,11 @@ theorem altsRT_iff (w : Written) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) 
     (y : (Ty.semAltsWith Dsl.base vs).1) → RelDataAlts L d k vs y (x.denote M) →
     (Holds M (altsRT L w d k vs x) ↔ w.alts vs y = true)
   | _, [], _, y, _ => nomatch y
-  | k, ⟨_, fs, _⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
+  | k, ⟨_, fs⟩ :: vs, x, .inl y, ⟨vals, hv, hr⟩ => by
     have hc : (Term.is d k x).denote M = .bool true := by simp [Term.denote, hv]
     simp only [altsRT, Written.alts, holds_iteT, hc]
-    exact fieldsRT_iff w d k fs x vals hv 0 y (by simpa using hr)
-  | k, ⟨_, fs, _⟩ :: vs, x, .inr y, hr => by
+    exact fieldsRT_iff w d k _ x vals hv 0 _ (by simpa using (RelWithFields_iff _ _ _ _ _ _).1 hr)
+  | k, ⟨_, fs⟩ :: vs, x, .inr y, hr => by
     obtain ⟨k', vals, hk, hv⟩ := relDAlts_ctor d (k + 1) vs y _ hr
     have hc : (Term.is d k x).denote M = .bool false := by simp [Term.denote, hv]; omega
     simp only [altsRT, Written.alts, holds_iteT, hc]

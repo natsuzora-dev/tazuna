@@ -31,15 +31,18 @@ def tys : List Ty → String → String
   | t :: ts, out => tys ts (ty t (atom "," out))
 def tyss : List (Alt Ty) → String → String
   | [], out => atom "." out
-  | ⟨_, ts, _⟩ :: vs, out => tyss vs (tys ts (atom "," out))
+  | ⟨_, fs⟩ :: vs, out => tyss vs (tyFields fs (atom "," out))
+def tyFields : List (Field Ty) → String → String
+  | [], out => atom "." out
+  | ⟨_, t⟩ :: fs, out => tyFields fs (ty t (atom "," out))
 end
 
 def typeDecl (d : TypeDecl) (out : String) : String :=
-  let field (f : Field) (out : String) : String :=
+  let field (f : Field Ty) (out : String) : String :=
     ty f.ty (match f.label with
       | some l => str l (atom "label" out)
       | none => atom "nolabel" out)
-  list (fun (v : Variant) out => list field v.fields (str v.name out)) d.variants
+  list (fun (v : Alt Ty) out => list field v.fields (str v.name out)) d.variants
     (atom (toString d.params.length) (str d.name out))
 
 def binOp {a b c : Ty} : BinOp a b c → String → String

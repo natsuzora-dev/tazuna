@@ -117,11 +117,11 @@ theorem decs_congr : (ts : List Ty) → (ws : List Wire) → (∀ s ∈ Wire.str
       decs_congr ts ws fun s hs => h s (by simp [Wire.strss, hs])]
   | [], _ :: _, _ | _ :: _, [], _ => rfl
 theorem decFields_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKvs kvs, f s = g s) :
-    (fs : List Ty) → (keys : List String) → decFields f kvs fs keys = decFields g kvs fs keys
+    (fs : List (Field Ty)) → (keys : List String) → decFields f kvs fs keys = decFields g kvs fs keys
   | [], [] => rfl
-  | f' :: fs, key :: keys => by
+  | ⟨l, f'⟩ :: fs, key :: keys => by
     show ((do pure (← dec f f' (← kvs.lookup key), ← decFields f kvs fs keys)) :
-      Option (Ty.semsWith Dsl.base (f' :: fs)).1) = (do pure (← dec g f' (← kvs.lookup key), ← decFields g kvs fs keys))
+      Option (Ty.semFieldsWith Dsl.base (⟨l, f'⟩ :: fs)).1) = (do pure (← dec g f' (← kvs.lookup key), ← decFields g kvs fs keys))
     cases hk : kvs.lookup key with
     | none => rfl
     | some w =>
@@ -131,7 +131,7 @@ theorem decFields_congr (kvs : List (String × Wire)) (h : ∀ s ∈ Wire.strsKv
 theorem decAlts_congr (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) →
     (∀ s ∈ Wire.strsKvs kvs, f s = g s) → decAlts f kvs tag vs = decAlts g kvs tag vs
   | [], _ => rfl
-  | ⟨_, fs, _⟩ :: vs, h => by
+  | ⟨_, fs⟩ :: vs, h => by
     simp only [decAlts]
     split
     · simp only [decFields_congr kvs h fs]

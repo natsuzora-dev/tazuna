@@ -561,21 +561,25 @@ theorem Ty.up_tuple (t : Ty) (ts : List Ty) (h : (Ty.tuple (t :: ts)).isData = t
   obtain ⟨a, b⟩ := x
   unfold Ty.up; exact cast_prod _ _ _ a b
 
-theorem Ty.up_inl (k : Nat) (a : List Ty) {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
-    (h : (Ty.adt k a (⟨n, fs, ls⟩ :: vs)).isData = true)
-    (hfs : (Ty.tuple fs).isData = true) (x : (Ty.tuple fs).den0) :
-    Ty.up (.adt k a (⟨n, fs, ls⟩ :: vs)) h (.inl x) = .inl (Ty.up (.tuple fs) hfs x) := by
+theorem Ty.up_inl (k : Nat) (a : List Ty) {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
+    (h : (Ty.adt k a (⟨n, fs⟩ :: vs)).isData = true)
+    (hfs : (Ty.tuple (fs.map Field.ty)).isData = true) (x : (Ty.semFieldsWith Dsl.base fs).1) :
+    Ty.up (.adt k a (⟨n, fs⟩ :: vs)) h (.inl x) =
+      .inl (Fields.ofDens (Ty.up (.tuple (fs.map Field.ty)) hfs (Fields.toDens x))) := by
   have hvs : Ty.isDatass vs = true := by simp_all [Ty.isData, Ty.isDatass]
+  have hf : Ty.isDataFields fs = true := by simp_all [Ty.isData, Ty.isDatass]
   unfold Ty.up
-  exact cast_sumL _ (congrArg Sigma.fst (Ty.semAltsWith_data Dsl.val_fresh vs hvs)).symm _ x
+  refine (cast_sumL (congrArg Sigma.fst (Ty.semFieldsWith_data Dsl.val_fresh fs hf)).symm
+    (congrArg Sigma.fst (Ty.semAltsWith_data Dsl.val_fresh vs hvs)).symm _ x).trans ?_
+  exact congrArg Sum.inl (Fields.cast_data Dsl.val_fresh fs hf (by simpa [Ty.isData] using hfs) x)
 
-theorem Ty.up_inr (k : Nat) (a : List Ty) {n : String} (fs : List Ty) {ls : List (Option String)} (vs : List (Alt Ty))
-    (h : (Ty.adt k a (⟨n, fs, ls⟩ :: vs)).isData = true)
+theorem Ty.up_inr (k : Nat) (a : List Ty) {n : String} (fs : List (Field Ty)) (vs : List (Alt Ty))
+    (h : (Ty.adt k a (⟨n, fs⟩ :: vs)).isData = true)
     (hvs : (Ty.adt k a vs).isData = true) (y : (Ty.semAltsWith Dsl.base vs).1) :
-    Ty.up (.adt k a (⟨n, fs, ls⟩ :: vs)) h (.inr y) = .inr (Ty.up (.adt k a vs) hvs y) := by
-  have hfs : Ty.isDatas fs = true := by simp_all [Ty.isData, Ty.isDatass]
+    Ty.up (.adt k a (⟨n, fs⟩ :: vs)) h (.inr y) = .inr (Ty.up (.adt k a vs) hvs y) := by
+  have hfs : Ty.isDataFields fs = true := by simp_all [Ty.isData, Ty.isDatass]
   unfold Ty.up
-  exact cast_sumR (congrArg Sigma.fst (Ty.semsWith_data Dsl.val_fresh fs hfs)).symm _ _ y
+  exact cast_sumR (congrArg Sigma.fst (Ty.semFieldsWith_data Dsl.val_fresh fs hfs)).symm _ _ y
 
 theorem Ty.up_nil (h : (Ty.tuple []).isData = true) (x : (Ty.tuple []).den0) : Ty.up (.tuple []) h x = () := rfl
 
@@ -614,15 +618,15 @@ variable {r e : Ty}
 
 theorem MachineV.key_data (m : MachineV r e) : m.key.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
   exact h.1.1.1.2.1
 theorem MachineV.state_data (m : MachineV r e) : m.state.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
   exact h.1.1.1.2.2.1
 theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
   have h := m.on.ht
-  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.machineContext, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
   exact h.1.1.1.1
 theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
   simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
@@ -636,10 +640,10 @@ theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineContext r m.key m.stat
   exact h.1.1
 
 theorem MachineV.timer_data (m : MachineV r e) : (Ty.option (Ty.timer m.state)).isData = true := by
-  simp [Ty.option, Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+  simp [Ty.option, Ty.timer, Ty.isData, Ty.isDatass, Ty.isDataFields, m.state_data]
 
 theorem MachineV.next_data (m : MachineV r e) : (Ty.next m.state).isData = true := by
-  simp [Ty.next, Ty.isData, Ty.isDatas, Ty.isDatass, m.state_data]
+  simp [Ty.next, Ty.isData, Ty.isDatass, Ty.isDataFields, m.state_data]
 
 theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
   have h := m.on.ht
@@ -647,7 +651,7 @@ theorem MachineV.event_data (m : MachineV r e) : e.isData = true := by
   exact h.1.2.1
 
 theorem MachineV.tctx_data (m : MachineV r e) : (Ty.timerContext r m.key m.state).isData = true := by
-  simp [Ty.timerContext, Ty.isData, Ty.isDatas, Ty.isDatass, m.key_data, m.state_data, m.records_data]
+  simp [Ty.timerContext, Ty.isData, Ty.isDatass, Ty.isDataFields, m.key_data, m.state_data, m.records_data]
 
 theorem ServiceV.records_data (v : ServiceV) : v.records.isData = true := by
   have h := v.apply.ht

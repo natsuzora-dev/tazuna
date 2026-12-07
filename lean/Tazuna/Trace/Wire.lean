@@ -6,11 +6,11 @@ namespace Tazuna.Trace
 open Tazuna.Ir
 
 def encNil : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
-  | ⟨_, [], _⟩ :: _, .inl _ => some .null
+  | ⟨_, []⟩ :: _, .inl _ => some .null
   | _, _ => none
 
 def decNil : (vs : List (Alt Ty)) → Wire → Option (Ty.semAltsWith Dsl.base vs).1
-  | ⟨_, [], _⟩ :: _, .null => some (.inl ())
+  | ⟨_, []⟩ :: _, .null => some (.inl ())
   | _, _ => none
 
 def freshWire (s : String) : Wire := .obj [("fresh", .str s)]
@@ -56,11 +56,14 @@ def encs : (ts : List Ty) → (Ty.semsWith Dsl.base ts).1 → Option (List Wire)
   | t :: ts, (x, xs) => do pure ((← enc t x) :: (← encs ts xs))
 def encAlts : (vs : List (Alt Ty)) → (Ty.semAltsWith Dsl.base vs).1 → Option Wire
   | [], x => nomatch x
-  | ⟨n, fs, ls⟩ :: _, .inl x => do
-    let keys ← Alt.keys? ⟨n, fs, ls⟩
-    let ws ← encs fs x
+  | ⟨n, fs⟩ :: _, .inl x => do
+    let keys ← Alt.keys? ⟨n, fs⟩
+    let ws ← encFields fs x
     pure (.obj (sortKeys (("tag", .str n) :: keys.zip ws)))
   | _ :: vs, .inr y => encAlts vs y
+def encFields : (ts : List (Field Ty)) → (Ty.semFieldsWith Dsl.base ts).1 → Option (List Wire)
+  | [], () => some []
+  | ⟨_, t⟩ :: ts, (x, xs) => do pure ((← enc t x) :: (← encFields ts xs))
 end
 
 theorem enc_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : List (Alt Ty)) (x : (Ty.adt i a vs).den0) :
@@ -107,16 +110,16 @@ def decs : (ts : List Ty) → List Wire → Option (Ty.semsWith Dsl.base ts).1
   | [], [] => some ()
   | t :: ts, w :: ws => do pure (← dec t w, ← decs ts ws)
   | _, _ => none
-def decFields (kvs : List (String × Wire)) : (fs : List Ty) → List String → Option (Ty.semsWith Dsl.base fs).1
+def decFields (kvs : List (String × Wire)) : (fs : List (Field Ty)) → List String → Option (Ty.semFieldsWith Dsl.base fs).1
   | [], [] => some ()
-  | f :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
+  | ⟨_, f⟩ :: fs, key :: keys => do pure (← dec f (← kvs.lookup key), ← decFields kvs fs keys)
   | _, _ => none
 /-- The value of the first variant named `tag`, read from the object `kvs`. -/
 def decAlts (kvs : List (String × Wire)) (tag : String) : (vs : List (Alt Ty)) → Option (Ty.semAltsWith Dsl.base vs).1
   | [] => none
-  | ⟨n, fs, ls⟩ :: vs =>
+  | ⟨n, fs⟩ :: vs =>
     if n = tag then do
-      let keys ← Alt.keys? ⟨n, fs, ls⟩
+      let keys ← Alt.keys? ⟨n, fs⟩
       if kvs.length == keys.length + 1 then pure (.inl (← decFields kvs fs keys)) else none
     else (decAlts kvs tag vs).map .inr
 end

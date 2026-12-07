@@ -96,10 +96,10 @@ theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel 
     (∀ c ∈ leavesAltsIn ctrLeaf vs x, A c) → (∀ c ∈ leavesAltsIn ctrLeaf vs y, B c) → Ty.canonAltsBy σ δ k vs x = Ty.canonAltsBy σ' δ' k vs y →
     Ty.relAltsWith Dsl.base (Dsl.rel0 R) R vs x y
   | [], _, x, _, _, _, _ => nomatch x
-  | ⟨_, fs, _⟩ :: _, hc, .inl x, .inl y, hx, hy, h => by
+  | ⟨_, fs⟩ :: _, hc, .inl x, .inl y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     simp only [Ty.canonAltsBy, ErlangTerm.tuple.injEq, List.cons.injEq, true_and] at h
-    exact keysBy_read hR hsh fs hc.1 x y hx hy h
+    exact keyFieldsBy_read hR hsh fs hc.1 x y hx hy h
   | _ :: vs, hc, .inr x, .inr y, hx, hy, h => by
     simp only [Ty.comparabless, Bool.and_eq_true] at hc
     exact keyAltsBy_read hR hsh (k + 1) vs hc.2 x y hx hy h
@@ -111,6 +111,18 @@ theorem keyAltsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel 
     obtain ⟨m, hm, rest, ht⟩ := Ty.canonAltsBy_tag σ δ (k + 1) vs x
     simp only [Ty.canonAltsBy, ht, ErlangTerm.tuple.injEq, List.cons.injEq, ErlangTerm.int.injEq, Int.ofNat_inj] at h
     omega
+theorem keyFieldsBy_read (hR : ∀ c c', A c → B c' → σ c = σ' c' → R.rel c c') (hsh : R.shift = (δ - δ')) :
+    (ts : List (Field Ty)) → Ty.comparableFields ts = true → (x y : (Ty.semFieldsWith Dsl.base ts).1) →
+    (∀ c ∈ leaveFieldsIn ctrLeaf ts x, A c) → (∀ c ∈ leaveFieldsIn ctrLeaf ts y, B c) → Ty.canonFieldsBy σ δ ts x = Ty.canonFieldsBy σ' δ' ts y →
+    Ty.relFieldsWith Dsl.base (Dsl.rel0 R) R ts x y
+  | [], _, (), (), _, _, _ => trivial
+  | ⟨_, t⟩ :: ts, hc, (x, xs), (y, ys), hx, hy, h => by
+    simp only [Ty.comparableFields, Bool.and_eq_true] at hc
+    simp only [Ty.canonFieldsBy, List.cons.injEq] at h
+    exact ⟨keyBy_read hR hsh t hc.1 x y (fun c h' => hx c (List.mem_append_left _ h'))
+        (fun c h' => hy c (List.mem_append_left _ h')) h.1,
+      keyFieldsBy_read hR hsh ts hc.2 xs ys (fun c h' => hx c (List.mem_append_right _ h'))
+        (fun c h' => hy c (List.mem_append_right _ h')) h.2⟩
 end
 
 end Read
@@ -179,11 +191,18 @@ theorem tysKey_inj : (a b : List Ty) → tysKey a = tysKey b → a = b
   | [], _ :: _, h | _ :: _, [], h => by simp [tysKey] at h
 theorem tyssKey_inj : (a b : List (Alt Ty)) → tyssKey a = tyssKey b → a = b
   | [], [], _ => rfl
-  | ⟨n, ts, ls⟩ :: vs, ⟨n', ts', ls'⟩ :: vs', h => by
+  | ⟨n, ts⟩ :: vs, ⟨n', ts'⟩ :: vs', h => by
     simp only [tyssKey, List.cons.injEq, ErlangTerm.tuple.injEq, ErlangTerm.list.injEq, ErlangTerm.bin.injEq,
       and_true] at h
-    rw [tysKey_inj _ _ h.1.1, h.1.2.1, labelsKey_inj _ _ h.1.2.2, tyssKey_inj _ _ h.2]
+    rw [Field.ext_map ts ts' (labelsKey_inj _ _ (by simpa using h.1.2.2)) (fieldsKey_inj _ _ h.1.1), h.1.2.1,
+      tyssKey_inj _ _ h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [tyssKey] at h
+theorem fieldsKey_inj : (a b : List (Field Ty)) → fieldsKey a = fieldsKey b → a.map Field.ty = b.map Field.ty
+  | [], [], _ => rfl
+  | ⟨_, t⟩ :: ts, ⟨_, u⟩ :: us, h => by
+    simp only [fieldsKey, List.cons.injEq] at h
+    simp only [List.map_cons, tyKey_inj _ _ h.1, fieldsKey_inj _ _ h.2]
+  | [], _ :: _, h | _ :: _, [], h => by simp [fieldsKey] at h
 end
 
 section Rank

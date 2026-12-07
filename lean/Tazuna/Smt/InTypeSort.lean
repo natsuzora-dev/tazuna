@@ -200,17 +200,27 @@ theorem intoSorts_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty
     simp only [Ty.isDatas, Bool.and_eq_true] at hx
     exact ⟨intoSort_inSort hd t hx.1 _ s hs, intoSorts_inSorts hd ts hx.2 _ ss' hss⟩
 theorem intoSortAlts_inSorts (hd : L.datatypes? = some dts) : (vs : List (Alt Ty)) → Ty.isDatass vs = true → (k : Nat) →
-    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.fields.mapM L.sort?) = some fss →
+    k < vs.length → (vals : List Val) → (fss : List (List SmtSort)) → vs.mapM (·.tys.mapM L.sort?) = some fss →
     ∃ ss, fss[k]? = some ss ∧ Val.InSorts dts ss (intoSortAlts L vs k vals)
   | [], _, _, hk, _, _, _ => by simp at hk
-  | ⟨_, fs, _⟩ :: vs, hx, k, hk, vals, fss, h => by
+  | ⟨_, fs⟩ :: vs, hx, k, hk, vals, fss, h => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨ss, hss, fss', hfss, rfl⟩ := h
     simp only [Ty.isDatass, Bool.and_eq_true] at hx
     cases k with
-    | zero => exact ⟨ss, rfl, intoSorts_inSorts hd fs hx.1 vals ss hss⟩
+    | zero => exact ⟨ss, rfl, intoSortFields_inSorts hd fs hx.1 vals ss hss⟩
     | succ k => exact intoSortAlts_inSorts hd vs hx.2 k (by simpa using hk) vals fss' hfss
+theorem intoSortFields_inSorts (hd : L.datatypes? = some dts) : (ts : List (Field Ty)) → Ty.isDataFields ts = true → (vals : List Val) →
+    (ss : List SmtSort) → (ts.map Field.ty).mapM L.sort? = some ss → Val.InSorts dts ss (intoSortFields L ts vals)
+  | [], _, _, ss, h => by
+    simp only [List.map_nil, List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; trivial
+  | ⟨_, t⟩ :: ts, hx, vals, ss, h => by
+    simp only [List.map_cons, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨s, hs, ss', hss, rfl⟩ := h
+    simp only [Ty.isDataFields, Bool.and_eq_true] at hx
+    exact ⟨intoSort_inSort hd t hx.1 _ s hs, intoSortFields_inSorts hd ts hx.2 _ ss' hss⟩
 end
 
 theorem intoSort_inTypeSort (t : Ty) (w : Val) : InTypeSort L t (intoSort L t w) := fun hx _ σ hd hs => intoSort_inSort hd t hx w σ hs
@@ -348,16 +358,16 @@ theorem embedVs_inSorts (hd : L.datatypes? = some dts) : (ts : List Ty) → Ty.i
     exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedVs_inSorts hd ts hx.2 xs as has ss' hss⟩
 theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) → (vs : List (Alt Ty)) →
     Ty.isDatass vs = true → (x : Ty.alts vs) → (w : Val) → embedAlts L d k vs x = some w →
-    (fss : List (List SmtSort)) → vs.mapM (·.fields.mapM L.sort?) = some fss →
+    (fss : List (List SmtSort)) → vs.mapM (·.tys.mapM L.sort?) = some fss →
     ∃ j vals ss, w = .ctor d (k + j) vals ∧ fss[j]? = some ss ∧ Val.InSorts dts ss vals
-  | k, ⟨_, fs, _⟩ :: _, hx, .inl x, w, h, fss, hf => by
+  | k, ⟨_, fs⟩ :: _, hx, .inl x, w, h, fss, hf => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hf
     obtain ⟨ss, hss, fss', -, rfl⟩ := hf
     simp only [Ty.isDatass, Bool.and_eq_true] at hx
     simp only [embedAlts] at h
     obtain ⟨vals, hv, rfl⟩ := map_some.1 h
-    exact ⟨0, vals, ss, rfl, rfl, embedVs_inSorts hd fs hx.1 x vals hv ss hss⟩
+    exact ⟨0, vals, ss, rfl, rfl, embedFields_inSorts hd fs hx.1 x vals hv ss hss⟩
   | k, _ :: vs, hx, .inr y, w, h, fss, hf => by
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hf
@@ -366,6 +376,21 @@ theorem embedAlts_inSort (hd : L.datatypes? = some dts) (d : Nat) : (k : Nat) �
     simp only [embedAlts] at h
     obtain ⟨j, vals, ss, rfl, hss, hin⟩ := embedAlts_inSort hd d (k + 1) vs hx.2 y w h fss' hfss
     exact ⟨j + 1, vals, ss, by rw [Nat.add_assoc, Nat.add_comm 1 j], hss, hin⟩
+theorem embedFields_inSorts (hd : L.datatypes? = some dts) : (ts : List (Field Ty)) → Ty.isDataFields ts = true → (x : Ty.fdens ts) →
+    (vals : List Val) → embedFields L ts x = some vals → (ss : List SmtSort) → (ts.map Field.ty).mapM L.sort? = some ss →
+    Val.InSorts dts ss vals
+  | [], _, _, vals, h, ss, hs => by
+    simp only [embedFields, Option.some.injEq] at h; subst h
+    simp only [List.map_nil, List.mapM_nil, Option.pure_def, Option.some.injEq] at hs; subst hs; trivial
+  | ⟨_, t⟩ :: ts, hx, (x, xs), vals, h, ss, hs => by
+    simp only [List.map_cons, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at hs
+    obtain ⟨s, hs1, ss', hss, rfl⟩ := hs
+    simp only [Ty.isDataFields, Bool.and_eq_true] at hx
+    simp only [embedFields] at h
+    obtain ⟨a, ha, h⟩ := bind_some.1 h
+    obtain ⟨as, has, rfl⟩ := map_some.1 h
+    exact ⟨embedV_inSort hd t hx.1 x a ha s hs1, embedFields_inSorts hd ts hx.2 xs as has ss' hss⟩
 end
 
 theorem embedV_inTypeSort {t : Ty} {x : t.den} {w : Val} (h : embedV L t x = some w) : InTypeSort L t w :=
@@ -444,15 +469,19 @@ theorem intoSortAlts_relDAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) →
     (w : Val) → RelDataAlts L d j vs x w →
     ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
       RelDataAlts L d j vs x (.ctor d k (intoSortAlts L vs (k - j) vals))
-  | j, ⟨_, fs, _⟩ :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
+  | j, ⟨_, fs⟩ :: _, .inl x, _, ⟨vals, rfl, h⟩ => by
     refine ⟨j, vals, rfl, Nat.le_refl j, by simp, ?_⟩
     simp only [Nat.sub_self, intoSortAlts]
-    exact ⟨_, rfl, intoSorts_relDatas fs x vals h⟩
+    exact ⟨_, rfl, intoSortFields_relDataFields fs x vals h⟩
   | j, _ :: vs, .inr y, w, h => by
     obtain ⟨k, vals, rfl, hj, hk, h'⟩ := intoSortAlts_relDAlts d (j + 1) vs y w h
     refine ⟨k, vals, rfl, by omega, by simp only [List.length_cons]; omega, ?_⟩
     have e : k - j = (k - (j + 1)) + 1 := by omega
     rw [e]; exact h'
+theorem intoSortFields_relDataFields : (ts : List (Field Ty)) → (x : (Ty.semFieldsWith Dsl.base ts).1) → (vals : List Val) → RelDataFields L ts x vals →
+    RelDataFields L ts x (intoSortFields L ts vals)
+  | [], _, _, h => by cases h; rfl
+  | ⟨_, t⟩ :: ts, (x, xs), _, ⟨w, ws, rfl, hw, hws⟩ => ⟨_, _, rfl, intoSort_relData t x w hw, intoSortFields_relDataFields ts xs ws hws⟩
 end
 
 theorem collView_fix {fix : List Val → List Val} {d dt n w : Nat} {v : Val} {sv : List (Bool × List Val)}
@@ -533,11 +562,11 @@ theorem intoSortAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) �
     vs ≠ [] → ∃ k vals, w = .ctor d k vals ∧ j ≤ k ∧ k < j + vs.length ∧
       SortedAlts L d j vs (.ctor d k (intoSortAlts L vs (k - j) vals))
   | _, [], _, _, h => absurd rfl h
-  | j, ⟨_, fs, _⟩ :: vs, _, ⟨k, vals, rfl, h⟩, _ => by
+  | j, ⟨_, fs⟩ :: vs, _, ⟨k, vals, rfl, h⟩, _ => by
     rcases h with ⟨rfl, h⟩ | ⟨hne, h⟩
     · refine ⟨k, vals, rfl, Nat.le_refl k, by simp, ?_⟩
       simp only [Nat.sub_self, intoSortAlts]
-      exact ⟨k, _, rfl, .inl ⟨rfl, intoSorts_sorted fs vals h⟩⟩
+      exact ⟨k, _, rfl, .inl ⟨rfl, intoSortFields_sorted fs vals h⟩⟩
     · cases vs with
       | nil => exact absurd h.1 (by omega)
       | cons fs' vs' =>
@@ -547,6 +576,10 @@ theorem intoSortAlts_sortedAlts (d : Nat) : (j : Nat) → (vs : List (Alt Ty)) �
         have e : k - j = (k - (j + 1)) + 1 := by omega
         rw [e]
         exact ⟨k, _, rfl, .inr ⟨hne, h'⟩⟩
+theorem intoSortFields_sorted : (ts : List (Field Ty)) → (vals : List Val) → SortedFields L ts vals → SortedFields L ts (intoSortFields L ts vals)
+  | [], [], _ => trivial
+  | ⟨_, t⟩ :: ts, w :: ws, ⟨h1, h2⟩ => ⟨intoSort_sorted t w h1, intoSortFields_sorted ts ws h2⟩
+  | [], _ :: _, h | _ :: _, [], h => h.elim
 end
 
 theorem inTypeSort_int {t : Ty} {n : Int} (h : Sorted L t (.int n)) : InTypeSort L t (.int n) := by

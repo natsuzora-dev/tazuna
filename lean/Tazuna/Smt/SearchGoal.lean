@@ -108,13 +108,13 @@ theorem altIndex_rel {d : Nat} : (k0 : Nat) → (i : Nat) → (a : List Ty) → 
     (h : (Ty.adt i a vs).isData = true) → (x : (Ty.adt i a vs).den0) → {w : Val} →
     RelAlts L d k0 vs (Ty.up _ h x) w → ∃ vals, w = .ctor d (k0 + altIndex vs x) vals
   | _, _, _, [], _, x, _, _ => nomatch x
-  | k0, i, a, ⟨_, fs, _⟩ :: vs, h, .inl x, w, hr => by
-    have hfs : (Ty.tuple fs).isData = true := by
-      simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h ⊢; exact h.1
+  | k0, i, a, ⟨_, fs⟩ :: vs, h, .inl x, w, hr => by
+    have hfs : (Ty.tuple (fs.map Field.ty)).isData = true := by
+      simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true, Ty.isDataFields_iff] at h ⊢; exact h.1
     rw [Ty.up_inl i a fs vs h hfs x] at hr
     obtain ⟨vals, rfl, -⟩ := hr
     exact ⟨vals, by simp [altIndex]⟩
-  | k0, i, a, ⟨_, fs, _⟩ :: vs, h, .inr y, w, hr => by
+  | k0, i, a, ⟨_, fs⟩ :: vs, h, .inr y, w, hr => by
     have hvs : (Ty.adt i a vs).isData = true := by
       simp only [Ty.isData, Ty.isDatass, Bool.and_eq_true] at h ⊢; exact h.2
     rw [Ty.up_inr i a fs vs h hvs y] at hr

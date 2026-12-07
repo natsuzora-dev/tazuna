@@ -102,20 +102,20 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
         RelV L m.state (Ty.up _ m.state_data tg)
           ((Term.sel (s := L.sort m.state) dtm 0 1 (Term.sel (s := .dt dtm) dopt 0 0 tm)).denote M) := by
   have hs := m.state_data
-  have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, hs]
+  have htm1 : (Ty.tuple [Ty.timer m.state]).isData = true := by simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, hs]
   have hpair : (Ty.tuple [.point .ms, m.state]).isData = true := by simp [Ty.isData, Ty.isDatas, hs]
-  have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", [], []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDatas]
+  have hnone : (Ty.adt 2 [Ty.timer m.state] [⟨"None", []⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDataFields]
   obtain ⟨d', n', hf', hra⟩ := ha
   obtain rfl := find_det hf' h1
   match a with
   | .inl (.inl (dl, target, ()), ()) =>
-    erw [Ty.up_inl 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data htm1] at hra
+    erw [Ty.up_inl 2 _ [⟨_, Ty.timer m.state⟩] [⟨"None", []⟩] m.timer_data htm1] at hra
     obtain ⟨vals, hv, hvals⟩ := hra
-    erw [Ty.up_tuple _ _ _ (by simp [Ty.timer, Ty.isData, Ty.isDatas, Ty.isDatass, hs]) rfl] at hvals
+    erw [Ty.up_tuple _ _ _ (by simp [Ty.timer, Ty.isData, Ty.isDatass, Ty.isDataFields, hs]) rfl] at hvals
     obtain ⟨v0, _, rfl, hv0, rfl⟩ := hvals
     obtain ⟨d7, n7, hf7, hr7⟩ := hv0
     obtain rfl := find_det hf7 h2
-    erw [Ty.up_inl 6 _ [.point .ms, m.state] [] (by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]) hpair] at hr7
+    erw [Ty.up_inl 6 _ [⟨_, .point .ms⟩, ⟨_, m.state⟩] [] (by simp [Ty.isData, Ty.isDatass, Ty.isDataFields, hs]) hpair] at hr7
     obtain ⟨vals7, hv7, hvals7⟩ := hr7
     erw [Ty.up_tuple _ _ _ rfl (by simp [Ty.isData, Ty.isDatas, hs])] at hvals7
     obtain ⟨vd, vs7, rfl, hvd, hvals7⟩ := hvals7
@@ -126,9 +126,10 @@ theorem timer_view (m : MachineV r e) {dopt n1 dtm n2 : Nat}
     refine ⟨by simp [Term.denote, hv, Step.timerVal], fun dl' tg' h => ?_⟩
     simp only [Step.timerVal, Option.some.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨by simp [Term.denote, hv, hv7], by simpa [Term.denote, hv, hv7] using hvt⟩
+    exact ⟨by simp [Term.denote, hv, hv7], by simpa [Term.denote, hv, hv7, Fields.toDens] using hvt⟩
   | .inr (.inl ()) =>
-    erw [Ty.up_inr 2 _ [Ty.timer m.state] [⟨"None", [], []⟩] m.timer_data hnone, Ty.up_inl 2 _ [] [] hnone rfl] at hra
+    have hnil : (Ty.tuple (List.map Field.ty ([] : List (Field Ty)))).isData = true := rfl
+    erw [Ty.up_inr 2 _ [⟨_, Ty.timer m.state⟩] [⟨"None", []⟩] m.timer_data hnone, Ty.up_inl 2 _ [] [] hnone hnil (() : (Ty.semFieldsWith Dsl.base []).1)] at hra
     obtain ⟨vals, hv, -⟩ := hra
     exact ⟨by simp [Term.denote, hv, Step.timerVal], fun _ _ h => nomatch h⟩
   | .inr (.inr x) => nomatch x
@@ -144,14 +145,14 @@ theorem next_rel (m : MachineV r e) {dn nn : Nat} (hdn : L.find? (Ty.next m.stat
   have hs := m.state_data
   obtain ⟨d', n', hf, hr⟩ := h
   obtain rfl := find_det hf hdn
-  have h1 : (Ty.adt 5 [m.state] [⟨"Enter", [m.state], [none]⟩]).isData = true := by simp [Ty.isData, Ty.isDatas, Ty.isDatass, hs]
+  have h1 : (Ty.adt 5 [m.state] [⟨"Enter", [⟨none, m.state⟩]⟩]).isData = true := by simp [Ty.isData, Ty.isDatass, Ty.isDataFields, hs]
   match x with
   | .inl () =>
-    erw [Ty.up_inl 5 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data rfl] at hr
+    erw [Ty.up_inl 5 _ [] [⟨"Enter", [⟨none, m.state⟩]⟩] m.next_data rfl] at hr
     obtain ⟨vals, hv, hvals⟩ := hr
     cases hvals; exact hv
   | .inr (.inl (s, ())) =>
-    erw [Ty.up_inr 5 _ [] [⟨"Enter", [m.state], [none]⟩] m.next_data h1, Ty.up_inl 5 _ [m.state] [] h1 (by simp [Ty.isData, Ty.isDatas, hs])]
+    erw [Ty.up_inr 5 _ [] [⟨"Enter", [⟨none, m.state⟩]⟩] m.next_data h1, Ty.up_inl 5 _ [⟨_, m.state⟩] [] h1 (by simp [Ty.isData, Ty.isDatas, hs])]
       at hr
     obtain ⟨vals, hv, hvals⟩ := hr
     erw [Ty.up_tuple _ _ _ hs rfl] at hvals
@@ -165,7 +166,7 @@ theorem ctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.sor
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {cx : Code L (Ty.machineContext r m.key m.state)} (h : instContextT L m key st records now = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k, sv, tnow, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [r, m.key, m.state, .point .ms], [some "records", some "key", some "state", some "now"]⟩]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"MachineContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩, ⟨some "now", .point .ms⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, tnow, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
@@ -173,11 +174,12 @@ theorem ctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.sor
 
 theorem up_tctx (m : MachineV r e) (k : m.key.den0) (st : m.state.den0) (recs : r.den0) :
     Ty.up _ m.tctx_data (.inl (recs, k, st, ()) : (Ty.timerContext r m.key m.state).den0) =
-      Alts.inj (vs := [⟨"TimerContext", [r, m.key, m.state], [some "records", some "key", some "state"]⟩]) ⟨0, by simp⟩
+      Alts.inj (vs := [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩
         (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data st, ()) := by
-  refine (Ty.up_inl 13 [r, m.key, m.state] [r, m.key, m.state] [] m.tctx_data
-    (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
+  refine (Ty.up_inl 13 [r, m.key, m.state] [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩] []
+    m.tctx_data (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data, m.records_data]) _).trans ?_
   show Sum.inl _ = Sum.inl _
+  congr 1
   congr 1
   refine (Ty.up_tuple _ _ _ m.records_data (by simp [Ty.isData, Ty.isDatas, m.key_data, m.state_data]) _).trans
     (congrArg _ ?_)
@@ -190,7 +192,7 @@ theorem tctx_rel (m : MachineV r e) {key : Term (L.sort m.key)} {st : Term (L.so
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M))
     {cx : Code L (Ty.timerContext r m.key m.state)} (h : timerContextT L m key st records = .ok cx) :
     Smt.Rel M L _ (Ty.up _ m.tctx_data (.inl (recs, k, sv, ()))) cx := by
-  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"TimerContext", [r, m.key, m.state], [some "records", some "key", some "state"]⟩]) ⟨0, by simp⟩ _ _ h
+  have hctx := ctorOf_rel (L := L) (M := M) (vs := [⟨"TimerContext", [⟨some "records", r⟩, ⟨some "key", m.key⟩, ⟨some "state", m.state⟩]⟩]) ⟨0, by simp⟩ _ _ h
     (Ty.up _ m.records_data recs, Ty.up _ m.key_data k, Ty.up _ m.state_data sv, ())
     ⟨_, _, rfl, hrec, _, _, rfl, hk, _, _, rfl, hs, rfl⟩
   rw [← up_tctx m] at hctx

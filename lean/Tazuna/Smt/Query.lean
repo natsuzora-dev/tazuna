@@ -16,7 +16,7 @@ structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
 
 theorem _root_.Tazuna.Ir.QueryV.data {r c : Ty} (q : QueryV r c) : QueryData q := by
   have h := q.resolve.ht
-  simp only [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Bool.and_eq_true] at h
+  simp only [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields, Bool.and_eq_true] at h
   refine ⟨?_, ?_, ?_, ?_⟩ <;> simp_all
 
 section
@@ -26,9 +26,9 @@ include hd
 theorem QueryData.accepts : (Ty.fn [q.input] Ty.rules).isData = true := by
   simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem QueryData.origin : (Ty.origin c).isData = true := by
-  simp [Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.caller]
+  simp [Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.caller]
 theorem QueryData.context : (Ty.queryContext r c q.input).isData = true := by
-  simp [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, hd.records, hd.input, hd.caller]
+  simp [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.records, hd.input, hd.caller]
 theorem QueryData.resolve : (Ty.fn [Ty.queryContext r c q.input] q.output).isData = true := by
   simp [Ty.isData, Ty.isDatas, hd.context, hd.output]
 theorem QueryData.contextArgs : (Ty.tuple [Ty.queryContext r c q.input]).isData = true := by

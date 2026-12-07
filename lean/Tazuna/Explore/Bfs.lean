@@ -235,10 +235,15 @@ def leafPathss (path : List String) (p : Place) (decl : Option Nat) (names : Lis
 def leafPathsAlts (path : List String) (p : Place) (i : Nat) (multi : Bool) :
     List (Alt Ty) → List (List String × Place × Leaf)
   | [] => []
-  | a :: vs =>
+  | ⟨n, fs⟩ :: vs =>
     let names := if i < PreludeTy.all.length then [] else
-      (labelKeys a.labels).map fun key => if multi then a.name ++ "." ++ key else key
-    leafPathss path p (some i) names 0 a.fields ++ leafPathsAlts path p i multi vs
+      (labelKeys (fs.map Field.label)).map fun key => if multi then n ++ "." ++ key else key
+    leafPathFields path p i names 0 fs ++ leafPathsAlts path p i multi vs
+def leafPathFields (path : List String) (p : Place) (decl : Nat) (names : List String) (k : Nat) :
+    List (Field Ty) → List (List String × Place × Leaf)
+  | [] => []
+  | ⟨_, t⟩ :: fs =>
+    leafPaths (path ++ names.take 1) (p.item (some decl) k) t ++ leafPathFields path p decl names.tail (k + 1) fs
 end
 
 def fieldsOf (roots : List (Place × Ty)) : List (String × Place × Leaf) :=
@@ -273,7 +278,10 @@ def instantsSum : List Ty → Instants
   | t :: ts => (instants t).add (instantsSum ts)
 def instantsMaxAlt : List (Alt Ty) → Instants
   | [] => .zero
-  | ⟨_, ts, _⟩ :: vs => (instantsSum ts).max (instantsMaxAlt vs)
+  | ⟨_, fs⟩ :: vs => (instantsFieldsSum fs).max (instantsMaxAlt vs)
+def instantsFieldsSum : List (Field Ty) → Instants
+  | [] => .zero
+  | ⟨_, t⟩ :: fs => (instants t).add (instantsFieldsSum fs)
 end
 
 def inputTys (v : ServiceV) : List (DeclKind × Option String × String × InputKind × List (Place × Ty)) :=
