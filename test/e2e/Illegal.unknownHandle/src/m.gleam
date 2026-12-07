@@ -28,9 +28,9 @@ fn bump() -> tazuna.Command(
   tazuna.command(
     name: "bump",
     callers: tazuna.outside_and_own(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Sent]) },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -61,7 +61,7 @@ fn mail(name: String) -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [again()],
-    invariants: fn(_r) { [] },
+    invariants: [],
     responses: [],
     cascade: 10,
     scenarios: [],

@@ -353,12 +353,11 @@ def cmdHandleTy : Ty := .dsl .command [recordsT, .int, .str, .int, .str, Ty.send
 def namedHandleE {G : List Ty} (n : Str) (line : Nat) : Expr G [] (.fn [] cmdHandleTy) :=
   .lam (.call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl)
     (.cons (.str n) (.cons aliceOwnE
-      (.cons (.close ⟨⟨s!"m.f{line}", 1⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [.int] Ty.rules)))
+      (.cons (.list .nil)
         (.cons (.close ⟨⟨s!"m.f{line}", 2⟩, "", ""⟩ .nil rfl rfl rfl
           (.lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list .nil) .nil)) :
             Expr G [] (.fn [cctxT] (Ty.result (.list .int) .str))))
-          (.cons (.close ⟨⟨s!"m.f{line}", 3⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : Expr G [] (.fn [cctxT, recordsT] Ty.rules)))
-            .nil))))))
+          (.cons (.list .nil) .nil))))))
 
 abbrev bothG : List Ty := [.fn [] cmdHandleTy, .fn [] cmdHandleTy]
 
@@ -496,7 +495,7 @@ def familyQuestions : Except String (List (String × TypedScript)) := do
   let inp : SymInput L v (shapes v) senv.nT := .event evMI (.var (stateWidth v))
   let ⟨coded⟩ ← codedOf L v
   let (_, qs) ← (questions L [] v senv coded inp).mapError fun r => s!"no questions: {repr r}"
-  let ov : ServiceV := { eventSvc with name := "open", invariants := .closed noRulesE }
+  let ov : ServiceV := { eventSvc with name := "open", invariants := [] }
   let oL := svcLayout ov 3
   let osenv ← (ServiceEnv.of oL ov (← termTysOf ov).down (shapes ov)).mapError fun r => s!"no step environment: {repr r}"
   let ⟨ocoded⟩ ← codedOf oL ov

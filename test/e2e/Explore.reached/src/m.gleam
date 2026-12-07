@@ -65,7 +65,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [acknowledged()],
     cascade: 1,
     scenarios: [],
@@ -105,13 +105,15 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -126,14 +128,11 @@ fn schedule() -> tazuna.Command(
   tazuna.command(
     name: "schedule",
     callers: tazuna.outside(User, []),
-    accepts: fn(b: Booking) { [#("after the epoch", days(b.day) > 0)] },
+    accepts: [
+      tazuna.rule("after the epoch", fn(b: Booking) { days(b.day) > 0 }),
+    ],
     decide: decide_schedule,
-    ensures: fn(
-      _ctx: CommandContext(Records, Caller, Booking),
-      _records: Records,
-    ) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -155,8 +154,8 @@ fn decide_schedule(
   }
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("below three", records.total < 3)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("below three", fn(records: Records) { records.total < 3 })]
 }
 
 fn acknowledged() -> tazuna.Response(Records, Event) {

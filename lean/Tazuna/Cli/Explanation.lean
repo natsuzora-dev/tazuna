@@ -110,7 +110,6 @@ def Ir.Illegal.contract : Ir.Illegal → String
   | .tableKey => docOf% Ir.Illegal.tableKey
   | .response => docOf% Ir.Illegal.response
   | .ruleName => docOf% Ir.Illegal.ruleName
-  | .computedRuleName => docOf% Ir.Illegal.computedRuleName
   | .tagLabel => docOf% Ir.Illegal.tagLabel
   | .caseName => docOf% Ir.Illegal.caseName
   | .initialInstances => docOf% Ir.Illegal.initialInstances
@@ -142,8 +141,7 @@ def TestKind.explanation : TestKind → Explanation Basis
     [req .service, req .scenario, req .scenarioStep, narrowed .cause badStepTags,
       ⟨.what, .when [([.cause], named)], some (([.command, .query, .machine, .source] : List Trace.HandleKind).map (·.ctorName))⟩, onTag .handle [.cause] (named ++ [Trace.BadStep.Tag.pendingMatches.name]),
       onTag .count [.cause] [Trace.BadStep.Tag.pendingMatches.name],
-      onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name],
-      onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name]]⟩
+      onTag .ms [.cause] [Trace.BadStep.Tag.negativeWait.name]]⟩
 where
   named : List String := [Trace.BadStep.Tag.unlisted.name, Trace.BadStep.Tag.otherType.name]
 
@@ -273,7 +271,7 @@ def ownExplanation : Kind → Explanation Backing
     [req .trace, req .assumes]⟩
   | verifyDiffers => ⟨docOf% Kind.verifyDiffers, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, narrowed .cause differsTags, onTag .expected [.cause] [windowTag],
-      onTag .actual [.cause] [windowTag], onTag .rules [.cause] [Ir.NotEnabled.Tag.answerBreaks.name], req .assumes]⟩
+      onTag .actual [.cause] [windowTag], req .assumes]⟩
   | traceInvalid => ⟨docOf% Kind.traceInvalid, .theorems [`Tazuna.Trace.Line.ofWire_unique, `Tazuna.Trace.replayAt_iff],
     let lineKey := ([.missingKey, .keyType, .unknownTag, .extraKey] : List Trace.LineError.Tag).map (·.name)
     [req .trace, req .line, narrowed .cause traceInvalidTags,

@@ -92,7 +92,7 @@ pub fn service() -> tazuna.Service(Records) {
     ],
     machines: [tazuna.any_machine(gateway_call())],
     reactions: [charge_flow()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [screening_ends_within_5_minutes()],
     cascade: 2,
     scenarios: [],
@@ -190,7 +190,7 @@ pub fn start_screening() -> tazuna.Command(
   tazuna.command(
     name: "start screening",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
@@ -200,14 +200,11 @@ pub fn start_screening() -> tazuna.Command(
       use <- tazuna.require(payment.state == Awaiting, or: NotAwaiting)
       Ok([ScreeningStarted(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the payment is screened",
-          state_of(after, ctx.input) == Some(Screening),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the payment is screened", fn(after) {
+        state_of(after.records, after.ctx.input) == Some(Screening)
+      }),
+    ],
   )
 }
 
@@ -230,7 +227,7 @@ pub fn retry_payment() -> tazuna.Command(
   tazuna.command(
     name: "retry payment",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
@@ -240,14 +237,11 @@ pub fn retry_payment() -> tazuna.Command(
       use <- tazuna.require(payment.state == Failed, or: NotFailed)
       Ok([ScreeningStarted(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the payment is screened",
-          state_of(after, ctx.input) == Some(Screening),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the payment is screened", fn(after) {
+        state_of(after.records, after.ctx.input) == Some(Screening)
+      }),
+    ],
   )
 }
 
@@ -262,7 +256,7 @@ pub fn refund_payment() -> tazuna.Command(
   tazuna.command(
     name: "refund payment",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
@@ -272,9 +266,11 @@ pub fn refund_payment() -> tazuna.Command(
       use <- tazuna.require(payment.state == Captured, or: NotCaptured)
       Ok([RefundStarted(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [#("the refund runs", state_of(after, ctx.input) == Some(Refunding))]
-    },
+    ensures: [
+      tazuna.rule("the refund runs", fn(after) {
+        state_of(after.records, after.ctx.input) == Some(Refunding)
+      }),
+    ],
   )
 }
 
@@ -290,7 +286,7 @@ pub fn withdraw() -> tazuna.Command(
   tazuna.command(
     name: "withdraw",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
@@ -304,15 +300,12 @@ pub fn withdraw() -> tazuna.Command(
         Voided | Refunding | Refunded -> Error(Settled)
       }
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "nothing more is charged",
-          state_of(after, ctx.input) == Some(Voided)
-            || state_of(after, ctx.input) == Some(Refunding),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("nothing more is charged", fn(after) {
+        state_of(after.records, after.ctx.input) == Some(Voided)
+        || state_of(after.records, after.ctx.input) == Some(Refunding)
+      }),
+    ],
   )
 }
 
@@ -328,7 +321,7 @@ pub fn give_up() -> tazuna.Command(
   tazuna.command(
     name: "give up",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use payment <- table.lookup(
         ctx.records.payments,
@@ -341,7 +334,7 @@ pub fn give_up() -> tazuna.Command(
         _ -> Error(NotCalling)
       }
     },
-    ensures: fn(_ctx, _after) { [] },
+    ensures: [],
   )
 }
 
@@ -355,7 +348,7 @@ pub fn payment_state() -> tazuna.Query(
   tazuna.query(
     name: "payment state",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     resolve: fn(ctx) { state_of(ctx.records, ctx.input) },
   )
 }
@@ -459,18 +452,17 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
         _, _ -> []
       }
     },
-    invariants: fn(ctx) {
-      [
-        #("a timed-out call is already given up", ctx.state == Calling),
-        #(
-          "a call waits no longer than its time",
-          case table.get(ctx.records.payments, ctx.key) {
-            Ok(payment) -> !instant.is_after(ctx.now, payment.call_by)
-            Error(Nil) -> True
-          },
-        ),
-      ]
-    },
+    invariants: [
+      tazuna.rule("a timed-out call is already given up", fn(ctx) {
+        ctx.state == Calling
+      }),
+      tazuna.rule("a call waits no longer than its time", fn(ctx) {
+        case table.get(ctx.records.payments, ctx.key) {
+          Ok(payment) -> !instant.is_after(ctx.now, payment.call_by)
+          Error(Nil) -> True
+        }
+      }),
+    ],
   )
 }
 
@@ -504,23 +496,21 @@ fn charge_flow() -> tazuna.Reaction(Records, Event) {
   })
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every amount is positive",
+    tazuna.rule("every amount is positive", fn(records: Records) {
       table.all(records.payments, satisfying: fn(_order, payment) {
         payment.amount > 0
-      }),
-    ),
-    #(
-      "money taken has a transaction",
+      })
+    }),
+    tazuna.rule("money taken has a transaction", fn(records: Records) {
       table.all(records.payments, satisfying: fn(_order, payment) {
         case payment.state {
           Captured | Refunding | Refunded -> payment.transaction != None
           _ -> True
         }
-      }),
-    ),
+      })
+    }),
   ]
 }
 

@@ -44,9 +44,11 @@ fn lister() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) {
-      [#("listed", bag.contains(allowed, records.count) || records.count >= 5)]
-    },
+    invariants: [
+      tazuna.rule("listed", fn(records: Records) {
+        bag.contains(allowed, records.count) || records.count >= 5
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -70,10 +72,10 @@ fn see() -> tazuna.Command(
   tazuna.command(
     name: "see",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Seen(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }

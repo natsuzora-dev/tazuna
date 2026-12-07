@@ -1,4 +1,4 @@
-import Tazuna.Smt.EncodeExact
+import Tazuna.Smt.RuleCode
 import Tazuna.Smt.State
 
 namespace Tazuna.Smt
@@ -404,29 +404,6 @@ variable (L : Layout)
 def callerTerms {c : Ty} (hc : c.isData = true) (callers : List c.den0) : Option (List (Term (L.sort c))) :=
   callers.mapM fun x => embedT L c (Ty.up c hc x)
 
-structure RulesLayout where
-  list : FoundColl L Ty.rules [.tuple [.str, Ty.bool]]
-  item : Found L (.tuple [.str, Ty.bool])
-
-def RulesLayout.of : Except EncodeGap (RulesLayout L) := do
-  pure ⟨← FoundColl.of L Ty.rules [.tuple [.str, Ty.bool]], ← Found.of L (.tuple [.str, Ty.bool])⟩
-
-def slotRules (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : List (Term .str × Term .bool) :=
-  (slotsOf (L.dtOf Ty.rules) R.list.dt R.list.n [.dt R.item.d] rs).map fun sl =>
-    (.sel R.item.d 0 0 sl.2.1, .or (.not sl.1) (Term.sel (s := .bool) R.item.d 0 1 sl.2.1))
-
-def litRules : List (Term .str × Term .bool) → Except EncodeGap (List (String × Term .bool))
-  | [] => .ok []
-  | (n, b) :: rs => do
-    let rest ← litRules rs
-    if b.const?.map Val.toBool = some true then pure rest
-    else match n.const? with
-      | some (.str s) => pure ((s, b) :: rest)
-      | _ => throw (.unencodable .dynamicName)
-
-def ruleTerms (R : RulesLayout L) (rs : Term (L.sort Ty.rules)) : Except EncodeGap (List (String × Term .bool)) :=
-  litRules (slotRules L R rs)
-
 structure AdmitOut where
   callerOk : Term .bool
   rules : List (String × Term .bool)
@@ -441,14 +418,12 @@ abbrev AdmitOut.refused (a : AdmitOut) : Term .bool := .or (.not a.callerOk) (.n
 abbrev AdmitOut.gate (a : AdmitOut) (c rest : Term .bool) : Term .bool :=
   .ite a.callerOk (andT c (.ite (allT (a.rules.map (·.2))) rest tt)) tt
 
-def encodeAdmit {i c : Ty} (R : RulesLayout L) (hi : i.termCoded = true) (hc : c.termCoded = true)
-    (accepts : Code L (Ty.fn [i] Ty.rules)) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
+def encodeAdmit {i c : Ty} (hi : i.termCoded = true) (hc : c.termCoded = true)
+    (accepts : RulesCode L i) (callers : List (Term (L.sort c))) (caller : Term (L.sort c)) (input : Term (L.sort i)) :
     Except EncodeGap (AdmitOut × Term .bool) := do
   let cc := Code.ofSorted c caller hc
   let eqs ← callers.mapM fun k => eqCode L c cc (Code.ofSorted c k hc)
-  let ic := Code.ofSorted i input hi
-  let (rs, c1) ← accepts (ic, ())
-  let rules ← ruleTerms L R rs
+  let (rules, c1) ← accepts.apply (Code.ofSorted i input hi)
   pure (⟨anyT eqs, rules⟩, c1)
 
 def outsideT {c : Ty} (O : Found L (Ty.origin c)) (caller : Term (L.sort c)) : Term (L.sort (Ty.origin c)) :=
@@ -460,17 +435,15 @@ def encodeContext {r i c : Ty} (C : Found L (Ty.commandContext r c i)) (records 
     Code L (Ty.commandContext r c i) :=
   Code.ofSorted (Ty.commandContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩, ⟨_, fresh⟩])))
 
+def encodeAfter {r i c : Ty} (A : Found L (Ty.after r c i)) (ctx : Term (L.sort (Ty.commandContext r c i)))
+    (records : Term (L.sort r)) : Code L (Ty.after r c i) :=
+  Code.ofSorted (Ty.after r c i) (A.term (Term.share (.ctor A.d 0 [⟨_, ctx⟩, ⟨_, records⟩])))
+
 def encodeQueryContext {r i c : Ty} (C : Found L (Ty.queryContext r c i)) (records : Term (L.sort r)) (now : Term .int) (caller : Term (L.sort (Ty.origin c))) (input : Term (L.sort i)) :
     Code L (Ty.queryContext r c i) :=
   Code.ofSorted (Ty.queryContext r c i) (C.term (Term.share (.ctor C.d 0 [⟨_, records⟩, ⟨_, caller⟩, ⟨_, input⟩, ⟨_, now⟩])))
 
 end
-
-def termsBroken (M : Model) (rules : List (Term .str × Term .bool)) : List String :=
-  rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some (n.denote M).toStr
-
-def brokenIn (M : Model) (rules : List (String × Term .bool)) : List String :=
-  rules.filterMap fun (n, b) => if (b.denote M).toBool then none else some n
 
 def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
   if (o.callerOk.denote M).toBool then
@@ -478,25 +451,6 @@ def AdmitOut.invalid (M : Model) (o : AdmitOut) : Option Inadmissible :=
     | [] => none
     | n :: ns => some (.rules (n :: ns))
   else some .callers
-
-theorem litRules_broken (M : Model) : (raw : List (Term .str × Term .bool)) → {rules : List (String × Term .bool)} →
-    litRules raw = .ok rules → brokenIn M rules = termsBroken M raw
-  | [], _, h => by cases h; rfl
-  | (n, b) :: rs, rules, h => by
-    obtain ⟨rest, hr, h⟩ := bind_ok.1 h
-    have ih := litRules_broken M rs hr
-    split at h
-    · rename_i ht
-      cases pure_ok.1 h
-      obtain ⟨w, hw, hwt⟩ := Option.map_eq_some_iff.1 ht
-      simp only [termsBroken, List.filterMap_cons, Term.const?_denote M _ hw, hwt, ite_true] at ih ⊢
-      exact ih
-    · split at h
-      · rename_i s hs
-        cases pure_ok.1 h
-        simp only [brokenIn, termsBroken, List.filterMap_cons, Term.const?_denote M _ hs, Val.toStr] at ih ⊢
-        rw [ih]
-      · cases h
 
 section
 variable {M : Model} {L : Layout}
@@ -547,48 +501,6 @@ theorem callers_any {c : Ty} (hc : c.isData = true) (ht : c.termCoded = true) {c
     rw [show Ty.deq c (Ty.up c hc caller) (Ty.up c hc x) = _ from Ty.deq_up c hc caller x] at heq
     have ih := callers_any hc ht hcc xs ks' hks es he2
     simp only [anyT, Term.denote, heq, ih, Val.toBool, List.any_cons]
-
-theorem rules_broken_map {d m : Nat} (hdm : L.find? (.tuple [.str, Ty.bool]) = some (d, m)) :
-    (S : List (Slot [.dt d])) → (sv : List (Bool × List Val)) → SlotsDen M S sv →
-    (xs : Ty.rules.den0) → Holds2 (EBag L (.tuple [.str, Ty.bool])) (xs.map (Ty.up (.tuple [.str, Ty.bool]) rfl)) sv →
-    termsBroken M (S.map fun sl => (Term.sel (s := .str) d 0 0 sl.2.1, .or (.not sl.1) (Term.sel (s := .bool) d 0 1 sl.2.1))) =
-      Step.broken xs
-  | [], [], _, xs, hx => by
-    cases xs with
-    | nil => rfl
-    | cons _ _ => exact hx.elim
-  | (f, ys) :: S, (b, vs) :: sv, ⟨hf, hys, hS⟩, xs, hx => by
-    obtain ⟨y0, ⟨⟩⟩ := ys
-    cases b with
-    | false =>
-      have ih := rules_broken_map hdm S sv hS xs (by simpa [Holds2, occupied] using hx)
-      simp only [termsBroken, Term.denote, List.map_cons, List.filterMap_cons] at ih ⊢
-      rw [← ih]
-      simp [hf, Val.toBool]
-    | true =>
-      match xs, hx with
-      | (n, bb, ()) :: xs, ⟨⟨z, hz, hxt⟩, hxs⟩ =>
-        subst hz
-        have hy0 : y0.denote M = z := by simpa [Term.denotes] using hys
-        have ih := rules_broken_map hdm S sv hS xs hxs
-        obtain ⟨d', m', vals, hf', hv, hrel⟩ := hxt
-        rw [hdm] at hf'; cases hf'
-        obtain ⟨vn, vs, rfl, hn, vb, vs', rfl, hb, rfl⟩ := hrel
-        simp only [RelWith] at hn hb
-        simp only [termsBroken, Step.broken] at ih
-        simp only [termsBroken, Term.denote, Step.broken, List.map_cons, List.filterMap_cons]
-        rw [ih]
-        simp only [hf, hy0, hv, hn, hb, Model.sel_ctor, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.elim_some, id_eq, Val.toBool, Val.toStr, Bool.not_true]
-        cases bb <;> rfl
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => h.elim
-
-theorem rules_broken {R : RulesLayout L} {rs : Term (L.sort Ty.rules)} {rules : List (String × Term .bool)} (hr : ruleTerms L R rs = .ok rules)
-    (xs : Ty.rules.den0) (hx : Smt.Rel M L Ty.rules (Ty.up Ty.rules rfl xs) rs) :
-    brokenIn M rules = Step.broken xs := by
-  rw [litRules_broken M _ hr]
-  obtain ⟨sv, hS, -, -, hh⟩ := list_view hx R.list.h (.dt R.item.d)
-  erw [Ty.up_list _ _ rfl] at hh
-  exact rules_broken_map R.item.h _ sv hS xs hh
 
 theorem up_ctx {v : ServiceV} {r i c : Ty} (hr : r.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin c).isData = true) (h : (Ty.commandContext r c i).isData = true) (s : State v) (records : r.den0)
@@ -660,33 +572,23 @@ theorem ownOriginT_rel {c : Ty} (h : (Ty.origin c).isData = true) (O : Found L (
   have hr := ctorOf_rel (L := L) (M := M) (vs := [⟨"Outside", [⟨none, c⟩]⟩, ⟨"Own", []⟩]) ⟨1, by simp⟩ _ _ (O.ctorOf 1 []) () rfl
   rw [up_own h]; exact hr
 
-theorem rels1 {a : Ty} (ha : a.isData = true) (h : (Ty.tuple [a]).isData = true) {x : a.den0} {cx : Code L a}
-    (hx : Smt.Rel M L a (Ty.up a ha x) cx) : Smt.Rels M L [a] (Ty.up (.tuple [a]) h (x, ())) (cx, ()) := by
-  show Smt.Rel M L _ (Ty.up (.tuple [a]) h (x, ())).1 cx ∧ True
-  erw [Ty.up_tuple _ _ _ ha rfl]; exact ⟨hx, trivial⟩
-
 theorem admit_rel {v : ServiceV} {i : Ty} (hi : i.isData = true) {hit : i.termCoded = true}
     (hc : (Ty.origin v.caller).isData = true)
-    (accepts : Fun (Ty.fn [i] Ty.rules)) (hA : (Ty.fn [i] Ty.rules).isData = true) {ac : Code L (Ty.fn [i] Ty.rules)}
-    (hac : Smt.Rel M L _ (Ty.up _ hA accepts.fn) ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
+    (accepts : List (RuleV i)) {ac : RulesCode L i} (hac : RulesCode.Rel M L accepts ac) (callers : List (Ty.origin v.caller).den0) {ks : List (Term (L.sort (Ty.origin v.caller)))}
     (hks : callerTerms L hc callers = some ks) (caller : (Ty.origin v.caller).den0) (input : i.den0)
     {sc : Term (L.sort (Ty.origin v.caller))} {si : Term (L.sort i)}
     (hsc : RelV L (Ty.origin v.caller) (Ty.up _ hc caller) (sc.denote M)) (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} {R : RulesLayout L}
-    (henc : encodeAdmit (c := (Ty.origin v.caller)) L R hit rfl ac ks sc si = .ok (a, c1)) :
+    {a : AdmitOut} {c1 : Term .bool}
+    (henc : encodeAdmit (c := (Ty.origin v.caller)) L hit rfl ac ks sc si = .ok (a, c1)) :
     a.callerOk.denote M = .bool (callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller)) ∧
-      (Holds M c1 → brokenIn M a.rules = Step.broken (accepts.fn (input, ()))) := by
+      (Holds M c1 → brokenIn M a.rules = Step.broken (rulesAt accepts input)) := by
   obtain ⟨eqs, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨rules, h5, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have hcc0 : Smt.Rel M L (Ty.origin v.caller) (Ty.up _ hc caller) (Code.ofSorted _ sc) := (rel_ofSorted _).2 hsc
   refine ⟨callers_any hc rfl hcc0 callers ks hks eqs h2, fun hc1 => ?_⟩
   have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
-  have hargs : (Ty.tuple [i]).isData = true := by simp [Ty.isData, Ty.isDatas, hi]
-  have hacc := hac _ (Code.ofSorted i si hit, ()) (rels1 hi hargs hic) rs c1 h4 hc1
-  erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hacc
-  exact rules_broken h5 _ hacc
+  exact RulesCode.apply_broken hi input hic hac h4 hc1
 
 theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.commandContext v.records v.caller i).isData = true) (s : State v)
@@ -706,6 +608,34 @@ theorem commandContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true
   refine (rel_ofSorted _).2 ?_
   erw [Found.denote_term, Term.denote_share]
   exact hctxT
+
+theorem up_after {r i c : Ty} (hctx : (Ty.commandContext r c i).isData = true) (hr : r.isData = true)
+    (h : (Ty.after r c i).isData = true) (cx : (Ty.commandContext r c i).den0) (records : r.den0) :
+    Ty.up _ h (Step.afterCtx cx records) =
+      Alts.inj (vs := [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩]⟩]) ⟨0, by simp⟩
+        (Ty.up _ hctx cx, Ty.up _ hr records, ()) := by
+  unfold Step.afterCtx
+  refine (Ty.up_inl 18 [r, c, i] [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩] [] h
+    (by simp [Ty.isData, Ty.isDatas, hctx, hr]) _).trans ?_
+  show Sum.inl _ = Sum.inl _
+  congr 1
+  congr 1
+  refine (Ty.up_tuple _ _ _ hctx (by simp [Ty.isData, Ty.isDatas, hr]) _).trans (congrArg _ ?_)
+  exact (Ty.up_tuple _ _ _ hr rfl _)
+
+theorem encodeAfter_rel {r i c : Ty} (hctx : (Ty.commandContext r c i).isData = true) (hr : r.isData = true)
+    (h : (Ty.after r c i).isData = true) (A : Found L (Ty.after r c i)) {cx : (Ty.commandContext r c i).den0}
+    {records : r.den0} {ct : Term (L.sort (Ty.commandContext r c i))} {rt : Term (L.sort r)}
+    (hc : RelV L _ (Ty.up _ hctx cx) (ct.denote M)) (hrt : RelV L r (Ty.up _ hr records) (rt.denote M)) :
+    Smt.Rel M L _ (Ty.up _ h (Step.afterCtx cx records)) (encodeAfter L A ct rt) := by
+  have hT := ctorOf_rel (L := L) (M := M)
+    (vs := [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩]⟩]) ⟨0, by simp⟩ _ _
+    (A.ctorOf 0 [⟨_, ct⟩, ⟨_, rt⟩]) (Ty.up _ hctx cx, Ty.up _ hr records, ()) ⟨_, _, rfl, hc, _, _, rfl, hrt, rfl⟩
+  rw [← up_after hctx hr h] at hT
+  erw [Found.denote_term] at hT
+  refine (rel_ofSorted _).2 ?_
+  erw [Found.denote_term, Term.denote_share]
+  exact hT
 
 theorem queryContext_rel {v : ServiceV} {i : Ty} (hr : v.records.isData = true) (hi : i.isData = true)
     (hc : (Ty.origin v.caller).isData = true) (hctx : (Ty.queryContext v.records v.caller i).isData = true) (s : State v)
@@ -748,19 +678,17 @@ theorem rels2 {a b : Ty} (ha : a.isData = true) (hb : b.isData = true) (h : (Ty.
   erw [Ty.up_tuple _ _ _ hb rfl]; exact ⟨hy, trivial⟩
 
 theorem admit_exact {i c : Ty} (hi : i.isData = true) {hit : i.termCoded = true} {hct : c.termCoded = true}
-    (accepts : Fun (Ty.fn [i] Ty.rules))
-    {ac : Code L (Ty.fn [i] Ty.rules)} {ca : Term .bool} (hcode : accepts.code L = .ok (ac, ca)) (hca : Holds M ca)
+    (accepts : List (RuleV i))
+    {ac : RulesCode L i} {ca : Term .bool} (hcode : RuleV.codes L accepts = .ok (ac, ca)) (hca : Holds M ca)
     {ks : List (Term (L.sort c))} (input : i.den0) {sc : Term (L.sort c)} {si : Term (L.sort i)} (hsi : RelV L i (Ty.up _ hi input) (si.denote M))
-    {a : AdmitOut} {c1 : Term .bool} {R : RulesLayout L} (henc : encodeAdmit (c := c) L R hit hct ac ks sc si = .ok (a, c1)) :
-    Holds M c1 ↔ accepts.appFits L.count (input, ()) := by
+    {a : AdmitOut} {c1 : Term .bool} (henc : encodeAdmit (c := c) L hit hct ac ks sc si = .ok (a, c1)) :
+    Holds M c1 ↔ RuleV.appFits L.count accepts input := by
   obtain ⟨_, -, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rs, c1'⟩, h4, henc⟩ := bind_ok.1 henc
-  obtain ⟨_, -, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨rules, c1'⟩, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   have h3 : Code.ofSorted? (L := L) i si = some (Code.ofSorted i si hit) := Code.ofSorted?_some
   have hic : Smt.Rel M L _ (Ty.up _ hi input) (Code.ofSorted i si hit) := (rel_ofSorted _).2 hsi
-  exact accepts.app_exact hcode hca (by simp only [List.mem_singleton, forall_eq]; exact ofSorted_notFn h3)
-    _ _ (rels1 hi accepts.args_data hic) h4
+  exact RulesCode.apply_exact hi (ofSorted_notFn h3) input hic hcode hca h4
 
 end
 

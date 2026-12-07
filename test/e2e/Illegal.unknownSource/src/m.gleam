@@ -29,11 +29,11 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_t: String) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])
     },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -55,7 +55,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     ],
     machines: [],
     reactions: [],
-    invariants: fn(_r) { [] },
+    invariants: [],
     responses: [],
     cascade: 10,
     scenarios: [],

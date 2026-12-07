@@ -49,9 +49,12 @@ pub fn payment_deadline() -> Machine(Records, Event, Id, Phase) {
         ]
       }
     },
-    invariants: fn(ctx: MachineContext(Records, Id, Phase)) {
-      [#("a passed deadline has cancelled its order", ctx.state == Running)]
-    },
+    invariants: [
+      tazuna.rule(
+        "a passed deadline has cancelled its order",
+        fn(ctx: MachineContext(Records, Id, Phase)) { ctx.state == Running },
+      ),
+    ],
   )
 }
 

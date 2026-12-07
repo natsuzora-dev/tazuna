@@ -1,7 +1,7 @@
 //// Payments' records, the events that write them, and the rules they keep.
 
 import shop_spec/orders/order_events.{type OrderEvent}
-import tazuna.{type ApplyContext, type Id, type Rules}
+import tazuna.{type ApplyContext, type Id}
 import tazuna/table.{type Table}
 
 pub type Status {
@@ -79,22 +79,20 @@ fn update(
   }
 }
 
-pub fn invariants(records: Records) -> Rules {
+pub fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every amount is positive",
+    tazuna.rule("every amount is positive", fn(records: Records) {
       table.all(records.payments, satisfying: fn(_order, found) {
         found.amount > 0
-      }),
-    ),
-    #(
-      "no cancelled order keeps its money",
+      })
+    }),
+    tazuna.rule("no cancelled order keeps its money", fn(records: Records) {
       table.all(records.payments, satisfying: fn(_order, found) {
         case found {
           Payment(status: Captured(..), cancelled: True, ..) -> False
           _ -> True
         }
-      }),
-    ),
+      })
+    }),
   ]
 }

@@ -25,8 +25,8 @@ def encodeDecide (v : ServiceV) (shs : List (PendingShape v.event)) (senv : Serv
   let evs : Term (L.sort (.list v.event)) := .sel D.d 0 0 r
   let (o, c3) ← encodeEvents L v shs senv apply now (gateSlots ok (slotsOf (L.dtOf (.list v.event)) senv.events.dt senv.events.n [L.sort v.event] evs))
     records xs n q
-  let (ens, c4) ← cc.ensures (ctx, Code.ofSorted v.records o.records senv.tys.records, ())
-  let ensures ← ruleTerms L senv.rules ens
+  let (ensures, c4) ← cc.ensures.apply
+    (encodeAfter L (senv.afters x hx) (Code.sorted (Ty.commandContext v.records v.caller x.input) ctx) o.records)
   pure (⟨ok, .sel D.d 1 0 r, o, ensures⟩, andT c2 (andT c3 (.ite ok c4 tt)))
 
 end
@@ -219,7 +219,7 @@ theorem AccRel.bind {shs : List (PendingShape v.event)} {a : Step.Acc v} {o1 o2 
 
 def decideFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.event v.caller)
     (ctx : (Ty.commandContext v.records v.caller x.input).den0) : (Ty.result (.list v.event) x.rejection).den0 → Prop
-  | .inl (events, ()) => eventsFit S s events ∧ x.ensures.appFits S (ctx, (Step.reactAll s events).1.records, ())
+  | .inl (events, ()) => eventsFit S s events ∧ RuleV.appFits S x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.records)
   | .inr _ => True
 
 theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)}
@@ -237,7 +237,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     (Holds M c ↔ x.decide.appFits L.count (cv, ()) ∧ decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
     (Holds M c → match x.decide.fn (cv, ()) with
       | .inl (events, ()) => o.ok.denote M = .bool true ∧
-        brokenIn M o.ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll a.state events).1.records, ())) ∧
+        brokenIn M o.ensures = Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records)) ∧
         AccRel M L shs a o.after fresh q0 (Step.applyEvents a events) ∧
         (∀ a', Step.applyEvents a events = .ok a' → a'.state.records = (Step.reactAll a.state events).1.records) ∧
         RelV L v.records (Ty.up _ v.records_data (Step.reactAll a.state events).1.records) (o.after.records.denote M) ∧
@@ -254,16 +254,13 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
   obtain ⟨hca2, hca3⟩ := (holds_andT _ _).1 hca23
   obtain ⟨⟨res, c2⟩, h8, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨o1, c3⟩, h12, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨ens, c4⟩, h14, henc⟩ := bind_ok.1 henc
-  obtain ⟨ensures, h15, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨ensures, c4⟩, h14, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
   generalize senv.commandResults x hx = D at *
   obtain ⟨d, dn, hfd⟩ := D
   generalize hrE : Term.share (Found.view ⟨d, dn, hfd⟩ res) = r at *
   generalize hrestE : Code.sorted (Ty.result (.list v.event) x.rejection) res rfl = rest
-  generalize hrfcE : Code.ofSorted (L := L) v.records o1.records senv.tys.records = rfc at h14
   have h9 : Code.sorted? _ res = some rest := hrestE ▸ Code.sorted?_eq
-  have h13 : Code.ofSorted? (L := L) v.records o1.records = some rfc := by rw [← hrfcE]; exact Code.ofSorted?_some
   have hargs := rels1 x.data.context x.data.contextArgs hctx
   have e2 : Holds M c2 ↔ x.decide.appFits L.count (cv, ()) :=
     x.decide.app_exact g2 hca2 (by simp [Ty.commandContext, Ty.isFn]) _ _ hargs h8
@@ -272,7 +269,7 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
         decideFits L.count a.state x cv (x.decide.fn (cv, ()))) ∧
       (Holds M (andT c3 (.ite (Term.is d 0 r) c4 tt)) → match x.decide.fn (cv, ()) with
         | .inl (events, ()) => (Term.is d 0 r).denote M = .bool true ∧
-          brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll a.state events).1.records, ())) ∧
+          brokenIn M ensures = Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records)) ∧
           AccRel M L shs a o1 fresh q0 (Step.applyEvents a events) ∧
           (∀ a', Step.applyEvents a events = .ok a' → a'.state.records = (Step.reactAll a.state events).1.records) ∧
           RelV L v.records (Ty.up _ v.records_data (Step.reactAll a.state events).1.records) (o1.records.denote M) ∧
@@ -336,21 +333,14 @@ theorem decide_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
         rw [holds_ite, hok']; rfl
       have hloop := fun hc3 : Holds M c3 =>
         loop_apply chk hshs hshp happ hca senv a hnow hS' hh hrec hms hn hq h12 hc3
-      have hens : Holds M c3 → (Holds M c4 ↔ x.ensures.appFits L.count (cv, (Step.reactAll a.state events).1.records, ())) ∧
-          (Holds M c4 → brokenIn M ensures = Step.broken (x.ensures.fn (cv, (Step.reactAll a.state events).1.records, ()))) := by
+      have hens : Holds M c3 → (Holds M c4 ↔
+            RuleV.appFits L.count x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records)) ∧
+          (Holds M c4 → brokenIn M ensures =
+            Step.broken (rulesAt x.ensures (Step.afterCtx cv (Step.reactAll a.state events).1.records))) := by
         intro hc3
-        have hrfc : Smt.Rel M L v.records (Ty.up _ v.records_data (Step.reactAll a.state events).1.records) rfc :=
-          (rel_ofSorted? h13 _).2 (hloop hc3).1
-        have hargs3 := rels2 x.data.context v.records_data x.data.ensArgs hctx hrfc
-        refine ⟨x.ensures.app_exact g3 hca3 (by
-          intro t ht
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-          rcases ht with rfl | rfl
-          · simp [Ty.commandContext, Ty.isFn]
-          · exact ofSorted_notFn h13) _ _ hargs3 h14, fun hc4 => ?_⟩
-        have hens := hcR.ensures _ _ hargs3 ens c4 h14 hc4
-        erw [Ty.up_fn _ Ty.rules _ x.data.ensArgs rfl] at hens
-        exact rules_broken h15 _ hens
+        have haf := encodeAfter_rel x.data.context v.records_data x.data.after (senv.afters x hx) hctx (hloop hc3).1
+        exact ⟨RulesCode.apply_exact x.data.after (by simp [Ty.after, Ty.isFn]) _ haf g3 hca3 h14,
+          fun hc4 => RulesCode.apply_broken x.data.after _ haf hcR.ensures h14 hc4⟩
       rw [holds_andT, hite, e3]
       refine ⟨⟨fun ⟨p3, hc4⟩ => ⟨p3, ((hens (e3.2 p3)).1).1 hc4⟩, fun ⟨p3, p4⟩ => ⟨p3, ((hens (e3.2 p3)).1).2 p4⟩⟩,
         fun ⟨p3, hc4⟩ => ?_⟩

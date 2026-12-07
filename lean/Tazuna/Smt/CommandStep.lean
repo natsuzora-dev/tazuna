@@ -31,7 +31,7 @@ theorem CommandEnv.of_ok {x : CommandV v.records v.event v.caller} {cc : Command
 
 theorem commandEnv_exact {M : Model} {x : CommandV v.records v.event v.caller} {ce : CommandEnv L v x} {c : Term .bool}
     (h : CommandEnv.of L v x = .ok (ce, c)) :
-    Holds M c ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
+    Holds M c ↔ RuleV.fits L.count x.accepts ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨cc, ks⟩ := ce
   exact commandCode_exact (CommandEnv.of_ok h).1
 
@@ -45,7 +45,7 @@ def encodeCommand (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV
     (S : SymState L v shs) (caller : Term (L.sort v.caller)) (input : Term (L.sort x.input)) :
     Except EncodeGap (Encoded (CommandOut L v shs x.rejection)) := do
   let origin := outsideT L senv.origin caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L senv.rules (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
+  let (a, c1) ← encodeAdmit (c := Ty.origin v.caller) L (senv.tys.commands x hx) rfl ce.code.accepts ce.callers
     origin input
   let cx := encodeContext L (senv.commandContexts x hx) S.records S.now S.fresh origin input
   let (dc, cd) ← encodeDecide L v shs senv x hx ce.code fin.apply cx S.now S.records S.machines S.nextId (.int 0)
@@ -63,7 +63,7 @@ def decidedFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event
     (Ty.result (.list v.event) x.rejection).den0 → Prop
   | .inl (events, ()) =>
     decideFits S s x ctx (.inl (events, ())) ∧
-      (Step.broken (x.ensures.fn (ctx, (Step.reactAll s events).1.records, ())) = [] →
+      (Step.broken (rulesAt x.ensures (Step.afterCtx ctx (Step.reactAll s events).1.records)) = [] →
         finishFits S w shs (Step.applyEvents { state := s } events))
   | .inr r => decideFits S s x ctx (.inr r)
 
@@ -109,8 +109,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     let ctx := Step.ctx s s.records (Step.outside caller) input
     let r := step v s (.command i caller input)
     (Holds M cond ↔ (x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
-      x.accepts.appFits L.count (input, ()) ∧
-      (Step.broken (x.accepts.fn (input, ())) = [] →
+      RuleV.appFits L.count x.accepts input ∧
+      (Step.broken (rulesAt x.accepts input) = [] →
         x.decide.appFits L.count (ctx, ()) ∧
           decidedFits L.count L.written shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ()))))) ∧
     (Holds M cond → o.Rel M L shs s i r) ∧
@@ -129,7 +129,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
   cases pure_ok.1 henc
   have hso := outsideT_rel ((v.commands.get i).data).caller ((v.commands.get i).data).origin senv.origin hsc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.commands.get i).data).input ((v.commands.get i).data).origin _
-    ((v.commands.get i).data).accepts hcR.accepts _ hks (Step.outside caller) input hso hsi h1
+    hcR.accepts _ hks (Step.outside caller) input hso hsi h1
   have hcx := commandContext_rel v.records_data ((v.commands.get i).data).input ((v.commands.get i).data).origin
     ((v.commands.get i).data).context s (Step.outside caller) input hR.records hR.now hR.fresh hso hsi
     (senv.commandContexts _ hx)
@@ -155,9 +155,9 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     have e1 := admit_exact ((v.commands.get i).data).input x.accepts g1 hca1 input hsi h1
     have hrest : Holds M c1 → (Holds M (.ite (allT (adm.rules.map (·.2)))
         (andT cd (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt)) tt) ↔
-        (Step.broken (x.accepts.fn (input, ())) = [] →
+        (Step.broken (rulesAt x.accepts input) = [] →
           x.decide.appFits L.count (ctx, ()) ∧ decidedFits L.count L.written shs s1 x ctx (x.decide.fn (ctx, ())))) := fun hc1 => by
-      have hall : ((allT (adm.rules.map (·.2))).denote M).toBool = decide (Step.broken (x.accepts.fn (input, ())) = []) := by
+      have hall : ((allT (adm.rules.map (·.2))).denote M).toBool = decide (Step.broken (rulesAt x.accepts input) = []) := by
         rw [toBool_allT_rules, hbr hc1]
       rw [holds_ite_tt hall, decide_eq_true_iff]
       refine imp_congr_right fun _ => ?_
@@ -182,10 +182,10 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
         simp only [decidedFits]
         have tail : x.decide.appFits L.count (ctx, ()) ∧ decideFits L.count s1 x ctx (.inl (events, ())) →
             (Holds M (.ite (.and dc.ok (allT (dc.ensures.map (·.2)))) cf tt) ↔
-              (Step.broken (x.ensures.fn (ctx, (Step.reactAll s1 events).1.records, ())) = [] →
+              (Step.broken (rulesAt x.ensures (Step.afterCtx ctx (Step.reactAll s1 events).1.records)) = [] →
                 finishFits L.count L.written shs (Step.applyEvents { state := s1 } events))) := fun h => by
           obtain ⟨hokt, hbe, hacc, -⟩ := R (E.2 h)
-          rw [holds_ite_tt (b := decide (Step.broken (x.ensures.fn (ctx, (Step.reactAll s1 events).1.records, ())) = []))
+          rw [holds_ite_tt (b := decide (Step.broken (rulesAt x.ensures (Step.afterCtx ctx (Step.reactAll s1 events).1.records)) = []))
             (by simp only [Term.denote, toBool_bool, hokt, toBool_allT_rules, hbe, Bool.true_and]), decide_eq_true_iff]
           exact imp_congr_right fun _ => (hfin events hdv hacc).1
         exact ⟨fun ⟨⟨p2, pd⟩, ht⟩ => ⟨p2, pd, (tail ⟨p2, pd⟩).1 ht⟩,
@@ -206,7 +206,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
     rw [holds_andT] at hc'
     have hbroken := hbr hc'.1
     rw [hbroken]
-    cases hb : Step.broken ((v.commands.get i).accepts.fn (input, ())) with
+    cases hb : Step.broken (rulesAt (v.commands.get i).accepts input) with
     | cons n ns => rfl
     | nil =>
       simp only
@@ -235,7 +235,7 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
         rw [happly]
         dsimp only at hr ⊢
         rw [hbe, ← hr]
-        cases hbe' : Step.broken ((v.commands.get i).ensures.fn (Step.ctx s s.records (Step.outside caller) input, recs1, ())) with
+        cases hbe' : Step.broken (rulesAt (v.commands.get i).ensures (Step.afterCtx (Step.ctx s s.records (Step.outside caller) input) recs1)) with
         | cons n ns => rfl
         | nil =>
           simp only
@@ -255,8 +255,8 @@ theorem command_encode {P : List AnySite} {v : ServiceV} (chk : Checked P v)
       cases h : (v.commands.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller))
       · rw [Step.admit, h] at hadm; cases hadm
       · rfl
-    have hb : Step.broken ((v.commands.get i).accepts.fn (input, ())) = [] := by
-      cases hbb : Step.broken ((v.commands.get i).accepts.fn (input, ())) with
+    have hb : Step.broken (rulesAt (v.commands.get i).accepts input) = [] := by
+      cases hbb : Step.broken (rulesAt (v.commands.get i).accepts input) with
       | nil => rfl
       | cons r rs => rw [Step.admit, hin, ite_eq_left rfl, hbb] at hadm; cases hadm
     have hc' : Holds M (andT c1 (.ite (allT (adm.rules.map (·.2)))

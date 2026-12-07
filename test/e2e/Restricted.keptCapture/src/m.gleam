@@ -35,11 +35,13 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", Box(f:).f(n) > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { Box(f:).f(n) > 0 })],
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -52,7 +54,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
     responses: [],
     cascade: 1,
     scenarios: [],

@@ -1,13 +1,13 @@
-import Tazuna.Smt.EncodeExact
+import Tazuna.Smt.RuleCode
 
 namespace Tazuna.Smt
 
 open Tazuna.Ir
 
 structure CommandCode (L : Layout) {r e c : Ty} (x : CommandV r e c) where
-  accepts : Code L (Ty.fn [x.input] Ty.rules)
+  accepts : RulesCode L x.input
   decide : Code L (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection))
-  ensures : Code L (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules)
+  ensures : RulesCode L (Ty.after r c x.input)
 
 structure CommandData {r e c : Ty} (x : CommandV r e c) : Prop where
   records : r.isData = true
@@ -25,8 +25,6 @@ section
 variable {r e c : Ty} {x : CommandV r e c} (hd : CommandData x)
 include hd
 
-theorem CommandData.accepts : (Ty.fn [x.input] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem CommandData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.caller]
 theorem CommandData.context : (Ty.commandContext r c x.input).isData = true := by
@@ -38,23 +36,21 @@ theorem CommandData.result : (Ty.result (.list e) x.rejection).isData = true := 
   simp [Ty.result, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.event, hd.rejection]
 theorem CommandData.decide : (Ty.fn [Ty.commandContext r c x.input] (Ty.result (.list e) x.rejection)).isData = true := by
   simp only [Ty.isData, Ty.isDatas, hd.context, hd.result, Bool.and_self]
-theorem CommandData.ensures : (Ty.fn [Ty.commandContext r c x.input, r] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.context, hd.records]
-theorem CommandData.ensArgs : (Ty.tuple [Ty.commandContext r c x.input, r]).isData = true := by
-  simp [Ty.isData, Ty.isDatas, hd.context, hd.records]
+theorem CommandData.after : (Ty.after r c x.input).isData = true := by
+  simp [Ty.after, Ty.commandContext, Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.records, hd.input, hd.caller]
 
 end
 
 structure CommandCode.Rel (M : Model) (L : Layout) {r e c : Ty} {x : CommandV r e c}
     (cc : CommandCode L x) : Prop where
-  accepts : Smt.Rel M L _ (Ty.up _ x.data.accepts x.accepts.fn) cc.accepts
+  accepts : RulesCode.Rel M L x.accepts cc.accepts
   decide : Smt.Rel M L _ (Ty.up _ x.data.decide x.decide.fn) cc.decide
-  ensures : Smt.Rel M L _ (Ty.up _ x.data.ensures x.ensures.fn) cc.ensures
+  ensures : RulesCode.Rel M L x.ensures cc.ensures
 
 def CommandCode.of (L : Layout) {r e c : Ty} (x : CommandV r e c) : Except EncodeGap (CommandCode L x × Term .bool) := do
-  let (a, c1) ← x.accepts.code L
+  let (a, c1) ← RuleV.codes L x.accepts
   let (d, c2) ← x.decide.code L
-  let (n, c3) ← x.ensures.code L
+  let (n, c3) ← RuleV.codes L x.ensures
   pure (⟨a, d, n⟩, andT c1 (andT c2 c3))
 
 theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r e c}
@@ -65,20 +61,19 @@ theorem CommandCode.rel_of {M : Model} {L : Layout} {r e c : Ty} {x : CommandV r
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
   have hc' := (holds_andT _ _).1 hc.2
-  exact ⟨x.accepts.code_fn h1 hc.1, x.decide.code_fn h2 hc'.1, x.ensures.code_fn h3 hc'.2⟩
+  exact ⟨RuleV.codes_rel h1 hc.1, x.decide.code_fn h2 hc'.1, RuleV.codes_rel h3 hc'.2⟩
 
 section
 variable {M : Model} {L : Layout}
 
 theorem commandCode_exact {r e c : Ty} {x : CommandV r e c} {cc : CommandCode L x} {cx : Term .bool}
     (h : CommandCode.of L x = .ok (cc, cx)) :
-    Holds M cx ↔ (x.accepts.fits L.count).1 ∧ (x.decide.fits L.count).1 ∧ (x.ensures.fits L.count).1 := by
+    Holds M cx ↔ RuleV.fits L.count x.accepts ∧ (x.decide.fits L.count).1 ∧ RuleV.fits L.count x.ensures := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨d, c2⟩, h2, h⟩ := bind_ok.1 h
   obtain ⟨⟨n, c3⟩, h3, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  rw [holds_andT, holds_andT, (x.accepts.code_exact (M := M) h1).1, (x.decide.code_exact (M := M) h2).1,
-    (x.ensures.code_exact (M := M) h3).1]
+  rw [holds_andT, holds_andT, RuleV.codes_exact h1, (x.decide.code_exact (M := M) h2).1, RuleV.codes_exact h3]
 
 end
 

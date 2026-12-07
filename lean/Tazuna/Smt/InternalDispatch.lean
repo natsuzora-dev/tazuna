@@ -40,8 +40,8 @@ def ownShape (v : ServiceV) (P : List AnySite) : (key : OwnKey) → Option (OwnS
     | _, _ => none
 
 def ownCodesFit {v : ServiceV} {key : OwnKey} (S : Ty → Nat) : Option (OwnShape v key) → Prop
-  | some (.command x _ _ _ _) => (x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1
-  | some (.query x _ _ _ _) => (x.accepts.fits S).1 ∧ (x.resolve.fits S).1
+  | some (.command x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures
+  | some (.query x _ _ _ _) => RuleV.fits S x.accepts ∧ (x.resolve.fits S).1
   | some (.unreached _) | none => True
 
 def ownCodesT (L : Layout) (P : List AnySite) (v : ServiceV) (key : OwnKey) : Except EncodeGap (Term .bool) := do
@@ -152,16 +152,16 @@ def ownCommandFits (S : Ty → Nat) (s : State v) (x : CommandV v.records v.even
     (oa : Fun (Ty.fn [Ty.result Ty.nil x.rejection] (.list v.event))) : Prop :=
   let ctx := Step.ctx s s.records caller input
   x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
-    x.accepts.appFits S (input, ()) ∧
-    (Step.broken (x.accepts.fn (input, ())) = [] →
+    RuleV.appFits S x.accepts input ∧
+    (Step.broken (rulesAt x.accepts input) = [] →
       x.decide.appFits S (ctx, ()) ∧ ownDecidedFits S { s with fresh := s.fresh + 1 } x ctx oa (x.decide.fn (ctx, ())))
 
 def ownQueryFits (S : Ty → Nat) (s : State v) (x : QueryV v.records v.caller)
     (caller : (Ty.origin v.caller).den0) (input : x.input.den0) (oa : Fun (Ty.fn [x.output] (.list v.event))) : Prop :=
   let ctx := Step.queryContext s s.records caller input
   x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true →
-    x.accepts.appFits S (input, ()) ∧
-    (Step.broken (x.accepts.fn (input, ())) = [] →
+    RuleV.appFits S x.accepts input ∧
+    (Step.broken (rulesAt x.accepts input) = [] →
       x.resolve.appFits S (ctx, ()) ∧ (oa.fits S).1 ∧ oa.appFits S ⟨x.resolve.fn (ctx, ()), ()⟩ ∧
         eventsFit S s (oa.fn ⟨x.resolve.fn (ctx, ()), ()⟩))
 

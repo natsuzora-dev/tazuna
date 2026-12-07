@@ -9,6 +9,21 @@ namespace Step
 
 def broken (xs : Ty.rules.den0) : List String := xs.filterMap fun (n, b, ()) => if Ty.toBool b then none else some (n : Str).1
 
+theorem broken_rulesAt_eq {t : Ty} (rs : List (RuleV t)) (x : t.den0) :
+    broken (rulesAt rs x) = (rs.filter fun r => !Ty.toBool (r.holds.fn (x, ()))).map (·.name.1) := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    unfold broken rulesAt at ih ⊢
+    show List.filterMap _ ((r.name, r.holds.fn (x, ()), ()) :: List.map _ rs) = _
+    cases h : Ty.toBool (r.holds.fn (x, ())) <;> simp only [List.filterMap, h, List.filter_cons] <;> simp <;> exact ih
+
+theorem broken_rulesAt {t : Ty} (rs : List (RuleV t)) (x : t.den0) : ∀ n ∈ broken (rulesAt rs x), n ∈ RuleV.names rs := by
+  intro n hn
+  rw [broken_rulesAt_eq] at hn
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hn
+  exact List.mem_map_of_mem (f := fun y : RuleV t => y.name.1) (List.mem_filter.1 hr).1
+
 structure Instance {r e : Ty} (m : MachineV r e) where
   key : m.key.den0
   state : m.state.den0
@@ -96,7 +111,7 @@ deriving DecidableEq, Hashable
 
 inductive NotEnabled where
   | unmatched
-  | answerBreaks (rules : List String)
+  | answerBreaks
   | clockBackwards
   | timerNotDue
   | timerLate
@@ -138,7 +153,7 @@ def Halt.summary : Halt → String
   | .rejected _ => "rejected"
   | .invalid w => s!"invalid {w.summary}"
   | .refused .unmatched => "refused unmatched"
-  | .refused (.answerBreaks rs) => s!"refused answerBreaks {rs}"
+  | .refused .answerBreaks => "refused answerBreaks"
   | .refused .clockBackwards => "refused clockBackwards"
   | .refused .timerNotDue => "refused timerNotDue"
   | .refused .timerLate => "refused timerLate"
@@ -246,9 +261,9 @@ def react (s : State v) (ev : v.event.den0) : State v × List (Requester × Effe
   ({ s with records, machines := x.1 }, effs)
 
 def invariants (s : State v) : List InvariantRule :=
-  (broken (v.invariants.fn (s.records, ()))).map (InvariantRule.mk none) ++
+  (broken (rulesAt v.invariants s.records)).map (InvariantRule.mk none) ++
     s.machines.toSigma.flatMap fun ⟨m, insts⟩ =>
-      (insts.1.flatMap fun i => broken (m.invariants.fn (.inl (s.records, i.key, i.state, s.now, ()), ()))).map
+      (insts.1.flatMap fun i => broken (rulesAt m.invariants (.inl (s.records, i.key, i.state, s.now, ())))).map
         (InvariantRule.mk (some m.name))
 
 structure Acc (v : ServiceV) where
@@ -322,13 +337,17 @@ def queryContext {r i c : Ty} (s : State v) (records : r.den0) (caller : (Ty.ori
     (Ty.queryContext r c i).den0 :=
   .inl (records, caller, input, s.now, ())
 
-def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : Fun (Ty.fn [i] Ty.rules))
+def admit {i : Ty} (callers : List (Ty.origin v.caller).den0) (accepts : List (RuleV i))
     (caller : (Ty.origin v.caller).den0) (input : i.den0) : Option Inadmissible :=
   if callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) then
-    match broken (accepts.fn (input, ())) with
+    match broken (rulesAt accepts input) with
     | [] => none
     | r :: rs => some (.rules (r :: rs))
   else some .callers
+
+/-- What a command's `ensures` rules see: its context and the records after its events. -/
+def afterCtx {r i c : Ty} (cx : (Ty.commandContext r c i).den0) (records : r.den0) : (Ty.after r c i).den0 :=
+  .inl (cx, records, ())
 
 def okNil {j : Ty} : (Ty.result Ty.nil j).den0 := .inl (.inl (), ())
 
@@ -348,7 +367,7 @@ def execCommand (a : Acc v) (x : CommandV v.records v.event v.caller) (caller : 
     match x.decide.fn (cx, ()) with
     | .inl (events, ()) => do
       let a ← applyEvents a events
-      match broken (x.ensures.fn (cx, a.state.records, ())) with
+      match broken (rulesAt x.ensures (afterCtx cx a.state.records)) with
       | n :: ns => .error (.ensures x.name (n :: ns))
       | [] => .ok (.accepted a)
     | .inr (.inl (j, ())) => .ok (.rejected a j)
@@ -521,11 +540,11 @@ def begin (s : State v) : Input v → Begun v
     | none => .done (.refused .unmatched)
     | some p => match Ty.same t (answerTy p.request.output p.request.rejection) with
       | none => .done (.refused .unmatched)
-      | some ⟨h⟩ => match broken (p.request.holds (h ▸ value)) with
-        | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
-        | [] =>
+      | some ⟨h⟩ =>
+        if p.request.holds (h ▸ value) then
           let s' := s.filterPending (·.id != to)
           .cascade (applyEvents { state := s' } (p.request.onAnswer.fn (h ▸ value, ())))
+        else .done (.refused .answerBreaks)
   | .event i value => .cascade (applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())])
   | .clock time t =>
     match clockRefusal s time with
@@ -581,9 +600,9 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
     | .answer to ⟨t, value⟩ =>
         (h = .refused .unmatched ∧ ∀ p, s.pending.find? (·.id == to) = some p →
           Ty.same t (answerTy p.request.output p.request.rejection) = none) ∨
-        ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection, ∃ rs,
-          s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = rs ∧ rs ≠ [] ∧
-          h = .refused (.answerBreaks rs)
+        ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
+          s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = false ∧
+          h = .refused .answerBreaks
     | .event .. => False
     | .clock time t =>
         (∃ why, clockRefusal s time = some why ∧ h = .refused why) ∨
@@ -610,8 +629,8 @@ theorem done_inv {s : State v} {x : Input v} {h : Halt} (hb : begin s x = .done 
       · cases hb; rename_i hs; exact .inl ⟨rfl, fun p' hp => by rw [hf] at hp; cases hp; exact hs⟩
       · rename_i e _
         split at hb
-        · cases hb; rename_i r rs hbr; exact .inr ⟨p, e, _, hf, hbr, nofun, rfl⟩
         · cases hb
+        · cases hb; rename_i hbr; exact .inr ⟨p, e, hf, by simpa using hbr, rfl⟩
   | event => simp only [begin] at hb; cases hb
   | clock time t =>
     simp only [begin] at hb
@@ -627,7 +646,7 @@ def Starts (s : State v) : Input v → Except Fault (Acc v) → Prop
       execCommand { state := s } (v.commands.get i) (outside caller) input = .ok (.accepted b)
   | .query .., _ => False
   | .answer to ⟨t, value⟩, a => ∃ p : Pending v.event, ∃ e : t = answerTy p.request.output p.request.rejection,
-      s.pending.find? (·.id == to) = some p ∧ broken (p.request.holds (e ▸ value)) = [] ∧
+      s.pending.find? (·.id == to) = some p ∧ p.request.holds (e ▸ value) = true ∧
       applyEvents { state := s.filterPending (·.id != to) }
         (p.request.onAnswer.fn (e ▸ value, ())) = a
   | .event i value, a => applyEvents { state := s } [(v.subscriptions.get i).wrap.fn (value, ())] = a
@@ -651,8 +670,8 @@ theorem cascade_inv {s : State v} {x : Input v} {a : Except Fault (Acc v)}
       · cases h
       · rename_i e _
         split at h
-        · cases h
         · cases h; rename_i hb; exact ⟨p, e, hf, hb, rfl⟩
+        · cases h
   | event => simp only [begin] at h; cases h; rfl
   | clock time t =>
     simp only [begin] at h

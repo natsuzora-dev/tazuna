@@ -28,9 +28,9 @@ fn rank() -> tazuna.Command(
   tazuna.command(
     name: "rank",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(_c: CommandContext(Records, Caller, Int)) { Ok([Ranked]) },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -43,7 +43,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_r) { [] },
+    invariants: [],
     responses: [],
     cascade: 10,
     scenarios: [],

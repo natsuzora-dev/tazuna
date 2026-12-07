@@ -186,8 +186,11 @@ pub fn captures(ids: bag.Bag(Int)) -> #(bag.Bag(Event), Int, Option(Event)) {
   #(closed, bag.size(opened) + bag.size(titled) + firsts(1), wrap(Closed(2)))
 }
 
-pub fn rules(n: Int, wait: Duration) -> tazuna.Rules {
-  [#("positive", n > 0), #("waits", wait != duration.milliseconds(0))]
+pub fn rules(wait: Duration) -> List(tazuna.Rule(Int)) {
+  [
+    tazuna.rule("positive", fn(n: Int) { n > 0 }),
+    tazuna.rule("waits", fn(_n: Int) { wait != duration.milliseconds(0) }),
+  ]
 }
 
 pub fn library() -> Bool {
@@ -203,17 +206,17 @@ pub fn kept_fills(
   tazuna.Query(Int, Nil, Int, Int, tazuna.OutsideOnly),
 ) {
   let piped =
-    fn(i: Int) { [#("big", i > n)] }
+    fn(c: tazuna.QueryContext(Int, Nil, Int)) { c.input + n }
     |> tazuna.query(
       name: "piped",
       callers: tazuna.outside(Nil, []),
-      resolve: fn(c) { c.input },
+      accepts: [],
     )
   let used = {
     use c <- tazuna.query(
       name: "used",
       callers: tazuna.outside(Nil, []),
-      accepts: fn(_) { [] },
+      accepts: [],
     )
     c.input + n
   }
@@ -230,7 +233,7 @@ pub fn kept_alternatives(
       tazuna.query(
         name: "q",
         callers: tazuna.outside(Nil, []),
-        accepts: fn(_) { [] },
+        accepts: [],
         resolve: fn(c) { c.input + n },
       )
   }

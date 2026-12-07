@@ -91,7 +91,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [notify()],
-    invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
+    invariants: [
+      tazuna.rule("not negative", fn(records: Records) { records.total >= 0 }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -116,13 +118,15 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -137,9 +141,9 @@ fn audit() -> tazuna.Command(
   tazuna.command(
     name: "audit",
     callers: tazuna.own(),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(_ctx: CommandContext(Records, Caller, Int)) { Ok([]) },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -178,7 +182,7 @@ fn probe() -> tazuna.Service(Marks) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_records: Marks) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -205,11 +209,11 @@ fn open() -> tazuna.Command(
   tazuna.command(
     name: "open",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Opened(instant.add(ctx.now, duration.milliseconds(1000)))])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -224,11 +228,11 @@ fn mark() -> tazuna.Command(
   tazuna.command(
     name: "mark",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       Ok([Marked(instant.add(ctx.now, duration.milliseconds(50)))])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -243,7 +247,7 @@ fn check() -> tazuna.Command(
   tazuna.command(
     name: "check",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Marks, Caller, Int)) {
       case ctx.records.h, ctx.records.at {
         Some(h), Some(at) ->
@@ -271,7 +275,7 @@ fn check() -> tazuna.Command(
         _, _ -> Error(Miss)
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 

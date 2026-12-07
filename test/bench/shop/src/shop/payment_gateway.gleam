@@ -42,6 +42,6 @@ pub fn refund() -> tazuna.ExternalCommand(Refund, Nil, ChargeRefused) {
 
 pub fn risk_score() -> tazuna.ExternalQuery(RiskQuestion, Int) {
   tazuna.external_query(name: "risk score", ensures: fn(_question, score) {
-    [#("score is 0 to 100", score >= 0 && score <= 100)]
+    score >= 0 && score <= 100
   })
 }

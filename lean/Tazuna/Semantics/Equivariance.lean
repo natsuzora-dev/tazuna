@@ -356,6 +356,9 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     rintro ⟨n, ⟨⟩⟩ ⟨n', ⟨⟩⟩ ⟨hn, -⟩
     obtain rfl : n = n' := hn
     exact .inl ⟨n, rfl, rfl⟩
+  | rule =>
+    rintro ⟨n, f, ⟨⟩⟩ ⟨n', f', ⟨⟩⟩ ⟨hn, hf, -⟩
+    exact ⟨hn, hf⟩
   | command =>
     rintro ⟨n, cl, acc, dec, ens, ⟨⟩⟩ ⟨n', cl', acc', dec', ens', ⟨⟩⟩ ⟨hn, hcl, hacc, hdec, hens, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
@@ -363,7 +366,8 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, -, hcl', hacc', hdec', hens'⟩ := CommandV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hdec' hens'
     cases eq_of_heq hacc'; cases eq_of_heq hdec'; cases eq_of_heq hens'
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, hacc, hdec, hens⟩
+    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hdec,
+      fun x hx => (forall2_self hens x hx).2⟩
   | query =>
     rintro ⟨n, cl, acc, res, ⟨⟩⟩ ⟨n', cl', acc', res', ⟨⟩⟩ ⟨hn, hcl, hacc, hres, -⟩
     refine ⟨congrArg Subtype.val hn, fun he => ?_⟩
@@ -371,7 +375,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, -, hcl', hacc', hres'⟩ := QueryV.mk.inj (congrArg Subtype.val he)
     dsimp only at hcl' hacc' hres'
     cases eq_of_heq hacc'; cases eq_of_heq hres'
-    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, hacc, hres⟩
+    exact ⟨(congrArg (Ty.rel0 R _ _) hcl').mpr hcl, fun x hx => (forall2_self hacc x hx).2, hres⟩
   | outside =>
     rintro ⟨x, xs, ⟨⟩⟩ ⟨y, ys, ⟨⟩⟩ ⟨hx, hxs, -⟩
     exact rel0_outsides (xs := _ :: _) (ys := _ :: _)
@@ -391,7 +395,8 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     obtain ⟨-, -, -, hins', hini', hon', htm', heff', hinv'⟩ := MachineV.mk.inj he
     cases eq_of_heq hins'; cases eq_of_heq hon'; cases eq_of_heq htm'; cases eq_of_heq heff'; cases eq_of_heq hinv'
     have hi := Ty.rel0_down (Ty.isData_inst (Prim.dataOf h rfl) (.param 3) rfl) hini
-    exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl, hinv⟩
+    exact ⟨hins, hon, htm rfl, (congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, heff rfl,
+      fun x hx => (forall2_self hinv x hx).2⟩
   | timers =>
     rintro ⟨f, fir, ⟨⟩⟩ ⟨f', fir', ⟨⟩⟩ ⟨hf, -, -⟩ he t ht
     simp only [Prim.den, Option.some.injEq] at he
@@ -442,7 +447,7 @@ theorem Prim.den_rel (p : Prim) (args : List Ty) (h : p.ok args = true) :
     exact ⟨(congrArg (Ty.rel0 R _ _) (eq_of_heq hini')).mpr hi, happ, fun x hx => forall2_self hsubs x hx rfl,
       Self.commands_of (forall2_self hds), Self.queries_of (forall2_self hds),
       fun m hm => (forall2_self hms m hm).2 rfl, fun x hx => (forall2_self hxs x hx).2 rfl,
-      fun x hx => forall2_self hrsp x hx rfl, hinv⟩
+      fun x hx => forall2_self hrsp x hx rfl, fun x hx => (forall2_self hinv x hx).2⟩
   | subscribe =>
     rintro ⟨n, w, ⟨⟩⟩ ⟨n', w', ⟨⟩⟩ ⟨-, hw, -⟩ h
     simp only [Prim.den] at h

@@ -116,6 +116,7 @@ def applied (n : String) (args : List String) : String :=
 def PreludeTy.doc : PreludeTy → Option String
   | .origin => some "Who runs a command or query: `Outside(caller)` for a request line from outside, whose `caller` is the value the line names, or `Own` for the service itself, through a machine's or reaction's `send_command` or `send_query`. `ctx.caller` is the one that ran."
   | .applyContext => some "What `apply` sees: the records before the event, and the time of the step that applies it."
+  | .after => some "What a command's `ensures` rules see: the command's context, and the records right after its events are applied."
   | .commandContext => some "What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh."
   | .queryContext => some "What `resolve` sees: the records, its caller and input, and the time of the step that runs it."
   | .machineContext => some "What a machine's functions see of one instance: the records, its key and state, and the time of the step. `on` and `effect` see the records after the event is applied; `invariants` see them once the step's cascade ends."
@@ -128,21 +129,6 @@ def PreludeTy.doc : PreludeTy → Option String
   | .outsideOnly => some "The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one."
   | .nil | .result | .option | .next | .pickError | .pendingEntry => none
 
-/-- A declared type has no name without the type table, so it shows as a hole, as a type parameter does: `toTy`
-rejects either. -/
-def Ty.surface (t : Ty) : Surface.SurfaceTy :=
-  match _h : t.head with
-  | .tuple ts => .tuple (ts.attach.map fun ⟨u, _⟩ => Ty.surface u)
-  | .fn ps r => .fn (ps.attach.map fun ⟨u, _⟩ => Ty.surface u) (Ty.surface r)
-  | .named n args => .con n (args.attach.map fun ⟨u, _⟩ => Ty.surface u)
-  | .decl .. | .param _ => .hole (reprStr t)
-termination_by sizeOf t
-decreasing_by all_goals exact Ty.sizeOf_head t _ (by simp_all [TyHead.parts])
-
-def builtinAliases : List (Surface.AliasDef × String) :=
-  [ (⟨"tazuna.Rules", [], Ty.rules.surface, ⟨0, 0⟩⟩,
-      "Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#(\"name\", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).") ]
-
 inductive Prim where
   | length
   | bagFromList | bagInsert | bagSize | bagFilter | bagMap | bagCount | bagSum | bagAny | bagAll | bagContains
@@ -152,7 +138,7 @@ inductive Prim where
   | dateFromEpochDay | dateAddDays | dateDaysBetween
   | durationMilliseconds | durationSeconds | durationMinutes | durationHours | durationAdd
   | instantAdd | instantDiff | instantIsBefore | instantIsAfter
-  | require | tableLookup
+  | require | tableLookup | rule
   | spec | service | anyService | command | query | outside | own | outsideAndOwn | machine | anyMachine | timers | noTimers | lateByAtMost | noBound
   | reaction
   | external | externalCommand | externalQuery | source
@@ -268,6 +254,10 @@ def sig : Prim → PrimSig :=
       ["k", "v", "a", "e"],
       [p "table" (.table k v), p "key" k, ⟨some "or", "rejection", param 3⟩, l "then" (.fn [v] (.result (param 2) (param 3)))],
       .result (param 2) (param 3), [0], false⟩
+  | .rule =>
+    { name := "rule",
+      doc := "A rule named `name` that holds of a subject where `holds` gives True. A fault, a refusal, a target and a trace file name the rule by its name, which the structure gives when the spec is built, so no step can compute one.",
+      tvars := ["subject"], dataArgs := true, params := [p "name" .str, p "holds" (kept (.fn [a] .bool))], ret := .dsl .rule [a] }
   | .spec =>
     { name := "spec", doc := "The spec: its services and the externals they talk to.",
       tvars := [],
@@ -280,7 +270,7 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str, l "initial" a, l "apply" (kept (.fn [.applyContext a, b] a)),
         l "declarations" (.list (.dsl .declared [a, b, param 2])), l "subscriptions" (.list (.dsl .subscription [b])),
         l "machines" (.list (.dsl .anyMachine [a, b])),
-        l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (kept (.fn [a] Ty.rules)),
+        l "reactions" (.list (.dsl .reaction [a, b])), l "invariants" (.list (.dsl .rule [a])),
         l "responses" (.list (.dsl .response [a, b])), l "cascade" .int,
         l "scenarios" (.list (.dsl .scenario [a, b, param 2]))],
       ret := .dsl .service [a] }
@@ -293,14 +283,14 @@ def sig : Prim → PrimSig :=
     { name := "command",
       doc := "A command, named by a string literal: an origin `callers` does not list or input breaking `accepts` makes it Invalid; `decide` accepts with events or rejects. An Invalid request from outside gets an answer that says why and changes nothing; an Invalid own command faults the step with `Fault.invalidEffect`. `ensures` is checked only when `decide` accepts, on the records right after the command's events are applied and before the own commands and queries they start run; a broken rule faults the step with `Fault.ensures`. `callers` names the outside callers that may send it and whether the service sends it itself (`outside`, `own` or `outside_and_own`); only a command whose callers include `Own` goes to `send_command`. The service that lists it owns it.",
       tvars := ["records", "event", "caller", "input", "rejection", "reach"], dataArgs := true, needsEq := [2],
-      params := [l "name" .str, l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (kept (.fn [param 3] Ty.rules)),
+      params := [l "name" .str, l "callers" (.dsl .callers [param 2, param 5]), l "accepts" (.list (.dsl .rule [param 3])),
         l "decide" (kept (.fn [.commandContext a (param 2) (param 3)] (.result (.list b) (param 4)))),
-        l "ensures" (kept (.fn [.commandContext a (param 2) (param 3), a] Ty.rules))],
+        l "ensures" (.list (.dsl .rule [.after a (param 2) (param 3)]))],
       ret := .dsl .command [a, b, param 2, param 3, param 4, param 5] }
   | .query =>
     { name := "query", doc := "A query, named by a string literal: it answers from the records, writes nothing and makes no ids, so `resolve` sees no source of fresh ids. `callers` works as a command's does, with `send_query`. The service that lists it owns it.",
       tvars := ["records", "caller", "input", "output", "reach"], dataArgs := true, needsEq := [1],
-      params := [l "name" .str, l "callers" (.dsl .callers [b, param 4]), l "accepts" (kept (.fn [param 2] Ty.rules)),
+      params := [l "name" .str, l "callers" (.dsl .callers [b, param 4]), l "accepts" (.list (.dsl .rule [param 2])),
         l "resolve" (kept (.fn [.queryContext a b (param 2)] (param 3)))],
       ret := .dsl .query [a, b, param 2, param 3, param 4] }
   | .outside =>
@@ -322,7 +312,7 @@ def sig : Prim → PrimSig :=
         l "on" (kept (.fn [.machineContext a (param 2) (param 3), b] (.next (param 3)))),
         l "timers" (.dsl .timers [a, param 2, param 3]),
         l "effect" (keptEffects (.fn [.machineContext a (param 2) (param 3)] (.list (.dsl .effect [b])))),
-        l "invariants" (kept (.fn [.machineContext a (param 2) (param 3)] Ty.rules))],
+        l "invariants" (.list (.dsl .rule [.machineContext a (param 2) (param 3)]))],
       ret := .dsl .machine [a, b, param 2, param 3] }
   | .anyMachine =>
     { name := "any_machine",
@@ -363,9 +353,9 @@ def sig : Prim → PrimSig :=
       params := [l "name" .str], ret := .dsl .externalCommand [a, b, param 2] }
   | .externalQuery =>
     { name := "external_query",
-      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy. The external that lists it owns it; check requires one to.",
+      doc := "A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to.",
       tvars := ["input", "output"], dataArgs := true,
-      params := [l "name" .str, l "ensures" (kept (.fn [a, b] Ty.rules))],
+      params := [l "name" .str, l "ensures" (kept (.fn [a, b] .bool))],
       ret := .dsl .externalQuery [a, b] }
   | .source =>
     { name := "source", doc := "Events named `name`, of the service or external that declares the source. The declaration gives subscribers only a name and an event type; tazuna does not check the declarer's own events against it.",
@@ -638,7 +628,7 @@ def module : Prim → DslModule
   | .durationAdd => .duration
   | .instantAdd | .instantDiff | .instantIsBefore | .instantIsAfter => .instant
   | .length => .string
-  | .require | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .anyMachine | .timers | .noTimers
+  | .require | .rule | .spec | .service | .anyService | .command | .query | .outside | .own | .outsideAndOwn | .machine | .anyMachine | .timers | .noTimers
   | .lateByAtMost | .noBound | .reaction
   | .external | .externalCommand | .externalQuery | .source | .declareCommand | .declareQuery | .declareSource
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery

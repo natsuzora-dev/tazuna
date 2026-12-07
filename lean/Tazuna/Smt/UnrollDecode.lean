@@ -304,15 +304,14 @@ theorem after_rel_matched {n : Nat} {hc : v.caller.isData = true} {S : SymState 
     | answer o =>
       generalize step v s _ = r at hrel ⊢
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
-      simp only [StepOut.after, holds_andT, holds_allT_rules]
+      simp only [StepOut.after, holds_andT]
       split at hrel
-      · rename_i m ms hr
-        subst hrel
-        have hn : ¬ brokenIn M o.rules = [] := by simp [hr]
-        exact ⟨⟨fun h => absurd h.1 hn, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hn⟩
       · rename_i hr
         have fin := finished_after hrel (now := S.now) hR.now
         exact ⟨⟨fun h => fin.1.1 h.2, fun h => ⟨hr, fin.1.2 h⟩⟩, fun h => fin.2 h.2⟩
+      · rename_i hr
+        subst hrel
+        exact ⟨⟨fun h => absurd h.1 hr, fun h => by simp [Outcome.taken] at h⟩, fun h => absurd h.1 hr⟩
   | event i sv =>
     obtain ⟨value, rfl, -⟩ := decode_event hx
     cases out with

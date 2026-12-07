@@ -10,7 +10,7 @@
    }
  }
  
-@@ -74,6 +74,10 @@
+@@ -76,6 +76,10 @@
    tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) { [] })
  }
  
@@ -21,7 +21,7 @@
  fn notify() -> tazuna.Reaction(Records, Event) {
    tazuna.reaction(
      name: "notify",
-@@ -81,7 +85,7 @@
+@@ -83,7 +87,7 @@
        case e {
          Added(got) -> [
            tazuna.request_command(command: send(), input: got, on_answer: fn(_a) {
@@ -30,7 +30,7 @@
            }),
            tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
              []
-@@ -99,6 +103,11 @@
+@@ -101,6 +105,11 @@
      name: "recheck",
      react: fn(_c: tazuna.ReactionContext(Records), e: Event) {
        case e {
@@ -42,7 +42,7 @@
          Added(got) -> [
            tazuna.send_command(command: audit(), input: got, on_answer: fn(_a) {
              [Audited(got)]
-@@ -110,11 +119,6 @@
+@@ -112,11 +121,6 @@
            ),
            audit_noting(got, 0),
          ]

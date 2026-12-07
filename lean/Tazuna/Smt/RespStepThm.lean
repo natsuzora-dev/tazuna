@@ -321,8 +321,8 @@ theorem rel_leaf {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sh
     | answer o =>
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       split at hrel
+      · rename_i hr; exact .inr ⟨_, rfl, hr, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
       · subst hrel; exact .inl ⟨rfl, rfl, nofun⟩
-      · rename_i hr; exact .inr ⟨_, rfl, (holds_allT_rules _).2 hr, _, _, by rfl, by rfl, by exact hR.now, hrel⟩
   | unmatched t to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
     cases out with

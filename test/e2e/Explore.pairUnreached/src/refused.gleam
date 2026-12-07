@@ -53,7 +53,7 @@ fn scorer() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [lookup()],
-    invariants: fn(_r: Records) { [] },
+    invariants: [],
     responses: [],
     cascade: 2,
     scenarios: [],
@@ -78,19 +78,17 @@ fn ask() -> tazuna.Command(
   tazuna.command(
     name: "ask",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Asked(ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Int), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
 fn score() -> tazuna.ExternalQuery(Int, Int) {
   tazuna.external_query(name: "score", ensures: fn(_amount: Int, s: Int) {
-    [#("at most 100", s <= 100)]
+    s <= 100
   })
 }
 

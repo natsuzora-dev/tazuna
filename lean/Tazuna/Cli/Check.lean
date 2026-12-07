@@ -162,14 +162,12 @@ def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : Lis
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules)
-    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, hc : nameFindings,
+    match h : Ir.SpecV.illegal p.types s p.defs.handles p.defs.sites Ir.ServiceV.sentHandles, nameFindings,
         hm : modelFindings with
     | [], [], [] =>
-      have hrules : ∀ v ∈ s.services, v.ruleNameRules = [] := fun v hv =>
-        List.flatMap_eq_nil_iff.1 (List.append_eq_nil_iff.1 (List.append_eq_nil_iff.1 hc).1).1 v hv
       if htys : s.services.all (·.loadedTys) = true then
         if hw : s.services.all (·.wireOk) = true then
-          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h hrules,
+          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
             Ir.handles_ok h, hself⟩, rfl, hm⟩
         else
           internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"

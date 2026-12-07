@@ -28,7 +28,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) { [#("under 50", records.total < 50)] },
+    invariants: [
+      tazuna.rule("under 50", fn(records: Records) { records.total < 50 }),
+    ],
     responses: [],
     cascade: 3,
     scenarios: [basic()],
@@ -39,11 +41,11 @@ fn add() -> tazuna.Command(Records, Event, Caller, Int, Nil, tazuna.OutsideOnly)
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 

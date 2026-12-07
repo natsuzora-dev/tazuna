@@ -55,14 +55,16 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(c.input < 100, or: TooBig)
       Ok([Added(c.input), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -70,7 +72,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     resolve: fn(c: QueryContext(Records, Caller, Nil)) { c.records.total },
   )
 }
@@ -79,7 +81,7 @@ fn find() -> tazuna.Query(Records, Caller, String, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "find",
     callers: tazuna.outside(User, []),
-    accepts: fn(_s) { [] },
+    accepts: [],
     resolve: fn(c: QueryContext(Records, Caller, String)) { c.records.total },
   )
 }
@@ -88,7 +90,7 @@ fn seen() -> tazuna.Query(Records, Caller, Id, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "seen",
     callers: tazuna.outside(User, []),
-    accepts: fn(_id) { [] },
+    accepts: [],
     resolve: fn(c: QueryContext(Records, Caller, Id)) { c.records.total },
   )
 }
@@ -139,7 +141,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _ -> []
       }
     },
-    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
+    invariants: [],
   )
 }
 
@@ -157,7 +159,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(watch())],
     reactions: [],
-    invariants: fn(r: Records) { [#("under 50", r.total < 50)] },
+    invariants: [tazuna.rule("under 50", fn(r: Records) { r.total < 50 })],
     responses: [],
     cascade: 3,
     scenarios: [basic()],

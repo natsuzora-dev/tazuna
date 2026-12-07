@@ -50,7 +50,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -75,12 +75,12 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Added]) },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("not seven", records.count != 7)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("not seven", fn(records: Records) { records.count != 7 })]
 }

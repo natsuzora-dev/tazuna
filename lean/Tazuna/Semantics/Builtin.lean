@@ -190,6 +190,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .instantIsBefore, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from a) < (show Int from b)))
   | .instantIsAfter, _, _ => fun (a, b, ()) => Ty.ofBool (decide ((show Int from b) < (show Int from a)))
   | .require, _, _ => fun (holds, rejection, next, ()) => if Ty.toBool holds then next () else Ty.error rejection
+  | .rule, _, _ => fun (name, holds, ()) => { name, holds }
   | .spec, _, _ => fun (services, externals, ()) =>
     let services : List ServiceDecl := services
     let externals : List ExternalV := externals

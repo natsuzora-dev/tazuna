@@ -18,9 +18,9 @@ fn restock() -> tazuna.Command(Stock, Event, Nil, Int, Nil, tazuna.OutsideOnly) 
   tazuna.command(
     name: "restock",
     callers: tazuna.outside(Nil, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(_ctx) { Ok([]) },
-    ensures: fn(_ctx, _r) { [] },
+    ensures: [],
   )
 }
 

@@ -84,7 +84,6 @@ def Ir.Illegal.guide : Ir.Illegal → Guide
     "Key the table by plain values, such as an id or a tuple of them."⟩
   | .response => ⟨"Two responses of a service share a name.", "Rename one of the two responses."⟩
   | .ruleName => ⟨"Two rules of one owner share a name.", "Rename one of the two rules the message names."⟩
-  | .computedRuleName => ⟨"A rule's name is not a string literal.", "Write the name as a string literal."⟩
   | .tagLabel => ⟨"A field of a custom type is labelled `tag`, the key a variant's name takes on the wire.",
     "Rename the field labelled `tag`."⟩
   | .caseName => ⟨"Two names a file path holds differ only by ASCII case, or a name folds to `event`, `then` or `and`.",

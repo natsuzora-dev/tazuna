@@ -75,7 +75,7 @@ pub fn service() -> tazuna.Service(Records) {
     ],
     machines: [tazuna.any_machine(low_stock())],
     reactions: [allocate()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [an_arriving_order_is_answered_at_once()],
     cascade: 2,
     scenarios: [restocking_adds_up()],
@@ -153,22 +153,20 @@ pub fn restock() -> tazuna.Command(
   tazuna.command(
     name: "restock",
     callers: tazuna.outside(Staff, [Warehouse]),
-    accepts: fn(input: Restock) {
-      [
-        #("sku is given", input.sku != ""),
-        #("1 to 1000 units", input.quantity >= 1 && input.quantity <= 1000),
-      ]
-    },
+    accepts: [
+      tazuna.rule("sku is given", fn(input: Restock) { input.sku != "" }),
+      tazuna.rule("1 to 1000 units", fn(input: Restock) {
+        input.quantity >= 1 && input.quantity <= 1000
+      }),
+    ],
     decide: fn(ctx) { Ok([Restocked(ctx.input.sku, ctx.input.quantity)]) },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the units are on hand",
-          on_hand(after, ctx.input.sku)
-            == on_hand(ctx.records, ctx.input.sku) + ctx.input.quantity,
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the units are on hand", fn(after) {
+        on_hand(after.records, after.ctx.input.sku)
+        == on_hand(after.ctx.records, after.ctx.input.sku)
+        + after.ctx.input.quantity
+      }),
+    ],
   )
 }
 
@@ -184,9 +182,11 @@ pub fn reserve() -> tazuna.Command(
   tazuna.command(
     name: "reserve",
     callers: tazuna.own(),
-    accepts: fn(input: ReserveRequest) {
-      [#("at least one line", bag.size(input.lines) >= 1)]
-    },
+    accepts: [
+      tazuna.rule("at least one line", fn(input: ReserveRequest) {
+        bag.size(input.lines) >= 1
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, ReserveRequest)) {
       use <- tazuna.require(
         table.get(ctx.records.reservations, ctx.input.order) == Error(Nil),
@@ -196,14 +196,12 @@ pub fn reserve() -> tazuna.Command(
       use <- tazuna.require(bag.size(short) == 0, or: OutOfStock(short))
       Ok([StockReserved(ctx.input.order, ctx.input.lines)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the order holds its lines",
-          table.get(after.reservations, ctx.input.order) == Ok(ctx.input.lines),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the order holds its lines", fn(after) {
+        table.get(after.records.reservations, after.ctx.input.order)
+        == Ok(after.ctx.input.lines)
+      }),
+    ],
   )
 }
 
@@ -227,7 +225,7 @@ pub fn release() -> tazuna.Command(
   tazuna.command(
     name: "release",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use lines <- table.lookup(
         ctx.records.reservations,
@@ -236,14 +234,11 @@ pub fn release() -> tazuna.Command(
       )
       Ok([StockReleased(ctx.input, lines)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the reservation is gone",
-          table.get(after.reservations, ctx.input) == Error(Nil),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the reservation is gone", fn(after) {
+        table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+      }),
+    ],
   )
 }
 
@@ -259,7 +254,7 @@ pub fn pick() -> tazuna.Command(
   tazuna.command(
     name: "pick",
     callers: tazuna.outside(Warehouse, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _lines <- table.lookup(
         ctx.records.reservations,
@@ -268,14 +263,11 @@ pub fn pick() -> tazuna.Command(
       )
       Ok([Picked(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the order no longer holds stock",
-          table.get(after.reservations, ctx.input) == Error(Nil),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the order no longer holds stock", fn(after) {
+        table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+      }),
+    ],
   )
 }
 
@@ -289,7 +281,7 @@ pub fn stock_level() -> tazuna.Query(
   tazuna.query(
     name: "stock level",
     callers: tazuna.outside(Staff, [Warehouse]),
-    accepts: fn(_sku) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.stock, ctx.input) {
         Ok(units) -> Some(units)
@@ -331,14 +323,14 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
         ]
       }
     },
-    invariants: fn(ctx) {
-      [
-        #("low means under the mark", case ctx.state {
+    invariants: [
+      tazuna.rule("low means under the mark", fn(ctx) {
+        case ctx.state {
           Low -> on_hand(ctx.records, ctx.key) < low_mark
           Plenty -> True
-        }),
-      ]
-    },
+        }
+      }),
+    ],
   )
 }
 
@@ -379,18 +371,16 @@ fn allocate() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "stock is never negative",
-      table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 }),
-    ),
-    #(
-      "every reservation holds a line",
+    tazuna.rule("stock is never negative", fn(records: Records) {
+      table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 })
+    }),
+    tazuna.rule("every reservation holds a line", fn(records: Records) {
       table.all(records.reservations, satisfying: fn(_order, lines) {
         bag.size(lines) >= 1
-      }),
-    ),
+      })
+    }),
   ]
 }
 

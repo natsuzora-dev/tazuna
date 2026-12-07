@@ -34,16 +34,14 @@ pub fn restock_product() -> Command(
   tazuna.command(
     name: "restock product",
     callers: tazuna.outside(caller.Staff, []),
-    accepts: fn(input: Delivery) {
-      [
-        #("sku is not empty", input.sku != ""),
-        #("units are positive", input.units > 0),
-      ]
-    },
+    accepts: [
+      tazuna.rule("sku is not empty", fn(input: Delivery) { input.sku != "" }),
+      tazuna.rule("units are positive", fn(input: Delivery) { input.units > 0 }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, Delivery)) {
       Ok([state.ProductRestocked(sku: ctx.input.sku, units: ctx.input.units)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Delivery), _after) { [] },
+    ensures: [],
   )
 }
 
@@ -58,7 +56,7 @@ pub fn hold_stock() -> Command(
   tazuna.command(
     name: "hold stock",
     callers: tazuna.own(),
-    accepts: fn(_input) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Hold)) {
       let Hold(order:, lines:) = ctx.input
       let stock = ctx.records.stock
@@ -79,6 +77,6 @@ pub fn hold_stock() -> Command(
         False -> Ok([state.StockHoldFailed(order:)])
       }
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Hold), _after) { [] },
+    ensures: [],
   )
 }

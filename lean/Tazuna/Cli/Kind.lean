@@ -274,8 +274,7 @@ def Ir.Inadmissible.fields (w : Ir.Inadmissible) : List (LineField × Json) :=
 
 def Ir.NotEnabled.fields (w : Ir.NotEnabled) : List (LineField × Json) :=
   (.cause, Json.str w.tag.name) :: match w with
-    | .answerBreaks rs => [(.rules, rulesJson rs)]
-    | .unmatched | .clockBackwards | .timerNotDue | .timerLate => []
+    | .answerBreaks | .unmatched | .clockBackwards | .timerNotDue | .timerLate => []
 
 def Ir.Unaccepted.fields : Ir.Unaccepted → List (LineField × Json)
   | .inadmissible w => w.fields

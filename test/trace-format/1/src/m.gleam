@@ -74,7 +74,7 @@ fn counter() -> tazuna.Service(Records) {
     ],
     machines: [tazuna.any_machine(watch())],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 3,
     scenarios: [basic()],
@@ -110,14 +110,16 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
       Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, "tag"))])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -136,13 +138,11 @@ fn note() -> tazuna.Command(
   tazuna.command(
     name: "note",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Note)) {
       Ok([Noted(ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Note), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -150,7 +150,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
   )
 }
@@ -166,16 +166,14 @@ fn pair() -> tazuna.Command(
   tazuna.command(
     name: "pair",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "first")),
         Made(tazuna.fresh(ctx.fresh, "second")),
       ])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -183,7 +181,7 @@ fn is_first() -> tazuna.Query(Records, Caller, Id, Bool, tazuna.OutsideOnly) {
   tazuna.query(
     name: "is_first",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       ctx.records.first == Some(ctx.input)
     },
@@ -236,12 +234,12 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _ -> []
       }
     },
-    invariants: fn(_ctx: tazuna.MachineContext(Records, Int, Phase)) { [] },
+    invariants: [],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("under 50", records.total < 50)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {

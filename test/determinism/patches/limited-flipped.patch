@@ -9,12 +9,14 @@
  fn add() -> tazuna.Command(
    Records,
    Event,
-@@ -42,7 +44,7 @@
-   tazuna.command(
+@@ -43,8 +45,8 @@
      name: "add",
      callers: tazuna.outside(User, []),
--    accepts: fn(got: Int) { [#("positive", got > 0), #("small", got <= 3)] },
-+    accepts: fn(got: Int) { [#("positive", 0 < got), #("small", most >= got)] },
+     accepts: [
+-      tazuna.rule("positive", fn(got: Int) { got > 0 }),
+-      tazuna.rule("small", fn(got: Int) { got <= 3 }),
++      tazuna.rule("positive", fn(got: Int) { 0 < got }),
++      tazuna.rule("small", fn(got: Int) { most >= got }),
+     ],
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-       [#("grows", r.total > c.records.total)]
+     ensures: [

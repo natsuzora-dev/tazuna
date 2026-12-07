@@ -84,7 +84,7 @@ def StepOut.after {L : Layout} {v : ServiceV} {n : Nat} (S : SymState L v (shape
     (andT (.or (.not admitted) (allT (o.decided.ensures.map (·.2)))) (.or (.not reached) o.finish.ok),
       SymState.ite reached (o.finish.state S.now) { S with fresh := .add S.fresh (.int 1) })
   | .query .., .query _ => (tt, S)
-  | .answer .., .answer o => (andT (allT (o.rules.map (·.2))) o.finish.ok, o.finish.state S.now)
+  | .answer .., .answer o => (andT o.holds o.finish.ok, o.finish.state S.now)
   | .unmatched .., .unmatched _ => (.bool false, S)
   | .event .., .event o => (o.ok, o.state S.now)
   | .clock time _, .clock o => (andT o.taken o.finish.ok, o.finish.state time)

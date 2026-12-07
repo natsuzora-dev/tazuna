@@ -184,7 +184,7 @@ def faultSlots : FaultKind → List Slot
 def haltSlots : Halt.Tag → List Slot
   | .answered | .rejected => []
   | .invalid => [narrowed .cause inadmissibleTags, onTag .rules [.cause] [Inadmissible.Tag.rules.name]]
-  | .refused => [narrowed .cause notEnabledTags, onTag .rules [.cause] [NotEnabled.Tag.answerBreaks.name]]
+  | .refused => [narrowed .cause notEnabledTags]
   | .fault => [req .fault, onTag .command [.fault] [FaultKind.ensures.name],
     onTag .request [.fault] [FaultKind.invalidEffect.name],
     ⟨.cause, .when [([.fault], [FaultKind.invalidEffect.name])], some unacceptedTags⟩,

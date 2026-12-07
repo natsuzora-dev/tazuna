@@ -71,7 +71,7 @@ fn service() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(reminder())],
     reactions: [mail()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [an_added_task_is_reminded_or_done_in_time()],
     cascade: 2,
     scenarios: [remind_the_open_task()],
@@ -124,20 +124,17 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(title) { [#("title is not empty", title != "")] },
+    accepts: [tazuna.rule("title is not empty", fn(title) { title != "" })],
     decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.input)]) },
-    ensures: fn(ctx, after: Records) {
-      [
-        #(
-          "the new task is open",
-          table.get(after.tasks, new_task(ctx.fresh))
-            == Ok(Task(
-            title: ctx.input,
-            reminder: Pending(at: instant.add(ctx.now, time_to_remind())),
-          )),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the new task is open", fn(after) {
+        table.get(after.records.tasks, new_task(after.ctx.fresh))
+        == Ok(Task(
+          title: after.ctx.input,
+          reminder: Pending(at: instant.add(after.ctx.now, time_to_remind())),
+        ))
+      }),
+    ],
   )
 }
 
@@ -152,16 +149,16 @@ fn complete() -> tazuna.Command(
   tazuna.command(
     name: "complete",
     callers: tazuna.outside(User, []),
-    accepts: fn(_id) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use _task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Completed(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #("the task is gone", table.get(after.tasks, ctx.input) == Error(Nil)),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the task is gone", fn(after) {
+        table.get(after.records.tasks, after.ctx.input) == Error(Nil)
+      }),
+    ],
   )
 }
 
@@ -176,12 +173,12 @@ fn remind() -> tazuna.Command(
   tazuna.command(
     name: "remind",
     callers: tazuna.own(),
-    accepts: fn(_id) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use task <- table.lookup(ctx.records.tasks, ctx.input, or: NoSuchTask)
       Ok([Reminded(ctx.input, task.title)])
     },
-    ensures: fn(_ctx, _after) { [] },
+    ensures: [],
   )
 }
 
@@ -189,7 +186,7 @@ fn open_tasks() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "open tasks",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) {
       table.size(ctx.records.tasks)
     },
@@ -230,7 +227,9 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
         ]
       }
     },
-    invariants: fn(ctx) { [#("a due reminder went out", ctx.state == Waiting)] },
+    invariants: [
+      tazuna.rule("a due reminder went out", fn(ctx) { ctx.state == Waiting }),
+    ],
   )
 }
 
@@ -255,12 +254,11 @@ fn mail() -> tazuna.Reaction(Records, Event) {
   })
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "no title is empty",
-      table.all(records.tasks, satisfying: fn(_id, task) { task.title != "" }),
-    ),
+    tazuna.rule("no title is empty", fn(records: Records) {
+      table.all(records.tasks, satisfying: fn(_id, task) { task.title != "" })
+    }),
   ]
 }
 

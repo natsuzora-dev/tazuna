@@ -342,6 +342,16 @@ theorem broken_rel : {xs ys : Ty.rules.den0} → Ty.rel0 R Ty.rules xs ys → br
     rw [toBool_rel hb]
   | [], _ :: _, h | _ :: _, [], h => h.elim
 
+theorem rulesAt_rel {t : Ty} {x x' : t.den0} (hx : Ty.rel0 R t x x') :
+    {rs : List (RuleV t)} → RuleV.Self R rs → Ty.rel0 R Ty.rules (rulesAt rs x) (rulesAt rs x')
+  | [], _ => trivial
+  | r :: _, h => ⟨⟨rfl, (h r List.mem_cons_self).fn (x, ()) (x', ()) ⟨hx, trivial⟩, trivial⟩,
+      rulesAt_rel hx (fun y hy => h y (List.mem_cons_of_mem _ hy))⟩
+
+theorem broken_rulesAt_rel {t : Ty} {rs : List (RuleV t)} (h : RuleV.Self R rs) {x x' : t.den0}
+    (hx : Ty.rel0 R t x x') : broken (rulesAt rs x) = broken (rulesAt rs x') :=
+  broken_rel (rulesAt_rel hx h)
+
 theorem timerVal_rel {st : Ty} {x y : (Ty.option (Ty.timer st)).den0}
     (h : Ty.rel0 R (Ty.option (Ty.timer st)) x y) :
     Option.Rel (fun a b => R.point .ms a.1 b.1 ∧ Ty.rel0 R st a.2 b.2) (timerVal x) (timerVal y) := by
@@ -503,13 +513,13 @@ theorem rel0_outside {R : ValRen} {c : Ty} {x y : c.den0} (h : Ty.rel0 R c x y) 
 theorem rel0_own {R : ValRen} {c : Ty} : Ty.rel0 R (Ty.origin c) own own := ⟨⟩
 
 theorem admit_rel (hv : v.Equivariant) {R : ValRen} {i : Ty} {callers : List (Ty.origin v.caller).den0}
-    (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {accepts : Fun (Ty.fn [i] Ty.rules)}
-    (hacc : Fun.Rel R accepts accepts) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
+    (hcl : Ty.rel0 R (.list (Ty.origin v.caller)) callers callers) {accepts : List (RuleV i)}
+    (hacc : RuleV.Self R accepts) {c c' : (Ty.origin v.caller).den0} (hc : Ty.rel0 R (Ty.origin v.caller) c c') {x x' : i.den0}
     (hx : Ty.rel0 R i x x') : admit callers accepts c x = admit callers accepts c' x' := by
   unfold admit
   rw [forall2_any (q := (Ty.origin v.caller).deq0 c')
     (fun a b hab => Ty.rel0_deq (Ty.origin v.caller) (Ty.origin_comparable hv.caller) hc hab) hcl,
-    broken_rel (hacc.fn (x, ()) (x', ()) ⟨hx, trivial⟩)]
+    broken_rulesAt_rel hacc hx]
 
 theorem okNil_rel {R : ValRen} {j : Ty} : Ty.rel0 R (Ty.result Ty.nil j) okNil okNil := ⟨⟨⟩, trivial⟩
 

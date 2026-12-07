@@ -98,11 +98,12 @@ def Layout.kindsOf (v : ServiceV) : Layout :=
       fun k => Ty.sorteds k.fields && (Ty.tuple k.fields).isData)) }
 
 def useTys (v : ServiceV) (K : Layout) : List Ty :=
-  [Ty.rules, .list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
+  [.list v.event, Ty.applyContext v.records, Ty.option (.point .ms)] ++
     v.reactions.flatMap (fun _ => [Ty.reactionContext v.records, .list (.dsl .effect [v.event])]) ++
     v.machines.flatMap (fun m => [Ty.machineContext v.records m.key m.state, Ty.next m.state, Ty.option (Ty.timer m.state),
       .bag m.key, Ty.timerContext v.records m.key m.state]) ++
-    v.commands.flatMap (fun x => [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input]) ++
+    v.commands.flatMap (fun x => [Ty.commandContext v.records v.caller x.input, Ty.result (.list v.event) x.rejection, x.input,
+      Ty.after v.records v.caller x.input]) ++
     v.queries.flatMap (fun q => [Ty.queryContext v.records v.caller q.input, q.output, q.input]) ++
     v.subscriptions.map (·.event) ++
     (shapes v).map (fun sh => answerTy sh.output sh.rejection) ++

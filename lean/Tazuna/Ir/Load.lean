@@ -284,7 +284,7 @@ def inferGlobals (fileOf : String → Option String) (T : List TypeDecl) (ordere
 /-- The program the IR holds, its declarations by name: Gleam gives top-level declarations no order, so nothing the
 engine prints or asks depends on the order the source writes them in. -/
 def read (j : Trace.Wire) : Except LoadError Surface.Program :=
-  match Surface.readProgram j >>= Surface.Program.expand (builtinAliases.map (·.1)) with
+  match Surface.readProgram j >>= Surface.Program.expand with
   | .ok p => pure { p with
       types := p.types.mergeSort (·.name ≤ ·.name), aliases := p.aliases.mergeSort (·.name ≤ ·.name),
       functions := p.functions.mergeSort (·.name ≤ ·.name), constants := p.constants.mergeSort (·.name ≤ ·.name) }

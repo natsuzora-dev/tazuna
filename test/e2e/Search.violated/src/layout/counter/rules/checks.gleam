@@ -3,8 +3,8 @@ import layout/counter/data/records.{type Event, type Records, Added}
 import tazuna
 import tazuna/duration
 
-pub fn invariants(records: Records) -> tazuna.Rules {
-  [#("under 50", records.total < 50)]
+pub fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
 pub fn a_big_add_is_followed_by_a_one() -> tazuna.Response(Records, Event) {

@@ -29,9 +29,9 @@ theorem datatype_of_find {dts : List Datatype} (hd : L.datatypes? = some dts) {t
   exact List.all_eq_true.1 hall.symm _ (List.fst_mem_of_mem_zipIdx (List.mem_of_find?_eq_some hfind))
 
 theorem sort?_found {t : Ty} (h : (L.sort? t).isSome = true) (hp : ∀ u, t ≠ .dsl .fresh u) (hi : t ≠ .int)
-    (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp) :
-    ∃ x, L.find? t = some x := by
-  simp only [Layout.sort?, Ty.primSort?_none hi hdt hs hp hb hsp, Option.isSome_map] at h
+    (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str) (hb : t ≠ .bool) (hsp : t ≠ .span := by simp)
+    (hr : ∀ u, t ≠ .dsl .rule u := by simp) : ∃ x, L.find? t = some x := by
+  simp only [Layout.sort?, Ty.primSort?_none hi hdt hs hp hb hsp hr, Option.isSome_map] at h
   exact Option.isSome_iff_exists.1 h
 
 theorem slotsView_free (dt : Nat) (zs : List Val) : (n : Nat) →

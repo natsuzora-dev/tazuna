@@ -46,7 +46,7 @@ def encodeStep (P : List AnySite) (v : ServiceV) (senv : ServiceEnv L v (shapes 
   | .query i caller input => do
     let q := v.queries.get i
     let (qe, cq) ← QueryEnv.of L q
-    let (o, c) ← encodeQuery L senv.rules senv.origin q (senv.queryContexts q (List.get_mem _ i))
+    let (o, c) ← encodeQuery L senv.origin q (senv.queryContexts q (List.get_mem _ i))
       (senv.tys.queries q (List.get_mem _ i)) qe S caller input
     pure ⟨.query o, c, cq, tt, fin⟩
   | .answer k j to value => do
@@ -70,10 +70,10 @@ variable (S : Ty → Nat) (w : Written) (T : List TypeDecl) {v : ServiceV}
 def kindCodesFit : PickKind v → Prop
   | .command i =>
     let x := v.commands.get i
-    ((x.accepts.fits S).1 ∧ (x.decide.fits S).1 ∧ (x.ensures.fits S).1) ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .query i => ((v.queries.get i).accepts.fits S).1 ∧ ((v.queries.get i).resolve.fits S).1
-  | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ (v.invariants.fits S).1
-  | .answer | .clock | .timer _ => (v.apply.fits S).1 ∧ (v.invariants.fits S).1
+    (RuleV.fits S x.accepts ∧ (x.decide.fits S).1 ∧ RuleV.fits S x.ensures) ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
+  | .query i => RuleV.fits S (v.queries.get i).accepts ∧ ((v.queries.get i).resolve.fits S).1
+  | .event i => ((v.subscriptions.get i).wrap.fits S).1 ∧ (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
+  | .answer | .clock | .timer _ => (v.apply.fits S).1 ∧ RuleV.fits S v.invariants
 
 def codesFit {L : Layout} {shs : List (PendingShape v.event)} {n : Nat} : SymInput L v shs n → Prop
   | .unmatched .. => True
@@ -84,8 +84,8 @@ def stepFits (shs : List (PendingShape v.event)) (s : State v) : Input v → Pro
     let x := v.commands.get i
     let ctx := Step.ctx s s.records (Step.outside caller) input
     x.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
-      x.accepts.appFits S (input, ()) ∧
-      (Step.broken (x.accepts.fn (input, ())) = [] →
+      RuleV.appFits S x.accepts input ∧
+      (Step.broken (rulesAt x.accepts input) = [] →
         x.decide.appFits S (ctx, ()) ∧ decidedFits S w shs { s with fresh := s.fresh + 1 } x ctx (x.decide.fn (ctx, ())))
   | .query i caller input => queryFits S s (v.queries.get i) caller input
   | .answer to a => ∀ p, s.pending.find? (·.id == to) = some p → answerFits S w shs s p to a

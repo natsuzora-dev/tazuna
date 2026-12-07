@@ -237,9 +237,9 @@ theorem execCommand_ren (ho : Ordered v) (hmo : R.ctr.Mono) {a a' : Acc v} (ha :
       | .error _, .error _, h => exact h
       | .ok b, .ok b', hb =>
         show RanRen R (match broken _ with | _ :: _ => _ | [] => _) (match broken _ with | _ :: _ => _ | [] => _)
-        rw [broken_rel (hens.fn (ctx a.state a.state.records c i, b.state.records, ())
-          (ctx a'.state a'.state.records c' i', b'.state.records, ()) ⟨hcx, hb.1.1, trivial⟩)]
-        cases broken (x.ensures.fn (ctx a'.state a'.state.records c' i', b'.state.records, ())) with
+        rw [broken_rulesAt_rel hens (x := afterCtx (ctx a.state a.state.records c i) b.state.records)
+          (x' := afterCtx (ctx a'.state a'.state.records c' i') b'.state.records) ⟨hcx, hb.1.1, trivial⟩]
+        cases broken (rulesAt x.ensures (afterCtx (ctx a'.state a'.state.records c' i') b'.state.records)) with
         | cons n ns => rfl
         | nil => exact hb
     | .inr (.inl (j, ())), .inr (.inl (j', ())), ⟨hj, _⟩ => exact ⟨ha1, hj⟩
@@ -329,24 +329,23 @@ theorem machineInvariants_ren {records records' : v.records.den0}
     (hnow : R.ctr.point .ms now now') : {ms : List (MachineV v.records v.event)} → (∀ m ∈ ms, m.Equivariant) →
     {l l' : Machines ms} → Machines.Renaming R.ctr l l' →
     (l.toSigma.flatMap fun ⟨m, insts⟩ => (insts.1.flatMap fun i =>
-        broken (m.invariants.fn (.inl (records, i.key, i.state, now, ()), ()))).map (InvariantRule.mk (some m.name))) =
+        broken (rulesAt m.invariants (.inl (records, i.key, i.state, now, ())))).map (InvariantRule.mk (some m.name))) =
       (l'.toSigma.flatMap fun ⟨m, insts⟩ => (insts.1.flatMap fun i =>
-        broken (m.invariants.fn (.inl (records', i.key, i.state, now', ()), ()))).map (InvariantRule.mk (some m.name)))
+        broken (rulesAt m.invariants (.inl (records', i.key, i.state, now', ())))).map (InvariantRule.mk (some m.name)))
   | [], _, .nil, .nil, _ => rfl
   | m :: _, hms, .cons _ _, .cons _ _, h => by
     obtain ⟨hi, hr⟩ := h
     simp only [PerMachine.toSigma_cons, List.flatMap_cons]
     rw [machineInvariants_ren hrec hnow (fun m' h => hms m' (List.mem_cons_of_mem _ h)) hr]
     refine congrArg (· ++ _) (congrArg (List.map _) (forall2_flatMap (fun i i' h => ?_) hi))
-    exact broken_rel (((hms m List.mem_cons_self).self R.ctr).invariants.fn _ _
-      ⟨⟨hrec, h.1, h.2, hnow, trivial⟩, trivial⟩)
+    exact broken_rulesAt_rel ((hms m List.mem_cons_self).self R.ctr).invariants ⟨hrec, h.1, h.2, hnow, trivial⟩
 
 theorem invariants_ren (ho : Ordered v) {s s' : State v} (hs : StateRen R s s') :
     invariants s = invariants s' := by
   obtain ⟨hrec, hmach, -, hnow, -, -⟩ := hs
   unfold invariants
   rw [machineInvariants_ren hrec hnow ho.equi.machines hmach]
-  exact congrArg (List.map _ · ++ _) (broken_rel ((ho.equi.self R.ctr).invariants.fn _ _ ⟨hrec, trivial⟩))
+  exact congrArg (List.map _ · ++ _) (broken_rulesAt_rel (ho.equi.self R.ctr).invariants hrec)
 
 def Halt.Renaming (R : Renaming) : Halt → Halt → Prop
   | .answered w, .answered w' => WireVal.Rel R.ctr w w'
@@ -597,17 +596,16 @@ theorem answer_ren (ho : Ordered v) (hmo : R.ctr.Mono) {s s' : State v} (hs : St
         obtain ⟨e⟩ := e
         subst e
         dsimp only
-        have hb : broken (RequestV.holds ⟨name, input, output, rejection, value, holds, onAnswer⟩ x) =
-            broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') := by
+        have hb : RequestV.holds ⟨name, input, output, rejection, value, holds, onAnswer⟩ x =
+            RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x' := by
           unfold RequestV.holds
           cases hholds with
           | command => rfl
-          | query hh => exact broken_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
+          | query hh => exact toBool_rel (hh.fn (value, x, ()) (value', x', ()) ⟨hval, hx, trivial⟩)
         rw [hb]
-        cases broken (RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x') with
-        | cons r rs => rfl
-        | nil =>
-          dsimp only
+        cases RequestV.holds ⟨name, input, output, rejection, value', holds', onAnswer'⟩ x' with
+        | false => rfl
+        | true =>
           obtain ⟨hrec, hmach, hpend, hnow, hfr, hn⟩ := hs
           refine applyEvents_ren ho hmo (hon.fn (x, ()) (x', ()) ⟨hx, trivial⟩)
               (AccRen.ofState (s := s.filterPending (·.id != to))

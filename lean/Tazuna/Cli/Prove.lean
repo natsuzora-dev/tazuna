@@ -142,7 +142,7 @@ variable (solver : Solver) (c : CheckedSpec) (v : ServiceV)
 
 def initReports (targets : List Target) : List Report :=
   let s := Step.State.init v
-  let broken := Step.broken (v.invariants.fn (s.records, ()))
+  let broken := Step.broken (rulesAt v.invariants s.records)
   targets.filterMap fun g => match g with
     | .fault (.invariant none r) =>
       if broken.contains r then

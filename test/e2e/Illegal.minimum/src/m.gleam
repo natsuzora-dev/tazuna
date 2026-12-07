@@ -35,11 +35,11 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_t: String) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(c.input)])
     },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -54,7 +54,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
       firing: tazuna.late_by_at_most(duration.milliseconds(-1)),
     ),
     effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
-    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
+    invariants: [],
   )
 }
 
@@ -67,7 +67,7 @@ fn tasks(name: String) -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(remind())],
     reactions: [],
-    invariants: fn(_r) { [] },
+    invariants: [],
     responses: [
       tazuna.response(
         name: "added",

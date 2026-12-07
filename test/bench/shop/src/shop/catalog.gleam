@@ -76,7 +76,7 @@ pub fn service() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(sale_clock())],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [a_sale_ends_within_a_day()],
     cascade: 1,
     scenarios: [a_sale_runs_for_a_day()],
@@ -146,13 +146,15 @@ pub fn add_product() -> tazuna.Command(
   tazuna.command(
     name: "add product",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(input: NewProduct) {
-      [
-        #("sku has 3 to 12 characters", valid_sku(input.sku)),
-        #("name is not empty", input.name != ""),
-        #("price is positive", input.price > 0),
-      ]
-    },
+    accepts: [
+      tazuna.rule("sku has 3 to 12 characters", fn(input: NewProduct) {
+        valid_sku(input.sku)
+      }),
+      tazuna.rule("name is not empty", fn(input: NewProduct) {
+        input.name != ""
+      }),
+      tazuna.rule("price is positive", fn(input: NewProduct) { input.price > 0 }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, NewProduct)) {
       use <- tazuna.require(
         table.get(ctx.records.products, ctx.input.sku) == Error(Nil),
@@ -160,19 +162,16 @@ pub fn add_product() -> tazuna.Command(
       )
       Ok([ProductAdded(ctx.input.sku, ctx.input.name, ctx.input.price)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the product is on sale at its price",
-          table.get(after.products, ctx.input.sku)
-            == Ok(Product(
-            name: ctx.input.name,
-            price: ctx.input.price,
-            active: True,
-          )),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the product is on sale at its price", fn(after) {
+        table.get(after.records.products, after.ctx.input.sku)
+        == Ok(Product(
+          name: after.ctx.input.name,
+          price: after.ctx.input.price,
+          active: True,
+        ))
+      }),
+    ],
   )
 }
 
@@ -191,9 +190,11 @@ pub fn change_price() -> tazuna.Command(
   tazuna.command(
     name: "change price",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(input: PriceChange) {
-      [#("price is positive", input.price > 0)]
-    },
+    accepts: [
+      tazuna.rule("price is positive", fn(input: PriceChange) {
+        input.price > 0
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, PriceChange)) {
       use product <- table.lookup(
         ctx.records.products,
@@ -203,14 +204,14 @@ pub fn change_price() -> tazuna.Command(
       use <- tazuna.require(product.active, or: Retired)
       Ok([PriceSet(ctx.input.sku, ctx.input.price)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #("the new price holds", case table.get(after.products, ctx.input.sku) {
-          Ok(product) -> product.price == ctx.input.price
+    ensures: [
+      tazuna.rule("the new price holds", fn(after) {
+        case table.get(after.records.products, after.ctx.input.sku) {
+          Ok(product) -> product.price == after.ctx.input.price
           Error(Nil) -> False
-        }),
-      ]
-    },
+        }
+      }),
+    ],
   )
 }
 
@@ -225,7 +226,7 @@ pub fn retire_product() -> tazuna.Command(
   tazuna.command(
     name: "retire product",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(_sku) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use product <- table.lookup(
         ctx.records.products,
@@ -239,17 +240,14 @@ pub fn retire_product() -> tazuna.Command(
       )
       Ok([ProductRetired(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the product is no longer sold",
-          case table.get(after.products, ctx.input) {
-            Ok(product) -> !product.active
-            Error(Nil) -> False
-          },
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the product is no longer sold", fn(after) {
+        case table.get(after.records.products, after.ctx.input) {
+          Ok(product) -> !product.active
+          Error(Nil) -> False
+        }
+      }),
+    ],
   )
 }
 
@@ -264,14 +262,11 @@ pub fn start_sale() -> tazuna.Command(
   tazuna.command(
     name: "start sale",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(input: SaleStart) {
-      [
-        #(
-          "between 1 and 90 percent off",
-          input.percent >= 1 && input.percent <= 90,
-        ),
-      ]
-    },
+    accepts: [
+      tazuna.rule("between 1 and 90 percent off", fn(input: SaleStart) {
+        input.percent >= 1 && input.percent <= 90
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, SaleStart)) {
       use product <- table.lookup(
         ctx.records.products,
@@ -285,14 +280,14 @@ pub fn start_sale() -> tazuna.Command(
       )
       Ok([SaleStarted(ctx.input.sku, ctx.input.percent)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #("the sale runs", case table.get(after.sales, ctx.input.sku) {
-          Ok(sale) -> sale.percent == ctx.input.percent
+    ensures: [
+      tazuna.rule("the sale runs", fn(after) {
+        case table.get(after.records.sales, after.ctx.input.sku) {
+          Ok(sale) -> sale.percent == after.ctx.input.percent
           Error(Nil) -> False
-        }),
-      ]
-    },
+        }
+      }),
+    ],
   )
 }
 
@@ -307,14 +302,16 @@ pub fn end_sale() -> tazuna.Command(
   tazuna.command(
     name: "end sale",
     callers: tazuna.own(),
-    accepts: fn(_sku) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       use _sale <- table.lookup(ctx.records.sales, ctx.input, or: NotOnSale)
       Ok([SaleEnded(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [#("the sale is over", table.get(after.sales, ctx.input) == Error(Nil))]
-    },
+    ensures: [
+      tazuna.rule("the sale is over", fn(after) {
+        table.get(after.records.sales, after.ctx.input) == Error(Nil)
+      }),
+    ],
   )
 }
 
@@ -329,7 +326,7 @@ pub fn price_of() -> tazuna.Query(
   tazuna.query(
     name: "price of",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(_sku) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       case table.get(ctx.records.products, ctx.input) {
         Ok(product) if product.active ->
@@ -371,50 +368,45 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
         ]
       }
     },
-    invariants: fn(ctx) {
-      [
-        #("an ended sale is already gone", ctx.state == Running),
-        #(
-          "a running sale's product is sold",
-          case table.get(ctx.records.products, ctx.key) {
-            Ok(product) -> product.active
-            Error(Nil) -> False
-          },
-        ),
-      ]
-    },
+    invariants: [
+      tazuna.rule("an ended sale is already gone", fn(ctx) {
+        ctx.state == Running
+      }),
+      tazuna.rule("a running sale's product is sold", fn(ctx) {
+        case table.get(ctx.records.products, ctx.key) {
+          Ok(product) -> product.active
+          Error(Nil) -> False
+        }
+      }),
+    ],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every price is positive",
+    tazuna.rule("every price is positive", fn(records: Records) {
       table.all(records.products, satisfying: fn(_sku, product) {
         product.price > 0
-      }),
-    ),
-    #(
-      "every product has a name",
+      })
+    }),
+    tazuna.rule("every product has a name", fn(records: Records) {
       table.all(records.products, satisfying: fn(_sku, product) {
         product.name != ""
-      }),
-    ),
-    #(
-      "every sale is 1 to 90 percent off",
+      })
+    }),
+    tazuna.rule("every sale is 1 to 90 percent off", fn(records: Records) {
       table.all(records.sales, satisfying: fn(_sku, sale) {
         sale.percent >= 1 && sale.percent <= 90
-      }),
-    ),
-    #(
-      "every sale is of a product sold",
+      })
+    }),
+    tazuna.rule("every sale is of a product sold", fn(records: Records) {
       table.all(records.sales, satisfying: fn(sku, _sale) {
         case table.get(records.products, sku) {
           Ok(product) -> product.active
           Error(Nil) -> False
         }
-      }),
-    ),
+      })
+    }),
   ]
 }
 

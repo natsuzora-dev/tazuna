@@ -1,1 +1,0 @@
-{"kind":"Illegal.computedRuleName","message":"counter.add: an ensures rule's name is not a string literal; write the rule as #(\"name\", holds)"}

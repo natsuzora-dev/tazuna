@@ -108,13 +108,17 @@ def MachineV.effectAt {r e : Ty} (m : MachineV r e) (key : m.key.den0) (st : m.s
 def ReactionV.effectsAt {r e : Ty} (x : ReactionV r e) (ev : e.den0) (records : r.den0) (now : Int) : List (EffectV e) :=
   x.react.apply (.inl (records, now, ()), ev, ())
 
-/-- The rules a query's `ensures` keeps at the input `x` and the answer `y`; a command's answers keep none. -/
-def ensuresRules {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) → i.den0 → a.den0 → Ty.rules.den0
-  | some f, x, y => f.fn (x, y, ())
-  | none, _, _ => []
+/-- Whether a query's `ensures` holds at the input `x` and the answer `y`; a command's answers always keep it. -/
+def ensuresHolds {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Bool
+  | some f, x, y => Ty.toBool (f.fn (x, y, ()))
+  | none, _, _ => true
 
-def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.rejection).den0) : Ty.rules.den0 :=
-  ensuresRules r.ensures.get? r.value answer
+def RequestV.holds {e : Ty} (r : RequestV e) (answer : (answerTy r.output r.rejection).den0) : Bool :=
+  ensuresHolds r.ensures.get? r.value answer
+
+/-- Each rule's name and whether it holds of `x`, in the order the spec lists them. -/
+def rulesAt {t : Ty} (rs : List (RuleV t)) (x : t.den0) : Ty.rules.den0 :=
+  rs.map fun r => (r.name, r.holds.fn (x, ()), ())
 
 def Program.eval {rootTy : Ty} (p : Program rootTy) : rootTy.den := p.root.get p.defs.eval
 

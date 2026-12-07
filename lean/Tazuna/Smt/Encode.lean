@@ -136,11 +136,12 @@ def Layout.dtOf (L : Layout) (t : Ty) : Nat :=
 @[reducible] def _root_.Tazuna.Ir.Ty.primSort? : Ty → Option SmtSort
   | .int | .point _ | .span | .dsl .fresh _ => some .int
   | .str => some .str
-  | .bool => some .bool
+  | .bool | .dsl .rule _ => some .bool
   | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id | .dsl .. => none
 
 theorem _root_.Tazuna.Ir.Ty.primSort?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hs : t ≠ .str)
-    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : t.primSort? = none := by
+    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) (hr : ∀ u, t ≠ .dsl .rule u := by simp) :
+    t.primSort? = none := by
   match t with
   | .int => exact absurd rfl hi
   | .point u => exact absurd rfl (hdt u)
@@ -148,7 +149,7 @@ theorem _root_.Tazuna.Ir.Ty.primSort?_none {t : Ty} (hi : t ≠ .int) (hdt : ∀
   | .bool => exact absurd rfl hb
   | .span => exact absurd rfl hsp
   | .list _ | .tuple _ | .fn .. | .adt .. | .param _ | .bag _ | .table .. | .id => rfl
-  | .dsl k a => cases k <;> first | rfl | exact absurd rfl (hp a)
+  | .dsl k a => cases k <;> first | rfl | exact absurd rfl (hp a) | exact absurd rfl (hr a)
 
 @[reducible] def Layout.sort (L : Layout) (t : Ty) : SmtSort :=
   match t.primSort? with
@@ -181,7 +182,7 @@ def _root_.Tazuna.Ir.Dsl.coding : Dsl → DslCoding
   | .externalQuery => .nameEnsures
   | .spec | .service | .machine | .reaction | .external | .source | .declared | .effect | .subscription | .firing
   | .anyService | .anyMachine | .timers | .model | .scope | .values | .domain | .budget | .bounds | .bound | .collection | .response
-  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore | .search => .term
+  | .scenario | .step | .requester | .fresh | .effectClosure | .inputKind | .explore | .search | .rule => .term
 
 abbrev DslCode (L : Layout) (k : Dsl) (a : List Ty) : Type := k.coding.Code (L.sort (.dsl k a))
 
@@ -517,6 +518,7 @@ end
 
 def freshDefault : (k : Dsl) → (a : List Ty) → Option (Term (L.sort (.dsl k a)))
   | .fresh, _ => some (.int 0)
+  | .rule, _ => some (.bool false)
   | _, _ => none
 
 def effectDefault (e : Ty) : Option (Term (L.sort (.dsl .effect [e]))) := do
@@ -529,6 +531,7 @@ def defaultT : (t : Ty) → Option (Term (L.sort t)) :=
   defaultWith L fun
     | .effect, [e] => effectDefault L e
     | .fresh, _ => some (.int 0)
+    | .rule, _ => some (.bool false)
     | _, _ => none
 
 def collD (c : Ty) (item : List Ty) : Except EncodeGap (Nat × Nat × Nat) := need (lacks c) (L.coll? c item)
@@ -941,6 +944,7 @@ def primCode (p : Prim) (args : List Ty) (h : p.ok args = true) : Except EncodeG
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)
   | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => .ok fun _ => .ok ("", tt)
+  | .rule, _, _ => .ok fun _ => .ok (tt, tt)
   | .query, _, _ => .ok fun (name, _, _, _, ()) => match name with
     | .str n => .ok (n.1, tt)
     | _ => .error (.unencodable .dynamicName)

@@ -174,105 +174,10 @@ def targets (rules : RuleNames) : List BehaviorTarget :=
 end
 
 def RulesListed (v : ServiceV) (rules : RuleNames) : Prop :=
-  (∀ i : Fin v.commands.length, ∀ input, ∀ n ∈ broken ((v.commands.get i).accepts.fn (input, ())),
+  (∀ i : Fin v.commands.length, ∀ input, ∀ n ∈ broken (rulesAt (v.commands.get i).accepts input),
     n ∈ rules (v.commands.get i).name) ∧
-  (∀ i : Fin v.queries.length, ∀ input, ∀ n ∈ broken ((v.queries.get i).accepts.fn (input, ())),
+  (∀ i : Fin v.queries.length, ∀ input, ∀ n ∈ broken (rulesAt (v.queries.get i).accepts input),
     n ∈ rules (v.queries.get i).name)
-
-section
-variable {G : List Ty}
-
-variable (D : Defs G) (g : Ty.dens G)
-
-theorem ExprAt.ruleName?_eval {Γ : List Ty} : {t : Ty} → (e : Expr G Γ t) → (h : t = .tuple [.str, .bool]) →
-    (s : String) → e.ruleName? = some s → (ρ : Ty.dens Γ) →
-      (show Str from (h ▸ e.eval D g ρ : (Ty.tuple [.str, .bool]).den).1).1 = s := by
-  intro t e h s hs ρ
-  cases e with
-  | tuple es =>
-    cases es with
-    | nil => cases hs
-    | cons e1 rest =>
-      cases e1 with
-      | str s' =>
-        simp only [ExprAt.ruleName?, ExprsAt.headStr?, ExprAt.strLit?, Option.some.injEq] at hs
-        subst hs
-        injection h with h1
-        injection h1 with _ h2
-        subst h2
-        rfl
-      | _ => cases hs
-  | _ => cases hs
-
-theorem ItemsAt.ruleNames_mem {Γ : List Ty} (ρ : Ty.dens Γ) (items : Items G Γ (.tuple [.str, .bool])) :
-    ∀ a ∈ ItemsAt.eval D g items ρ, some (show Str from a.1).1 ∈ items.ruleNames ∨ none ∈ items.ruleNames := by
-  generalize hl : ItemsAt.eval D g items ρ = xs
-  induction xs generalizing items with
-  | nil => simp
-  | cons x xs ih =>
-    cases items with
-    | nil => simp [ItemsAt.eval] at hl
-    | cons e es =>
-      simp only [ItemsAt.eval, List.cons.injEq] at hl
-      obtain ⟨rfl, hl⟩ := hl
-      intro a ha
-      rcases List.mem_cons.1 ha with rfl | ha
-      · cases hr : e.ruleName? with
-        | none => simp [ItemsAt.ruleNames, hr]
-        | some s =>
-          have := ExprAt.ruleName?_eval D g e rfl s hr ρ
-          simp only [ItemsAt.ruleNames, hr, ← this]
-          exact Or.inl List.mem_cons_self
-      · rcases ih es hl a ha with h | h
-        · exact Or.inl (List.mem_cons_of_mem _ h)
-        · exact Or.inr (List.mem_cons_of_mem _ h)
-
-theorem ExprAt.ruleNames_listed {Γ : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) → (h : t = Ty.rules) →
-    ∀ n ∈ broken (h ▸ e.eval D g ρ : Ty.rules.den), some n ∈ e.ruleNames ∨ none ∈ e.ruleNames := by
-  intro t e h n hn
-  cases e with
-  | let_ x body =>
-    have := ExprAt.ruleNames_listed (show Ty.dens (_ :: Γ) from (x.eval D g ρ, ρ)) body h n hn
-    simpa [ExprAt.ruleNames] using this
-  | list items =>
-    injection h with h1
-    subst h1
-    obtain ⟨⟨m, b, ⟨⟩⟩, ha, hf⟩ := List.mem_filterMap.1 hn
-    have hm : (show Str from m).1 = n := by
-      simp only at hf
-      split at hf
-      · cases hf
-      · cases hf; rfl
-    subst hm
-    exact ItemsAt.ruleNames_mem D g ρ items _ ha
-  | _ => exact Or.inr (by simp [ExprAt.ruleNames])
-
-def RuleNamesOk (tbl : GlobalTable (List (Option String)) G) : Prop :=
-  ∀ {t : Ty} {ps : List Ty} (v : Var G t) (ht : t = .fn ps Ty.rules) {ns : List (Option String)}, v.entry tbl = ns →
-    ∀ ys, ∀ n ∈ broken ((ht ▸ v.get g : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den), some n ∈ ns ∨ none ∈ ns
-
-theorem ExprAt.lamRuleNames_listedN {tbl : GlobalTable (List (Option String)) G} (htbl : RuleNamesOk g tbl) {Γ : List Ty}
-    {ps : List Ty} (ρ : Ty.dens Γ) : {t : Ty} → (e : Expr G Γ t) →
-    (h : t = .fn ps Ty.rules) → ∀ ys, ∀ n ∈ broken ((h ▸ e.eval D g ρ : (Ty.fn ps Ty.rules).den) ys : Ty.rules.den),
-      some n ∈ e.lamRuleNames tbl ∨ none ∈ e.lamRuleNames tbl := by
-  intro t e h ys n hn
-  cases e with
-  | lam body =>
-    injection h with h1 h2
-    subst h1; subst h2
-    exact ExprAt.ruleNames_listed D g _ body rfl n hn
-  | global v =>
-    exact htbl v h rfl ys n hn
-  | _ => exact Or.inr (by simp [ExprAt.lamRuleNames])
-
-end
-
-theorem Defs.ruleTable_ok : {G : List Ty} → (D : Defs G) → RuleNamesOk D.eval D.ruleTable
-  | [], .nil, _, _, v, _, _, _, _, _, _ => nomatch v
-  | _ :: _, .snoc defs _ body, _, _, .here, ht, _, hns, ys, n, hn => by
-    cases hns
-    exact ExprAt.lamRuleNames_listedN defs defs.eval (Defs.ruleTable_ok defs) (Γ := []) () body ht ys n hn
-  | _ :: _, .snoc defs _ _, _, _, .there v, ht, _, hns, ys, n, hn => Defs.ruleTable_ok defs v ht hns ys n hn
 
 theorem Fun.fn_app {ps : List Ty} {r : Ty} (f : Fun (.fn ps r)) (hps : (Ty.tuple ps).isData = true)
     (hr : r.isData = true) (xs : (Ty.tuple ps).den0) : f.fn xs = Ty.down r hr (f.eval (Ty.up (.tuple ps) hps xs)) := by
@@ -326,38 +231,17 @@ theorem rejected_mem {r e c : Ty} (x : CommandV r e c) (cx : (Ty.commandContext 
       exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_map.2 ⟨_, Fun.rejects_mem decide hk cx j hd, rfl⟩)
   all_goals exact variantOf_mem _ j
 
-theorem Fun.mem_ruleNames {t : Ty} {f : Fun t} (hl : f.literal = true) {n : String}
-    (h : some n ∈ f.written ∨ none ∈ f.written) : n ∈ f.ruleNames := by
-  rcases h with h | h
-  · exact List.mem_filterMap.2 ⟨_, h, rfl⟩
-  · exact absurd (List.all_eq_true.1 hl none h) (by simp)
-
-theorem Fun.ruleNames_listed {ps : List Ty} (f : Fun (.fn ps Ty.rules)) (hl : f.literal = true)
-    (xs : (Ty.tuple ps).den0) : ∀ n ∈ broken (f.fn xs), n ∈ f.ruleNames := by
-  have hps : (Ty.tuple ps).isData = true := by
-    have := f.ht; simp only [Ty.isData, Bool.and_eq_true] at this; simpa [Ty.isData] using this.1
-  intro n hn
-  have e := Fun.fn_app f hps rfl xs
-  erw [e] at hn
-  exact Fun.mem_ruleNames hl (ExprAt.lamRuleNames_listedN f.source.defs f.source.defs.eval
-    (Defs.ruleTable_ok f.source.defs) _ f.source.body rfl _ n hn)
-
-/-- The rule names of each command and query, read off the checked IR's `accepts` (`Fun.ruleNames`), so they exist
-whether or not a step's encoding has a gap. -/
+/-- The rule names of each command and query, as the structure gives them. -/
 def ruleNamesOf (v : ServiceV) : RuleNames := fun name =>
-  dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (·.accepts.ruleNames) ++
-    (v.queries.filter (·.name == name)).flatMap (·.accepts.ruleNames))
+  dedupBy (· == ·) ((v.commands.filter (·.name == name)).flatMap (RuleV.names ·.accepts) ++
+    (v.queries.filter (·.name == name)).flatMap (RuleV.names ·.accepts))
 
-theorem rulesListed_ofIr (v : ServiceV) (hl : v.literalRules = true) : RulesListed v (ruleNamesOf v) := by
-  simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true] at hl
-  obtain ⟨⟨⟨-, -⟩, hc⟩, hq⟩ := hl
+theorem rulesListed_ofIr (v : ServiceV) : RulesListed v (ruleNamesOf v) := by
   refine ⟨fun i input n hn => ?_, fun i input n hn => ?_⟩
   · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_left _
-      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
-        Fun.ruleNames_listed _ (hc _ (List.get_mem _ i)).1 (input, ()) n hn⟩))
+      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩, broken_rulesAt _ input n hn⟩))
   · exact (mem_dedupBy (fun _ _ => beq_iff_eq) _ _).2 (List.mem_append_right _
-      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩,
-        Fun.ruleNames_listed _ (hq _ (List.get_mem _ i)) (input, ()) n hn⟩))
+      (List.mem_flatMap.2 ⟨_, List.mem_filter.2 ⟨List.get_mem _ i, by simp⟩, broken_rulesAt _ input n hn⟩))
 
 namespace Step
 
@@ -415,7 +299,7 @@ theorem execCommand_sent {base : List (Pending v.event)} {outs : List OutLine} (
       cases h3 : applyEvents { a with state := { a.state with fresh := a.state.fresh + 1 } } evs with
       | error e => exact ⟨fun _ hb => by simp at hb, fun _ _ hb => by simp at hb⟩
       | ok a3 =>
-        cases hen : broken (x.ensures.fn (ctx a.state a.state.records c i, a3.state.records, ())) with
+        cases hen : broken (rulesAt x.ensures (afterCtx (ctx a.state a.state.records c i) a3.state.records)) with
         | cons n ns => exact ⟨fun _ hb => by simp [hen] at hb, fun _ _ hb => by simp [hen] at hb⟩
         | nil =>
           refine ⟨fun b hb => ?_, fun b j hb => by simp [hen] at hb⟩
@@ -579,7 +463,7 @@ theorem step_query_outcome (s : State v) (i : Fin v.queries.length) (caller : v.
   · cases he
 
 
-theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
+theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : List (RuleV i)}
     {caller : (Ty.origin v.caller).den0} {input : i.den0} (h : admit callers accepts caller input = some .callers) :
     callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = false := by
   unfold admit at h
@@ -587,10 +471,10 @@ theorem admit_callers {i : Ty} {callers : List (Ty.origin v.caller).den0} {accep
   · split at h <;> cases h
   · rename_i ha; simpa using ha
 
-theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : Fun (Ty.fn [i] Ty.rules)}
+theorem admit_rules {i : Ty} {callers : List (Ty.origin v.caller).den0} {accepts : List (RuleV i)}
     {caller : (Ty.origin v.caller).den0} {input : i.den0} {rs : List String}
     (h : admit callers accepts caller input = some (.rules rs)) :
-    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (accepts.fn (input, ())) := by
+    callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 caller) = true ∧ rs = broken (rulesAt accepts input) := by
   unfold admit at h
   split at h
   · rename_i ha

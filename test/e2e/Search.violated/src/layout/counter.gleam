@@ -13,7 +13,7 @@ pub fn service() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: checks.invariants,
+    invariants: checks.invariants(),
     responses: [checks.a_big_add_is_followed_by_a_one()],
     cascade: 1,
     scenarios: [],

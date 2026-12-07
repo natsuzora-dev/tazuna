@@ -102,7 +102,7 @@ pub fn service() -> tazuna.Service(Records) {
     ],
     machines: [tazuna.any_machine(payment_deadline())],
     reactions: [follow_up()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [a_placed_order_is_paid_or_cancelled_within_30_minutes()],
     cascade: 2,
     scenarios: [an_order_is_paid(), an_unpaid_order_expires()],
@@ -181,24 +181,28 @@ pub fn place_order() -> tazuna.Command(
   tazuna.command(
     name: "place order",
     callers: tazuna.outside(Customer, []),
-    accepts: fn(input: NewOrder) {
-      [
-        #("customer is named", input.customer != ""),
-        #("email is given", string.length(input.email) >= 3),
-        #("address is given", input.address != ""),
-        #("at least one line", bag.size(input.lines) >= 1),
-        #(
-          "1 to 10 of each product",
-          bag.all(input.lines, satisfying: fn(line) {
-            line.quantity >= 1 && line.quantity <= 10
-          }),
-        ),
-        #(
-          "prices are positive",
-          bag.all(input.lines, satisfying: fn(line) { line.unit_price > 0 }),
-        ),
-      ]
-    },
+    accepts: [
+      tazuna.rule("customer is named", fn(input: NewOrder) {
+        input.customer != ""
+      }),
+      tazuna.rule("email is given", fn(input: NewOrder) {
+        string.length(input.email) >= 3
+      }),
+      tazuna.rule("address is given", fn(input: NewOrder) {
+        input.address != ""
+      }),
+      tazuna.rule("at least one line", fn(input: NewOrder) {
+        bag.size(input.lines) >= 1
+      }),
+      tazuna.rule("1 to 10 of each product", fn(input: NewOrder) {
+        bag.all(input.lines, satisfying: fn(line) {
+          line.quantity >= 1 && line.quantity <= 10
+        })
+      }),
+      tazuna.rule("prices are positive", fn(input: NewOrder) {
+        bag.all(input.lines, satisfying: fn(line) { line.unit_price > 0 })
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       use <- tazuna.require(
         bag.all(ctx.input.lines, satisfying: fn(line) {
@@ -217,17 +221,14 @@ pub fn place_order() -> tazuna.Command(
         ),
       ])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the order waits for stock",
-          case table.get(after.orders, new_order(ctx.fresh)) {
-            Ok(order) -> order.status == AwaitingStock
-            Error(Nil) -> False
-          },
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the order waits for stock", fn(after) {
+        case table.get(after.records.orders, new_order(after.ctx.fresh)) {
+          Ok(order) -> order.status == AwaitingStock
+          Error(Nil) -> False
+        }
+      }),
+    ],
   )
 }
 
@@ -246,7 +247,7 @@ pub fn cancel_order() -> tazuna.Command(
   tazuna.command(
     name: "cancel order",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use order <- table.lookup(ctx.records.orders, ctx.input, or: UnknownOrder)
       use <- tazuna.require(cancellable(order.status), or: TooLate)
@@ -256,14 +257,14 @@ pub fn cancel_order() -> tazuna.Command(
       }
       Ok([OrderCancelled(ctx.input, reason)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #("the order is cancelled", case table.get(after.orders, ctx.input) {
+    ensures: [
+      tazuna.rule("the order is cancelled", fn(after) {
+        case table.get(after.records.orders, after.ctx.input) {
           Ok(order) -> order.status == Cancelled
           Error(Nil) -> False
-        }),
-      ]
-    },
+        }
+      }),
+    ],
   )
 }
 
@@ -288,9 +289,11 @@ pub fn cancel_for() -> tazuna.Command(
   tazuna.command(
     name: "cancel for",
     callers: tazuna.own(),
-    accepts: fn(input: Cancellation) {
-      [#("a reason is given", input.reason != "")]
-    },
+    accepts: [
+      tazuna.rule("a reason is given", fn(input: Cancellation) {
+        input.reason != ""
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, Cancellation)) {
       use order <- table.lookup(
         ctx.records.orders,
@@ -300,7 +303,7 @@ pub fn cancel_for() -> tazuna.Command(
       use <- tazuna.require(open(order.status), or: TooLate)
       Ok([OrderCancelled(ctx.input.order, ctx.input.reason)])
     },
-    ensures: fn(_ctx, _after) { [] },
+    ensures: [],
   )
 }
 
@@ -314,7 +317,7 @@ pub fn order_status() -> tazuna.Query(
   tazuna.query(
     name: "order status",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(_order) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.orders, ctx.input) {
         Ok(order) -> Some(order.status)
@@ -335,7 +338,7 @@ pub fn open_orders() -> tazuna.Query(
   tazuna.query(
     name: "open orders",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(customer) { [#("customer is named", customer != "")] },
+    accepts: [tazuna.rule("customer is named", fn(customer) { customer != "" })],
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       table.count(ctx.records.orders, where: fn(_id, order) {
         order.customer == ctx.input && open(order.status)
@@ -380,9 +383,11 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
         ]
       }
     },
-    invariants: fn(ctx) {
-      [#("an expired order is already cancelled", ctx.state == Open)]
-    },
+    invariants: [
+      tazuna.rule("an expired order is already cancelled", fn(ctx) {
+        ctx.state == Open
+      }),
+    ],
   )
 }
 
@@ -438,28 +443,24 @@ fn mail_for(
   }
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every order has a line",
+    tazuna.rule("every order has a line", fn(records: Records) {
       table.all(records.orders, satisfying: fn(_id, order) {
         bag.size(order.lines) >= 1
-      }),
-    ),
-    #(
-      "every total is the sum of its lines",
+      })
+    }),
+    tazuna.rule("every total is the sum of its lines", fn(records: Records) {
       table.all(records.orders, satisfying: fn(_id, order) {
         order.total == bag.sum(order.lines, of: line_total)
-      }),
-    ),
-    #(
-      "every total is positive",
-      table.all(records.orders, satisfying: fn(_id, order) { order.total > 0 }),
-    ),
-    #(
-      "every known price is positive",
-      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 }),
-    ),
+      })
+    }),
+    tazuna.rule("every total is positive", fn(records: Records) {
+      table.all(records.orders, satisfying: fn(_id, order) { order.total > 0 })
+    }),
+    tazuna.rule("every known price is positive", fn(records: Records) {
+      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 })
+    }),
   ]
 }
 

@@ -42,7 +42,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -67,16 +67,14 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Int), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("not negative", records.total >= 0)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("not negative", fn(records: Records) { records.total >= 0 })]
 }

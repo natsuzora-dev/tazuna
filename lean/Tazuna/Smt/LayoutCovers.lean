@@ -157,12 +157,6 @@ theorem sorted_ofService (v : ServiceV) {bnd : BoundsV v.records} : SortedLayout
   have hS := allSorted_ofService (bnd := bnd) v
   exact ⟨hS.1, fun k hk => hK k (hS.2.1 ▸ hk), fun k hk => hO k (hS.2.2 ▸ hk)⟩
 
-theorem rulesD_of_has {L : Layout} (h : L.Has Ty.rules) : ∃ R, RulesLayout.of L = .ok R := by
-  obtain ⟨⟨dl, n, dt⟩, hl⟩ := collD_of_has_list h
-  obtain ⟨⟨d, m⟩, hd⟩ := Option.isSome_iff_exists.1 h.1.2
-  have hl' := FoundColl.of_eq (t := Ty.rules) hl
-  exact ⟨⟨⟨dl, n, dt, hl⟩, ⟨d, m, hd⟩⟩, by simp [RulesLayout.of, hl', Found.of_eq hd, bind, Except.bind, pure, Except.pure]⟩
-
 theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {v : ServiceV} {bnd : BoundsV v.records}
     (hk : Checked defs.sites v) :
     ∃ senv, StepEnv.of (Layout.ofService v bnd) (shapes v) = .ok senv := by
@@ -182,13 +176,11 @@ theorem stepEnv_ofService {G : List Ty} (defs : Defs G) {v : ServiceV} {bnd : Bo
     sorted_of_embeddable _ (embeddable_pending (stateTysOk_iff.1 hk.stateTysOk).2.2.1)
   obtain ⟨pdflt, hpdflt⟩ := Option.isSome_iff_exists.1 (defaultT_isSome (t := pendingEntry (shapes v))
     (sorted_ofService v) hp.2.1 (by simp only [pendingTable, Ty.sorted, Bool.and_eq_true] at hps; exact hps.2))
-  obtain ⟨R, hR⟩ := rulesD_of_has (ofService_has v bnd Ty.rules
-    (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by decide⟩))
   obtain ⟨⟨dO, nO⟩, hO⟩ := Option.isSome_iff_exists.1 (ofService_has v bnd (Ty.option (.point .ms))
     (List.mem_filter.2 ⟨List.mem_append_right _ (by simp [useTys]), by decide⟩)).2
   unfold StepEnv.of
   split
-  · rw [hR, Found.of_eq (t := Ty.option (.point .ms)) hO]; exact ⟨_, rfl⟩
+  · rw [Found.of_eq (t := Ty.option (.point .ms)) hO]; exact ⟨_, rfl⟩
   all_goals simp_all [pendingTable]
 
 theorem requestShapesAt_mono {ds : List (String × ExternalDeclaredV)} {e : Ty} {S S' : List AnySite} (h : ∀ s ∈ S, s ∈ S')
@@ -413,30 +405,37 @@ variable {v : ServiceV}
 
 theorem root_apply : v.apply.any ∈ rootFuns v := by simp [rootFuns]
 
-theorem root_invariants : v.invariants.any ∈ rootFuns v := by simp [rootFuns]
+theorem root_invariants : ∀ r ∈ v.invariants, r.holds.any ∈ rootFuns v := fun r hr => by
+  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
+    or_false, or_assoc]
+  exact .inr (.inl ⟨r, hr, rfl⟩)
 
 theorem root_command {x : CommandV v.records v.event v.caller} (hx : x ∈ v.commands) :
-    x.accepts.any ∈ rootFuns v ∧ x.decide.any ∈ rootFuns v ∧ x.ensures.any ∈ rootFuns v := by
-  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
-  exact ⟨.inr (.inr (.inl ⟨x, hx, .inl rfl⟩)), .inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)),
-    .inr (.inr (.inl ⟨x, hx, .inr (.inr rfl)⟩))⟩
+    (∀ r ∈ x.accepts, r.holds.any ∈ rootFuns v) ∧ x.decide.any ∈ rootFuns v ∧ (∀ r ∈ x.ensures, r.holds.any ∈ rootFuns v) := by
+  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
+    or_false, or_assoc]
+  exact ⟨fun r hr => .inr (.inr (.inl ⟨x, hx, .inl ⟨r, hr, rfl⟩⟩)), .inr (.inr (.inl ⟨x, hx, .inr (.inl rfl)⟩)),
+    fun r hr => .inr (.inr (.inl ⟨x, hx, .inr (.inr ⟨r, hr, rfl⟩)⟩))⟩
 
 theorem root_query {q : QueryV v.records v.caller} (hq : q ∈ v.queries) :
-    q.accepts.any ∈ rootFuns v ∧ q.resolve.any ∈ rootFuns v := by
-  simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.not_mem_nil, or_false, or_assoc]
-  exact ⟨.inr (.inr (.inr (.inl ⟨q, hq, .inl rfl⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
+    (∀ r ∈ q.accepts, r.holds.any ∈ rootFuns v) ∧ q.resolve.any ∈ rootFuns v := by
+  simp only [rootFuns, RuleV.anys, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil,
+    or_false, or_assoc]
+  exact ⟨fun r hr => .inr (.inr (.inr (.inl ⟨q, hq, .inl ⟨r, hr, rfl⟩⟩))), .inr (.inr (.inr (.inl ⟨q, hq, .inr rfl⟩)))⟩
 
 theorem root_machine {m : MachineV v.records v.event} (hm : m ∈ v.machines) :
     m.instances.any ∈ rootFuns v ∧ m.on.any ∈ rootFuns v ∧ (∀ t ∈ m.timers, t.due.any ∈ rootFuns v) ∧
-      m.invariants.any ∈ rootFuns v ∧ m.effect.any ∈ rootFuns v := by
+      (∀ r ∈ m.invariants, r.holds.any ∈ rootFuns v) ∧ m.effect.any ∈ rootFuns v := by
   have hin : ∀ u ∈ [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++
-      [m.invariants.any, m.effect.any], u ∈ rootFuns v := fun u hu => by
+      RuleV.anys m.invariants ++ [m.effect.any], u ∈ rootFuns v := fun u hu => by
     unfold rootFuns
     exact List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2
       (.inr (List.mem_flatMap.2 ⟨m, hm, hu⟩))))))))
   exact ⟨hin _ (by simp), hin _ (by simp),
-    fun t ht => hin _ (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2
-      ⟨t, by rw [Option.mem_def] at ht; simp [ht], rfl⟩))))), hin _ (by simp), hin _ (by simp)⟩
+    fun t ht => hin _ (List.mem_append.2 (.inl (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2
+      ⟨t, by rw [Option.mem_def] at ht; simp [ht], rfl⟩))))))),
+    fun r hr => hin _ (List.mem_append.2 (.inl (List.mem_append.2 (.inr (List.mem_map.2 ⟨r, hr, rfl⟩))))),
+    hin _ (by simp)⟩
 
 theorem root_reaction {x : ReactionV v.records v.event} (hx : x ∈ v.reactions) : x.react.any ∈ rootFuns v := by
   simp only [rootFuns, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_map, List.not_mem_nil, or_false,

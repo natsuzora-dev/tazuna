@@ -26,7 +26,7 @@ def StepOut.shownT {v : ServiceV} {n : Nat} : (inp : SymInput L v (shapes v) n) 
       guardIds (andT admitted (andT o.decided.ok (allT (o.decided.ensures.map (·.2))))) (o.finish.shownT L (shapes v))
   | .query i _ _, .query o =>
     guardIds (o.admitted) (idsT L (v.queries.get i).output o.output)
-  | .answer .., .answer o => guardIds (allT (o.rules.map (·.2))) (o.finish.shownT L (shapes v))
+  | .answer .., .answer o => guardIds o.holds (o.finish.shownT L (shapes v))
   | .unmatched .., .unmatched _ => []
   | .event .., .event o => o.shownT L (shapes v)
   | .clock .., .clock o => guardIds o.taken (o.finish.shownT L (shapes v))
@@ -294,11 +294,11 @@ theorem shown_exact {v : ServiceV} {n : Nat} {hc : v.caller.isData = true}
       simp only [StepOut.Rel, AnswerOut.Rel] at hrel
       simp only [StepOut.shownT]
       split at hrel
-      · rename_i n ns hb
-        rw [hrel] at hnf ⊢
-        exact (neg _ (by rw [holds_allT_rules, hb]; nofun) _).congr (by simp [Result.shownIds])
       · rename_i hb
-        exact (finish_exact hrel hnf rfl rfl).guard ((holds_allT_rules _).2 hb)
+        exact (finish_exact hrel hnf rfl rfl).guard hb
+      · rename_i hb
+        rw [hrel] at hnf ⊢
+        exact (neg _ hb _).congr (by simp [Result.shownIds])
     · cases hdec
   | unmatched t to value =>
     simp only [SymInput.decode, decodeAnswer] at hdec

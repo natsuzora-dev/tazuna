@@ -72,17 +72,17 @@ end
 section
 variable (L : Layout) {v : ServiceV}
 
-def ensuresTerms {e : Ty} (R : RulesLayout L) (sh : PendingShape e) (hi : sh.input.termCoded = true)
+def ensuresTerm {e : Ty} (sh : PendingShape e) (hi : sh.input.termCoded = true)
     (E : Found L (.tuple sh.ensuresΓ)) (de k : Nat) (entry : Term (.dt de))
-    (vc : Code L (answerTy sh.output sh.rejection)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
+    (vc : Code L (answerTy sh.output sh.rejection)) : Except EncodeGap (Term .bool × Term .bool) :=
   match sh.ensures.get? with
-  | none => pure ([], tt)
+  | none => pure (tt, tt)
   | some ⟨Γ, es⟩ => do
     let σe := tupleCodes E.d Γ es.hΓ es.hF (.sel de k 2 entry) 0
     let ic := Code.ofSorted sh.input (.sel de k 1 entry) hi
     let (oe, c) ← es.code L σe
-    let (rs, c') ← oe (ic, vc, ())
-    pure (← ruleTerms L R rs, andT c c')
+    let (b, c') ← oe (ic, vc, ())
+    pure (b, andT c c')
 
 def answerUnmatchedT {shs : List (PendingShape v.event)} (senv : StepEnv L shs) (t : Ty) (pending : Term (L.sort (pendingTable shs))) (to : Term .int) : Term .bool :=
   let typed := (List.range shs.length).filter fun k => match shs[k]? with
@@ -195,7 +195,7 @@ end
 section
 variable {v : ServiceV}
 
-def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun (Ty.fn [i, a] Ty.rules)) → i.den0 → a.den0 → Prop
+def ensuresFits (S : Ty → Nat) {i a : Ty} : Option (Fun (Ty.fn [i, a] .bool)) → i.den0 → a.den0 → Prop
   | none, _, _ => True
   | some f, x, y => (f.fits S).1 ∧ f.appFits S (x, y, ())
 
@@ -203,7 +203,7 @@ end
 
 structure AnswerOut (L : Layout) (v : ServiceV) (shs : List (PendingShape v.event)) where
   hit : Term .bool
-  rules : List (String × Term .bool)
+  holds : Term .bool
   finish : FinishOut L v shs
 
 section
@@ -226,12 +226,12 @@ def encodeAnswer (P : List AnySite) (live : Option (List SiteId)) (shs : List (P
   let σa := tupleCodes (senv.answerΓs sh hm).d sh.answerΓ sh.onAnswer.hΓ sh.onAnswer.hF (.sel de k 3 entry) 0
   let vc := Code.ofSorted (answerTy sh.output sh.rejection) value (answerTy_termCoded hsh.2 _)
   let (evs, c1, c2) ← encodeOnAnswer L senv.events sh.onAnswer σa vc
-  let (rules, c3) ← ensuresTerms L senv.rules sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
+  let (holds, c3) ← ensuresTerm L sh hsh.1 (senv.ensuresΓs sh hm) de k entry vc
   let (o, c4) ← encodeEvents L v shs senv fin.apply S.now evs S.records S.machines S.nextId (.int 0)
   let ⟨fo, cf⟩ ← encodeFinish L P live v shs senv fin.apply fin.invariants S.now S.fresh
     (slotsTerm (L.dtOf (pendingTable shs)) senv.dtT (filterSlots PS (keepQs .eq to PS))) o
-  pure ⟨⟨hit, rules, fo⟩,
-    .ite hit (andT c1 (andT c2 (andT c3 (.ite (allT (rules.map (·.2))) (andT c4 cf) tt)))) tt⟩
+  pure ⟨⟨hit, holds, fo⟩,
+    .ite hit (andT c1 (andT c2 (andT c3 (.ite holds (andT c4 cf) tt)))) tt⟩
 
 end
 
@@ -246,7 +246,7 @@ def answerFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)
     let evs := p.request.onAnswer.fn (h ▸ a.2, ())
     (p.request.onAnswer.fits S).1 ∧ p.request.onAnswer.appFits S (h ▸ a.2, ()) ∧
       ensuresFits S p.request.ensures.get? p.request.value (h ▸ a.2) ∧
-      (Step.broken (p.request.holds (h ▸ a.2)) = [] →
+      (p.request.holds (h ▸ a.2) = true →
         eventsFit S (s.filterPending (·.id != to)) evs ∧
           finishFits S w shs (Step.applyEvents { state := s.filterPending (·.id != to) } evs))
 
@@ -257,9 +257,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl} {v : ServiceV}
 
 def AnswerOut.Rel (M : Model) (L : Layout) {v : ServiceV} (shs : List (PendingShape v.event))
     (s : State v) (to : Nat) (o : AnswerOut L v shs) (r : Result v) : Prop :=
-  match brokenIn M o.rules with
-  | n :: ns => r = ⟨s, .halted (.refused (.answerBreaks (n :: ns))), [], []⟩
-  | [] => Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
+  if (o.holds.denote M).toBool then Finished M L shs o.finish s { state := s.filterPending (·.id != to) } r
+  else r = ⟨s, .halted (.refused .answerBreaks), [], []⟩
 
 theorem answer_encode {P : List AnySite} (chk : Checked P v)
     {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
@@ -287,7 +286,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
     (Holds M cond → Holds M o.hit → o.Rel M L shs s to r ∧
       ∀ p, s.pending.find? (·.id == to) = some p →
         ∀ h : answerTy sh.output sh.rejection = answerTy p.request.output p.request.rejection,
-        Step.broken (p.request.holds (h ▸ value)) = [] → ∀ a,
+        p.request.holds (h ▸ value) = true → ∀ a,
         Step.applyEvents { state := s.filterPending (·.id != to) }
           (p.request.onAnswer.fn (h ▸ value, ())) = .ok a → QueueCoded L a) := by
   intro r
@@ -309,7 +308,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
   generalize (⟨senv.dP, senv.nP, senv.hPE⟩ : Found L (pendingEntry shs)) = PE at henc
   obtain ⟨de, nP, h2⟩ := PE
   obtain ⟨⟨evS, c1, c2⟩, h7, henc⟩ := bind_ok.1 henc
-  obtain ⟨⟨rules, c3⟩, h9, henc⟩ := bind_ok.1 henc
+  obtain ⟨⟨holds, c3⟩, h9, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨oe, c4⟩, h12, henc⟩ := bind_ok.1 henc
   obtain ⟨⟨fo, cf⟩, h12', henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -392,12 +391,12 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
     show Ensures.fn _ _ = _; rw [hY2]
   have hValR : (sh.pending to (f0, f1, f2, f3, ())).request.value = Ty.down _ hd1 f1 := hY1
   have hholds : (sh.pending to (f0, f1, f2, f3, ())).request.holds value =
-      (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
+      (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
     simp only [RequestV.holds, hEns, hValR]
     exact rfl
   have hens : (Holds M c3 ↔ ensuresFits L.count ((sh.ensures.fn (Ty.down _ hd2 f2)).get?) (Ty.down _ hd1 f1) value) ∧
-      (Holds M c3 → brokenIn M rules = Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value)) := by
-    unfold ensuresTerms at h9
+      (Holds M c3 → (holds.denote M).toBool = ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) := by
+    unfold ensuresTerm at h9
     have hsi := hsh.1
     revert hsi h9
     obtain ⟨⟨_, _, si, so, sj, ens, _, _, _⟩, _, _, _⟩ := sh
@@ -405,12 +404,11 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
     cases ens with
     | command =>
       cases pure_ok.1 h9
-      simp [Ensures.fn, Ensures.get?, ensuresRules, ensuresFits, brokenIn, Step.broken, holds_tt]
+      exact ⟨iff_of_true holds_tt trivial, fun _ => rfl⟩
     | query es =>
       obtain ⟨Γ, es⟩ := es
       obtain ⟨⟨oe, ce⟩, g4, h9⟩ := bind_ok.1 h9
       obtain ⟨⟨rs, ce'⟩, g5, h9⟩ := bind_ok.1 h9
-      obtain ⟨rl, g6, h9⟩ := bind_ok.1 h9
       cases pure_ok.1 h9
       obtain ⟨dn', nn', vals2, hfe, hv2e, hrel2⟩ := hv2
       obtain rfl := find_det hfe hE
@@ -443,10 +441,9 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
         simp only [Ensures.fn, Ensures.get?, ensuresFits]
         exact ⟨fun ⟨a, b⟩ => ⟨e3a.1 a, (e3b a).1 b⟩, fun ⟨a, b⟩ => ⟨e3a.2 a, (e3b (e3a.2 a)).2 b⟩⟩
       · rw [holds_andT] at hc3
-        have hrs := es.code_rel hσe' g4 hc3.1 _ _ hargs2 rs ce' g5 hc3.2
-        erw [Ty.up_fn _ Ty.rules _ hte2 rfl] at hrs
-        rw [rules_broken g6 _ hrs]
-        rfl
+        have hrs := es.code_rel hσe' g4 hc3.1 _ _ hargs2 _ ce' g5 hc3.2
+        erw [Ty.up_fn _ Ty.bool _ hte2 rfl] at hrs
+        exact congrArg Val.toBool hrs
   have hrem : PendingRel L (sh0 :: rest) ((slotsTerm (L.dtOf (pendingTable (sh0 :: rest))) dt (filterSlots (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)
       (keepQs .eq toT (slotsOf (L.dtOf (pendingTable (sh0 :: rest))) dt n [L.sort (.dsl .fresh []), L.sort (pendingEntry (sh0 :: rest))] S.pending)))).denote M) (s.pending.filter (·.id != to)) := by
     have ha := keep_aligned (L := L) (k := .dsl .fresh []) (w := pendingEntry (sh0 :: rest)) (eqOk_eq rfl) (to : Nat) toT hto hS hh
@@ -476,8 +473,8 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
     rw [hOA]
     rw [hEns, hValR, hholds]
     have e45 : Holds M c1 → Holds M c2 → Holds M c3 →
-        (Holds M (.ite (allT (rules.map (·.2))) (andT c4 cf) tt) ↔
-        (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = [] →
+        (Holds M (.ite holds (andT c4 cf) tt) ↔
+        (ensuresHolds (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value = true →
           eventsFit L.count (s.filterPending (·.id != to))
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())) ∧
             finishFits L.count L.written (sh0 :: rest) (Step.applyEvents
@@ -485,10 +482,7 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
               ((sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ()))))) := by
       intro hc1 hc2 hc3
       obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
-      have hbroken := hens.2 hc3
-      have hall : ((allT (rules.map (·.2))).denote M).toBool = decide (Step.broken (ensuresRules (sh.ensures.fn (Ty.down _ hd2 f2)).get? (Ty.down _ hd1 f1) value) = []) := by
-        rw [toBool_allT_rules, hbroken]
-      rw [holds_ite_tt hall, decide_eq_true_iff]
+      rw [holds_ite_tt (hens.2 hc3)]
       refine imp_congr_right fun _ => ?_
       rw [holds_andT]
       let evL := (sh.onAnswer.fn (Ty.down _ hd3 f3)).fn (value, ())
@@ -519,45 +513,42 @@ theorem answer_encode {P : List AnySite} (chk : Checked P v)
     obtain ⟨hc1, hc2, hc3, hc45⟩ := hc
     obtain ⟨svl, hSl, hhl⟩ := OA.2.2 hc1 hc2
     rw [← hOA] at hhl
-    have hbroken : brokenIn M rules = Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) := by
+    have hbroken : (holds.denote M).toBool = (sh.pending to (f0, f1, f2, f3, ())).request.holds value := by
       rw [hholds]; exact hens.2 hc3
-    have hstep : step v s (.answer to ⟨_, value⟩) = match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
-        | r :: rs => ⟨s, .halted (.refused (.answerBreaks (r :: rs))), [], []⟩
-        | [] => Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
-            ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
+    have hstep : step v s (.answer to ⟨_, value⟩) = if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
+          Step.finish s (Step.applyEvents { state := s.filterPending (·.id != to) }
+            ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
+        else ⟨s, .halted (.refused .answerBreaks), [], []⟩ := by
       have e : (answerTy sh.output sh.rejection).same
           (answerTy (sh.pending to (f0, f1, f2, f3, ())).request.output (sh.pending to (f0, f1, f2, f3, ())).request.rejection) = some ⟨rfl⟩ :=
         Ty_same_rfl _
       have hb : Step.begin s (.answer to ⟨_, value⟩) =
-          match Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
-          | r :: rs => .done (.refused (.answerBreaks (r :: rs)))
-          | [] => .cascade (Step.applyEvents { state := s.filterPending (·.id != to) }
-              ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
+          if (sh.pending to (f0, f1, f2, f3, ())).request.holds value then
+            .cascade (Step.applyEvents { state := s.filterPending (·.id != to) }
+              ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ())))
+          else .done (.refused .answerBreaks) := by
         simp only [Step.begin, hfind]
         rw [e]
-        rfl
       show Step.Begun.finish _ _ = _
       rw [hb]
       split <;> rfl
-    have hnil : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) = [] →
+    have hnil : (sh.pending to (f0, f1, f2, f3, ())).request.holds value = true →
         Holds M cf ∧ AccRel M L (sh0 :: rest) { state := s' } oe S.fresh 0
           (Step.applyEvents { state := s' } ((sh.pending to (f0, f1, f2, f3, ())).request.onAnswer.fn (value, ()))) := by
       intro hb
-      have hall : (allT (rules.map (·.2))).denote M = .bool true := by
-        rw [allT_denote]; exact congrArg Val.bool ((brokenIn_nil rules).1 (hbroken.trans hb))
       obtain ⟨hc4, hcf⟩ : Holds M c4 ∧ Holds M cf := by
-        have := (holds_ite _ _ _).1 hc45; rw [hall] at this
-        simpa [Val.toBool, holds_andT] using this
+        have := (holds_ite _ _ _).1 hc45; rw [hbroken, hb] at this
+        simpa [holds_andT] using this
       have hdone := loop_acc chk hshs hshp happ hca senv
         { state := s' } hR.now hSl hhl hR.records hR.machines hR.nextId (q := .int 0) (q0 := 0) rfl hR.fresh h12 hc4
       exact ⟨hcf, hdone⟩
     refine ⟨?_, fun p hp h hhold a happly => ?_⟩
     · have hr : r = _ := hstep
       rw [AnswerOut.Rel, hr, hbroken]
-      cases hb : Step.broken ((sh.pending to (f0, f1, f2, f3, ())).request.holds value) with
-      | cons n ns => rfl
-      | nil =>
-      simp only
+      cases hb : (sh.pending to (f0, f1, f2, f3, ())).request.holds value with
+      | false => rfl
+      | true =>
+      simp only [ite_true]
       obtain ⟨hcf, hdone⟩ := hnil hb
       exact (finish_encode chk hshs hshp happ hca hinv hci senv s
         { state := s' } rfl hR.now hrem hdone (applyEvents_ok chk.sites chk.reach _ rfl hinv' _) J hJl hJr

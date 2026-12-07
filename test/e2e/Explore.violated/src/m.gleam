@@ -164,7 +164,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) { [#("below three", records.total < 3)] },
+    invariants: [
+      tazuna.rule("below three", fn(records: Records) { records.total < 3 }),
+    ],
     responses: [
       tazuna.response(
         name: "acknowledged",
@@ -196,13 +198,15 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -218,7 +222,7 @@ fn alarms() -> tazuna.Service(AlarmRecords) {
     subscriptions: [],
     machines: [tazuna.any_machine(alarm())],
     reactions: [],
-    invariants: fn(_records: AlarmRecords) { [] },
+    invariants: [],
     responses: [
       tazuna.response(
         name: "nothing answers an arming",
@@ -269,14 +273,14 @@ fn open() -> tazuna.Command(
   tazuna.command(
     name: "open",
     callers: tazuna.outside(Opener, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case table.get(ctx.records.opened, ctx.input) {
         Ok(_) -> Ok([])
         Error(Nil) -> Ok([Opened(ctx.input)])
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -293,7 +297,7 @@ fn arm() -> tazuna.Command(
   tazuna.command(
     name: "arm",
     callers: tazuna.outside(Opener, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(AlarmRecords, AlarmCaller, Int)) {
       case
         table.get(ctx.records.opened, ctx.input),
@@ -312,7 +316,7 @@ fn arm() -> tazuna.Command(
         _, _ -> Ok([])
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -336,7 +340,7 @@ fn alarm() -> tazuna.Machine(AlarmRecords, AlarmEvent, Int, Phase) {
       firing: tazuna.late_by_at_most(duration.milliseconds(0)),
     ),
     effect: fn(_ctx) { [] },
-    invariants: fn(_ctx) { [] },
+    invariants: [],
   )
 }
 
@@ -366,7 +370,7 @@ fn ledger() -> tazuna.Service(LedgerRecords) {
     subscriptions: [],
     machines: [],
     reactions: [copy()],
-    invariants: fn(_records: LedgerRecords) { [] },
+    invariants: [],
     responses: [],
     cascade: 2,
     scenarios: [],
@@ -394,11 +398,11 @@ fn put() -> tazuna.Command(
   tazuna.command(
     name: "put",
     callers: tazuna.outside(Clerk, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
       Ok([Put(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -413,11 +417,11 @@ fn write() -> tazuna.Command(
   tazuna.command(
     name: "write",
     callers: tazuna.own(),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(LedgerRecords, LedgerCaller, Int)) {
       Ok([Written(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -456,7 +460,7 @@ fn replies() -> tazuna.Service(ReplyRecords) {
     subscriptions: [],
     machines: [tazuna.any_machine(replier())],
     reactions: [],
-    invariants: fn(_records: ReplyRecords) { [] },
+    invariants: [],
     responses: [
       tazuna.response(
         name: "an ask is replied to",
@@ -511,14 +515,14 @@ fn ask() -> tazuna.Command(
   tazuna.command(
     name: "ask",
     callers: tazuna.outside(Asker, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       case table.get(ctx.records.asked, ctx.input) {
         Ok(_) -> Ok([])
         Error(Nil) -> Ok([Asked(ctx.input)])
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -533,11 +537,11 @@ fn reply() -> tazuna.Command(
   tazuna.command(
     name: "reply",
     callers: tazuna.own(),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(ReplyRecords, ReplyCaller, Int)) {
       Ok([Replied(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -574,6 +578,6 @@ fn replier() -> tazuna.Machine(ReplyRecords, ReplyEvent, Int, Reply) {
         Pending -> []
       }
     },
-    invariants: fn(_ctx) { [] },
+    invariants: [],
   )
 }

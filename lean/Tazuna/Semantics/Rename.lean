@@ -514,7 +514,7 @@ inductive Requester.Rel (R : ValRen) : Requester → Requester → Prop
 
 inductive Ensures.Rel (R : ValRen) {i o : Ty} : {j : Option Ty} → Ensures Fun i o j → Ensures Fun i o j → Prop
   | command {rejection : Ty} : Ensures.Rel R (.command (rejection := rejection)) .command
-  | query {f g : Fun (Ty.fn [i, o] Ty.rules)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
+  | query {f g : Fun (Ty.fn [i, o] .bool)} : Fun.Rel R f g → Ensures.Rel R (.query f) (.query g)
 
 inductive RequestV.Rel (R : ValRen) {e : Ty} : RequestV e → RequestV e → Prop
   | mk (name : String) (input output : Ty) (rejection : Option Ty) {value value' : input.den0}
@@ -546,15 +546,18 @@ theorem OwnEffectV.rel_iff {R : ValRen} {e : Ty} {x y : OwnEffectV e} :
 section Self
 variable (R : ValRen) {r e c : Ty}
 
+/-- Each rule's function relates to itself. -/
+def RuleV.Self {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, Fun.Rel R x.holds x.holds
+
 structure CommandV.Self (x : CommandV r e c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
-  accepts : Fun.Rel R x.accepts x.accepts
+  accepts : RuleV.Self R x.accepts
   decide : Fun.Rel R x.decide x.decide
-  ensures : Fun.Rel R x.ensures x.ensures
+  ensures : RuleV.Self R x.ensures
 
 structure QueryV.Self (x : QueryV r c) : Prop where
   callers : Ty.rel0 R (.list (Ty.origin c)) x.callers x.callers
-  accepts : Fun.Rel R x.accepts x.accepts
+  accepts : RuleV.Self R x.accepts
   resolve : Fun.Rel R x.resolve x.resolve
 
 structure MachineV.Self (m : MachineV r e) : Prop where
@@ -563,7 +566,7 @@ structure MachineV.Self (m : MachineV r e) : Prop where
   timer : ∀ t ∈ m.timers, Fun.Rel R t.due t.due
   initial : Ty.rel0 R m.state m.initial m.initial
   effect : Ty.rel0 R (.tuple m.effect.Γ) m.effect.env m.effect.env
-  invariants : Fun.Rel R m.invariants m.invariants
+  invariants : RuleV.Self R m.invariants
 
 def ReactionV.Self (x : ReactionV r e) : Prop := Ty.rel0 R (.tuple x.react.Γ) x.react.env x.react.env
 
@@ -586,7 +589,7 @@ structure ServiceOf.Self {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Subs
   machines : ∀ m ∈ v.machines, m.Self R
   reactions : ∀ x ∈ v.reactions, x.Self R
   responses : ∀ x ∈ v.responses, x.Self R
-  invariants : Fun.Rel R v.invariants v.invariants
+  invariants : RuleV.Self R v.invariants
 
 abbrev ServiceDecl.Self (v : ServiceDecl) : Prop := ServiceOf.Self R (fun s => s) v
 
@@ -622,6 +625,7 @@ def Dsl.relV (R : ValRen) : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → 
   | .externalQuery, [_, _], x, y => x.1 = y.1 ∧ Fun.Rel R x.2 y.2
   | .source, [_], x, y => x = y
   | .callers, [c, _], x, y => Ty.rel0 R (.list (Ty.origin c)) x y
+  | .rule, [_], x, y => x.name = y.name ∧ Fun.Rel R x.holds y.holds
   | _, _, _, _ => True
 
 abbrev Ty.relV (R : ValRen) (t : Ty) : t.den → t.den → Prop := Ty.relWith Dsl.val (Dsl.relV R) R t

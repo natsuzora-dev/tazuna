@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -138,8 +138,8 @@
+@@ -140,8 +140,8 @@
        tazuna.declare_command(audit()),
      ],
      subscriptions: [

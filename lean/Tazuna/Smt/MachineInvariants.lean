@@ -27,7 +27,7 @@ theorem eq_of_keysUnique {κ ν : Type} (f : κ → κ → Bool) (g : κ × ν �
 end
 
 section
-variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty} {R : RulesLayout L}
+variable {L : Layout} {T : List TypeDecl} {M : Model} {r e : Ty}
 
 theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isData = true) (k : m.key.den0)
     (st : m.state.den0) (recs : r.den0) (now : Int) :
@@ -46,22 +46,21 @@ theorem up_mctx (m : MachineV r e) (h : (Ty.machineContext r m.key m.state).isDa
   refine (Ty.up_tuple _ _ _ m.state_data (by simp [Ty.isData, Ty.isDatas]) _).trans (congrArg _ ?_)
   exact (Ty.up_tuple _ _ _ rfl rfl _)
 
-theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
+theorem inst_check (m : MachineV r e) {inv : RulesCode L (Ty.machineContext r m.key m.state)}
+    (hinv : RulesCode.Rel M L m.invariants inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {f : Term .bool} {tk : Term (L.sort m.key)} {te : Term (L.sort m.state)} {zk zv : Val}
     (hf : f.denote M = .bool true) (hxs : [tk.denote M, te.denote M] = [zk, zv])
     (k0 : m.key.den0) (e0 : m.state.den0)
     (hk : RelV L m.key (Ty.up _ m.key_data k0) zk) (he : RelV L m.state (Ty.up _ m.state_data e0) zv)
-    {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L R m inv records now ⟨f, tk, te⟩ = .ok (c, cj))
+    {c : InstanceCheck (L.sort m.key)} {cj : Term .bool} (hg : instCheckAt L m inv records now ⟨f, tk, te⟩ = .ok (c, cj))
     (hcj : Holds M cj) :
     c.occupied = f ∧ c.key.denote M = zk ∧
-      brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (recs, k0, e0, tnow, ()), ())) := by
+      brokenIn M c.rules = Step.broken (rulesAt m.invariants (.inl (recs, k0, e0, tnow, ()))) := by
   simp only [List.cons.injEq, and_true] at hxs
   obtain ⟨htk, hte⟩ := hxs
   obtain ⟨cx, h1, hg⟩ := bind_ok.1 hg
   obtain ⟨⟨rs, c1⟩, h3, hg⟩ := bind_ok.1 hg
-  obtain ⟨rules, h4, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   refine ⟨rfl, htk, ?_⟩
   have hc1 : Holds M c1 := by
@@ -71,35 +70,25 @@ theorem inst_check (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r 
     ⟨_, _, rfl, hrec, _, _, rfl, by simp only [htk]; exact hk, _, _, rfl, by simp only [hte]; exact he, _, _, rfl, hnow, rfl⟩
   rw [← up_mctx m m.ctx_data] at hctx
   have hcx : Smt.Rel M L _ (Ty.up _ m.ctx_data (.inl (recs, k0, e0, tnow, ()))) cx := hctx
-  have hargs : (Ty.tuple [Ty.machineContext r m.key m.state]).isData = true := by
-    simp [Ty.isData, Ty.isDatas, m.ctx_data]
-  have hrels : Smt.Rels M L [Ty.machineContext r m.key m.state]
-      (Ty.up (.tuple [Ty.machineContext r m.key m.state]) hargs (.inl (recs, k0, e0, tnow, ()), ())) (cx, ()) := by
-    show Smt.Rel M L _ (Ty.up (.tuple [Ty.machineContext r m.key m.state]) hargs
-      (.inl (recs, k0, e0, tnow, ()), ())).1 cx ∧ True
-    erw [Ty.up_tuple _ _ _ m.ctx_data rfl]; exact ⟨hcx, trivial⟩
-  have hrs := hinv _ _ hrels rs c1 h3 hc1
-  erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hrs
-  exact rules_broken h4 _ hrs
+  exact RulesCode.apply_broken m.ctx_data _ hcx hinv h3 hc1
 
-theorem instCheckAt_occupied (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
+theorem instCheckAt_occupied (m : MachineV r e) {inv : RulesCode L (Ty.machineContext r m.key m.state)}
     {records : Term (L.sort r)} {now : Term .int} {sl : InstanceSlot L m} {c : InstanceCheck (L.sort m.key)} {cj : Term .bool}
-    (hg : instCheckAt L R m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
-  obtain ⟨_, _, hg⟩ := bind_ok.1 hg
+    (hg : instCheckAt L m inv records now sl = .ok (c, cj)) : c.occupied = sl.flag := by
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   obtain ⟨_, _, hg⟩ := bind_ok.1 hg
   cases pure_ok.1 hg
   rfl
 
-theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
+theorem occupied_checks (m : MachineV r e) {inv : RulesCode L (Ty.machineContext r m.key m.state)}
+    (hinv : RulesCode.Rel M L m.invariants inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow) :
     (S : List (InstanceSlot L m)) → (sv : List (Bool × List Val)) →
     (cs : List (InstanceCheck (L.sort m.key) × Term .bool)) → (ys : List (m.key.den × m.state.den)) → SlotsDen M (S.map InstanceSlot.slot) sv →
-    Forall2 (fun sl y => instCheckAt L R m inv records now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
+    Forall2 (fun sl y => instCheckAt L m inv records now sl = .ok y) S cs → (∀ y ∈ cs, Holds M y.2) →
     Forall2 (ETab L m.key m.state) ys (occupied sv) →
     Forall2 (fun c y => RelV L m.key y.1 (c.key.denote M) ∧ brokenIn M c.rules =
-        Step.broken (m.invariants.fn (.inl (recs, Ty.down _ m.key_data y.1, Ty.down _ m.state_data y.2, tnow, ()), ())))
+        Step.broken (rulesAt m.invariants (.inl (recs, Ty.down _ m.key_data y.1, Ty.down _ m.state_data y.2, tnow, ()))))
       ((cs.map (·.1)).filter fun c => (c.occupied.denote M).toBool) ys
   | [], [], [], ys, _, _, _, hy => by
     cases ys with
@@ -125,14 +114,14 @@ theorem occupied_checks (m : MachineV r e) {inv : Code L (Ty.fn [Ty.machineConte
   | [], [], _ :: _, _, _, h, _, _ | _ :: _, _ :: _, [], _, _, h, _, _ => h.elim
 
 theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered = true)
-    {inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)}
-    (hinv : Smt.Rel M L _ (Ty.up _ m.inv_data m.invariants.fn) inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
+    {inv : RulesCode L (Ty.machineContext r m.key m.state)}
+    (hinv : RulesCode.Rel M L m.invariants inv) (recs : r.den0) (tnow : Int) {records : Term (L.sort r)} {now : Term .int}
     (hrec : RelV L r (Ty.up _ m.records_data recs) (records.denote M)) (hnow : now.denote M = .int tnow)
     {x : Term (L.sort m.table)} (tbl : m.table.den0) (htbl : RelV L m.table (Ty.up _ m.table_data tbl) (x.denote M))
     {me : MachineEnv L m} {checks : InstanceChecks} {cond : Term .bool}
-    (henc : encodeInstInvariants L R m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
+    (henc : encodeInstInvariants L m me inv x records now = .ok (checks, cond)) (hc : Holds M cond) :
     instBroken M checks =
-      (instancesOf m tbl).flatMap fun i => Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ())) := by
+      (instancesOf m tbl).flatMap fun i => Step.broken (rulesAt m.invariants (.inl (recs, i.key, i.state, tnow, ()))) := by
   obtain ⟨cs, h3, henc⟩ := bind_ok.1 henc
   obtain ⟨order, h4, henc⟩ := bind_ok.1 henc
   cases pure_ok.1 henc
@@ -145,7 +134,7 @@ theorem instBroken_eq (m : MachineV r e) (hko : m.key.ordered = true)
     fun y => instOf m (Ty.down _ m.key_data y.1) (Ty.down _ m.state_data y.2)
   have hQ' := forall2_map_right inst (R' := fun c (i : Step.Instance m) =>
       RelV L m.key (Ty.up _ m.key_data i.key) (c.key.denote M) ∧
-      brokenIn M c.rules = Step.broken (m.invariants.fn (.inl (recs, i.key, i.state, tnow, ()), ())))
+      brokenIn M c.rules = Step.broken (rulesAt m.invariants (.inl (recs, i.key, i.state, tnow, ()))))
     (fun c y ⟨hk, hb⟩ => ⟨by simp only [inst, instOf]; rw [Ty.up_down]; exact hk, hb⟩) hQ
   have hsort := forall2_mergeSort (le := keyLEIn M order) (le' := keyLE m) hQ' (by
     intro a b i j ⟨ha, _⟩ ⟨hb, _⟩

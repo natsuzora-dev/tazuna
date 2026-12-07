@@ -7,7 +7,7 @@ inductive Dsl where
   | spec | service | command | query | callers | machine | firing | reaction | external
   | externalCommand | externalQuery | source | declared | effect | subscription
   | model | scope | values | domain | budget | bounds | bound | collection | response | scenario | step | requester | fresh | closure | effectClosure
-  | anyService | anyMachine | timers | inputKind | explore | search
+  | anyService | anyMachine | timers | inputKind | explore | search | rule
 deriving Repr, DecidableEq, Inhabited
 
 enum_list Dsl
@@ -65,6 +65,8 @@ def decl : Dsl → String × List String × String
       "Whether a machine's instances wait for timers, and if they do, the timer each waits for and how late it fires: `timers` or `no_timers` makes one.")
   | .explore => ("Explore", ["records"], "What `explore` covers in one service: its caps, the most items of an input's collections, the waits it tries and the values of each input kind.")
   | .search => ("Search", [], "What `search` covers in one service: the most inputs of a run it unrolls.")
+  | .rule => ("Rule", ["subject"],
+      "A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.")
   | .inputKind => ("InputKind", ["records"],
       "A kind of input a service takes, as a value set names it: a command or query of its own, a source it subscribes to, or an external command or query whose answers it receives.")
 
@@ -290,10 +292,12 @@ def Ty.externalOwner : Ty := .adt 14 [] [⟨"ExternalOwner", []⟩]
 def Ty.rules : Ty := .list (.tuple [.str, .bool])
 def Ty.sendable : Ty := .adt 16 [] []
 def Ty.outsideOnly : Ty := .adt 17 [] []
+def Ty.after (r c i : Ty) : Ty := .adt 18 [r, c, i]
+  [⟨"After", [⟨some "ctx", Ty.commandContext r c i⟩, ⟨some "records", r⟩]⟩]
 
 inductive PreludeTy where
   | nil | result | option | pickError | commandContext | next | timer | machineContext | reactionContext | queryContext | never | origin | applyContext | timerContext | externalOwner
-  | pendingEntry | sendable | outsideOnly
+  | pendingEntry | sendable | outsideOnly | after
 deriving Repr, DecidableEq
 
 enum_list PreludeTy
@@ -352,6 +356,10 @@ def decl : PreludeTy → TypeDecl
     { name := "tazuna.Sendable", params := [], variants := [] }
   | .outsideOnly =>
     { name := "tazuna.OutsideOnly", params := [], variants := [] }
+  | .after =>
+    { name := "tazuna.After", params := ["records", "caller", "input"],
+        variants := [⟨"After", [⟨some "ctx", Ty.commandContext (.param 0) (.param 1) (.param 2)⟩,
+          ⟨some "records", .param 0⟩]⟩] }
 
 def index (p : PreludeTy) : Nat := p.ctorIdx
 
@@ -367,7 +375,7 @@ def prelude : List TypeDecl := PreludeTy.all.map PreludeTy.decl
 
 abbrev UserDecl (i : Nat) : Prop := prelude.length ≤ i
 
-theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 18 ≤ i := h
+theorem UserDecl.ge {i : Nat} (h : UserDecl i) : 19 ≤ i := h
 
 def Ty.ofModel : Ty → Bool
   | .fn _ r => r.ofModel
@@ -440,6 +448,7 @@ example (k s r : Ty) : Ty.ofPrelude .timerContext [r, k, s] = Ty.timerContext r 
 example : Ty.ofPrelude .externalOwner [] = Ty.externalOwner := rfl
 example : Ty.ofPrelude .sendable [] = Ty.sendable := rfl
 example : Ty.ofPrelude .outsideOnly [] = Ty.outsideOnly := rfl
+example (r c i : Ty) : Ty.ofPrelude .after [r, c, i] = Ty.after r c i := rfl
 
 mutual
 theorem Ty_same_self : (t : Ty) → (Ty.same t t).isSome = true

@@ -52,7 +52,7 @@ fn tasks() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(watch())],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [every_task_is_titled()],
     cascade: 1,
     scenarios: [],
@@ -77,11 +77,11 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input, "task")])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -94,12 +94,16 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Watch) {
     on: fn(_ctx, _event) { tazuna.Stay },
     timers: tazuna.no_timers(),
     effect: fn(_ctx) { [] },
-    invariants: fn(_ctx) { [] },
+    invariants: [],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("at most 2", table.size(records.tasks) <= 2)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [
+    tazuna.rule("at most 2", fn(records: Records) {
+      table.size(records.tasks) <= 2
+    }),
+  ]
 }
 
 fn every_task_is_titled() -> tazuna.Response(Records, Event) {

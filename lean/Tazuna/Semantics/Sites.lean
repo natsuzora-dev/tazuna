@@ -66,7 +66,7 @@ theorem Ensures.capturedΓ_cases {i o : Ty} {j : Option Ty} (k : Ensures (fun t 
   | query s => exact .inr ⟨s, rfl, rfl⟩
 
 theorem Ensures.capturedΓ_of_get? {i o : Ty} {j : Option Ty} {k : Ensures (fun t => (Γ : List Ty) × DataSite Γ t) i o j}
-    {s : (Γ : List Ty) × DataSite Γ (Ty.fn [i, answerTy o j] Ty.rules)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
+    {s : (Γ : List Ty) × DataSite Γ (Ty.fn [i, answerTy o j] .bool)} (h : k.get? = some s) : k.capturedΓ = s.1 := by
   cases k with
   | command => cases h
   | query f => cases h; rfl
@@ -110,7 +110,7 @@ def requestShapesAt (declared : List (String × ExternalDeclaredV)) (e : Ty) (si
         else none
     match d with
     | .externalCommand n i o j => mk n i o (some j) .command
-    | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] Ty.rules)).flatMap fun s => mk n i o none (.query s)
+    | .externalQuery n i o _ => (sitesOf sites (Ty.fn [i, o] .bool)).flatMap fun s => mk n i o none (.query s)
     | _ => []
 
 def requestShapes (v : ServiceV) (sites : List AnySite) : List (RequestShape v.event) :=

@@ -51,9 +51,11 @@ fn seen() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) {
-      [#("positive", bag.all(records.seen, satisfying: fn(n) { n > 0 }))]
-    },
+    invariants: [
+      tazuna.rule("positive", fn(records: Records) {
+        bag.all(records.seen, satisfying: fn(n) { n > 0 })
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -77,12 +79,10 @@ fn see() -> tazuna.Command(
   tazuna.command(
     name: "see",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Saw(ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Int), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }

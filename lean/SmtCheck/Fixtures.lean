@@ -62,8 +62,9 @@ def answerAt {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (k 
     if hj : j < slots then pure (.answer ⟨k, hk⟩ ⟨j, hj⟩ to (.var valueVar)) else throw s!"no pending slot {j}"
   else throw s!"no pending shape {k}"
 
-def acceptsE : E (.fn [.int] Ty.rules) :=
-  .lam (.list (.cons (.tuple (.cons (.str (str! "positive")) (.cons (.bin .gt (.var .here) (.int 0)) .nil))) .nil))
+def acceptsE : E (.fn [.int] .bool) := .lam (.bin .gt (.var .here) (.int 0))
+
+def acceptsR : List (RuleV .int) := [{ name := str! "positive", holds := .closed acceptsE }]
 
 def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
   .lam (.call (.prim .tableGet [.int, .int] rfl)
@@ -72,12 +73,12 @@ def resolveE : E (.fn [qctxT] (Ty.result .int Ty.nil)) :=
 
 def getQ : QueryV recordsT .str :=
   { name := "get", input := .int, output := Ty.result .int Ty.nil, callers := [Step.outside (c := .str) (str! "alice"), Step.own],
-    accepts := .closed acceptsE, resolve := .closed resolveE }
+    accepts := acceptsR, resolve := .closed resolveE }
 
 def querySvc : ServiceV :=
   { name := "s", records := recordsT, event := .int, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed (.lam (recsE (.var .here))), subscriptions := [], declarations := [.query getQ],
-    machines := [], reactions := [], invariants := .closed (.lam (.list .nil)), responses := [], cascade := 0,
+    machines := [], reactions := [], invariants := [], responses := [], cascade := 0,
     scenarios := [], declared := [] }
 
 def evT : Ty := .tuple [.int, .int]
@@ -89,16 +90,17 @@ def applyE : E (.fn [Ty.applyContext recordsT, evT] recordsT) :=
     (.cons (recsE (.var .here)) (.cons (.index (ts := [.int, .int]) (.var (.there .here)) ⟨0, by decide⟩)
       (.cons (.index (ts := [.int, .int]) (.var (.there .here)) ⟨1, by decide⟩) .nil))))
 
-def invariantsE : E (.fn [recordsT] Ty.rules) :=
-  .lam (.list (.cons (.tuple (.cons (.str (str! "small"))
-    (.cons (.bin .lt (.call (.prim .tableSize [.int, .int] rfl) (.cons (.var .here) .nil)) (.int 3)) .nil))) .nil))
+def invariantsE : E (.fn [recordsT] .bool) :=
+  .lam (.bin .lt (.call (.prim .tableSize [.int, .int] rfl) (.cons (.var .here) .nil)) (.int 3))
+
+def invariantsR : List (RuleV recordsT) := [{ name := str! "small", holds := .closed invariantsE }]
 
 def eventSvc : ServiceV :=
   { name := "e", records := recordsT, event := evT, caller := .str, initial := Builtin.tableEmpty,
     apply := .closed applyE,
     subscriptions := [⟨⟨"set", evT, .closed wrapE⟩, some "x"⟩], declarations := [],
     machines := [], reactions := [],
-    invariants := .closed invariantsE, responses := [], cascade := 0,
+    invariants := invariantsR, responses := [], cascade := 0,
     scenarios := [], declared := [] }
 
 def eventI : Fin eventSvc.subscriptions.length := ⟨0, by decide⟩
@@ -111,9 +113,9 @@ def evOnE : Expr [] [] (.fn [evContextT, evT] (Ty.next .int)) :=
     (.cons (.bool true) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨1, by decide⟩ (.cons (.int 1) .nil))
       (.cons (.bool false) (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨0, by decide⟩ .nil) .nil)) ⟨4, rfl⟩)
 
-def evInvE : Expr [] [] (.fn [evContextT] Ty.rules) :=
+def evInvE : Expr [] [] (.fn [evContextT] .bool) :=
   let st : Expr [] [evContextT] .int := .field (ft := .int) "state" 2 (by simp) (.var .here)
-  .lam (.list (.cons (.tuple (.cons (.str (str! "calm")) (.cons (.bin .lt st (.int 1)) .nil))) .nil))
+  .lam (.bin .lt st (.int 1))
 
 def evM : MachineV recordsT evT :=
   { name := "calm", key := .int, state := .int,
@@ -121,7 +123,7 @@ def evM : MachineV recordsT evT :=
     initial := (0 : Int), on := .closed evOnE,
     timers := some ⟨.closed (.lam (.ctor (vs := [⟨"Some", [⟨none, Ty.timer .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩,
     effect := .closed (.lam (.list .nil)),
-    invariants := .closed evInvE }
+    invariants := [{ name := str! "calm", holds := .closed evInvE }] }
 
 def evMSvc : ServiceV := { eventSvc with name := "em", machines := [evM] }
 
@@ -139,13 +141,13 @@ def insertE : E (.fn [Ty.applyContext recordsT, .int] recordsT) :=
   .lam (.call (.prim .tableInsert [.int, .int] rfl)
     (.cons (recsE (.var .here)) (.cons (.var (.there .here)) (.cons (.var (.there .here)) .nil))))
 
-def insertSvc : ServiceV := { querySvc with apply := .closed insertE, invariants := .closed invariantsE }
+def insertSvc : ServiceV := { querySvc with apply := .closed insertE, invariants := invariantsR }
 
 def doorM : MachineV recordsT .int :=
   { name := "door", key := .int, state := .int, instances := .closed (.lam (.call (.prim .tableKeys [.int, .int] rfl)
       (.cons (.var .here) .nil))), initial := (0 : Int), on := .closed (.lam (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, .int⟩]⟩]) ⟨0, by decide⟩ .nil)),
     timers := some ⟨.closed (.lam (.ctor (vs := [⟨"Some", [⟨none, Ty.timer .int⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil)), .lateByAtMost 0⟩, effect := .closed (.lam (.list .nil)),
-    invariants := .closed (.lam (.list .nil)) }
+    invariants := [] }
 
 def effArgs : List Ty := [.int, .int, Ty.nil, Ty.nil]
 def answerTyE : Ty := .fn [Ty.result Ty.nil Ty.nil] (.list .int)
@@ -163,9 +165,8 @@ def invM : MachineV recordsT .int :=
   let st : Expr [] [invContextT] .int := .field (ft := .int) "state" 2 (by simp) ctx
   let one : Expr [] [invContextT] .bool := .bin (.eq rfl) key (.int 1)
   let small : Expr [] [invContextT] .bool := .bin .lt st (.int 5)
-  { doorM with name := "inv", invariants := .closed (.lam (.list
-      (.cons (.tuple (.cons (.str (str! "one")) (.cons (.bin .or (.not one) small) .nil)))
-        (.cons (.tuple (.cons (.str (str! "other")) (.cons (.bin .or one small) .nil))) .nil)))) }
+  { doorM with name := "inv", invariants := [{ name := str! "one", holds := .closed (.lam (.bin .or (.not one) small)) },
+      { name := str! "other", holds := .closed (.lam (.bin .or one small)) }] }
 
 def reactM : MachineV recordsT .int :=
   let st : Expr [] [invContextT, .int] .int := .field (ft := .int) "state" 2 (by simp) (.var .here)
@@ -206,7 +207,7 @@ def dueTimerE : Expr [] [] (.fn [Ty.timerContext recordsT .int dueT] (Ty.option 
 def dueM : MachineV recordsT .int :=
   { name := "due", key := .int, state := dueT, instances := reactM.instances, initial := .inr (.inl ()),
     on := .closed (.lam (.ctor (vs := [⟨"Stay", []⟩, ⟨"Enter", [⟨none, dueT⟩]⟩]) ⟨0, by decide⟩ .nil)), timers := some ⟨.closed dueTimerE, .lateByAtMost 20⟩,
-    effect := .closed (startEffectOf dueT), invariants := .closed (.lam (.list .nil)) }
+    effect := .closed (startEffectOf dueT), invariants := [] }
 
 def wrapIntE : E (.fn [.int] .int) := .lam (.var .here)
 
@@ -254,8 +255,8 @@ def twiceDecideE : E (.fn [cctxT] (Ty.result (.list .int) .str)) :=
   .lam (.ctor (vs := [⟨"Ok", [⟨none, .list .int⟩]⟩, ⟨"Error", [⟨none, .str⟩]⟩]) ⟨0, by decide⟩ (.cons (.list (.cons inputOf (.cons inputOf .nil))) .nil))
 
 def twiceC : CommandV recordsT .int .str :=
-  { name := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := .closed acceptsE,
-    decide := .closed twiceDecideE, ensures := .closed (.lam (.list .nil)) }
+  { name := "twice", input := .int, rejection := .str, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
+    decide := .closed twiceDecideE, ensures := [] }
 
 def twiceSvc : ServiceV := { writeSvc with name := "t", declarations := [.command twiceC] }
 
@@ -271,9 +272,10 @@ def answerMScriptOf (slots : Nat) : Except String Script :=
 def putHandleE {Γ : List Ty} : Expr [] Γ (.dsl .command [recordsT, .int, .str, .int, .str, Ty.sendable]) :=
   .call (.prim .command [recordsT, .int, .str, .int, .str, Ty.sendable] rfl)
     (.cons (.str (str! "put")) (.cons aliceOwnE
-      (.cons (.close ⟨⟨"m.f20", 1⟩, "", ""⟩ .nil rfl rfl rfl acceptsE)
+      (.cons (.list (.cons (.call (.prim .rule [.int] rfl)
+          (.cons (.str (str! "positive")) (.cons (.close ⟨⟨"m.f20", 1⟩, "", ""⟩ .nil rfl rfl rfl acceptsE) .nil))) .nil))
         (.cons (.close ⟨⟨"m.f20", 2⟩, "", ""⟩ .nil rfl rfl rfl twiceDecideE)
-          (.cons (.close ⟨⟨"m.f20", 3⟩, "", ""⟩ .nil rfl rfl rfl (.lam (.list .nil) : E (.fn [cctxT, recordsT] Ty.rules))) .nil)))))
+          (.cons (.list .nil) .nil)))))
 
 def answerFiveE : Expr [] [.int] (.fn [Ty.result Ty.nil .str] (.list .int)) := .lam (.list (.cons (.var (.there .here)) .nil))
 
@@ -298,7 +300,7 @@ def nextResolveE : E (.fn [qctxT] .int) :=
   .lam (.bin .add (.field (ft := .int) "input" 2 (by simp) (.var .here)) (.int 1))
 
 def nextQ : QueryV recordsT .str :=
-  { name := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := .closed acceptsE,
+  { name := "next", input := .int, output := .int, callers := [Step.outside (c := .str) (str! "alice"), Step.own], accepts := acceptsR,
     resolve := .closed nextResolveE }
 
 def answerIsEventE : Expr [] [] (.fn [.int] (.list .int)) := .lam (.list (.cons (.var .here) .nil))
@@ -397,4 +399,3 @@ def tickClockTermsOf (cascade : Int) (slots : Nat) : Except String Script :=
   boundScript (svcLayout (tickSvc cascade) slots) (tickSites cascade) (tickSvc cascade) fun _ =>
     pure (.clock (.var w) (some ⟨⟨0, Nat.zero_lt_succ _⟩, .var (w + 1)⟩))
 
-def noRulesE : E (.fn [recordsT] Ty.rules) := .lam (.list .nil)

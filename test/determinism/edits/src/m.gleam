@@ -42,11 +42,13 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(got: Int) { [#("positive", got > 0)] },
+    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-      [#("grows", r.total > c.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -61,11 +63,11 @@ fn audit() -> tazuna.Command(
   tazuna.command(
     name: "audit",
     callers: tazuna.own(),
-    accepts: fn(_got: Int) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       Ok([Audited(c.input)])
     },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -132,7 +134,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [notify(), recheck()],
-    invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
+    invariants: [tazuna.rule("not negative", fn(r: Records) { r.total >= 0 })],
     responses: [],
     cascade: 4,
     scenarios: [],

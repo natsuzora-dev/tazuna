@@ -65,16 +65,22 @@ inductive Requester where
   | machine (name : String) (key : WireVal)
   | reaction (name : String)
 
+/-- A named rule of a subject of type `t`: `holds` gives whether it holds. The name is a value of the structure, so it
+is known once the spec is built. -/
+structure RuleV (t : Ty) where
+  name : Str
+  holds : Fun (Ty.fn [t] .bool)
+
 @[reducible] def answerTy (output : Ty) : Option Ty → Ty
   | some rejection => Ty.result output rejection
   | none => output
 
 inductive Ensures (F : Ty → Type) (input output : Ty) : Option Ty → Type where
   | command {rejection : Ty} : Ensures F input output (some rejection)
-  | query (f : F (Ty.fn [input, output] Ty.rules)) : Ensures F input output none
+  | query (f : F (Ty.fn [input, output] .bool)) : Ensures F input output none
 
 def Ensures.get? {F : Ty → Type} {i o : Ty} : {j : Option Ty} → Ensures F i o j →
-    Option (F (Ty.fn [i, answerTy o j] Ty.rules))
+    Option (F (Ty.fn [i, answerTy o j] .bool))
   | _, .command => none
   | _, .query f => some f
 
@@ -92,16 +98,16 @@ structure CommandV (r e c : Ty) where
   input : Ty
   rejection : Ty
   callers : List (Ty.origin c).den0
-  accepts : Fun (Ty.fn [input] Ty.rules)
+  accepts : List (RuleV input)
   decide : Fun (Ty.fn [Ty.commandContext r c input] (Ty.result (.list e) rejection))
-  ensures : Fun (Ty.fn [Ty.commandContext r c input, r] Ty.rules)
+  ensures : List (RuleV (Ty.after r c input))
 
 structure QueryV (r c : Ty) where
   name : String
   input : Ty
   output : Ty
   callers : List (Ty.origin c).den0
-  accepts : Fun (Ty.fn [input] Ty.rules)
+  accepts : List (RuleV input)
   resolve : Fun (Ty.fn [Ty.queryContext r c input] output)
 
 abbrev CommandOf (r e c i j : Ty) := { x : CommandV r e c // x.input = i ∧ x.rejection = j }
@@ -145,7 +151,7 @@ structure MachineV (r e : Ty) where
   on : Fun (Ty.fn [Ty.machineContext r key state, e] (Ty.next state))
   timers : Option (TimersV key state r)
   effect : EffectFun [Ty.machineContext r key state] (.list (.dsl .effect [e]))
-  invariants : Fun (Ty.fn [Ty.machineContext r key state] Ty.rules)
+  invariants : List (RuleV (Ty.machineContext r key state))
 
 def MachineV.bound {r e : Ty} (m : MachineV r e) : Option Int :=
   match m.timers with
@@ -160,7 +166,7 @@ inductive DeclaredV (r e c : Ty) where
   | command (x : CommandV r e c)
   | query (x : QueryV r c)
   | externalCommand (name : String) (input output rejection : Ty)
-  | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] Ty.rules))
+  | externalQuery (name : String) (input output : Ty) (holds : Fun (Ty.fn [input, output] .bool))
   | source (name : String) (event : Ty)
 
 def DeclaredV.name {r e c : Ty} : DeclaredV r e c → String
@@ -304,7 +310,7 @@ structure ServiceOf (Sub : Ty → Type) where
   subscriptions : List (Sub event)
   machines : List (MachineV records event)
   reactions : List (ReactionV records event)
-  invariants : Fun (Ty.fn [records] Ty.rules)
+  invariants : List (RuleV records)
   responses : List (ResponseV records event)
   cascade : Int
   scenarios : List (ScenarioV records event caller)
@@ -490,7 +496,8 @@ def Dsl.val : Dsl → List Ty → Carrier
       | .reaction, [r, e] => ReactionV r e
       | .external, _ => ExternalV
       | .externalCommand, [_, _, _] => String
-      | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] Ty.rules)
+      | .externalQuery, [i, o] => String × Fun (Ty.fn [i, o] .bool)
+      | .rule, [t] => RuleV t
       | .source, [_] => String
       | .declared, [r, e, c] => DeclaredV r e c
       | .inputKind, [r] => (e : Ty) × (c : Ty) × DeclaredV r e c
@@ -631,11 +638,8 @@ theorem MachineV.records_data (m : MachineV r e) : r.isData = true := by
 theorem MachineV.table_data (m : MachineV r e) : m.table.isData = true := by
   simp [MachineV.table, Ty.isData, m.key_data, m.state_data]
 
-theorem MachineV.inv_data (m : MachineV r e) : (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules).isData = true :=
-  m.invariants.ht
-
 theorem MachineV.ctx_data (m : MachineV r e) : (Ty.machineContext r m.key m.state).isData = true := by
-  have h := m.invariants.ht
+  have h := m.on.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.1
 
@@ -662,13 +666,11 @@ theorem ServiceV.event_data (v : ServiceV) : v.event.isData = true := by
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
   exact h.1.2.1
 theorem CommandV.input_data {r e c : Ty} (x : CommandV r e c) : x.input.isData = true := by
-  have h := x.accepts.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
-  exact h.1.1
+  have h := x.decide.ht
+  simp_all [Ty.commandContext, Ty.origin, Ty.result, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields]
 theorem QueryV.input_data {r c : Ty} (q : QueryV r c) : q.input.isData = true := by
-  have h := q.accepts.ht
-  simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h
-  exact h.1.1
+  have h := q.resolve.ht
+  simp_all [Ty.queryContext, Ty.origin, Ty.isData, Ty.isDatas, Ty.isDatass, Ty.isDataFields]
 theorem SubscriptionV.event_data {e : Ty} (x : SubscriptionV e) : x.event.isData = true := by
   have h := x.wrap.ht
   simp only [Ty.isData, Ty.isDatas, Bool.and_eq_true] at h

@@ -45,7 +45,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(watch())],
     reactions: [again()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 3,
     scenarios: [basic()],
@@ -75,14 +75,16 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside_and_own(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.input < 100, or: TooBig)
       Ok([Added(ctx.input), Tagged(tazuna.fresh(ctx.fresh, "tag"))])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -90,7 +92,7 @@ fn total() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "total",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.total },
   )
 }
@@ -141,7 +143,7 @@ fn watch() -> tazuna.Machine(Records, Event, Int, Phase) {
         _ -> []
       }
     },
-    invariants: fn(_ctx: tazuna.MachineContext(Records, Int, Phase)) { [] },
+    invariants: [],
   )
 }
 
@@ -161,8 +163,8 @@ fn again() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("under 50", records.total < 50)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
 fn basic() -> tazuna.Scenario(Records, Event, Caller) {

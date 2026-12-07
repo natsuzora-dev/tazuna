@@ -77,8 +77,9 @@ theorem fixSlots_mem {fix : List Val → List Val} : {n : Nat} → {vals : List 
     · exact fixSlots_mem h
 
 theorem sort?_dt {t : Ty} {σ : SmtSort} (hs : L.sort? t = some σ) (hi : t ≠ .int) (hdt : ∀ u, t ≠ .point u) (hstr : t ≠ .str)
-    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) : ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
-  simp only [Layout.sort?, Ty.primSort?_none hi hdt hstr hp hb hsp, Option.map_eq_some_iff] at hs
+    (hp : ∀ u, t ≠ .dsl .fresh u) (hb : t ≠ .bool) (hsp : t ≠ .span) (hr : ∀ u, t ≠ .dsl .rule u := by simp) :
+    ∃ d n, L.find? t = some (d, n) ∧ σ = .dt d := by
+  simp only [Layout.sort?, Ty.primSort?_none hi hdt hstr hp hb hsp hr, Option.map_eq_some_iff] at hs
   obtain ⟨⟨d, n⟩, hf, rfl⟩ := hs
   exact ⟨d, n, hf, rfl⟩
 

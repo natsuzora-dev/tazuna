@@ -46,7 +46,7 @@ def moduleHead (m : DslModule) : String :=
 /-- A type as Gleam writes it. Fails on a type `Ty.writable` rejects: a declaration past the prelude or a parameter
 past `tvars`. -/
 def gleamTy (tvars : List String) (t : Ty) : Except String String :=
-  if t = Ty.rules then pure "Rules" else match t with
+  match t with
   | .dsl .closure [t] | .dsl .effectClosure [t] => gleamTy tvars t
   | t => match _h : t.head with
     | .named n args => return applied (shortName n) (← args.attach.mapM fun ⟨u, _⟩ => gleamTy tvars u)
@@ -61,13 +61,6 @@ def gleamTy (tvars : List String) (t : Ty) : Except String String :=
       | none => throw s!"gen-dsl writes no Gleam name for type parameter {k}, past {tvars}"
 termination_by sizeOf t
 decreasing_by all_goals first | (simp; omega) | exact Ty.sizeOf_head _ _ (by simp_all [TyHead.parts])
-
-def surfaceTy : Surface.SurfaceTy → String
-  | .con n args => shortName n ++
-      (if args.isEmpty then "" else "(" ++ ", ".intercalate (args.attach.map fun ⟨a, _⟩ => surfaceTy a) ++ ")")
-  | .tuple ts => "#(" ++ ", ".intercalate (ts.attach.map fun ⟨t, _⟩ => surfaceTy t) ++ ")"
-  | .fn ps r => "fn(" ++ ", ".intercalate (ps.attach.map fun ⟨p, _⟩ => surfaceTy p) ++ ") -> " ++ surfaceTy r
-  | .var n | .hole n => n
 
 def docLines (doc : String) : String := s!"/// {doc}\n"
 
@@ -117,11 +110,8 @@ def gleamSection (m : DslModule) : Except String String := do
     let doc := (p.doc.map docLines).getD ""
     if d.variants.isEmpty then return doc ++ s!"pub type {n}{typeParams d.params}\n"
     return doc ++ s!"pub type {n}{typeParams d.params} \{\n" ++ String.join (← d.variants.mapM variant) ++ "}\n"
-  let aliases := (builtinAliases.filter (·.1.name.startsWith (m.name ++ "."))).map fun (a, doc) =>
-    let body := surfaceTy a.ty
-    docLines doc ++ s!"pub type {shortName a.name} =\n  {body}\n"
   let fns ← (Prim.all.filter (·.module == m)).mapM gleamFn
-  return "\n".intercalate (types ++ preludeTypes ++ aliases ++ fns)
+  return "\n".intercalate (types ++ preludeTypes ++ fns)
 
 def moduleText (m : DslModule) : Except String String := return moduleHead m ++ (← gleamSection m)
 

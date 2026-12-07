@@ -9,11 +9,9 @@ open Tazuna.Ir
 section
 variable (L : Layout)
 
-def encodeInvariants {r : Ty} (R : RulesLayout L) (hr : r.termCoded = true) (inv : Code L (Ty.fn [r] Ty.rules))
-    (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) := do
-  let (invs, c) ← inv (Code.ofSorted r records hr, ())
-  let rules ← ruleTerms L R invs
-  pure (rules, c)
+def encodeInvariants {r : Ty} (hr : r.termCoded = true) (inv : RulesCode L r)
+    (records : Term (L.sort r)) : Except EncodeGap (List (String × Term .bool) × Term .bool) :=
+  inv.apply (Code.ofSorted r records hr)
 
 def instFitsT {r e : Ty} (hr : r.termCoded = true) : (ms : List (MachineV r e)) → (records : Term (L.sort r)) →
     Except EncodeGap (Term .bool)
@@ -31,19 +29,12 @@ def instFitsAt (S : Ty → Nat) {r e : Ty} (ms : List (MachineV r e)) (recs : r.
 section
 variable {L : Layout} {M : Model}
 
-theorem invariants_rel {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true) (hf : (Ty.fn [r] Ty.rules).isData = true)
-    {inv : Code L (Ty.fn [r] Ty.rules)} (hinv : Smt.Rel M L _ (Ty.up _ hf f.fn) inv) (recs : r.den0) {records : Term (L.sort r)}
+theorem invariants_rel {r : Ty} (rs : List (RuleV r)) (hr : r.isData = true) {inv : RulesCode L r}
+    (hinv : RulesCode.Rel M L rs inv) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {R : RulesLayout L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c))
-    (hc : Holds M c) : brokenIn M rules = Step.broken (f.fn (recs, ())) := by
-  obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨rules', h3, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
-  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
-  have hargs : (Ty.tuple [r]).isData = true := by simp [Ty.isData, Ty.isDatas, hr]
-  have hiv := hinv _ _ (rels1 hr hargs hrc) invs c h2 hc
-  erw [Ty.up_fn _ Ty.rules _ hargs rfl] at hiv
-  exact rules_broken h3 _ hiv
+    {hrT : r.termCoded = true} (henc : encodeInvariants L hrT inv records = .ok (rules, c))
+    (hc : Holds M c) : brokenIn M rules = Step.broken (rulesAt rs recs) :=
+  RulesCode.apply_broken hr recs ((rel_ofSorted _).2 hrec) hinv henc hc
 
 theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {records : Term (L.sort r)}
     (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {hrT : r.termCoded = true} :
@@ -67,17 +58,13 @@ theorem instFitsT_exact {r e : Ty} (hr : r.isData = true) (recs : r.den0) {recor
     · exact (m.instances.app_exact h1 (e1.2 hf1) (by simpa using ofSorted_notFn h2) _ _
         (rels1 hr hargs hrc) h3).2 hf0
 
-theorem invariants_exact {r : Ty} (f : Fun (Ty.fn [r] Ty.rules)) (hr : r.isData = true)
-    {inv : Code L (Ty.fn [r] Ty.rules)} {ci : Term .bool} (hf : f.code L = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
+theorem invariants_exact {r : Ty} (rs : List (RuleV r)) (hr : r.isData = true)
+    {inv : RulesCode L r} {ci : Term .bool} (hf : RuleV.codes L rs = .ok (inv, ci)) (hci : Holds M ci) (recs : r.den0)
     {records : Term (L.sort r)} (hrec : RelV L r (Ty.up _ hr recs) (records.denote M)) {rules : List (String × Term .bool)} {c : Term .bool}
-    {R : RulesLayout L} {hrT : r.termCoded = true} (henc : encodeInvariants L R hrT inv records = .ok (rules, c)) :
-    Holds M c ↔ f.appFits L.count (recs, ()) := by
-  obtain ⟨⟨invs, c1⟩, h2, henc⟩ := bind_ok.1 henc
-  obtain ⟨rules', -, henc⟩ := bind_ok.1 henc
-  cases pure_ok.1 henc
+    {hrT : r.termCoded = true} (henc : encodeInvariants L hrT inv records = .ok (rules, c)) :
+    Holds M c ↔ RuleV.appFits L.count rs recs := by
   have h1 : Code.ofSorted? (L := L) r records = some (Code.ofSorted r records hrT) := Code.ofSorted?_some
-  have hrc : Smt.Rel M L r (Ty.up _ hr recs) (Code.ofSorted r records hrT) := (rel_ofSorted _).2 hrec
-  exact f.app_exact hf hci (by simpa using ofSorted_notFn h1) _ _ (rels1 hr f.args_data hrc) h2
+  exact RulesCode.apply_exact hr (ofSorted_notFn h1) recs ((rel_ofSorted _).2 hrec) hf hci henc
 
 end
 
@@ -93,13 +80,13 @@ section
 variable (L : Layout) (T : List TypeDecl)
 
 def encodeFinish (P : List AnySite) (live : Option (List SiteId)) (v : ServiceV) (shs : List (PendingShape v.event)) (senv : ServiceEnv L v shs)
-    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : Code L (Ty.fn [v.records] Ty.rules))
+    (apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)) (inv : RulesCode L v.records)
     (now : Term .int) (fresh : Term .int) (pending : Term (L.sort (pendingTable shs))) (o : EventsOut L v shs) : Except EncodeGap (Encoded (FinishOut L v shs)) := do
   let ⟨so, cs⟩ ← encodeSettle L P live v shs senv apply senv.dflt now v.cascadeNat 0 o.owns
     ⟨.bool false, o, fresh⟩
   let (pT, cp) ← encodePending L shs pending (o.news ++ so.terms.done.news)
-  let (rules, ci) ← encodeInvariants L senv.rules senv.tys.records inv so.terms.done.records
-  let (checks, ck) ← encodeInstChecks L senv.rules v.machines senv.machines so.terms.done.tables so.terms.done.records now
+  let (rules, ci) ← encodeInvariants L senv.tys.records inv so.terms.done.records
+  let (checks, ck) ← encodeInstChecks L v.machines senv.machines so.terms.done.tables so.terms.done.records now
   let cf ← instFitsT L senv.tys.records v.machines so.terms.done.records
   let cb := boundsT L so.terms.done.records so.terms.done.tables
   pure ⟨⟨so, pT, o.events ++ so.terms.done.events, o.news ++ so.terms.done.news, rules, checks⟩,
@@ -157,14 +144,14 @@ def finishFits (S : Ty → Nat) (w : Written) (shs : List (PendingShape v.event)
     Prop :=
   ∀ a1, r = .ok a1 → settleFits S v.cascadeNat 0 a1 ∧
     ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
-      a2.state.pending.length ≤ S (pendingTable shs) ∧ v.invariants.appFits S (a2.state.records, ()) ∧
+      a2.state.pending.length ≤ S (pendingTable shs) ∧ RuleV.appFits S v.invariants a2.state.records ∧
       instChecksFit S a2.state.records a2.state.now a2.state.machines ∧ instFitsAt S v.machines a2.state.records ∧
       w.state a2.state = true
 
 theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (PendingShape v.event)} (hshs : ∀ sh ∈ shs, sh.InSites P) (hshp : ShapesHold shs v.declared)
     {apply : Code L (Ty.fn [Ty.applyContext v.records, v.event] v.records)} {ca : Term .bool} (happ : v.apply.code L = .ok (apply, ca))
     (hca : Holds M ca)
-    {inv : Code L (Ty.fn [v.records] Ty.rules)} {ci0 : Term .bool} (hinvc : v.invariants.code L = .ok (inv, ci0))
+    {inv : RulesCode L v.records} {ci0 : Term .bool} (hinvc : RuleV.codes L v.invariants = .ok (inv, ci0))
     (hci0 : Holds M ci0)
     (senv : ServiceEnv L v shs)
     (s0 : State v) (a : Step.Acc v) (hown : a.own = [])
@@ -216,7 +203,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 hS1 hnow1 rfl e1' e2' e3' hn1 hq1' hset hcx
     have hfits : finishFits L.count L.written shs r ↔ settleFits L.count v.cascadeNat 0 a1 ∧
         ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
-          a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
+          a2.state.pending.length ≤ L.count (pendingTable shs) ∧ RuleV.appFits L.count v.invariants a2.state.records ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
           instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true := by
       rw [hra]
@@ -225,7 +212,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
     have key : ∀ hcs : Holds M cs, (Holds M (.ite so.faultT tt (andT cp (andT ci (andT ck (andT cf
         (boundsT L so.terms.done.records so.terms.done.tables)))))) ↔
         ∀ a2, Step.settleFrom v.cascadeNat 0 a1 = .ok a2 →
-          a2.state.pending.length ≤ L.count (pendingTable shs) ∧ v.invariants.appFits L.count (a2.state.records, ()) ∧
+          a2.state.pending.length ≤ L.count (pendingTable shs) ∧ RuleV.appFits L.count v.invariants a2.state.records ∧
           instChecksFit L.count a2.state.records a2.state.now a2.state.machines ∧
           instFitsAt L.count v.machines a2.state.records ∧ L.written.state a2.state = true) := by
       intro hcs
@@ -272,9 +259,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
   · obtain ⟨hinv1, hq1⟩ := hr _ hra
     have hJ1 := hrJ _ hra
     obtain ⟨hcs, hrest⟩ := (holds_andT _ _).1 hc
-    have hfd : (Ty.fn [v.records] Ty.rules).isData = true := by
-      simp [Ty.isData, Ty.isDatas, Ty.rules, v.records_data]
-    have hinvR := v.invariants.code_fn hinvc hci0
+    have hinvR := RuleV.codes_rel hinvc hci0
     obtain ⟨hF, hm⟩ := (settle_encode chk hshs hshp happ hca senv J hJl hJr
       v.cascadeNat 0 o.owns ⟨.bool false, o, fresh⟩ _ hinv1 hq1 hJ1 (by simpa [hown] using e7) hnow rfl e1 e2 e3
       (by rw [e4, ← hl1]; rfl) (by simpa [hown] using e6) hset hcx).2 hcs
@@ -316,7 +301,7 @@ theorem finish_encode {P : List AnySite} (chk : Checked P v) {shs : List (Pendin
       obtain ⟨ps1', ps2', rfl, hps1', hps2'⟩ := forall2_split _ _ hps
       obtain rfl := writes_unique hps1 hps1'
       obtain rfl := writes_unique hps2 (by simpa [hl1] using hps2')
-      have hb := invariants_rel v.invariants v.records_data hfd hinvR recs2 f1 hi hci
+      have hb := invariants_rel v.invariants v.records_data hinvR recs2 f1 hi hci
       have hbs := (instChecks_encode recs2 a.state.now f1 hnow v.machines _ _ _ f2 (fun m hm => (chk.keys m hm).2) hck).2 hck'
       have hinvs : Step.invariants ({ a.state with records := recs2, machines := ms2, fresh := fr2,
                                                    pending := a.state.pending ++ ps1 ++ ps2,

@@ -59,7 +59,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [notify()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -84,14 +84,16 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       use <- tazuna.require(ctx.records.count < 4, Full)
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.count > ctx.records.count)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.count > after.ctx.records.count
+      }),
+    ],
   )
 }
 
@@ -112,8 +114,8 @@ fn notify() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("not negative", records.count >= 0)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("not negative", fn(records: Records) { records.count >= 0 })]
 }
 
 fn send() -> tazuna.ExternalCommand(Int, Nil, Nil) {

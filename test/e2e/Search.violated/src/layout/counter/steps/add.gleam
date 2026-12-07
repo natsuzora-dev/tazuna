@@ -14,12 +14,14 @@ pub fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(amount) { [#("positive", amount > 0)] },
+    accepts: [tazuna.rule("positive", fn(amount) { amount > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), after: Records) {
-      [#("grows", after.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }

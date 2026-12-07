@@ -71,18 +71,18 @@ def timerContextT (m : MachineV r e) (key : Term (L.sort m.key)) (state : Term (
     Except EncodeGap (Code L (Ty.timerContext r m.key m.state)) :=
   ctorOf L (Ty.timerContext r m.key m.state) 0 [⟨_, records⟩, ⟨_, key⟩, ⟨_, state⟩]
 
-def instCheckAt (R : RulesLayout L) (m : MachineV r e) (inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules))
+def instCheckAt (m : MachineV r e) (inv : RulesCode L (Ty.machineContext r m.key m.state))
     (records : Term (L.sort r)) (now : Term .int) : InstanceSlot L m → Except EncodeGap (InstanceCheck (L.sort m.key) × Term .bool)
   | ⟨f, key, entry⟩ => do
     let cx ← instContextT L m key entry records now
-    let (rs, c) ← inv (cx, ())
-    pure (⟨f, key, ← ruleTerms L R rs⟩, .ite f c tt)
+    let (rs, c) ← inv.apply cx
+    pure (⟨f, key, rs⟩, .ite f c tt)
 
-def encodeInstInvariants (R : RulesLayout L) (m : MachineV r e) (me : MachineEnv L m)
-    (inv : Code L (Ty.fn [Ty.machineContext r m.key m.state] Ty.rules)) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) (now : Term .int) :
+def encodeInstInvariants (m : MachineV r e) (me : MachineEnv L m)
+    (inv : RulesCode L (Ty.machineContext r m.key m.state)) (tbl : Term (L.sort m.table)) (records : Term (L.sort r)) (now : Term .int) :
     Except EncodeGap (InstanceChecks × Term .bool) := do
   let checks ← (instSlotsOf L m (L.dtOf (.table m.key m.state)) me.table.dt me.table.n tbl).mapM
-    (instCheckAt L R m inv records now)
+    (instCheckAt L m inv records now)
   let order ← need (lacks m.key) (ordOf? L m.key)
   pure (⟨order, checks.map (·.1)⟩, allT (checks.map (·.2)))
 

@@ -26,7 +26,7 @@ pub fn service() -> Service(Records) {
     ],
     machines: [],
     reactions: [reactions.payment_processing()],
-    invariants: state.invariants,
+    invariants: state.invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],

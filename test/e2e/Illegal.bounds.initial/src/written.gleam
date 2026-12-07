@@ -56,7 +56,7 @@ fn seeded() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_records) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -82,13 +82,13 @@ fn tag() -> tazuna.Command(
   tazuna.command(
     name: "tag",
     callers: tazuna.outside(User, []),
-    accepts: fn(_t) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, String)) {
       case bag.size(ctx.records.tags) >= 2 {
         True -> Ok([Crowded])
         False -> Ok([Tagged(ctx.input)])
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }

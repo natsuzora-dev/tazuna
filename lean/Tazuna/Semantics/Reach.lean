@@ -35,13 +35,16 @@ def EffectV.Reach {e : Ty} : EffectV e → Prop
   | .request r => r.onAnswer.asSite ∈ P ∧ (∀ f ∈ r.ensures.get?, f.asSite ∈ P) ∧ r.input.isData = true
   | .own o => o.Reach P
 
+/-- Each rule's function is a record of `P`. -/
+def RuleV.Reach {t : Ty} (rs : List (RuleV t)) : Prop := ∀ x ∈ rs, x.holds.asSite ∈ P
+
 structure CommandV.Reach {r e c : Ty} (x : CommandV r e c) : Prop where
-  accepts : x.accepts.asSite ∈ P
+  accepts : RuleV.Reach P x.accepts
   decide : x.decide.asSite ∈ P
-  ensures : x.ensures.asSite ∈ P
+  ensures : RuleV.Reach P x.ensures
 
 structure QueryV.Reach {r c : Ty} (x : QueryV r c) : Prop where
-  accepts : x.accepts.asSite ∈ P
+  accepts : RuleV.Reach P x.accepts
   resolve : x.resolve.asSite ∈ P
 
 def DeclaredV.Reach {r e c : Ty} : DeclaredV r e c → Prop
@@ -56,7 +59,7 @@ structure MachineV.Reach {r e : Ty} (m : MachineV r e) : Prop where
   instances : m.instances.asSite ∈ P
   on : m.on.asSite ∈ P
   timer : TimersV.Reach P m.timers
-  invariants : m.invariants.asSite ∈ P
+  invariants : RuleV.Reach P m.invariants
 
 def ReactionV.Reach {r e : Ty} (x : ReactionV r e) : Prop := x.react.Reach P
 
@@ -70,7 +73,7 @@ structure ServiceOf.Reach {Sub : Ty → Type} (sub : ∀ {e : Ty}, Sub e → Sub
   machines : ∀ m ∈ v.machines, m.Reach P
   reactions : ∀ x ∈ v.reactions, x.Reach P
   apply : v.apply.asSite ∈ P
-  invariants : v.invariants.asSite ∈ P
+  invariants : RuleV.Reach P v.invariants
   commands : ∀ x ∈ v.commands, x.Reach P
   queries : ∀ x ∈ v.queries, x.Reach P
   subscriptions : ∀ x ∈ v.subscriptions, (sub x).wrap.asSite ∈ P
@@ -94,6 +97,7 @@ case walks a value of another type. -/
 def DslReach : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → Prop
   | .closure, [t], f => (f : Fun t).asSite ∈ P
   | .externalQuery, [_, _], x => x.2.asSite ∈ P
+  | .rule, [_], x => (x : RuleV _).holds.asSite ∈ P
   | .effect, [_], x => EffectV.Reach P x
   | .effectClosure, [.fn _ _], f => EffectFun.Reach P f
   | .command, [_, _, _, _, _, _], x => CommandV.Reach P x.1
@@ -404,6 +408,9 @@ theorem Prim.reach (p : Prim) (args : List Ty) (h : p.ok args = true) : Reach P 
   case model =>
     rintro ⟨resourceLimit, budgets, scopes, ⟨⟩⟩ ⟨-, -, hc, -⟩
     exact hc
+  case rule =>
+    rintro ⟨name, holds, ⟨⟩⟩ ⟨-, hh, -⟩
+    exact hh
   case command =>
     rintro ⟨name, callers, accepts, decide, ensures, ⟨⟩⟩ ⟨-, -, ha, hd, he, -⟩
     exact ⟨ha, hd, he⟩

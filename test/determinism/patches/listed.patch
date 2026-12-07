@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -126,12 +126,12 @@
+@@ -128,8 +128,8 @@
      initial: Records(total: 0, last: None),
      apply: apply,
      declarations: [
@@ -10,7 +10,3 @@
      ],
      subscriptions: [],
      machines: [],
-     reactions: [notify(), recheck()],
-     invariants: fn(r: Records) { [#("not negative", r.total >= 0)] },
-     responses: [],
-     cascade: 4,

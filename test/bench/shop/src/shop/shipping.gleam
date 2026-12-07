@@ -100,7 +100,7 @@ pub fn service() -> tazuna.Service(Records) {
       tazuna.any_machine(delivery_watch()),
     ],
     reactions: [apologise()],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [a_booked_parcel_arrives_returns_or_is_late_within_5_days()],
     cascade: 2,
     scenarios: [],
@@ -228,9 +228,11 @@ pub fn change_address() -> tazuna.Command(
   tazuna.command(
     name: "change address",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(input: AddressChange) {
-      [#("address is given", input.address != "")]
-    },
+    accepts: [
+      tazuna.rule("address is given", fn(input: AddressChange) {
+        input.address != ""
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, AddressChange)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
@@ -243,17 +245,14 @@ pub fn change_address() -> tazuna.Command(
       )
       Ok([AddressChanged(ctx.input.order, ctx.input.address)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the parcel goes to the new address",
-          case table.get(after.shipments, ctx.input.order) {
-            Ok(shipment) -> shipment.address == ctx.input.address
-            Error(Nil) -> False
-          },
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the parcel goes to the new address", fn(after) {
+        case table.get(after.records.shipments, after.ctx.input.order) {
+          Ok(shipment) -> shipment.address == after.ctx.input.address
+          Error(Nil) -> False
+        }
+      }),
+    ],
   )
 }
 
@@ -269,7 +268,7 @@ pub fn rebook() -> tazuna.Command(
   tazuna.command(
     name: "rebook",
     callers: tazuna.outside(Staff, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
@@ -279,14 +278,11 @@ pub fn rebook() -> tazuna.Command(
       use <- tazuna.require(shipment.state == Stuck, or: NotStuck)
       Ok([Rebooked(ctx.input)])
     },
-    ensures: fn(ctx, after) {
-      [
-        #(
-          "the parcel is booked again",
-          state_of(after, ctx.input) == Some(Booking),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule("the parcel is booked again", fn(after) {
+        state_of(after.records, after.ctx.input) == Some(Booking)
+      }),
+    ],
   )
 }
 
@@ -308,7 +304,7 @@ pub fn report_late() -> tazuna.Command(
   tazuna.command(
     name: "report late",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use shipment <- table.lookup(
         ctx.records.shipments,
@@ -318,7 +314,7 @@ pub fn report_late() -> tazuna.Command(
       use <- tazuna.require(travelling(shipment.state), or: NotInTransit)
       Ok([ParcelLate(ctx.input)])
     },
-    ensures: fn(_ctx, _after) { [] },
+    ensures: [],
   )
 }
 
@@ -332,7 +328,7 @@ pub fn tracking() -> tazuna.Query(
   tazuna.query(
     name: "tracking",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: fn(_order) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Id)) {
       case table.get(ctx.records.shipments, ctx.input) {
         Ok(shipment) -> shipment.tracking
@@ -383,7 +379,7 @@ fn booking() -> tazuna.Machine(Records, Event, Id, Booking) {
         Error(Nil) -> []
       }
     },
-    invariants: fn(_ctx) { [] },
+    invariants: [],
   )
 }
 
@@ -423,24 +419,20 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
         ]
       }
     },
-    invariants: fn(ctx) {
-      [
-        #(
-          "a parcel on its way has a tracking number",
-          case table.get(ctx.records.shipments, ctx.key) {
-            Ok(shipment) -> shipment.tracking != None
-            Error(Nil) -> False
-          },
-        ),
-        #(
-          "a late parcel is reported",
-          case ctx.state, table.get(ctx.records.shipments, ctx.key) {
-            Late, Ok(shipment) -> shipment.reported_late
-            _, _ -> True
-          },
-        ),
-      ]
-    },
+    invariants: [
+      tazuna.rule("a parcel on its way has a tracking number", fn(ctx) {
+        case table.get(ctx.records.shipments, ctx.key) {
+          Ok(shipment) -> shipment.tracking != None
+          Error(Nil) -> False
+        }
+      }),
+      tazuna.rule("a late parcel is reported", fn(ctx) {
+        case ctx.state, table.get(ctx.records.shipments, ctx.key) {
+          Late, Ok(shipment) -> shipment.reported_late
+          _, _ -> True
+        }
+      }),
+    ],
   )
 }
 
@@ -473,30 +465,27 @@ fn apologise() -> tazuna.Reaction(Records, Event) {
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
+fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every parcel has an address",
+    tazuna.rule("every parcel has an address", fn(records: Records) {
       table.all(records.shipments, satisfying: fn(_order, shipment) {
         shipment.address != ""
-      }),
-    ),
-    #(
-      "every parcel holds an item",
+      })
+    }),
+    tazuna.rule("every parcel holds an item", fn(records: Records) {
       table.all(records.shipments, satisfying: fn(_order, shipment) {
         shipment.items >= 1
-      }),
-    ),
-    #(
-      "a booked parcel has a tracking number",
+      })
+    }),
+    tazuna.rule("a booked parcel has a tracking number", fn(records: Records) {
       table.all(records.shipments, satisfying: fn(_order, shipment) {
         case shipment.state {
           Booked | OutForDelivery | Delivered | Returned ->
             shipment.tracking != None
           _ -> True
         }
-      }),
-    ),
+      })
+    }),
   ]
 }
 

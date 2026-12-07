@@ -30,11 +30,11 @@ fn label() -> tazuna.Command(
   tazuna.command(
     name: "label",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, Int)) {
       Ok([Labelled(tag: c.input)])
     },
-    ensures: fn(_c: CommandContext(Records, Caller, Int), _r: Records) { [] },
+    ensures: [],
   )
 }
 
@@ -47,7 +47,7 @@ fn svc() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_r: Records) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],

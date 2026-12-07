@@ -30,9 +30,9 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-    ensures: fn(_c, _r) { [] },
+    ensures: [],
   )
 }
 
@@ -45,7 +45,9 @@ fn tasks() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) { [#("at most 2", table.size(r.tasks) <= 2)] },
+    invariants: [
+      tazuna.rule("at most 2", fn(r: Records) { table.size(r.tasks) <= 2 }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],

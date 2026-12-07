@@ -5,7 +5,7 @@ namespace Tazuna.Smt
 open Tazuna.Ir
 
 structure QueryCode (L : Layout) {r c : Ty} (q : QueryV r c) where
-  accepts : Code L (Ty.fn [q.input] Ty.rules)
+  accepts : RulesCode L q.input
   resolve : Code L (Ty.fn [Ty.queryContext r c q.input] q.output)
 
 structure QueryData {r c : Ty} (q : QueryV r c) : Prop where
@@ -23,8 +23,6 @@ section
 variable {r c : Ty} {q : QueryV r c} (hd : QueryData q)
 include hd
 
-theorem QueryData.accepts : (Ty.fn [q.input] Ty.rules).isData = true := by
-  simp [Ty.isData, Ty.isDatas, Ty.rules, hd.input]
 theorem QueryData.origin : (Ty.origin c).isData = true := by
   simp [Ty.origin, Ty.isData, Ty.isDatass, Ty.isDataFields, hd.caller]
 theorem QueryData.context : (Ty.queryContext r c q.input).isData = true := by
@@ -38,11 +36,11 @@ end
 
 structure QueryCode.Rel (M : Model) (L : Layout) {r c : Ty} {q : QueryV r c} (qc : QueryCode L q) :
     Prop where
-  accepts : Smt.Rel M L _ (Ty.up _ q.data.accepts q.accepts.fn) qc.accepts
+  accepts : RulesCode.Rel M L q.accepts qc.accepts
   resolve : Smt.Rel M L _ (Ty.up _ q.data.resolve q.resolve.fn) qc.resolve
 
 def QueryCode.of (L : Layout) {r c : Ty} (q : QueryV r c) : Except EncodeGap (QueryCode L q × Term .bool) := do
-  let (a, c1) ← q.accepts.code L
+  let (a, c1) ← RuleV.codes L q.accepts
   let (x, c2) ← q.resolve.code L
   pure (⟨a, x⟩, andT c1 c2)
 
@@ -52,15 +50,15 @@ theorem QueryCode.rel_of {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {q
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
   have hc := (holds_andT _ _).1 hc
-  exact ⟨q.accepts.code_fn h1 hc.1, q.resolve.code_fn h2 hc.2⟩
+  exact ⟨RuleV.codes_rel h1 hc.1, q.resolve.code_fn h2 hc.2⟩
 
 theorem queryCode_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode L q} {cq : Term .bool}
     (h : QueryCode.of L q = .ok (qc, cq)) :
-    Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
+    Holds M cq ↔ RuleV.fits L.count q.accepts ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨⟨a, c1⟩, h1, h⟩ := bind_ok.1 h
   obtain ⟨⟨x, c2⟩, h2, h⟩ := bind_ok.1 h
   cases pure_ok.1 h
-  rw [holds_andT, (q.accepts.code_exact (M := M) h1).1, (q.resolve.code_exact (M := M) h2).1]
+  rw [holds_andT, RuleV.codes_exact h1, (q.resolve.code_exact (M := M) h2).1]
 
 structure QueryEnv (L : Layout) {r c : Ty} (q : QueryV r c) where
   code : QueryCode L q
@@ -81,7 +79,7 @@ theorem QueryEnv.of_ok {L : Layout} {r c : Ty} {q : QueryV r c} {qc : QueryCode 
 
 theorem queryEnv_exact {M : Model} {L : Layout} {r c : Ty} {q : QueryV r c} {qe : QueryEnv L q} {cq : Term .bool}
     (h : QueryEnv.of L q = .ok (qe, cq)) :
-    Holds M cq ↔ (q.accepts.fits L.count).1 ∧ (q.resolve.fits L.count).1 := by
+    Holds M cq ↔ RuleV.fits L.count q.accepts ∧ (q.resolve.fits L.count).1 := by
   obtain ⟨qc, ks⟩ := qe
   exact queryCode_exact (QueryEnv.of_ok h).1
 
@@ -91,11 +89,11 @@ structure QueryOut (L : Layout) (out : Ty) extends AdmitOut where
 section
 variable (L : Layout)
 
-def encodeQuery {c : Ty} {v : ServiceV} (R : RulesLayout L) (O : Found L (Ty.origin c)) (q : QueryV v.records c)
+def encodeQuery {c : Ty} {v : ServiceV} (O : Found L (Ty.origin c)) (q : QueryV v.records c)
     (C : Found L (Ty.queryContext v.records c q.input)) (hq : q.input.termCoded = true ∧ q.output.termCoded = true)
     (qe : QueryEnv L q) {shs : List (PendingShape v.event)} (S : SymState L v shs) (caller : Term (L.sort c)) (input : Term (L.sort q.input)) : Except EncodeGap (QueryOut L q.output × Term .bool) := do
   let origin := outsideT L O caller
-  let (a, c1) ← encodeAdmit (c := Ty.origin c) L R hq.1 rfl qe.code.accepts qe.callers origin input
+  let (a, c1) ← encodeAdmit (c := Ty.origin c) L hq.1 rfl qe.code.accepts qe.callers origin input
   let (o, c2) ← qe.code.resolve (encodeQueryContext L C S.records S.now origin input, ())
   pure (⟨a, Code.sorted q.output o hq.2⟩, a.gate c1 c2)
 
@@ -113,8 +111,8 @@ variable {M : Model} {L : Layout} {T : List TypeDecl}
 def queryFits (S : Ty → Nat) {v : ServiceV} (s : State v) (q : QueryV v.records v.caller) (caller : v.caller.den0)
     (input : q.input.den0) : Prop :=
   q.callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true →
-    q.accepts.appFits S (input, ()) ∧
-      (Step.broken (q.accepts.fn (input, ())) = [] →
+    RuleV.appFits S q.accepts input ∧
+      (Step.broken (rulesAt q.accepts input) = [] →
         q.resolve.appFits S (Step.queryContext s s.records (Step.outside caller) input, ()))
 
 theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (caller : v.caller.den0)
@@ -123,10 +121,10 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
     (hR : StateRel M L shs S s) {sc : Term (L.sort _)} {si : Term (L.sort _)}
     (hsc : RelV L v.caller (Ty.up _ ((v.queries.get i).data).caller caller) (sc.denote M))
     (hsi : RelV L (v.queries.get i).input (Ty.up _ ((v.queries.get i).data).input input) (si.denote M))
-    {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {R : RulesLayout L} {O : Found L (Ty.origin v.caller)}
+    {o : QueryOut L (v.queries.get i).output} {cond : Term .bool} {O : Found L (Ty.origin v.caller)}
     {C : Found L (Ty.queryContext v.records v.caller (v.queries.get i).input)}
     {hq : (v.queries.get i).input.termCoded = true ∧ (v.queries.get i).output.termCoded = true}
-    (henc : encodeQuery L R O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
+    (henc : encodeQuery L O (v.queries.get i) C hq qe S sc si = .ok (o, cond)) :
     (Holds M cond ↔ queryFits L.count s (v.queries.get i) caller input) ∧
     (Holds M cond → (step v s (.query i caller input)).state = s ∧
       o.Rel M L ((v.queries.get i).data).output (step v s (.query i caller input)).outcome) := by
@@ -142,7 +140,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
   cases pure_ok.1 henc
   have hso := outsideT_rel ((v.queries.get i).data).caller ((v.queries.get i).data).origin O hsc
   obtain ⟨hok, hbr⟩ := admit_rel ((v.queries.get i).data).input ((v.queries.get i).data).origin _
-    ((v.queries.get i).data).accepts hq.accepts _ hks (Step.outside caller) input hso hsi h1
+    hq.accepts _ hks (Step.outside caller) input hso hsi h1
   have hcx := queryContext_rel ((v.queries.get i).data).records ((v.queries.get i).data).input
     ((v.queries.get i).data).origin ((v.queries.get i).data).context s (Step.outside caller) input hR.records hR.now hso hsi
     C
@@ -151,7 +149,7 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       (v.queries.get i).resolve.appFits L.count (Step.queryContext s s.records (Step.outside caller) input, ()) :=
     (v.queries.get i).resolve.app_exact g2 hca2 (by simp [Ty.queryContext, Ty.isFn]) _ _ (rels1 ((v.queries.get i).data).context ((v.queries.get i).data).contextArgs hcx) h8
   have hrules : ∀ hc1 : Holds M c1, ((allT (adm.rules.map (·.2))).denote M).toBool =
-      decide (Step.broken ((v.queries.get i).accepts.fn (input, ())) = []) := fun hc1 => by
+      decide (Step.broken (rulesAt (v.queries.get i).accepts input) = []) := fun hc1 => by
     rw [toBool_allT_rules, hbr hc1]
   by_cases hin : (v.queries.get i).callers.any ((Ty.semWith Dsl.base (Ty.origin v.caller)).2 (Step.outside caller)) = true
   · have hite : Holds M (.ite adm.callerOk (andT c1 (.ite (allT (adm.rules.map (·.2))) c2 tt)) tt) ↔
@@ -166,13 +164,13 @@ theorem query_encode {v : ServiceV} (s : State v) (i : Fin v.queries.length) (ca
       have hc1 := e1.2 p1
       refine ⟨hc1, (holds_ite _ _ _).2 ?_⟩
       rw [hrules hc1]
-      by_cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) = []
+      by_cases hb : Step.broken (rulesAt (v.queries.get i).accepts input) = []
       · rw [decide_eq_true hb]; simpa using e2.2 (p2 hb)
       · rw [decide_eq_false hb]; simpa using holds_tt (M := M)
     · refine ⟨by obtain ⟨_, -, hs⟩ := Step.query_done s i caller input; rw [hs], ?_⟩
       simp only [step, Step.begin, Step.execQuery, Step.admit, hin, ite_true]
       have hbroken := hbr hc1
-      cases hb : Step.broken ((v.queries.get i).accepts.fn (input, ())) with
+      cases hb : Step.broken (rulesAt (v.queries.get i).accepts input) with
       | cons n ns =>
         simp only [QueryOut.Rel, AdmitOut.invalid, hok, hin, Val.toBool, ite_true, hbroken, hb, Step.Begun.finish_done, Step.haltState]
       | nil =>

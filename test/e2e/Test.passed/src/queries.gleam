@@ -37,7 +37,7 @@ fn asker() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [on_asked()],
-    invariants: fn(_records: Records) { [] },
+    invariants: [],
     responses: [],
     cascade: 3,
     scenarios: [asking()],
@@ -64,11 +64,9 @@ fn ask() -> tazuna.Command(
   tazuna.command(
     name: "ask",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input: Nil) { [] },
+    accepts: [],
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Asked]) },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -76,14 +74,14 @@ fn count() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.Sendable) {
   tazuna.query(
     name: "count",
     callers: tazuna.own(),
-    accepts: fn(_input: Nil) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.asks },
   )
 }
 
 fn lookup() -> tazuna.ExternalQuery(Int, Int) {
   tazuna.external_query(name: "lookup", ensures: fn(_input: Int, _output: Int) {
-    []
+    True
   })
 }
 

@@ -58,10 +58,6 @@ inductive Illegal where
   or of a command's or query's accepts. A fault, a refusal and a target name a rule by its owner and its name, so
   each name must pick one rule. -/
   | ruleName
-  /-- A rule's name is no string literal: `#(name, holds)` with a name the code computes. A fault, a refusal, a
-  target and a trace file name a rule by its name, so the name is written once where the rule is, and check, prove and
-  the trace files see every name before the spec runs. -/
-  | computedRuleName
   /-- A field of a custom type is labelled `tag`: on the wire a variant's name sits under the key `tag`, beside its
   fields under their labels, so a field labelled so has no place. -/
   | tagLabel
@@ -853,54 +849,12 @@ theorem ModelV.scopeOf_isSome {spec : SpecV} {m : ModelV} (h : m.illegal spec = 
     rw [List.mem_filter] at hsc
     exact List.find?_isSome.2 ⟨sc, hsc.1, hsc.2⟩
 
-section
-variable {G : List Ty}
-
-def ExprAt.strLit? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .str s => some s.1
-  | _ => none
-
-def ExprsAt.headStr? {Γ : List Ty} {ts : List Ty} : Exprs G Γ ts → Option String
-  | .cons e _ => e.strLit?
-  | .nil => none
-
-def ExprAt.ruleName? {Γ : List Ty} {t : Ty} : Expr G Γ t → Option String
-  | .tuple es => es.headStr?
-  | _ => none
-
-def ItemsAt.ruleNames {Γ : List Ty} {t : Ty} : Items G Γ t → List (Option String)
-  | .nil => []
-  | .cons e es => e.ruleName? :: es.ruleNames
-
-def ExprAt.ruleNames {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
-  | .list items => items.ruleNames
-  | .let_ _ body => body.ruleNames
-  | _ => [none]
-
-def ExprAt.lamRuleNames (tbl : GlobalTable (List (Option String)) G) {Γ : List Ty} {t : Ty} : Expr G Γ t → List (Option String)
-  | .lam body => body.ruleNames
-  | .global v => v.entry tbl
-  | _ => [none]
-
-end
-
-def Defs.ruleTable {G : List Ty} (defs : Defs G) : GlobalTable (List (Option String)) G := defs.table (·.lamRuleNames ·)
-
-def Fun.written {t : Ty} (f : Fun t) : List (Option String) := f.source.body.lamRuleNames f.source.defs.ruleTable
-
-def Fun.literal {t : Ty} (f : Fun t) : Bool := f.written.all Option.isSome
-
-def Fun.ruleNames {t : Ty} (f : Fun t) : List String := f.written.filterMap id
-
-def ServiceV.literalRules (v : ServiceV) : Bool :=
-  v.invariants.literal && v.machines.all (·.invariants.literal) &&
-    v.commands.all (fun c => c.accepts.literal && c.ensures.literal) && v.queries.all (·.accepts.literal)
+/-- The rules' names, in the order the spec lists them. -/
+def RuleV.names {t : Ty} (rs : List (RuleV t)) : List String := rs.map (·.name.1)
 
 def ServiceV.ruleNameRules (v : ServiceV) : List Finding :=
-  let check {t : Ty} (owner what : String) (f : Fun t) : List Finding :=
-    (if f.literal then [] else
-      [(Finding.of .computedRuleName s!"{owner}: an {what}'s name is not a string literal; write the rule as #(\"name\", holds)")]) ++
-    (duplicates f.ruleNames).map fun n => (Finding.of .ruleName s!"{owner}: more than one {what} is named {n}")
+  let check {t : Ty} (owner what : String) (rs : List (RuleV t)) : List Finding :=
+    (duplicates (RuleV.names rs)).map fun n => (Finding.of .ruleName s!"{owner}: more than one {what} is named {n}")
   check v.name "invariant" v.invariants ++
     v.machines.flatMap (fun m => check s!"{v.name}.{m.name}" "invariant" m.invariants) ++
     v.commands.flatMap (fun c => check s!"{v.name}.{c.name}" "accepts rule" c.accepts ++
@@ -929,19 +883,10 @@ def SpecV.caseNameRules (T : List TypeDecl) (s : SpecV) : List Finding :=
       twins v.name "machine" (v.machines.map (·.name)) ++
       twins v.name "response" (v.responses.map (·.name)) ++
       twins v.name "scenario" (v.scenarios.map (·.name)) ++
-      twins v.name "invariant" v.invariants.ruleNames ++
-      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" m.invariants.ruleNames) ++
-      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" c.accepts.ruleNames ++
-        twins s!"{v.name}.{c.name}" "ensures rule" c.ensures.ruleNames) ++
-      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" q.accepts.ruleNames
-
-theorem ServiceV.literalRules_of_ruleNameRules (v : ServiceV) (h : v.ruleNameRules = []) : v.literalRules = true := by
-  simp only [ServiceV.ruleNameRules, List.append_eq_nil_iff, List.flatMap_eq_nil_iff] at h
-  simp only [ServiceV.literalRules, Bool.and_eq_true, List.all_eq_true]
-  have hc {b : Bool} {x : Finding} (e : (if b = true then [] else [x]) = []) : b = true := by
-    cases b <;> simp_all
-  obtain ⟨⟨⟨hi, hm⟩, hcs⟩, hq⟩ := h
-  exact ⟨⟨⟨hc hi.1, fun m hmm => hc (hm m hmm).1⟩, fun c hcc => ⟨hc (hcs c hcc).1.1, hc (hcs c hcc).2.1⟩⟩,
-    fun q hqq => hc (hq q hqq).1⟩
+      twins v.name "invariant" (RuleV.names v.invariants) ++
+      v.machines.flatMap (fun m => twins s!"{v.name}.{m.name}" "invariant" (RuleV.names m.invariants)) ++
+      v.commands.flatMap (fun c => twins s!"{v.name}.{c.name}" "accepts rule" (RuleV.names c.accepts) ++
+        twins s!"{v.name}.{c.name}" "ensures rule" (RuleV.names c.ensures)) ++
+      v.queries.flatMap fun q => twins s!"{v.name}.{q.name}" "accepts rule" (RuleV.names q.accepts)
 
 end Tazuna.Ir

@@ -29,7 +29,7 @@ fn pool() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_records) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -53,7 +53,7 @@ fn make() -> tazuna.Command(
   tazuna.command(
     name: "make",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Nil)) {
       Ok([
         Made(tazuna.fresh(ctx.fresh, "a")),
@@ -68,7 +68,7 @@ fn make() -> tazuna.Command(
         Made(tazuna.fresh(ctx.fresh, "j")),
       ])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -76,7 +76,7 @@ fn peek() -> tazuna.Query(Records, Caller, Id, Nil, tazuna.OutsideOnly) {
   tazuna.query(
     name: "peek",
     callers: tazuna.outside(User, []),
-    accepts: fn(_id) { [] },
+    accepts: [],
     resolve: fn(_ctx: QueryContext(Records, Caller, Id)) { Nil },
   )
 }
@@ -85,7 +85,7 @@ fn made() -> tazuna.Query(Records, Caller, Nil, Int, tazuna.OutsideOnly) {
   tazuna.query(
     name: "made",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input) { [] },
+    accepts: [],
     resolve: fn(ctx: QueryContext(Records, Caller, Nil)) { ctx.records.made },
   )
 }

@@ -16,11 +16,9 @@ namespace Tazuna.Ir.StepExamples
 open Step
 
 private def I (x : Int) : Int := x
-private def rule (n : String) (b : Bool) (h : inDomain n = true := by decide) : Ty.rules.den0 := [(⟨n, h⟩, Ty.ofBool b, ())]
-
-private def ruleE {Γ : List Ty} (n : String) (b : Expr [] Γ Ty.bool) (h : inDomain n = true := by decide) :
-    Expr [] Γ Ty.rules :=
-  .list (.cons (.tuple (.cons (.str ⟨n, h⟩) (.cons b .nil))) .nil)
+private def ruleV {t : Ty} (n : String) (body : Expr [] [t] Ty.bool) (h : inDomain n = true := by decide)
+    (ht : (Ty.fn [t] Ty.bool).isData = true := by rfl) : RuleV t :=
+  { name := ⟨n, h⟩, holds := .closed (.lam body) ht }
 private def recordsE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
   .field (ft := .int) "records" 0 (by simp) x
 private def inputE {Γ : List Ty} (x : Expr [] Γ (Ty.commandContext .int .int .int)) : Expr [] Γ .int :=
@@ -82,28 +80,35 @@ def watch : MachineV .int .int :=
           (timerE (.var .here) (.tuple (.cons (.int 5) (.cons (someE (.var .here)) .nil))))
           (.cons (.ctor (vs := [⟨"Some", [⟨none, .point .ms⟩]⟩, ⟨"None", []⟩]) ⟨1, by decide⟩ .nil) noTimersE .nil)) ⟨4, rfl⟩) noTimersE)),
       .lateByAtMost 2⟩, effect := .closed (.lam (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons pingE .nil)) (.list .nil))),
-    invariants := .closed (.lam (.list .nil)) }
+    invariants := [] }
 
-private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.rules) := .lam (ruleE "small" (.bin .lt (.var .here) (.int 100)))
+private def addAccepts : Expr [] [] (Ty.fn [.int] Ty.bool) := .lam (.bin .lt (.var .here) (.int 100))
 private def addDecide : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int] (Ty.result (.list .int) .str)) :=
   .lam (.call (.prim .require [.list .int, .str] rfl)
     (.cons (.bin .lt (.int 0) (inputE (.var .here))) (.cons (.str (str! "positive"))
       (.cons (.lam (.ctor (i := 1) (args := [.list .int, .str]) ⟨0, by decide⟩
         (.cons (.list (.cons (inputE (.var .here)) .nil)) .nil))) .nil))))
-private def addEnsures : Expr [] [] (Ty.fn [Ty.commandContext .int .int .int, .int] Ty.rules) :=
-  .lam (ruleE "grows" (.bin .le (recordsE (.var .here)) (.var (.there .here))))
+private def addEnsures : Expr [] [] (Ty.fn [Ty.after .int .int .int] Ty.bool) :=
+  .lam (.bin .le (recordsE (.field (ft := Ty.commandContext .int .int .int) "ctx" 0 (by simp) (.var .here)))
+    (.field (ft := .int) "records" 1 (by simp) (.var .here)))
 
 def add : CommandV .int .int .int :=
   { name := "add", input := .int, rejection := .str, callers := [Step.outside (c := .int) (1 : Int), Step.own],
-    accepts := .closed addAccepts, decide := .closed addDecide, ensures := .closed addEnsures }
+    accepts := [{ name := str! "small", holds := .closed addAccepts }], decide := .closed addDecide,
+    ensures := [{ name := str! "grows", holds := .closed addEnsures }] }
+
+private def ruleListE {Γ : List Ty} {t : Ty} (n : String) (holds : Expr [] Γ (.dsl .closure [Ty.fn [t] Ty.bool]))
+    (h : inDomain n = true := by decide) (hp : Prim.rule.ok [t] = true := by rfl) : Expr [] Γ (.list (.dsl .rule [t])) :=
+  .list (.cons (.call (.prim .rule [t] hp) (.cons (.str ⟨n, h⟩) (.cons holds .nil))) .nil)
 
 private def addE {Γ : List Ty} : Expr [] Γ (.dsl .command [.int, .int, .int, .int, .str, Ty.sendable]) :=
   .call (.prim .command [.int, .int, .int, .int, .str, Ty.sendable] rfl)
     (.cons (.str (str! "add")) (.cons (.call (.prim .outsideAndOwn [.int] rfl) (.cons (.int 1) (.cons (.list .nil) .nil)))
-      (.cons (keptE 2 addAccepts) (.cons (keptE 3 addDecide) (.cons (keptE 4 addEnsures) .nil)))))
+      (.cons (ruleListE "small" (keptE 2 addAccepts)) (.cons (keptE 3 addDecide)
+        (.cons (ruleListE "grows" (keptE 4 addEnsures)) .nil)))))
 
 def total : QueryV .int .int :=
-  { name := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := .closed (.lam (.list .nil)),
+  { name := "total", input := .int, output := .int, callers := [Step.outside (c := .int) (1 : Int)], accepts := [],
     resolve := .closed (.lam (queryRecordsE (.var .here))) }
 
 def svc : ServiceV :=
@@ -112,7 +117,7 @@ def svc : ServiceV :=
     subscriptions := [{ source := some "peer", name := "moved", event := .int, wrap := .closed (.lam (.var .here)) }],
     declarations := [.command add, .query total],
     machines := [watch], reactions := [], scenarios := [],
-    invariants := .closed (.lam (ruleE "under 50" (.bin .lt (.var .here) (.int 50)))), responses := [],
+    invariants := [ruleV "under 50" (.bin .lt (.var .here) (.int 50))], responses := [],
     cascade := 2,
     declared := [("mail", .externalCommand "ping" .str .int .str)] }
 
@@ -193,16 +198,16 @@ def undeclared : ServiceV := { svc with declared := [("mail", .externalCommand "
 private def rateE {Γ : List Ty} : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .str, .int] rfl)
     (.cons (.call (.prim .externalQuery [.str, .int] rfl)
-        (.cons (.str (str! "rate")) (.cons (keptE 6 (.lam (ruleE "positive" (.bin .lt (.int 0) (.var (.there .here)))))) .nil)))
+        (.cons (.str (str! "rate")) (.cons (keptE 6 (.lam (.bin .lt (.int 0) (.var (.there .here))))) .nil)))
       (.cons (.str (str! "eur")) (.cons (keptE 7 (.lam (.list (.cons (.var .here) .nil)))) .nil)))
 def asking : ServiceV :=
   { svc with machines := [{ watch with effect := .closed (.lam
       (iteE (.bin (.eq rfl) (countE (mctxE "state" 2 (.var .here))) (.int 5)) (.list (.cons rateE .nil)) (.list .nil))) }],
-             declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.list .nil))))] }
+             declared := [("fx", .externalQuery "rate" .str .int (.closed (.lam (.bin .lt (.int 0) (.int 1)))))] }
 def askingUntil : List (Input asking) :=
   [.command ⟨0, by decide⟩ (1 : Int) (5 : Int), .command ⟨0, by decide⟩ (1 : Int) (1 : Int),
     .clock 10 (some ⟨⟨0, by decide⟩, (0 : Int)⟩)]
-#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "refused answerBreaks [positive]"
+#guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩]) == "refused answerBreaks"
 #guard last asking (askingUntil ++ [.answer 0 ⟨.int, (-1 : Int)⟩, .answer 0 ⟨.int, (3 : Int)⟩]) == "accepted"
 def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] : List ServiceDecl), xs, ())
 #guard ((specWith [⟨"text", [.source "moved" .str]⟩, ⟨"clock", [.source "moved" .int]⟩]).services.map fun v =>
@@ -213,20 +218,20 @@ def specWith (xs : List ExternalV) : SpecV := Prim.spec.den [] rfl (([svc.decl] 
 
 private def askKeyE {Γ : List Ty} (key : Expr [] Γ .int) : Expr [] Γ (.dsl .effect [.int]) :=
   .call (.prim .requestQuery [.int, .int, .int] rfl)
-    (.cons (.call (.prim .externalQuery [.int, .int] rfl) (.cons (.str (str! "ping")) (.cons (keptE 8 (.lam (.list .nil))) .nil)))
+    (.cons (.call (.prim .externalQuery [.int, .int] rfl) (.cons (.str (str! "ping")) (.cons (keptE 8 (.lam (.bin .lt (.int 0) (.int 1)))) .nil)))
       (.cons key (.cons (keptE 9 (.lam (.list .nil))) .nil)))
 def perKey : MachineV (.bag .int) .int :=
   { name := "perKey", key := .int, state := .int, instances := .closed (.lam (.var .here)), initial := (0 : Int),
     on := .closed (.lam (enterE (.int 1))), timers := none, effect := .closed (.lam (.list (.cons (askKeyE (mctxE "key" 1 (.var .here))) .nil))),
-    invariants := .closed (.lam (.list .nil)) }
+    invariants := [] }
 def keyed : ServiceV :=
   { name := "keyed", records := .bag .int, event := .int, caller := .int, initial := ([] : List Int),
     apply := .closed (.lam (applyRecordsE (.var .here))),
     subscriptions := [{ source := some "p", name := "e", event := .int, wrap := .closed (.lam (.var .here)) }],
     declarations := [], machines := [perKey], reactions := [],
-    scenarios := [], invariants := .closed (.lam (.list .nil)), responses := [],
+    scenarios := [], invariants := [], responses := [],
     cascade := 2,
-    declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.list .nil))))] }
+    declared := [("x", .externalQuery "ping" .int .int (.closed (.lam (.bin .lt (.int 0) (.int 1)))))] }
 def asked (r : Result keyed) : List (Nat × Int) := r.out.map fun o => (o.id, match o.input with | ⟨.int, x⟩ => x | _ => 0)
 def tick (s : State keyed) (keys : List Int) : Result keyed :=
   step keyed { s with records := keys } (.event ⟨0, by decide⟩ (0 : Int))

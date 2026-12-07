@@ -98,7 +98,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Illegal.rejection` | Name the reasons in a custom type, or write Never for a command that never rejects. |
 | `Illegal.machineKey` | Key the instances by an Int, String, Date, Id or Bool, an enumeration, or a tuple or one-variant record of these. |
 | `Illegal.unknownHandle` | Declare the request on the external, or fix its name or types. |
-| `Illegal.handleName`, `Illegal.computedRuleName`, `Illegal.outsideIdName` | Write the name as a string literal. |
+| `Illegal.handleName`, `Illegal.outsideIdName` | Write the name as a string literal. |
 | `Illegal.tableKey` | Key the table by plain values, such as an id or a tuple of them. |
 | `Illegal.response` | Rename one of the two responses. |
 | `Illegal.ruleName` | Rename one of the two rules the message names. |

@@ -54,7 +54,6 @@ structure Checked (P : List AnySite) (v : ServiceV) : Prop where
   subscriptions : v.eventNames.Nodup
   machineNames : (v.machines.map (·.name)).Nodup
   idle : ∀ m ∈ v.machines, m.instances.fn (v.initial, ()) = []
-  literalRules : v.literalRules = true
   sourced : ∀ sub ∈ v.subscriptions, sub.source.isSome = true
 
 theorem Checked.stateTysOk {P : List AnySite} {v : ServiceV}
@@ -259,7 +258,7 @@ theorem pendingEntry_plainKeys {T : List TypeDecl} {s : SpecV} {handles : List H
 theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : List HandleSite}
     (hP : SitesUnique P) (hreach : ∀ v ∈ s.services, v.Reach P)
     (hloaded : ∀ v ∈ s.services, v.loadedTys = true) (hok : ∀ v ∈ s.services, v.wireOk = true)
-    (h : SpecV.illegal T s handles P ServiceV.sentHandles = []) (hrules : ∀ v ∈ s.services, v.ruleNameRules = []) :
+    (h : SpecV.illegal T s handles P ServiceV.sentHandles = []) :
     ∀ v ∈ s.services, Checked P v := by
   intro v hv
   have hsent := List.filterMap_eq_nil_iff.1 (List.flatMap_eq_nil_iff.1
@@ -272,7 +271,7 @@ theorem check_ok {T : List TypeDecl} {P : List AnySite} {s : SpecV} {handles : L
   have htables := List.filterMap_eq_nil_iff.1 (service_nil h hv (r := ServiceFindings.tableKeys) (by simp [ServiceFindings.rules]))
   refine ⟨hP, hreach v hv, fun m hm => ?_, fun q hq => ?_, ⟨?_, fun m hm => ?_⟩,
     fun x hx => ?_, hloaded v hv, ⟨?_, fun m hm => ?_, ?_, ?_, pendingEntry_plainKeys h hv (hreach v hv)⟩, hok v hv, ?_, ?_, ?_, ?_,
-    fun m hm => ?_, v.literalRules_of_ruleNameRules (hrules v hv), fun sub hsub => ?_⟩
+    fun m hm => ?_, fun sub hsub => ?_⟩
   · simpa using none_of_ite (hkeys m hm)
   · exact isFn_of_wire _ (none_of_ite (hwire (q.name ++ " output", q.output)
       (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.2 ⟨q, hq, by simp⟩)))))

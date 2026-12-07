@@ -691,7 +691,7 @@ theorem primCode_exact (p : Prim) (args : List Ty) (hp : p.ok args = true) (s : 
     split at hr
     · simp only [Except.ok.injEq] at hr; exact (congrArg Prod.snd hr).symm
     · cases hr
-  case outside | own | outsideAndOwn =>
+  case outside | own | outsideAndOwn | rule =>
     simp only [primCode] at h; cases h
     exact frel_tt rfl fun ss s c hr => by cases hr; rfl
   case query =>

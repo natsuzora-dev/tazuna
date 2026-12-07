@@ -587,27 +587,30 @@ abbrev Closure.any {t : Ty} (f : Closure t) : AnyClosure := ⟨t, f⟩
 
 def Closure.uses {α : Type} (c : Collect α) {t : Ty} (f : Closure t) : List α := f.source.body.uses c f.source.defs
 
+/-- The rules' functions, in the order the spec lists them. -/
+def RuleV.anys {t : Ty} (rs : List (RuleV t)) : List AnyClosure := rs.map (·.holds.any)
+
 def rootFuns (v : ServiceV) : List AnyClosure :=
-  [v.apply.any, v.invariants.any] ++
-    v.commands.flatMap (fun x => [x.accepts.any, x.decide.any, x.ensures.any]) ++
-    v.queries.flatMap (fun q => [q.accepts.any, q.resolve.any]) ++
+  [v.apply.any] ++ RuleV.anys v.invariants ++
+    v.commands.flatMap (fun x => RuleV.anys x.accepts ++ [x.decide.any] ++ RuleV.anys x.ensures) ++
+    v.queries.flatMap (fun q => RuleV.anys q.accepts ++ [q.resolve.any]) ++
     v.machines.flatMap (fun m =>
-      [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ [m.invariants.any, m.effect.any]) ++
+      [m.instances.any, m.on.any] ++ m.timers.toList.map (·.due.any) ++ RuleV.anys m.invariants ++ [m.effect.any]) ++
     v.reactions.map (·.react.any) ++ v.subscriptions.map (·.wrap.any) ++
     v.responses.flatMap (fun r => [r.after.any, r.then_.any, r.deadline.any])
 
 def keptFuns : ServiceV → List AnyClosure
   | ⟨⟨_name, _records, _event, _caller, _initial, apply, declarations, subscriptions, machines, reactions, invariants, responses,
       _cascade, _scenarios⟩, _declared⟩ =>
-    [apply.any, invariants.any] ++
+    [apply.any] ++ RuleV.anys invariants ++
       (declarations.filterMap DeclaredV.command?).flatMap (fun (⟨_name, _input, _rejection, _callers, accepts, decide, ensures⟩ : CommandV _records _event _caller) =>
-        [accepts.any, decide.any, ensures.any]) ++
+        RuleV.anys accepts ++ [decide.any] ++ RuleV.anys ensures) ++
       (declarations.filterMap DeclaredV.query?).flatMap (fun (⟨_name, _input, _output, _callers, accepts, resolve⟩ : QueryV _records _caller) =>
-        [accepts.any, resolve.any]) ++
+        RuleV.anys accepts ++ [resolve.any]) ++
       machines.flatMap (fun (⟨_name, _key, _state, instances, _initial, on, timer, effect, invariants⟩ :
           MachineV _records _event) =>
         [instances.any, on.any] ++ timer.toList.map (fun (⟨due, _firing⟩ : TimersV _ _ _) => due.any) ++
-          [invariants.any, effect.any]) ++
+          RuleV.anys invariants ++ [effect.any]) ++
       reactions.map (fun (⟨_name, react⟩ : ReactionV _records _event) => react.any) ++
       subscriptions.map (fun (⟨⟨_name, _sourceEvent, wrap⟩, _source⟩ : SubscriptionV _event) => wrap.any) ++
       responses.flatMap (fun (⟨_name, after, then_, _within, deadline⟩ : ResponseV _records _event) =>

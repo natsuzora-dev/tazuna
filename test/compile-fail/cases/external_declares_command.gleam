@@ -6,9 +6,9 @@ fn reset() -> tazuna.Command(Nil, Nil, Nil, Int, Nil, tazuna.OutsideOnly) {
   tazuna.command(
     name: "reset",
     callers: tazuna.outside(Nil, []),
-    accepts: fn(_n) { [] },
+    accepts: [],
     decide: fn(_ctx) { Ok([]) },
-    ensures: fn(_ctx, _r) { [] },
+    ensures: [],
   )
 }
 

@@ -27,7 +27,7 @@ pub fn start_charge() -> Command(
   tazuna.command(
     name: "start charge",
     callers: tazuna.own(),
-    accepts: fn(_input) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, PaymentRequest)) {
       let PaymentRequest(order:, amount:) = ctx.input
       use <- tazuna.require(
@@ -37,9 +37,7 @@ pub fn start_charge() -> Command(
       use <- tazuna.require(amount > 0, or: AmountNotPositive)
       Ok([state.ChargeStarted(order:, amount:)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, PaymentRequest), _after) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -54,7 +52,7 @@ pub fn start_refund() -> Command(
   tazuna.command(
     name: "start refund",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(
         ctx.records.payments,
@@ -73,6 +71,6 @@ pub fn start_refund() -> Command(
         _ -> Error(NotCaptured)
       }
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _after) { [] },
+    ensures: [],
   )
 }

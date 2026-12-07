@@ -45,11 +45,11 @@ fn seen() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) {
-      [
-        #("never three", bag.size(records.seen) != 3 && bag.size(allowed) == 5),
-      ]
-    },
+    invariants: [
+      tazuna.rule("never three", fn(records: Records) {
+        bag.size(records.seen) != 3 && bag.size(allowed) == 5
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -74,10 +74,10 @@ fn drop() -> tazuna.Command(
   tazuna.command(
     name: "drop",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }

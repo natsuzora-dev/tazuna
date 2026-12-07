@@ -47,9 +47,11 @@ fn pairs() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) {
-      [#("never two small", table.size(records.small) != 2)]
-    },
+    invariants: [
+      tazuna.rule("never two small", fn(records: Records) {
+        table.size(records.small) != 2
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -74,11 +76,11 @@ fn drop() -> tazuna.Command(
   tazuna.command(
     name: "drop",
     callers: tazuna.outside(User, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Dropped(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 

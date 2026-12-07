@@ -105,6 +105,7 @@ theorem addTyWith_sort?
   | dsl k a =>
     cases k <;> try (simp [Ty.sorted] at ht; done)
     case fresh => rfl
+    case rule => rfl
     case effect =>
       match a with
       | [e] => exact sort?_of_find _ ht (hdsl L e hok)
@@ -323,6 +324,7 @@ theorem sort?_of_has : (t : Ty) → L.Has t → t.sorted = true → (L.sort? t).
   | .dsl k a, hh, hs => by
     cases k <;> try (simp [Ty.sorted] at hs; done)
     case fresh => rfl
+    case rule => rfl
     case effect =>
       match a, hh with
       | [e], hh => exact Layout.sort?_of_find _ hs hh.2
@@ -687,7 +689,7 @@ theorem stepAsk_ofService (inp : SymInput (Layout.ofService v bnd) v (shapes v) 
   rw [encodeStep_service ht] at hfin
   refine sound_bind (wfIn_sound inp ha.dataTys) fun iwf _ => ?_
   refine sound_bind (shapesT_sound h.sorted v.machines (fun m hm => (h.machines m hm).1) _ _) fun _ _ => ?_
-  refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) h.rules _) fun ⟨rules, ci⟩ _ => ?_
+  refine sound_bind (encodeInvariants_sound hfin.2 (avail_of_got h.records) _) fun ⟨rules, ci⟩ _ => ?_
   refine sound_bind (encodeInstChecks_sound v.machines (fun m hm => (h.machines m hm).1) senv.machines _ _ _)
     fun ⟨checks, ck⟩ _ => ?_
   refine sound_bind (sound_mapM _ fun ty hty => sound_mono (sound_sort? (by

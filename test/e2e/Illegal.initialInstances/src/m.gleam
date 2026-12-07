@@ -30,7 +30,7 @@ fn remind() -> tazuna.Machine(Records, Event, Int, Phase) {
     },
     timers: tazuna.no_timers(),
     effect: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
-    invariants: fn(_c: tazuna.MachineContext(Records, Int, Phase)) { [] },
+    invariants: [],
   )
 }
 
@@ -43,7 +43,7 @@ fn cells(name: String) -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [tazuna.any_machine(remind())],
     reactions: [],
-    invariants: fn(_r) { [] },
+    invariants: [],
     responses: [],
     cascade: 10,
     scenarios: [],

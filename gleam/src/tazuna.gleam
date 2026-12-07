@@ -125,6 +125,9 @@ pub type Explore(records)
 /// What `search` covers in one service: the most inputs of a run it unrolls.
 pub type Search
 
+/// A named rule: `rule(name, holds)` makes one, and it holds of a subject where `holds` gives True.
+pub type Rule(subject)
+
 /// What `decide` and `ensures` see: the records before the command's events, its caller and input, the time of the step that runs it, own commands included, and the source of the ids it makes fresh.
 pub type CommandContext(records, caller, input) {
   CommandContext(
@@ -196,9 +199,10 @@ pub type Sendable
 /// The `reach` of a command or query only outside callers may send: `send_command` and `send_query` take no such one.
 pub type OutsideOnly
 
-/// Named rules, as `invariants`, `accepts` and `ensures` return them: each holds or not. Write each as `#("name", holds)` with its name a string literal, in a list the function returns, after any `let`s: a lambda, or the module function the definer names (`invariants: invariants`).
-pub type Rules =
-  List(#(String, Bool))
+/// What a command's `ensures` rules see: the command's context, and the records right after its events are applied.
+pub type After(records, caller, input) {
+  After(ctx: CommandContext(records, caller, input), records: records)
+}
 
 /// `use <- tazuna.require(holds, or: rejection)`: the rest of the block when it holds, else the rejection.
 pub fn require(
@@ -206,6 +210,11 @@ pub fn require(
   or _rejection: e,
   then _then: fn() -> Result(a, e),
 ) -> Result(a, e) {
+  panic as "tazuna's built-ins run only in the engine"
+}
+
+/// A rule named `name` that holds of a subject where `holds` gives True. A fault, a refusal, a target and a trace file name the rule by its name, which the structure gives when the spec is built, so no step can compute one.
+pub fn rule(_name: String, _holds: fn(subject) -> Bool) -> Rule(subject) {
   panic as "tazuna's built-ins run only in the engine"
 }
 
@@ -226,7 +235,7 @@ pub fn service(
   subscriptions _subscriptions: List(Subscription(event)),
   machines _machines: List(AnyMachine(records, event)),
   reactions _reactions: List(Reaction(records, event)),
-  invariants _invariants: fn(records) -> Rules,
+  invariants _invariants: List(Rule(records)),
   responses _responses: List(Response(records, event)),
   cascade _cascade: Int,
   scenarios _scenarios: List(Scenario(records, event, caller)),
@@ -243,10 +252,10 @@ pub fn any_service(_service: Service(records)) -> AnyService {
 pub fn command(
   name _name: String,
   callers _callers: Callers(caller, reach),
-  accepts _accepts: fn(input) -> Rules,
+  accepts _accepts: List(Rule(input)),
   decide _decide: fn(CommandContext(records, caller, input)) ->
     Result(List(event), rejection),
-  ensures _ensures: fn(CommandContext(records, caller, input), records) -> Rules,
+  ensures _ensures: List(Rule(After(records, caller, input))),
 ) -> Command(records, event, caller, input, rejection, reach) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -255,7 +264,7 @@ pub fn command(
 pub fn query(
   name _name: String,
   callers _callers: Callers(caller, reach),
-  accepts _accepts: fn(input) -> Rules,
+  accepts _accepts: List(Rule(input)),
   resolve _resolve: fn(QueryContext(records, caller, input)) -> output,
 ) -> Query(records, caller, input, output, reach) {
   panic as "tazuna's built-ins run only in the engine"
@@ -290,7 +299,7 @@ pub fn machine(
   on _on: fn(MachineContext(records, key, state), event) -> Next(state),
   timers _timers: Timers(records, key, state),
   effect _effect: fn(MachineContext(records, key, state)) -> List(Effect(event)),
-  invariants _invariants: fn(MachineContext(records, key, state)) -> Rules,
+  invariants _invariants: List(Rule(MachineContext(records, key, state))),
 ) -> Machine(records, event, key, state) {
   panic as "tazuna's built-ins run only in the engine"
 }
@@ -350,10 +359,10 @@ pub fn external_command(
   panic as "tazuna's built-ins run only in the engine"
 }
 
-/// A query of an external, named by a string literal; `ensures` says what its answers satisfy. The external that lists it owns it; check requires one to.
+/// A query of an external, named by a string literal; `ensures` says what its answers satisfy, as a function of the input and the answer. The external that lists it owns it; check requires one to.
 pub fn external_query(
   name _name: String,
-  ensures _ensures: fn(input, output) -> Rules,
+  ensures _ensures: fn(input, output) -> Bool,
 ) -> ExternalQuery(input, output) {
   panic as "tazuna's built-ins run only in the engine"
 }

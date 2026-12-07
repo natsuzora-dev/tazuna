@@ -71,15 +71,12 @@ fn cubes() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) {
-      [
-        #(
-          "no cube sum",
-          records.a * records.a * records.a + records.b * records.b * records.b
-            != records.c * records.c * records.c,
-        ),
-      ]
-    },
+    invariants: [
+      tazuna.rule("no cube sum", fn(records: Records) {
+        records.a * records.a * records.a + records.b * records.b * records.b
+        != records.c * records.c * records.c
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -103,13 +100,15 @@ fn set() -> tazuna.Command(
   tazuna.command(
     name: "set",
     callers: tazuna.outside(User, []),
-    accepts: fn(x: #(Int, Int, Int)) {
-      [#("positive", x.0 > 0 && x.1 > 0 && x.2 > 0)]
-    },
+    accepts: [
+      tazuna.rule("positive", fn(x: #(Int, Int, Int)) {
+        x.0 > 0 && x.1 > 0 && x.2 > 0
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, #(Int, Int, Int))) {
       Ok([Set(ctx.input.0, ctx.input.1, ctx.input.2)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -124,7 +123,7 @@ fn tasks() -> tazuna.Service(Tasks) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_records: Tasks) { [#("always", True)] },
+    invariants: [tazuna.rule("always", fn(_records: Tasks) { True })],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -148,10 +147,10 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Tasks, Caller, Int)) {
       Ok([Added(ctx.input, "task")])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }

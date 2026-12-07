@@ -95,6 +95,7 @@ def EffectRel {e : Ty} (eff : EffectV e) (v : Val) : Prop :=
 def RelDsl.val : (k : Dsl) → (a : List Ty) → (Dsl.val k a).1 → Val → Prop
   | .fresh, _, x, v => v = .int (Int.ofNat x)
   | .effect, [_], x, v => EffectRel L x v
+  | .rule, _, _, _ => True
   | _, _, _, _ => False
 
 abbrev RelV : (t : Ty) → t.den → Val → Prop := RelWith L Dsl.val (RelDsl.val L)
@@ -113,6 +114,7 @@ def DslRel : (k : Dsl) → (a : List Ty) → (Ty.dsl k a).den → DslCode L k a 
   | .command, [_, _, _, _, _, _], x, c => x.1.name = c
   | .query, [_, _, _, _, _], x, c => x.1.name = c
   | .callers, _, _, _ => True
+  | .rule, a, x, s => RelV L (.dsl .rule a) x (Term.denote M s)
   | .spec, a, x, s => RelV L (.dsl .spec a) x (Term.denote M s)
   | .service, a, x, s => RelV L (.dsl .service a) x (Term.denote M s)
   | .machine, a, x, s => RelV L (.dsl .machine a) x (Term.denote M s)

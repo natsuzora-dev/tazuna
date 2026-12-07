@@ -90,7 +90,7 @@ def DslOk : (k : Dsl) → (a : List Ty) → DslCode L k a → Prop
   | .closure, _, _ => True
   | .externalCommand, [i, o, j], n => Declares ds (.externalCommand (some n) i o j)
   | .externalCommand, _, _ => True
-  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] Ty.rules) c
+  | .externalQuery, [i, o], (n, c) => Declares ds (.externalQuery (some n) i o) ∧ ClosureOk P (.fn [i, o] .bool) c
   | .externalQuery, _, _ => True
   | .command, [r, e, c, i, j, _], n => .command (some n) r e c i j ∈ H
   | .command, _, _ => True
@@ -269,6 +269,7 @@ theorem defaultT_isSome (hL : SortedLayout L) {t : Ty} (h : L.Has t) (hs : t.sor
   intro k a hks _ hD
   cases k <;> try (simp [Ty.sorted] at hks; done)
   case fresh => rfl
+  case rule => rfl
   case effect =>
     match a, hks, hD with
     | [e], _, ⟨hfs, hf⟩ =>
@@ -738,7 +739,7 @@ theorem requestCommand_shape {n : String} {i o j e : Ty} {oa : ClosureCode}
   exact ⟨⟨aΓ, a⟩, hs, by simp [Ensures.capturedΓ, hdata]⟩
 
 theorem requestQuery_shape {n : String} {i o e : Ty} {ens oa : ClosureCode}
-    (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosureOk P (.fn [i, o] Ty.rules) ens)
+    (hd : Declares ds (.externalQuery (some n) i o)) (hens : ClosureOk P (.fn [i, o] .bool) ens)
     (ho : ClosureOk P (.fn [o] (.list e)) oa) (hdata : (Ty.tuple [i, .tuple ens.key.Γ, .tuple oa.key.Γ]).isData = true) :
     ∃ sh ∈ requestShapesAt ds e P, sh.key = ⟨e, n, i, o, none, .query ens.key, oa.key⟩ := by
   obtain ⟨x, f, hx⟩ := declared_query hd
@@ -1000,6 +1001,7 @@ theorem primCode_sound (hC : Covers L P ds) (p : Prim) (args : List Ty) (h : p.o
   | .stepAnswerQuery, _, _ | .stepEvent, _, _ | .fromMachine, _, _ | .fromReaction, _, _
   | .stepCommandThen, _, _ => rfl
   | .outside, _, _ | .own, _, _ | .outsideAndOwn, _, _ => intro _ _ _; trivial
+  | .rule, _, _ => intro _ _ _; exact fun _ => trivial
 
 end
 

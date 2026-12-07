@@ -1,11 +1,14 @@
 --- m.gleam
 +++ m.gleam
-@@ -42,7 +42,7 @@
+@@ -42,7 +42,10 @@
    tazuna.command(
      name: "add",
      callers: tazuna.outside(User, []),
--    accepts: fn(got: Int) { [#("positive", got > 0)] },
-+    accepts: fn(got: Int) { [#("positive", got > 0), #("small", got <= 3)] },
+-    accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
++    accepts: [
++      tazuna.rule("positive", fn(got: Int) { got > 0 }),
++      tazuna.rule("small", fn(got: Int) { got <= 3 }),
++    ],
      decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
-     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-       [#("grows", r.total > c.records.total)]
+     ensures: [
+       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {

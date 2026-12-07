@@ -37,7 +37,7 @@ pub fn service() -> Service(Records) {
     ],
     machines: [tazuna.any_machine(machines.payment_deadline())],
     reactions: [reactions.checkout()],
-    invariants: state.invariants,
+    invariants: state.invariants(),
     responses: [
       responses.a_placed_order_is_confirmed_or_cancelled_in_time(),
     ],

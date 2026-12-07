@@ -23,12 +23,12 @@
    tazuna.command(
      name: "add",
      callers: tazuna.outside(User, []),
-     accepts: fn(got: Int) { [#("positive", got > 0)] },
+     accepts: [tazuna.rule("positive", fn(got: Int) { got > 0 })],
 -    decide: fn(c: CommandContext(Records, Caller, Int)) { Ok([Added(c.input)]) },
 +    decide: fn(c: CommandContext(Records, Caller, Int)) {
 +      use <- tazuna.require(c.input < 1000, or: TooLarge)
 +      Ok([Added(c.input)])
 +    },
-     ensures: fn(c: CommandContext(Records, Caller, Int), r: Records) {
-       [#("grows", r.total > c.records.total)]
-     },
+     ensures: [
+       tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+         after.records.total > after.ctx.records.total

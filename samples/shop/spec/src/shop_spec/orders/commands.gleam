@@ -43,16 +43,14 @@ pub fn set_price() -> Command(
   tazuna.command(
     name: "set price",
     callers: tazuna.outside(caller.Staff, []),
-    accepts: fn(input: NewPrice) {
-      [
-        #("sku is not empty", input.sku != ""),
-        #("price is positive", input.price > 0),
-      ]
-    },
+    accepts: [
+      tazuna.rule("sku is not empty", fn(input: NewPrice) { input.sku != "" }),
+      tazuna.rule("price is positive", fn(input: NewPrice) { input.price > 0 }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, NewPrice)) {
       Ok([state.PriceSet(sku: ctx.input.sku, price: ctx.input.price)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, NewPrice), _after) { [] },
+    ensures: [],
   )
 }
 
@@ -67,17 +65,16 @@ pub fn place_order() -> Command(
   tazuna.command(
     name: "place order",
     callers: tazuna.outside(caller.Customer, []),
-    accepts: fn(input: NewOrder) {
-      [
-        #("an order has a line", bag.size(input.lines) >= 1),
-        #(
-          "each quantity is 1 to 10",
-          bag.all(input.lines, satisfying: fn(line) {
-            line.quantity >= 1 && line.quantity <= 10
-          }),
-        ),
-      ]
-    },
+    accepts: [
+      tazuna.rule("an order has a line", fn(input: NewOrder) {
+        bag.size(input.lines) >= 1
+      }),
+      tazuna.rule("each quantity is 1 to 10", fn(input: NewOrder) {
+        bag.all(input.lines, satisfying: fn(line) {
+          line.quantity >= 1 && line.quantity <= 10
+        })
+      }),
+    ],
     decide: fn(ctx: CommandContext(Records, Caller, NewOrder)) {
       let prices = ctx.records.prices
       use <- tazuna.require(
@@ -99,17 +96,17 @@ pub fn place_order() -> Command(
         ),
       ])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, NewOrder), after: Records) {
-      [
-        #(
-          "the new order waits for stock",
-          case table.get(after.orders, new_order(ctx.fresh)) {
+    ensures: [
+      tazuna.rule(
+        "the new order waits for stock",
+        fn(after: tazuna.After(Records, Caller, NewOrder)) {
+          case table.get(after.records.orders, new_order(after.ctx.fresh)) {
             Ok(found) -> found.status == state.AwaitingStock
             Error(Nil) -> False
-          },
-        ),
-      ]
-    },
+          }
+        },
+      ),
+    ],
   )
 }
 
@@ -136,13 +133,13 @@ pub fn cancel_order() -> Command(
   tazuna.command(
     name: "cancel order",
     callers: tazuna.outside(caller.Customer, []),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(state.is_open(found.status), or: NotOpen)
       Ok([state.OrderCancelled(order: ctx.input, reason: state.ByCustomer)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _after) { [] },
+    ensures: [],
   )
 }
 
@@ -157,7 +154,7 @@ pub fn request_payment() -> Command(
   tazuna.command(
     name: "request payment",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(
@@ -166,7 +163,7 @@ pub fn request_payment() -> Command(
       )
       Ok([state.PaymentRequested(order: ctx.input, amount: found.total)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _after) { [] },
+    ensures: [],
   )
 }
 
@@ -181,7 +178,7 @@ pub fn confirm_order() -> Command(
   tazuna.command(
     name: "confirm order",
     callers: tazuna.own(),
-    accepts: fn(_order) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Id)) {
       use found <- table.lookup(ctx.records.orders, ctx.input, or: NoSuchOrder)
       use <- tazuna.require(
@@ -190,7 +187,7 @@ pub fn confirm_order() -> Command(
       )
       Ok([state.OrderConfirmed(order: ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Id), _after) { [] },
+    ensures: [],
   )
 }
 
@@ -205,7 +202,7 @@ pub fn cancel_order_for_reason() -> Command(
   tazuna.command(
     name: "cancel order for reason",
     callers: tazuna.own(),
-    accepts: fn(_input) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Cancellation)) {
       let order = ctx.input.order
       use found <- table.lookup(ctx.records.orders, order, or: NoSuchOrder)
@@ -217,8 +214,6 @@ pub fn cancel_order_for_reason() -> Command(
         ),
       ])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Cancellation), _after) {
-      []
-    },
+    ensures: [],
   )
 }

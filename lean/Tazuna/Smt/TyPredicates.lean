@@ -11,7 +11,7 @@ def Ty.sorted : Ty → Bool
   | .adt _ _ vs => Ty.sortedss vs
   | .table k v => Ty.sorted k && Ty.sorted v
   | .dsl .effect [e] => Ty.sorted e
-  | .dsl k _ => k == .fresh
+  | .dsl k _ => k == .fresh || k == .rule
 def Ty.sorteds : List Ty → Bool
   | [] => true
   | t :: ts => Ty.sorted t && Ty.sorteds ts

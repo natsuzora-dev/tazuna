@@ -134,8 +134,8 @@ end
 end
 
 /-- The program with every alias it or `owned` declares replaced by the type the alias names. -/
-def Program.expand (owned : List AliasDef) (p : Program) : Except ReadError Program := do
-  let visible := owned ++ p.aliases
+def Program.expand (p : Program) : Except ReadError Program := do
+  let visible := p.aliases
   let types ← p.types.mapM fun t => inGlobal t.name <| withPos t.pos do
     return { t with variants := ← t.variants.mapM fun (n, fs) => do
       return (n, ← fs.mapM fun (l, ty) => return (l, ← expandTy visible ty)) }

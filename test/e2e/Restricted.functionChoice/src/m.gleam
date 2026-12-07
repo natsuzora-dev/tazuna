@@ -51,7 +51,7 @@ fn watcher() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -76,18 +76,22 @@ fn see() -> tazuna.Command(
   tazuna.command(
     name: "see",
     callers: tazuna.outside(User, []),
-    accepts: fn(_n: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Seen(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  let step = case table.size(records.seen) > 1 {
-    True -> fn(n: Int) { n + 1 }
-    False -> fn(n: Int) { n }
-  }
-  [#("in step", step(0) >= 0)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [
+    tazuna.rule("in step", fn(records: Records) {
+      let step = case table.size(records.seen) > 1 {
+        True -> fn(n: Int) { n + 1 }
+        False -> fn(n: Int) { n }
+      }
+      step(0) >= 0
+    }),
+  ]
 }

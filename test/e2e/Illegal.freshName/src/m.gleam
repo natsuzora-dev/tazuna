@@ -32,18 +32,19 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(_name: String) { [] },
+    accepts: [],
     decide: fn(c: CommandContext(Records, Caller, String)) {
       Ok([Added(1), Tagged(tazuna.fresh(c.fresh, "tag"))])
     },
-    ensures: fn(c: CommandContext(Records, Caller, String), _r: Records) {
-      [
-        #(
-          "tags differ",
-          tazuna.fresh(c.fresh, "tag") != tazuna.fresh(c.fresh, c.input),
-        ),
-      ]
-    },
+    ensures: [
+      tazuna.rule(
+        "tags differ",
+        fn(after: tazuna.After(Records, Caller, String)) {
+          tazuna.fresh(after.ctx.fresh, "tag")
+          != tazuna.fresh(after.ctx.fresh, after.ctx.input)
+        },
+      ),
+    ],
   )
 }
 
@@ -56,10 +57,16 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) {
-      let total = r.total
-      [#("not negative", total >= 0), #("under 100", total < 100)]
-    },
+    invariants: [
+      tazuna.rule("not negative", fn(r: Records) {
+        let total = r.total
+        total >= 0
+      }),
+      tazuna.rule("under 100", fn(r: Records) {
+        let total = r.total
+        total < 100
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],

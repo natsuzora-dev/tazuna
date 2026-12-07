@@ -30,11 +30,13 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(name: String) {
-      [#("by the admin", tazuna.outside_id(name) == tazuna.outside_id("admin"))]
-    },
+    accepts: [
+      tazuna.rule("by the admin", fn(name: String) {
+        tazuna.outside_id(name) == tazuna.outside_id("admin")
+      }),
+    ],
     decide: fn(_c: CommandContext(Records, Caller, String)) { Ok([Added(1)]) },
-    ensures: fn(_c: CommandContext(Records, Caller, String), _r: Records) { [] },
+    ensures: [],
   )
 }
 
@@ -47,10 +49,16 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(r: Records) {
-      let total = r.total
-      [#("not negative", total >= 0), #("under 100", total < 100)]
-    },
+    invariants: [
+      tazuna.rule("not negative", fn(r: Records) {
+        let total = r.total
+        total >= 0
+      }),
+      tazuna.rule("under 100", fn(r: Records) {
+        let total = r.total
+        total < 100
+      }),
+    ],
     responses: [],
     cascade: 1,
     scenarios: [],

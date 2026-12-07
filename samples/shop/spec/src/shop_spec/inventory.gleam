@@ -25,7 +25,7 @@ pub fn service() -> Service(Records) {
     ],
     machines: [],
     reactions: [reactions.stock_holding()],
-    invariants: state.invariants,
+    invariants: state.invariants(),
     responses: [],
     cascade: 1,
     scenarios: [],

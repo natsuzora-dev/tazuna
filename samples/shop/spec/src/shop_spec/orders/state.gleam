@@ -3,7 +3,7 @@
 import shop_spec/inventory/stock_events.{type StockEvent}
 import shop_spec/orders/order_events.{type Line}
 import shop_spec/payments/payment_events.{type PaymentEvent}
-import tazuna.{type ApplyContext, type Id, type Rules}
+import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
 import tazuna/duration.{type Duration}
 import tazuna/instant.{type Instant}
@@ -104,17 +104,15 @@ pub fn is_open(status: Status) -> Bool {
   }
 }
 
-pub fn invariants(records: Records) -> Rules {
+pub fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "every price is positive",
-      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 }),
-    ),
-    #(
-      "every total is positive",
+    tazuna.rule("every price is positive", fn(records: Records) {
+      table.all(records.prices, satisfying: fn(_sku, price) { price > 0 })
+    }),
+    tazuna.rule("every total is positive", fn(records: Records) {
       table.all(records.orders, satisfying: fn(_order, found) {
         found.total > 0
-      }),
-    ),
+      })
+    }),
   ]
 }

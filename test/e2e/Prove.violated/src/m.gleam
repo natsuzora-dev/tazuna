@@ -44,7 +44,7 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: invariants,
+    invariants: invariants(),
     responses: [a_big_add_is_followed_by_a_one()],
     cascade: 1,
     scenarios: [],
@@ -69,18 +69,20 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
-fn invariants(records: Records) -> tazuna.Rules {
-  [#("under 50", records.total < 50)]
+fn invariants() -> List(tazuna.Rule(Records)) {
+  [tazuna.rule("under 50", fn(records: Records) { records.total < 50 })]
 }
 
 fn a_big_add_is_followed_by_a_one() -> tazuna.Response(Records, Event) {

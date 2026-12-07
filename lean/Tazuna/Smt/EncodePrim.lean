@@ -843,7 +843,7 @@ theorem primCode_agrees (p : Prim) (args : List Ty) (hp : p.ok args = true) (s :
       simp only [RelV, RelWith] at hx
       cases Val.str.inj hx; rfl
     · cases hr
-  case outside | own | outsideAndOwn =>
+  case outside | own | outsideAndOwn | rule =>
     simp only [primCode] at h; cases h
     intro _ _ _ r c hr _
     cases hr

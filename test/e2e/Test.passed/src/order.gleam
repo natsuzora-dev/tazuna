@@ -33,7 +33,7 @@ fn orderly() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [zeta(), alpha()],
-    invariants: fn(_records: Records) { [] },
+    invariants: [],
     responses: [],
     cascade: 3,
     scenarios: [starting()],
@@ -58,11 +58,9 @@ fn start() -> tazuna.Command(
   tazuna.command(
     name: "start",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input: Nil) { [] },
+    accepts: [],
     decide: fn(_ctx: CommandContext(Records, Caller, Nil)) { Ok([Started]) },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Nil), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 
@@ -77,13 +75,11 @@ fn note() -> tazuna.Command(
   tazuna.command(
     name: "note",
     callers: tazuna.own(),
-    accepts: fn(_input: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Noted(ctx.input)])
     },
-    ensures: fn(_ctx: CommandContext(Records, Caller, Int), _records: Records) {
-      []
-    },
+    ensures: [],
   )
 }
 

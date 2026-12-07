@@ -1,7 +1,7 @@
 //// Inventory's records, the events that write them, and the rules they keep.
 
 import shop_spec/orders/order_events.{type Line, type OrderEvent}
-import tazuna.{type ApplyContext, type Id, type Rules}
+import tazuna.{type ApplyContext, type Id}
 import tazuna/bag.{type Bag}
 import tazuna/table.{type Table}
 
@@ -77,25 +77,22 @@ pub fn wanted(lines: Bag(Line), sku: String) -> Int {
   |> bag.sum(of: fn(line) { line.quantity })
 }
 
-pub fn invariants(records: Records) -> Rules {
+pub fn invariants() -> List(tazuna.Rule(Records)) {
   [
-    #(
-      "no stock level is negative",
-      table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 }),
-    ),
-    #(
-      "every held SKU has a stock level",
+    tazuna.rule("no stock level is negative", fn(records: Records) {
+      table.all(records.stock, satisfying: fn(_sku, units) { units >= 0 })
+    }),
+    tazuna.rule("every held SKU has a stock level", fn(records: Records) {
       table.all(records.holds, satisfying: fn(_order, found) {
         bag.all(found, satisfying: fn(line) {
           table.get(records.stock, line.sku) != Error(Nil)
         })
-      }),
-    ),
-    #(
-      "every held quantity is positive",
+      })
+    }),
+    tazuna.rule("every held quantity is positive", fn(records: Records) {
       table.all(records.holds, satisfying: fn(_order, found) {
         bag.all(found, satisfying: fn(line) { line.quantity > 0 })
-      }),
-    ),
+      })
+    }),
   ]
 }

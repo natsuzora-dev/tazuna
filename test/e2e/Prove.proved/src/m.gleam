@@ -104,7 +104,9 @@ fn counter() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(records: Records) { [#("not negative", records.total >= 0)] },
+    invariants: [
+      tazuna.rule("not negative", fn(records: Records) { records.total >= 0 }),
+    ],
     responses: [
       tazuna.response(
         name: "an add shows its own amount",
@@ -137,13 +139,15 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: fn(n: Int) { [#("positive", n > 0)] },
+    accepts: [tazuna.rule("positive", fn(n: Int) { n > 0 })],
     decide: fn(ctx: CommandContext(Records, Caller, Int)) {
       Ok([Added(ctx.input)])
     },
-    ensures: fn(ctx: CommandContext(Records, Caller, Int), records: Records) {
-      [#("grows ≥ 1", records.total > ctx.records.total)]
-    },
+    ensures: [
+      tazuna.rule("grows ≥ 1", fn(after: tazuna.After(Records, Caller, Int)) {
+        after.records.total > after.ctx.records.total
+      }),
+    ],
   )
 }
 
@@ -156,7 +160,7 @@ fn calendar_checks() -> tazuna.Service(Records) {
     subscriptions: [],
     machines: [],
     reactions: [],
-    invariants: fn(_records: Records) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -175,51 +179,70 @@ fn check() -> tazuna.Command(
   tazuna.command(
     name: "check",
     callers: tazuna.outside(User, []),
-    accepts: fn(_input: Date) { [] },
+    accepts: [],
     decide: fn(_ctx: CommandContext(Records, Caller, Date)) { Ok([Added(0)]) },
-    ensures: fn(ctx: CommandContext(Records, Caller, Date), _records: Records) {
-      let d = ctx.input
-      [
-        #(
-          "1970-01-01 is a Thursday",
-          calendar.weekday(from_epoch_day(0)) == Thursday,
-        ),
-        #(
-          "the day before is 1969-12-31, a Wednesday",
+    ensures: [
+      tazuna.rule(
+        "1970-01-01 is a Thursday",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
+          calendar.weekday(from_epoch_day(0)) == Thursday
+        },
+      ),
+      tazuna.rule(
+        "the day before is 1969-12-31, a Wednesday",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
           calendar.year_month_day(from_epoch_day(-1))
-            == YearMonthDay(1969, December, 31)
-            && calendar.weekday(from_epoch_day(-1)) == Wednesday,
-        ),
-        #(
-          "day -719468 is 0000-03-01",
+          == YearMonthDay(1969, December, 31)
+          && calendar.weekday(from_epoch_day(-1)) == Wednesday
+        },
+      ),
+      tazuna.rule(
+        "day -719468 is 0000-03-01",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
           calendar.year_month_day(from_epoch_day(-719_468))
-            == YearMonthDay(0, March, 1),
-        ),
-        #(
-          "2000-02-29 is day 11016",
-          calendar.date(2000, February, 29) == Some(from_epoch_day(11_016)),
-        ),
-        #("1900-02-29 is no date", calendar.date(1900, February, 29) == None),
-        #(
-          "2024-01-31 plus a month clamped is 2024-02-29",
+          == YearMonthDay(0, March, 1)
+        },
+      ),
+      tazuna.rule(
+        "2000-02-29 is day 11016",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
+          calendar.date(2000, February, 29) == Some(from_epoch_day(11_016))
+        },
+      ),
+      tazuna.rule(
+        "1900-02-29 is no date",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
+          calendar.date(1900, February, 29) == None
+        },
+      ),
+      tazuna.rule(
+        "2024-01-31 plus a month clamped is 2024-02-29",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
           calendar.add_months_clamped(from_epoch_day(19_753), 1)
-            == from_epoch_day(19_782),
-        ),
-        #(
-          "2024-01-31 plus a month exact is no date",
-          calendar.add_months_exact(from_epoch_day(19_753), 1) == None,
-        ),
-        #(
-          "2024-03-31 minus a month clamped is 2024-02-29",
+          == from_epoch_day(19_782)
+        },
+      ),
+      tazuna.rule(
+        "2024-01-31 plus a month exact is no date",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
+          calendar.add_months_exact(from_epoch_day(19_753), 1) == None
+        },
+      ),
+      tazuna.rule(
+        "2024-03-31 minus a month clamped is 2024-02-29",
+        fn(_after: tazuna.After(Records, Caller, Date)) {
           calendar.add_months_clamped(from_epoch_day(19_813), -1)
-            == from_epoch_day(19_782),
-        ),
-        #(
-          "a week later is the same weekday",
-          calendar.weekday(date.add_days(d, 7)) == calendar.weekday(d),
-        ),
-      ]
-    },
+          == from_epoch_day(19_782)
+        },
+      ),
+      tazuna.rule(
+        "a week later is the same weekday",
+        fn(after: tazuna.After(Records, Caller, Date)) {
+          let d = after.ctx.input
+          calendar.weekday(date.add_days(d, 7)) == calendar.weekday(d)
+        },
+      ),
+    ],
   )
 }
 
@@ -235,7 +258,7 @@ fn jobs() -> tazuna.Service(JobRecords) {
     subscriptions: [],
     machines: [tazuna.any_machine(runner())],
     reactions: [],
-    invariants: fn(_records: JobRecords) { [] },
+    invariants: [],
     responses: [],
     cascade: 1,
     scenarios: [],
@@ -264,14 +287,14 @@ fn queue() -> tazuna.Command(
   tazuna.command(
     name: "queue",
     callers: tazuna.outside(Scheduler, []),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
       case table.size(ctx.records.queued) {
         0 -> Ok([Queued(ctx.input)])
         _ -> Ok([])
       }
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -286,11 +309,11 @@ fn run() -> tazuna.Command(
   tazuna.command(
     name: "run",
     callers: tazuna.own(),
-    accepts: fn(_k: Int) { [] },
+    accepts: [],
     decide: fn(ctx: CommandContext(JobRecords, JobCaller, Int)) {
       Ok([Ran(ctx.input)])
     },
-    ensures: fn(_ctx, _records) { [] },
+    ensures: [],
   )
 }
 
@@ -327,10 +350,10 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
         Due -> []
       }
     },
-    invariants: fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
-      [
-        #(
-          "a due job waits at most 15 ms",
+    invariants: [
+      tazuna.rule(
+        "a due job waits at most 15 ms",
+        fn(ctx: tazuna.MachineContext(JobRecords, Int, JobPhase)) {
           case ctx.state, table.get(ctx.records.queued, ctx.key) {
             Due, Ok(at) ->
               !instant.is_after(
@@ -344,9 +367,9 @@ fn runner() -> tazuna.Machine(JobRecords, JobEvent, Int, JobPhase) {
                 ),
               )
             _, _ -> True
-          },
-        ),
-      ]
-    },
+          }
+        },
+      ),
+    ],
   )
 }

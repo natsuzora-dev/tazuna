@@ -374,7 +374,8 @@ theorem rel_finished {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v
       simp only [StepOut.finish?, Option.some.injEq] at hfo
       subst hfo
       simp only [StepOut.reached] at hre
-      simp only [StepOut.Rel, AnswerOut.Rel, (holds_allT_rules _).1 hre] at hrel
+      have hre' : (o.holds.denote M).toBool = true := hre
+      simp only [StepOut.Rel, AnswerOut.Rel, hre', ite_true] at hrel
       exact ⟨_, _, rfl, rfl, hrel⟩
   | unmatched t to w =>
     obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
@@ -446,8 +447,8 @@ theorem rel_end {n : Nat} {hc : v.caller.isData = true} {inp : SymInput L v (sha
       | answer o =>
         simp only [StepOut.Rel, AnswerOut.Rel] at hrel
         split at hrel
+        · rename_i hr; exact ⟨_, rfl, hr⟩
         · subst hrel; cases hacc
-        · rename_i hr; exact ⟨_, rfl, (holds_allT_rules _).2 hr⟩
     | unmatched t to w =>
       obtain ⟨-, to, value, rfl, -, -⟩ := decode_answer hx
       cases out with

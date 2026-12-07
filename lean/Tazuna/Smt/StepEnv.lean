@@ -19,7 +19,6 @@ structure StepEnv (L : Layout) {e : Ty} (shs : List (PendingShape e)) where
   hdflt : effectDefault L e = some dflt
   pdflt : Term (L.sort (pendingEntry shs))
   hpdflt : defaultT L (pendingEntry shs) = some pdflt
-  rules : RulesLayout L
   optMs : Found L (Ty.option (.point .ms))
 
 def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except EncodeGap (StepEnv L shs) :=
@@ -27,7 +26,7 @@ def StepEnv.of (L : Layout) {e : Ty} (shs : List (PendingShape e)) : Except Enco
     hT : collD L (pendingTable shs) [.dsl .fresh [], pendingEntry shs], hdflt : effectDefault L e,
     hpdflt : defaultT L (pendingEntry shs) with
   | some (dE, nE), some (dP, nP), .ok (dT, nT, dtT), some dflt, some pdflt => do
-    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← RulesLayout.of L, ← Found.of L (Ty.option (.point .ms))⟩
+    pure ⟨dE, nE, hE, dP, nP, hPE, dT, nT, dtT, hT, dflt, hdflt, pdflt, hpdflt, ← Found.of L (Ty.option (.point .ms))⟩
   | none, _, _, _, _ => .error (lacks (.dsl .effect [e]))
   | _, none, _, _, _ => .error (lacks (pendingEntry shs))
   | _, _, .error r, _, _ => .error r
@@ -56,6 +55,7 @@ structure ServiceEnv (L : Layout) (v : ServiceV) (shs : List (PendingShape v.eve
   origin : Found L (Ty.origin v.caller)
   events : FoundColl L (.list v.event) [v.event]
   commandContexts : ∀ x ∈ v.commands, Found L (Ty.commandContext v.records v.caller x.input)
+  afters : ∀ x ∈ v.commands, Found L (Ty.after v.records v.caller x.input)
   commandResults : ∀ x ∈ v.commands, Found L (Ty.result (.list v.event) x.rejection)
   queryContexts : ∀ q ∈ v.queries, Found L (Ty.queryContext v.records v.caller q.input)
   ownTys : ∀ t ∈ (L.ownsOf v.event).flatMap OwnKey.stepTys, Found L t
@@ -69,12 +69,13 @@ def ServiceEnv.of (L : Layout) (v : ServiceV) (tys : TermTys v) (shs : List (Pen
   let o ← Found.of L (Ty.origin v.caller)
   let es ← FoundColl.of L (.list v.event) [v.event]
   let cs ← Found.all L (fun x => Ty.commandContext v.records v.caller x.input) v.commands
+  let afs ← Found.all L (fun x => Ty.after v.records v.caller x.input) v.commands
   let rs ← Found.all L (fun x => Ty.result (.list v.event) x.rejection) v.commands
   let qs ← Found.all L (fun q => Ty.queryContext v.records v.caller q.input) v.queries
   let os ← Found.all L id ((L.ownsOf v.event).flatMap OwnKey.stepTys)
   let as ← Found.all L (fun sh => .tuple sh.answerΓ) shs
   let ns ← Found.all L (fun sh => .tuple sh.ensuresΓ) shs
-  pure ⟨s, tys, ms, o, es, cs, rs, qs, os, as, ns⟩
+  pure ⟨s, tys, ms, o, es, cs, afs, rs, qs, os, as, ns⟩
 
 def ServiceEnv.own {L : Layout} {v : ServiceV} {shs : List (PendingShape v.event)} (senv : ServiceEnv L v shs)
     {key : OwnKey} (hk : key ∈ L.ownsOf v.event) {t : Ty} (ht : t ∈ key.stepTys) : Found L t :=
