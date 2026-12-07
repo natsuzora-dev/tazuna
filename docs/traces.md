@@ -85,6 +85,7 @@ An outside id compares as its string and needs no binding.
 
 An `in` line the state does not enable, such as an answer to no pending request or a clock line that names a timer that is not due, is `Verify.differs`, since the implementation did what the spec refuses.
 `Trace.invalid` is for a line that cannot be read, such as a name the service does not list or a fresh id no `out` line showed yet, and for a trace with no line after its header, which compares nothing.
+A header's `trace` is the number of the format the trace is in, 1 for the format this page describes. A trace whose header names another number gets `Trace.invalid` with cause `otherFormat`, which names both numbers.
 
 A trace's times carry only their differences.
 `verify` reads a trace from the initial state at the time of its first line, so a recorder writes its own clock's values as they are.

@@ -186,7 +186,8 @@ def guide : Kind → Guide
   | verifyDiffers => ⟨"The implementation's trace differs from the spec at `line`, as `cause` says.",
     "Decide whether the implementation or the spec is wrong, and fix that one."⟩
   | traceInvalid => ⟨"Line `line` of the trace cannot be read, as `cause` says.",
-    "Fix the recorder that wrote the trace so it writes what the trace format says."⟩
+    "Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna \
+      that reads `format`."⟩
   | prove k => k.guide
   | search k => k.guide
   | explore k => k.guide

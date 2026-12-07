@@ -274,12 +274,23 @@ def scenarioInputs (steps : List (StepV v.records v.event v.caller)) :
 
 end
 
-def header (service : String) : Wire := .obj [("service", .str service), ("trace", .num 1)]
+/-- The trace format's number. Recorders and committed traces outlive a release, so it moves only when a trace of
+this format would no longer read as before. -/
+def formatVersion : Nat := 1
+
+def header (service : String) : Wire := .obj [("service", .str service), ("trace", .num formatVersion)]
 
 def headerService? : Wire → Option String
   | .obj kvs => match kvs.lookup "trace", kvs.lookup "service" with
-    | some (.num 1), some (.str s) => if kvs.length = 2 then some s else none
+    | some (.num n), some (.str s) => if n = formatVersion ∧ kvs.length = 2 then some s else none
     | _, _ => none
+  | _ => none
+
+/-- The number a first line names when it is the header of another trace format. -/
+def otherFormat? : Wire → Option Int
+  | .obj kvs => match kvs.lookup "trace" with
+    | some (.num n) => if n = formatVersion then none else some n
+    | _ => none
   | _ => none
 
 structure TraceFile where

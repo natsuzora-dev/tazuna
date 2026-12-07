@@ -118,7 +118,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Test.written` | Read the snapshot, and keep it only if it shows what you meant. |
 | `Test.badStep` | Fix step `scenarioStep` of the scenario as `cause` says. |
 | `Verify.differs` | Decide whether the implementation or the spec is wrong, and fix that one. |
-| `Trace.invalid` | Fix the recorder that wrote the trace so it writes what the trace format says. |
+| `Trace.invalid` | Fix the recorder so it writes the trace format; for `otherFormat`, record in format `reads`, or run a tazuna that reads `format`. |
 | `Prove.withinBounds` | Nothing, if the bounds in `scope` are large enough for the service; else raise them. |
 | `Prove.violated` | Decide whether the initial records or the invariant is wrong, and fix that one. |
 | `Prove.unproved` | If a run reaches `state`, fix the behavior; if none does, state why as another invariant. Run `explore` to look for the run. |

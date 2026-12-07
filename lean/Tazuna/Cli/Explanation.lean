@@ -295,6 +295,8 @@ def ownExplanation : Kind → Explanation Backing
       onTag .string [.cause] [Trace.Unread.Tag.wideString.name], onTag .fresh [.cause] [Trace.Unread.Tag.unshownId.name],
       onTag .time [.cause] [Trace.Unread.Tag.time.name], onTag .now [.cause] [Trace.Unread.Tag.time.name],
       onTag .service [.cause] [Cli.TraceFileError.Tag.unknownService.name],
+      onTag .format [.cause] [Cli.TraceFileError.Tag.otherFormat.name],
+      onTag .reads [.cause] [Cli.TraceFileError.Tag.otherFormat.name],
       onTag .message [.cause] [Cli.TraceFileError.Tag.notJson.name], onTag .key [.cause] lineKey,
       onTag .jsonType [.cause] [Trace.LineError.Tag.keyType.name], onTag .held [.cause] [Trace.LineError.Tag.unknownTag.name]]⟩
   | prove k => k.explanation.lift

@@ -21,6 +21,7 @@ def TraceFileError.fields : TraceFileError → List (LineField × Json)
     | .keyType k t => [(.key, Json.str k), (.jsonType, Json.str t)]
     | .unknownTag k v => [(.key, Json.str k), (.held, Json.str v)]
   | e => (.cause, Json.str e.tag.name) :: match e with
+    | .otherFormat k => [(.format, Json.num k), (.reads, Json.num formatVersion)]
     | .unknownService name => [(.service, Json.str name)]
     | .notJson m => [(.message, Json.str m)]
     | .empty | .noHeader | .headerOnly | .notTraceLine _ => []
@@ -128,7 +129,8 @@ def test (root path : String) (update : Bool) : CliM Unit := do
 def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((_ : ServiceV) × List (Nat × Line)) := do
   let raw := (text.splitOn "\n").zipIdx.filterMap fun (l, k) => if l.isEmpty then none else some (k + 1, l)
   let (n, first) :: rest := raw | throw (1, .empty)
-  let some service := (Wire.parse first).toOption.bind headerService? | throw (n, .noHeader)
+  let some service := (Wire.parse first).toOption.bind headerService? |
+    throw (n, ((Wire.parse first).toOption.bind otherFormat?).elim .noHeader .otherFormat)
   let some v := spec.services.find? (·.name == service) | throw (n, .unknownService service)
   if rest.isEmpty then throw (n, .headerOnly)
   let lines ← rest.mapM fun (k, l) => match Wire.parse l with

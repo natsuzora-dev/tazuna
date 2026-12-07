@@ -42,6 +42,7 @@ inductive TraceFileError where
   | empty
   | headerOnly
   | noHeader
+  | otherFormat (format : Int)
   | unknownService (name : String)
   | notTraceLine (why : Trace.LineError)
   | notJson (message : String)
@@ -339,6 +340,8 @@ def LineField.spec : LineField → FieldSpec
   | .secondInput => ⟨"a pair target's second input kind", inputKindShape⟩
   | .cause => ⟨"why, as a tag; each kind lists the tags it takes", .enum causeTags⟩
   | .rules => ⟨"every rule broken, each once and in byte order (the order the spec lists them in shows nowhere), each naming the rule and, for an invariant of a machine's instances, the machine", .list ruleShape⟩
+  | .format => ⟨"the trace format number the trace's header names", .int⟩
+  | .reads => ⟨"the trace format number this tazuna reads", .int⟩
   | .key => ⟨"the key of the trace line that is missing, extra or holds the wrong JSON type", .str⟩
   | .jsonType => ⟨"the JSON type the line's kind gives the key: string, integer or list of strings", .str⟩
   | .held => ⟨"the string a key that tells the line's kind holds", .str⟩

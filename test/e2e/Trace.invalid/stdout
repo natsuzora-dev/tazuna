@@ -5,6 +5,6 @@
 {"cause":"headerOnly","kind":"Trace.invalid","line":1,"trace":"traces/header-only.jsonl"}
 {"cause":"keyType","jsonType":"string","key":"machine","kind":"Trace.invalid","line":2,"trace":"traces/key-type.jsonl"}
 {"cause":"missingKey","key":"key","kind":"Trace.invalid","line":2,"trace":"traces/missing-key.jsonl"}
-{"cause":"noHeader","kind":"Trace.invalid","line":1,"trace":"traces/other-version.jsonl"}
+{"cause":"otherFormat","format":2,"kind":"Trace.invalid","line":1,"reads":1,"trace":"traces/other-version.jsonl"}
 {"cause":"unshownId","fresh":"t-1","kind":"Trace.invalid","line":2,"trace":"traces/unshown-id.jsonl"}
 {"cause":"wideString","kind":"Trace.invalid","line":2,"string":"𰀀","trace":"traces/wide.jsonl"}
