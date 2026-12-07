@@ -1,7 +1,7 @@
 import Lean.Elab.Command
-import Lean.Util.CollectAxioms
 import Lean.Meta.Tactic.Simp.SimpTheorems
 import Main
+import Tazuna.Trust
 import Tazuna.Cli.Test
 import Tazuna.Cli.Prove
 import Tazuna.Cli.Lifecycle
@@ -44,39 +44,8 @@ import Tazuna.Version
 imports (scripts/layers), `Main` included: the trusted base, the order of the `csimp` lemmas against their callers,
 and that every theorem is used by a root. -/
 
-/-! The engine's trusted base is Lean's kernel, compiler and library (the modules `Init`, `Std` and `Lean`), and
-nothing this package declares adds to it, whatever its name or namespace, private ones included. So no declaration of a
-module of this package rests on an axiom beyond Lean's standard three, and no declaration of a module the executable
-links (`Main` and what it imports) is `unsafe`, `implemented_by` or `extern`: each would run code no proof sees. -/
-
-open Lean Elab Command in
-elab "#check_tazuna_trust" : command => do
-  let env ← getEnv
-  let imports : NameMap (Array Import) := (env.header.moduleNames.zip env.header.moduleData).foldl
-    (init := {}) fun m (n, d) => m.insert n d.imports
-  unless imports.contains `Main do throwError "this module does not import Main"
-  let mut linked : NameSet := {}
-  let mut todo := [`Main]
-  repeat
-    let m :: rest := todo | break
-    todo := rest
-    if linked.contains m then continue
-    linked := linked.insert m
-    let some is := imports.find? m | throwError "{m} is imported but has no module data"
-    todo := (is.map (·.module)).toList ++ todo
-  let allowed := [``propext, ``Classical.choice, ``Quot.sound]
-  for (n, ci) in env.constants.toList do
-    let module := (env.getModuleIdxFor? n).bind (env.header.moduleNames[·.toNat]?)
-    if module.any (·.getRoot ∈ [`Init, `Std, `Lean]) then continue
-    for a in ← liftCoreM (collectAxioms n) do
-      unless allowed.contains a do throwError "{n} depends on the axiom {a}"
-    unless module.any linked.contains do continue
-    if ci.isUnsafe then throwError "the engine links {n}, which is unsafe"
-    if let some i := Compiler.getImplementedBy? env n then
-      throwError "the engine links {n}, which is implemented by {i}"
-    if isExtern env n then throwError "the engine links {n}, which is extern"
-
-#check_tazuna_trust
+#check_tazuna_axioms
+#check_tazuna_links Main
 
 /-! Compiled code runs a `csimp` lemma's fast side only where it was compiled after the lemma: a definition compiled
 before it keeps calling the slow side, with nothing to show for it but time (a constant test defined before

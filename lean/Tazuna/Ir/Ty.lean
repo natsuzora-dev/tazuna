@@ -115,7 +115,7 @@ inductive Ty where
   | span
   | id
   | dsl (k : Dsl) (args : List Ty)
-deriving Repr, Inhabited
+deriving Inhabited
 
 namespace Ty
 

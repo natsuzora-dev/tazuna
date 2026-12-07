@@ -200,7 +200,6 @@ inductive Answer where
   | unsat
   | solverUnknown (reason : Unknown)
   | failed (output : String)
-deriving Repr
 
 def Answer.named (back : Array Nat) : Answer → Answer
   | .sat vs => match vs.mapM fun (n, v) => (v.named back).map (n, ·) with

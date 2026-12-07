@@ -2,9 +2,9 @@ import Lean.Elab.Command
 import Lean.Linter.Basic
 
 /-! The `partialDef` linter flags every `partial def`. A partial definition is opaque to proofs, so a value it computes
-rests on no theorem; a total one states its termination. A definition whose non-termination is the behavior (a loop
-that waits on input) or that only a developer tool runs stays behind `set_option linter.tazuna.partialDef false in`
-with a comment that gives the reason. -/
+rests on no theorem; a total one states its termination. The engine links none, whatever the linter says, since
+`#check_tazuna_links` rejects every opaque declaration it links; a developer tool's stays behind
+`set_option linter.tazuna.partialDef false in` with a comment that gives the reason. -/
 
 namespace Tazuna.Linter
 

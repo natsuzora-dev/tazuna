@@ -16,7 +16,7 @@ inductive Wire where
   | str (s : String)
   | arr (xs : List Wire)
   | obj (kvs : List (String × Wire))
-deriving Inhabited, Repr
+deriving Inhabited
 
 -- Lean derives no DecidableEq for a type nested in List.
 mutual

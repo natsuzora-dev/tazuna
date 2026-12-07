@@ -18,18 +18,15 @@ inductive Unencodable where
   | unsortable (t : Ty)
   | slots (t : Ty)
   | tableKey (t : Ty)
-deriving Repr
 
 inductive LayoutGap where
   | type (t : Ty)
   | effectKind (name : String)
   | instanceSlots (t : Ty)
-deriving Repr
 
 inductive EncodeGap where
   | unencodable (l : Unencodable)
   | layout (g : LayoutGap)
-deriving Repr
 
 structure Encoded (α : Type) where
   out : α

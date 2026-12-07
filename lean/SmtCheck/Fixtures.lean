@@ -11,6 +11,9 @@ import Tazuna.Cli.Search
 
 open Tazuna Tazuna.Ir Tazuna.Smt
 
+-- Here, not where the types are: a derived Repr of a nested type is a partial def, which the engine may not link.
+deriving instance Repr for Ty, Val, Answer, Unencodable, LayoutGap, EncodeGap
+
 abbrev E (t : Ty) := Expr [] [] t
 
 def recsE {Γ : List Ty} {r : Ty} (x : Expr [] Γ (Ty.applyContext r)) : Expr [] Γ r := .field (ft := r) "records" 0 (by simp) x

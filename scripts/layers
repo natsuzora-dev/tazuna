@@ -10,6 +10,7 @@ Linter
 Version   Linter
 Sha256    Linter
 Enum      Linter
+Trust     Linter
 Wire      Linter
 Ir        Linter Version Sha256 Enum Wire
 Semantics Linter Ir Enum
@@ -17,7 +18,7 @@ Trace     Linter Ir Semantics Wire
 Smt       Linter Version Sha256 Ir Semantics
 Explore   Linter Ir Semantics Trace
 Cli       Linter Version Sha256 Enum Wire Ir Semantics Trace Smt Explore
-Axioms    Linter Version Wire Ir Semantics Trace Smt Explore Cli
+Axioms    Linter Trust Version Wire Ir Semantics Trace Smt Explore Cli
 '
 
 find Tazuna -name '*.lean' | sort | xargs grep -H '^import Tazuna\.' | LAYERS="$layers" awk '

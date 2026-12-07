@@ -21,7 +21,7 @@ inductive Val where
   | bool (b : Bool)
   | str (s : Str)
   | ctor (d k : Nat) (args : List Val)
-deriving Repr, Inhabited
+deriving Inhabited
 
 def Val.sort : Val → SmtSort
   | .int _ => .int
@@ -129,7 +129,7 @@ inductive STerm where
   | sel (d k j : Nat) (a : STerm)
   | ref (i : Nat)
   | app (f : Nat) (args : List STerm)
-deriving Repr, Inhabited
+deriving Inhabited
 
 mutual
 def STerm.denote (M : Model) : STerm → Val

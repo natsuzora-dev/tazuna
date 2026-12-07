@@ -18,7 +18,7 @@ deriving DecidableEq, Repr, Inhabited
 inductive ITy where
   | mvar (k : Nat)
   | app (h : Head) (args : List ITy)
-deriving Repr, Inhabited
+deriving Inhabited
 
 namespace ITy
 

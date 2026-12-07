@@ -21,7 +21,7 @@ inductive SExp where
   | num (n : Nat)
   | str (s : String)
   | list (xs : List SExp)
-deriving Repr, Inhabited
+deriving Inhabited
 
 def isDigit (c : Char) : Bool := '0' ≤ c && c ≤ '9'
 

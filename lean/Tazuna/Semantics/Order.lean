@@ -16,7 +16,7 @@ inductive ErlangTerm where
   | map (keys values : List ErlangTerm)
   | list (items : List ErlangTerm)
   | bin (text : String)
-deriving Inhabited, Repr
+deriving Inhabited
 
 namespace ErlangTerm
 

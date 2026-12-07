@@ -133,7 +133,6 @@ theorem dec_adt {i : Nat} (hi : i ≠ PreludeTy.nil.index) (a : List Ty) (vs : L
 
 end
 
-#guard reprStr (enc (fun _ => none) (.bag .int) ([2, 1, 2] : List Int)) ==
-  reprStr (some (Wire.arr [.num 1, .num 2, .num 2]))
+#guard enc (fun _ => none) (.bag .int) ([2, 1, 2] : List Int) == some (Wire.arr [.num 1, .num 2, .num 2])
 
 end Tazuna.Trace
