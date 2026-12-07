@@ -170,7 +170,7 @@ Everything between them is proved or checked.
 - The engine's determinism. `prove` first looks an answer up by a key of the engine, the IR's printed text, the model and the question, without building the script, so it trusts the engine to build the same script from the same program. No two programs print the same text (`readProgram_print_inj`).
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.
 - SHA-256, which the engine computes itself.
-- The release. On every run, the launcher refuses an engine or z3 whose SHA-256 differs from the one the package pins, so you trust the release workflow that built and pinned them. You also trust that nothing changes the two files in the user cache directory between the launcher's check and the run. With `TAZUNA_ENGINE` set, you trust that engine instead, and the z3 it runs: the one beside it, or the first on `PATH` when none is beside it.
+- The release. On every run, the launcher refuses an engine or z3 whose SHA-256 differs from the one the package pins, so you trust the release workflow that built and pinned them. You also trust that nothing changes the two files in the user cache directory between the launcher's check and the run. With `TAZUNA_ENGINE` set, you trust that engine instead, which the launcher runs only if it prints the package's version, and the z3 it runs: the one beside it, or the first on `PATH` when none is beside it.
 
 ## Limits
 

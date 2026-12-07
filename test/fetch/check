@@ -6,8 +6,9 @@
 # only the URL differs. With no Lean, lake or z3 on PATH and no locale set, proving a spec must print the e2e case's
 # lines, byte for byte, a rule name with a character past ASCII included. A release whose engine is not the pinned one
 # is refused and nothing is cached; with the release gone, the cache is enough, and a cached z3 or engine changed after
-# the fetch is refused. An engine that aborts in the middle of a line ends in one Internal.engine line instead (not on
-# Windows, which runs no shell script as a program). On Windows the user cache is
+# the fetch is refused. A TAZUNA_ENGINE that is no engine of the package's version is refused. An engine that aborts
+# in the middle of a line ends in one Internal.engine line instead (not on Windows, which runs no shell script as a
+# program). On Windows the user cache is
 # LOCALAPPDATA, and erl runs from its own directory, since a copy of erl.exe elsewhere finds no runtime.
 # Usage: test/fetch/check <engine>
 set -eu
@@ -123,6 +124,13 @@ printf x >>"$work/user/$cached/tazuna-engine$exe"
 prove "$work/user"
 if [ "$(cat "$work/exit")" != 3 ] || ! grep -q '^{"kind":"Usage.system","message":".*this package pins; delete it, .*"}$' "$work/out"; then
   echo "fetch: a cached engine changed after the fetch was not refused:"
+  cat "$work/out" "$work/err"
+  exit 1
+fi
+prove "$work/user" TAZUNA_ENGINE="$(native "$z3")"
+if [ "$(cat "$work/exit")" != 3 ] ||
+  ! grep -q '^{"kind":"Usage.system","message":".* is not the tazuna-engine [^ ]* this package runs: .*"}$' "$work/out"; then
+  echo "fetch: a TAZUNA_ENGINE of no engine of this version was not refused:"
   cat "$work/out" "$work/err"
   exit 1
 fi

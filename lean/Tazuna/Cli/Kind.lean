@@ -164,7 +164,8 @@ inductive Tazuna.UsageKind : Type
   | arguments
   /-- The system refused what the command needs: a file or directory to read or write, a program to run (gleam, the
   engine, z3), or the engine and z3 the launcher fetches on first run from the release of its version (none for the
-  platform, a failed download, or a SHA-256 other than the one the package pins). -/
+  platform, a failed download, or a SHA-256 other than the one the package pins). Or the engine, `TAZUNA_ENGINE`'s
+  included, is not of the package's version. -/
   | system
 deriving DecidableEq
 

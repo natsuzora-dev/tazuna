@@ -1,4 +1,5 @@
 import gleam/bool
+import gleam/int
 import gleam/io
 import gleam/list
 import gleam/result
@@ -19,11 +20,45 @@ type Os {
   Xdg
 }
 
+/// The engine to run: `TAZUNA_ENGINE`'s, or the one fetched for the
+/// platform. Either runs only if it is of this package's version, so an
+/// engine of another version never reads the IR.
 pub fn locate() -> Result(String, String) {
-  case getenv("TAZUNA_ENGINE") {
+  use path <- result.try(case getenv("TAZUNA_ENGINE") {
     Ok(path) -> Ok(path)
     Error(Nil) -> fetch(platform())
+  })
+  check_version(path)
+}
+
+/// `path` if, run with no arguments, it prints the `Engine.version` line of
+/// this package's version and exits 0.
+fn check_version(path: String) -> Result(String, String) {
+  let expected =
+    "{\"kind\":\"Engine.version\",\"version\":\"" <> engine_pin.version <> "\"}"
+  use #(status, out) <- result.try(
+    result.map_error(capture(path), fn(e) {
+      "could not run " <> path <> ": " <> e
+    }),
+  )
+  let printed = string.trim_end(out)
+  use <- bool.guard(status == 0 && printed == expected, Ok(path))
+  let first = case string.split_once(printed, "\n") {
+    Ok(#(first, _)) -> first
+    Error(Nil) -> printed
   }
+  Error(
+    path
+    <> " is not the tazuna-engine "
+    <> engine_pin.version
+    <> " this package runs: with no arguments, it exited "
+    <> int.to_string(status)
+    <> " and printed "
+    <> case first {
+      "" -> "nothing"
+      _ -> first
+    },
+  )
 }
 
 fn platform() -> Platform {
@@ -148,6 +183,9 @@ fn write_executable_atomically(
 
 @external(erlang, "tazuna_launch_ffi", "getenv")
 fn getenv(name: String) -> Result(String, Nil)
+
+@external(erlang, "tazuna_launch_ffi", "capture")
+fn capture(path: String) -> Result(#(Int, String), String)
 
 @external(erlang, "tazuna_launch_ffi", "os_arch")
 fn os_arch() -> #(String, String)
