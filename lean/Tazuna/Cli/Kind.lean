@@ -88,7 +88,7 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered shows the target's class at any step: every run from the initial state of at most `depth`
   inputs, or of any length where it stopped `exhausted`, on the inputs the scope generates, whose states stay within
   the written bounds and on which its `assumes` hold. Not "unreachable": other inputs, a longer run or larger bounds may
-  reach it. Only a service whose coverage lists no `uncoveredTimes`
+  reach it. Only a service whose coverage lists no `uncoveredTimes` and no `untried`
   gets it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
@@ -117,8 +117,10 @@ inductive Tazuna.ExploreKind : Type
   inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where explore judges the service, as for `unreached`. -/
   | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
-  in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), so a run it never tried may reach or break it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
-  a target no stage judged, such as a pair of input kinds, ends with this kind. -/
+  in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or an input field takes no value or no
+  outside id explore tries (the coverage's `untried`), so a run it never tried may reach or break it. The target's
+  verdict is what another stage says of it: search's line where it goes on there, else prove's; only a target no stage
+  judged, such as a pair of input kinds, ends with this kind. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/
   | covered

@@ -343,7 +343,9 @@ def timeUses (v : ServiceV) : List Ir.TimeUse :=
     (if (inputTys v).any (fun (_, _, _, _, tys) => instantsSum (tys.map (·.2)) == .many) then [.inputTimes] else []) ++
     if instantsSum (keptTys v) != .zero then [.keptTimes] else []
 
-def judgesUnmet (v : ServiceV) : Bool := (timeUses v).isEmpty
+/-- Whether explore's search can stand for every run: no time use its tries are not shown to cover, and no input kind
+it leaves untried, as a run through an input it never tried may reach or break any target. -/
+def judgesUnmet (sc : Tries) (v : ServiceV) : Bool := (timeUses v).isEmpty && (untried sc v).isEmpty
 
 def requestKind {e : Ty} (r : RequestV e) : DeclKind := requestKindOf r.rejection
 

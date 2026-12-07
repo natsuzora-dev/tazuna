@@ -152,7 +152,7 @@ def ExploreKind.guide : ExploreKind → Guide
     "Nothing; `trace` is a test input for an implementation."⟩
   | .pairUnreached => ⟨"No run explore covered takes the pair's first input kind and right after it the second.",
     "Nothing, if the pair cannot happen; else give explore the `values` that reach it."⟩
-  | .inconclusive => ⟨"explore judges nothing of the target: `coverage` lists `uncoveredTimes`.",
+  | .inconclusive => ⟨"explore judges nothing of the target: `coverage` lists `uncoveredTimes` or `untried`.",
     "Act on the target's `Target.final` line, which another stage's verdict gives."⟩
   | .covered => ⟨"What explore covered of the service, which its other lines rest on.",
     "Give the input fields `untried` lists values in the scope's `values`, so explore tries them."⟩

@@ -313,9 +313,9 @@ inductive TargetLine {β α : Type} (build : β → Except String α) (Unmet : P
 
 /-- The unmet line from the absence its theorem reads, where explore judges the service: else inconclusive, since a run
 explore never tried may reach or break the target. -/
-def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except String α} {A : Prop} (_e : BfsRun v) (a : A) :
+def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except String α} {A : Prop} (e : BfsRun v) (a : A) :
     TargetLine build A :=
-  if judgesUnmet v then .unmet a else .inconclusive
+  if judgesUnmet e.sc v then .unmet a else .inconclusive
 
 /-- A target's line as explore prints it: its kind, the trace, steps and further fields of a met line, and the
 assumptions of an unmet one. -/
