@@ -160,7 +160,7 @@ def ExploreKind.guide : ExploreKind → Guide
 def UndecidedKind.guide : UndecidedKind → Guide
   | .unknown => ⟨"The solver answered unknown, as `cause` says: its resource limit ran out, or the question is too hard for it.",
     "Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line."⟩
-  | .unencodable => ⟨"Lean rejects the solver's model, as `gap` says, so the question has no verdict.",
+  | .unreadModel => ⟨"Lean rejects the solver's model, as `gap` says, so the question has no verdict.",
     "Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line."⟩
   | .tryLimit => ⟨"verify used up the model's `tries` budget before it bound the trace's names to the spec's ids.",
     "Raise `tries` in the model's budgets, or record a shorter trace."⟩

@@ -134,7 +134,7 @@ A line's `kind` says what happened, and the table below says what to do next.
 | `Explore.inconclusive` | Act on the target's `Target.final` line, which another stage's verdict gives. |
 | `Explore.covered` | Give the input fields `untried` lists values in the scope's `values`, so explore tries them. |
 | `Undecided.unknown` | Narrow the scope or raise `resource_limit`. Change the spec only where it is wrong, never only to decide the line. |
-| `Undecided.unencodable` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
+| `Undecided.unreadModel` | Report `gap` as a limit of tazuna. Change the spec only where it is wrong, never only to decide the line. |
 | `Undecided.tryLimit` | Raise `tries` in the model's budgets, or record a shorter trace. |
 | `Budget.over` | Narrow the scope or change the spec so the run spends less, or raise the budget, and say which you chose. |
 | `Run.unfinished` | Raise `--timeout`, or narrow the run with `--only` or a smaller scope; `targets` lists what is left. |

@@ -141,7 +141,7 @@ def searchDepths {α : Type} (what : String) (ds : Array (Task (Option (DepthRun
         | some (a, _) => pure a
         | none => return .ok .split
       let rejected (why : String) : CubeAnswer α :=
-        .open ⟨.unencodable, by decide⟩ [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
+        .open ⟨.unreadModel, by decide⟩ [(.steps, Lean.toJson d), (.gap, Json.str s!"a solver model {why}")]
       match answer with
       | .unsat => return .ok .unsat
       | .solverUnknown cause =>

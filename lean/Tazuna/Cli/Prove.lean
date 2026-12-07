@@ -179,7 +179,7 @@ def reportOf (report : LineAnswer → Report) (sat : List (Nat × Val) → Excep
   | .unsat => .ok (report .unsat)
   | .sat vs => report <$> sat vs
   | .satNoLeanValue =>
-    .ok (report (.undecided ⟨.unencodable, by decide⟩ [(.gap, Json.str s!"a solver model {noLeanValue}")]))
+    .ok (report (.undecided ⟨.unreadModel, by decide⟩ [(.gap, Json.str s!"a solver model {noLeanValue}")]))
   | .solverUnknown cause => .ok (report (.undecided ⟨.unknown, by decide⟩ [(.cause, Json.str cause.name)]))
   | .failed out => .error (solverFailed out)
 
@@ -207,7 +207,7 @@ def ctiRejected (g : FaultTarget) (s : State v) (x : Input v) : Option String :=
 
 /-- A line for a solver model that Lean's evaluation rejects: it answers nothing, as a sat answer is not trusted. -/
 def rejectedModel (why : String) : LineAnswer :=
-  .undecided ⟨.unencodable, by decide⟩ [(.gap, Json.str s!"a solver model {why}")]
+  .undecided ⟨.unreadModel, by decide⟩ [(.gap, Json.str s!"a solver model {why}")]
 
 def answerReport (chk : Checked c.P v) (L : Layout) (senv : ServiceEnv L v (shapes v)) (hc : v.caller.isData = true)
     (k : Nat) (here : InputStep) (q : Question L v (shapes v) senv.nT) : Smt.Answer → Except String Report :=

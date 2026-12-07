@@ -219,7 +219,7 @@ def UndecidedKind.explanation : UndecidedKind → Explanation Basis
   | .unknown => ⟨docOf% UndecidedKind.unknown, .notAVerdict,
     undecidedSlots ++ [onTag .step [.question] steppedQuestions, narrowed .cause (Smt.Unknown.Tag.all.map (·.name)),
       req .scope]⟩
-  | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
+  | .unreadModel => ⟨docOf% UndecidedKind.unreadModel, .notAVerdict,
     undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds", req .gap]⟩
   | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff],
     [req .trace, req .line, req .scope]⟩

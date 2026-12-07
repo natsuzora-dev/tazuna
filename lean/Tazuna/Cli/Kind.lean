@@ -138,7 +138,7 @@ inductive Tazuna.UndecidedKind : Type
   the target, because the goal read z3's own values for division by zero, a declared function or a selector on another
   constructor. Or a solver model holds a string with a surrogate code point, which no Lean string holds, so Lean has
   no state or run to read from it. -/
-  | unencodable
+  | unreadModel
   /-- verify made as many tries as the model's `tries` budget allows on the trace to bind its names to the spec's ids,
   and no binding read every window. -/
   | tryLimit
@@ -377,7 +377,7 @@ def e2e : Kind → Bool
   | restricted k => k.byEngine
   | internal .convert | internal .engine => false
   -- A solver model Lean rejects: no spec of the suite gets one, as the encoding is exact where it has terms.
-  | undecided .unencodable => false
+  | undecided .unreadModel => false
   | internal .invalidIr | usage _ | buildFailed | illegal _ | checkPassed | fault _ | test _ | verifyPassed | verifyDiffers | traceInvalid | prove _
   | search _ | explore _ | undecided .unknown | undecided .tryLimit
   | explainKind | engineVersion | budgetWithin | budgetOver | runUnfinished | targetFinal => true
