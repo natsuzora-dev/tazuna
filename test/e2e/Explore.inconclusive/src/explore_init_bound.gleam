@@ -1,6 +1,6 @@
 //// The initial records hold two tags, past the bounds' `at_most` 1, so no state is within the bounds and
 //// `Crowded`, which the first tag step from the initial state reaches, is unreachable within them. explore keeps no
-//// state past the bounds, the initial one included, as prove speaks of none.
+//// state past the bounds, the initial one included, as prove speaks of none, so it tries no run and judges no target.
 
 import tazuna.{type CommandContext}
 import tazuna/bag.{type Bag}

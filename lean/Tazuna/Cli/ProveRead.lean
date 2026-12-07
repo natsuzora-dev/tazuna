@@ -63,8 +63,13 @@ def lineAssumes (firing : List Assumed) (unproved : List Target) : Target → Li
   | .response _ => Step.Assumption.ofSteps.map .run ++ firing ++ unproved.filterMap (·.invariantTaken?)
   | g => Step.Assumption.ofSteps.map .run ++ firing ++ (unproved.filter (· != g)).filterMap (·.invariantTaken?)
 
-/-- The assumptions an unreachable line prints and its theorem takes. -/
+/-- The assumptions a line about runs whose every step takes place prints and its theorem takes: prove's unreachable,
+search's unreached, and explore's lines on what no covered run reaches or breaks but a fault target. -/
 def deadAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofRuns.map .run ++ firing
+
+/-- The assumptions a line about runs that fault at their last step prints and its theorem takes: search's unsettled
+and explore's notViolated on a fault target. -/
+def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
 
 theorem lineAssumes_shown {v : ServiceV} {firing : List Assumed} {unproved : List Target} {g : Target}
     {s : State v} {xs : List (Input v)} (h : ∀ a ∈ lineAssumes firing unproved g, a.Holds s xs) :

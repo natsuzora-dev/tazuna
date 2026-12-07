@@ -195,19 +195,19 @@ def SearchKind.explanation : SearchKind → Explanation Basis
 def ExploreKind.explanation : ExploreKind → Explanation Basis
   | .reached => ⟨docOf% ExploreKind.reached, .theorems [`Tazuna.Cli.reach_trace, `Tazuna.Ir.targets_cover,
     `Tazuna.Cli.traceFile_inj], [req .service, req .target, req .only, req .trace, req .steps]⟩
-  | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.times_cover,
+  | .unreached => ⟨docOf% ExploreKind.unreached, .theorems [`Tazuna.Cli.BfsRun.unreached_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover], [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .violated => ⟨docOf% ExploreKind.violated, .theorems [`Tazuna.Cli.break_trace, `Tazuna.Cli.response_trace,
     `Tazuna.Cli.commute_trace, `Tazuna.Ir.commute_violates, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps,
       onTag .outcome [.target, .tag] (Ir.FaultTarget.Tag.all.map (·.name))]⟩
   | .notViolated => ⟨docOf% ExploreKind.notViolated,
-    .theorems [`Tazuna.Explore.explore_sound, `Tazuna.Explore.explore_response_sound,
-      `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
+    .theorems [`Tazuna.Cli.BfsRun.notBroken_sound, `Tazuna.Cli.BfsRun.respNotViolated_sound,
+      `Tazuna.Cli.BfsRun.commuteNotViolated_sound, `Tazuna.Explore.explore_cascades_agree, `Tazuna.Explore.times_cover, `Tazuna.Explore.clockTimes_cover],
     [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .pairReached => ⟨docOf% ExploreKind.pairReached, .theorems [`Tazuna.Cli.pair_trace, `Tazuna.Cli.traceFile_inj],
     [req .service, req .target, req .only, req .trace, req .steps]⟩
-  | .pairUnreached => ⟨docOf% ExploreKind.pairUnreached, .theorems [`Tazuna.Explore.explore_pairs_sound, `Tazuna.Explore.times_cover,
+  | .pairUnreached => ⟨docOf% ExploreKind.pairUnreached, .theorems [`Tazuna.Cli.BfsRun.pairUnreached_sound, `Tazuna.Explore.times_cover,
     `Tazuna.Explore.clockTimes_cover],
     [req .service, req .target, req .only, req .scope, req .coverage, req .assumes]⟩
   | .inconclusive => ⟨docOf% ExploreKind.inconclusive, .notAVerdict, [req .service, req .target, req .only, req .scope, req .coverage]⟩

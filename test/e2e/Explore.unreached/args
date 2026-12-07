@@ -1,3 +1,2 @@
 explore m written --only counter/schedule
 explore explore_bound written --only tags/event
-explore explore_init_bound written --only seeded/event

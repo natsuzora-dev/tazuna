@@ -56,6 +56,14 @@ theorem ShownRun.valid : {seen : List IdV} → {s : State v} → {xs : List (Inp
   | _, _, [], _ => trivial
   | _, _, _ :: _, ⟨hx, hxs⟩ => ⟨hx.1, ShownRun.valid hxs⟩
 
+theorem EachStep.run_append {p : State v → Input v → Prop} : (s : State v) → (xs ys : List (Input v)) →
+    EachStep p s (xs ++ ys) → EachStep p (run v s xs).1 ys
+  | _, [], _, h => h
+  | s, x :: xs, ys, ⟨_, h⟩ => by
+    have e : (run v s (x :: xs)).1 = (run v (step v s x).state xs).1 := by simp [run]
+    rw [e]
+    exact EachStep.run_append _ xs ys h
+
 inductive Assumption where
   | idsShownBeforeUse
   | stepsTaken

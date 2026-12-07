@@ -71,9 +71,6 @@ inductive SearchResult {c : CheckedSpec} (s : CheckedService c) (cube : CubeFn s
   | noModel (nm : NoModel s cube dead)
   | undecided (kind : UndecidedVerdict) (fields : List (LineField × Json))
 
-/-- The assumptions a `Search.unsettled` line prints and its theorem takes. -/
-def breakAssumes (firing : List Assumed) : List Assumed := Step.Assumption.ofBreaks.map .run ++ firing
-
 section
 variable {c : CheckedSpec} {s : CheckedService c}
 
@@ -236,13 +233,14 @@ def breakAnyDead {L : Layout} {P : List AnySite} {v : ServiceV} {senv : ServiceE
   return (← waitAll ts).mapM id
 
 /-- What a target's search came to, with the cubes and dead kinds it searched by: those of `reachCube` for a
-behavior target, of `breakCube` and `breakDead` for a fault target. -/
+behavior target, of `breakCube` and `breakDead` for a fault target. A run it found carries the answer of the trace
+builder its line's theorem reads. -/
 inductive Searched {c : CheckedSpec} (s : CheckedService c) where
   | reach (g : BehaviorTarget) {cube : CubeFn s.L s.v s.senv.nT} (hc : cube = reachCube s.L c.P s.v s.senv g)
-    (r : SearchResult s cube (fun _ => false) TraceFile)
+    (r : SearchResult s cube (fun _ => false) (Built (reachTrace s.v g (c.checked s.v s.mem))))
   | brk (g : FaultTarget) (asks : KindAnswers s.L c.P s.v s.senv s.coded) {cube : CubeFn s.L s.v s.senv.nT}
     {dead : PickKind s.v → Bool} (hc : cube = breakCube s.L c.P s.v s.senv g) (hd : dead = breakDead g asks)
-    (r : SearchResult s cube dead (TraceFile × Fault))
+    (r : SearchResult s cube dead (Built (breakTrace s.v g (c.checked s.v s.mem))))
 
 structure TargetJob {c : CheckedSpec} (s : CheckedService c) where
   service : String
@@ -286,7 +284,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
     for g in gs do
       let (j, r) ← Job.of do
         return (← searchDepths solver cache sv (Target.behavior g).key ds (reachCube L c.P v sv.senv g) (fun _ => false)
-          (reachTrace v g (c.checked v sv.mem))).map (.reach g rfl)
+          (Built.of (reachTrace v g (c.checked v sv.mem)))).map (.reach g rfl)
       searches := searches.push j
       let file := traceFile v.name (.behavior g)
       jobs := jobs.push ⟨sv, v.name, .behavior g, file, scope, v.timerAssumptions, r⟩
@@ -315,7 +313,7 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
         match ← asks with
         | .error m => pure (.error m)
         | .ok asks => return (← searchDepths solver cache sv (Target.fault g).key ds (breakCube L c.P v sv.senv g)
-            (breakDead g asks) (breakTrace v g (c.checked v sv.mem))).map (.brk g asks rfl rfl)
+            (breakDead g asks) (Built.of (breakTrace v g (c.checked v sv.mem)))).map (.brk g asks rfl rfl)
       searches := searches.push j
       let file := traceFile v.name (.fault g)
       jobs := jobs.push ⟨sv, v.name, .fault g, file, scope, v.timerAssumptions, r⟩
@@ -335,8 +333,8 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       | some (.error m) => return ← stop m
       | some (.ok res) => pure res
     match res with
-    | .reach _ _ (.found d tr) =>
-      writeTrace dir job.file tr
+    | .reach _ _ (.found d b) =>
+      writeTrace dir job.file b.out
       verdicts := verdicts.push (job.service, job.target, .search .reached)
       printLine (.search .reached) (common ++ [written, (.steps, Lean.toJson d)])
     | .reach _ _ (.noModel nm) =>
@@ -344,7 +342,8 @@ def searchStage (r : Run) (dir : String) (p : Proven) (e : Explored) : CliM (Opt
       verdicts := verdicts.push (job.service, job.target, .search .unreached)
       printLine (.search .unreached) (common ++ [rm.field (job.scope ++ [(.stepsAtMost, Lean.toJson nm.certs.length)]),
         assumesField (deadAssumes job.firing)])
-    | .brk _ _ _ _ (.found d (tr, f)) =>
+    | .brk _ _ _ _ (.found d b) =>
+      let (tr, f) := b.out
       writeTrace dir job.file tr
       verdicts := verdicts.push (job.service, job.target, .search .violated)
       printLine (.search .violated) (common ++ [written, (.steps, Lean.toJson d),
