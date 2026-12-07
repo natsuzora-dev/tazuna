@@ -1,7 +1,5 @@
-//// The initial records hold two tags, past the bounds' `at_most` 1, so no state is within the bounds and
-//// `Crowded`, which the first tag step from the initial state reaches, is unreachable within them. explore keeps no
-//// state past the bounds, the initial one included, as prove speaks of none, so it tries no run and judges no target.
-//// The bound of 3 on `others` gives the bag type slots for the two tags, so the initial state has an encoding.
+//// The initial records hold two tags, past the bounds' `at_most` 1, though the bound of 3 on `others` gives the bag
+//// type slots for them. No state prove and explore speak of is one a run starts from, so check refuses the model.
 
 import tazuna.{type CommandContext}
 import tazuna/bag.{type Bag}

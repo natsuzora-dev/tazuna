@@ -120,14 +120,14 @@ theorem faultVerdict_proved_lines {g : FaultTarget} {fits : Bool}
 
 theorem faultVerdict_proved (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)}
-    (hr : StatusesRead L P v senv coded ks) (h : faultVerdict g (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
+    (hr : StatusesRead L P v senv coded ks) (h0 : initFits L v = true)
+    (h : faultVerdict g (inputsFit L v) (ks.map (·.2)) = .proved) (f : Fault) (hf : g.covers f = true)
     (hinit : Step.invariants (Step.State.init v) = []) (is : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) is) (hib : ∀ y ∈ is, L.written.input y = true) (x : Input v)
     (hxb : L.written.input x = true) :
     (step v (run v (Step.State.init v) is).1 x).outcome ≠ .halted (.fault f) := by
   obtain ⟨hfits, hq⟩ := faultVerdict_proved_lines hr h
-  simp only [Bool.and_eq_true] at hfits
-  exact proved_sound chk he senv g f hf hinit hfits.2 hfits.1 hq is hvalid hib x hxb
+  exact proved_sound chk he senv g f hf hinit h0 hfits hq is hvalid hib x hxb
 
 theorem faultVerdict_within (chk : Checked P v) (he : v.Equivariant)
     {g : FaultTarget} {fits : Bool} {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)}

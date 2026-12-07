@@ -459,11 +459,11 @@ def commuteLine (spec : SpecV) (m : RunModel) (s : String) (g : Target) (whole :
 proved line, `line_within` or `resp_line_within` for one within the bounds. -/
 def Answered.LineBacked (r : Answered) (inp : SymInput r.sv.L r.sv.v (shapes r.sv.v) r.sv.senv.nT) :
     KindQuestion → ProveKind → Prop
-  | .fault g, .proved => r.InitHolds ∧ initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true ∧
+  | .fault g, .proved => r.InitHolds ∧ inputsFit r.sv.L r.sv.v = true ∧
     (∀ i ∈ r.Kinds, BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧
     FaultLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g False inp
   | .fault g, .withinBounds => r.InitHolds ∧ ∀ F, F → FaultLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded g F inp
-  | .response n, .proved => r.InitHolds ∧ initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true ∧
+  | .response n, .proved => r.InitHolds ∧ inputsFit r.sv.L r.sv.v = true ∧
     (∀ i ∈ r.Kinds, BoundLine r.sv.L r.c.P r.sv.v r.sv.senv r.sv.coded False i) ∧ inp ∈ r.Kinds ∧
     ∃ resp ∈ r.sv.v.responses, resp.name = n ∧ RespLine r.sv.L r.c.P r.sv.senv r.sv.coded resp inp ∧
       RespBoundUnsat r.sv.L r.c.P r.sv.senv r.sv.coded resp inp
@@ -482,8 +482,8 @@ theorem Answered.faultLine_proved {g : FaultTarget} (h : r.LineBacked inp (.faul
       ∀ x, r.sv.L.written.input x = true →
         Covered r.sv.L r.c.P r.sv.v r.sv.senv inp ((run r.sv.v (Step.State.init r.sv.v) is).1.front x) x →
         (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
-  let ⟨hinit, h0, hin, hb, hq⟩ := h
-  line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit h0 hin hb inp hq is
+  let ⟨hinit, hin, hb, hq⟩ := h
+  line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv g f hf hinit r.sv.init hin hb inp hq is
     (lineAssumes_valid has) hib
 
 theorem Answered.faultLine_within {g : FaultTarget} (h : r.LineBacked inp (.fault g) .withinBounds) (f : Fault)
@@ -509,9 +509,9 @@ theorem Answered.respLine_proved {n : String} (h : r.LineBacked inp (.response n
           resp.Keeps (instFitsAt r.sv.L.count r.sv.v.machines)
             (fun tr => (embedV r.sv.L r.sv.v.event (Ty.up _ r.sv.v.event_data tr)).isSome)
             (run r.sv.v (Step.State.init r.sv.v) is).1 x :=
-  let ⟨hinit, h0, hin, hb, hm, resp, hr, hn, hq, hrb⟩ := h
+  let ⟨hinit, hin, hb, hm, resp, hr, hn, hq, hrb⟩ := h
   ⟨resp, hr, hn, fun is has hib =>
-    resp_line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit h0 hin hb inp hm hq
+    resp_line_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hinit r.sv.init hin hb inp hm hq
       hrb is (lineAssumes_valid has) hib⟩
 
 theorem Answered.respLine_within {n : String} (h : r.LineBacked inp (.response n) .withinBounds)
@@ -547,15 +547,13 @@ structure KindLine (r : Answered) (q : KindQuestion) where
   backed : r.Trusted → r.LineBacked inp q kind
 
 /-- The kind's line on the fault target, where each of its questions about the target is unsat: proved where every
-kind's step stays within the bounds and the initial state is within them, else within the bounds. -/
+kind's step stays within the bounds, else within the bounds. -/
 def faultLine (r : Answered) (hi : r.InitHolds) {ka : KindAsked r.sv} (hka : ka ∈ r.asked.kinds) (g : FaultTarget) :
     Option (KindLine r (.fault g)) :=
   if hg : ka.targetUnsat r.ans g then
     if hb : r.asked.boundsUnsat r.ans = true ∧ r.fits = true then
       some ⟨ka.inp, ka.step, .proved, fun t =>
-        have hf : initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true := by
-          have := hb.2; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
-        ⟨hi, hf.1, hf.2, r.asked.boundLines t hb.1 False,
+        ⟨hi, hb.2, r.asked.boundLines t hb.1 False,
           KindAsked.faultLine (t.1 ka hka) hg fun _ _ _ => r.asked.boundLines t hb.1 False ka.inp
             (r.asked.inputs ▸ List.mem_map_of_mem (f := (·.inp)) hka)⟩⟩
     else some ⟨ka.inp, ka.step, .withinBounds, fun t =>
@@ -569,7 +567,7 @@ def RespKinds.left {c : CheckedSpec} {sv : CheckedService c} (ans : List String 
   rk.asks.any fun ra => let st := ra.status ans; st.bound == .sat || st.bound == .undecided || st.target == .undecided
 
 /-- The kind's line on the response, where its target question is unsat: proved where every kind's step stays within
-the bounds, the initial state is within them and so does this kind's step tracking the trigger, else within them. -/
+the bounds and so does this kind's step tracking the trigger, else within them. -/
 def respLine (r : Answered) (hi : r.InitHolds) {rk : RespKinds r.sv} (hrk : rk ∈ r.asked.resps)
     {ra : RespAsked rk.resp} (hra : ra ∈ rk.asks) : Option (KindLine r (.response rk.resp.name)) :=
   have hm : ra.inp ∈ r.Kinds := by
@@ -578,10 +576,8 @@ def respLine (r : Answered) (hi : r.InitHolds) {rk : RespKinds r.sv} (hrk : rk �
     if hb : r.asked.boundsUnsat r.ans = true ∧ r.fits = true ∧ rk.left r.ans = false ∧
         (ra.status r.ans).bound = .unsat then
       some ⟨ra.inp, ra.step, .proved, fun t =>
-        have hf : initFits r.sv.L r.sv.v = true ∧ inputsFit r.sv.L r.sv.v = true := by
-          have := hb.2.1; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
         have hr := RespAsked.reads (t.2.1 rk hrk ra hra)
-        ⟨hi, hf.1, hf.2, r.asked.boundLines t hb.1 False, hm, rk.resp, rk.mem, rfl, hr.1 ht, hr.2 hb.2.2.2⟩⟩
+        ⟨hi, hb.2.1, r.asked.boundLines t hb.1 False, hm, rk.resp, rk.mem, rfl, hr.1 ht, hr.2 hb.2.2.2⟩⟩
     else some ⟨ra.inp, ra.step, .withinBounds, fun t =>
       ⟨hi, hm, rk.resp, rk.mem, rfl, (RespAsked.reads (t.2.1 rk hrk ra hra)).1 ht⟩⟩
   else none
@@ -929,11 +925,9 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
       let fields := (.service, Json.str s) :: targetFields c.spec s (.behavior sh.target) ++ [
         assumesField (deadAssumes firing)]
       if hb : ar.asked.boundsUnsat ar.ans = true ∧ ar.fits = true then
-        have hf : initFits ar.sv.L ar.sv.v = true ∧ inputsFit ar.sv.L ar.sv.v = true := by
-          have := hb.2; simp only [Answered.fits, Bool.and_eq_true] at this; exact ⟨this.2, this.1⟩
         printLine (.prove .unreachable) fields
         dead := dead ++ [(s, ⟨sh.target, .unreachable rfl ar fun t =>
-          ⟨hinit, sh.byQuery, hf.1, hf.2, sh.showsLine (t.2.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
+          ⟨hinit, sh.byQuery, hb.2, sh.showsLine (t.2.2.2 sh hsh) hd.1 (ar.asked.boundLines t hb.1 False)⟩⟩)]
       else
         printLine (.prove .unreachableWithinBounds) (fields ++ [rm.field scope])
         dead := dead ++ [(s, ⟨sh.target, .unreachableWithinBounds rfl ar fun t =>

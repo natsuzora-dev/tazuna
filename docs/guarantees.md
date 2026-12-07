@@ -119,7 +119,6 @@ Wherever a time enters a step, `explore` tries the instants the state holds, eac
 As far as a step only compares a time with those moved instants, these tries cover every time for one step, as the regions of a timed automaton do (Alur and Dill, 1994).
 A list, bag or table an input holds tries at most `items_at_most` items, which `explore(items_at_most:)` writes apart from the bounds.
 A step into a state past the bounds is checked like any other, but `explore` keeps no such state, so it covers no run through one, as no verdict speaks of such a state.
-Nor does it keep an initial state past the bounds, so it then tries no step at all.
 Two states that differ only in the numbers of their fresh ids, kept in the same order, or by moving every instant alike, are one state, since no step can tell them apart.
 The search stops at `depth` inputs or `states` states, as the scope's `explore` sets them, never by wall time, and every scoped line names the coverage it reached.
 `explore` also writes a run for each pair of input kinds, one right after the other, so an implementation sees both orders of any two kinds.

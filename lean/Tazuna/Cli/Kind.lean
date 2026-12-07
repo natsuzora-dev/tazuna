@@ -22,8 +22,8 @@ deriving DecidableEq
 
 inductive Tazuna.ProveKind : Type
   /-- No step of the input kind from a state of the right shape within the scope's written bounds breaks the target,
-  and no step of any kind from such a state, on an input within them, goes past them, while the initial state is within
-  them; so every state a run on inputs within the written bounds reaches is within them, and the line speaks of every
+  and no step of any kind from such a state, on an input within them, goes past them, and check keeps the initial state
+  within them; so every state a run on inputs within the written bounds reaches is within them, and the line speaks of every
   such run. For a response: the line's step opens each trigger it does not answer
   with a deadline in time, keeps each waiting deadline no later until its answer, and as a clock line passes no
   waiting deadline; where every kind's line reads so, no run on valid inputs violates the response, at any length. A
@@ -31,8 +31,7 @@ inductive Tazuna.ProveKind : Type
   does not. -/
   | proved
   /-- No step of the input kind from a state of the right shape within the scope's written bounds, on an input within
-  them, breaks the target while it stays within the bounds, but such a step can go past them, or the initial state is
-  not within them: the line names the written bounds, the same for every run. A step goes past the bounds where the
+  them, breaks the target while it stays within the bounds, but such a step can go past them: the line names the written bounds, the same for every run. A step goes past the bounds where the
   state it leaves is past a written bound, or where a value it computes on the way has more items than its type's
   slots: the most items any written bound of the type gives, or a longer literal or captured value of it, and for a
   list type no state or input holds, the longest literal of it. For a response, the same of every run whose steps,
@@ -55,14 +54,12 @@ inductive Tazuna.ProveKind : Type
   state of the right shape, invariants or not. -/
   | unproved
   /-- No step from a state of the right shape whose invariants hold, of any input kind, shows the class of out line
-  the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives, and the
-  initial state is within them: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
+  the behavior target aims at unless it faults, no step of any kind goes past the bounds the model's scope gives: no run on valid inputs within the written bounds that faults nowhere ever shows it, at
   any depth. A fact
   about the spec, not a violation: a defensive branch may be meant never to run. A target only a query's answer shows
   gets no line, nor does a target whose question has a model, which may be a state no run reaches. -/
   | unreachable
-  /-- As `unreachable`, but only within the bounds: a step can go past them, or the initial state is not within them,
-  and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
+  /-- As `unreachable`, but only within the bounds: a step can go past them, and the line names the written bounds. No run on valid inputs that faults nowhere shows the class while its
   steps' evaluation stays within them; a run past them may, so raising a bound the line names can make the target reachable. -/
   | unreachableWithinBounds
 deriving DecidableEq
@@ -91,7 +88,7 @@ inductive Tazuna.ExploreKind : Type
   /-- No run explore covered shows the target's class at any step: every run from the initial state of at most `depth`
   inputs, or of any length where it stopped `exhausted`, on the inputs the scope generates, whose states stay within
   the written bounds and on which its `assumes` hold. Not "unreachable": other inputs, a longer run or larger bounds may
-  reach it. Only a service whose coverage lists no `uncoveredTimes` and whose initial state is within the written bounds
+  reach it. Only a service whose coverage lists no `uncoveredTimes`
   gets it, as `notViolated` and `pairUnreached`: elsewhere explore prints `inconclusive`. -/
   | unreached
   /-- A run from the initial state on the scope's inputs whose steps before the last take place (none faults or is
@@ -120,8 +117,7 @@ inductive Tazuna.ExploreKind : Type
   inputs the state never enables there, such as an answer that breaks its request's rules. Not "never": other inputs or a longer run may take the pair. Only where explore judges the service, as for `unreached`. -/
   | pairUnreached
   /-- explore found no run that reaches or breaks the target, but judges nothing of it: the service computes with times
-  in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), or its initial state is past the written
-  bounds, so a run it never tried may reach or break it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
+  in ways its tries are not shown to cover (the coverage's `uncoveredTimes`), so a run it never tried may reach or break it. The target's verdict is what another stage says of it: search's line where it goes on there, else prove's; only
   a target no stage judged, such as a pair of input kinds, ends with this kind. -/
   | inconclusive
   /-- What explore covered of the service. Every other line explore prints for the service rests on this coverage. -/

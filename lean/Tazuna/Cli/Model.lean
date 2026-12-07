@@ -101,6 +101,9 @@ structure CheckedModel where
   encodes : ∀ v (hv : v ∈ checked.spec.services), Encodes (Layout.ofService v ((scope v hv).boundsOf v)) checked.P v
     (senvAt checked hv ((scope v hv).boundsOf v)) (stateCoded_ofService checked.program.defs (checked.checked v hv))
     ((scope v hv).boundsOf v).stepsNat
+  /-- Each service's initial state is within its scope's written bounds and has an encoding at them: check refuses
+  the model otherwise. -/
+  inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).boundsOf v)) v = true
 
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.records :=
@@ -108,7 +111,7 @@ def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.che
 
 def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked) :=
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
-    ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv⟩
+    ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
 
 def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel) := do
   match Ir.Load.loadModel j name with
@@ -126,8 +129,16 @@ def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel)
     let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
     let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
     if hg : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true then
-      return some ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
-        fun v hv => encodes_of_gaps _ _ _ _ _ _ (gapsAt_nil c bounds hg v hv)⟩
+      if hi : c.spec.services.attach.all (fun ⟨v, hv⟩ => initFits (Layout.ofService v (bounds v hv)) v) = true then
+        return some ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
+          fun v hv => encodes_of_gaps _ _ _ _ _ _ (gapsAt_nil c bounds hg v hv),
+          fun v hv => List.all_eq_true.1 hi ⟨v, hv⟩ (List.mem_attach _ _)⟩
+      else
+        for ⟨v, hv⟩ in c.spec.services.attach do
+          unless initFits (Layout.ofService v (bounds v hv)) v do
+            printLine (.illegal .bounds) [(.message, Json.str
+              s!"model {name}(): {v.name}: the initial state is past the written bounds")]
+        return none
     else
       for (k, message) in gapLines c s!"model {name}(): " bounds do
         printLine k [(.message, Json.str message)]

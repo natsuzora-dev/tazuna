@@ -30,6 +30,7 @@ structure CheckedService (c : CheckedSpec) where
   b : BoundsV v.records
   senv : ServiceEnv (Layout.ofService v b) v (shapes v)
   encodes : Encodes (Layout.ofService v b) c.P v senv (stateCoded_ofService c.program.defs (c.checked v mem)) b.stepsNat
+  init : initFits (Layout.ofService v b) v = true
 
 def serviceEnvOf {L : Layout} {v : ServiceV} {tys : TermTys v} (h : ∃ senv, ServiceEnv.of L v tys (shapes v) = .ok senv) :
     ServiceEnv L v (shapes v) :=

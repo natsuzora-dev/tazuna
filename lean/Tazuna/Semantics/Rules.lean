@@ -18,7 +18,8 @@ inductive Illegal where
   /-- In a model's scope, two `bound`s name one collection, a `table_field`'s, `bag_field`'s or `list_field`'s function
   is not written `fn(r) { r.field }` for a field of the service's records, or `machine_instances` names a machine the
   service does not have; or a value the spec writes, such as the initial records or a machine's initial state, holds
-  more items than the scope's bounds give its type, so search has no slots for it. -/
+  more items than the scope's bounds give its type, so search has no slots for it; or the initial state is past the
+  written bounds, so no state prove and explore speak of is one a run starts from. -/
   | bounds
   /-- A type that crosses the wire holds a function or a fresh-id source. -/
   | wireType

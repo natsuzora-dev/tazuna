@@ -101,6 +101,8 @@ structure BfsRun (v : ServiceV) where
   checks : List (Ir.OwnKey × Ir.OwnKey)
   found : Found v
   eq : found = bfs v w sc depth cap checks
+  /-- The initial state is within the written bounds, as check refuses a model otherwise. -/
+  init : w.state (State.init v) = true
 
 /-- The assumptions an explore line on what no covered run reaches or breaks prints, and its theorem takes: each
 machine's timers fire as written, and on a pair the run's last step takes place, which `explore_pairs_sound` reads. -/
@@ -120,55 +122,55 @@ def Covers (len : Nat) : Prop := len ≤ e.found.coverage.depth ∨ e.found.cove
 /-- What an `Explore.unreached` line claims: no run explore covered from the initial state, of the runs it tries on
 which the line's `assumes` hold, shows the target's class at its last step. -/
 theorem unreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : BehaviorTarget}
-    (h : e.w.state (State.init v) = true ∧ ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
+    (h : ∀ hit, (g, hit) ∉ e.found.classes) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing .unreached, a.Holds (State.init v) (ys ++ [x])) →
       ¬ Smt.Hits v g x (step v (run v (State.init v) ys).1 x) := by
-  obtain ⟨w, sc, depth, cap, checks, found, rfl⟩ := e
+  obtain ⟨w, sc, depth, cap, checks, found, rfl, h0⟩ := e
   intro ys n ht x hx hcov _ ⟨c, hc, hgc⟩
   dsimp only [Covers] at *
-  have hr := ht.reach (.init h.1)
+  have hr := ht.reach (.init h0)
   rw [Nat.zero_add] at hr
   have hs : n.state = (run v (State.init v) ys).1 := ht.state
   rw [← hs] at hc
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).1 c hc
-  exact h.2 hit (hgc ▸ hh)
+  exact h hit (hgc ▸ hh)
 
 /-- What an `Explore.notViolated` line on a fault target claims: no run explore covered from the initial state, of the
 runs it tries on which the line's `assumes` hold, faults at its last step by a fault the target covers. -/
 theorem notBroken_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {g : FaultTarget}
-    (h : e.w.state (State.init v) = true ∧ ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
+    (h : ∀ p ∈ e.found.faults, g.covers p.1 = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
       (∀ a ∈ exploreAssumes firing .notViolated, a.Holds (State.init v) (ys ++ [x])) →
       ∀ f, (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) → g.covers f = false := by
-  obtain ⟨w, sc, depth, cap, checks, found, rfl⟩ := e
+  obtain ⟨w, sc, depth, cap, checks, found, rfl, h0⟩ := e
   intro ys n ht x hx hcov _ f hf
   dsimp only [Covers] at *
-  have hr := ht.reach (.init h.1)
+  have hr := ht.reach (.init h0)
   rw [Nat.zero_add] at hr
   have hs : n.state = (run v (State.init v) ys).1 := ht.state
   rw [← hs] at hf
   obtain ⟨hit, hh⟩ := (explore_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx).2 f hf
-  exact h.2 _ hh
+  exact h _ hh
 
 /-- What an `Explore.notViolated` line on a response claims: no run explore covered from the initial state, of the
 runs it tries on which the line's `assumes` hold, violates the response. -/
 theorem respNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {j : Nat}
     {resp : ResponseV v.records v.event} (hr : v.responses[j]? = some resp)
-    (h : e.w.state (State.init v) = true ∧ ∀ hit, (j, hit) ∉ e.found.responses) (firing : List Assumed) :
+    (h : ∀ hit, (j, hit) ∉ e.found.responses) (firing : List Assumed) :
     ∀ xs n, Tried e.w e.sc (Node.init v) xs n → e.Covers xs.length →
       (∀ a ∈ exploreAssumes firing .notViolated, a.Holds (State.init v) xs) →
       ¬ resp.Violated ((run v (State.init v) xs).2.map Result.moment) := by
-  obtain ⟨w, sc, depth, cap, checks, found, rfl⟩ := e
+  obtain ⟨w, sc, depth, cap, checks, found, rfl, h0⟩ := e
   intro xs n ht hcov _ hviol
-  obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h.1 ht hcov hr hviol
-  exact h.2 hit hh
+  obtain ⟨hit, hh⟩ := explore_response_sound chk hv sc depth cap h0 ht hcov hr hviol
+  exact h hit hh
 
 /-- What an `Explore.notViolated` line on a commute target claims: of the runs explore covered from the initial state
 on which the line's `assumes` hold, no accepted last step's cascade, in some order, reaches two waiting own effects of
 two kinds the target names whose two orders end differently. -/
 theorem commuteNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {ps : List (Ir.OwnKey × Ir.OwnKey)}
-    (h : e.w.state (State.init v) = true ∧ (∀ k ∈ ps, k ∈ e.checks) ∧
+    (h : (∀ k ∈ ps, k ∈ e.checks) ∧
       ∀ c (hc : c < e.checks.length), e.checks[c] ∈ ps → (e.found.commutes.lookup c).isNone = true)
     (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, e.Covers (ys.length + 1) →
@@ -178,44 +180,44 @@ theorem commuteNotViolated_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {ps
       ∀ i j (hi : i < b.own.length) (hj : j < b.own.length), i ≠ j → ownKindOf k1 b.own[i] = true →
         ownKindOf k2 b.own[j] = true →
         (Ir.commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = false := by
-  obtain ⟨w, sc, depth, cap, checks, found, rfl⟩ := e
+  obtain ⟨w, sc, depth, cap, checks, found, rfl, h0⟩ := e
   intro ys n ht x hx hcov _ hacc k1 k2 hk a ha b hb i j hi hj hij h1 h2
   dsimp only [Covers] at *
-  have hr := ht.reach (.init h.1)
+  have hr := ht.reach (.init h0)
   rw [Nat.zero_add] at hr
   have hs : n.state = (run v (State.init v) ys).1 := ht.state
   rw [← hs] at hacc ha
-  obtain ⟨c, hc⟩ := List.mem_iff_getElem?.1 (h.2.1 _ hk)
+  obtain ⟨c, hc⟩ := List.mem_iff_getElem?.1 (h.1 _ hk)
   cases hviol : (Ir.commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated with
   | false => rfl
   | true =>
     obtain ⟨hit, hh⟩ := explore_commute_covers chk hv sc depth cap hr (hcov.imp_left fun h => by omega) x hx hacc c
       k1 k2 hc a ha b hb i j hi hj hij h1 h2 hviol
     obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.1 hc
-    have hn := List.lookup_eq_none_iff.1 (Option.isNone_iff_eq_none.1 (h.2.2 c hlt (he ▸ hk))) _ hh
+    have hn := List.lookup_eq_none_iff.1 (Option.isNone_iff_eq_none.1 (h.2 c hlt (he ▸ hk))) _ hh
     simp at hn
 
 /-- What an `Explore.pairUnreached` line claims: no run explore covered from the initial state, of the runs it tries on
 which the line's `assumes` hold, takes an input of the pair's first kind, which the service accepts and which changes
 its state (no renaming relates the nodes before and after it), and right after it one of the second kind. -/
 theorem pairUnreached_sound (chk : Ir.Checked P v) (hv : v.Equivariant) {a b : InputKind}
-    (h : e.w.state (State.init v) = true ∧ e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
+    (h : e.found.pairs.contains (a, b) = false) (firing : List Assumed) :
     ∀ ys n, Tried e.w e.sc (Node.init v) ys n → ∀ x ∈ inputsOf e.sc n, ∀ n', (move e.w n x).next = some n' →
       ∀ y ∈ inputsOf e.sc n', e.Covers (ys.length + 2) →
       (∀ as ∈ exploreAssumes firing .pairUnreached, as.Holds (State.init v) (ys ++ [x, y])) →
       inputKind v n.state x = some a → (step v n.state x).outcome = .accepted → ¬ Sim P n n' →
       inputKind v n'.state y ≠ some b := by
-  obtain ⟨w, sc, depth, cap, checks, found, rfl⟩ := e
+  obtain ⟨w, sc, depth, cap, checks, found, rfl, h0⟩ := e
   intro ys n ht x hx n' hn y hy hcov has ha hacc hch hb
   dsimp only [Covers] at *
-  have hr := ht.reach (.init h.1)
+  have hr := ht.reach (.init h0)
   rw [Nat.zero_add] at hr
   have hs : n.state = (run v (State.init v) ys).1 := ht.state
   have htk' := has (.run .lastStepTaken) (by simp [exploreAssumes]) (ys ++ [x]) y (by simp)
   rw [run_snoc] at htk'
   rw [← hs, ← move_next_state hn] at htk'
   have := explore_pairs_sound chk hv sc depth cap hr (hcov.imp_left fun h => by omega) hx ha hacc hn hch hy hb htk'
-  rw [h.2] at this
+  rw [h] at this
   cases this
 
 end
@@ -309,12 +311,11 @@ inductive TargetLine {β α : Type} (build : β → Except String α) (Unmet : P
   | unmet (h : Unmet)
   | inconclusive
 
-/-- The unmet line from the absence its theorem reads, where explore judges the service and its initial state is within
-the written bounds: else inconclusive, since a run explore never tried may reach or break the target. -/
-def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except String α} {A : Prop} (e : BfsRun v) (a : A) :
-    TargetLine build (e.w.state (State.init v) = true ∧ A) :=
-  if h0 : e.w.state (State.init v) = true then if judgesUnmet v then .unmet ⟨h0, a⟩ else .inconclusive
-  else .inconclusive
+/-- The unmet line from the absence its theorem reads, where explore judges the service: else inconclusive, since a run
+explore never tried may reach or break the target. -/
+def TargetLine.unmetOr {v : ServiceV} {β α : Type} {build : β → Except String α} {A : Prop} (_e : BfsRun v) (a : A) :
+    TargetLine build A :=
+  if judgesUnmet v then .unmet a else .inconclusive
 
 /-- A target's line as explore prints it: its kind, the trace, steps and further fields of a met line, and the
 assumptions of an unmet one. -/
@@ -374,7 +375,8 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
     -- A thunk, so the search runs in the task: `IO.asTask (pure (bfs ..))` evaluated the search before the task
     -- started, and the deadline's timer then never won.
     let task := Task.spawn (prio := .dedicated) fun _ =>
-      (⟨sv.b.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, checks, _, rfl⟩ : BfsRun v)
+      (⟨sv.L.written, tries, sc.exploreDepthNat, sc.exploreStatesNat, checks, _, rfl,
+        by have := sv.init; simp only [initFits, Bool.and_eq_true] at this; exact this.2⟩ : BfsRun v)
     let ended : BfsEnd v ← match runStop.timer with
       | none => pure (.found (← IO.wait task))
       | some timer =>
@@ -405,13 +407,13 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
       let pre := s!"service {v.name}, {t.key}: "
       let row? : Except String Row := match t, objects with
         | .behavior g, _ => do
-          let l : TargetLine (reachTrace v g chk) (_ ∧ ∀ hit, (g, hit) ∉ e.found.classes) ←
+          let l : TargetLine (reachTrace v g chk) (∀ hit, (g, hit) ∉ e.found.classes) ←
             match hm : e.found.classes.find? (g == ·.1) with
             | some (_, h) => do pure (.met (← foundRun pre (Built.of (reachTrace v g chk) h.run)) h.depth)
             | none => pure (.unmetOr e fun hit hh => by simpa using List.find?_eq_none.1 hm _ hh)
           pure (l.row ⟨.reached, by decide⟩ ⟨.unreached, by decide⟩ id (fun _ => []) v.timerAssumptions)
         | .fault g, _ => do
-          let l : TargetLine (breakTrace v g chk) (_ ∧ ∀ p ∈ e.found.faults, g.covers p.1 = false) ←
+          let l : TargetLine (breakTrace v g chk) (∀ p ∈ e.found.faults, g.covers p.1 = false) ←
             match hm : e.found.faults.find? (g.covers ·.1) with
             | some (_, h) => do pure (.met (← foundRun pre (Built.of (breakTrace v g chk) h.run)) h.depth)
             | none => pure (.unmetOr e fun p hp => by simpa using List.find?_eq_none.1 hm p hp)
@@ -419,17 +421,17 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
             v.timerAssumptions)
         | .response _, j => do
           let some resp := v.responses[j]? | throw s!"service {v.name} has no response at {j}"
-          let l : TargetLine (responseTrace chk resp) (_ ∧ ∀ hit, (j, hit) ∉ e.found.responses) ←
+          let l : TargetLine (responseTrace chk resp) (∀ hit, (j, hit) ∉ e.found.responses) ←
             match hm : e.found.responses.lookup j with
             | some h => do pure (.met (← foundRun pre (Built.of (responseTrace chk resp) h.run)) h.depth)
             | none => pure (.unmetOr e fun hit hh => by simpa using List.lookup_eq_none_iff.1 hm _ hh)
           pure (l.row ⟨.violated, by decide⟩ ⟨.notViolated, by decide⟩ id (fun _ => []) v.timerAssumptions)
         | .pair a b, _ => do
           let build (r : List (Input v) × Input v × Input v) := pairTrace chk a b r.1 r.2.1 r.2.2
-          let l : TargetLine build (_ ∧ e.found.pairs.contains (a, b) = false) ←
+          let l : TargetLine build (e.found.pairs.contains (a, b) = false) ←
             match hm : e.found.pairs.get? (a, b) with
             | some (_, path, x) => do
-              let r ← (Found.pairRun sv.b.written tries b path x).mapError (pre ++ ·)
+              let r ← (Found.pairRun sv.L.written tries b path x).mapError (pre ++ ·)
               pure (.met (← foundRun pre (Built.of build r)) (r.1.length + 2))
             | none => pure (.unmetOr e (by
                 rw [Std.HashMap.contains_eq_isSome_getElem?, ← Std.HashMap.get?_eq_getElem?, hm]; rfl))
@@ -438,7 +440,7 @@ def exploreStage (r : Run) (dir : String) (p : Proven) (searches : Bool) : CliM 
           let build (r : Ir.OwnKey × Ir.OwnKey × List (Input v) × Input v) := commuteTrace chk r.1 r.2.1 r.2.2.1 r.2.2.2
           let hit := e.checks.zipIdx.findSome? fun ((k1, k2), c) =>
             if ps.contains (k1, k2) then (e.found.commutes.lookup c).map (k1, k2, ·) else none
-          let l : TargetLine build (_ ∧ (∀ k ∈ ps, k ∈ e.checks) ∧
+          let l : TargetLine build ((∀ k ∈ ps, k ∈ e.checks) ∧
               ∀ c (hc : c < e.checks.length), e.checks[c] ∈ ps → (e.found.commutes.lookup c).isNone = true) ←
             match hit with
             | some (k1, k2, h) => do

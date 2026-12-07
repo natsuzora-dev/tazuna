@@ -401,7 +401,7 @@ variable (r : Answered)
 
 def Trusted : Prop := r.asked.Trusted r.ans r.dead
 
-abbrev fits : Bool := inputsFit r.sv.L r.sv.v && initFits r.sv.L r.sv.v
+abbrev fits : Bool := inputsFit r.sv.L r.sv.v
 
 abbrev InitHolds : Prop := Step.invariants (Step.State.init r.sv.v) = []
 
@@ -435,7 +435,7 @@ def ProvesWithin : Target → Prop
 
 /-- The facts that `unshown_sound` rests on, for prove's unreachable verdict on the target. -/
 def ShowsDead : Target → Prop
-  | .behavior g => r.InitHolds ∧ g.byQuery r.sv.v = false ∧ initFits r.sv.L r.sv.v = true ∧
+  | .behavior g => r.InitHolds ∧ g.byQuery r.sv.v = false ∧
     inputsFit r.sv.L r.sv.v = true ∧ ∀ inp ∈ r.Kinds, ShowsLine r.sv.L g r.c.P r.sv.senv r.sv.coded False inp
   | _ => False
 
@@ -454,7 +454,7 @@ theorem proves_fault {g : FaultTarget} (h : r.Proves (.fault g)) (f : Fault) (hf
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (x : Input r.sv.v) (hxb : r.sv.L.written.input x = true) :
     (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x).outcome ≠ .halted (.fault f) :=
   let ⟨hinit, _, hr, hv⟩ := h
-  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr hv f hf hinit is
+  faultVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hr r.sv.init hv f hf hinit is
     (lineAssumes_valid has) hib x hxb
 
 theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List Assumed) (unproved : List Target) :
@@ -464,7 +464,7 @@ theorem proves_response {n : String} (h : r.Proves (.response n)) (firing : List
       ¬ resp.Violated ((run r.sv.v (Step.State.init r.sv.v) xs).2.map Result.moment) :=
   let ⟨hinit, resp, hm, hn, _, _, hk, hrs, hv⟩ := h
   ⟨resp, hm, hn, fun xs has hib =>
-    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs hv hinit xs
+    responseVerdict_proved (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) hk hrs r.sv.init hv hinit xs
       (lineAssumes_valid has) hib⟩
 
 theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing : List Assumed)
@@ -472,9 +472,9 @@ theorem dead_sound {g : BehaviorTarget} (h : r.ShowsDead (.behavior g)) (firing 
     (has : ∀ a ∈ deadAssumes firing, a.Holds (Step.State.init r.sv.v) (is ++ [x]))
     (hib : ∀ y ∈ is, r.sv.L.written.input y = true) (hxb : r.sv.L.written.input x = true) :
     ¬ Hits r.sv.v g x (step r.sv.v (run r.sv.v (Step.State.init r.sv.v) is).1 x) :=
-  let ⟨hinit, hg, h0, hin, hl⟩ := h
+  let ⟨hinit, hg, hin, hl⟩ := h
   let ⟨hvalid, hno⟩ := deadAssumes_run has
-  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hinit h0 hin hl is hvalid
+  unshown_sound (r.c.checked r.sv.v r.sv.mem) (r.c.equivariant r.sv.v r.sv.mem) r.sv.senv hg hinit r.sv.init hin hl is hvalid
     hib x hxb hno
 
 theorem within_fault {g : FaultTarget} (h : r.ProvesWithin (.fault g)) (f : Fault) (hf : g.covers f = true)

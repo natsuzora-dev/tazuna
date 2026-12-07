@@ -640,52 +640,54 @@ theorem levels_spec (chk : Ir.Checked P v) (hv : v.Equivariant) {depth cap : Nat
                 exact sim_step chk hv g1 hi1 (fun x hx n' hn => (hC' i hi1 (by omega) x hx).2 n' hn) hs hx hn
     · simp only [hk, ↓reduceIte]
       exact stop_case chk hv hg hhi hpl hC hT hE hD1 hD2 (by split <;> simp_all)
-theorem good_init : Good w sc (BfsState.init v w) := by
-  by_cases h0 : w.state (State.init v) = true
-  · refine ⟨fun key h => ⟨0, by simp [BfsState.init, h0], ?_⟩, fun i h => ⟨0, ?_⟩⟩
-    · simp only [BfsState.init, h0, ↓reduceIte, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
-      rcases h with h | h
-      · simpa [BfsState.init, h0] using h
-      · simp at h
-    · have : i = 0 := by simp [BfsState.init, h0] at h; omega
-      subst this
-      simpa [BfsState.init, h0] using Reach.init h0
-  · refine ⟨fun key h => ?_, fun i h => ?_⟩
-    · simp [BfsState.init, h0] at h
-    · simp [BfsState.init, h0] at h
+theorem good_init (h0 : w.state (State.init v) = true) : Good w sc (BfsState.init v) := by
+  refine ⟨fun key h => ⟨0, by simp [BfsState.init], ?_⟩, fun i h => ⟨0, ?_⟩⟩
+  · simp only [BfsState.init, Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h with h | h
+    · simpa [BfsState.init] using h
+    · simp at h
+  · have : i = 0 := by simp [BfsState.init] at h; omega
+    subst this
+    simpa [BfsState.init] using Reach.init h0
+
+/-- Every node a search reaches comes from the initial state, so that state is within the written bounds. -/
+theorem Reach.initWithin {k : Nat} {n : Node v} : Reach w sc k n → w.state (State.init v) = true
+  | .init h0 => h0
+  | .step h _ _ => h.initWithin
 
 theorem levels_spec_init {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant)
-    (depth cap : Nat) :
-    Covers P w checks sc (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
-        #[(BfsState.init v w).nodes.size]).st
-      (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
-        #[(BfsState.init v w).nodes.size]).covered
-      (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
-        #[(BfsState.init v w).nodes.size]).stopped :=
-  levels_spec (P := P) chk hv (depth := depth) (cap := cap) depth 0 (BfsState.init v w) 0 0
-    (BfsState.init v w).nodes.size #[(BfsState.init v w).nodes.size]
-    (by omega) good_init rfl (Nat.le_refl _) (by omega) (fun i _ h => absurd h (Nat.not_lt_zero _))
+    (depth cap : Nat) (h0 : w.state (State.init v) = true) :
+    Covers P w checks sc (levels w checks sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+        #[(BfsState.init v).nodes.size]).st
+      (levels w checks sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+        #[(BfsState.init v).nodes.size]).covered
+      (levels w checks sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+        #[(BfsState.init v).nodes.size]).stopped :=
+  levels_spec (P := P) chk hv (depth := depth) (cap := cap) depth 0 (BfsState.init v) 0 0
+    (BfsState.init v).nodes.size #[(BfsState.init v).nodes.size]
+    (by omega) (good_init h0) rfl (Nat.le_refl _) (by omega) (fun i _ h => absurd h (Nat.not_lt_zero _))
     (fun i _ h => absurd h (Nat.not_lt_zero _)) (fun j h => absurd h (by omega))
     (fun j h => absurd h (Nat.not_lt_zero _)) (fun j hj m hm => by
       obtain rfl : j = 0 := by omega
       cases hm with
-      | init h0 => exact ⟨0, by simp [BfsState.init, h0], by simpa [BfsState.init, h0] using .refl _⟩)
+      | init h0 => exact ⟨0, by simp [BfsState.init], by simpa [BfsState.init, h0] using .refl _⟩)
 
-theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat) :
-    ∃ st, st = (levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
-        #[(BfsState.init v w).nodes.size]).st ∧
+theorem bfs_covers {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivariant) (sc : Tries) (depth cap : Nat)
+    (h0 : w.state (State.init v) = true) :
+    ∃ st, st = (levels w checks sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+        #[(BfsState.init v).nodes.size]).st ∧
       Covers P w checks sc st (bfs v w sc depth cap checks).coverage.depth (bfs v w sc depth cap checks).coverage.stopped ∧
       (bfs v w sc depth cap checks).classes = st.classes.toList ∧
       (bfs v w sc depth cap checks).faults = st.faults.toList ∧
       (bfs v w sc depth cap checks).responses = st.responses.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
       (bfs v w sc depth cap checks).commutes = st.commutes.toList.mergeSort (fun a b => a.1 ≤ b.1) ∧
       (bfs v w sc depth cap checks).pairs = kindPairs st := by
-  have hl := levels_spec_init (P := P) (checks := checks) (w := w) chk hv (sc := sc) depth cap
+  have hl := levels_spec_init (P := P) (checks := checks) (w := w) chk hv (sc := sc) depth cap h0
   unfold bfs
   dsimp only
   revert hl
-  generalize levels w checks sc depth cap 0 (BfsState.init v w) 0 (BfsState.init v w).nodes.size
-    #[(BfsState.init v w).nodes.size] = r
+  generalize levels w checks sc depth cap 0 (BfsState.init v) 0 (BfsState.init v).nodes.size
+    #[(BfsState.init v).nodes.size] = r
   obtain ⟨st, sizes, covered, stopped⟩ := r
   exact fun hl => ⟨st, rfl, hl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -697,7 +699,7 @@ theorem explore_covers {P : List AnySite} (chk : Ir.Checked P v) (hv : v.Equivar
       (∀ f, (move w m x).result.outcome = .halted (.fault f) → ∃ h, (f, h) ∈ (bfs v w sc depth cap checks).faults) ∧
       (∀ r ∈ (move w m x).broken, ∃ h, (r, h) ∈ (bfs v w sc depth cap checks).responses) := by
   have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
+  obtain ⟨st, -, ⟨hg, hc2, -⟩, hcl, hf, hrs, -, -⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap hm.initWithin
   rw [hcl, hf, hrs]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   obtain ⟨x', hx', e1, e2, e3, -⟩ := sim_move chk ho hs hx
@@ -854,7 +856,7 @@ theorem explore_commute_covers {P : List AnySite} (chk : Ir.Checked P v)
         (commuteOrders { b with own := dropTwo b.own i j } b.own[i] b.own[j]).violated = true →
         ∃ h, (c, h) ∈ (bfs v w sc depth cap checks).commutes := by
   have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, -, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := bfs_covers (P := P) (checks := checks) (w := w) chk hv sc depth cap
+  obtain ⟨st, -, ⟨-, hc2, -⟩, -, -, -, hco, -⟩ := bfs_covers (P := P) (checks := checks) (w := w) chk hv sc depth cap hm.initWithin
   rw [hco]
   obtain ⟨e, -, hs, hrec⟩ := hc2 j m hm hcov
   intro x0 hx0 ha0 c k1 k2 hc a ha b hb i j hi hj hij h1 h2 hviol
@@ -986,7 +988,7 @@ theorem explore_pairs_sound {P : List AnySite} (chk : Ir.Checked P v)
     (hb : inputKind v m'.state y = some b) (htk : (move w m' y).result.outcome.taken = true) :
     (bfs v w sc depth cap checks).pairs.contains (a, b) = true := by
   have ho : Ordered v := ⟨hv, fun m hm => (chk.keys m hm).2⟩
-  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, -, hp⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap
+  obtain ⟨st, -, ⟨hg, -, hc3⟩, -, -, -, -, hp⟩ := bfs_covers (P := P) (checks := checks) chk hv sc depth cap hm.initWithin
   rw [hp]
   obtain ⟨i, hi, hs, hcl, htg⟩ := hc3 j m hm hcov
   obtain ⟨x', hx', -, -, -, hrel, hacc', hk, -⟩ := sim_move chk ho hs hx

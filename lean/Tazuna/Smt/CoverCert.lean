@@ -218,7 +218,7 @@ structure KindAsk where
   eq : stepAsk L P v senv coded inp = .ok ask
 
 def kindAsks : Option (List (KindAsk L P v senv coded)) :=
-  if (Step.invariants (Step.State.init v)).isEmpty && initFits L v then
+  if (Step.invariants (Step.State.init v)).isEmpty then
     (stepInputs v (shapes v) senv.nT (stateWidth v)).mapM fun inp =>
       match h : stepAsk L P v senv coded inp with
       | .ok a => some ⟨inp, a, h⟩
@@ -250,7 +250,7 @@ theorem mem_zip_of_length {α β : Type} {a : α} {xs : List α} {ys : List β} 
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 ha
   exact ⟨ys[i]'(hl ▸ hi), List.mem_iff_getElem.2 ⟨i, by simp [hi, ← hl], by simp⟩⟩
 
-theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswers L P v senv coded}
+theorem breakDead_dead (he : v.Equivariant) (h0 : initFits L v = true) {g : FaultTarget} {asks : KindAnswers L P v senv coded}
     (hans : KindsAnswered g asks) {k : PickKind v} (h : breakDead g asks k = true) : BreakDead (P := P) senv coded g k := by
   match asks, hans, h with
   | some (⟨xs, hxs⟩, any, brk), hans, h =>
@@ -260,8 +260,8 @@ theorem breakDead_dead (he : v.Equivariant) {g : FaultTarget} {asks : KindAnswer
     split at hxs
     case isFalse => cases hxs
     rename_i hc
-    simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
-    refine ⟨he, hc.1, hc.2, fun inp hinp => ?_⟩
+    simp only [List.isEmpty_iff] at hc
+    refine ⟨he, hc, h0, fun inp hinp => ?_⟩
     obtain ⟨e, hex, hfe⟩ := forall2_mem_left (mapM_forall2 hxs) inp hinp
     have hei : e.inp = inp := by
       split at hfe
@@ -350,7 +350,7 @@ theorem reachCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) (
 
 theorem breakCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {coded : StateCoded L v}
     (hL : SortedLayout L)
-    (hv : v.Equivariant) {g : FaultTarget} {base : DepthBases L P v senv} {asks : KindAnswers L P v senv coded}
+    (hv : v.Equivariant) (h0 : initFits L v = true) {g : FaultTarget} {base : DepthBases L P v senv} {asks : KindAnswers L P v senv coded}
     (hkinds : KindsAnswered g asks) {cs : List CoverCert}
     (hok : certOk (breakCube L P v senv g) (breakDead g asks) base 1 cs = true)
     (hans : ∀ i c, cs[i]? = some c → ∀ ps ∈ c.unsats v [], CubeAnswered (breakCube L P v senv g) base (1 + i) ps)
@@ -364,7 +364,7 @@ theorem breakCert_sound (chk : Checked P v) (senv : ServiceEnv L v (shapes v)) {
   have hc := certOk_cover (Leaf := BreakLeaf (P := P) senv g) (Dead := BreakDead
     (P := P) senv coded g)
     (fun d ps Bj Bd C _ _ _ hC hr hq => breakCube_leaf d ps Bj Bd C hC hr hq)
-    (fun _ h => breakDead_dead hv hkinds h) 1 cs hok hans
+    (fun _ h => breakDead_dead hv h0 hkinds h) 1 cs hok hans
   refine noModel_breaks_upto chk senv (coded := coded) hL (fun d h1 h2 => ?_) hlen hin hshown hno hf
   have := hc (d - 1) (by omega)
   rwa [show 1 + (d - 1) = d by omega] at this

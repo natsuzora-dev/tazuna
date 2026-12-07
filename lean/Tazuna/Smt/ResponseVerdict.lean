@@ -148,13 +148,12 @@ theorem responseVerdict_proved (chk : Checked P v) (he : v.Equivariant) {resp : 
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)}
     {ks : List (SymInput L v (shapes v) senv.nT × KindStatus)} (hk : StatusesRead L P v senv coded ks)
     (hr : RespStatusesRead L P v senv coded resp rs)
-    (h : responseVerdict (rs.map (·.2)) (inputsFit L v && initFits L v) (ks.map (·.2)) = .proved)
+    (h0 : initFits L v = true) (h : responseVerdict (rs.map (·.2)) (inputsFit L v) (ks.map (·.2)) = .proved)
     (hinit : Step.invariants (Step.State.init v) = []) (xs : List (Input v))
     (hvalid : Step.ValidRun (Step.State.init v) xs) (hib : ∀ y ∈ xs, L.written.input y = true) :
     ¬ resp.Violated ((run v (Step.State.init v) xs).2.map Result.moment) := by
   obtain ⟨hfits, hb, hrb⟩ := responseVerdict_proved_lines hk hr h
-  simp only [Bool.and_eq_true] at hfits
-  exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit hfits.2 hfits.1 xs hvalid hib
+  exact response_holds chk he senv (responseVerdict_lines hr (.inl h)) hrb hb hinit h0 hfits xs hvalid hib
 
 theorem responseVerdict_within (chk : Checked P v) (he : v.Equivariant) {resp : ResponseV v.records v.event}
     {rs : List (SymInput L v (shapes v) senv.nT × RespStatus)} {fits : Bool} {ks : List KindStatus}

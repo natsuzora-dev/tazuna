@@ -586,10 +586,9 @@ def levels (w : Written) (checks : List (Ir.OwnKey × Ir.OwnKey)) (sc : Tries) (
   else ⟨st, sizes, k, if lo = hi then .exhausted else .exploreDepth⟩
 termination_by depth - k
 
-def BfsState.init (v : ServiceV) (w : Written) : BfsState v :=
-  let within := w.state (State.init v)
-  { nodes := if within then #[(Node.init v, [])] else #[],
-    seen := if within then ({} : Std.HashSet ErlangTerm).insert (Node.init v).key else {}, classes := #[],
+/-- The search's start: the initial state alone, which check keeps within the written bounds. -/
+def BfsState.init (v : ServiceV) : BfsState v :=
+  { nodes := #[(Node.init v, [])], seen := ({} : Std.HashSet ErlangTerm).insert (Node.init v).key, classes := #[],
     faults := #[], responses := #[], commutes := #[], full := false, transitions := 0, pairIn := {},
     pairOut := {} }
 
@@ -604,7 +603,7 @@ def kindPairs (st : BfsState v) : Std.HashMap (InputKind × InputKind) (Nat × L
 
 def bfs (v : ServiceV) (w : Written) (sc : Tries) (depth cap : Nat) (checks : List (Ir.OwnKey × Ir.OwnKey)) :
     Found v :=
-  let st0 := BfsState.init v w
+  let st0 := BfsState.init v
   let ⟨st, sizes, covered, stopped⟩ := levels w checks sc depth cap 0 st0 0 st0.nodes.size #[st0.nodes.size]
   { classes := st.classes.toList
     faults := st.faults.toList
