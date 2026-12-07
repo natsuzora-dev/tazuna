@@ -160,7 +160,7 @@ inductive Prim where
   | requestCommand | requestQuery | sendCommand | sendQuery | subscribe
   | model | scope | bounds | explore | search | values | commandInput | queryInput | sourceInput | externalCommandInput | externalQueryInput
   | ints | strings | dates | outsideIds
-  | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided
+  | budgetQuestions | budgetScriptBytes | budgetLargestScriptBytes | budgetStates | budgetTransitions | budgetUndecided | budgetTries
   | bound | tableField | bagField | listField | machineInstances | response
   | scenario | stepCommand | stepCommandThen | stepQuery | stepWait | stepTimer | stepAnswerCommand | stepAnswerQuery | stepEvent | fromMachine | fromReaction | fresh | outsideId
 deriving Repr, DecidableEq
@@ -429,7 +429,7 @@ def sig : Prim → PrimSig :=
       params := [l "to" (.dsl .source [b]), l "wrap" (kept (.fn [b] a))], ret := .dsl .subscription [a] }
   | .model =>
     { name := "model",
-      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine; a question z3 cannot decide within it gets `Undecided.unknown`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none.",
+      doc := "A model: the scope prove, explore and search check each service of the root module's `spec()` in, and the solver's resource limit per question, z3's deterministic `rlimit`, with which one z3 build decides the same answers on every machine; a question z3 cannot decide within it gets `Undecided.unknown`. A model function is a function of the root module that takes nothing and returns a `Model`; `--model <name>` picks one, and with a single one it is the one. Each line whose verdict rests on the scope names the model and the values it rests on. `budgets` bounds measures of what a run spends, each at most once: prove, explore and search print one Budget line for each measure they take (`questions`, `script_bytes`, `largest_script_bytes` and `undecided`; explore and search also `states` and `transitions`), and a measure over its budget fails the run. An empty list sets none. `verify` reads a model too, for its `tries` budget alone.",
       tvars := [],
       params := [l "resource_limit" .int, l "budgets" (.list (.dsl .budget [])), l "scopes" (.list (.dsl .scope []))],
       ret := .dsl .model [] }
@@ -499,6 +499,8 @@ def sig : Prim → PrimSig :=
     ⟨"transitions", "A budget: at most this many transitions `explore` runs and checks, over every service together. A transition is one run of a step from a state on an input, in one order of the own effects its cascade runs: where explore checks a commute target of the service, a step counts once per order its cascade can run, else once.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .budgetUndecided =>
     ⟨"undecided", "A budget: at most this many Undecided lines in the run.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
+  | .budgetTries =>
+    ⟨"tries", "A budget: at most this many tries `verify` makes on one trace to bind its names to the spec's ids, a try deciding one id where a line needs it. A trace it cannot read within them gets `Undecided.tryLimit`. verify needs it, as its search for a binding has no other bound.", [], [l "at_most" .int], .dsl .budget [], [], false⟩
   | .bound =>
     { name := "bound",
       doc := "At most `at_most` items in the collection `of` at any time, in place of the `at_most` of the scope's `bounds`. It bounds what prove and search consider, as `bounds` says, and states no rule of the service: a cap the service keeps is a rule in `accepts`, `decide` or `invariants`.",
@@ -642,7 +644,7 @@ def module : Prim → DslModule
   | .declareExternalCommand | .declareExternalQuery | .requestCommand | .requestQuery | .sendCommand | .sendQuery
   | .subscribe | .model | .scope | .bounds | .explore | .search | .values | .commandInput | .queryInput | .sourceInput | .externalCommandInput
   | .externalQueryInput | .ints | .strings | .dates | .outsideIds | .budgetQuestions
-  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
+  | .budgetScriptBytes | .budgetLargestScriptBytes | .budgetStates | .budgetTransitions | .budgetUndecided | .budgetTries | .bound | .tableField | .bagField | .listField | .machineInstances | .response | .scenario
   | .stepCommand | .stepQuery | .stepWait | .stepTimer | .stepAnswerCommand | .stepAnswerQuery | .stepEvent
   | .fromMachine | .fromReaction | .fresh | .outsideId | .stepCommandThen => .tazuna
 

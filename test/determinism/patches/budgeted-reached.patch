@@ -1,6 +1,6 @@
 --- m.gleam
 +++ m.gleam
-@@ -41,42 +41,53 @@
+@@ -41,42 +41,54 @@
  }
  
  pub fn model() -> tazuna.Model {
@@ -45,6 +45,7 @@
 +      tazuna.states(at_most: 1_000_000_000),
 +      tazuna.transitions(at_most: 1_000_000_000),
 +      tazuna.undecided(at_most: 1_000_000),
++      tazuna.tries(at_most: 100_000),
 +    ],
 +    scopes: [
 +      tazuna.scope(

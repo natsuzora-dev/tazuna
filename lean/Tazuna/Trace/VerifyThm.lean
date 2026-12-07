@@ -1044,17 +1044,17 @@ theorem readFrom_complete {I : State v → Prop}
 
 theorem readFrom_iff_of {I : State v → Prop}
     (hI : ∀ s x, I s → I (step v s x).state ∧ OutReadable v (step v s x)) {s0 : State v} (h0 : I s0)
-    (lines : List (Nat × Line)) (h : ∀ k, (readFrom v tryLimit s0 {} lines).1 ≠ .tryLimit k) :
-    (readFrom v tryLimit s0 {} lines).1 = .passed ↔ Reads v s0 {} lines := by
+    (tries : Nat) (lines : List (Nat × Line)) (h : ∀ k, (readFrom v tries s0 {} lines).1 ≠ .tryLimit k) :
+    (readFrom v tries s0 {} lines).1 = .passed ↔ Reads v s0 {} lines := by
   have hok : Candidates.Ok {} := ⟨⟨by simp [SpaceCandidates.keys], by simp [SpaceCandidates.names], by simp⟩,
     ⟨by simp [SpaceCandidates.keys], by simp [SpaceCandidates.names], by simp⟩⟩
   have hag : ∀ β, Agrees {} β {} := fun β => ⟨by simp [SpaceCandidates.Agrees, SpaceCandidates.keys], by simp [SpaceCandidates.Agrees, SpaceCandidates.keys]⟩
   refine ⟨fun hp => ?_, fun hr => ?_⟩
   · obtain ⟨β, -, hr⟩ := readFrom_sound hI lines _ _ h0 _ hok hp
     exact hr {} (hag β)
-  · have := readFrom_complete v hI hr h0 {} default hok ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ (hag _) tryLimit
+  · have := readFrom_complete v hI hr h0 {} default hok ⟨fun _ h => by simp at h, fun _ h => by simp at h⟩ (hag _) tries
     revert this h
-    cases (readFrom v tryLimit s0 {} lines).1 <;> simp [Verdict.settled]
+    cases (readFrom v tries s0 {} lines).1 <;> simp [Verdict.settled]
 
 end
 

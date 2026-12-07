@@ -4,7 +4,7 @@
 # that module does not define, a group of kinds (`Prove.*`) `explain` has no kind of, any other identifier in backticks
 # that no file but Markdown holds, or a link to a file or heading the repository does not have. A link into this
 # repository on GitHub must name the tag of the package's version, which the release cuts from this tree, so it is
-# checked against the working tree. Also fails when the try limit docs/guarantees.md quotes is not the engine's.
+# checked against the working tree.
 # Usage: scripts/check-doc-names <engine>
 set -eu
 cd "$(dirname "$0")/.."
@@ -84,11 +84,6 @@ link $link in $doc: no heading $anchor in $path"
 done
 [ "$links" -gt 0 ] || bad="$bad
 links: the docs hold none, so no link was checked"
-
-tries=$("$1" explain Undecided.tryLimit | grep -o 'a fixed number: [0-9]*' | sed 's/.*: //')
-quoted=$(grep -o 'makes at most [0-9,]* tries' docs/guarantees.md | tr -dc '0-9')
-[ -n "$tries" ] && [ "$tries" = "$quoted" ] || bad="$bad
-try limit: docs/guarantees.md says ${quoted:-nothing}, the engine ${tries:-nothing}"
 
 if [ -n "$bad" ]; then
   echo "The docs name what tazuna does not have:$bad"

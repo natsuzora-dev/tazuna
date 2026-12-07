@@ -1388,9 +1388,9 @@ theorem traceOf_reads (chk : Ir.Checked P v) (ho : Ordered v) {xs : List (Input 
 end Run
 
 theorem replayAt_iff {P : List AnySite} {v : ServiceV}
-    (chk : Ir.Checked P v) (lines : List (Nat × Line)) (h : ∀ k, replayAt v lines ≠ .tryLimit k) :
-    replayAt v lines = .passed ↔ Reads v { State.init v with now := origin lines } {} lines :=
+    (chk : Ir.Checked P v) (tries : Nat) (lines : List (Nat × Line)) (h : ∀ k, replayAt v tries lines ≠ .tryLimit k) :
+    replayAt v tries lines = .passed ↔ Reads v { State.init v with now := origin lines } {} lines :=
   readFrom_iff_of v (I := PendingInv P) (fun _ x hs => inv_out chk hs x)
-    ⟨by simp [State.init], by simp [State.init]⟩ lines h
+    ⟨by simp [State.init], by simp [State.init]⟩ tries lines h
 
 end Tazuna.Trace

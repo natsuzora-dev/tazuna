@@ -281,6 +281,7 @@ def orderShape : Shape :=
 
 def scopeShape : Shape := .obj [req .model, onKinds .bounds boundsScoped,
   onKinds .stepsAtMost [.search .unreached, .search .unsettled], onKinds .resourceLimit [.undecided .unknown],
+  onKinds .tries [.undecided .tryLimit],
   onKinds .exploreDepth exploreScoped, onKinds .exploreStates exploreScoped, onKinds .itemsAtMost exploreScoped,
   onKinds .waits exploreScoped]
 
@@ -362,6 +363,7 @@ def LineField.spec : LineField → FieldSpec
   | .field => ⟨"a field, as the names on its path from the records, or from an input's caller or input", .list .str⟩
   | .stepsAtMost => ⟨"the most inputs searched", .int⟩
   | .resourceLimit => ⟨"the solver's resource limit per question", .int⟩
+  | .tries => ⟨"the most tries verify makes on one trace, the model's tries budget", .int⟩
   | .depth => ⟨"the most inputs of every run explore covered", .int⟩
   | .stopped => ⟨"why explore stopped: exhausted, every state the inputs reach was seen (then runs of the scope's inputs of any length are covered), or the cap that stopped it, exploreStates, a level hit explore's states before its depth, or exploreDepth, it reached explore's depth with states left", .enum (Explore.Stopped.Tag.all.map (·.name))⟩
   | .exploreDepth => ⟨"explore's cap on the inputs of a run", .int⟩
@@ -410,7 +412,7 @@ def LineField.spec : LineField → FieldSpec
   | .number => ⟨"the name the DSL gives the number, with the entry's place from 1 for a list's entry, as waits[2]", .str⟩
   | .value => ⟨"the number written, a duration's in milliseconds", .int⟩
   | .least => ⟨"the least value the number may take", .int⟩
-  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.covered's states over every service), transitions (the sum of its transitions) or undecided (the Undecided lines)", .enum (Measure.all.map (·.name))⟩
+  | .measure => ⟨"which measure of the run: questions (the scripts sent to the solver, an answer the cache keeps counted as sent), scriptBytes (their bytes together), largestScriptBytes (the largest one's bytes), states (the sum of Explore.covered's states over every service), transitions (the sum of its transitions), undecided (the Undecided lines) or tries (verify's tries on one trace)", .enum (Measure.all.map (·.name))⟩
   | .spent => ⟨"the run's measure", .int⟩
   | .budget => ⟨"the budget: the most the model allows", .int⟩
   | .states => ⟨"for explore, the states first reached at each depth, from depth 0", .list .int⟩

@@ -1,5 +1,6 @@
 prove m --jobs 0
 test m
-verify m src
-prove m --only zzz
+verify m src --model model
+verify m src --model no_tries
+prove m --model model --only zzz
 chek m

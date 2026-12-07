@@ -13,7 +13,7 @@ inductive LineField where
   | payload | digest | firstOwn | secondOwn | firstInput | secondInput
   | cause | rules | key | jsonType | held | string | fresh | time | now | what | part | handle | count | ms
   | assumes | checkedBy | lateBy | widened
-  | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | depth | stopped | exploreDepth
+  | scope | model | bounds | atMost | «except» | field | stepsAtMost | resourceLimit | tries | depth | stopped | exploreDepth
   | exploreStates | itemsAtMost | waits | values | inputKind | inputFields | type | boundaries | modelValues | outsideIds
   | uncoveredTimes | untried | coverage
   | state | input | after | outcome | fault | out | breaks | differs | firstEffect | secondEffect | firstThenSecond

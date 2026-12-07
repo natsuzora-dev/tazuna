@@ -220,8 +220,8 @@ def UndecidedKind.explanation : UndecidedKind → Explanation Basis
   | .unencodable => ⟨docOf% UndecidedKind.unencodable, .notAVerdict,
     undecidedSlots ++ [opt .step "for prove, exactly when question is bounds, target or responseBounds; for search, \
       where the gap is at one input kind, which the step names", req .gap]⟩
-  | .tryLimit => ⟨s!"{docOf% UndecidedKind.tryLimit} The most tries verify makes is a fixed number: {Trace.tryLimit}.",
-    .theorems [`Tazuna.Trace.replayAt_iff], [req .trace, req .line]⟩
+  | .tryLimit => ⟨docOf% UndecidedKind.tryLimit, .theorems [`Tazuna.Trace.replayAt_iff],
+    [req .trace, req .line, req .scope]⟩
 
 /-- What backs a line of the verdict's kind. -/
 def Verdict.lineBasis : Verdict → Basis

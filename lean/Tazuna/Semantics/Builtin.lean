@@ -299,6 +299,7 @@ def Prim.den : (p : Prim) → (args : List Ty) → p.ok args = true → (p.ty.in
   | .budgetStates, _, _ => fun (n, ()) => ⟨.states, n⟩
   | .budgetTransitions, _, _ => fun (n, ()) => ⟨.transitions, n⟩
   | .budgetUndecided, _, _ => fun (n, ()) => ⟨.undecided, n⟩
+  | .budgetTries, _, _ => fun (n, ()) => ⟨.tries, n⟩
   | .bound, _, _ => fun (of, atMost, ()) => { of, atMost }
   | .tableField, args, _ => fun (field, ()) => .table ((Ty.param 1).inst args) ((Ty.param 2).inst args) field
   | .bagField, args, _ => fun (field, ()) => .bag ((Ty.param 1).inst args) field

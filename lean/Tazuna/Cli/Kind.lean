@@ -141,8 +141,8 @@ inductive Tazuna.UndecidedKind : Type
   constructor. Or a solver model holds a string with a surrogate code point, which no Lean string holds, so Lean has
   no state or run to read from it. -/
   | unencodable
-  /-- verify made as many tries as it may to bind the trace's names to the spec's ids, and no binding read every
-  window. -/
+  /-- verify made as many tries as the model's `tries` budget allows on the trace to bind its names to the spec's ids,
+  and no binding read every window. -/
   | tryLimit
 deriving DecidableEq
 

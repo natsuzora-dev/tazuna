@@ -40,8 +40,6 @@ def Verdict.line : Verdict → Nat
 
 def Verdict.further (v v' : Verdict) : Verdict := if v.line < v'.line then v' else v
 
-def tryLimit : Nat := 100000
-
 variable (v : ServiceV)
 
 mutual
@@ -257,7 +255,8 @@ def origin : List (Nat × Line) → Int
   | (_, l) :: _ => l.time
   | [] => 0
 
-def replayAt (lines : List (Nat × Line)) : Verdict :=
-  (readFrom v tryLimit { State.init v with now := origin lines } {} lines).1
+/-- The trace's verdict, with at most `tries` tries to bind its names (the model's `tries` budget). -/
+def replayAt (tries : Nat) (lines : List (Nat × Line)) : Verdict :=
+  (readFrom v tries { State.init v with now := origin lines } {} lines).1
 
 end Tazuna.Trace

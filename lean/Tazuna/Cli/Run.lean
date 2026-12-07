@@ -368,6 +368,11 @@ end
 section
 variable (v : ServiceV) (g : FaultTarget) {P : List AnySite} (chk : Ir.Checked P v)
 
+/-- The tries the replay of a fault trace explore wrote may make to bind its names. The trace is the engine's own, so
+running out is a tazuna bug, reported as the trace not replaying (`Internal.engine`), never as a verdict; the model's
+`tries` bounds only `verify`, which reads another program's traces. -/
+def selfReplayTries : Nat := 100000
+
 def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
   match xs.getLast? with
   | none => .error "is empty"
@@ -379,7 +384,7 @@ def breakTrace (xs : List (Input v)) : Except String (TraceFile × Fault) :=
         if g.covers f then
           let lines := w.lines ++ [(w.inLine chk (runOf_inv chk _ _ _ hnf) x (by rw [ho]; nofun)).line]
           let tr : TraceFile := ⟨v.name, lines⟩
-          match replayAt v tr.numbered with
+          match replayAt v selfReplayTries tr.numbered with
           | .fault n f' =>
             if n == lines.length + 1 && g.covers f' then .ok (tr, f)
             else .error s!"replays to a fault at line {n}, not to the target's at its last"
@@ -392,7 +397,7 @@ theorem break_trace {xs : List (Input v)} {tr : TraceFile} {f : Fault}
     (h : breakTrace v g chk xs = .ok (tr, f)) :
     ∃ ys x, xs = ys ++ [x] ∧ TakenRun (State.init v) ys ∧
       (step v (run v (State.init v) ys).1 x).outcome = .halted (.fault f) ∧ g.covers f = true ∧
-      ∃ f', replayAt v tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
+      ∃ f', replayAt v selfReplayTries tr.numbered = .fault (tr.lines.length + 1) f' ∧ g.covers f' = true := by
   unfold breakTrace at h
   split at h
   · cases h

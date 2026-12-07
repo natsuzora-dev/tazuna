@@ -138,35 +138,39 @@ def readTrace (spec : SpecV) (text : String) : Except (Nat × TraceFileError) ((
     | .error e => throw (k, .notJson e)
   pure ⟨v, lines⟩
 
-def verify (root dir path : String) : CliM Unit := do
-  match ← loadSpec root path with
-  | none => pure ()
-  | some c =>
-    let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
-      fun a b => linePath a ≤ linePath b
-    if files.isEmpty then
-      return ← printLine (.usage .arguments)
-        [(.message, Json.str s!"{dir} holds no .jsonl file, so verify has no trace to compare")]
-    for file in files do
-      let at_ := (.trace, Json.str (linePath file))
-      let text ← IO.FS.readFile file
-      match readTrace c.spec text with
-      | .error (n, e) =>
-        printLine .traceInvalid ([at_, (.line, Json.num n)] ++ e.fields)
-      | .ok ⟨v, lines⟩ =>
-        match replayAt v lines with
-        | .passed => printLine .verifyPassed [at_]
-        | .differs n expected actual =>
-          let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.print)).toArray
-          printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str windowTag), (.expected, texts expected),
-            (.actual, texts actual)]
-        | .refused n w =>
-          printLine .verifyDiffers ([at_, (.line, Json.num n)] ++ w.fields)
-        | .invalid n w =>
-          printLine .traceInvalid ([at_, (.line, Json.num n)] ++ w.fields)
-        | .fault n f =>
-          printLine (.fault f.kind) ([at_, (.line, Json.num n)] ++ f.fields)
-        | .tryLimit n =>
-          printLine (.undecided .tryLimit) [at_, (.line, Json.num n)]
+def verify (root dir path : String) (model? : Option String) : CliM Unit := do
+  let some ir ← readIr root path | return
+  let some (cm, name) ← loadModel root ir model? | return
+  let c := cm.checked
+  let some tries := cm.model.budgets.find? (·.measure == .tries) |
+    printLine (.usage .arguments) [(.message, Json.str s!"model {name}() sets no tries budget, which verify needs: \
+      add tazuna.tries(at_most: <n>) to its budgets")]
+  let files := (← System.FilePath.walkDir dir).toList.filter (·.extension == some "jsonl") |>.mergeSort
+    fun a b => linePath a ≤ linePath b
+  if files.isEmpty then
+    return ← printLine (.usage .arguments)
+      [(.message, Json.str s!"{dir} holds no .jsonl file, so verify has no trace to compare")]
+  for file in files do
+    let at_ := (.trace, Json.str (linePath file))
+    let text ← IO.FS.readFile file
+    match readTrace c.spec text with
+    | .error (n, e) =>
+      printLine .traceInvalid ([at_, (.line, Json.num n)] ++ e.fields)
+    | .ok ⟨v, lines⟩ =>
+      match replayAt v tries.atMost.toNat lines with
+      | .passed => printLine .verifyPassed [at_]
+      | .differs n expected actual =>
+        let texts (ws : List Wire) := Json.arr (ws.map (Json.str ·.print)).toArray
+        printLine .verifyDiffers [at_, (.line, Json.num n), (.cause, Json.str windowTag), (.expected, texts expected),
+          (.actual, texts actual)]
+      | .refused n w =>
+        printLine .verifyDiffers ([at_, (.line, Json.num n)] ++ w.fields)
+      | .invalid n w =>
+        printLine .traceInvalid ([at_, (.line, Json.num n)] ++ w.fields)
+      | .fault n f =>
+        printLine (.fault f.kind) ([at_, (.line, Json.num n)] ++ f.fields)
+      | .tryLimit n =>
+        printLine (.undecided .tryLimit) [at_, (.line, Json.num n),
+          (.scope, LineField.object [(.model, Json.str name), (.tries, Json.num tries.atMost)])]
 
 end Tazuna.Cli
