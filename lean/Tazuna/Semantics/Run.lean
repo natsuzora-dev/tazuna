@@ -56,23 +56,25 @@ theorem ShownRun.valid : {seen : List IdV} → {s : State v} → {xs : List (Inp
   | _, _, [], _ => trivial
   | _, _, _ :: _, ⟨hx, hxs⟩ => ⟨hx.1, ShownRun.valid hxs⟩
 
-theorem EachStep.run_append {p : State v → Input v → Prop} : (s : State v) → (xs ys : List (Input v)) →
-    EachStep p s (xs ++ ys) → EachStep p (run v s xs).1 ys
-  | _, [], _, h => h
-  | s, x :: xs, ys, ⟨_, h⟩ => by
-    have e : (run v s (x :: xs)).1 = (run v (step v s x).state xs).1 := by simp [run]
-    rw [e]
-    exact EachStep.run_append _ xs ys h
+theorem run_snoc (x : Input v) : (s : State v) → (xs : List (Input v)) →
+    (run v s (xs ++ [x])).1 = (step v (run v s xs).1 x).state
+  | s, [] => by simp [run]
+  | s, y :: ys => by
+    have e : ∀ zs, (run v s (y :: zs)).1 = (run v (step v s y).state zs).1 := fun zs => by simp [run]
+    rw [List.cons_append, e, e]
+    exact run_snoc x _ ys
 
 inductive Assumption where
   | idsShownBeforeUse
   | stepsTaken
   | stepsBeforeLastTaken
+  | lastStepTaken
 
 def Assumption.Holds : Assumption → State v → List (Input v) → Prop
   | .idsShownBeforeUse => ShownRun []
   | .stepsTaken => TakenRun
   | .stepsBeforeLastTaken => fun s xs => TakenRun s xs.dropLast
+  | .lastStepTaken => fun s xs => ∀ ys y, xs = ys ++ [y] → (step v (run v s ys).1 y).outcome.taken = true
 
 def Assumption.ofRuns : List Assumption := [.idsShownBeforeUse, .stepsTaken]
 

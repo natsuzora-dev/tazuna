@@ -27,7 +27,7 @@ inductive Assumed where
 
 def Assumed.checkedBy : Assumed → CheckedBy
   | .run .idsShownBeforeUse | .timerLate .. | .timerUnbounded _ => .verify
-  | .run .stepsTaken | .run .stepsBeforeLastTaken | .invariantTaken .. => .semantics
+  | .run .stepsTaken | .run .stepsBeforeLastTaken | .run .lastStepTaken | .invariantTaken .. => .semantics
   | .inputsOneAtATime | .timeOnClockLines | .stateDurable => .recorder
 
 ctor_tags Assumed
