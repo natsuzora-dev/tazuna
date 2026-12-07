@@ -89,13 +89,18 @@ private def readIr (root path : String) : CliM (Option Trace.Wire) := do
     invalidIr e
     return none
 
+/-- The lines check prints when it refuses an IR, in order. -/
+abbrev Refusal := List (Kind × List (LineField × Json))
+
+private def engineBug (message : String) : Refusal := [(.internal .engine, [(.message, Json.str message)])]
+
 private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindings : List Ir.Finding)
     (model : Option String) (hreach : ∀ v ∈ s.services, v.Reach p.defs.sites)
     (hself : ∀ R, ∀ v ∈ s.services, v.Self R) :
-    CliM (Option { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] }) := do
+    Except Refusal { c : Ir.CheckedSpec // c.spec = s ∧ modelFindings = [] } :=
   let context := model.elim "" (s!"model {·}(): ")
-  let report (findings : List Ir.Finding) : CliM Unit :=
-    for f in findings do
+  let report (findings : List Ir.Finding) : Refusal :=
+    findings.map fun f =>
       let fields := match f with
         | .rule _ message _ => [(.message, Json.str (context ++ message))]
         | .minimum r =>
@@ -105,7 +110,7 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
             | some n, at_ => s!"model {n}(): {at_}"
           [(.where, Json.str place), (.number, Json.str r.name), (.value, Json.num r.value),
             (.least, Json.num r.least)]
-      printLine (.illegal f.kind) fields
+      (.illegal f.kind, fields)
   if hP : Ir.SitesUnique p.defs.sites then
     let nameFindings := s.services.flatMap (·.ruleNameRules) ++ s.caseNameRules p.types ++
       (p.defs.outsideNameRules ++ p.defs.freshNameRules)
@@ -114,33 +119,26 @@ private def checkedOf {r : Ir.Ty} (p : Ir.Program r) (s : Ir.SpecV) (modelFindin
     | [], [], [] =>
       if htys : s.services.all (·.loadedTys) = true then
         if hw : s.services.all (·.wireOk) = true then
-          return some ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
-            Ir.handles_ok h, hself⟩, rfl, hm⟩
+          .ok ⟨⟨r, p, s, Ir.check_ok hP hreach (by simpa using htys) (by simpa using hw) h,
+            Ir.handles_ok h, hself⟩, rfl, rfl⟩
         else
-          internal "loading gave a wire type a type variable, a variant without a key per field, or no canonical order"
-          return none
+          .error (engineBug "loading gave a wire type a type variable, a variant without a key per field, or no canonical order")
       else
-        internal "loading gave a state, event, caller or pending entry type a type variable"
-        return none
-    | findings, names, models =>
-      report (findings ++ names ++ models)
-      return none
+        .error (engineBug "loading gave a state, event, caller or pending entry type a type variable")
+    | findings, names, models => .error (report (findings ++ names ++ models))
   else
-    internal "loading named two kept functions by one site"
-    return none
+    .error (engineBug "loading named two kept functions by one site")
 
-private def loadSpecOf (j : Trace.Wire) : CliM (Option Ir.CheckedSpec) := do
+private def specOf (j : Trace.Wire) : Except Refusal Ir.CheckedSpec :=
   match Ir.Load.load j with
-  | .error es =>
-    es.forM invalidIr
-    return none
+  | .error es => .error (es.map invalidIrLine)
   | .ok p =>
     have hreach : ∀ v ∈ (p.eval ()).services, v.Reach p.defs.sites := Ir.Program.reach p () trivial
-    return (← checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
+    (checkedOf p (p.eval ()).canon [] none (reach_canon hreach)
       (self_canon fun R => Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial rfl)).map (·.1)
 
-structure CheckedModel where
-  private mk ::
+/-- A model function and the spec, with each encoding prove and search build. -/
+structure ModelParts where
   checked : Ir.CheckedSpec
   model : Ir.ModelV
   scope : ∀ v ∈ checked.spec.services, Ir.ScopeV
@@ -155,6 +153,37 @@ structure CheckedModel where
   the model otherwise. -/
   inits : ∀ v (hv : v ∈ checked.spec.services), initFits (Layout.ofService v ((scope v hv).boundsOf v)) v = true
 
+/-- check of the model function `name` of the IR `j`. -/
+def checkModel (j : Trace.Wire) (name : String) : Except Refusal ModelParts := do
+  match Ir.Load.loadModel j name with
+  | .error es => throw (es.map invalidIrLine)
+  | .ok (_, p) =>
+    let m : Ir.ModelV := (p.eval ()).2.1
+    have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
+    let s := (p.eval ()).1.canon
+    let ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
+      (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
+    have hscope := Ir.ModelV.scopeOf_isSome hm
+    let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
+    let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
+    if hg : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true then
+      if hi : c.spec.services.attach.all (fun ⟨v, hv⟩ => initFits (Layout.ofService v (bounds v hv)) v) = true then
+        return ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
+          fun v hv => encodes_of_gaps _ _ _ _ _ _ (gapsAt_nil c bounds hg v hv),
+          fun v hv => List.all_eq_true.1 hi ⟨v, hv⟩ (List.mem_attach _ _)⟩
+      else
+        throw (c.spec.services.attach.filterMap fun ⟨v, hv⟩ =>
+          if initFits (Layout.ofService v (bounds v hv)) v then none
+          else some (.illegal .bounds,
+            [(.message, Json.str s!"model {name}(): {v.name}: the initial state is past the written bounds")]))
+    else
+      throw ((gapLines c s!"model {name}(): " bounds).map fun (k, message) => (k, [(.message, Json.str message)]))
+
+/-- A model function that check passed. -/
+structure CheckedModel extends ModelParts where
+  /-- Only check builds one: its parts are what check makes of a model function of some IR. -/
+  checkBuilt : ∃ j name, checkModel j name = .ok toModelParts
+
 def CheckedModel.bounds (cm : CheckedModel) (v : Ir.ServiceV) (hv : v ∈ cm.checked.spec.services) :
     Ir.BoundsV v.records :=
   (cm.scope v hv).boundsOf v
@@ -163,61 +192,34 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
     ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
 
-private def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel) := do
-  match Ir.Load.loadModel j name with
-  | .error es =>
-    es.forM invalidIr
-    return none
-  | .ok (_, p) =>
-    let m : Ir.ModelV := (p.eval ()).2.1
-    have hs : Ir.Reach p.defs.sites Ir.Ty.spec (p.eval ()).1 := (Ir.Program.reach p () trivial).1
-    let s := (p.eval ()).1.canon
-    let some ⟨c, hc, hm⟩ ← checkedOf p s (m.illegal s) (some name) (reach_canon hs)
-      (self_canon fun R => (Ir.Var.get_rel p.root (Ir.Defs.eval_rel (R := R) p.defs) () () trivial).1 rfl)
-      | return none
-    have hscope := Ir.ModelV.scopeOf_isSome hm
-    let scope : ∀ v ∈ c.spec.services, ScopeV := fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv))
-    let bounds : ∀ v ∈ c.spec.services, BoundsV v.records := fun v hv => (scope v hv).boundsOf v
-    if hg : c.spec.services.attach.all (fun ⟨v, hv⟩ => (gapsAt c hv (bounds v hv)).isEmpty) = true then
-      if hi : c.spec.services.attach.all (fun ⟨v, hv⟩ => initFits (Layout.ofService v (bounds v hv)) v) = true then
-        return some ⟨c, m, scope, Ir.ModelV.floors_of_illegal hm,
-          fun v hv => encodes_of_gaps _ _ _ _ _ _ (gapsAt_nil c bounds hg v hv),
-          fun v hv => List.all_eq_true.1 hi ⟨v, hv⟩ (List.mem_attach _ _)⟩
-      else
-        for ⟨v, hv⟩ in c.spec.services.attach do
-          unless initFits (Layout.ofService v (bounds v hv)) v do
-            printLine (.illegal .bounds) [(.message, Json.str
-              s!"model {name}(): {v.name}: the initial state is past the written bounds")]
-        return none
-    else
-      for (k, message) in gapLines c s!"model {name}(): " bounds do
-        printLine k [(.message, Json.str message)]
-      return none
+/-- check of the IR `j`: the spec and each model function of the root module by name, or the lines that refuse
+them. -/
+def checkRoot (j : Trace.Wire) : Except Refusal (Ir.CheckedSpec × List (String × CheckedModel)) := do
+  let c ← specOf j
+  let names ← (Ir.Load.models j).mapError fun e => [invalidIrLine e]
+  let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
+    match h : checkModel j name with
+    | .ok parts => .ok (name, ⟨parts, j, name, h⟩)
+    | .error lines => .error lines
+  let models := tried.filterMap (·.toOption)
+  if models.length = names.length then return (c, models)
+  else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
-/-- A spec check passed: the IR it read, the spec, and each model function of the root module by name, every one
-with each encoding prove and search build. Only check builds one, and every subcommand runs on one (`CheckedRoot.run`). -/
+/-- A spec check passed: the IR it read, the spec, and each model function of the root module by name. Every
+subcommand runs on one (`CheckedRoot.run`). -/
 structure CheckedRoot where
-  private mk ::
   ir : Trace.Wire
   checked : Ir.CheckedSpec
   models : List (String × CheckedModel)
-
-/-- check: the spec at `path` and every model of the root module, or none after the lines that refuse them. -/
-private def CheckedRoot.load (root path : String) : CliM (Option CheckedRoot) := do
-  let some j ← readIr root path | return none
-  let some c ← loadSpecOf j | return none
-  let names ← match Ir.Load.models j with
-    | .ok ms => pure ms
-    | .error e =>
-      invalidIr e
-      return none
-  let models ← names.filterMapM fun name => return (← loadNamedModel j name).map (name, ·)
-  if models.length = names.length then return some ⟨j, c, models⟩ else return none
+  /-- Only check builds one: its spec and models are what check makes of its IR. -/
+  checkBuilt : checkRoot ir = .ok (checked, models)
 
 /-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
-  let some c ← load root path | return
-  command c
+  let some j ← readIr root path | return
+  match h : checkRoot j with
+  | .ok (c, models) => command ⟨j, c, models, h⟩
+  | .error lines => lines.forM fun (kind, fields) => printLine kind fields
 
 /-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/
 def CheckedRoot.model (c : CheckedRoot) (root : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do

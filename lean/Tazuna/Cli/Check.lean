@@ -58,11 +58,16 @@ def CliM.exit (c : CliM Unit) : IO Unit := do
 
 def internal (message : String) : CliM Unit := printLine (.internal .engine) [(.message, Json.str message)]
 
-def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
-  printLine (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr)
-    ((e.file.map fun f => (.file, Json.str f)).toList ++
+/-- The line that refuses an IR the engine cannot load. -/
+def invalidIrLine (e : Ir.Elab.LoadError) : Kind × List (LineField × Json) :=
+  (match e.cause with | .restricted k => .restricted k | .converterBug => .internal .invalidIr,
+    (e.file.map fun f => (.file, Json.str f)).toList ++
       e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])
+
+def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
+  let (kind, fields) := invalidIrLine e
+  printLine kind fields
 
 /-- The byte offset of the first difference between two texts. -/
 def firstDifference (a b : String) : Nat :=
