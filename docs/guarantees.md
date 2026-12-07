@@ -159,11 +159,13 @@ You trust these programs and documents.
 Everything between them is proved or checked.
 
 - Gleam, as the language a spec is written in. The launcher runs `gleam build` on the spec's package before it reads the spec, so every spec tazuna converts passes Gleam's own checks, such as its types and an exhaustive `case`, and Lean elaborates the IR with its own types.
+- Gleam's meaning of the operators a spec writes, as the converter maps each to an IR operator and Lean defines it. Int `/` truncates toward zero, `%` takes the dividend's sign, and both give 0 for a divisor of 0: the Gleam language tour does not state these, so Lean follows what gleam 1.19.2 does.
 - glance. The converter parses each module with it. On every conversion, the converter prints the IR back as Gleam and compares what glance reads from that text with what it read from the source.
 - The Lean kernel checks every proof, and the Lean compiler builds the engine.
 - The code that runs the solver jobs and hands each answer to its question, as TLAPS trusts its proof manager to send every obligation.
 - The script printer, which writes a question as SMT-LIB text: its declarations, the numbers it gives datatypes in order of first use, the sorts of its `define-fun` lines, and the names it reads back from an answer. The theorems speak of the script as a Lean value and prove the text of its terms. `smt-check` tests the printer by having Z3 read every kind of script.
 - Z3, for an unsat answer to the script it read. A sat answer is not trusted, because Lean decodes the solver's model and recomputes the counterexample or replays the run. The answer cache keys each answer by the SHA-256 of its script and of the Z3 build, so a cached answer is trusted the same way.
+- The answer cache directory, `prove-cache` beside the IR. The engine reads an answer file there as Z3's answer to the script its name keys, and checks nothing else of it, so you trust that only the engine writes there.
 - The engine's determinism. `prove` first looks an answer up by a key of the engine, the IR's printed text, the model and the question, without building the script, so it trusts the engine to build the same script from the same program. No two programs print the same text (`readProgram_print_inj`).
 - SMT-LIB. Lean states the standard's meaning of each term, and you trust that Z3 implements it. Division by 0, a declared function, and a selector applied to another constructor are free in a model, as the standard leaves them. Strings hold code points up to U+2FFFF, the standard's string domain, and a spec's strings hold no other.
 - SHA-256, which the engine computes itself.
