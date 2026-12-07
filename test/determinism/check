@@ -71,7 +71,6 @@ same() {
 }
 # scripts <dir>: the scripts the run's cache holds, by content, without the direct keys.
 scripts() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort) | grep -v '/direct/' || true; }
-keys() { (cd "$work/$1/build/tazuna/prove-cache" && find . -type f | sort); }
 nonzero() {
   run=$1
   shift
@@ -145,8 +144,8 @@ subset slow-cut slow-full "explore --timeout"
 # An edit that changes no meaning changes no output, each from an empty cache: a comment, blank lines and an import
 # added, the declarations in reverse order and locals, labels, type variables and a helper renamed (edited), lists
 # in the other order (listed), an unused local of a type nothing else has (typed), and the types moved to another
-# module (types-module) ask the same scripts, and only their direct keys may differ; edited's keys may not, as a key
-# hashes the program as written. Case clauses in the other order and a helper extracted from an `on_answer` (moved) may
+# module (types-module) ask the same scripts, and only their direct keys may differ, as a key hashes the IR as the
+# converter printed it. Case clauses in the other order and a helper extracted from an `on_answer` (moved) may
 # change the scripts. A `decide` moved into a helper (helper, from rejecting) names the same targets with the same
 # verdicts, though its counterexamples may differ.
 run plain determinism/edits/src search m written
@@ -155,7 +154,6 @@ for v in edited listed typed types-module moved; do same plain "$v" "an edit tha
 for v in edited listed typed types-module; do
   [ "$(scripts plain)" = "$(scripts "$v")" ] || fail "an edit that changes no meaning ($v) changed a script"
 done
-[ "$(keys plain)" = "$(keys edited)" ] || fail "an edit that changes no meaning changed a direct key"
 for v in rejecting helper; do grep '"kind":"Target.final"' "$work/$v/out.jsonl" >"$work/$v/targets"; done
 cmp -s "$work/rejecting/targets" "$work/helper/targets" || fail "moving a decide into a helper changed a target or verdict"
 

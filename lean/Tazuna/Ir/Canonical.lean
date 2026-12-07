@@ -131,10 +131,3 @@ def defs : {G : List Ty} → Defs G → String → String
 
 end Tazuna.Ir.Canonical
 
-namespace Tazuna.Ir
-
-def Program.canonical {r : Ty} (p : Program r) : String :=
-  Canonical.atom (toString p.root.idx) (Canonical.ty r
-    (Canonical.atom "root" (Canonical.defs p.defs (Canonical.list Canonical.typeDecl p.types ""))))
-
-end Tazuna.Ir

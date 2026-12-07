@@ -71,9 +71,10 @@ def startRun (root path : String) (opts : Options) : CliM (Option Run) := do
   let start ← IO.monoMsNow
   let runStop ← RunStop.new (opts.timeout.map (start + 1000 * ·))
   let tally ← IO.mkRef ({} : Tally)
-  let some (cm, name) ← loadModel root path opts.model | return none
+  let some ir ← readIr root path | return none
+  let some (cm, name) ← loadModel root ir opts.model | return none
   let solver ← Solver.find runStop tally
-  return some { cm, name, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
+  return some { cm, name, ir, opts, solver := { solver with resourceLimit := ⟨cm.model.resourceLimitNat, Ir.ModelV.resourceLimit_pos cm.floors⟩ } }
 
 def endRun (r : Run) (p : Proven) (spent : Option ExploreSpent) (later : List StageOut) : CliM Unit := do
   let unfinished := p.unfinished ++ later.flatMap (·.unfinished)

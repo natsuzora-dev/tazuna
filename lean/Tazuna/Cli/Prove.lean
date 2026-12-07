@@ -7,8 +7,8 @@ import Tazuna.Semantics.CommuteOrders
 import Tazuna.Smt.Commute
 import Tazuna.Smt.Dead
 import Tazuna.Smt.RespStepThm
-import Tazuna.Ir.Canonical
 import Tazuna.Ir.Content
+import Tazuna.Ir.SurfaceThm
 import Tazuna.Smt.CommuteVerdict
 import Tazuna.Smt.ResponseVerdict
 import Tazuna.Semantics.FaultCover
@@ -739,6 +739,8 @@ structure Proved extends Aimed where
 structure Run where
   cm : CheckedModel
   name : String
+  /-- The IR the run loaded, whose printed text keys the answer cache (`programKey`). -/
+  ir : Trace.Wire
   opts : Options
   solver : Solver
 
@@ -758,6 +760,12 @@ structure Proven where
 def Report.status? : Report → Option Status
   | .kind _ _ _ _ a | .commute _ _ _ _ _ a => some a.status
   | .initial .. => none
+
+/-- The part of the answer cache's key that names the program: the IR's printed text, which no two programs share, so
+two programs never share a cached answer. -/
+def programKey (ir : Trace.Wire) : { s : String // ∀ {j j' : Trace.Wire} {p p' : Surface.Program},
+    Surface.readProgram j = .ok p → Surface.readProgram j' = .ok p' → j.print = s → j'.print = s → p = p' } :=
+  ⟨ir.print, fun h h' e e' => Surface.readProgram_print_inj h h' (e.trans e'.symm)⟩
 
 def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
   let { cm, opts, solver, .. } := r
@@ -790,7 +798,7 @@ def proveStage (r : Run) (explores : Bool) : CliM (Option Proven) := do
         nothing: a key reads as <service>/<target>, as a line's only field prints it{such}")]
       return none
   let cache := opts.cache / (← IO.ofExcept (← IO.wait z3))
-  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex c.program.canonical.toUTF8]
+  let inputs := [← IO.ofExcept (← IO.wait engine), Sha256.hex (programKey r.ir).1.toUTF8, r.name]
   let mut names : Std.HashSet (List String) := {}
   let mut questions : Array Job := #[]
   let mut placed : Array (Item (List String × IO.Ref (Option (Except String Report)))) := #[]

@@ -171,8 +171,7 @@ def loadNamedModel (j : Trace.Wire) (name : String) : CliM (Option CheckedModel)
     return some ⟨c, m, fun v hv => (m.scopeOf v).get (hscope v (hc ▸ hv)),
       Ir.ModelV.floors_of_illegal hm⟩
 
-def loadModel (root path : String) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
-  let some j ← readIr root path | return none
+def loadModel (root : String) (j : Trace.Wire) (name? : Option String) : CliM (Option (CheckedModel × String)) := do
   let some _ ← loadSpecOf j | return none
   let models ← match Ir.Load.models j with
     | .ok ms => pure ms
