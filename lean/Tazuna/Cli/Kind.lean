@@ -151,7 +151,9 @@ inductive Tazuna.InternalKind : Type
   /-- The converter could not make sense of a module that `gleam build` accepted: a converter bug. -/
   | convert
   /-- The engine reached a state its proofs or its run-time checks rule out: the solver printed no answer (it crashed
-  or ran out of memory), or the engine has a bug. The message says which; report a bug with the spec that shows it. -/
+  or ran out of memory), or the engine has a bug. The launcher prints it too, where the engine stopped with no line,
+  in the middle of a line or with an exit code outside 0–5 (it crashed or was killed), and where the launcher crashed
+  while fetching or running it. The message says which; report a bug with the spec that shows it. -/
   | engine
 deriving DecidableEq
 

@@ -16,14 +16,46 @@ getenv(Name) ->
         Value -> {ok, unicode:characters_to_binary(Value)}
     end.
 
+%% Runs the engine, printing its whole lines only, so a UTF-8 sequence split across reads stays intact. A line the
+%% engine left unfinished is no line, so it goes to standard error, and the result says so.
 spawn(Path, Args) ->
-    Options = [{args, [unicode:characters_to_list(A) || A <- Args]},
-               {line, 65536}, exit_status, binary, use_stdio],
-    try open_port({spawn_executable, unicode:characters_to_list(Path)}, Options) of
-        Port -> {ok, relay(Port, [])}
+    case run(Path, Args, [{line, 65536}], fun relay/2, {0, []}) of
+        {ok, {Status, {Lines, Partial}}} ->
+            Unfinished = iolist_size(Partial) > 0,
+            case Unfinished of
+                true -> ok = file:write(standard_error, [Partial, $\n]);
+                false -> ok
+            end,
+            {ok, {ended, Status, Lines, Unfinished}};
+        {error, Reason} -> {error, Reason}
+    end.
+
+relay({noeol, Part}, {Lines, Partial}) -> {Lines, [Partial, Part]};
+relay({eol, Line}, {Lines, Partial}) ->
+    io:put_chars([Partial, Line, $\n]),
+    {Lines + 1, []}.
+
+%% Runs Path with Args, folding each piece of its standard output into Acc with Handle, and returns its exit status
+%% with the folded Acc. The port reports the end of the output and the exit status in either order, and a process that
+%% is killed can report its status first, so both are awaited, and no output is lost.
+run(Path, Args, Options, Handle, Acc) ->
+    Spawn = {spawn_executable, unicode:characters_to_list(Path)},
+    try open_port(Spawn, [{args, [unicode:characters_to_list(A) || A <- Args]},
+                          exit_status, eof, binary, use_stdio | Options]) of
+        Port ->
+            Ended = drain(Port, Handle, Acc, none, false),
+            port_close(Port),
+            {ok, Ended}
     catch
-        error:Reason ->
-            {error, unicode:characters_to_binary(io_lib:format("~p", [Reason]))}
+        error:Reason -> {error, describe(Reason)}
+    end.
+
+drain(_, _, Acc, Status, true) when is_integer(Status) -> {Status, Acc};
+drain(Port, Handle, Acc, Status, Eof) ->
+    receive
+        {Port, {data, Data}} -> drain(Port, Handle, Handle(Data, Acc), Status, Eof);
+        {Port, eof} -> drain(Port, Handle, Acc, Status, true);
+        {Port, {exit_status, Code}} -> drain(Port, Handle, Acc, Code, Eof)
     end.
 
 %% Runs `gleam build` in the current directory. Gleam's own lines reach the user as Gleam prints them: its standard
@@ -33,37 +65,11 @@ gleam_build() ->
     case os:find_executable("gleam") of
         false -> {error, <<"there is no gleam on PATH">>};
         Gleam ->
-            try open_port({spawn_executable, Gleam}, [{args, ["build"]}, exit_status, binary, use_stdio]) of
-                Port -> {ok, to_stderr(Port)}
-            catch
-                error:Reason ->
-                    {error, unicode:characters_to_binary(io_lib:format("~p", [Reason]))}
+            ToStderr = fun(Data, ok) -> _ = file:write(standard_error, Data), ok end,
+            case run(Gleam, ["build"], [], ToStderr, ok) of
+                {ok, {Status, ok}} -> {ok, Status};
+                {error, Reason} -> {error, Reason}
             end
-    end.
-
-to_stderr(Port) ->
-    receive
-        {Port, {data, Data}} ->
-            ok = file:write(standard_error, Data),
-            to_stderr(Port);
-        {Port, {exit_status, Status}} ->
-            Status
-    end.
-
-%% Prints whole lines only, so a UTF-8 sequence split across reads stays intact.
-relay(Port, Partial) ->
-    receive
-        {Port, {data, {noeol, Part}}} ->
-            relay(Port, [Partial, Part]);
-        {Port, {data, {eol, Line}}} ->
-            io:put_chars([Partial, Line, $\n]),
-            relay(Port, []);
-        {Port, {exit_status, Status}} ->
-            case iolist_size(Partial) of
-                0 -> ok;
-                _ -> io:put_chars(Partial)
-            end,
-            Status
     end.
 
 exit(Code) ->

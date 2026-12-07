@@ -1,3 +1,4 @@
+import gleam/int
 import gleam/io
 import gleam/list
 import gleam/option.{None, Some}
@@ -14,11 +15,7 @@ import tazuna/internal/spec_source.{type Finding, type Source, Source}
 
 pub fn main() -> Nil {
   unicode_stdout()
-  exit(case guard(fn() { run(argv()) }) {
-    Ok(code) -> code
-    Error(reason) ->
-      fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
-  })
+  exit(run(argv()))
 }
 
 /// A command that takes a root module is converted first; the engine owns
@@ -62,14 +59,18 @@ fn check(args: List(String), root: String) -> Int {
 }
 
 fn convert_and_run(args: List(String), root: String) -> Int {
-  case convert.convert(source, root) {
-    Error(findings) -> {
+  case
+    guard(fn() { convert.convert(source, root) |> result.map(convert.ir_text) })
+  {
+    Error(reason) ->
+      fail(kind.Internal(kind.Convert), "the converter crashed: " <> reason)
+    Ok(Error(findings)) -> {
       list.each(findings, fn(f) { io.println(finding_line(f)) })
       kind.exit_code(list.map(findings, fn(f) { f.kind }))
     }
-    Ok(program) -> {
+    Ok(Ok(text)) -> {
       let ir = "build/tazuna/" <> root <> ".ir.json"
-      case write(ir, convert.ir_text(program)) {
+      case write(ir, text) {
         Ok(Nil) -> run_engine(list.append(args, ["--ir", ir]))
         Error(e) ->
           fail(
@@ -98,17 +99,56 @@ fn write(path: String, text: String) -> Result(Nil, simplifile.FileError) {
 }
 
 fn run_engine(args: List(String)) -> Int {
-  case engine.locate() {
-    Error(message) -> fail(kind.Usage(kind.System), message)
-    Ok(path) ->
-      case spawn(path, args) {
-        Ok(code) -> code
-        Error(message) ->
-          fail(
-            kind.Usage(kind.System),
-            "could not run " <> path <> ": " <> message,
-          )
-      }
+  let run = fn() {
+    use path <- result.map(engine.locate())
+    #(path, spawn(path, args))
+  }
+  case guard(run) {
+    Error(reason) ->
+      fail(
+        kind.Internal(kind.Engine),
+        "the launcher crashed while fetching or running the engine: " <> reason,
+      )
+    Ok(Error(message)) -> fail(kind.Usage(kind.System), message)
+    Ok(Ok(#(path, Error(message)))) ->
+      fail(kind.Usage(kind.System), "could not run " <> path <> ": " <> message)
+    Ok(Ok(#(_, Ok(ended)))) -> engine_exit(ended)
+  }
+}
+
+/// How the engine's process ended: its exit status, how many whole lines it
+/// printed, and whether it stopped in the middle of a line, which the
+/// launcher sent to standard error.
+type Ended {
+  Ended(status: Int, lines: Int, unfinished: Bool)
+}
+
+/// The engine's exit status where it printed only whole lines, at least one,
+/// and exited with a code of 0–5. Otherwise it crashed or was killed, such as
+/// by an abort (134) or a segmentation fault (139), and one `Internal.engine`
+/// line says so, so a run still prints only lines and exits by the worst.
+fn engine_exit(ended: Ended) -> Int {
+  let Ended(status, lines, unfinished) = ended
+  let status_text = "exit status " <> int.to_string(status)
+  case unfinished, lines, status >= 0 && status <= 5 {
+    False, n, True if n > 0 -> status
+    True, _, _ ->
+      fail(
+        kind.Internal(kind.Engine),
+        "the engine stopped in the middle of a line, with "
+          <> status_text
+          <> "; the unfinished line is on standard error",
+      )
+    False, 0, _ ->
+      fail(
+        kind.Internal(kind.Engine),
+        "the engine stopped with " <> status_text <> " and printed no line",
+      )
+    False, _, _ ->
+      fail(
+        kind.Internal(kind.Engine),
+        "the engine stopped with " <> status_text <> ", which is not 0–5",
+      )
   }
 }
 
@@ -149,10 +189,10 @@ fn argv() -> List(String)
 fn gleam_build() -> Result(Int, String)
 
 @external(erlang, "tazuna_launch_ffi", "spawn")
-fn spawn(path: String, args: List(String)) -> Result(Int, String)
+fn spawn(path: String, args: List(String)) -> Result(Ended, String)
 
 @external(erlang, "tazuna_launch_ffi", "guard")
-fn guard(f: fn() -> Int) -> Result(Int, String)
+fn guard(f: fn() -> a) -> Result(a, String)
 
 @external(erlang, "tazuna_launch_ffi", "exit")
 fn exit(code: Int) -> Nil
