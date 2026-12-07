@@ -41,7 +41,9 @@ fn load(s: Source) -> Result(ModuleInfo, Finding) {
     Lines(
       bit_array.from_string(s.text),
       string.split(s.text, "\n")
-        |> list.scan(0, fn(acc, line) { acc + string.byte_size(line) + 1 })
+        |> list.scan(0, fn(acc, line) {
+          acc + bit_array.byte_size(bit_array.from_string(line)) + 1
+        })
         |> list.prepend(0),
     )
   case g.module(s.text) {
