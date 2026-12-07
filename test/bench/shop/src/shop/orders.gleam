@@ -222,12 +222,15 @@ pub fn place_order() -> tazuna.Command(
       ])
     },
     ensures: [
-      tazuna.rule("the order waits for stock", fn(after) {
-        case table.get(after.records.orders, new_order(after.ctx.fresh)) {
-          Ok(order) -> order.status == AwaitingStock
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the order waits for stock",
+        fn(after: tazuna.After(Records, Caller, NewOrder)) {
+          case table.get(after.records.orders, new_order(after.ctx.fresh)) {
+            Ok(order) -> order.status == AwaitingStock
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -258,12 +261,15 @@ pub fn cancel_order() -> tazuna.Command(
       Ok([OrderCancelled(ctx.input, reason)])
     },
     ensures: [
-      tazuna.rule("the order is cancelled", fn(after) {
-        case table.get(after.records.orders, after.ctx.input) {
-          Ok(order) -> order.status == Cancelled
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the order is cancelled",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          case table.get(after.records.orders, after.ctx.input) {
+            Ok(order) -> order.status == Cancelled
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -338,7 +344,9 @@ pub fn open_orders() -> tazuna.Query(
   tazuna.query(
     name: "open orders",
     callers: tazuna.outside(Customer, [Staff]),
-    accepts: [tazuna.rule("customer is named", fn(customer) { customer != "" })],
+    accepts: [
+      tazuna.rule("customer is named", fn(customer: String) { customer != "" }),
+    ],
     resolve: fn(ctx: QueryContext(Records, Caller, String)) {
       table.count(ctx.records.orders, where: fn(_id, order) {
         order.customer == ctx.input && open(order.status)
@@ -384,9 +392,12 @@ fn payment_deadline() -> tazuna.Machine(Records, Event, Id, Deadline) {
       }
     },
     invariants: [
-      tazuna.rule("an expired order is already cancelled", fn(ctx) {
-        ctx.state == Open
-      }),
+      tazuna.rule(
+        "an expired order is already cancelled",
+        fn(ctx: tazuna.MachineContext(Records, Id, Deadline)) {
+          ctx.state == Open
+        },
+      ),
     ],
   )
 }

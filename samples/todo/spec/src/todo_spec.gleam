@@ -124,16 +124,21 @@ fn add() -> tazuna.Command(
   tazuna.command(
     name: "add",
     callers: tazuna.outside(User, []),
-    accepts: [tazuna.rule("title is not empty", fn(title) { title != "" })],
+    accepts: [
+      tazuna.rule("title is not empty", fn(title: String) { title != "" }),
+    ],
     decide: fn(ctx) { Ok([Added(new_task(ctx.fresh), ctx.input)]) },
     ensures: [
-      tazuna.rule("the new task is open", fn(after) {
-        table.get(after.records.tasks, new_task(after.ctx.fresh))
-        == Ok(Task(
-          title: after.ctx.input,
-          reminder: Pending(at: instant.add(after.ctx.now, time_to_remind())),
-        ))
-      }),
+      tazuna.rule(
+        "the new task is open",
+        fn(after: tazuna.After(Records, Caller, String)) {
+          table.get(after.records.tasks, new_task(after.ctx.fresh))
+          == Ok(Task(
+            title: after.ctx.input,
+            reminder: Pending(at: instant.add(after.ctx.now, time_to_remind())),
+          ))
+        },
+      ),
     ],
   )
 }
@@ -155,9 +160,12 @@ fn complete() -> tazuna.Command(
       Ok([Completed(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the task is gone", fn(after) {
-        table.get(after.records.tasks, after.ctx.input) == Error(Nil)
-      }),
+      tazuna.rule(
+        "the task is gone",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          table.get(after.records.tasks, after.ctx.input) == Error(Nil)
+        },
+      ),
     ],
   )
 }
@@ -228,7 +236,12 @@ fn reminder() -> tazuna.Machine(Records, Event, Id, Phase) {
       }
     },
     invariants: [
-      tazuna.rule("a due reminder went out", fn(ctx) { ctx.state == Waiting }),
+      tazuna.rule(
+        "a due reminder went out",
+        fn(ctx: tazuna.MachineContext(Records, Id, Phase)) {
+          ctx.state == Waiting
+        },
+      ),
     ],
   )
 }

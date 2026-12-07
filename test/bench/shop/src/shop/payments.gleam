@@ -201,9 +201,12 @@ pub fn start_screening() -> tazuna.Command(
       Ok([ScreeningStarted(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the payment is screened", fn(after) {
-        state_of(after.records, after.ctx.input) == Some(Screening)
-      }),
+      tazuna.rule(
+        "the payment is screened",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          state_of(after.records, after.ctx.input) == Some(Screening)
+        },
+      ),
     ],
   )
 }
@@ -238,9 +241,12 @@ pub fn retry_payment() -> tazuna.Command(
       Ok([ScreeningStarted(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the payment is screened", fn(after) {
-        state_of(after.records, after.ctx.input) == Some(Screening)
-      }),
+      tazuna.rule(
+        "the payment is screened",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          state_of(after.records, after.ctx.input) == Some(Screening)
+        },
+      ),
     ],
   )
 }
@@ -267,9 +273,12 @@ pub fn refund_payment() -> tazuna.Command(
       Ok([RefundStarted(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the refund runs", fn(after) {
-        state_of(after.records, after.ctx.input) == Some(Refunding)
-      }),
+      tazuna.rule(
+        "the refund runs",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          state_of(after.records, after.ctx.input) == Some(Refunding)
+        },
+      ),
     ],
   )
 }
@@ -301,10 +310,13 @@ pub fn withdraw() -> tazuna.Command(
       }
     },
     ensures: [
-      tazuna.rule("nothing more is charged", fn(after) {
-        state_of(after.records, after.ctx.input) == Some(Voided)
-        || state_of(after.records, after.ctx.input) == Some(Refunding)
-      }),
+      tazuna.rule(
+        "nothing more is charged",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          state_of(after.records, after.ctx.input) == Some(Voided)
+          || state_of(after.records, after.ctx.input) == Some(Refunding)
+        },
+      ),
     ],
   )
 }
@@ -453,15 +465,21 @@ fn gateway_call() -> tazuna.Machine(Records, Event, Id, Call) {
       }
     },
     invariants: [
-      tazuna.rule("a timed-out call is already given up", fn(ctx) {
-        ctx.state == Calling
-      }),
-      tazuna.rule("a call waits no longer than its time", fn(ctx) {
-        case table.get(ctx.records.payments, ctx.key) {
-          Ok(payment) -> !instant.is_after(ctx.now, payment.call_by)
-          Error(Nil) -> True
-        }
-      }),
+      tazuna.rule(
+        "a timed-out call is already given up",
+        fn(ctx: tazuna.MachineContext(Records, Id, Call)) {
+          ctx.state == Calling
+        },
+      ),
+      tazuna.rule(
+        "a call waits no longer than its time",
+        fn(ctx: tazuna.MachineContext(Records, Id, Call)) {
+          case table.get(ctx.records.payments, ctx.key) {
+            Ok(payment) -> !instant.is_after(ctx.now, payment.call_by)
+            Error(Nil) -> True
+          }
+        },
+      ),
     ],
   )
 }

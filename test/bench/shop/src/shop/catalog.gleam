@@ -163,14 +163,17 @@ pub fn add_product() -> tazuna.Command(
       Ok([ProductAdded(ctx.input.sku, ctx.input.name, ctx.input.price)])
     },
     ensures: [
-      tazuna.rule("the product is on sale at its price", fn(after) {
-        table.get(after.records.products, after.ctx.input.sku)
-        == Ok(Product(
-          name: after.ctx.input.name,
-          price: after.ctx.input.price,
-          active: True,
-        ))
-      }),
+      tazuna.rule(
+        "the product is on sale at its price",
+        fn(after: tazuna.After(Records, Caller, NewProduct)) {
+          table.get(after.records.products, after.ctx.input.sku)
+          == Ok(Product(
+            name: after.ctx.input.name,
+            price: after.ctx.input.price,
+            active: True,
+          ))
+        },
+      ),
     ],
   )
 }
@@ -205,12 +208,15 @@ pub fn change_price() -> tazuna.Command(
       Ok([PriceSet(ctx.input.sku, ctx.input.price)])
     },
     ensures: [
-      tazuna.rule("the new price holds", fn(after) {
-        case table.get(after.records.products, after.ctx.input.sku) {
-          Ok(product) -> product.price == after.ctx.input.price
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the new price holds",
+        fn(after: tazuna.After(Records, Caller, PriceChange)) {
+          case table.get(after.records.products, after.ctx.input.sku) {
+            Ok(product) -> product.price == after.ctx.input.price
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -241,12 +247,15 @@ pub fn retire_product() -> tazuna.Command(
       Ok([ProductRetired(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the product is no longer sold", fn(after) {
-        case table.get(after.records.products, after.ctx.input) {
-          Ok(product) -> !product.active
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the product is no longer sold",
+        fn(after: tazuna.After(Records, Caller, String)) {
+          case table.get(after.records.products, after.ctx.input) {
+            Ok(product) -> !product.active
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -281,12 +290,15 @@ pub fn start_sale() -> tazuna.Command(
       Ok([SaleStarted(ctx.input.sku, ctx.input.percent)])
     },
     ensures: [
-      tazuna.rule("the sale runs", fn(after) {
-        case table.get(after.records.sales, after.ctx.input.sku) {
-          Ok(sale) -> sale.percent == after.ctx.input.percent
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the sale runs",
+        fn(after: tazuna.After(Records, Caller, SaleStart)) {
+          case table.get(after.records.sales, after.ctx.input.sku) {
+            Ok(sale) -> sale.percent == after.ctx.input.percent
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -308,9 +320,12 @@ pub fn end_sale() -> tazuna.Command(
       Ok([SaleEnded(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the sale is over", fn(after) {
-        table.get(after.records.sales, after.ctx.input) == Error(Nil)
-      }),
+      tazuna.rule(
+        "the sale is over",
+        fn(after: tazuna.After(Records, Caller, String)) {
+          table.get(after.records.sales, after.ctx.input) == Error(Nil)
+        },
+      ),
     ],
   )
 }
@@ -369,15 +384,21 @@ fn sale_clock() -> tazuna.Machine(Records, Event, String, SalePhase) {
       }
     },
     invariants: [
-      tazuna.rule("an ended sale is already gone", fn(ctx) {
-        ctx.state == Running
-      }),
-      tazuna.rule("a running sale's product is sold", fn(ctx) {
-        case table.get(ctx.records.products, ctx.key) {
-          Ok(product) -> product.active
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "an ended sale is already gone",
+        fn(ctx: tazuna.MachineContext(Records, String, SalePhase)) {
+          ctx.state == Running
+        },
+      ),
+      tazuna.rule(
+        "a running sale's product is sold",
+        fn(ctx: tazuna.MachineContext(Records, String, SalePhase)) {
+          case table.get(ctx.records.products, ctx.key) {
+            Ok(product) -> product.active
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }

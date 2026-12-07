@@ -161,11 +161,14 @@ pub fn restock() -> tazuna.Command(
     ],
     decide: fn(ctx) { Ok([Restocked(ctx.input.sku, ctx.input.quantity)]) },
     ensures: [
-      tazuna.rule("the units are on hand", fn(after) {
-        on_hand(after.records, after.ctx.input.sku)
-        == on_hand(after.ctx.records, after.ctx.input.sku)
-        + after.ctx.input.quantity
-      }),
+      tazuna.rule(
+        "the units are on hand",
+        fn(after: tazuna.After(Records, Caller, Restock)) {
+          on_hand(after.records, after.ctx.input.sku)
+          == on_hand(after.ctx.records, after.ctx.input.sku)
+          + after.ctx.input.quantity
+        },
+      ),
     ],
   )
 }
@@ -197,10 +200,13 @@ pub fn reserve() -> tazuna.Command(
       Ok([StockReserved(ctx.input.order, ctx.input.lines)])
     },
     ensures: [
-      tazuna.rule("the order holds its lines", fn(after) {
-        table.get(after.records.reservations, after.ctx.input.order)
-        == Ok(after.ctx.input.lines)
-      }),
+      tazuna.rule(
+        "the order holds its lines",
+        fn(after: tazuna.After(Records, Caller, ReserveRequest)) {
+          table.get(after.records.reservations, after.ctx.input.order)
+          == Ok(after.ctx.input.lines)
+        },
+      ),
     ],
   )
 }
@@ -235,9 +241,12 @@ pub fn release() -> tazuna.Command(
       Ok([StockReleased(ctx.input, lines)])
     },
     ensures: [
-      tazuna.rule("the reservation is gone", fn(after) {
-        table.get(after.records.reservations, after.ctx.input) == Error(Nil)
-      }),
+      tazuna.rule(
+        "the reservation is gone",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+        },
+      ),
     ],
   )
 }
@@ -264,9 +273,12 @@ pub fn pick() -> tazuna.Command(
       Ok([Picked(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the order no longer holds stock", fn(after) {
-        table.get(after.records.reservations, after.ctx.input) == Error(Nil)
-      }),
+      tazuna.rule(
+        "the order no longer holds stock",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          table.get(after.records.reservations, after.ctx.input) == Error(Nil)
+        },
+      ),
     ],
   )
 }
@@ -324,12 +336,15 @@ fn low_stock() -> tazuna.Machine(Records, Event, String, Level) {
       }
     },
     invariants: [
-      tazuna.rule("low means under the mark", fn(ctx) {
-        case ctx.state {
-          Low -> on_hand(ctx.records, ctx.key) < low_mark
-          Plenty -> True
-        }
-      }),
+      tazuna.rule(
+        "low means under the mark",
+        fn(ctx: tazuna.MachineContext(Records, String, Level)) {
+          case ctx.state {
+            Low -> on_hand(ctx.records, ctx.key) < low_mark
+            Plenty -> True
+          }
+        },
+      ),
     ],
   )
 }

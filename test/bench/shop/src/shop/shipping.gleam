@@ -246,12 +246,15 @@ pub fn change_address() -> tazuna.Command(
       Ok([AddressChanged(ctx.input.order, ctx.input.address)])
     },
     ensures: [
-      tazuna.rule("the parcel goes to the new address", fn(after) {
-        case table.get(after.records.shipments, after.ctx.input.order) {
-          Ok(shipment) -> shipment.address == after.ctx.input.address
-          Error(Nil) -> False
-        }
-      }),
+      tazuna.rule(
+        "the parcel goes to the new address",
+        fn(after: tazuna.After(Records, Caller, AddressChange)) {
+          case table.get(after.records.shipments, after.ctx.input.order) {
+            Ok(shipment) -> shipment.address == after.ctx.input.address
+            Error(Nil) -> False
+          }
+        },
+      ),
     ],
   )
 }
@@ -279,9 +282,12 @@ pub fn rebook() -> tazuna.Command(
       Ok([Rebooked(ctx.input)])
     },
     ensures: [
-      tazuna.rule("the parcel is booked again", fn(after) {
-        state_of(after.records, after.ctx.input) == Some(Booking)
-      }),
+      tazuna.rule(
+        "the parcel is booked again",
+        fn(after: tazuna.After(Records, Caller, Id)) {
+          state_of(after.records, after.ctx.input) == Some(Booking)
+        },
+      ),
     ],
   )
 }
@@ -420,18 +426,24 @@ fn delivery_watch() -> tazuna.Machine(Records, Event, Id, Transit) {
       }
     },
     invariants: [
-      tazuna.rule("a parcel on its way has a tracking number", fn(ctx) {
-        case table.get(ctx.records.shipments, ctx.key) {
-          Ok(shipment) -> shipment.tracking != None
-          Error(Nil) -> False
-        }
-      }),
-      tazuna.rule("a late parcel is reported", fn(ctx) {
-        case ctx.state, table.get(ctx.records.shipments, ctx.key) {
-          Late, Ok(shipment) -> shipment.reported_late
-          _, _ -> True
-        }
-      }),
+      tazuna.rule(
+        "a parcel on its way has a tracking number",
+        fn(ctx: tazuna.MachineContext(Records, Id, Transit)) {
+          case table.get(ctx.records.shipments, ctx.key) {
+            Ok(shipment) -> shipment.tracking != None
+            Error(Nil) -> False
+          }
+        },
+      ),
+      tazuna.rule(
+        "a late parcel is reported",
+        fn(ctx: tazuna.MachineContext(Records, Id, Transit)) {
+          case ctx.state, table.get(ctx.records.shipments, ctx.key) {
+            Late, Ok(shipment) -> shipment.reported_late
+            _, _ -> True
+          }
+        },
+      ),
     ],
   )
 }
