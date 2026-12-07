@@ -81,14 +81,6 @@ theorem gapsAt_nil (c : CheckedSpec) (bounds : ∀ v ∈ c.spec.services, Bounds
   have := List.all_eq_true.1 h ⟨v, hv⟩ (List.mem_attach _ _)
   simpa using this
 
-/-- The IR at `path` as JSON, when `irWire` accepts it; otherwise none, and the line is printed. -/
-private def readIr (root path : String) : CliM (Option Trace.Wire) := do
-  match irWire root (← IO.FS.readFile path) with
-  | .ok j => return some j
-  | .error e =>
-    invalidIr e
-    return none
-
 /-- The lines check prints when it refuses an IR, in order. -/
 abbrev Refusal := List (Kind × List (LineField × Json))
 
@@ -192,9 +184,11 @@ def CheckedModel.services (cm : CheckedModel) : List (CheckedService cm.checked)
   cm.checked.spec.services.attach.map fun ⟨v, hv⟩ =>
     ⟨v, hv, cm.bounds v hv, senvAt cm.checked hv (cm.bounds v hv), cm.encodes v hv, cm.inits v hv⟩
 
-/-- check of the IR `j`: the spec and each model function of the root module by name, or the lines that refuse
-them. -/
-def checkRoot (j : Trace.Wire) : Except Refusal (Ir.CheckedSpec × List (String × CheckedModel)) := do
+/-- check of the IR text `text` of the root module `root`: the IR as JSON (`irWire`), the spec, and each model
+function of the root module by name, or the lines that refuse them. -/
+def checkRoot (root text : String) :
+    Except Refusal (Trace.Wire × Ir.CheckedSpec × List (String × CheckedModel)) := do
+  let j ← (irWire root text).mapError fun e => [invalidIrLine e]
   let c ← specOf j
   let names ← (Ir.Load.models j).mapError fun e => [invalidIrLine e]
   let tried : List (Except Refusal (String × CheckedModel)) := names.map fun name =>
@@ -202,7 +196,7 @@ def checkRoot (j : Trace.Wire) : Except Refusal (Ir.CheckedSpec × List (String 
     | .ok parts => .ok (name, ⟨parts, j, name, h⟩)
     | .error lines => .error lines
   let models := tried.filterMap (·.toOption)
-  if models.length = names.length then return (c, models)
+  if models.length = names.length then return (j, c, models)
   else throw (tried.flatMap fun | .error lines => lines | .ok _ => [])
 
 /-- A spec check passed: the IR it read, the spec, and each model function of the root module by name. Every
@@ -211,14 +205,14 @@ structure CheckedRoot where
   ir : Trace.Wire
   checked : Ir.CheckedSpec
   models : List (String × CheckedModel)
-  /-- Only check builds one: its spec and models are what check makes of its IR. -/
-  checkBuilt : checkRoot ir = .ok (checked, models)
+  /-- Only check builds one: its IR, spec and models are what check makes of some IR text. -/
+  checkBuilt : ∃ root text, checkRoot root text = .ok (ir, checked, models)
 
 /-- Runs a subcommand on the spec at `path` once check passes it: the one way a subcommand gets a spec. -/
 def CheckedRoot.run (root path : String) (command : CheckedRoot → CliM Unit) : CliM Unit := do
-  let some j ← readIr root path | return
-  match h : checkRoot j with
-  | .ok (c, models) => command ⟨j, c, models, h⟩
+  let text ← IO.FS.readFile path
+  match h : checkRoot root text with
+  | .ok (j, c, models) => command ⟨j, c, models, root, text, h⟩
   | .error lines => lines.forM fun (kind, fields) => printLine kind fields
 
 /-- The model a judging subcommand runs, named by `--model` or the root module's only one. -/

@@ -65,10 +65,6 @@ def invalidIrLine (e : Ir.Elab.LoadError) : Kind × List (LineField × Json) :=
       e.pos.toList.flatMap (fun p => [(.line, Json.num p.line), (.col, Json.num p.col)]) ++
       [(.message, Json.str e.message)])
 
-def invalidIr (e : Ir.Elab.LoadError) : CliM Unit :=
-  let (kind, fields) := invalidIrLine e
-  printLine kind fields
-
 /-- The byte offset of the first difference between two texts. -/
 def firstDifference (a b : String) : Nat :=
   ((a.toUTF8.toList.zip b.toUTF8.toList).takeWhile fun (x, y) => x == y).length
