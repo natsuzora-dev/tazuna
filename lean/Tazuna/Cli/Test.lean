@@ -88,10 +88,10 @@ theorem scenarioTrace_reads {chk : Ir.Checked P v} (hv : v.Equivariant) {steps :
 
 end Scenario
 
-def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services)
+def testScenario (c : CheckedRoot) (v : ServiceV) (hv : v ∈ c.checked.spec.services)
     (sc : ScenarioV v.records v.event v.caller) (update : Bool) : CliM Unit := do
   let at_ := [(.service, Json.str v.name), (.scenario, Json.str sc.name)]
-  match scenarioTrace (c.checked v hv) sc.steps with
+  match scenarioTrace (c.checked.checked v hv) sc.steps with
   | .error (.fault k f) =>
     printLine (.fault f.kind) (at_ ++ [(.scenarioStep, Json.num k)] ++ f.fields)
   | .error (.badStep k w) =>
@@ -117,12 +117,11 @@ def testScenario (c : Ir.CheckedSpec) (v : ServiceV) (hv : v ∈ c.spec.services
       printLine (.test .changed) (at_ ++ [(.snapshot, Json.str (linePath path)), (.line, Json.num ((i + 1 : Nat) : Int)),
         (.expected, texts expected[i]?), (.actual, texts lines[i]?)])
 
-def test (root : String) (update : Bool) (checked : CheckedRoot) : CliM Unit := do
-  let c := checked.checked
-  if c.spec.services.all (·.scenarios.isEmpty) then
+def test (root : String) (update : Bool) (c : CheckedRoot) : CliM Unit := do
+  if c.checked.spec.services.all (·.scenarios.isEmpty) then
     return ← printLine (.usage .arguments)
       [(.message, Json.str s!"{root} lists no scenario, so test has nothing to compare")]
-  for ⟨v, hv⟩ in c.spec.services.attach do
+  for ⟨v, hv⟩ in c.checked.spec.services.attach do
     for sc in v.scenarios do
       testScenario c v hv sc update
 
