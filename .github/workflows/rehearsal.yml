@@ -1,0 +1,76 @@
+name: rehearsal
+
+# A published version as a user meets it, on a clean runner of each platform the README lists: the oldest Gleam and
+# OTP the README accepts, no Lean, lake or z3, and the package from Hex. The README's install commands run, then the
+# todo sample's spec from the version's tag, whose search must write the inputs the tag holds byte for byte; the
+# launcher fetches the engine and z3 from the GitHub release over HTTPS. The package Hex serves must be the tag's
+# gleam/src with the release's pin. The owner runs it by hand on a release candidate before the version it rehearses.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The tazuna version published on Hex, such as 0.7.0-rc.1.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  user:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: v${{ inputs.version }}
+          path: tag
+      - id: floor
+        run: echo "gleam=$(sed -n 's/^gleam *= *"[^0-9"]*\([0-9][0-9.]*\).*/\1/p' tag/gleam/gleam.toml)" >>"$GITHUB_OUTPUT"
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: "26"
+          gleam-version: ${{ steps.floor.outputs.gleam }}
+      - name: Nothing of the toolchain is on PATH
+        run: |
+          for tool in lean lake z3; do
+            if command -v $tool; then echo "$tool is on PATH, so the rehearsal proves nothing"; exit 1; fi
+          done
+      - name: The README's install commands
+        run: |
+          gleam new my_spec
+          cd my_spec
+          gleam add "tazuna@$VERSION"
+          code=0
+          gleam run -m tazuna -- check my_spec >../readme.jsonl || code=$?
+          cat ../readme.jsonl
+          echo "exit code $code"
+          [ -s ../readme.jsonl ] && ! grep -v '^{"kind":"' ../readme.jsonl
+      - name: The package Hex served is the tag's sources and the release's pin
+        run: |
+          pin=tazuna/internal/engine_pin.gleam
+          diff -r -x engine_pin.gleam tag/gleam/src my_spec/build/packages/tazuna/src
+          grep -qF "\"https://github.com/${{ github.repository }}/releases/download/v$VERSION\"" "my_spec/build/packages/tazuna/src/$pin"
+          [ "$(grep -c '^  Pin($' "my_spec/build/packages/tazuna/src/$pin")" = 5 ]
+      - name: The todo sample's spec reaches the tag's lines, with the engine fetched from the release
+        run: |
+          cp -R tag/samples/todo/spec todo
+          cd todo
+          rm manifest.toml
+          sed -i.bak "s|^tazuna = .*|tazuna = \"== $VERSION\"|" gleam.toml
+          mv inputs "$RUNNER_TEMP/inputs"
+          for command in check test; do
+            gleam run -m tazuna -- $command todo_spec | tee "$RUNNER_TEMP/$command.jsonl"
+          done
+          gleam run -m tazuna -- search todo_spec inputs >"$RUNNER_TEMP/search.jsonl" || { cat "$RUNNER_TEMP/search.jsonl"; exit 1; }
+          diff -r "$RUNNER_TEMP/inputs" inputs
